@@ -60,10 +60,7 @@ trait DateHelpers
             $date = $date->add('months', $months, $overflow, $anchorDay);
         }
 
-        return $date->add("
-            {$weeks} weeks {$days} days
-            {$hours} hours {$minutes} minutes {$seconds} seconds {$microseconds} microseconds
-        ");
+        return $date->add(self::formatInterval(compact('weeks', 'days', 'hours', 'minutes', 'seconds', 'microseconds')));
     }
 
     /**
@@ -91,9 +88,28 @@ trait DateHelpers
             $date = $date->sub('months', $months, $overflow, $anchorDay);
         }
 
-        return $date->sub("
-            {$weeks} weeks {$days} days
-            {$hours} hours {$minutes} minutes {$seconds} seconds {$microseconds} microseconds
-        ");
+        return $date->sub(self::formatInterval(compact('weeks', 'days', 'hours', 'minutes', 'seconds', 'microseconds')));
+    }
+
+    /**
+     * Format numeric units for Carbon's decimal-only interval parser.
+     *
+     * @param array<string, float|int> $units
+     */
+    private static function formatInterval(array $units): string
+    {
+        $parts = [];
+
+        foreach ($units as $unit => $value) {
+            $number = (string) $value;
+
+            if (is_float($value) && str_contains($number, 'E')) {
+                $number = number_format($value, abs($value) < 1 ? 14 : 0, '.', '');
+            }
+
+            $parts[] = "{$number} {$unit}";
+        }
+
+        return implode(' ', $parts);
     }
 }

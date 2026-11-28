@@ -149,6 +149,14 @@ class SupportCarbonImmutableTest extends TestCase
         $this->assertSame('2026-01-31 08:30:00', $date->minus(months: 1, hours: 1.5, anchorDay: 31)->toDateTimeString());
     }
 
+    public function testSmallFractionalUnitsCanBeCombinedWithCalendarDays(): void
+    {
+        $date = CarbonImmutable::parse('2026-03-07 12:00', 'America/New_York');
+
+        $this->assertSame('2026-03-08 11:59:59.964001-04:00', $date->plus(days: 1, hours: -1e-5, seconds: 1e-6)->format('Y-m-d H:i:s.uP'));
+        $this->assertSame('2026-03-06 12:00:00.035999-05:00', $date->minus(days: 1, hours: -1e-5, seconds: 1e-6)->format('Y-m-d H:i:s.uP'));
+    }
+
     public function testAnAnchorRejectsIncompatibleOverflowEvenWithoutCalendarUnits(): void
     {
         $this->expectException(InvalidArgumentException::class);
