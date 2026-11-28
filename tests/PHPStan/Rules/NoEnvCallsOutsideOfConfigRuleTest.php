@@ -135,6 +135,7 @@ class NoEnvCallsOutsideOfConfigRuleTest extends RuleTestCase
             $actualErrors[0]->getFile(),
         );
         $this->assertSame(17, $actualErrors[0]->getLine());
+        $this->assertSame(__DIR__ . '/data/EnvUsageTrait.php', $actualErrors[0]->getTraitFilePath());
 
         $this->assertSame(self::MESSAGE, $actualErrors[1]->getMessage());
         $this->assertSame(

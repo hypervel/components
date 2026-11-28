@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\PHPStan\Rules\Coroutine;
 
 use Hypervel\PHPStan\Collectors\RestrictedCallCollector;
+use Hypervel\PHPStan\Rules\CollectedRuleError;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use PhpParser\Node;
@@ -15,7 +16,6 @@ use PHPStan\DependencyInjection\Conditional;
 use PHPStan\Node\CollectedDataNode;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
-use PHPStan\Rules\RuleErrorBuilder;
 
 use function array_all;
 use function class_basename;
@@ -87,12 +87,14 @@ class RestrictedCallRule implements Rule
                         default => "Call it while the application boots, such as in a service provider's boot() method, and keep per-request state in CoroutineContext or a scoped() binding.",
                     };
 
-                    $errors[] = RuleErrorBuilder::message($this->getMessage($call, $context))
-                        ->tip($tip . ($call['whenShared'] ? ' Or call it on an instance of your own.' : ''))
-                        ->identifier('hypervel.restrictedCall')
-                        ->file($file)
-                        ->line($call['line'])
-                        ->build();
+                    $errors[] = CollectedRuleError::build(
+                        $this->getMessage($call, $context),
+                        'hypervel.restrictedCall',
+                        $file,
+                        $call['line'],
+                        $call['function']['traitLocation'] ?? null,
+                        $tip . ($call['whenShared'] ? ' Or call it on an instance of your own.' : ''),
+                    );
                 }
             }
         }

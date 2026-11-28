@@ -27,7 +27,6 @@ use PHPStan\DependencyInjection\Conditional;
 use PHPStan\Node\CollectedDataNode;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleError;
-use PHPStan\Rules\RuleErrorBuilder;
 
 use function array_key_exists;
 use function array_merge;
@@ -120,18 +119,22 @@ class NoMissingTranslationsRule implements Rule
         $errors = [];
 
         foreach ($usedTranslations as $file => $translations) {
-            foreach ($translations as ['key' => $translation, 'line' => $line, 'locales' => $locales, 'fallback' => $fallback, 'choice' => $choice]) {
+            foreach ($translations as $lookup) {
+                ['key' => $translation, 'line' => $line, 'locales' => $locales, 'fallback' => $fallback, 'choice' => $choice] = $lookup;
+
                 foreach ($locales as $locale) {
                     // The translator throws for a locale that could reach outside the lang directories.
                     if ($locale !== null && $locale !== '') {
                         try {
                             (fn () => $this->ensureValidLocale($locale))->call($translator);
                         } catch (InvalidArgumentException) {
-                            $errors[] = RuleErrorBuilder::message(sprintf('Translation locale "%s" contains invalid characters.', $locale))
-                                ->file($file)
-                                ->line($line)
-                                ->identifier('hypervel.invalidTranslationLocale')
-                                ->build();
+                            $errors[] = CollectedRuleError::build(
+                                sprintf('Translation locale "%s" contains invalid characters.', $locale),
+                                'hypervel.invalidTranslationLocale',
+                                $file,
+                                $line,
+                                $lookup['traitLocation'] ?? null,
+                            );
 
                             continue;
                         }
@@ -145,11 +148,7 @@ class NoMissingTranslationsRule implements Rule
                         ? sprintf('Translation "%s" has not been found.', $translation)
                         : sprintf('Translation "%s" has not been found for locale "%s".', $translation, $locale);
 
-                    $errors[] = RuleErrorBuilder::message($message)
-                        ->file($file)
-                        ->line($line)
-                        ->identifier('hypervel.missingTranslations')
-                        ->build();
+                    $errors[] = CollectedRuleError::build($message, 'hypervel.missingTranslations', $file, $line, $lookup['traitLocation'] ?? null);
                 }
             }
         }

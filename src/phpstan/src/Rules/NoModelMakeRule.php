@@ -101,8 +101,6 @@ class NoModelMakeRule implements Rule
         return [
             RuleErrorBuilder::message("Called 'Model::make()' which performs unnecessary work, use 'new Model()'.")
                 ->identifier('hypervel.noModelMake')
-                ->line($node->getStartLine())
-                ->file($scope->getFile(), $scope->getFileDescription())
                 ->build(),
         ];
     }
