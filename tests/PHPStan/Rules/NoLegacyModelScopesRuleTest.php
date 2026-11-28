@@ -18,9 +18,8 @@ class NoLegacyModelScopesRuleTest extends RuleTestCase
 
     public function testRule(): void
     {
-        $this->analyse([__DIR__ . '/data/model-scope-methods.php'], [
-            ["Local query scope method 'scopeOwnedBy' should be declared as protected #[Scope] method 'ownedBy'.", 22],
-            ["Local query scope method 'scopeActive' should be declared as protected #[Scope] method 'active'.", 32],
+        $this->analyse([__DIR__ . '/data/model-scope-methods.php', __DIR__ . '/data/FiltersByOwner.php'], [
+            ["Local query scope method 'scopeActive' should be declared as protected #[Scope] method 'active'.", 24],
         ]);
     }
 

@@ -229,3 +229,20 @@ class ImportDeals implements ShouldQueue
 
     public const int TRIES = 5;
 }
+
+class RetryImport implements ShouldQueue
+{
+    public int $tries = 2 {
+        get => $this->tries + 1;
+    }
+}
+
+interface HasRetryLimit
+{
+    public int $tries { get; }
+}
+
+class RetryLimitedJob implements ShouldQueue, HasRetryLimit
+{
+    public int $tries = 3;
+}

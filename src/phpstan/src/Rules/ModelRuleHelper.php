@@ -23,6 +23,7 @@ use PhpParser\Node\Stmt\ClassLike;
 use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredService;
+use PHPStan\Node\InClassMethodNode;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Reflection\ReflectionProvider;
@@ -34,6 +35,7 @@ use function array_all;
 use function array_keys;
 use function array_values;
 use function class_basename;
+use function ctype_digit;
 use function in_array;
 use function lcfirst;
 use function strtolower;
@@ -306,17 +308,20 @@ class ModelRuleHelper
      * Return the name of the attributed scope that can replace a legacy scope method.
      *
      * A model method already using that name keeps the legacy scope, which is then the only way to keep the scope's
-     * name, as DatabaseNotification's scopeRead() sits beside read().
+     * name, as DatabaseNotification's scopeRead() sits beside read(). Trait scopes must also work on
+     * models whose method names the trait author cannot control.
      */
-    public function attributedScopeName(ClassReflection $modelClass, ExtendedMethodReflection $method): ?string
+    public function attributedScopeName(InClassMethodNode $node, Scope $scope): ?string
     {
-        if (! $this->isLegacyScopeMethod($method)) {
+        $method = $node->getMethodReflection();
+
+        if ($scope->isInTrait() || ! $this->isLegacyScopeMethod($method)) {
             return null;
         }
 
         $scopeName = lcfirst(substr($method->getName(), 5));
 
-        return $modelClass->hasNativeMethod($scopeName) ? null : $scopeName;
+        return ctype_digit($scopeName[0]) || $node->getClassReflection()->hasNativeMethod($scopeName) ? null : $scopeName;
     }
 
     /**

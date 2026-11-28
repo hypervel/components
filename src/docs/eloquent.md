@@ -155,6 +155,7 @@ class Flight extends Model
 }
 ```
 
+A child's `Table` attribute replaces its parent's entire `Table` attribute. For example, if the parent specifies `#[Table('flights')]`, repeat the name in `#[Table('flights', timestamps: false)]` or use `#[WithoutTimestamps]` to keep the inherited table name.
 
 <a name="primary-keys"></a>
 ### Primary Keys
@@ -1231,6 +1232,8 @@ class Flight extends Model
     // ...
 }
 ```
+
+To restore the default guard on a subclass of an unguarded model, declare `#[Guarded(['*'])]` on the child. If the guard depends on runtime settings, override `getGuarded()`. The model constructor fills the supplied attributes, so changing the guard after `parent::__construct()` is too late for those values.
 
 <a name="mass-assignment-exceptions"></a>
 #### Mass Assignment Exceptions

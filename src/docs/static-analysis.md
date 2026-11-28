@@ -1476,7 +1476,7 @@ The analysis reports a legacy `scopePopular` method, naming the attributed scope
 
 A scope declaring no return type, `void`, `null` or a builder remains chainable. Other return types are preserved; for example, `Builder|int` returns either the calling query or an integer.
 
-When the model already has a method with the scope's name, such as a notification's `read` method beside its `scopeRead` scope, the legacy scope is the only way to keep the scope's name, so it is not reported. A scope defined in a reusable trait should also keep its legacy name, since a model's own method with the same name would silently replace an attributed scope; ignore it with a reason. Likewise, ignore a public scope or accessor that other code calls directly as part of a public API. You may disable these checks using the `noLegacyModelScopes` and `checkModelMethodVisibility` parameters.
+The analysis skips the rename suggestion when the scope name cannot be declared as a PHP method or the model already has a method with that name, such as a notification's `read` method beside its `scopeRead` scope. It also skips scopes declared in traits, since a model using the trait may have a relationship or method with the same name. If other code calls a public scope or accessor directly, keep its public API and ignore the suggestion with a reason. You may disable these checks using the `noLegacyModelScopes` and `checkModelMethodVisibility` parameters.
 
 <a name="model-configuration"></a>
 ### Model Configuration
@@ -1496,9 +1496,11 @@ class Flight extends Model
 }
 ```
 
-The check recommends attributes for model settings such as the table, connection, keys, timestamps, mass assignment and serialization. It also identifies declarations that repeat an inherited or default value. Existing properties remain supported. Settings assigned directly by the constructor or through setters such as `setTable` are not reported; assignments inside helper methods or trait initializers are not detected.
+The check recommends attributes for model settings such as the table, connection, keys, timestamps, mass assignment and serialization. It also identifies declarations that repeat an inherited or default value. Existing properties remain supported. The check skips final properties, properties with hooks, and declarations needed to preserve visibility or satisfy an interface. Settings assigned directly by the constructor or through setters such as `setTable` are not reported; assignments inside helper methods or trait initializers are not detected.
 
 Review subclasses before converting a model. Attributes and properties have different inheritance behavior: a child's `Hidden` attribute replaces the parent's `Hidden` attribute, but adds to a parent's `$hidden` property. An inherited `WithoutTimestamps` attribute also overrides a child's `$timestamps = true` property.
+
+When a parent model sets `$primaryKey`, `$keyType`, `$timestamps` or `$dateFormat` to a value other than Eloquent's default, the child keeps that value even if its `Table` attribute specifies another. The `incrementing` argument can override the parent's `$incrementing` property unless the model uses `#[WithoutIncrementing]`. For example, on a subclass of Passport's `RefreshToken`, `#[Table(keyType: 'int', incrementing: true)]` enables incrementing but keeps the parent's `string` key type. To use integer keys on that subclass, declare `protected string $keyType = 'int';`.
 
 Keep properties when consumers rely on this behavior, especially on models that applications extend, and ignore the diagnostic with a reason. You may disable the check using `noLegacyModelProperties`.
 
@@ -1724,7 +1726,7 @@ class ProcessPodcast implements ShouldQueue
 
 The check recommends attributes for public queue settings, including the connection, queue, delay, retries and timeouts, wherever that class supports the attribute. It also identifies declarations that can be removed without changing the setting. Settings declared by a trait may be moved to an attribute on that trait unless their value depends on the consuming class. Existing properties remain supported.
 
-Computed settings, `false` flags, and settings assigned directly by the constructor or through `Queueable` setters are not reported. A `false` flag can disable an inherited attribute. Assignments inside other constructor-called methods are not detected.
+The check skips final properties, properties with hooks, and declarations needed to preserve visibility or satisfy an interface. It also skips computed settings, `false` flags, and settings assigned directly by the constructor or through `Queueable` setters. A `false` flag can disable an inherited attribute. Assignments inside other constructor-called methods are not detected.
 
 Review inheritance and other callers before converting a property. A subclass's non-null public property overrides an inherited attribute, while its own attribute replaces the parent's entire attribute; for example, `#[DebounceFor(10)]` does not inherit a parent's `maxWait`. Keep a property that other code reads or assigns if no parent provides it, and ignore the diagnostic with a reason. You may disable this check using `noLegacyQueueProperties`.
 
