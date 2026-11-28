@@ -3463,11 +3463,11 @@ use Hypervel\Support\CarbonImmutable;
 $now = CarbonImmutable::now();
 ```
 
-Hypervel also augments its mutable and immutable Carbon classes with `plus` and `minus` methods, allowing easy manipulation of the instance's date and time:
+Use `plus` and `minus` to add or subtract named units. Units from weeks through microseconds may be fractional:
 
 ```php
 return now()->plus(minutes: 5);
-return now()->plus(hours: 8);
+return now()->plus(hours: 1.5);
 return now()->plus(weeks: 4);
 
 return now()->minus(minutes: 5);
@@ -3481,21 +3481,28 @@ When adding or subtracting months or years, you may pass `overflow: false` to ke
 CarbonImmutable::parse('2026-01-31')->plus(months: 1, overflow: false); // 2026-02-28
 ```
 
-Since the default date is immutable, assign the result of a modifier when you want to retain the changed value:
+To preserve a day across short months, pass an anchor day, such as `$date->plus(months: 1, anchorDay: 31)`.
+
+Assign the result of a modifier to keep the changed date:
 
 ```php
 $expiresAt = now();
 $expiresAt = $expiresAt->addMinutes(5);
 ```
 
-Applications that deliberately require mutable dates may configure the date factory during boot:
+The `Date` facade and date helpers create immutable Carbon dates. To customize the date class, pass an immutable Carbon class to `Date::useClass()` during boot. To configure settings such as the locale, register a factory with an immutable date class:
 
 ```php
-use Hypervel\Support\Carbon;
+use Carbon\FactoryImmutable;
+use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Date;
 
-Date::use(Carbon::class);
+Date::use(new FactoryImmutable(['locale' => 'fr'], CarbonImmutable::class));
 ```
+
+You may also pass a callable to `Date::use()`. It receives each created date and must return an immutable Carbon date.
+
+When a library requires a mutable date, pass it `$date->toMutable()`. The original date keeps its value.
 
 For a thorough discussion of Carbon and its features, please consult the [official Carbon documentation](https://carbon.nesbot.com/guide/getting-started/introduction.html).
 
