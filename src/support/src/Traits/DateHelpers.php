@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Support\Traits;
 
+use Carbon\OverflowMode;
 use InvalidArgumentException;
 use Symfony\Component\Uid\TimeBasedUidInterface;
 use Symfony\Component\Uid\Ulid;
@@ -38,23 +39,25 @@ trait DateHelpers
     public function plus(
         int $years = 0,
         int $months = 0,
-        int $weeks = 0,
-        int $days = 0,
-        int $hours = 0,
-        int $minutes = 0,
-        int $seconds = 0,
-        int $microseconds = 0,
-        ?bool $overflow = null
+        int|float $weeks = 0,
+        int|float $days = 0,
+        int|float $hours = 0,
+        int|float $minutes = 0,
+        int|float $seconds = 0,
+        int|float $microseconds = 0,
+        OverflowMode|bool|null $overflow = null,
+        ?int $anchorDay = null,
     ): static {
         $date = $this;
 
-        // Zero-unit operations also clone immutable dates.
-        if ($years !== 0) {
-            $date = $date->add('years', $years, $overflow);
+        // Keep Laravel's real methods with Carbon's full signature. Skip zero calendar units to avoid
+        // copying an immutable date, unless an anchor needs Carbon's overflow validation.
+        if ($years !== 0 || $anchorDay !== null) {
+            $date = $date->add('years', $years, $overflow, $anchorDay);
         }
 
         if ($months !== 0) {
-            $date = $date->add('months', $months, $overflow);
+            $date = $date->add('months', $months, $overflow, $anchorDay);
         }
 
         return $date->add("
@@ -69,22 +72,23 @@ trait DateHelpers
     public function minus(
         int $years = 0,
         int $months = 0,
-        int $weeks = 0,
-        int $days = 0,
-        int $hours = 0,
-        int $minutes = 0,
-        int $seconds = 0,
-        int $microseconds = 0,
-        ?bool $overflow = null
+        int|float $weeks = 0,
+        int|float $days = 0,
+        int|float $hours = 0,
+        int|float $minutes = 0,
+        int|float $seconds = 0,
+        int|float $microseconds = 0,
+        OverflowMode|bool|null $overflow = null,
+        ?int $anchorDay = null,
     ): static {
         $date = $this;
 
-        if ($years !== 0) {
-            $date = $date->sub('years', $years, $overflow);
+        if ($years !== 0 || $anchorDay !== null) {
+            $date = $date->sub('years', $years, $overflow, $anchorDay);
         }
 
         if ($months !== 0) {
-            $date = $date->sub('months', $months, $overflow);
+            $date = $date->sub('months', $months, $overflow, $anchorDay);
         }
 
         return $date->sub("
