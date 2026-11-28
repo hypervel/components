@@ -116,6 +116,13 @@ class DateFacadeTest extends TestCase
         $this->assertSame('de', $immutable->locale());
     }
 
+    public function testFactoryConfiguredWithMutableDatesIsRejectedAtRegistration(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        Date::use(new Factory);
+    }
+
     public function testFactoryCreatorsMustReturnImmutableDates(): void
     {
         DateFactory::useFactory(new class([], CarbonImmutable::class) extends Factory {

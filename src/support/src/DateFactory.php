@@ -275,6 +275,10 @@ class DateFactory
     #[BootOnly]
     public static function useFactory(Factory $factory): void
     {
+        if (! is_a($factory->getClassName(), BaseCarbonImmutable::class, true)) {
+            throw new InvalidArgumentException('Configure the date factory with an immutable Carbon class.');
+        }
+
         static::$factory = $factory;
 
         static::$dateClass = null;
