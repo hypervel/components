@@ -23,7 +23,9 @@ use Hypervel\Database\Capsule\Manager as DB;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\ConnectionResolverInterface as Resolver;
+use Hypervel\Database\Eloquent\Attributes\Boot;
 use Hypervel\Database\Eloquent\Attributes\CollectedBy;
+use Hypervel\Database\Eloquent\Attributes\Initialize;
 use Hypervel\Database\Eloquent\Attributes\ObservedBy;
 use Hypervel\Database\Eloquent\Attributes\RouteKey;
 use Hypervel\Database\Eloquent\Attributes\Table;
@@ -92,6 +94,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionClass;
 use ReflectionClassConstant;
+use ReflectionException;
 use ReflectionProperty;
 use RuntimeException;
 use stdClass;
@@ -2866,6 +2869,32 @@ class DatabaseEloquentModelTest extends TestCase
     {
         $model = new ModelStubWithTrait;
         $this->assertTrue($model->fooBarIsInitialized);
+    }
+
+    public function testAttributedBootMethodMustBeStatic(): void
+    {
+        $this->expectException(ReflectionException::class);
+        $this->expectExceptionMessage('registerObservers');
+
+        new class extends Model {
+            #[Boot]
+            protected function registerObservers(): void
+            {
+            }
+        };
+    }
+
+    public function testPrivateModelInitializerReportsItsVisibility(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('::applyDefaults] must be protected or public');
+
+        new class extends Model {
+            #[Initialize]
+            private function applyDefaults(): void
+            {
+            }
+        };
     }
 
     public function testAppendingOfAttributes(): void

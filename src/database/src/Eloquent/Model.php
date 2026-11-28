@@ -498,8 +498,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     {
         $class = static::class;
 
-        $booted = [];
-
         static::$traitInitializers[$class] = [];
 
         $uses = class_uses_recursive($class);
@@ -508,22 +506,22 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         $conventionalInitMethods = array_map(static fn ($trait) => 'initialize' . class_basename($trait), $uses);
 
         foreach ((new ReflectionClass($class))->getMethods() as $method) {
-            if (! in_array($method->getName(), $booted)
-                && $method->isStatic()
-                && (in_array($method->getName(), $conventionalBootMethods)
-                || $method->getAttributes(Boot::class) !== [])) {
-                $method->invoke(null);
+            $name = $method->getName();
 
-                $booted[] = $method->getName();
+            if (($method->isStatic() && in_array($name, $conventionalBootMethods, true))
+                || $method->getAttributes(Boot::class) !== []) {
+                $method->invoke(null);
             }
 
-            if (in_array($method->getName(), $conventionalInitMethods)
+            if (in_array($name, $conventionalInitMethods, true)
                 || $method->getAttributes(Initialize::class) !== []) {
-                static::$traitInitializers[$class][] = $method->getName();
+                if ($method->isPrivate()) {
+                    throw new LogicException("Model initializer [{$class}::{$name}] must be protected or public.");
+                }
+
+                static::$traitInitializers[$class][] = $name;
             }
         }
-
-        static::$traitInitializers[$class] = array_unique(static::$traitInitializers[$class]);
     }
 
     /**

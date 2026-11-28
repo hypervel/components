@@ -2074,6 +2074,33 @@ static::created(queueable(function (User $user) {
 }));
 ```
 
+In a model trait, use `#[Boot]` to register listeners once per model class and `#[Initialize]` to set up each model instance. Both hooks keep working if you rename the trait.
+
+```php
+use Hypervel\Database\Eloquent\Attributes\Boot;
+use Hypervel\Database\Eloquent\Attributes\Initialize;
+use Hypervel\Database\Eloquent\Model;
+
+trait ExpiresAfterThirtyDays
+{
+    #[Boot]
+    protected static function setDefaultExpiration(): void
+    {
+        static::creating(function (Model $model): void {
+            $model->expires_at ??= now()->addDays(30);
+        });
+    }
+
+    #[Initialize]
+    protected function castExpiration(): void
+    {
+        $this->mergeCasts(['expires_at' => 'datetime']);
+    }
+}
+```
+
+Use protected or public hooks so subclasses inherit them. If you override an attributed hook, repeat the attribute on the override. For hooks that models are expected to override or wrap by name, Eloquent also recognizes `boot{Trait}` and `initialize{Trait}`, such as `bootSoftDeletes`.
+
 > [!WARNING]
 > Model event listeners and observers are registered on the worker-wide event dispatcher in Hypervel. Register them while your application or model boots, not from request-specific code.
 

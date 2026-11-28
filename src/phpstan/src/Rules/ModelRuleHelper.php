@@ -189,7 +189,8 @@ class ModelRuleHelper
             }
 
             if (in_array(strtolower($method->getName()), ['booting', 'boot', 'booted'], true)
-                || ($method->isStatic() && (isset($bootMethods[$method->getName()]) || $method->getAttributes(Boot::class) !== []))
+                || ($method->isStatic() && isset($bootMethods[$method->getName()]))
+                || $method->getAttributes(Boot::class) !== []
                 || isset($initializeMethods[$method->getName()])
                 || $method->getAttributes(Initialize::class) !== []) {
                 return false;
