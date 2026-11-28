@@ -40,9 +40,9 @@ class CorrectValidationRules
         $validator->hasRule('name', 'required|string');
 
         Rule::anyOf([...$rules, ['required', 'string']]);
-        new DataRule('regex:/^(a|b)$/', ['required', 'string']);
-        new DataRule($prefix . '|b)$/');
-        new DataRule('regex:/^(' . $pattern . '|b)$/');
+        new DataRule(['regex:/^(a|b)$/'], ['required', 'string']);
+        new DataRule([$prefix . '|b)$/']);
+        new DataRule(['regex:/^(' . $pattern . '|b)$/']);
     }
 
     public function prompts(FormBuilder $form): void

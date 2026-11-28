@@ -22,7 +22,7 @@ class NoPipeSeparatedValidationRulesAttributeRuleTest extends RuleTestCase
             [NoPipeSeparatedValidationRulesRuleTest::fixable('required|email'), 12],
             [NoPipeSeparatedValidationRulesRuleTest::fixable('required|string'), 16],
             [NoPipeSeparatedValidationRulesRuleTest::fixable('max:5|min:1'), 18],
-            [NoPipeSeparatedValidationRulesRuleTest::fixable('required|string'), 20],
+            [NoPipeSeparatedValidationRulesRuleTest::unfixable('regex:/^(a|b)$/') . NoPipeSeparatedValidationRulesRuleTest::REGEX_TIP, 22],
         ]);
     }
 

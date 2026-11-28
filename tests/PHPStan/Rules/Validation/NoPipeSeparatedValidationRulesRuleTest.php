@@ -36,6 +36,7 @@ class NoPipeSeparatedValidationRulesRuleTest extends RuleTestCase
             [self::fixable('required|string'), 45],
             [self::fixable('required|max:500'), 46],
             [self::fixable('required|string'), 47],
+            [self::fixable('required|string'), 48],
             [self::fixable('required|string'), 50],
             [self::DYNAMIC, 51],
             [self::DYNAMIC, 52],
@@ -59,7 +60,6 @@ class NoPipeSeparatedValidationRulesRuleTest extends RuleTestCase
             [self::fixable('required|min:3'), 81],
             [self::fixable('required|max:5'), 82],
             [self::fixable('required|string'), 87],
-            [self::fixable('max:5|min:1'), 87],
             [self::DYNAMIC, 88],
             [self::unfixable('required|regex:/^(a|b)$/') . self::REGEX_TIP, 89],
         ]);

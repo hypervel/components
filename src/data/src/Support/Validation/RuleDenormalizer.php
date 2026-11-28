@@ -22,23 +22,34 @@ class RuleDenormalizer
      * Convert one declaration into Validator rules.
      *
      * @param null|Closure(FieldReference, ValidationPath): string $resolveField
-     * @return list<object|string>
+     * @return list<array|object|string>
      */
     public function execute(mixed $rule, ValidationPath $path, ?Closure $resolveField = null): array
     {
         if (is_string($rule)) {
-            // A regex may contain |, so a string starting with one is a single rule; other strings split like Laravel's.
-            // The names match Laravel's ValidationRuleParser::ruleIsRegex().
-            return in_array(strtolower(explode(':', $rule, 2)[0]), ['regex', 'not_regex', 'notregex'], true)
-                ? [$rule]
-                : explode('|', $rule);
+            return explode('|', $rule);
+        }
+
+        if ($rule instanceof Rule) {
+            $rules = [];
+
+            foreach ($rule->get() as $declaration) {
+                array_push($rules, ...$this->execute($declaration, $path, $resolveField));
+            }
+
+            return $rules;
         }
 
         if (is_array($rule)) {
             $rules = [];
 
-            foreach ($rule as $nestedRule) {
-                array_push($rules, ...$this->execute($nestedRule, $path, $resolveField));
+            // Keep Validator list entries intact. Spatie splits strings and flattens structured rules here.
+            foreach ($rule as $item) {
+                if ($item instanceof ValidationRule) {
+                    array_push($rules, ...$this->execute($item, $path, $resolveField));
+                } else {
+                    $rules[] = $item;
+                }
             }
 
             return $rules;
@@ -56,10 +67,6 @@ class RuleDenormalizer
             $rules = $rule->getRules($path);
 
             return is_array($rules) ? $rules : [$rules];
-        }
-
-        if ($rule instanceof Rule) {
-            return $this->execute($rule->get(), $path, $resolveField);
         }
 
         return [$rule];

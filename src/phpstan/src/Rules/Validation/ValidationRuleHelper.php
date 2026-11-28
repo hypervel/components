@@ -30,7 +30,6 @@ use function implode;
 use function in_array;
 use function sprintf;
 use function str_contains;
-use function strpos;
 use function strtolower;
 use function trim;
 use function var_export;
@@ -39,10 +38,9 @@ use function var_export;
  * Finds the validation rule strings the framework splits at "|", where they are written.
  *
  * The validator splits a string given as one attribute's rules, but never the strings of a
- * rules array, so `['regex:/a|b/']` keeps its pattern. Data splits strings at any depth,
- * except one whose rule is a regex.
+ * rules array, so `['regex:/a|b/']` keeps its pattern.
  *
- * @phpstan-type Shape self::MAP|self::SET|self::ANY_OF|self::PROMPT|self::DATA_MAP|self::DATA_SET
+ * @phpstan-type Shape self::MAP|self::SET|self::ANY_OF|self::PROMPT
  */
 #[AutowiredService]
 class ValidationRuleHelper
@@ -66,16 +64,6 @@ class ValidationRuleHelper
      * A prompt's validate argument: one set of rules, or a keyed array whose first value is one.
      */
     public const string PROMPT = 'prompt';
-
-    /**
-     * A Data class's attributes mapped to their rules.
-     */
-    public const string DATA_MAP = 'dataMap';
-
-    /**
-     * Data rules, at any depth.
-     */
-    public const string DATA_SET = 'dataSet';
 
     /**
      * Get the argument values the call passes for the given parameter, none when an argument is unpacked.
@@ -117,12 +105,8 @@ class ValidationRuleHelper
     public function check(Expr $value, string $shape, Scope $scope): array
     {
         return match ($shape) {
-            self::MAP => $this->checkItems($value, self::SET, $scope),
-            self::DATA_MAP => $this->checkItems($value, self::DATA_SET, $scope),
-            self::SET => $this->checkString($value, false, $scope),
-            self::DATA_SET => $value instanceof Array_
-                ? $this->checkItems($value, self::DATA_SET, $scope)
-                : $this->checkString($value, true, $scope),
+            self::MAP => $this->checkMap($value, $scope),
+            self::SET => $this->checkString($value, $scope),
             self::ANY_OF => $this->checkAlternatives($value, $scope),
             self::PROMPT => $this->checkPrompt($value, $scope),
         };
@@ -131,11 +115,9 @@ class ValidationRuleHelper
     /**
      * Report the split rule strings among the values of an array literal.
      *
-     * @param Shape $shape
-     *
      * @return list<IdentifierRuleError>
      */
-    private function checkItems(Expr $value, string $shape, Scope $scope): array
+    private function checkMap(Expr $value, Scope $scope): array
     {
         if (! $value instanceof Array_) {
             return [];
@@ -145,7 +127,7 @@ class ValidationRuleHelper
 
         foreach ($value->items as $item) {
             if (! $item->unpack) {
-                array_push($errors, ...$this->check($item->value, $shape, $scope));
+                array_push($errors, ...$this->checkString($item->value, $scope));
             }
         }
 
@@ -173,8 +155,8 @@ class ValidationRuleHelper
             $alternative = $item->value;
 
             array_push($errors, ...match (true) {
-                ! $alternative instanceof Array_ => $this->checkString($alternative, false, $scope),
-                $scope->getType($alternative)->isList()->no() => $this->check($alternative, self::MAP, $scope),
+                ! $alternative instanceof Array_ => $this->checkString($alternative, $scope),
+                $scope->getType($alternative)->isList()->no() => $this->checkMap($alternative, $scope),
                 default => [],
             });
         }
@@ -190,14 +172,14 @@ class ValidationRuleHelper
     private function checkPrompt(Expr $value, Scope $scope): array
     {
         if (! $value instanceof Array_) {
-            return $this->checkString($value, false, $scope);
+            return $this->checkString($value, $scope);
         }
 
         // A keyed array names the attribute with its first key and gives the rules as its first value.
         $first = $value->items[0] ?? null;
 
         return $first !== null && ! $first->unpack && $scope->getType($value)->isList()->no()
-            ? $this->checkString($first->value, false, $scope)
+            ? $this->checkString($first->value, $scope)
             : [];
     }
 
@@ -206,7 +188,7 @@ class ValidationRuleHelper
      *
      * @return list<IdentifierRuleError>
      */
-    private function checkString(Expr $value, bool $data, Scope $scope): array
+    private function checkString(Expr $value, Scope $scope): array
     {
         $type = $scope->getType($value);
 
@@ -216,7 +198,7 @@ class ValidationRuleHelper
             foreach ($strings as $string) {
                 $rules = $string->getValue();
 
-                if (str_contains($rules, '|') && ! ($data && $this->isRegex($rules))) {
+                if (str_contains($rules, '|')) {
                     // One of several values has no single replacement to name.
                     return [$this->buildError($value, count($strings) === 1 ? $rules : null)];
                 }
@@ -229,63 +211,29 @@ class ValidationRuleHelper
             return [];
         }
 
-        $pieces = $this->getPieces($value, $scope);
-
-        if (! array_any($pieces, static fn (?string $piece): bool => $piece !== null && str_contains($piece, '|'))) {
-            return [];
-        }
-
-        // Data keeps a string starting with a regex rule whole, so its rule name must be known.
-        if ($data && ! $this->hasNonRegexName($pieces[0] ?? null)) {
-            return [];
-        }
-
-        return [$this->buildError($value, null)];
+        return $this->containsKnownPipe($value, $scope) ? [$this->buildError($value, null)] : [];
     }
 
     /**
-     * Get the known text of each part of a built string, or null for a part that is not constant.
-     *
-     * @return list<null|string>
+     * Determine whether a known part of a built string contains a pipe.
      */
-    private function getPieces(Expr $value, Scope $scope): array
+    private function containsKnownPipe(Expr|InterpolatedStringPart $value, Scope $scope): bool
     {
+        if ($value instanceof InterpolatedStringPart) {
+            return str_contains($value->value, '|');
+        }
+
+        if ($value instanceof Concat) {
+            return $this->containsKnownPipe($value->left, $scope) || $this->containsKnownPipe($value->right, $scope);
+        }
+
+        if ($value instanceof InterpolatedString) {
+            return array_any($value->parts, fn (Expr|InterpolatedStringPart $part): bool => $this->containsKnownPipe($part, $scope));
+        }
+
         $strings = $scope->getType($value)->getConstantStrings();
 
-        if (count($strings) === 1) {
-            return [$strings[0]->getValue()];
-        }
-
-        return match (true) {
-            $value instanceof Concat => [...$this->getPieces($value->left, $scope), ...$this->getPieces($value->right, $scope)],
-            $value instanceof InterpolatedString => array_map(
-                fn (Expr|InterpolatedStringPart $part): ?string => $part instanceof InterpolatedStringPart
-                    ? $part->value
-                    : $this->getPieces($part, $scope)[0],
-                $value->parts,
-            ),
-            default => [null],
-        };
-    }
-
-    /**
-     * Determine whether the known start of a rule string shows a rule name that is not a regex.
-     */
-    private function hasNonRegexName(?string $start): bool
-    {
-        if ($start === null) {
-            return false;
-        }
-
-        $colon = strpos($start, ':');
-        $pipe = strpos($start, '|');
-
-        // A name running into "|" cannot be a regex rule's name.
-        if ($pipe !== false && ($colon === false || $pipe < $colon)) {
-            return true;
-        }
-
-        return $colon !== false && ! $this->isRegex($start);
+        return count($strings) === 1 && str_contains($strings[0]->getValue(), '|');
     }
 
     /**

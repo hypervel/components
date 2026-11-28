@@ -1744,9 +1744,9 @@ $request->validate([
 
 The check covers rules passed to validation helpers and methods, form requests, data objects, conditional rules and prompts. Concatenated and interpolated strings are checked too. Run `phpstan analyse --fix` to convert unambiguous strings to arrays; rules with empty segments or surrounding whitespace require a manual change.
 
-A string holding a `regex` or `not_regex` rule is reported without a fix, because the validator also splits the pattern at its own `|`. Give the regex its own array element, where the validator keeps it whole. Data rules differ: a data rule string that starts with a regex rule is kept whole, so it is not reported.
+When a pipe-separated string contains a `regex` or `not_regex` rule, PHPStan reports it without an automatic fix. Give the regex its own array element so the validator keeps any `|` inside the pattern.
 
-Rule arrays built in variables, helpers or closures are not followed. Constants and conditional values inside a directly supplied array are checked. You may disable the rule using `noPipeSeparatedValidationRules`.
+An explicit rule list treats each string as one rule, so PHPStan skips pipes inside its elements. Rule arrays built in variables, helpers or closures are not followed. Constants and conditional values inside a directly supplied array are checked. You may disable the rule using `noPipeSeparatedValidationRules`.
 
 <a name="deprecations"></a>
 ### Deprecations

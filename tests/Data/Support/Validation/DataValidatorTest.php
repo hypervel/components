@@ -995,6 +995,19 @@ class DataValidatorTest extends TestCase
         ]);
     }
 
+    public function testStructuredRuleParametersCannotTriggerDistinctOnFinishedItems(): void
+    {
+        $rules = HookRulesParentDataFixture::factory()
+            ->beforeRules(static fn (DataProperty $property): ?array => $property->name === 'name'
+                ? [['in', 'distinct']]
+                : null)
+            ->getValidationRules([
+                'children' => [new HookRulesChildDataFixture('finished'), ['name' => 'distinct']],
+            ]);
+
+        $this->assertSame([['in', 'distinct']], $rules['children.1.name']);
+    }
+
     /**
      * Test finished properties cannot narrow a nested distinct identity.
      */

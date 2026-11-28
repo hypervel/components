@@ -757,6 +757,7 @@ In `config/data.php`, the `casts`, `transformers`, `normalizers`, and `rule_infe
 Review these behavior differences in ported code:
 
 - `Resource` authorizes and validates request input, like `Data` and `Dto`.
+- In rule arrays, give each rule its own element. Wrap a bare regex containing `|` in an array. See [validation attributes](/docs/{{version}}/data-objects#validation-attributes).
 - A named factory that receives a request and returns the finished object must validate the request itself.
 - When `from()` receives several payloads, the combined input is validated once, and a later explicit `null` replaces an earlier value.
 - Responses use the `200` status code for `POST` requests. Set `201` in `withResponse()` instead of overriding `calculateResponseStatus()`.

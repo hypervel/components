@@ -75,14 +75,14 @@ class RuleNormalizerTest extends TestCase
     public function testSplitsRulesBeforeARegex(): void
     {
         $this->assertEquals([new NotRegex('/test|ok/')], $this->mapper->execute(['not_regex:/test|ok/']));
-        $this->assertEquals([new Required, new Regex('/^a/')], $this->mapper->execute(['required|regex:/^a/']));
-        $this->assertEquals([new Required, new NotRegex('/^a/')], $this->mapper->execute(['required|not_regex:/^a/']));
+        $this->assertEquals([new Required, new Regex('/^a/')], $this->mapper->execute('required|regex:/^a/'));
+        $this->assertEquals([new Required, new NotRegex('/^a/')], $this->mapper->execute('required|not_regex:/^a/'));
     }
 
     public function testKeepsRegexRuleAliasesWhole(): void
     {
         $this->assertEquals([new Regex('/test|ok/')], $this->mapper->execute(['Regex:/test|ok/']));
-        $this->assertEquals([new Rule('notregex:/test|ok/')], $this->mapper->execute(['notregex:/test|ok/']));
+        $this->assertEquals([new Rule(['notregex:/test|ok/'])], $this->mapper->execute(['notregex:/test|ok/']));
     }
 
     public function testCanMapMultipleRules(): void
@@ -92,12 +92,12 @@ class RuleNormalizerTest extends TestCase
 
     public function testCanMapMultipleConcatenatedRules(): void
     {
-        $this->assertEquals([new Required, new Min(0)], $this->mapper->execute(['required|min:0']));
+        $this->assertEquals([new Required, new Min(0)], $this->mapper->execute('required|min:0'));
     }
 
     public function testCanMapFaultyRules(): void
     {
-        $this->assertEquals([new Rule('min:')], $this->mapper->execute(['min:']));
+        $this->assertEquals([new Rule(['min:'])], $this->mapper->execute(['min:']));
     }
 
     public function testCanMapHypervelRuleObjects(): void
@@ -185,7 +185,9 @@ class RuleNormalizerTest extends TestCase
     #[DataProvider('rulesNoAttributeCanHold')]
     public function testKeepsRulesNoAttributeCanHoldAsWritten(string $rule): void
     {
-        $this->assertEquals([new Rule($rule)], $this->mapper->execute($rule));
+        $normalized = $this->mapper->execute($rule);
+
+        $this->assertSame([$rule], (new RuleDenormalizer)->execute($normalized, ValidationPath::create()));
     }
 
     /**

@@ -23,7 +23,7 @@ class NoPipeSeparatedValidationRulesReturnRuleTest extends RuleTestCase
             [NoPipeSeparatedValidationRulesRuleTest::fixable('required|string|max:255'), 22],
             [NoPipeSeparatedValidationRulesRuleTest::unfixable('regex:/^(a|b)$/') . NoPipeSeparatedValidationRulesRuleTest::REGEX_TIP, 24],
             [NoPipeSeparatedValidationRulesRuleTest::fixable('required|string'), 44],
-            [NoPipeSeparatedValidationRulesRuleTest::fixable('required|min:1'), 45],
+            [NoPipeSeparatedValidationRulesRuleTest::unfixable('regex:/^(a|b)$/') . NoPipeSeparatedValidationRulesRuleTest::REGEX_TIP, 46],
         ]);
     }
 
