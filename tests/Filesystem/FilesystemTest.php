@@ -14,7 +14,6 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JsonException;
 use PharData;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use RuntimeException;
 use SplFileInfo;
@@ -97,7 +96,6 @@ class FilesystemTest extends TestCase
         $this->assertStringEqualsFile($tempFile, 'Hello World');
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testReplaceUsesOrdinaryFilePermissionsByDefault(): void
     {
         $path = $this->tempDir . '/ordinary.txt';
@@ -117,7 +115,6 @@ class FilesystemTest extends TestCase
         }
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testReplaceWritesContentsBeforeApplyingARestrictiveMode(): void
     {
         $path = $this->tempDir . '/read-only.txt';
@@ -145,7 +142,6 @@ class FilesystemTest extends TestCase
         $this->assertSame($before, $this->temporaryFilesWithPrefix($prefix));
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testReplaceRejectsAnUnwritableTargetDirectoryAndRemovesTheFallbackTempFile(): void
     {
         $directory = $this->tempDir . '/unwritable';
@@ -210,7 +206,6 @@ class FilesystemTest extends TestCase
         }
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testReplaceWhenUnixSymlinkExists(): void
     {
         $tempFile = $this->tempDir . '/file.txt';
@@ -261,7 +256,6 @@ class FilesystemTest extends TestCase
         $this->assertSame('0755', $filePermission);
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testSetChmodAcceptsZeroMode(): void
     {
         $path = $this->tempDir . '/zero-mode.txt';
@@ -439,7 +433,6 @@ class FilesystemTest extends TestCase
         $this->assertFileDoesNotExist($this->tempDir . '/foo/file.txt');
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testDeleteDirectoryRemovesLinkWithoutDeletingTargetContents(): void
     {
         $target = $this->tempDir . '/target';
@@ -454,7 +447,6 @@ class FilesystemTest extends TestCase
         $this->assertFileExists($target . '/file.txt');
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testDeleteDirectoryRemovesBrokenLink(): void
     {
         $link = $this->tempDir . '/broken-link';
@@ -527,7 +519,6 @@ class FilesystemTest extends TestCase
         $this->assertSame(['/root/first', '/root/second'], $filesystem->deleted);
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testDeleteDirectoriesDoesNotTraverseLinkedChildren(): void
     {
         $parent = $this->tempDir . '/parent';
@@ -557,7 +548,6 @@ class FilesystemTest extends TestCase
         $this->assertFileDoesNotExist($this->tempDir . '/baz/file.txt');
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testCleanDirectoryEmptiesLinkedDirectory(): void
     {
         $target = $this->tempDir . '/clean-target';

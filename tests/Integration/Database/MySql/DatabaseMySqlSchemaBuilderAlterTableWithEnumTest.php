@@ -6,10 +6,8 @@ namespace Hypervel\Tests\Integration\Database\MySql;
 
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\Schema;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
-#[RequiresOperatingSystem('Linux|Darwin')]
 #[RequiresPhpExtension('pdo_mysql')]
 class DatabaseMySqlSchemaBuilderAlterTableWithEnumTest extends MySqlTestCase
 {

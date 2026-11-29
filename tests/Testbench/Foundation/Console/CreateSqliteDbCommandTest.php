@@ -11,12 +11,10 @@ use Hypervel\Testbench\TestbenchServiceProvider;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Testbench\TestCase;
 use Override;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use PHPUnit\Framework\Attributes\Test;
 
 use function Hypervel\Filesystem\join_paths;
 
-#[RequiresOperatingSystem('Linux|Darwin')]
 class CreateSqliteDbCommandTest extends TestCase
 {
     use InteractsWithSqliteDatabaseFile;

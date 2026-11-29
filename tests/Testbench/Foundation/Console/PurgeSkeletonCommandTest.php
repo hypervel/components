@@ -17,7 +17,6 @@ use Hypervel\Tests\Testbench\Concerns\PreservesSkeletonFiles;
 use Hypervel\Tests\Testbench\Fixtures\Providers\Phase2ConsoleServiceProvider;
 use Hypervel\Tests\Testbench\TestCase;
 use Override;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -25,7 +24,6 @@ use Symfony\Component\Console\Input\ArrayInput;
 use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Testbench\package_path;
 
-#[RequiresOperatingSystem('Linux|Darwin')]
 class PurgeSkeletonCommandTest extends TestCase
 {
     use PreservesSkeletonFiles;

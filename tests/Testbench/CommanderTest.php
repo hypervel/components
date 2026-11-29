@@ -20,8 +20,6 @@ use Hypervel\Tests\Testbench\Fixtures\Providers\MergedConfigServiceProvider;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
-use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\Test;
 use ReflectionMethod;
 use RuntimeException;
@@ -36,7 +34,6 @@ use function Hypervel\Testbench\package_path;
 use function Hypervel\Testbench\remote;
 use function Hypervel\Testbench\uses_default_skeleton;
 
-#[RequiresOperatingSystem('Linux|Darwin')]
 class CommanderTest extends TestCase
 {
     use InteractsWithSqliteDatabaseFile;
@@ -435,7 +432,6 @@ class CommanderTest extends TestCase
     }
 
     #[Test]
-    #[RequiresPhpExtension('pcntl')]
     public function itReportsSignalCleanupFailuresWithoutReplacingTheSignalStatus(): void
     {
         $process = new Process(
@@ -454,7 +450,6 @@ class CommanderTest extends TestCase
     }
 
     #[Test]
-    #[RequiresPhpExtension('pcntl')]
     public function itPreservesTheUpstreamSuccessfulSigintStatusAfterCleanupFailure(): void
     {
         $process = new Process(

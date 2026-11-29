@@ -13,9 +13,7 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use League\Flysystem\Filesystem;
 use League\Flysystem\Local\LocalFilesystemAdapter as FlysystemLocalAdapter;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 
-#[RequiresOperatingSystem('Linux|Darwin')]
 #[WithConfig('filesystems.disks.local.serve', true)]
 class ServeFileTest extends TestCase
 {

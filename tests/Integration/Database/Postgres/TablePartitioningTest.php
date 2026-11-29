@@ -12,11 +12,9 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
 #[RequiresPhpExtension('pdo_pgsql')]
-#[RequiresOperatingSystem('Linux|Darwin')]
 class TablePartitioningTest extends PostgresTestCase
 {
     private const string FIRST_TENANT = '01800000-0000-7000-8000-00000000000a';

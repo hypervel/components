@@ -11,13 +11,11 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Tests\Integration\Database\DatabaseTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Throwable;
 
 use function Hypervel\Testbench\remote;
 
-#[RequiresPhpExtension('pcntl')]
 #[WithMigration('hypervel', 'queue')]
 #[WithConfig('queue.default', 'database')]
 class QueueTransactionTest extends DatabaseTestCase

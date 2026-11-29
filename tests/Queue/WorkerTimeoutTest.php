@@ -15,8 +15,6 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\Process;
 
-#[RequiresPhpExtension('pcntl')]
-#[RequiresPhpExtension('posix')]
 #[RequiresPhpExtension('pdo_sqlite')]
 class WorkerTimeoutTest extends TestCase
 {

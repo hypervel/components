@@ -10,8 +10,6 @@ use Hypervel\Testbench\Foundation\Process\ProcessDecorator;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Testbench\Fixtures\ServeMasterReadyServiceProvider;
 use Hypervel\Tests\Testbench\Fixtures\ServeWorkerConfigurationServiceProvider;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
-use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
@@ -20,7 +18,6 @@ use function Hypervel\Support\php_binary;
 use function Hypervel\Testbench\package_path;
 use function Hypervel\Testbench\remote;
 
-#[RequiresOperatingSystem('Linux|Darwin')]
 class CommanderServeTest extends TestCase
 {
     use InteractsWithSqliteDatabaseFile;
@@ -74,7 +71,6 @@ class CommanderServeTest extends TestCase
     }
 
     #[Test]
-    #[RequiresPhpExtension('pcntl')]
     public function itRecyclesWorkersWithTheConfigurationTheServerBootedWith(): void
     {
         $files = new Filesystem;
@@ -131,7 +127,6 @@ class CommanderServeTest extends TestCase
     }
 
     #[Test]
-    #[RequiresPhpExtension('pcntl')]
     public function itRestoresACustomSkeletonWhenTheTerminalInterruptsServe(): void
     {
         $filesystem = new Filesystem;
@@ -182,7 +177,6 @@ class CommanderServeTest extends TestCase
     }
 
     #[Test]
-    #[RequiresPhpExtension('pcntl')]
     public function itServesTheWorkbenchAuthenticationPagesWithTheirAssetsAndSyncLinks(): void
     {
         $filesystem = new Filesystem;

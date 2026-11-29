@@ -21,7 +21,6 @@ use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Override;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Symfony\Component\Finder\Finder;
 use Symfony\Component\Finder\SplFileInfo;
@@ -411,7 +410,6 @@ class BladeTest extends TestCase
         $compiler->received('compile')->with($path)->times(1);
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testViewCacheCommandCompilesNamespacedViewsAtThePathTheyRenderFrom(): void
     {
         View::addNamespace('components', join_paths(__DIR__, 'Fixtures', 'templates', 'components', '..', 'components'));

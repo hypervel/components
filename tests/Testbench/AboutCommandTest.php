@@ -6,12 +6,10 @@ namespace Hypervel\Tests\Testbench;
 
 use Hypervel\Testbench\Concerns\Database\InteractsWithSqliteDatabaseFile;
 use Hypervel\Testbench\TestCase;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use PHPUnit\Framework\Attributes\Test;
 
 use function Hypervel\Testbench\remote;
 
-#[RequiresOperatingSystem('Linux|Darwin')]
 class AboutCommandTest extends TestCase
 {
     use InteractsWithSqliteDatabaseFile;

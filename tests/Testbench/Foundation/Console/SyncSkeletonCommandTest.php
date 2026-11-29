@@ -17,7 +17,6 @@ use Hypervel\Tests\Testbench\Fixtures\Providers\Phase2ConsoleServiceProvider;
 use Hypervel\Tests\Testbench\TestCase;
 use Override;
 use PHPUnit\Framework\Attributes\Depends;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionProperty;
@@ -28,7 +27,6 @@ use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Testbench\package_path;
 use function Hypervel\Testbench\testbench_path;
 
-#[RequiresOperatingSystem('Linux|Darwin')]
 class SyncSkeletonCommandTest extends TestCase
 {
     use PreservesSkeletonFiles;

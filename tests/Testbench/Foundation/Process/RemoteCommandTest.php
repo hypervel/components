@@ -13,7 +13,6 @@ use Hypervel\Testbench\Concerns\Database\InteractsWithSqliteDatabaseFile;
 use Hypervel\Testbench\Foundation\Process\ProcessDecorator;
 use Hypervel\Testbench\Foundation\Process\ProcessResult;
 use Hypervel\Testbench\TestCase;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use PHPUnit\Framework\Attributes\Test;
 use ReflectionClass;
 use ReflectionProperty;
@@ -22,7 +21,6 @@ use Symfony\Component\Process\Process as SymfonyProcess;
 
 use function Hypervel\Testbench\remote;
 
-#[RequiresOperatingSystem('Linux|Darwin')]
 #[WithConfig('app.key', 'SECXIvnK5r28GVIWUAxmbBSjTsmF')]
 class RemoteCommandTest extends TestCase
 {
