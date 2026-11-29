@@ -150,7 +150,7 @@ You may add this middleware to the `middleware` option in your application's `co
 <a name="data-pruning"></a>
 ### Data Pruning
 
-When Telescope is enabled, it schedules `telescope:prune` daily at 01:13 and keeps the last 24 hours of entries. In `config/telescope.php`, use `pruning.hours` to change retention and `pruning.keep_exceptions` to retain exceptions. Change `pruning.schedule` to choose another time, or set `pruning.enabled` to `false` to turn off automatic pruning.
+When Telescope is enabled and its storage driver provides a `PrunableRepository`, it schedules `telescope:prune` daily at 01:13 and keeps the last 24 hours of entries. In `config/telescope.php`, use `pruning.hours` to change retention and `pruning.keep_exceptions` to retain exceptions. Change `pruning.schedule` to choose another time, or set `pruning.enabled` to `false` to turn off automatic pruning.
 
 > [!WARNING]
 > Without regular cleanup, the Telescope entries table can grow quickly.

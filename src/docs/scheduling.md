@@ -533,6 +533,8 @@ Schedule::daily()
 
 Packages register their maintenance commands when you run the scheduler. Use `php artisan schedule:list` to see the tasks enabled for your app. Their times use `app.schedule_timezone`, falling back to `app.timezone` (UTC by default). If the early morning is busy for your app, change the task's `schedule` in its package config. Set its `enabled` option to `false` to manage it yourself.
 
+Database maintenance runs on the configured connections. If your app stores data on other connections selected per request, use a scheduled closure to call the relevant Artisan commands inside `DB::usingConnection()` for each connection.
+
 > [!WARNING]
 > Keep the scheduler running when it owns cleanup. Expired cache rows, stale Redis tag references and expired tokens can continue to accumulate even though the application no longer uses them.
 

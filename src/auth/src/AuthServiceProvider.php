@@ -56,12 +56,12 @@ class AuthServiceProvider extends ServiceProvider
             $scheduled = [];
 
             foreach ($config->array('auth.passwords') as $name => $broker) {
-                if (! $config->boolean("auth.passwords.{$name}.pruning.enabled", false) || $broker['driver'] !== 'database') {
+                if (! $config->boolean("auth.passwords.{$name}.pruning.enabled", false) || $config->string("auth.passwords.{$name}.driver") !== 'database') {
                     continue;
                 }
 
                 $expression = $config->string("auth.passwords.{$name}.pruning.schedule");
-                $connection = $broker['connection'] ?? $config->nullableString('database.default', null);
+                $connection = $broker['connection'] ?? $config->string('database.default');
 
                 // Brokers sharing a token table need only one sweep per schedule.
                 if (! isset($scheduled[$connection][$broker['table']][$expression])) {

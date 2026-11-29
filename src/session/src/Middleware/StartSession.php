@@ -12,6 +12,7 @@ use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Debug\ExceptionHandler as ExceptionHandlerContract;
 use Hypervel\Contracts\Session\Session;
+use Hypervel\Database\ConnectionResolver;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Route;
 use Hypervel\Session\SessionManager;
@@ -162,10 +163,26 @@ class StartSession
      */
     protected function collectGarbage(Session $session): void
     {
+        if ($session->isReadOnly()) {
+            return;
+        }
+
         $config = $this->manager->getSessionConfig();
 
-        // Hypervel schedules database and file cleanup so requests don't repeat storage sweeps.
-        if (! $session->isReadOnly() && ! SessionManager::usesScheduledGarbageCollection($config) && $this->configHitsLottery($config)) {
+        if (SessionManager::usesScheduledGarbageCollection($config)) {
+            // Scheduled cleanup cannot reach a database selected only for this request.
+            if ($config['driver'] !== 'database' || $config['connection'] !== null) {
+                return;
+            }
+
+            $connection = CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY);
+
+            if ($connection === null || $connection === $this->manager->getContainer()->make('config')->string('database.default')) {
+                return;
+            }
+        }
+
+        if ($this->configHitsLottery($config)) {
             $session->getHandler()->gc($this->getSessionLifetimeInSeconds());
         }
     }

@@ -8,6 +8,7 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Http\Response;
 use Hypervel\Session\NullSessionHandler;
 use Hypervel\Session\TokenMismatchException;
+use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Facades\Session;
@@ -69,6 +70,21 @@ class SessionPersistenceTest extends TestCase
 
         Route::get('/', fn (): string => 'ok')->middleware('web');
         $this->get('/')->assertOk();
+
+        $this->assertSame($collects, $handler->collected);
+    }
+
+    #[TestWith([null, 'tenant', true])]
+    #[TestWith([null, null, false])]
+    #[TestWith(['sessions', 'tenant', false])]
+    public function testRequestLotteryCoversOnlyDatabaseSessionsOutsideTheScheduledConnection(?string $connection, ?string $target, bool $collects): void
+    {
+        $handler = new FakeNullSessionHandler;
+        Session::extend('database', fn () => $handler);
+        config(['session.driver' => 'database', 'session.connection' => $connection, 'session.lottery' => [1, 1]]);
+        Route::get('/', fn (): string => 'ok')->middleware('web');
+
+        DB::usingConnection($target ?? config()->string('database.default'), fn () => $this->get('/')->assertOk());
 
         $this->assertSame($collects, $handler->collected);
     }

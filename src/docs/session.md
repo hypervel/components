@@ -97,6 +97,8 @@ Hypervel schedules `session:garbage-collect` at 27 minutes past each hour for da
 > [!WARNING]
 > Keep the [scheduler](/docs/{{version}}/scheduling#running-the-scheduler) running, or expired database rows and session files will accumulate. If each server stores its own session files, run the scheduler on each of those servers and leave the global `Schedule::alwaysOnOneServer()` setting off.
 
+If you leave `session.connection` unset and select a different database with `DB::usingConnection()` during a request, that database still uses the request lottery.
+
 To choose another time, change `garbage_collection.schedule` in `config/session.php`. If you don't run the scheduler, set `garbage_collection.enabled` to `false` to restore the request lottery. By default, two in every hundred writable session requests collect garbage on average. To manage cleanup externally, also set `lottery` to `[0, 100]` and run the command yourself:
 
 ```shell
