@@ -17,6 +17,8 @@ use RuntimeException;
 use SplFileInfo;
 use Throwable;
 
+use function Hypervel\Filesystem\glob_quote;
+
 class Bootstrapper
 {
     protected const string RUNTIME_PROCESS_MARKER = '.testbench-process';
@@ -425,7 +427,7 @@ class Bootstrapper
             // A dir is stale when its owning PID is dead, reused by this process
             // without being the active copy, or an identity-matched orphaned
             // serve master whose parent exited.
-            foreach (glob($tempDirectory . '/hypervel-components-testbench-*') ?: [] as $staleDirectory) {
+            foreach (glob(glob_quote($tempDirectory) . '/hypervel-components-testbench-*') ?: [] as $staleDirectory) {
                 if (! $filesystem->isDirectory($staleDirectory)) {
                     continue;
                 }

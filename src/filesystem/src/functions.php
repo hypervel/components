@@ -22,3 +22,27 @@ function join_paths($basePath, ...$paths): string
 
     return $basePath . implode('', $paths);
 }
+
+/**
+ * Quote a literal path or filename for use in a glob pattern.
+ */
+function glob_quote(string $path): string
+{
+    return addcslashes($path, '\*?[{');
+}
+
+/**
+ * Quote the first matching directory prefix, leaving the caller's pattern intact.
+ */
+function glob_quote_prefix(string $pattern, string ...$directories): string
+{
+    foreach ($directories as $directory) {
+        $directory = rtrim($directory, '/');
+
+        if ($pattern === $directory || str_starts_with($pattern, $directory . '/')) {
+            return glob_quote($directory) . substr($pattern, strlen($directory));
+        }
+    }
+
+    return $pattern;
+}

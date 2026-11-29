@@ -57,6 +57,7 @@ use function basename;
 use function count;
 use function explode;
 use function glob;
+use function Hypervel\Filesystem\glob_quote;
 use function implode;
 use function in_array;
 use function is_int;
@@ -1236,7 +1237,7 @@ class ConfigParser
         $this->configFiles = $configFiles;
 
         if ($this->configSourceResolver->shouldMergeFrameworkConfiguration()) {
-            foreach (glob(LoadConfiguration::frameworkConfigPath() . '/*.php') ?: [] as $file) {
+            foreach (glob(glob_quote(LoadConfiguration::frameworkConfigPath()) . '/*.php') ?: [] as $file) {
                 $this->frameworkConfigFiles[basename($file, '.php')] = $this->fileHelper->normalizePath($file);
             }
         }

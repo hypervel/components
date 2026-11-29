@@ -52,6 +52,17 @@ class DirectoryResolverTest extends PHPStanTestCase
     }
 
     #[Test]
+    public function itExpandsOnlyTheConfiguredPartOfARelativePattern(): void
+    {
+        $workingDirectory = $this->root . '/[literal]';
+        mkdir($workingDirectory . '/migrations');
+        $this->assertSame(
+            [$workingDirectory . '/migrations', $workingDirectory . '/missing'],
+            DirectoryResolver::resolve(['mig*', 'missing'], new FileHelper($workingDirectory)),
+        );
+    }
+
+    #[Test]
     public function itExpandsAGlobToTheDirectoriesItMatches(): void
     {
         self::assertSame(

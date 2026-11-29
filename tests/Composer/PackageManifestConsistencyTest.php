@@ -10,6 +10,8 @@ use Hypervel\Support\DefaultProviders;
 use Hypervel\Tests\TestCase;
 use JsonException;
 
+use function Hypervel\Filesystem\glob_quote;
+
 /**
  * Enforce root-checkable Composer structures without constraining package-specific metadata.
  */
@@ -159,7 +161,7 @@ class PackageManifestConsistencyTest extends TestCase
      */
     private function splitManifests(): array
     {
-        $manifests = glob(__DIR__ . '/../../src/*/composer.json');
+        $manifests = glob(glob_quote(dirname(__DIR__, 2)) . '/src/*/composer.json');
 
         $this->assertNotFalse($manifests);
 

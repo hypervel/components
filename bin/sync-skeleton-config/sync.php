@@ -23,6 +23,8 @@ use PhpToken;
 use RuntimeException;
 use Throwable;
 
+use function Hypervel\Filesystem\glob_quote;
+
 require dirname(__DIR__, 2) . '/vendor/autoload.php';
 
 class SkeletonConfigSync
@@ -43,7 +45,7 @@ class SkeletonConfigSync
 
         $sources = [];
 
-        foreach (glob($root . '/src/foundation/config/*.php') as $path) {
+        foreach (glob(glob_quote($root) . '/src/foundation/config/*.php') as $path) {
             $sources[basename($path)] = file_get_contents($path);
         }
 
@@ -88,7 +90,7 @@ class SkeletonConfigSync
             $this->validateKeys($options, ['files', 'preserve'], $skeleton);
             $files = $options['files'] ?? [];
             $preserved = $options['preserve'] ?? [];
-            $existing = array_map('basename', glob($root . "/skeletons/{$skeleton}/config/*.php"));
+            $existing = array_map('basename', glob(glob_quote($root . '/skeletons/' . $skeleton) . '/config/*.php'));
 
             foreach ($preserved as $name) {
                 if (array_key_exists($name, $sources)) {
@@ -142,7 +144,7 @@ class SkeletonConfigSync
 
         // This directory contains only generated overrides. Removed rules must not
         // leave obsolete stubs that config:publish would continue to prefer.
-        foreach (glob($root . '/src/foundation/config-stubs/*.php') as $path) {
+        foreach (glob(glob_quote($root) . '/src/foundation/config-stubs/*.php') as $path) {
             $relative = 'src/foundation/config-stubs/' . basename($path);
 
             if (! array_key_exists($relative, $expected)) {

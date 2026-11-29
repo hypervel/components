@@ -56,8 +56,8 @@ class AboutCommandTest extends TestCase
 
 class TestableAboutCommand extends AboutCommand
 {
-    public function hasPhpFiles(string $path, string $extension = 'php'): bool
+    public function hasPhpFiles(string $path): bool
     {
-        return parent::hasPhpFiles($path, $extension);
+        return parent::hasPhpFiles($path);
     }
 }

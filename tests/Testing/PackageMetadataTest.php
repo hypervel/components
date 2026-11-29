@@ -8,6 +8,8 @@ use Hypervel\Testing\TestingServiceProvider;
 use Hypervel\Tests\TestCase;
 use JsonException;
 
+use function Hypervel\Filesystem\glob_quote;
+
 class PackageMetadataTest extends TestCase
 {
     /**
@@ -95,7 +97,7 @@ class PackageMetadataTest extends TestCase
     {
         $paths = array_merge(
             [__DIR__ . '/../../composer.json'],
-            glob(__DIR__ . '/../../src/*/composer.json') ?: [],
+            glob(glob_quote(dirname(__DIR__, 2)) . '/src/*/composer.json') ?: [],
         );
 
         foreach ($paths as $path) {

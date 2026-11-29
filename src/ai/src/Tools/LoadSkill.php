@@ -20,6 +20,8 @@ use Hypervel\Support\Stringable as FluentString;
 use Stringable;
 use Symfony\Component\Finder\SplFileInfo;
 
+use function Hypervel\Filesystem\glob_quote;
+
 class LoadSkill implements Tool, Transient
 {
     /**
@@ -224,7 +226,7 @@ class LoadSkill implements Tool, Transient
             return new Collection(static::$discoveredSkills[$directory]);
         }
 
-        $skills = collect(glob($directory . '/*/SKILL.md') ?: [])
+        $skills = collect(glob(glob_quote($directory) . '/*/SKILL.md') ?: [])
             ->map(fn (string $file): ?Skill => Skill::fromDirectory(dirname($file)))
             ->filter();
 

@@ -26,6 +26,7 @@ use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function Hypervel\Filesystem\glob_quote;
 use function Hypervel\Filesystem\join_paths;
 
 abstract class TestCommandBase extends Command
@@ -598,7 +599,7 @@ abstract class TestCommandBase extends Command
 
         $tests = [];
 
-        foreach (glob($directory . DIRECTORY_SEPARATOR . 'profile-*.json') ?: [] as $path) {
+        foreach (glob(glob_quote($directory) . DIRECTORY_SEPARATOR . 'profile-*.json') ?: [] as $path) {
             /** @var array<int, array{name: string, duration: float}> $workerTests */
             $workerTests = json_decode((string) file_get_contents($path), associative: true, flags: JSON_THROW_ON_ERROR);
             $tests = array_merge($tests, $workerTests);
@@ -633,7 +634,7 @@ abstract class TestCommandBase extends Command
             return;
         }
 
-        foreach (glob($profileDirectory . DIRECTORY_SEPARATOR . '*') ?: [] as $path) {
+        foreach (glob(glob_quote($profileDirectory) . DIRECTORY_SEPARATOR . '*') ?: [] as $path) {
             if (is_file($path)) {
                 unlink($path);
             }

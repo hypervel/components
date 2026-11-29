@@ -23,17 +23,22 @@ mkdir -p "$app"
 git -C "$skeleton" archive HEAD | tar -x -C "$app"
 cp -R "$harness/Fixtures/app/." "$app/"
 
-versions=$(php -r '
+cd "$app"
+php -r '
+    require $argv[3] . "/../../../src/filesystem/src/functions.php";
+    $sourcePattern = Hypervel\Filesystem\glob_quote($argv[1]) . "/src/*";
     $versions = [];
-    foreach (glob($argv[1] . "/src/*/composer.json") as $file) {
+    foreach (glob($sourcePattern . "/composer.json") as $file) {
         $versions[json_decode(file_get_contents($file), true)["name"]] = "0.4.x-dev";
     }
-    echo json_encode($versions, JSON_UNESCAPED_SLASHES);
-' "$components")
-
-cd "$app"
-composer config repositories.framework "{\"type\":\"path\",\"url\":\"$framework\",\"options\":{\"symlink\":true}}"
-composer config repositories.components "{\"type\":\"path\",\"url\":\"$components/src/*\",\"options\":{\"symlink\":true,\"versions\":$versions}}"
+    $manifest = json_decode(file_get_contents("composer.json"), true, flags: JSON_THROW_ON_ERROR);
+    $manifest["repositories"] = [
+        "components" => ["type" => "path", "url" => $sourcePattern, "options" => ["symlink" => true, "versions" => $versions]],
+        "framework" => ["type" => "path", "url" => Hypervel\Filesystem\glob_quote($argv[2]), "options" => ["symlink" => true]],
+        ...($manifest["repositories"] ?? []),
+    ];
+    file_put_contents("composer.json", json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
+' "$components" "$framework" "$harness"
 composer require hypervel/sentry:0.4.x-dev --no-update -n
 
 php -r '
