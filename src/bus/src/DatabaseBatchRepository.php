@@ -46,13 +46,42 @@ class DatabaseBatchRepository implements PrunableBatchRepository
      */
     public function get(int $limit = 50, mixed $before = null): array
     {
-        $rows = $this->getConnection()->table($this->table)
+        return array_values($this->toBatches($this->getBatchRows($limit, $before)));
+    }
+
+    /**
+     * Retrieve a page of batches and its next cursor.
+     *
+     * Take the cursor from the rows read so a batch deleted while loading progress cannot hide the next page.
+     *
+     * @param positive-int $limit
+     * @return array{list<Batch>, ?string}
+     */
+    public function getPage(int $limit, mixed $before = null): array
+    {
+        $rows = $this->getBatchRows($limit + 1, $before);
+        $next = null;
+        if (count($rows) > $limit) {
+            array_pop($rows);
+            $next = $rows[array_key_last($rows)]->id;
+        }
+
+        return [array_values($this->toBatches($rows)), $next];
+    }
+
+    /**
+     * Read batch rows in descending cursor order.
+     *
+     * @return array<array-key, object>
+     */
+    private function getBatchRows(int $limit, mixed $before): array
+    {
+        return $this->getConnection()->table($this->table)
             ->orderByDesc('id')
             ->limit($limit)
             ->when($before !== null && $before !== '', fn ($q) => $q->where('id', '<', $before))
-            ->get();
-
-        return array_values($this->toBatches($rows->all()));
+            ->get()
+            ->all();
     }
 
     /**
