@@ -8,6 +8,7 @@ use Closure;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\DroppingStream;
 use GuzzleHttp\Psr7\Utils;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Http\Client\Destinations\DisallowedDestinationException;
 use Hypervel\Http\Client\Destinations\ResolvedDestination;
 use Hypervel\Http\Client\PendingRequest;
@@ -28,6 +29,7 @@ trait InteractsWithOAuthEndpoints
         $maxResponseSize = $this->maxOAuthResponseSize;
 
         return Http::acceptJson()
+            ->withTelescopeTags([TelescopeTag::Mcp])
             ->timeout(5)
             ->connectTimeout(2)
             ->withOptions(['allow_redirects' => false])

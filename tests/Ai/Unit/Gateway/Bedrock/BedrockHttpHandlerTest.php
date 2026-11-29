@@ -16,6 +16,7 @@ use GuzzleHttp\Psr7\Utils;
 use GuzzleHttp\TransferStats;
 use Hypervel\Ai\AiManager;
 use Hypervel\Ai\Gateway\Bedrock\BedrockHttpHandler;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Http\Client\Factory;
 use Hypervel\Http\Client\Request as HttpRequest;
 use Hypervel\Tests\Ai\Fixtures\BedrockHelpers;
@@ -52,6 +53,7 @@ class BedrockHttpHandlerTest extends TestCase
         $this->assertSame($request->getHeaderLine('Authorization'), $seen[0]->getHeaderLine('Authorization'));
         $this->assertSame('session-token', $seen[0]->getHeaderLine('X-Amz-Security-Token'));
         $this->assertSame($request->getBody(), $seen[0]->getBody());
+        $this->assertSame([TelescopeTag::Ai], $seen[1]['telescope_tags']);
         $this->assertSame(12, $seen[1]['timeout']);
         $this->assertSame(150, $seen[1]['delay']);
     }

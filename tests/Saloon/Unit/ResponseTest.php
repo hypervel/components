@@ -330,8 +330,10 @@ class ResponseTest extends TestCase
 
         $response = (new TestConnector)->send(new UserRequest, $mockClient);
 
-        $this->assertInstanceOf(Crawler::class, $response->dom());
-        $this->assertEquals(new Crawler($dom), $response->dom());
+        $crawler = $response->dom();
+
+        $this->assertInstanceOf(Crawler::class, $crawler);
+        $this->assertSame((new Crawler($dom))->outerHtml(), $crawler->outerHtml());
     }
 
     public function testWhenUsingTheBodyMethodsTheStreamIsRewoundBackToTheStart(): void

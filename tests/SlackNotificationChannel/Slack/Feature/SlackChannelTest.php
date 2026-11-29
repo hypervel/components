@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\SlackNotificationChannel\Slack\Feature;
 
 use GuzzleHttp\Promise\PromiseInterface;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Http\Client\ConnectionException;
 use Hypervel\Http\Client\Factory;
 use Hypervel\Http\Client\Request;
@@ -53,6 +54,7 @@ class SlackChannelTest extends TestCase
             new SlackChannelTestNotification(fn (SlackMessage $message): SlackMessage => $message->text('Content')),
         );
 
+        $this->assertSame([TelescopeTag::SlackNotification], $options['telescope_tags']);
         $this->assertSame(10, $options['connect_timeout']);
         $this->assertSame($timeout, $options['timeout']);
         $http->assertSent(fn (Request $request): bool => $request->hasHeader('Content-Type', 'application/json')

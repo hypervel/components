@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Mcp\Unit\Client\OAuth;
 
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Http\Client\Destinations\DestinationResolutionException;
 use Hypervel\Http\Client\Request;
 use Hypervel\Mcp\Client\Exceptions\OAuthException;
@@ -158,6 +159,7 @@ class AuthServerDiscoveryTest extends TestCase
         $pins = [];
 
         Http::fake(function (Request $request, array $options) use (&$pins): void {
+            $this->assertSame([TelescopeTag::Mcp], $options['telescope_tags']);
             $pins[$request->url()] = $options['curl'][CURLOPT_RESOLVE] ?? null;
         });
 

@@ -35,15 +35,9 @@ class Sender
     public function send(PendingRequest $pendingRequest, array $transport): Response
     {
         $connection = $transport['connection'];
-        $connectionOptions = $transport['connectionOptions'];
         $options = $transport['requestOptions'];
 
-        $tags = [
-            TelescopeTag::Saloon,
-            ...($connectionOptions['telescope_tags'] ?? []),
-            ...($options['telescope_tags'] ?? []),
-        ];
-        $options['telescope_tags'] = $tags;
+        $options['telescope_tags'] = [TelescopeTag::Saloon, ...($options['telescope_tags'] ?? [])];
         $options['delay'] = 0;
         $options['http_errors'] = false;
 

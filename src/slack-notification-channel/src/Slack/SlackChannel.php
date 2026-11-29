@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Notifications\Slack;
 
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Http\Client\Factory;
 use Hypervel\Http\Client\Response;
 use Hypervel\Notifications\Notification;
@@ -46,6 +47,7 @@ class SlackChannel
         }
 
         $response = $this->http->connection(self::CONNECTION)
+            ->withTelescopeTags([TelescopeTag::SlackNotification])
             ->asJson()
             ->withToken($route->token)
             ->post('https://slack.com/api/chat.postMessage', $payload)

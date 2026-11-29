@@ -11,12 +11,21 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Response as Psr7Response;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Contracts\Container\Container;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Console\Fixtures\FakeEventMutex;
 
 class EventPingTest extends TestCase
 {
+    public function testSchedulerTagsItsOwnHttpClient(): void
+    {
+        $event = new Event(new FakeEventMutex, 'php -i');
+        $client = (fn (Container $container): HttpClient => $this->getHttpClient($container))->call($event, $this->app);
+
+        $this->assertSame([TelescopeTag::SchedulePing], $client->getConfig('telescope_tags'));
+    }
+
     public function testPingRescuesTransferExceptions(): void
     {
         $exceptions = Exceptions::fake();

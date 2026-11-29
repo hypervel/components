@@ -10,6 +10,7 @@ use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\ConnectionResolver;
+use Hypervel\Http\Client\Concerns\MergesRequestOptions;
 use Hypervel\Http\Client\ConnectionException;
 use Hypervel\Http\Client\Response as HttpResponse;
 use Hypervel\RateLimiter\AdmissionPolicy;
@@ -46,6 +47,8 @@ use InvalidArgumentException;
 
 class SaloonManager
 {
+    use MergesRequestOptions;
+
     /**
      * The middleware applied to every Saloon request.
      */
@@ -528,7 +531,7 @@ class SaloonManager
         $repository = $this->cache->store($store);
         $key = (new CacheKey)->make(
             $pendingRequest,
-            array_replace_recursive(
+            $this->mergeOptionLayers(
                 $transport['connectionOptions'],
                 $transport['requestOptions'],
             ),

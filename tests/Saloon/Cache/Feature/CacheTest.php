@@ -592,6 +592,25 @@ class CacheTest extends TestCase
         $http->assertSentCount(2);
     }
 
+    public function testCacheIdentityUsesTheEffectiveRedirectProtocolsAndIgnoresTelescopeTags(): void
+    {
+        $http = $this->http();
+        $http->registerConnection('saloon', ['allow_redirects' => ['protocols' => ['https', 'http']]]);
+        $http->fake(['*' => Factory::response(['ok' => true])]);
+        $manager = $this->manager($http);
+        $connector = new CacheConnectorStub;
+
+        $manager->send($connector, (new CacheRequestStub)
+            ->withOptions(['allow_redirects' => ['protocols' => ['https']]])
+            ->withTelescopeTags(['first']));
+
+        $http->registerConnection('saloon', ['allow_redirects' => ['protocols' => ['https']]]);
+        $response = $manager->send($connector, (new CacheRequestStub)->withTelescopeTags(['second']));
+
+        $this->assertTrue($response->isCached());
+        $http->assertSentCount(1);
+    }
+
     public function testCacheMissResolvesTransportConfigurationOnce(): void
     {
         $http = new Factory;

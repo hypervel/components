@@ -20,6 +20,7 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Contracts\Mail\Mailer;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Log\Context\Repository;
@@ -700,6 +701,7 @@ class Event
             $container->bound(HttpClientInterface::class) => $container->make(HttpClientInterface::class),
             $container->bound(HttpClient::class) => $container->make(HttpClient::class),
             default => new HttpClient([
+                'telescope_tags' => [TelescopeTag::SchedulePing],
                 'connect_timeout' => 10,
                 'crypto_method' => STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT,
                 'timeout' => 30,

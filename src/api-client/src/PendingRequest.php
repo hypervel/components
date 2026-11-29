@@ -13,6 +13,7 @@ use Hypervel\ApiClient\Concerns\HasContext;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Container\Transient;
 use Hypervel\Contracts\Support\Arrayable;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Http\Client\ConnectionException;
 use Hypervel\Http\Client\PendingRequest as ClientPendingRequest;
 use Hypervel\Http\Client\Request as HttpRequest;
@@ -398,7 +399,7 @@ class PendingRequest implements Transient
             return $this->request;
         }
 
-        $request = Http::createPendingRequest();
+        $request = Http::createPendingRequest()->withTelescopeTags([TelescopeTag::ApiClient]);
         $request->prependMiddleware(function (callable $handler) use ($request): callable {
             return function (RequestInterface $psrRequest, array $options) use ($handler, $request): PromiseInterface {
                 $httpRequest = (new HttpRequest($psrRequest))

@@ -7,6 +7,7 @@ namespace Hypervel\Tests\ApiClient;
 use Hypervel\ApiClient\ApiClient;
 use Hypervel\ApiClient\ApiResource;
 use Hypervel\ApiClient\PendingRequest;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Http\Client\Request;
 use Hypervel\Http\Client\Response;
 use Hypervel\Support\Facades\Http;
@@ -19,11 +20,15 @@ class ApiClientTest extends TestCase
         Http::preventStrayRequests();
 
         Http::fake([
-            'https://example.test/test-endpoint' => Http::response('{"success": true}'),
+            'https://example.test/test-endpoint' => function (Request $request, array $options) {
+                $this->assertSame([TelescopeTag::ApiClient, 'checkout'], $options['telescope_tags']);
+
+                return Http::response('{"success": true}');
+            },
         ]);
 
         $client = new ApiClient;
-        $response = $client->post('https://example.test/test-endpoint', ['foo' => 'bar']);
+        $response = $client->withTelescopeTags(['checkout'])->post('https://example.test/test-endpoint', ['foo' => 'bar']);
 
         $this->assertInstanceOf(ApiResource::class, $response);
         $this->assertInstanceOf(Response::class, $response->getResponse());

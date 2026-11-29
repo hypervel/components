@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Reverb\Webhooks\Jobs;
 
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Http\Client\RequestException;
 use Hypervel\Reverb\Webhooks\Events\WebhookFailed;
 use Hypervel\Reverb\Webhooks\Jobs\WebhookDeliveryJob;
@@ -19,9 +20,11 @@ class WebhookDeliveryJobTest extends ReverbTestCase
 {
     public function testSendsHttpRequestWithCorrectPayload(): void
     {
-        Http::fake([
-            'example.com/webhook' => Http::response('', 200),
-        ]);
+        Http::fake(function ($request, array $options) {
+            $this->assertSame([TelescopeTag::ReverbWebhook], $options['telescope_tags']);
+
+            return Http::response('', 200);
+        });
 
         $payload = new WebhookPayload(
             webhookId: 'test-webhook-id',

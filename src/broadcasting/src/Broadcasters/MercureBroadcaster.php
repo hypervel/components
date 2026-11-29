@@ -331,7 +331,7 @@ class MercureBroadcaster extends Broadcaster
      * come from the hub's factory.
      *
      * Browsers enforce prefixes case-insensitively, including path and domain
-     * requirements; Symfony checks only exact-case prefixes against the scheme.
+     * requirements. Symfony checks only exact-case prefixes.
      *
      * @param Grant[] $grants
      *
