@@ -840,6 +840,17 @@ Storage::disk('local')->moveToDisk(
 );
 ```
 
+If you need to specify [visibility](#file-visibility) or driver-specific options, such as S3's `CacheControl` header, for the file on the destination disk, you may pass them as the fourth argument. You may provide a string to specify only the visibility, or an array of options:
+
+```php
+Storage::disk('local')->moveToDisk('s3', 'tmp/avatar.jpg', 'avatars/1.jpg', 'public');
+
+Storage::disk('local')->copyToDisk('s3', 'tmp/report.pdf', 'reports/report.pdf', [
+    'visibility' => 'private',
+    'CacheControl' => 'max-age=31536000',
+]);
+```
+
 Transfers from pooled disks, including S3 and Google Cloud Storage, buffer live source streams before writing to the destination so the source's pool slot is available during the write. Already buffered sources, including FTP and SFTP downloads, are reused without another copy. Buffering keeps up to 2 MB in memory per transfer, then uses PHP's system temporary directory; allow enough temporary disk space for large files and concurrent transfers. Local sources stream directly.
 
 <a name="automatic-streaming"></a>
@@ -1121,42 +1132,7 @@ Storage::deleteDirectory($directory);
 
 The `Storage` facade's `fake` method allows you to easily generate a fake disk that, combined with the file generation utilities of the `Hypervel\Http\UploadedFile` class, greatly simplifies the testing of file uploads. For example:
 
-```php tab=Pest
-<?php
-
-use Hypervel\Http\UploadedFile;
-use Hypervel\Support\Facades\Storage;
-
-test('albums can be uploaded', function () {
-    Storage::fake('photos');
-
-    // Assert that the disk contains no files...
-    Storage::disk('photos')->assertEmpty();
-
-    $response = $this->json('POST', '/photos', [
-        UploadedFile::fake()->image('photo1.jpg'),
-        UploadedFile::fake()->image('photo2.jpg')
-    ]);
-
-    // Assert one or more files were stored...
-    Storage::disk('photos')->assertExists('photo1.jpg');
-    Storage::disk('photos')->assertExists(['photo1.jpg', 'photo2.jpg']);
-
-    // Assert one or more files were not stored...
-    Storage::disk('photos')->assertMissing('missing.jpg');
-    Storage::disk('photos')->assertMissing(['missing.jpg', 'non-existing.jpg']);
-
-    // Assert that the number of files in a given directory matches the expected count...
-    Storage::disk('photos')->assertCount('/wallpapers', 2);
-
-    Storage::disk('photos')->makeDirectory('/empty');
-
-    // Assert that a given directory is empty...
-    Storage::disk('photos')->assertDirectoryEmpty('/empty');
-});
-```
-
-```php tab=PHPUnit
+```php
 <?php
 
 namespace Tests\Feature;

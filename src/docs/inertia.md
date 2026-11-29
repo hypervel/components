@@ -8530,7 +8530,15 @@ return Inertia::flash('highlight', $project->id)
     ->render('Projects/Index', ['projects' => $projects]);
 ```
 
-Flash data is scoped to the current request. The middleware automatically persists it to the session when redirecting. After the flash data is sent to the client, it is cleared and will not appear in subsequent requests.
+Flash data is scoped to the current request. The middleware automatically persists it to the session when redirecting, returning an `Inertia::location()` response, or reloading after an asset version change. After the flash data is sent to the client, it is cleared and will not appear in subsequent requests.
+
+You may remove specific keys from the current flash data using `Inertia::forgetFlashed()`, passing a key, an enum, or an array of keys (including dot notation for nested values).
+
+```php
+Inertia::forgetFlashed('toast');
+
+Inertia::forgetFlashed(['toast', 'user.name']);
+```
 
 <a name="flash-data-accessing-flash-data"></a>
 
@@ -12641,7 +12649,7 @@ Inertia::version(fn () => $version); // Lazily...
 
 Asset refreshing in Inertia works on the assumption that a full-page visit will trigger your assets to reload. However, Inertia doesn't actually do anything to force this. Typically this is done with some form of cache busting. For example, appending a version query parameter to the end of your asset URLs.
 
-With Hypervel's [Vite integration](/docs/{{version}}/vite), asset versioning is done automatically. The default middleware caches the asset version for the worker lifetime, so [reload your workers](/docs/{{version}}/deployment#reloading-services) after deploying new assets.
+With Hypervel's [Vite integration](/docs/{{version}}/vite), asset versioning is done automatically. The default middleware caches the asset version for the worker lifetime, so [restart the server](/docs/{{version}}/deployment#reloading-services) after deploying new assets.
 
 <a name="asset-versioning-background-requests"></a>
 
@@ -15343,7 +15351,7 @@ There are many different ways to test an Inertia application. This page provides
 
 ### End-to-end Tests
 
-One popular approach to testing your JavaScript page components is to use an end-to-end testing tool like [Cypress](https://www.cypress.io/) or [Pest](https://pestphp.com). These are browser automation tools that allow you to run real simulations of your app in the browser. These tests are known to be slower; however, since they test your application at the same layer as your end users, they can provide a lot of confidence that your app is working correctly. And, since these tests are run in the browser, your JavaScript code is actually executed and tested as well.
+One popular approach to testing your JavaScript page components is to use an end-to-end testing tool like [Cypress](https://www.cypress.io/). These tools let you test your application in a real browser. These tests are known to be slower; however, since they test your application at the same layer as your end users, they can provide a lot of confidence that your app is working correctly. And, since these tests are run in the browser, your JavaScript code is actually executed and tested as well.
 
 <a name="testing-client-side-unit-tests"></a>
 

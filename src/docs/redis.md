@@ -631,7 +631,7 @@ $value = Redis::eval(<<<'LUA'
 LUA, 2, 'first-counter', 'second-counter');
 ```
 
-> [!WARNING]
+> [!NOTE]
 > Please consult the [Redis documentation](https://redis.io/commands/eval) for more information on Redis scripting.
 
 <a name="pipelining-commands"></a>
@@ -780,7 +780,6 @@ Redis::psubscribe(['users.*'], function (string $message, string $channel): void
 For more control over a long-running subscriber, you may use the `subscriber` method. This method returns a `Hypervel\Redis\Subscriber\Subscriber` instance backed by a dedicated socket connection:
 
 ```php
-use Hypervel\Redis\Subscriber\Message;
 use Hypervel\Support\Facades\Redis;
 
 $subscriber = Redis::subscriber();
@@ -789,7 +788,6 @@ try {
     $subscriber->subscribe('orders');
 
     while ($message = $subscriber->channel()->pop()) {
-        /** @var Message $message */
         echo $message->channel.': '.$message->payload;
     }
 } finally {

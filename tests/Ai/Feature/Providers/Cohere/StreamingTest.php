@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Ai\Feature\Providers\Cohere;
 
 use Hypervel\Ai\Exceptions\StreamErrorException;
 use Hypervel\Ai\Responses\Data\FinishReason;
+use Hypervel\Ai\Responses\Data\TextUsage;
 use Hypervel\Ai\Streaming\Events\Error;
 use Hypervel\Ai\Streaming\Events\ReasoningDelta;
 use Hypervel\Ai\Streaming\Events\ReasoningEnd;
@@ -25,6 +26,10 @@ use Hypervel\Tests\Ai\Fixtures\Agents\ProviderOptionsWithToolsAgent;
 use Hypervel\Tests\Ai\Fixtures\CohereHelpers;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+
+use function Hypervel\Tests\Ai\Fixtures\toolInputEvents;
+
+require_once __DIR__ . '/../../../Fixtures/helpers.php';
 
 class StreamingTest extends TestCase
 {
@@ -97,6 +102,48 @@ class StreamingTest extends TestCase
         $this->assertSame('get_number_ejj5xe67w3e1', collect($followUp['messages'])->firstWhere('role', 'tool')['tool_call_id']);
     }
 
+    public function testStreamingEmitsTheToolInputAsItArrivesBeforeTheToolCall(): void
+    {
+        Http::fake([
+            '*' => Http::sequence([
+                $this->fakeStreamResponse($this->streamToolCallEvents('FixedNumberGenerator', 'get_number_ejj5xe67w3e1', ['', '{"sta', 'rt":1}'])),
+                $this->fakeStreamResponse($this->streamTextEvents('The number is 72019')),
+            ]),
+        ]);
+
+        $events = $this->collectStreamEvents(agent: new ProviderOptionsWithToolsAgent);
+
+        $this->assertSame([
+            ['start', 'get_number_ejj5xe67w3e1', 'FixedNumberGenerator'],
+            ['delta', 'get_number_ejj5xe67w3e1', '{"sta'],
+            ['delta', 'get_number_ejj5xe67w3e1', 'rt":1}'],
+            ['call', 'get_number_ejj5xe67w3e1', ['start' => 1]],
+        ], toolInputEvents($events));
+    }
+
+    public function testStreamingFailsAToolCallTheLengthLimitCutOffInsteadOfCallingIt(): void
+    {
+        Http::fake([
+            '*' => $this->fakeStreamResponse([
+                ...array_slice($this->streamToolCallEvents('FixedNumberGenerator', 'call_1', ['{"sta']), 0, -1),
+                ['type' => 'message-end', 'delta' => ['finish_reason' => 'MAX_TOKENS', 'usage' => ['tokens' => ['input_tokens' => 10, 'output_tokens' => 5]]]],
+            ]),
+        ]);
+
+        $events = $this->collectStreamEvents(agent: new ProviderOptionsWithToolsAgent);
+
+        $this->assertSame([
+            ['start', 'call_1', 'FixedNumberGenerator'],
+            ['delta', 'call_1', '{"sta'],
+            ['error', 'call_1', '{"sta'],
+        ], toolInputEvents($events));
+
+        $streamEnd = collect($events)->last();
+
+        $this->assertInstanceOf(StreamEnd::class, $streamEnd);
+        $this->assertSame([], $streamEnd->steps[0]->toolCalls);
+    }
+
     public function testStreamingIgnoresToolPlanDeltas(): void
     {
         Http::fake([
@@ -163,7 +210,11 @@ class StreamingTest extends TestCase
     {
         Http::fake(['*' => $this->fakeStreamResponse([
             ['type' => 'content-delta', 'index' => 0, 'delta' => ['message' => ['content' => ['text' => 'Hel']]]],
-            ['type' => 'message-end', 'delta' => ['finish_reason' => 'TIMEOUT', 'error' => 'Generation timed out']],
+            ['type' => 'message-end', 'delta' => [
+                'finish_reason' => 'TIMEOUT',
+                'error' => 'Generation timed out',
+                'usage' => ['tokens' => ['input_tokens' => 10, 'output_tokens' => 2]],
+            ]],
         ])]);
 
         $error = null;
@@ -177,6 +228,7 @@ class StreamingTest extends TestCase
         $this->assertInstanceOf(Error::class, $error);
         $this->assertSame('timeout', $error->type);
         $this->assertSame('Generation timed out', $error->message);
+        $this->assertEquals(new TextUsage(10, 2), $error->usage);
     }
 
     #[DataProvider('unfinishedStreams')]

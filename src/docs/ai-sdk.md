@@ -378,7 +378,7 @@ The AI SDK supports a variety of providers across its features. The following ta
 | STT | OpenAI, OpenAI Compatible, ElevenLabs, Groq, Mistral, Gemini, OpenRouter |
 | Embeddings | OpenAI, OpenAI Compatible, Gemini, Azure, Bedrock, Cohere, Mistral, Jina, VoyageAI, Ollama, OpenRouter |
 | Reranking | Cohere, Jina, VoyageAI, Bedrock, OpenRouter |
-| Classification | TypeSafe, OpenAI, OpenAI Compatible, Gemini, OpenRouter |
+| Classification | OpenAI, OpenAI Compatible, Gemini, TypeSafe, OpenRouter |
 | Files | OpenAI, Anthropic, Gemini, Azure, OpenRouter |
 | Vector Stores | OpenAI, Gemini, Azure |
 
@@ -536,9 +536,17 @@ foreach ($response->steps as $step) {
 }
 ```
 
-[Image](#images), [transcription](#transcription), [embeddings](#embeddings), [reranking](#reranking), and [classification](#classification) responses also expose the provider's raw HTTP response through their `raw` property. Embeddings served entirely from the [cache](#caching-embeddings) have no raw response.
+[Image](#images), [transcription](#transcription), [embeddings](#embeddings), [reranking](#reranking), [classification](#classification), and file responses expose the same `raw` property. For example, you may read the cost that OpenRouter reports for a request:
 
-> **Note:** The `raw` property is `null` when streaming a response, when using the Bedrock provider, and on faked responses unless one is provided explicitly via `withRawResponse`.
+```php
+use Hypervel\Ai\Embeddings;
+
+$response = Embeddings::for(['Hello world'])->generate(provider: 'openrouter');
+
+$response->raw?->json('usage.cost');
+```
+
+> **Note:** The `raw` property is `null` when streaming a response, when using the Bedrock provider (which performs its API calls via the AWS SDK instead of an HTTP client), on embeddings that were entirely served from the [cache](#caching-embeddings), on serialized responses, and on faked responses unless one is provided explicitly via `withRawResponse`.
 
 <a name="conversation-context"></a>
 ### Conversation Context
@@ -1156,6 +1164,8 @@ foreach ($stream as $event) {
 }
 ```
 
+When a provider streams a tool call's arguments, the stream yields `ToolInputStart` and `ToolInputDelta` events as fragments arrive, followed by the completed `ToolCall` event once the arguments are ready. If a tool call is cut off before its input completes, such as at the output token limit, the stream yields a `ToolInputError` event instead of invoking the tool.
+
 The response also contains the model's reasoning and any sources it cited. Both are stored with the assistant message when using the `RemembersConversations` trait:
 
 ```php
@@ -1173,7 +1183,7 @@ Reasoning is also available on responses returned by the `prompt` method.
 
 Streams start their provider work when consumed. A completed stream retains its events for replay and aggregation, so memory use grows with the response. The native HTTP transport receives incremental data and bounds its own unread buffer; see [HTTP streaming](/docs/{{version}}/http-client#streaming-responses) for timeout and fallback behavior.
 
-When returned as an HTTP response, the SDK enables [disconnect cancellation](/docs/{{version}}/responses#canceling-disconnected-streams) for its SSE and protocol responses. A supported whole-connection close cancels owned provider work. Individual HTTP/2 stream resets are not reported immediately by the current runtime; detection waits for a failed write, completion, or timeout.
+When you return a stream as an SSE or protocol response, the SDK enables [disconnect cancellation](/docs/{{version}}/responses#canceling-disconnected-streams) so it can stop waiting for the provider when the client closes the connection. By default, if the client resets a single HTTP/2 stream, the SDK continues until a write fails, the provider finishes, or the request times out. To stop waiting as soon as the client resets its stream, enable [HTTP/2 stream cancellation](/docs/{{version}}/server#http2-stream-cancellation).
 
 <a name="capturing-application-context"></a>
 #### Capturing Application Context
@@ -1357,7 +1367,7 @@ Echo.channel('channel-name')
 <a name="broadcast-batching"></a>
 #### Broadcast Batching
 
-Agent broadcasts combine adjacent text and reasoning deltas by default, reducing broadcast requests and queued jobs. Generation continues while one sender delivers the batches, and the agent's `broadcast` call waits for that sender before returning. Direct HTTP/SSE streams and calls to an individual stream event's `broadcast` method are unchanged.
+Agent broadcasts combine adjacent text, reasoning, and tool input deltas by default, reducing broadcast requests and queued jobs. Generation continues while one sender delivers the batches, and the agent's `broadcast` call waits for that sender before returning. Direct HTTP/SSE streams and calls to an individual stream event's `broadcast` method are unchanged.
 
 The `broadcasting` section of `config/ai.php` controls batching:
 
@@ -1565,8 +1575,6 @@ public function handle(Request $request): Stringable|string
 
 When validation fails, the validation messages are returned to the model as the tool's result, allowing it to correct the arguments and call the tool again.
 
-Likewise, when a tool throws an exception, the run continues. The exception is reported to your application's exception handler, and the model receives "The tool call failed." as the tool's result, so it can explain the failure or try another approach. When your application's `debug` configuration option is enabled, the result also includes the exception message. Exception messages may contain sensitive details such as query bindings or server paths, so return a string from your tool when the model should know why an expected failure occurred.
-
 <a name="strict-schemas"></a>
 #### Strict Schemas
 
@@ -1583,7 +1591,7 @@ class RandomNumberGenerator implements Tool
 }
 ```
 
-OpenAI, Azure OpenAI, xAI, and Anthropic support strict tools, and other providers ignore the attribute. Anthropic applies strict mode through its native structured outputs, which are enabled by default. If you set the `use_native_structured_output` option of your `anthropic` provider configuration to `false`, strict tools are sent as ordinary tools.
+OpenAI, Azure OpenAI, xAI, Anthropic, Mistral, and OpenRouter support strict tools, and other providers ignore the attribute. Anthropic applies strict mode through its native structured outputs, which are enabled by default. If you set the `use_native_structured_output` option of your `anthropic` provider configuration to `false`, strict tools are sent as ordinary tools.
 
 When added to an agent with [structured output](#structured-output), the attribute applies strict mode to the agent's response instead. OpenAI, Azure OpenAI, xAI, Groq, Mistral, OpenRouter, and OpenAI-compatible providers support strict structured output.
 
@@ -1616,6 +1624,21 @@ class SupportAgent implements Agent, HasTools
 ```
 
 When Hypervel derives the maximum number of steps automatically, this attribute adds one step for the repaired call. Explicit `MaxSteps` limits are unchanged.
+
+<a name="handling-tool-failures"></a>
+#### Handling Tool Failures
+
+When a tool throws an exception, the agent's run continues. The exception is reported to your application's exception handler, a `ToolFailed` [event](#events) is dispatched, and the model receives the failure as the tool's result, allowing it to explain what went wrong or try another approach.
+
+By default, the model receives `The tool call failed.` When `app.debug` is enabled, the result also includes the exception message. For example, if a tool throws an exception with the message "Order 1234 can no longer be refunded.", the model receives:
+
+```text
+The tool call failed: Order 1234 can no longer be refunded.
+```
+
+Exception messages may contain sensitive details such as query bindings or server paths. Return a string from your tool when the model should know why an expected failure occurred.
+
+The failed result is available through the response's `toolResults`, and streamed responses emit it as a failed `tool_result` event. [Sub-agents](#sub-agents) used as tools are handled the same way when they throw.
 
 <a name="similarity-search"></a>
 #### Similarity Search
@@ -1747,7 +1770,7 @@ return FileStorage::all('s3')
     ->reject(fn ($tool) => $tool instanceof DeleteFile);
 ```
 
-File storage tools return a description of the failed operation. As with other [tool failures](#validating-tool-arguments), raw exception messages are only included when your application's `debug` configuration option is enabled.
+File storage tools return a description of the failed operation. As with other [tool failures](#handling-tool-failures), raw exception messages are only included when your application's `debug` configuration option is enabled.
 
 <a name="mcp-tools"></a>
 ### MCP Tools
@@ -1858,7 +1881,7 @@ class SupportAgent implements Agent, HasSkills
 
 Sources may be directories, `Skill` instances, or closures returning skills, which are only invoked once the agent needs them. When two skills share a name, the source listed first takes precedence.
 
-Hypervel caches skill definitions from the directories listed in `ai.skills.cached_paths`, which defaults to `[resource_path('skills')]`. To cache other fixed directories, such as `base_path('.agents/skills')`, add them to this list. [Reload your services](/docs/{{version}}/deployment#reloading-services) after changing these definitions. If your application loads skills during boot, restart the full service instead of only reloading its workers. Other directories, closures, and directly supplied skills are not cached across tool instances, and bundled files are read when requested.
+Hypervel caches skill definitions from the directories listed in `ai.skills.cached_paths`, which defaults to `[resource_path('skills')]`. To cache other fixed directories, such as `base_path('.agents/skills')`, add them to this list. Restart the server and any other long-running processes that use these skills after deploying changes to the definitions. Other directories, closures, and directly supplied skills are not cached across tool instances, and bundled files are read when requested.
 
 For skills that change while your application is running, use an uncached directory or a closure. You may also disable discovery caching by setting `ai.skills.cached_paths` to an empty array in your configuration.
 
@@ -2082,7 +2105,7 @@ class RefundsAgent implements Agent, CanActAsTool, HasTools
 
 If a sub-agent does not implement `CanActAsTool`, Hypervel will use the agent's class basename as the tool name and a generic description that asks the parent agent to pass a clear, self-contained task description. Each sub-agent invocation runs in isolation and does not receive the parent agent's conversation history.
 
-If a sub-agent throws an exception, it is handled like any other [tool failure](#validating-tool-arguments): the parent agent's run continues, the exception is reported to your application's exception handler, and the parent agent receives a failed tool result.
+If a sub-agent throws an exception, it is handled like any other [tool failure](#handling-tool-failures): the parent agent's run continues, the exception is reported to your application's exception handler, and the parent agent receives a failed tool result.
 
 > [!WARNING]
 > Sub-agents do not currently support tools that require [human approval](#human-tool-approval). If a sub-agent's tool requires approval, the sub-agent pauses. However, the parent agent receives a normal tool result and continues its run without notifying your application of the pending approval. Register tools that require approval on the top-level agent.
@@ -2494,6 +2517,8 @@ class SalesCoach implements Agent
 
 If your instructions change on every request, such as when they embed the current date, use `CacheToolDefinitions` alone. Caching a prefix that changes on every request creates a new cache entry each time, so you pay to write it to the cache without ever reusing it.
 
+OpenRouter also supports `CacheInstructions` for models that accept cache control. It marks the last content block in the system message and forwards the optional TTL.
+
 Providers that do not support these attributes ignore them, so an agent may safely declare them while using [failover](#failover).
 
 Cached prefixes are retained for five minutes by default. Anthropic, and supported Claude models on Amazon Bedrock, may retain them for an hour if you pass a TTL to the attribute:
@@ -2622,7 +2647,7 @@ $response = (new FileAssistant)
     ]));
 ```
 
-> [!IMPORTANT]
+> [!WARNING]
 > Paused turns are matched by their conversation and pending tool calls, not by the participant that paused them. Therefore, your application should authorize access to the conversation before resuming it, as demonstrated in the [complete approval flow](#complete-approval-flow), or verify access using the conversation store's `conversationBelongsTo` method.
 
 The boolean values `true` and `false` may be used as shorthand for approval and rejection. Every pending tool call must receive a decision. Unknown, missing, or previously resolved tool call IDs will cause an `ApprovalMismatchException` to be thrown. You may provide a default for calls without an explicit decision using the `approveRemaining` or `rejectRemaining` methods:
@@ -2785,6 +2810,15 @@ $image = Image::of('Update this photo of me to be in the style of an impressioni
 ```
 
 The Bedrock provider supports text-to-image generation only and does not accept reference images.
+
+When editing an attached image with OpenAI or Azure OpenAI, you may pass a mask using the `mask` provider option:
+
+```php
+$image = Image::of('Remove the selected object')
+    ->attachments([Files\Image::fromStorage('photo.png')])
+    ->withProviderOptions(['mask' => Files\Image::fromStorage('mask.png')])
+    ->generate(provider: 'openai');
+```
 
 Some providers may generate multiple images in a single request. OpenAI, Azure, and xAI accept an `n` [provider option](#provider-options), and the response will contain every image that was returned:
 
@@ -3316,7 +3350,7 @@ $result->meta->provider;
 <a name="classifying-images"></a>
 ### Classifying Images
 
-When using OpenAI, an OpenAI-compatible provider, Gemini, TypeSafe, or OpenRouter, images may be classified alongside the given content by passing them as the second argument to the `of` method. Images may be created using the same [file classes used for attachments](#attachments):
+When using the OpenAI, OpenAI-compatible, Gemini, TypeSafe, or OpenRouter providers, images may be classified alongside the given content by passing them as the second argument to the `of` method. Images may be created using the same [file classes used for attachments](#attachments):
 
 ```php
 use Hypervel\Ai\Classification;
@@ -3630,16 +3664,39 @@ $store->add(Document::fromPath('/path/to/document.pdf'), metadata: [
 ]);
 ```
 
-To remove a file from a store, use the `remove` method:
+To list documents in an OpenAI, Azure OpenAI, or Gemini store, iterate over the lazy collection returned by `documents()`. Pages are fetched as you read them:
 
 ```php
-$store->remove('file_id');
+foreach ($store->documents() as $document) {
+    $document->id;
+    $document->status;
+    $document->metadata;
+}
 ```
 
-Removing a file from a vector store does not remove it from the provider's [file storage](#files). To remove a file from the vector store and delete it permanently from file storage, use the `deleteFile` argument:
+To remove a document from a store, pass the listed document or its document ID to the `remove` method:
 
 ```php
-$store->remove('file_abc123', deleteFile: true);
+$store->remove($document);
+```
+
+The source file stays in the provider's [file storage](#files). To delete it too, pass the response from `add()` with `deleteFile: true`. OpenAI and Azure OpenAI also include the source file ID in listed documents, so those documents can be passed the same way:
+
+```php
+$store->remove($document, deleteFile: true);
+```
+
+Gemini listings omit the source file ID. When working with saved IDs, remove the document by its ID, then delete the source file by its own ID on the same provider:
+
+```php
+use Hypervel\Ai\Files;
+use Hypervel\Ai\Stores;
+
+$store = Stores::get($storeId, provider: 'gemini');
+
+if ($store->remove($documentId)) {
+    Files::delete($fileId, provider: 'gemini');
+}
 ```
 
 <a name="usage"></a>
@@ -3666,6 +3723,8 @@ $response->usage->uncachedInputTokens(); // Input tokens that were neither read 
 ```
 
 Cache reads, cache writes, and uncached input are billed at different rates, so you should price these three counts separately instead of using the input total alone.
+
+When a text generation step fails, the `StepFailed` event's `usage` property contains the available provider-reported token counts, or `null` if no counts are available. You can also read these counts from `$exception->usage` when catching a `ProviderResponseException`, or from `$exception->error?->usage` when catching a `StreamErrorException`. If reading an Anthropic or OpenAI-compatible stream fails after the provider reported usage during generation, the `StepFailed` event still receives the last reported counts.
 
 The remaining capabilities return a usage object containing the counts specific to them:
 

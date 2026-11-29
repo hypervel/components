@@ -1494,6 +1494,11 @@ class DatabaseQueryBuilderTest extends TestCase
         $this->assertSame([], $builder->getBindings());
 
         $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->whereBetween('id', [new Raw(1), 2, 3]);
+        $this->assertSame('select * from "users" where "id" between 1 and ?', $builder->toSql());
+        $this->assertSame([2], $builder->getBindings());
+
+        $builder = $this->getBuilder();
         $period = today()->toPeriod(now()->addDay()->startOfDay());
         $builder->select('*')->from('users')->whereBetween('created_at', $period);
         $this->assertSame('select * from "users" where "created_at" between ? and ?', $builder->toSql());
@@ -2026,6 +2031,13 @@ class DatabaseQueryBuilderTest extends TestCase
         $this->assertSame('select * from "users" where (to_tsvector(\'greek\', "body")) @@ plainto_tsquery(\'greek\', ?)', $builder->toSql());
         $this->assertEquals(['Hello World'], $builder->getBindings());
 
+        foreach (['esperanto', 'estonian', 'polish'] as $language) {
+            $builder = $this->getPostgresBuilderWithProcessor();
+            $builder->select('*')->from('users')->whereFullText('body', 'Hello World', ['language' => $language]);
+            $this->assertSame('select * from "users" where (to_tsvector(\'' . $language . '\', "body")) @@ plainto_tsquery(\'' . $language . '\', ?)', $builder->toSql());
+            $this->assertEquals(['Hello World'], $builder->getBindings());
+        }
+
         $builder = $this->getPostgresBuilderWithProcessor();
         $builder->select('*')->from('users')->whereFullText('body', 'Hello World', ['mode' => 'plain']);
         $this->assertSame('select * from "users" where (to_tsvector(\'english\', "body")) @@ plainto_tsquery(\'english\', ?)', $builder->toSql());
@@ -2466,28 +2478,28 @@ class DatabaseQueryBuilderTest extends TestCase
     {
         $builder = $this->getMySqlBuilder();
         $builder->select('*')->from('users')->whereNull('items->id');
-        $this->assertSame('select * from `users` where (json_extract(`items`, \'$."id"\') is null OR json_type(json_extract(`items`, \'$."id"\')) = \'NULL\')', $builder->toSql());
+        $this->assertSame('select * from `users` where (json_extract(`items`, \'$."id"\') is null OR json_type(json_extract(`items`, \'$."id"\')) = json_type(\'null\'))', $builder->toSql());
     }
 
     public function testJsonWhereNotNullMysql(): void
     {
         $builder = $this->getMySqlBuilder();
         $builder->select('*')->from('users')->whereNotNull('items->id');
-        $this->assertSame('select * from `users` where (json_extract(`items`, \'$."id"\') is not null AND json_type(json_extract(`items`, \'$."id"\')) != \'NULL\')', $builder->toSql());
+        $this->assertSame('select * from `users` where (json_extract(`items`, \'$."id"\') is not null AND json_type(json_extract(`items`, \'$."id"\')) != json_type(\'null\'))', $builder->toSql());
     }
 
     public function testJsonWhereNullExpressionMysql(): void
     {
         $builder = $this->getMySqlBuilder();
         $builder->select('*')->from('users')->whereNull(new Raw('items->id'));
-        $this->assertSame('select * from `users` where (json_extract(`items`, \'$."id"\') is null OR json_type(json_extract(`items`, \'$."id"\')) = \'NULL\')', $builder->toSql());
+        $this->assertSame('select * from `users` where (json_extract(`items`, \'$."id"\') is null OR json_type(json_extract(`items`, \'$."id"\')) = json_type(\'null\'))', $builder->toSql());
     }
 
     public function testJsonWhereNotNullExpressionMysql(): void
     {
         $builder = $this->getMySqlBuilder();
         $builder->select('*')->from('users')->whereNotNull(new Raw('items->id'));
-        $this->assertSame('select * from `users` where (json_extract(`items`, \'$."id"\') is not null AND json_type(json_extract(`items`, \'$."id"\')) != \'NULL\')', $builder->toSql());
+        $this->assertSame('select * from `users` where (json_extract(`items`, \'$."id"\') is not null AND json_type(json_extract(`items`, \'$."id"\')) != json_type(\'null\'))', $builder->toSql());
     }
 
     public function testArrayWhereNulls(): void
@@ -2883,6 +2895,11 @@ class DatabaseQueryBuilderTest extends TestCase
         $builder->select('*')->from('users')->havingBetween('id', [[1, 2], [3, 4]]);
         $this->assertSame('select * from "users" having "id" between ? and ?', $builder->toSql());
         $this->assertEquals([0 => 1, 1 => 2], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->havingBetween('id', [new Raw(1), 2, 3]);
+        $this->assertSame('select * from "users" having "id" between 1 and ?', $builder->toSql());
+        $this->assertSame([2], $builder->getBindings());
 
         $start = now()->startOfDay();
 
@@ -6614,7 +6631,7 @@ class DatabaseQueryBuilderTest extends TestCase
     {
         $builder = $this->getMySqlBuilder();
         $builder->select('*')->from('users')->where('items->sku', '=', 'foo-bar');
-        $this->assertSame('select * from `users` where json_unquote(json_extract(`items`, \'$."sku"\')) = ?', $builder->toSql());
+        $this->assertSame('select * from `users` where json_unquote(json_extract(`items`, \'$."sku"\')) = json_unquote(json_quote(?))', $builder->toSql());
         $this->assertCount(1, $builder->getRawBindings()['where']);
         $this->assertSame('foo-bar', $builder->getRawBindings()['where'][0]);
     }
@@ -6630,7 +6647,17 @@ class DatabaseQueryBuilderTest extends TestCase
     {
         $builder = $this->getMySqlBuilder();
         $builder->select('*')->from('users')->where('items->price', '=', 1.5);
-        $this->assertSame('select * from `users` where json_unquote(json_extract(`items`, \'$."price"\')) = ?', $builder->toSql());
+        $this->assertSame('select * from `users` where json_unquote(json_extract(`items`, \'$."price"\')) = json_unquote(json_quote(?))', $builder->toSql());
+    }
+
+    public function testMySqlWrappingJsonBetweenBoundsByTheirOwnValues(): void
+    {
+        $builder = $this->getMySqlBuilder();
+        $builder->select('*')->from('users')
+            ->whereBetween('items->price', [['1', 10]])
+            ->havingBetween('items->price', [1, '10', 3]);
+        $this->assertSame('select * from `users` where json_unquote(json_extract(`items`, \'$."price"\')) between json_unquote(json_quote(?)) and ? having json_unquote(json_extract(`items`, \'$."price"\')) between ? and json_unquote(json_quote(?))', $builder->toSql());
+        $this->assertSame(['1', 10, 1, '10'], $builder->getBindings());
     }
 
     public function testMySqlWrappingJsonWithBoolean(): void
@@ -6645,16 +6672,16 @@ class DatabaseQueryBuilderTest extends TestCase
     }
 
     #[DataProvider('jsonBooleanMembershipGrammars')]
-    public function testJsonBooleanMembership(string $factory, string $table, string $scalar, string $true, string $false): void
+    public function testJsonBooleanMembership(string $factory, string $table, string $scalar, string $true, string $false, string $placeholder = '?'): void
     {
         $builder = $this->{$factory}()->from('users')->whereIn('items->available', [true, 'x', false, true]);
-        $this->assertSame("select * from {$table} where ({$scalar} in (?) or {$true} or {$false})", $builder->toSql());
+        $this->assertSame("select * from {$table} where ({$scalar} in ({$placeholder}) or {$true} or {$false})", $builder->toSql());
         $this->assertSame(['x'], $builder->getBindings());
 
         $builder = $this->{$factory}()->from('users')
             ->whereNotIn('items->available', [true])
             ->orWhereIn('items->available', [false, 'x']);
-        $this->assertSame("select * from {$table} where not ({$true}) or ({$scalar} in (?) or {$false})", $builder->toSql());
+        $this->assertSame("select * from {$table} where not ({$true}) or ({$scalar} in ({$placeholder}) or {$false})", $builder->toSql());
         $this->assertSame(['x'], $builder->getBindings());
     }
 
@@ -6663,8 +6690,9 @@ class DatabaseQueryBuilderTest extends TestCase
         yield 'mysql' => [
             'getMySqlBuilder', '`users`',
             'json_unquote(json_extract(`items`, \'$."available"\'))',
-            '(json_unquote(json_extract(`items`, \'$."available"\')) = \'true\' and json_type(json_extract(`items`, \'$."available"\')) = \'BOOLEAN\')',
-            '(json_unquote(json_extract(`items`, \'$."available"\')) = \'false\' and json_type(json_extract(`items`, \'$."available"\')) = \'BOOLEAN\')',
+            '(json_unquote(json_extract(`items`, \'$."available"\')) = json_unquote(\'true\') and json_type(json_extract(`items`, \'$."available"\')) = json_type(\'true\'))',
+            '(json_unquote(json_extract(`items`, \'$."available"\')) = json_unquote(\'false\') and json_type(json_extract(`items`, \'$."available"\')) = json_type(\'true\'))',
+            'json_unquote(json_quote(?))',
         ];
         yield 'mariadb' => [
             'getMariaDbBuilder', '`users`',
@@ -6970,6 +6998,11 @@ SQL, ['"John"'])->returns(1);
         $builder->select('*')->from('foo')->where('bar', '=', 'baz')->lock('lock in share mode');
         $this->assertSame('select * from `foo` where `bar` = ? lock in share mode', $builder->toSql());
         $this->assertEquals(['baz'], $builder->getBindings());
+
+        $builder = $this->getMySqlBuilder();
+        $builder->select('*')->from('foo')->where('bar', '=', 'baz')->lockForNoKeyUpdate();
+        $this->assertSame('select * from `foo` where `bar` = ? for update', $builder->toSql());
+        $this->assertEquals(['baz'], $builder->getBindings());
     }
 
     public function testPostgresLock(): void
@@ -6988,6 +7021,11 @@ SQL, ['"John"'])->returns(1);
         $builder->select('*')->from('foo')->where('bar', '=', 'baz')->lock('for key share');
         $this->assertSame('select * from "foo" where "bar" = ? for key share', $builder->toSql());
         $this->assertEquals(['baz'], $builder->getBindings());
+
+        $builder = $this->getPostgresBuilder();
+        $builder->select('*')->from('foo')->where('bar', '=', 'baz')->lockForNoKeyUpdate();
+        $this->assertSame('select * from "foo" where "bar" = ? for no key update', $builder->toSql());
+        $this->assertEquals(['baz'], $builder->getBindings());
     }
 
     #[DataProvider('skipLockedGrammarProvider')]
@@ -6997,6 +7035,7 @@ SQL, ['"John"'])->returns(1);
         ?bool $isMaria,
         string $updateSql,
         string $sharedSql,
+        string $noKeyUpdateSql,
     ): void {
         $builder = $this->{$factory}()->from('jobs');
         $connection = $builder->getConnection();
@@ -7010,25 +7049,35 @@ SQL, ['"John"'])->returns(1);
         $this->assertSame($builder, $builder->skipLocked());
         $this->assertSame($updateSql, $builder->toSql());
         $this->assertSame($sharedSql, $builder->sharedLock()->toSql());
+        $this->assertSame($noKeyUpdateSql, $builder->lockForNoKeyUpdate()->toSql());
+
+        $builder = $this->{$factory}()->from('jobs');
+        $builder->getConnection()->allows('supportsSkipLocked')->returns($supported);
+
+        if ($isMaria !== null) {
+            $builder->getConnection()->allows('isMaria')->returns($isMaria);
+        }
+
+        $this->assertSame($noKeyUpdateSql, $builder->lockForNoKeyUpdate()->skipLocked()->toSql());
     }
 
     public static function skipLockedGrammarProvider(): array
     {
         return [
-            'MySQL' => ['getMySqlBuilder', true, false, 'select * from `jobs` for update skip locked', 'select * from `jobs` for share skip locked'],
-            'MariaDB through MySQL' => ['getMySqlBuilder', true, true, 'select * from `jobs` for update skip locked', 'select * from `jobs` lock in share mode skip locked'],
-            'older MySQL' => ['getMySqlBuilder', false, null, 'select * from `jobs` for update', 'select * from `jobs` lock in share mode'],
-            'PostgreSQL' => ['getPostgresBuilder', true, null, 'select * from "jobs" for update skip locked', 'select * from "jobs" for share skip locked'],
-            'older PostgreSQL' => ['getPostgresBuilder', false, null, 'select * from "jobs" for update', 'select * from "jobs" for share'],
-            'SQLite' => ['getSQLiteBuilder', false, null, 'select * from "jobs"', 'select * from "jobs"'],
-            'base grammar' => ['getBuilder', false, null, 'select * from "jobs"', 'select * from "jobs"'],
+            'MySQL' => ['getMySqlBuilder', true, false, 'select * from `jobs` for update skip locked', 'select * from `jobs` for share skip locked', 'select * from `jobs` for update skip locked'],
+            'MariaDB through MySQL' => ['getMySqlBuilder', true, true, 'select * from `jobs` for update skip locked', 'select * from `jobs` lock in share mode skip locked', 'select * from `jobs` for update skip locked'],
+            'older MySQL' => ['getMySqlBuilder', false, null, 'select * from `jobs` for update', 'select * from `jobs` lock in share mode', 'select * from `jobs` for update'],
+            'PostgreSQL' => ['getPostgresBuilder', true, null, 'select * from "jobs" for update skip locked', 'select * from "jobs" for share skip locked', 'select * from "jobs" for no key update skip locked'],
+            'older PostgreSQL' => ['getPostgresBuilder', false, null, 'select * from "jobs" for update', 'select * from "jobs" for share', 'select * from "jobs" for no key update'],
+            'SQLite' => ['getSQLiteBuilder', false, null, 'select * from "jobs"', 'select * from "jobs"', 'select * from "jobs"'],
+            'base grammar' => ['getBuilder', false, null, 'select * from "jobs"', 'select * from "jobs"', 'select * from "jobs"'],
         ];
     }
 
     public function testSkipLockedRequiresAnExistingLock(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('Skip locked requires lockForUpdate() or sharedLock().');
+        $this->expectExceptionMessageIs('Skip locked requires lockForUpdate(), lockForNoKeyUpdate() or sharedLock().');
 
         $this->getBuilder()->skipLocked();
     }
@@ -7036,7 +7085,7 @@ SQL, ['"John"'])->returns(1);
     public function testSkipLockedCannotFollowACustomLock(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('Skip locked requires lockForUpdate() or sharedLock().');
+        $this->expectExceptionMessageIs('Skip locked requires lockForUpdate(), lockForNoKeyUpdate() or sharedLock().');
 
         $this->getBuilder()->lock('for update nowait')->skipLocked();
     }
@@ -7044,7 +7093,7 @@ SQL, ['"John"'])->returns(1);
     public function testCustomLockCannotFollowSkipLocked(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('Skip locked requires lockForUpdate() or sharedLock().');
+        $this->expectExceptionMessageIs('Skip locked requires lockForUpdate(), lockForNoKeyUpdate() or sharedLock().');
 
         $this->getBuilder()->lockForUpdate()->skipLocked()->lock('for update nowait');
     }

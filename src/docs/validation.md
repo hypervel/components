@@ -33,6 +33,7 @@
     - [Error Message Indexes and Positions](#error-message-indexes-and-positions)
 - [Validating Files](#validating-files)
 - [Validating Passwords](#validating-passwords)
+- [Deriving Rules From JSON Schemas](#deriving-rules-from-json-schemas)
 - [Custom Validation Rules](#custom-validation-rules)
     - [Using Rule Objects](#using-rule-objects)
     - [Extending Fluent Rules](#extending-fluent-rules)
@@ -237,7 +238,7 @@ Within the `lang/en/validation.php` file, you will find a translation entry for 
 
 In addition, you may copy this file to another language directory to translate the messages for your application's language. To learn more about Hypervel localization, check out the complete [localization documentation](/docs/{{version}}/localization).
 
-> [!WARNING]
+> [!NOTE]
 > By default, the Hypervel application skeleton does not include the `lang` directory. If you would like to customize Hypervel's language files, you may publish them via the `lang:publish` Artisan command.
 
 <a name="quick-xhr-requests-and-validation"></a>
@@ -1296,7 +1297,7 @@ Within the `lang/en/validation.php` file, you will find a translation entry for 
 
 In addition, you may copy this file to another language directory to translate the messages for your application's language. To learn more about Hypervel localization, check out the complete [localization documentation](/docs/{{version}}/localization).
 
-> [!WARNING]
+> [!NOTE]
 > By default, the Hypervel application skeleton does not include the `lang` directory. If you would like to customize Hypervel's language files, you may publish them via the `lang:publish` Artisan command.
 
 <a name="custom-messages-for-specific-attributes"></a>
@@ -1324,7 +1325,7 @@ Many of Hypervel's built-in error messages include an `:attribute` placeholder t
 ],
 ```
 
-> [!WARNING]
+> [!NOTE]
 > By default, the Hypervel application skeleton does not include the `lang` directory. If you would like to customize Hypervel's language files, you may publish them via the `lang:publish` Artisan command.
 
 <a name="specifying-values-in-language-files"></a>
@@ -1354,7 +1355,7 @@ Instead of displaying `cc` as the payment type value, you may specify a more use
 ],
 ```
 
-> [!WARNING]
+> [!NOTE]
 > By default, the Hypervel application skeleton does not include the `lang` directory. If you would like to customize Hypervel's language files, you may publish them via the `lang:publish` Artisan command.
 
 After defining this value, the validation rule will produce the following error message:
@@ -2389,12 +2390,18 @@ The field under validation must not be empty when it is present.
 <a name="rule-gt"></a>
 #### gt:_field_
 
-The field under validation must be greater than the given _field_ or _value_. The two fields must be of the same type. Strings, numerics, arrays, and files are evaluated using the same conventions as the [size](#rule-size) rule.
+The field under validation must be greater than the given _field_ or _value_. The two fields must be of the same type, so a field compared as a number fails when the other field is not numeric. Strings, numerics, arrays, and files are evaluated using the same conventions as the [size](#rule-size) rule.
+
+If the input also has a field named like a numeric value, such as `10`, the rule cannot tell them apart and fails. To always compare against the value itself, add the `literal` option:
+
+```php
+'count' => 'numeric|gt:10,literal',
+```
 
 <a name="rule-gte"></a>
 #### gte:_field_
 
-The field under validation must be greater than or equal to the given _field_ or _value_. The two fields must be of the same type. Strings, numerics, arrays, and files are evaluated using the same conventions as the [size](#rule-size) rule.
+The field under validation must be greater than or equal to the given _field_ or _value_. The two fields must be of the same type, so a field compared as a number fails when the other field is not numeric. Strings, numerics, arrays, and files are evaluated using the same conventions as the [size](#rule-size) rule. The `literal` option compares against the given value, as described for [gt](#rule-gt).
 
 <a name="rule-hex-color"></a>
 #### hex_color
@@ -2473,7 +2480,7 @@ You may use the `strict` parameter to only consider the field valid if its type 
 ```
 
 > [!WARNING]
-> This validation rule does not verify that the input is of the "integer" variable type, only that the input is of a type accepted by PHP's `FILTER_VALIDATE_INT` rule. If you need to validate the input as being a number please use this rule in combination with [the `numeric` validation rule](#rule-numeric).
+> This validation rule does not verify that the input is of the "integer" variable type, only that the input is of a type accepted by PHP's `FILTER_VALIDATE_INT` rule and is not a string containing a vertical tab. If you need to validate the input as being a number please use this rule in combination with [the `numeric` validation rule](#rule-numeric).
 
 <a name="rule-ip"></a>
 #### ip
@@ -2506,12 +2513,12 @@ The field under validation must be a valid JSON string.
 <a name="rule-lt"></a>
 #### lt:_field_
 
-The field under validation must be less than the given _field_. The two fields must be of the same type. Strings, numerics, arrays, and files are evaluated using the same conventions as the [size](#rule-size) rule.
+The field under validation must be less than the given _field_. The two fields must be of the same type, so a field compared as a number fails when the other field is not numeric. Strings, numerics, arrays, and files are evaluated using the same conventions as the [size](#rule-size) rule. The `literal` option compares against the given value, as described for [gt](#rule-gt).
 
 <a name="rule-lte"></a>
 #### lte:_field_
 
-The field under validation must be less than or equal to the given _field_. The two fields must be of the same type. Strings, numerics, arrays, and files are evaluated using the same conventions as the [size](#rule-size) rule.
+The field under validation must be less than or equal to the given _field_. The two fields must be of the same type, so a field compared as a number fails when the other field is not numeric. Strings, numerics, arrays, and files are evaluated using the same conventions as the [size](#rule-size) rule. The `literal` option compares against the given value, as described for [gt](#rule-gt).
 
 <a name="rule-lowercase"></a>
 #### lowercase
@@ -3520,6 +3527,69 @@ Password::defaults(function () {
     // ...
 });
 ```
+
+<a name="deriving-rules-from-json-schemas"></a>
+## Deriving Rules From JSON Schemas
+
+If your application describes data schemas using Hypervel's [JSON Schema](/docs/{{version}}/json-schema) builder or raw JSON Schema definitions (such as tool inputs in [Hypervel MCP](/docs/{{version}}/mcp#tool-input-schemas)), you may use the `JsonSchema::rules` method to automatically derive Hypervel validation rules from an object schema:
+
+```php
+use Hypervel\JsonSchema\JsonSchema;
+use Hypervel\Support\Facades\Validator;
+
+$schema = JsonSchema::object(fn ($s) => [
+    'name' => $s->string()->max(50)->required(),
+    'age' => $s->integer()->min(18),
+    'role' => $s->string()->enum(['admin', 'user'])->required(),
+]);
+
+$validator = Validator::make($request->all(), JsonSchema::rules($schema));
+```
+
+The `JsonSchema::rules` method also accepts a raw JSON Schema array:
+
+```php
+use Hypervel\JsonSchema\JsonSchema;
+
+$rules = JsonSchema::rules([
+    'type' => 'object',
+    'properties' => [
+        'email' => ['type' => 'string', 'format' => 'email'],
+    ],
+    'required' => ['email'],
+]);
+
+// ['email' => ['required', 'string', 'email']]
+```
+
+You may use the derived rules anywhere Hypervel accepts validation rules, including within your [form request's](#creating-form-requests) `rules` method:
+
+```php
+use Hypervel\Foundation\Http\FormRequest;
+use Hypervel\JsonSchema\JsonSchema;
+
+class StoreUserRequest extends FormRequest
+{
+    /**
+     * Get the validation rules that apply to the request.
+     *
+     * @return array<string, \Hypervel\Contracts\Validation\ValidationRule|array<mixed>|string>
+     */
+    public function rules(): array
+    {
+        return JsonSchema::rules(JsonSchema::object(fn ($s) => [
+            'name' => $s->string()->max(50)->required(),
+            'email' => $s->string()->format('email')->required(),
+        ]));
+    }
+}
+```
+
+The derived rules follow Hypervel's usual validation behavior, so a string such as `"3"` passes an `integer` property. An empty or whitespace-only string counts as a missing value: it fails a required property, and an optional property may be left out but not given a blank string. Extra top-level keys do not fail validation, even when the schema sets `additionalProperties` to `false`, but the `validated` method only returns fields that have rules.
+
+The `rules` method converts the `type`, `enum`, `anyOf`, `properties`, `required`, `additionalProperties`, `items`, `uniqueItems`, length, numeric bound, `multipleOf`, `pattern`, and `format` keywords. Annotations such as `title` and `description`, keywords JSON Schema does not define, and formats other than `email`, `uri`, `url`, `uuid`, `date`, and `date-time` add no rules. If the schema uses a validation keyword that has no matching rule, such as `$ref`, `oneOf`, `const`, or an `additionalProperties` schema, or a type-specific keyword such as `minLength` without a `type`, an `InvalidArgumentException` naming the keyword and its location will be thrown. You may resolve local `$ref` references by passing the schema through [`JsonSchema::fromArray`](/docs/{{version}}/json-schema#reconstructing-schemas) first.
+
+A `uri` format accepts any absolute URI, such as a URN or a `mailto:` address, while a `url` format uses the [`url`](#rule-url) rule. Non-ASCII characters in a URI must be percent-encoded. You may customize the message for a `uri` format using the `uri` key, such as `link.uri`. The validator's `failed` method reports this failure under the `Hypervel\JsonSchema\Rules\Uri` rule.
 
 <a name="custom-validation-rules"></a>
 ## Custom Validation Rules

@@ -32,7 +32,7 @@
 
 Packages are the primary way of adding functionality to Hypervel. Packages might be anything from a great way to work with dates like [Carbon](https://github.com/briannesbitt/Carbon) or a package that allows you to associate files with Eloquent models.
 
-There are different types of packages. Some packages are stand-alone, meaning they work with any PHP framework. Carbon and Pest are examples of stand-alone packages. Any of these packages may be used with Hypervel by requiring them in your `composer.json` file.
+There are different types of packages. Some packages are stand-alone, meaning they work with any PHP framework. Carbon is one example. Any of these packages may be used with Hypervel by requiring them in your `composer.json` file.
 
 On the other hand, other packages are specifically intended for use with Hypervel. These packages may have routes, controllers, views, and configuration specifically intended to enhance a Hypervel application. This guide primarily covers the development of those packages that are Hypervel specific.
 
@@ -197,6 +197,8 @@ class TestState
 ```
 
 Use your Composer package name as the callback name. Registrar classes are discovered when Hypervel's [PHPUnit extension](/docs/{{version}}/testing#test-state-cleanup) boots, so package cleanup runs even in workers that only execute unit tests and never boot a Hypervel application.
+
+If an application excludes your package through `dont-discover` and registers its service provider manually, it can list your registrar under `extra.hypervel.test-state` in its root `composer.json`.
 
 Test-state callbacks run after the test application has been destroyed. Use them for process-local state that can be reset directly, not cleanup that resolves container services. Use the appropriate testing trait to clean up external resources.
 

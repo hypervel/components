@@ -9,7 +9,7 @@ Documentation: https://hypervel.org/docs/ai-sdk
 
 Agent and stream-event `broadcast()` methods deliver events immediately by default. Pass `now: false` to queue events; queued generation remains available. See [broadcasting](https://hypervel.org/docs/ai-sdk#broadcasting).
 
-Agent broadcasts batch adjacent text/reasoning deltas by default within a 50 ms window, retaining original events for replay. Set `ai.broadcasting.batching.enabled` to `false` for individual-event delivery. See [broadcast batching](https://hypervel.org/docs/ai-sdk#broadcast-batching).
+Agent broadcasts batch adjacent text, reasoning, and tool input deltas by default within a 50 ms window, retaining original events for replay. Set `ai.broadcasting.batching.enabled` to `false` for individual-event delivery. See [broadcast batching](https://hypervel.org/docs/ai-sdk#broadcast-batching).
 
 Queued AI jobs' `failed()` hooks accept `?Throwable` so manual failures without an exception reach their callbacks. Overrides must accept null as well.
 
@@ -19,6 +19,8 @@ Pending requests' protected `resolveProviderOptionsAndHeaders()` helper accepts 
 
 `RunContext::startingStep()` accepts optional trailing `?string $instructions = null` and `array $tools = []` parameters so listeners receive the resolved step inputs. Overrides must accept these parameters too.
 
+`TextGenerationLoop` replaces protected `unfinishedToolInputs()` with by-reference `trackUnfinishedToolInput(array &$toolInputs, StreamEvent $event): void` to avoid copying accumulated tool inputs on every streamed delta.
+
 Custom conversation stores must implement `ClaimsPendingApprovals` to resume stored tool approvals safely. Claim-owned per-result recording replaces the protected `ResumesToolApprovals::storeApprovalResultRecorderFor()` helper, which is removed. Stores read `AgentPrompt::approvalClaim()` when settling the turn. Ordinary conversations and stateless resumption remain available without that capability.
 
 `RememberConversation` replaces protected `openTurn()` with `rememberTurn(): StoredTurn` so the database store can persist a complete turn atomically. Update overrides to use this helper; public agent calls and standalone store methods are unchanged.
@@ -27,7 +29,7 @@ Skill discovery is cached for the fixed paths in `ai.skills.cached_paths`. [Relo
 
 The conversation migrations use Hypervel's column types, indexes, and approval claim fields. Existing Laravel conversation data requires a [schema migration](https://hypervel.org/docs/ai-sdk#migrating-conversation-data) before use.
 
-Tool, sub-agent, and file storage tool failures include the exception message in the model's tool result only when `app.debug` is enabled. Otherwise the model receives a generic result such as `The tool call failed.`, because exception messages can carry query bindings, server paths, and other private details to the provider, the conversation, and the client. Exceptions recovered this way are reported in both modes. Return a string from the tool when the model should know why an expected failure occurred. See [validating tool arguments](https://hypervel.org/docs/ai-sdk#validating-tool-arguments).
+Tool, sub-agent, and file storage tool failures include the exception message in the model's tool result only when `app.debug` is enabled. Otherwise the model receives a generic result such as `The tool call failed.`, because exception messages can carry query bindings, server paths, and other private details to the provider, the conversation, and the client. Exceptions recovered this way are reported in both modes. Return a string from the tool when the model should know why an expected failure occurred. See [handling tool failures](https://hypervel.org/docs/ai-sdk#handling-tool-failures).
 
 Remote downloads share the HTTP client's destination checks. The protected `UntrustedUrl::validate()`, `resolve()`, and `isBlocked()` helpers and hostname-blocklist constants are removed; `resolveUsing()` remains available. URLs containing embedded credentials are rejected. Downloads are limited to 32 MiB of decoded content by default, instead of Laravel's 100 MB; set `ai.remote_files.max_size` in kilobytes to change the limit, or to `null` to disable it. See [remote attachments](https://hypervel.org/docs/ai-sdk#remote-attachments).
 

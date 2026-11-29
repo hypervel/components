@@ -17,6 +17,7 @@ use Egulias\EmailValidator\Validation\MultipleValidationWithAnd;
 use Egulias\EmailValidator\Validation\NoRFCWarningsValidation;
 use Egulias\EmailValidator\Validation\RFCValidation;
 use Exception;
+use Generator;
 use Hypervel\Container\Container;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Arr;
@@ -36,6 +37,7 @@ use Hypervel\Validation\Rules\Exists;
 use Hypervel\Validation\Rules\Unique;
 use Hypervel\Validation\ValidationData;
 use Hypervel\Validation\ValidationRuleParser;
+use Hypervel\Validation\Validator;
 use InvalidArgumentException;
 use Stringable;
 use Symfony\Component\HttpFoundation\File\File;
@@ -903,17 +905,18 @@ trait ValidatesAttributes
      */
     public function validateDistinct(string $attribute, mixed $value, mixed $parameters): bool
     {
-        $values = $this->getDistinctValues($attribute);
-
-        if (is_float($value) && is_nan($value) && in_array('strict', $parameters, true)) {
-            return true;
-        }
+        $strict = in_array('strict', $parameters, true);
 
         $ignoreCase = in_array('ignore_case', $parameters, true)
             && is_string($value)
             && mb_check_encoding($value, 'UTF-8');
 
-        if (! $ignoreCase) {
+        // \z rather than $, which also matches before a trailing newline.
+        $pattern = $ignoreCase ? '/^' . preg_quote($value, '/') . '\z/iu' : null;
+
+        // On subclasses, always run the candidate hooks so they can customize the comparison.
+        if (! $ignoreCase && static::class === Validator::class) {
+            $values = $this->getDistinctValues($attribute);
             $primary = $this->getPrimaryAttribute($attribute);
 
             if (! array_key_exists($primary, $this->distinctValueCounts)) {
@@ -939,39 +942,309 @@ trait ValidatesAttributes
             $key = $this->getDistinctValueKey($value);
 
             // Mixed loose equality is not transitive, so only homogeneous ints and nonnumeric strings can use counts.
-            if ($key !== null && (in_array('strict', $parameters, true) || $cached['looseType'] === gettype($value))) {
+            if ($key !== null && ($strict || $cached['looseType'] === gettype($value))) {
                 $self = array_key_exists($attribute, $values) && $values[$attribute] === $value;
 
                 return ($cached['counts'][$key] ?? 0) <= (int) $self;
             }
         }
 
-        $data = Arr::except($values, $attribute);
-
-        if ($ignoreCase) {
-            foreach ($data as $key => $other) {
-                if (is_float($other)) {
-                    $data[$key] = $other = Number::toString($other);
-                }
-
-                // preg_grep() stops at the first malformed UTF-8 subject, hiding any later duplicates.
-                if ((! is_scalar($other) && $other !== null && ! $other instanceof Stringable)
-                    || ! mb_check_encoding((string) $other, 'UTF-8')) {
-                    unset($data[$key]);
-                }
+        foreach ($this->getDistinctValueCandidates($attribute, $value, $ignoreCase, $strict) as $key => $other) {
+            if ((string) $key === $attribute) {
+                continue;
             }
 
-            // \z rather than $, which also matches before a trailing newline.
-            return empty(preg_grep('/^' . preg_quote($value, '/') . '\z/iu', $data));
+            if ($pattern === null) {
+                if ($strict ? $other === $value : $other == $value) {
+                    return false;
+                }
+
+                continue;
+            }
+
+            if (! is_scalar($other) && $other !== null && ! $other instanceof Stringable) {
+                continue;
+            }
+
+            $other = is_float($other) ? Number::toString($other) : (string) $other;
+
+            // Only text in valid UTF-8 can match a case-insensitive comparison.
+            if (mb_check_encoding($other, 'UTF-8') && preg_match($pattern, $other) === 1) {
+                return false;
+            }
         }
 
-        return ! in_array($value, array_values($data), in_array('strict', $parameters, true));
+        return true;
     }
 
     /**
-     * Identify values whose strict equality can be counted without comparing every sibling.
+     * Get the distinct values that may be equal to the given value.
+     *
+     * Groups are shared across a wildcard attribute. Override this method to select candidates per item.
+     *
+     * @return Generator<array-key, mixed>
      */
-    protected function getDistinctValueKey(mixed $value): ?string
+    protected function getDistinctValueCandidates(string $attribute, mixed $value, bool $ignoreCase, bool $strict): Generator
+    {
+        $values = $this->getDistinctValues($attribute);
+
+        // @phpstan-ignore function.alreadyNarrowedType (standalone trait consumers may omit the group cache)
+        if (! property_exists($this, 'distinctValueGroups')) {
+            yield from $values;
+
+            return;
+        }
+
+        $mode = match (true) {
+            $ignoreCase => 'ignore_case',
+            $strict => 'strict',
+            default => 'loose',
+        };
+
+        $groups = &$this->distinctValueGroups[$this->getPrimaryAttribute($attribute)][$mode];
+
+        $groups ??= $this->groupDistinctValues($values, $mode);
+
+        [, $groupsToCompare] = $this->getDistinctValueGroups($value, $mode);
+
+        foreach ($groupsToCompare as $group) {
+            if (str_starts_with($group, 'equal-to:') && ! isset($groups[$group])) {
+                $candidates = static::class === Validator::class ? $values : $this->admittedDistinctValues($values, $mode);
+
+                // Objects can change between comparisons, and whole arrays share one group identity.
+                if (is_object($value) || (is_array($value) && $value !== [])) {
+                    yield from $candidates;
+
+                    continue;
+                }
+
+                $matches = [];
+
+                foreach ($candidates as $key => $item) {
+                    if ($item == $value) {
+                        $matches[$key] = $item;
+
+                        if (count($matches) === 2) {
+                            break;
+                        }
+                    }
+                }
+
+                $groups[$group] = $matches;
+            }
+
+            yield from $groups[$group] ?? [];
+        }
+    }
+
+    /**
+     * Skip values a custom grouping hook excludes from every comparison.
+     */
+    private function admittedDistinctValues(array $values, string $mode): Generator
+    {
+        foreach ($values as $key => $value) {
+            [$groups] = $this->getDistinctValueGroups($value, $mode);
+
+            if ($groups !== []) {
+                yield $key => $value;
+            }
+        }
+    }
+
+    /**
+     * Group the given distinct values by the groups they belong to.
+     *
+     * @return array<string, array<array-key, mixed>>
+     */
+    protected function groupDistinctValues(array $values, string $mode): array
+    {
+        $groups = $counts = [];
+
+        foreach ($values as $key => $value) {
+            [$valueGroups] = $this->getDistinctValueGroups($value, $mode);
+
+            foreach ($valueGroups as $group => $identifier) {
+                $counts[$group][$identifier] ??= 0;
+
+                // Nonempty arrays share an identity even when their contents differ.
+                if ((is_array($value) && $value !== []) || ++$counts[$group][$identifier] <= 2) {
+                    $groups[$group][$key] = $value;
+                }
+            }
+        }
+
+        return $groups;
+    }
+
+    /**
+     * Get the distinct value groups for the given value.
+     *
+     * Except for nonempty arrays, the index keeps two representatives per group and identifier.
+     * Values sharing that identifier must be interchangeable when compared with a sibling.
+     *
+     * @return array{array<string, int|string>, array<int, string>}
+     */
+    protected function getDistinctValueGroups(mixed $value, string $mode): array
+    {
+        return match ($mode) {
+            'strict' => $this->getStrictDistinctValueGroups($value),
+            'ignore_case' => $this->getCaseInsensitiveDistinctValueGroups($value),
+            default => $this->getLooseDistinctValueGroups($value),
+        };
+    }
+
+    /**
+     * Get the distinct value groups for a strict comparison.
+     *
+     * @return array{array<string, string>, array<int, string>}
+     */
+    protected function getStrictDistinctValueGroups(mixed $value): array
+    {
+        $group = match (true) {
+            is_string($value) => "string:{$value}",
+            is_int($value) => "integer:{$value}",
+            is_float($value) => 'float:' . $this->getDistinctFloatKey($value),
+            default => 'value:' . $this->getDistinctValueIdentity($value),
+        };
+
+        return [[$group => ''], [$group]];
+    }
+
+    /**
+     * Get the distinct value groups for a case-insensitive comparison.
+     *
+     * @return array{array<string, int|string>, array<int, string>}
+     */
+    protected function getCaseInsensitiveDistinctValueGroups(mixed $value): array
+    {
+        if (! is_null($value) && ! is_scalar($value)) {
+            return [['any' => $this->getDistinctValueIdentity($value)], []];
+        }
+
+        $value = is_float($value) ? Number::toString($value) : (string) $value;
+
+        if (! mb_check_encoding($value, 'UTF-8')) {
+            return [[], []];
+        }
+
+        static $unicode17Foldings = null;
+
+        // Include Unicode 16 and 17 case pairs when PCRE knows them before mbstring does.
+        $unicode17Foldings ??= [
+            "\u{1C89}" => "\u{1C8A}", "\u{1FD3}" => "\u{0390}", "\u{1FE3}" => "\u{03B0}", "\u{A7CB}" => "\u{0264}",
+            "\u{A7CC}" => "\u{A7CD}", "\u{A7DA}" => "\u{A7DB}", "\u{A7DC}" => "\u{019B}", "\u{FB05}" => "\u{FB06}",
+            "\u{A7CE}" => "\u{A7CF}", "\u{A7D2}" => "\u{A7D3}", "\u{A7D4}" => "\u{A7D5}",
+        ] + array_combine(
+            array_map(static fn (int $codepoint): string => mb_chr($codepoint, 'UTF-8'), range(0x10D50, 0x10D65)),
+            array_map(static fn (int $codepoint): string => mb_chr($codepoint, 'UTF-8'), range(0x10D70, 0x10D85)),
+        ) + array_combine(
+            array_map(static fn (int $codepoint): string => mb_chr($codepoint, 'UTF-8'), range(0x16EA0, 0x16EB8)),
+            array_map(static fn (int $codepoint): string => mb_chr($codepoint, 'UTF-8'), range(0x16EBB, 0x16ED3)),
+        );
+
+        $group = 'folded:' . strtr(mb_convert_case($value, MB_CASE_FOLD_SIMPLE, 'UTF-8'), $unicode17Foldings);
+
+        return [[$group => $value], [$group, 'any']];
+    }
+
+    /**
+     * Get the distinct value groups for a loose comparison.
+     *
+     * @return array{array<string, string>, array<int, string>}
+     */
+    protected function getLooseDistinctValueGroups(mixed $value): array
+    {
+        if (is_string($value) && ! is_numeric($value)) {
+            return [["string:{$value}" => ''], ["string:{$value}", 'any']];
+        }
+
+        if (! is_int($value) && ! is_string($value) && ! (is_float($value) && is_finite($value))) {
+            $identity = $this->getDistinctValueIdentity($value);
+
+            return [['any' => $identity], ["equal-to:{$identity}"]];
+        }
+
+        $float = (float) $value ?: 0.0;
+
+        if (abs($float) >= 2 ** 53) {
+            return $this->getLargeNumberDistinctValueGroups($value, $float);
+        }
+
+        $group = 'number:' . $this->getDistinctFloatKey($float);
+
+        // Different decimal strings can round to the same float but compare unequal to one another.
+        return [[$group => is_string($value) ? $value : ''], [$group, 'any']];
+    }
+
+    /**
+     * Get the distinct value groups for a number too large to be exact as a float.
+     *
+     * @param float|int|numeric-string $value
+     * @return array{array<string, string>, array<int, string>}
+     */
+    protected function getLargeNumberDistinctValueGroups(float|int|string $value, float $float): array
+    {
+        $float = $this->getDistinctFloatKey($float);
+
+        $number = is_string($value) ? $value + 0 : $value;
+
+        $type = match (true) {
+            is_int($value) => 'int',
+            is_float($value) => 'float',
+            is_int($number) => 'integer-string',
+            is_infinite($number) || preg_match('/^\s*[+-]?\d+\s*\z/', $value) => 'overflowing-string',
+            default => 'float',
+        };
+
+        $exact = match ($type) {
+            'int', 'integer-string' => ["exact:integer:{$number}"],
+            'overflowing-string' => ["exact:string:{$value}"],
+            'float' => [],
+        };
+
+        $typesComparedAsFloats = match ($type) {
+            'int' => ['float', 'overflowing-string'],
+            'integer-string' => ['float'],
+            'overflowing-string' => ['float', 'int'],
+            'float' => ['float', 'int', 'integer-string', 'overflowing-string'],
+        };
+
+        return [
+            array_fill_keys(["{$type}:{$float}", ...$exact], $type === 'float' && is_string($value) ? $value : ''),
+            [...$exact, ...array_map(fn (string $type): string => "{$type}:{$float}", $typesComparedAsFloats), 'any'],
+        ];
+    }
+
+    /**
+     * Get a key that is unique to the given float.
+     */
+    protected function getDistinctFloatKey(float $float): string
+    {
+        return Number::toString($float === 0.0 ? 0.0 : $float);
+    }
+
+    /**
+     * Get the identity of the given value for the distinct rule.
+     */
+    protected function getDistinctValueIdentity(mixed $value): string
+    {
+        return match (true) {
+            is_object($value) => 'object:' . spl_object_id($value),
+            is_resource($value) => 'resource:' . get_resource_id($value),
+            is_array($value) => $value === [] ? 'array:empty' : 'array',
+            default => serialize($value),
+        };
+    }
+
+    // Laravel's deprecated getDistinctValuesToCompare() and getDistinctValueGroup() hooks were replaced by
+    // getDistinctValueCandidates() and getDistinctValueGroups().
+
+    /**
+     * Identify values whose strict equality can be counted without comparing every sibling.
+     *
+     * Private because only the stock validator uses counts. Subclasses customize getDistinctValueCandidates().
+     */
+    private function getDistinctValueKey(mixed $value): ?string
     {
         return match (gettype($value)) {
             'string' => 's' . $value,
@@ -1018,7 +1291,7 @@ trait ValidatesAttributes
         $pattern = str_replace('\*', '[^.]*', preg_quote($attribute, '#'));
 
         return Arr::where(Arr::dot($attributeData), function ($value, $key) use ($pattern) {
-            return (bool) preg_match('#^' . $pattern . '\z#u', (string) $key);
+            return (bool) preg_match('#^' . $pattern . '\z#', (string) $key);
         });
     }
 
@@ -1431,11 +1704,11 @@ trait ValidatesAttributes
     {
         $this->requireParameterCount(1, $parameters, 'gt');
 
-        $comparedToValue = $this->getValue($parameters[0]);
+        $comparedToValue = $this->getComparedValue($parameters);
 
         $this->shouldBeNumeric($attribute, 'Gt');
 
-        if (is_null($comparedToValue) && (is_numeric($value) && is_numeric($parameters[0]))) {
+        if (is_null($comparedToValue) && ($this->isNumeric($value) && $this->isNumeric($parameters[0]))) {
             try {
                 return BigNumber::of(Number::toString($this->getSize($attribute, $value)))->isGreaterThan($this->prepareNumericValue($parameters[0]));
             } catch (MathException|BrickMathException) {
@@ -1443,11 +1716,16 @@ trait ValidatesAttributes
             }
         }
 
-        if (is_numeric($parameters[0])) {
+        if ($this->isNumeric($parameters[0])) {
             return false;
         }
 
-        if ($this->hasRule($attribute, $this->numericRules) && is_numeric($value) && is_numeric($comparedToValue)) {
+        if ($this->hasRule($attribute, $this->numericRules) && $this->isNumeric($value)) {
+            // Unlike upstream, a number is never compared with the other field's character count.
+            if (! $this->isNumeric($comparedToValue)) {
+                return false;
+            }
+
             try {
                 // Either field can contain scientific notation that expands beyond the allowed range.
                 return BigNumber::of(Number::toString($this->ensureExponentWithinAllowedRange($attribute, $this->trim($value))))
@@ -1477,11 +1755,11 @@ trait ValidatesAttributes
     {
         $this->requireParameterCount(1, $parameters, 'lt');
 
-        $comparedToValue = $this->getValue($parameters[0]);
+        $comparedToValue = $this->getComparedValue($parameters);
 
         $this->shouldBeNumeric($attribute, 'Lt');
 
-        if (is_null($comparedToValue) && (is_numeric($value) && is_numeric($parameters[0]))) {
+        if (is_null($comparedToValue) && ($this->isNumeric($value) && $this->isNumeric($parameters[0]))) {
             try {
                 return BigNumber::of(Number::toString($this->getSize($attribute, $value)))->isLessThan($this->prepareNumericValue($parameters[0]));
             } catch (MathException|BrickMathException) {
@@ -1489,11 +1767,16 @@ trait ValidatesAttributes
             }
         }
 
-        if (is_numeric($parameters[0])) {
+        if ($this->isNumeric($parameters[0])) {
             return false;
         }
 
-        if ($this->hasRule($attribute, $this->numericRules) && is_numeric($value) && is_numeric($comparedToValue)) {
+        if ($this->hasRule($attribute, $this->numericRules) && $this->isNumeric($value)) {
+            // Unlike upstream, a number is never compared with the other field's character count.
+            if (! $this->isNumeric($comparedToValue)) {
+                return false;
+            }
+
             try {
                 // Either field can contain scientific notation that expands beyond the allowed range.
                 return BigNumber::of(Number::toString($this->ensureExponentWithinAllowedRange($attribute, $this->trim($value))))
@@ -1523,11 +1806,11 @@ trait ValidatesAttributes
     {
         $this->requireParameterCount(1, $parameters, 'gte');
 
-        $comparedToValue = $this->getValue($parameters[0]);
+        $comparedToValue = $this->getComparedValue($parameters);
 
         $this->shouldBeNumeric($attribute, 'Gte');
 
-        if (is_null($comparedToValue) && (is_numeric($value) && is_numeric($parameters[0]))) {
+        if (is_null($comparedToValue) && ($this->isNumeric($value) && $this->isNumeric($parameters[0]))) {
             try {
                 return BigNumber::of(Number::toString($this->getSize($attribute, $value)))->isGreaterThanOrEqualTo($this->prepareNumericValue($parameters[0]));
             } catch (MathException|BrickMathException) {
@@ -1535,11 +1818,16 @@ trait ValidatesAttributes
             }
         }
 
-        if (is_numeric($parameters[0])) {
+        if ($this->isNumeric($parameters[0])) {
             return false;
         }
 
-        if ($this->hasRule($attribute, $this->numericRules) && is_numeric($value) && is_numeric($comparedToValue)) {
+        if ($this->hasRule($attribute, $this->numericRules) && $this->isNumeric($value)) {
+            // Unlike upstream, a number is never compared with the other field's character count.
+            if (! $this->isNumeric($comparedToValue)) {
+                return false;
+            }
+
             try {
                 // Either field can contain scientific notation that expands beyond the allowed range.
                 return BigNumber::of(Number::toString($this->ensureExponentWithinAllowedRange($attribute, $this->trim($value))))
@@ -1569,11 +1857,11 @@ trait ValidatesAttributes
     {
         $this->requireParameterCount(1, $parameters, 'lte');
 
-        $comparedToValue = $this->getValue($parameters[0]);
+        $comparedToValue = $this->getComparedValue($parameters);
 
         $this->shouldBeNumeric($attribute, 'Lte');
 
-        if (is_null($comparedToValue) && (is_numeric($value) && is_numeric($parameters[0]))) {
+        if (is_null($comparedToValue) && ($this->isNumeric($value) && $this->isNumeric($parameters[0]))) {
             try {
                 return BigNumber::of(Number::toString($this->getSize($attribute, $value)))->isLessThanOrEqualTo($this->prepareNumericValue($parameters[0]));
             } catch (MathException|BrickMathException) {
@@ -1581,11 +1869,16 @@ trait ValidatesAttributes
             }
         }
 
-        if (is_numeric($parameters[0])) {
+        if ($this->isNumeric($parameters[0])) {
             return false;
         }
 
-        if ($this->hasRule($attribute, $this->numericRules) && is_numeric($value) && is_numeric($comparedToValue)) {
+        if ($this->hasRule($attribute, $this->numericRules) && $this->isNumeric($value)) {
+            // Unlike upstream, a number is never compared with the other field's character count.
+            if (! $this->isNumeric($comparedToValue)) {
+                return false;
+            }
+
             try {
                 // Either field can contain scientific notation that expands beyond the allowed range.
                 return BigNumber::of(Number::toString($this->ensureExponentWithinAllowedRange($attribute, $this->trim($value))))
@@ -1604,6 +1897,26 @@ trait ValidatesAttributes
         } catch (MathException) {
             return false;
         }
+    }
+
+    /**
+     * Get the field value a comparison rule compares against.
+     *
+     * @param array<int, int|string> $parameters
+     */
+    protected function getComparedValue(array $parameters): mixed
+    {
+        return $this->isLiteralComparison($parameters) ? null : $this->getValue($parameters[0]);
+    }
+
+    /**
+     * Determine if a comparison rule compares against its parameter itself, even when an input field has that name.
+     *
+     * @param array<int, int|string> $parameters
+     */
+    protected function isLiteralComparison(array $parameters): bool
+    {
+        return ($parameters[1] ?? null) === 'literal';
     }
 
     /**
@@ -1726,7 +2039,10 @@ trait ValidatesAttributes
             return is_int($value);
         }
 
-        return filter_var(is_float($value) ? Number::toString($value) : $value, FILTER_VALIDATE_INT) !== false;
+        // Unlike upstream, reject the vertical tab filter_var() trims: numeric sizes measure such a string by its length,
+        // so it would pass bounds such as max:10 and still cast to a larger integer.
+        return filter_var(is_float($value) ? Number::toString($value) : $value, FILTER_VALIDATE_INT) !== false
+            && (! is_string($value) || $this->isNumeric($value));
     }
 
     /**
@@ -2029,7 +2345,7 @@ trait ValidatesAttributes
     {
         $this->requireParameterCount(1, $parameters, 'multiple_of');
 
-        if (! is_numeric($value) || ! is_numeric($parameters[0])) {
+        if (! $this->isNumeric($value) || ! $this->isNumeric($parameters[0])) {
             return false;
         }
 
@@ -2101,7 +2417,7 @@ trait ValidatesAttributes
             return false;
         }
 
-        return is_numeric($value);
+        return $this->isNumeric($value);
     }
 
     /**
@@ -2777,7 +3093,7 @@ trait ValidatesAttributes
      */
     protected function sizeOf(string $attribute, mixed $value, bool $numeric): float|int|string
     {
-        if ($numeric && is_numeric($value)) {
+        if ($numeric && $this->isNumeric($value)) {
             return $this->ensureExponentWithinAllowedRange($attribute, $this->trim($value));
         }
 
@@ -2864,7 +3180,7 @@ trait ValidatesAttributes
      */
     protected function shouldBeNumeric(string $attribute, string $rule): void
     {
-        if (is_numeric($this->getValue($attribute))) {
+        if ($this->isNumeric($this->getValue($attribute))) {
             $this->numericRules[] = $rule;
         }
     }
@@ -2875,6 +3191,14 @@ trait ValidatesAttributes
     protected function trim(mixed $value): mixed
     {
         return is_string($value) ? trim($value) : $value;
+    }
+
+    /**
+     * Determine if a value is numeric without vertical tab or form feed whitespace.
+     */
+    protected function isNumeric(mixed $value): bool
+    {
+        return is_numeric($value) && (! is_string($value) || strpbrk($value, "\x0B\x0C") === false);
     }
 
     /**

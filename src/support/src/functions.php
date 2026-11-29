@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Support;
 
+use Carbon\CarbonImmutable as BaseCarbonImmutable;
 use Carbon\CarbonInterface;
 use Carbon\CarbonInterval;
 use DateTimeZone;
@@ -12,6 +13,7 @@ use Hypervel\Support\Defer\DeferredCallback;
 use Hypervel\Support\Defer\DeferredCallbackCollection;
 use Hypervel\Support\Facades\Date;
 use Symfony\Component\Process\PhpExecutableFinder;
+use Throwable;
 use UnitEnum;
 
 /**
@@ -57,12 +59,48 @@ function swoole_hook_flags(): int
     return defined('SWOOLE_HOOK_FLAGS') ? SWOOLE_HOOK_FLAGS : SWOOLE_HOOK_ALL;
 }
 
+/**
+ * Parse a boolean input token, returning null for an unrecognized value.
+ *
+ * @internal
+ */
+function parse_boolean(mixed $value): ?bool
+{
+    // The filter formats floats at display precision, and converting NaN to text warns on PHP 8.5.
+    if (is_float($value)) {
+        return match ($value) {
+            0.0 => false,
+            1.0 => true,
+            default => null,
+        };
+    }
+
+    return filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+}
+
+/**
+ * Throw a failure with the exception it interrupted appended to its previous chain.
+ *
+ * @internal
+ */
+function throw_with_previous(Throwable $failure, Throwable $previous): never
+{
+    // PHP appends the exception in flight to the chain of one thrown from a finally block.
+    try {
+        /* @phpstan-ignore finally.exitPoint (the in-flight exception becomes the failure's previous) */
+        throw $previous;
+    } finally {
+        /* @phpstan-ignore finally.exitPoint (the in-flight exception becomes the failure's previous) */
+        throw $failure;
+    }
+}
+
 // Time functions...
 
 /**
  * Create a new configured Carbon instance for the current time.
  */
-function now(DateTimeZone|UnitEnum|string|null $tz = null): CarbonInterface
+function now(DateTimeZone|UnitEnum|string|null $tz = null): BaseCarbonImmutable
 {
     return Date::now(enum_value($tz));
 }

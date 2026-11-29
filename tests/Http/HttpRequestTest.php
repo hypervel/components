@@ -411,6 +411,16 @@ class HttpRequestTest extends TestCase
         $this->assertTrue($request->prefetch());
         $request->headers->set('Sec-Purpose', 'Prefetch');
         $this->assertTrue($request->prefetch());
+        $request->headers->set('Sec-Purpose', 'prefetch;prerender');
+        $this->assertTrue($request->prefetch());
+        $request->headers->set('Sec-Purpose', 'prefetch;anonymous-client-ip');
+        $this->assertTrue($request->prefetch());
+        $request->headers->set('Sec-Purpose', 'Prefetch ;prerender');
+        $this->assertTrue($request->prefetch());
+        $request->headers->set('Sec-Purpose', 'prefetchfoo');
+        $this->assertFalse($request->prefetch());
+        $request->headers->set('Sec-Purpose', 'foo;prefetch');
+        $this->assertFalse($request->prefetch());
     }
 
     public function testPjaxMethod(): void
@@ -1146,6 +1156,81 @@ class HttpRequestTest extends TestCase
         $this->assertEquals([1 => 'A', 2 => 'B', 3 => 'C'], $request2->all());
     }
 
+    public function testAllInputAllowsEmptyInputValueToBeReplacedByFile(): void
+    {
+        $file = new SymfonyUploadedFile(__FILE__, 'avatar.jpg');
+        $request = Request::create('/', 'POST', ['avatar' => ''], [], ['avatar' => $file]);
+
+        $result = $request->all();
+
+        $this->assertInstanceOf(UploadedFile::class, $result['avatar']);
+        $this->assertSame('avatar.jpg', $result['avatar']->getClientOriginalName());
+    }
+
+    public function testAllInputAllowsNullInputValueToBeReplacedByFile(): void
+    {
+        $file = new SymfonyUploadedFile(__FILE__, 'avatar.jpg');
+        $request = Request::create('/', 'POST', ['avatar' => null], [], ['avatar' => $file]);
+
+        $result = $request->all();
+
+        $this->assertInstanceOf(UploadedFile::class, $result['avatar']);
+    }
+
+    public function testAllInputAllowsEmptyArrayToBeReplacedByFile(): void
+    {
+        $file = new SymfonyUploadedFile(__FILE__, 'avatar.jpg');
+        $request = Request::create('/', 'POST', ['avatar' => []], [], ['avatar' => $file]);
+
+        $result = $request->all();
+
+        $this->assertInstanceOf(UploadedFile::class, $result['avatar']);
+    }
+
+    public function testAllInputPreservesNonEmptyInputValueOverFile(): void
+    {
+        $file = new SymfonyUploadedFile(__FILE__, 'avatar.jpg');
+        $request = Request::create('/', 'POST', ['avatar' => 'kept-value'], [], ['avatar' => $file]);
+
+        $result = $request->all();
+
+        $this->assertSame('kept-value', $result['avatar']);
+        $this->assertInstanceOf(UploadedFile::class, $request->file('avatar'));
+    }
+
+    public function testAllInputAllowsEmptyNestedInputToBeReplacedByFile(): void
+    {
+        $file = new SymfonyUploadedFile(__FILE__, 'photo.jpg');
+        $request = Request::create('/', 'POST', [
+            'profile' => ['avatar' => ''],
+        ], [], [
+            'profile' => ['avatar' => $file],
+        ]);
+
+        $result = $request->all();
+
+        $this->assertInstanceOf(UploadedFile::class, $result['profile']['avatar']);
+        $this->assertSame('photo.jpg', $result['profile']['avatar']->getClientOriginalName());
+    }
+
+    public function testAllInputPreservesNonEmptyNestedInputOverFile(): void
+    {
+        $file = new SymfonyUploadedFile(__FILE__, 'photo.jpg');
+        $file2 = new SymfonyUploadedFile(__FILE__, 'bio.txt');
+        $request = Request::create('/', 'POST', [
+            'profile' => ['name' => 'Taylor', 'avatar' => ''],
+        ], [], [
+            'profile' => ['avatar' => $file, 'bio' => $file2],
+        ]);
+
+        $result = $request->all();
+
+        $this->assertSame('Taylor', $result['profile']['name']);
+        $this->assertInstanceOf(UploadedFile::class, $result['profile']['avatar']);
+        // The 'bio' key doesn't have a collision, so it should be from files
+        $this->assertInstanceOf(UploadedFile::class, $result['profile']['bio']);
+    }
+
     public function testInputWithEmptyFilename(): void
     {
         $invalidFiles = [
@@ -1824,6 +1909,6 @@ class HttpRequestTest extends TestCase
      */
     protected static function arrayToDataFactory(array $data): object
     {
-        return Request::create('/', 'GET', $data);
+        return new Request($data);
     }
 }

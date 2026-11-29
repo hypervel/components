@@ -496,7 +496,7 @@ class UpdateSearchIndex implements ShouldQueue, ShouldBeUnique
 
 In the example above, the `UpdateSearchIndex` job is unique. So, the job will not be dispatched if another instance of the job is already on the queue and has not finished processing.
 
-When a unique job dispatched through its static `dispatch` method is not queued because its lock is already held, Hypervel dispatches the `Hypervel\Queue\Events\UniqueJobSkipped` event if an active listener is registered. The event's `job` property contains the job that was skipped.
+When a unique job dispatched through its static `dispatch` method or by the [scheduler](/docs/{{version}}/scheduling#scheduling-queued-jobs) is not queued because its lock is already held, Hypervel dispatches the `Hypervel\Queue\Events\UniqueJobSkipped` event if an active listener is registered. The event's `job` property contains the job that was skipped.
 
 In certain cases, you may want to define a specific "key" that makes the job unique or you may want to specify a timeout beyond which the job no longer stays unique. To accomplish this, you may use the `UniqueFor` attribute and define a `uniqueId` method on your job class:
 
@@ -1924,7 +1924,9 @@ public function retryUntil(): DateTimeInterface
 }
 ```
 
-When the window is a fixed length of time from when the job is dispatched, you may use the `RetryFor` attribute instead. Its first argument is in seconds, and `minutes` and `hours` may be passed by name. A `retryUntil` method or property takes precedence over the attribute:
+If both a retry window and `tries` are defined, Hypervel gives precedence to the retry window.
+
+Alternatively, you may define a relative retry window using the `RetryFor` attribute on your job class:
 
 ```php
 <?php
@@ -1932,16 +1934,26 @@ When the window is a fixed length of time from when the job is dispatched, you m
 namespace App\Jobs;
 
 use Hypervel\Contracts\Queue\ShouldQueue;
+use Hypervel\Foundation\Queue\Queueable;
 use Hypervel\Queue\Attributes\RetryFor;
 
-#[RetryFor(minutes: 10)]
+#[RetryFor(hours: 1)]
 class ProcessPodcast implements ShouldQueue
 {
-    // ...
+    use Queueable;
 }
 ```
 
-If both a retry window and `tries` are defined, Hypervel gives precedence to the retry window.
+The first argument specifies the duration in seconds, or you may pass named `minutes` and `hours` arguments:
+
+```php
+#[RetryFor(90)]
+#[RetryFor(minutes: 10)]
+#[RetryFor(hours: 4)]
+#[RetryFor(hours: 1, minutes: 30)]
+```
+
+If a `retryUntil` method or property is defined on the job class, it takes precedence over the `RetryFor` attribute.
 
 > [!NOTE]
 > You may also define a `Tries` or `RetryFor` attribute or a `retryUntil` method on your [queued event listeners](/docs/{{version}}/events#queued-event-listeners), [queued notifications](/docs/{{version}}/notifications#queueing-notifications) and queued mailables.
@@ -2339,10 +2351,42 @@ $this->release(10);
 $this->release(now()->plus(seconds: 10));
 ```
 
-If the job defines a [backoff](#dealing-with-failed-jobs), the `releaseUsingBackoff` method releases it with the delay for the current attempt, just as the worker would after an exception. Once the attempts outnumber the configured delays, the last delay is used. A job without a backoff is released for immediate processing:
+If your job defines a [backoff](#dealing-with-failed-jobs), you may use the `releaseUsingBackoff` method to release the job using the delay that its backoff specifies for the current attempt. When the backoff is an array and the job has been attempted more times than the array has values, the last value is used. If the job does not define a backoff, it is released for immediate processing:
 
 ```php
-$this->releaseUsingBackoff();
+use App\Models\Payment;
+use Hypervel\Contracts\Queue\ShouldQueue;
+use Hypervel\Foundation\Queue\Queueable;
+use Hypervel\Queue\Attributes\Backoff;
+use Hypervel\Queue\Attributes\Tries;
+
+#[Tries(4)]
+#[Backoff([10, 30, 60])]
+class CheckPaymentStatus implements ShouldQueue
+{
+    use Queueable;
+
+    /**
+     * Create a new job instance.
+     */
+    public function __construct(
+        public Payment $payment,
+    ) {}
+
+    /**
+     * Execute the job.
+     */
+    public function handle(): void
+    {
+        if ($this->payment->isPending()) {
+            $this->releaseUsingBackoff();
+
+            return;
+        }
+
+        // ...
+    }
+}
 ```
 
 After releasing a job, return from its handler. If a worker-processed job throws after release, the worker reports the exception but does not fail or release that attempt again. Exceptions thrown after release do not count toward `maxExceptions`. The next delivery checks the job's attempt limit as usual.
@@ -3785,48 +3829,7 @@ When testing code that dispatches jobs, you may wish to instruct Hypervel to not
 
 You may use the `Queue` facade's `fake` method to prevent queued jobs from actually being pushed to the queue. After calling the `Queue` facade's `fake` method, you may then assert that the application attempted to push jobs to the queue:
 
-```php tab=Pest
-<?php
-
-use App\Jobs\AnotherJob;
-use App\Jobs\ShipOrder;
-use Hypervel\Support\Facades\Queue;
-
-test('orders can be shipped', function () {
-    Queue::fake();
-
-    // Perform order shipping...
-
-    // Assert that no jobs were pushed...
-    Queue::assertNothingPushed();
-
-    // Assert a job was pushed to a given queue...
-    Queue::assertPushedOn('queue-name', ShipOrder::class);
-
-    // Assert a job was pushed
-    Queue::assertPushed(ShipOrder::class);
-
-    // Assert a job was pushed exactly once...
-    Queue::assertPushedOnce(ShipOrder::class);
-
-    // Assert a job was pushed twice...
-    Queue::assertPushedTimes(ShipOrder::class, 2);
-
-    // Assert a job was not pushed...
-    Queue::assertNotPushed(AnotherJob::class);
-
-    // Assert that a closure was pushed to the queue...
-    Queue::assertClosurePushed();
-
-    // Assert that a closure was not pushed...
-    Queue::assertClosureNotPushed();
-
-    // Assert the total number of jobs that were pushed...
-    Queue::assertCount(3);
-});
-```
-
-```php tab=PHPUnit
+```php
 <?php
 
 namespace Tests\Feature;
@@ -3920,20 +3923,7 @@ When faking only selected jobs with `Bus::fake([...])`, you may call `Bus::witho
 
 If you only need to fake specific jobs while allowing your other jobs to execute normally, you may pass the class names of the jobs that should be faked to the `fake` method:
 
-```php tab=Pest
-test('orders can be shipped', function () {
-    Queue::fake([
-        ShipOrder::class,
-    ]);
-
-    // Perform order shipping...
-
-    // Assert a job was pushed twice...
-    Queue::assertPushedTimes(ShipOrder::class, 2);
-});
-```
-
-```php tab=PHPUnit
+```php
 public function test_orders_can_be_shipped(): void
 {
     Queue::fake([
@@ -4217,7 +4207,7 @@ Queue::whenJobRunsLongerThan(1000, function (Job $job, float $duration) {
 });
 ```
 
-You may listen for `JobAttempted` to inspect an attempt's `connectionName`, `job`, `exception` and `duration`. The event is dispatched in the job's coroutine. If coroutine cancellation stops the attempt, including a job killed by its timeout, `canceled` is `true` and `successful()` returns `false`; normal completion steps and deferred callbacks are skipped. The event cannot be dispatched if the coroutine remains blocked until the worker exits.
+You may listen for `JobAttempted` to inspect an attempt's `connectionName`, `job`, `exception`, `duration`, and `memoryUsage`. Queue workers report PHP's peak allocated memory in megabytes for the worker process. Earlier and concurrent jobs can contribute to that peak. Synchronous jobs leave `memoryUsage` as `null`. The event is dispatched in the job's coroutine. If coroutine cancellation stops the attempt, including a job killed by its timeout, `canceled` is `true` and `successful()` returns `false`; normal completion steps and deferred callbacks are skipped. The event cannot be dispatched if the coroutine remains blocked until the worker exits.
 
 Hypervel dispatches a `JobQueueing` event immediately before a job is sent to its queue and a `JobQueued` event after the queue accepts it. If the enqueue attempt throws an exception, a `JobQueueingFailed` event is dispatched with the original exception instead. Its `sendAttempted` property is `false` when the attempt failed before the job was handed to the queue backend.
 

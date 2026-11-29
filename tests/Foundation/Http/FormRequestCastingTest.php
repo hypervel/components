@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Foundation\Http\FormRequestCastingTest;
 
+use Carbon\CarbonImmutable as BaseCarbonImmutable;
 use Carbon\Exceptions\InvalidFormatException;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -13,7 +14,6 @@ use Hypervel\Foundation\Http\Casts\AsEnumCollection;
 use Hypervel\Foundation\Http\FormRequest;
 use Hypervel\Foundation\Http\InvalidCastException;
 use Hypervel\Routing\Redirector;
-use Hypervel\Support\Carbon;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Hypervel\Support\DataObject;
@@ -115,7 +115,7 @@ class FormRequestCastingTest extends TestCase
         $nan = NAN;
         $request = $this->validateRequest(PrimitiveRequest::class, [
             'int_value' => '12',
-            'integer_value' => '13',
+            'integer_value' => 1e20,
             'real_value' => '1.25',
             'float_value' => 'Infinity',
             'double_value' => '-Infinity',
@@ -128,7 +128,7 @@ class FormRequestCastingTest extends TestCase
         $validated = $request->validated();
 
         $this->assertSame(12, $validated['int_value']);
-        $this->assertSame(13, $validated['integer_value']);
+        $this->assertSame(PHP_INT_MAX, $validated['integer_value']);
         $this->assertSame(1.25, $validated['real_value']);
         $this->assertSame(INF, $validated['float_value']);
         $this->assertSame(-INF, $validated['double_value']);
@@ -394,7 +394,7 @@ class FormRequestCastingTest extends TestCase
     {
         $originalTimezone = date_default_timezone_get();
         date_default_timezone_set('America/New_York');
-        Date::use(Carbon::class);
+        Date::use(BaseCarbonImmutable::class);
 
         try {
             $request = $this->validateRequest(DateRequest::class, [
@@ -403,9 +403,9 @@ class FormRequestCastingTest extends TestCase
             ]);
             $validated = $request->validated();
 
-            $this->assertSame(Carbon::class, $validated['numeric_string']::class);
+            $this->assertSame(BaseCarbonImmutable::class, $validated['numeric_string']::class);
             $this->assertSame('America/New_York', $validated['numeric_string']->getTimezone()->getName());
-            $this->assertSame(Carbon::class, $validated['existing']::class);
+            $this->assertSame(BaseCarbonImmutable::class, $validated['existing']::class);
         } finally {
             date_default_timezone_set($originalTimezone);
             Date::use(CarbonImmutable::class);
