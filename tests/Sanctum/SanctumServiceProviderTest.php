@@ -9,6 +9,7 @@ use Hypervel\Auth\AuthManager;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\ModelCacheStoreValidator;
 use Hypervel\Config\Repository as ConfigRepository;
+use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Auth\UserProvider;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Config\Repository as ConfigRepositoryContract;
@@ -197,6 +198,8 @@ class SanctumServiceProviderTest extends TestCase
         $events->expects('listen')
             ->with(AfterWorkerStart::class, Argument::capture($listener));
         $application = Double::for(Application::class, override: true)->strict();
+        $application->expects('afterResolving')->with(Schedule::class, Argument::type(Closure::class));
+        $application->expects('resolved')->with(Schedule::class)->returns(false);
         $application->expects('make')
             ->times(2)
             ->with(CacheManager::class)
@@ -520,6 +523,8 @@ class SanctumServiceProviderTest extends TestCase
         ConfigRepositoryContract $config,
     ): DoubleInterface {
         $application = Double::for(Application::class, override: true)->strict();
+        $application->expects('afterResolving')->with(Schedule::class, Argument::type(Closure::class));
+        $application->expects('resolved')->with(Schedule::class)->returns(false);
         $application->expects('make')
             ->with(CacheManager::class)
             ->returns($manager);
