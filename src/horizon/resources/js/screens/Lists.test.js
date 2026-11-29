@@ -1,5 +1,6 @@
-import { flushPromises, shallowMount } from '@vue/test-utils';
+import { flushPromises, mount, shallowMount } from '@vue/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test';
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import Base from '../base';
 import Poll from '../components/Poll.vue';
 import RecentJobs from './recentJobs/index.vue';
@@ -9,7 +10,6 @@ import Batches from './batches/index.vue';
 
 let wrapper;
 const http = { get: vi.fn() };
-const router = { replace: vi.fn().mockResolvedValue(undefined) };
 
 function response(key, prefix) {
     return {
@@ -22,6 +22,7 @@ function response(key, prefix) {
                 createdAt: '2026-01-01',
             })),
             total: 100,
+            next_before_id: `${prefix}-49`,
         },
     };
 }
@@ -33,9 +34,27 @@ function mountList(component) {
             components: { poll: Poll },
             stubs: { poll: false, 'router-link': true },
             mixins: [Base, { data: () => ({ autoLoadsNewEntries: true }) }],
-            mocks: { $http: http, $router: router, $route: { params: { type: 'pending', tag: 'example' }, query: {} } },
+            mocks: { $http: http, $route: { params: { type: 'pending', tag: 'example' } } },
         },
     });
+}
+
+async function mountBatches(query = {}) {
+    const batchRouter = createRouter({
+        history: createMemoryHistory(),
+        routes: [{ path: '/batches', name: 'batches', component: Batches }],
+    });
+    await batchRouter.push({ name: 'batches', query });
+    wrapper = mount(RouterView, {
+        global: {
+            plugins: [batchRouter],
+            components: { poll: Poll },
+            stubs: { 'router-link': true },
+            mixins: [Base, { data: () => ({ autoLoadsNewEntries: true }) }],
+            mocks: { $http: http },
+        },
+    });
+    return batchRouter;
 }
 
 beforeEach(() => {
@@ -43,7 +62,6 @@ beforeEach(() => {
     vi.stubGlobal('Horizon', { basePath: '/horizon' });
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
     http.get.mockReset();
-    router.replace.mockClear();
 });
 
 afterEach(() => {
@@ -61,7 +79,9 @@ it.each([
 ])('%s waits for slow loads and ignores a superseded refresh', async (_, component, key) => {
     const initial = Promise.withResolvers();
     http.get.mockReturnValue(initial.promise);
-    mountList(component);
+    if (component === Batches) await mountBatches();
+    else mountList(component);
+    const list = wrapper.findComponent(component);
     expect(http.get).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(3000);
     expect(http.get).toHaveBeenCalledTimes(1);
@@ -74,6 +94,7 @@ it.each([
     await vi.advanceTimersByTimeAsync(3000);
     const signal = http.get.mock.calls[1][1].signal;
     await wrapper.findAll('button').at(-1).trigger('click');
+    await flushPromises();
     expect(signal.aborted).toBe(true);
     expect(http.get).toHaveBeenCalledTimes(3);
     await vi.advanceTimersByTimeAsync(3000);
@@ -83,11 +104,11 @@ it.each([
     await flushPromises();
     old.resolve(response(key, 'stale'));
     await flushPromises();
-    expect(wrapper.vm[key][0].id).toBe('current-0');
+    expect(list.vm[key][0].id).toBe('current-0');
 
     const leaving = Promise.withResolvers();
     http.get.mockReturnValueOnce(leaving.promise);
-    wrapper.vm.loadNewEntries();
+    list.vm.loadNewEntries();
     const leavingSignal = http.get.mock.calls.at(-1)[1].signal;
     wrapper.unmount();
     wrapper = null;
@@ -129,12 +150,77 @@ it('searches failed tags once from page one and cancels a queued search when lea
 
 it('does not write batch search parameters onto the next screen after leaving', async () => {
     http.get.mockResolvedValue(response('batches', 'batch'));
-    mountList(Batches);
+    const batchRouter = await mountBatches();
     await flushPromises();
     await wrapper.find('input').setValue('abandoned');
     wrapper.unmount();
     wrapper = null;
     await vi.advanceTimersByTimeAsync(500);
-    expect(router.replace).not.toHaveBeenCalled();
+    expect(batchRouter.currentRoute.value.query).toEqual({});
     expect(http.get).toHaveBeenCalledTimes(1);
+});
+
+it('navigates through an empty batch search page and back to each previous cursor', async () => {
+    const cursors = [undefined, 'one', 'two', 'three'];
+    http.get.mockImplementation((_url, { params }) => {
+        const page = cursors.indexOf(params.before_id);
+        const result = response('batches', String(page));
+        result.data.next_before_id = cursors[page + 1] ?? null;
+        if (page === 2) result.data.batches = [];
+        return Promise.resolve(result);
+    });
+    const batchRouter = await mountBatches({ query: 'imports' });
+    await flushPromises();
+    for (const [button, page] of [
+        [1, 1],
+        [1, 2],
+        [1, 3],
+        [0, 2],
+        [0, 1],
+    ]) {
+        await wrapper.findAll('button')[button].trigger('click');
+        await flushPromises();
+        expect(batchRouter.currentRoute.value.query.before_id).toBe(cursors[page]);
+        expect(wrapper.find('tbody').exists()).toBe(page !== 2);
+        expect(wrapper.findComponent(Batches).vm.batches[0]?.id).toBe(page === 2 ? undefined : `${page}-0`);
+    }
+
+    await wrapper.find('input').setValue('exports');
+    await vi.advanceTimersByTimeAsync(500);
+    await flushPromises();
+    expect(batchRouter.currentRoute.value.query).toEqual({ query: 'exports' });
+    batchRouter.back();
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(wrapper.find('input').element.value).toBe('imports');
+    expect(http.get.mock.calls.map(([, { params }]) => [params.query, params.before_id])).toEqual([
+        ['imports', undefined],
+        ['imports', 'one'],
+        ['imports', 'two'],
+        ['imports', 'three'],
+        ['imports', 'two'],
+        ['imports', 'one'],
+        ['exports', undefined],
+        ['imports', 'one'],
+    ]);
+});
+
+it('offers the first page when a batch search is opened directly at a cursor', async () => {
+    http.get.mockImplementation((_url, { params }) =>
+        Promise.resolve({ data: { batches: [], next_before_id: params.before_id ? null : '0' } }),
+    );
+    const batchRouter = await mountBatches({ query: 'imports', before_id: '0' });
+    await flushPromises();
+    const [first, next] = wrapper.findAll('button');
+    expect(first.text()).toBe('First page');
+    expect(next.element.disabled).toBe(true);
+    await first.trigger('click');
+    await flushPromises();
+    expect(batchRouter.currentRoute.value.query).toEqual({ query: 'imports' });
+    await wrapper.findAll('button')[1].trigger('click');
+    await flushPromises();
+    expect(wrapper.find('button').text()).toBe('Previous');
+    batchRouter.go(-2);
+    await flushPromises();
+    expect(wrapper.find('button').text()).toBe('First page');
 });

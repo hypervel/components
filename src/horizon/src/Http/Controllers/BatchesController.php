@@ -16,6 +16,8 @@ use ReflectionMethod;
 
 class BatchesController extends Controller
 {
+    private const int PER_PAGE = 50;
+
     /**
      * Create a new controller instance.
      *
@@ -33,15 +35,21 @@ class BatchesController extends Controller
     public function index(Request $request): array
     {
         try {
-            $batches = $request->filled('query')
-                ? $this->searchBatches($request)
-                : $this->batches->get(50, $request->query('before_id'));
+            if ($request->filled('query')) {
+                return $this->searchBatches($request);
+            }
+
+            $batches = $this->batches->get(self::PER_PAGE + 1, $request->query('before_id'));
         } catch (QueryException $e) {
             $batches = [];
         }
 
+        $hasMore = count($batches) > self::PER_PAGE;
+        $page = array_slice($batches, 0, self::PER_PAGE);
+
         return [
-            'batches' => $batches,
+            'batches' => $page,
+            'next_before_id' => $hasMore ? $page[array_key_last($page)]->id : null,
         ];
     }
 
@@ -65,21 +73,30 @@ class BatchesController extends Controller
                     ->orWhereRaw("lower(id) like lower(?) escape '!'", [$pattern]);
             })
             ->orderByDesc('id')
-            ->limit(50)
+            ->limit(self::PER_PAGE + 1)
             ->when($beforeId !== null && $beforeId !== '', fn ($q) => $q->where('id', '<', $beforeId))
             ->pluck('id');
+
+        // Advance past the candidates we examined even if find() hides the last one.
+        $hasMore = $ids->count() > self::PER_PAGE;
+        $ids = $ids->take(self::PER_PAGE);
 
         // A repository that customizes find() keeps deciding which batches a search may return.
         if ($this->batches instanceof DatabaseBatchRepository
             && (new ReflectionMethod($this->batches, 'find'))->getDeclaringClass()->getName() === DatabaseBatchRepository::class) {
-            return $this->batches->findMany($ids->all());
+            $batches = $this->batches->findMany($ids->all());
+        } else {
+            // Load progress here so a batch deleted before the response is serialized is left out.
+            $batches = $ids->map(fn ($id) => $this->batches->find($id)?->loadMissingJobCounts())
+                ->filter()
+                ->values()
+                ->all();
         }
 
-        // Load progress here so a batch deleted before the response is serialized is left out.
-        return $ids->map(fn ($id) => $this->batches->find($id)?->loadMissingJobCounts())
-            ->filter()
-            ->values()
-            ->all();
+        return [
+            'batches' => $batches,
+            'next_before_id' => $hasMore ? $ids->last() : null,
+        ];
     }
 
     /**

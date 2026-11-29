@@ -8,13 +8,29 @@
                 ready: false,
                 loadingNewEntries: false,
                 hasNewEntries: false,
-                page: parseInt(this.$route.query.page) || 1,
-                previousFirstId: this.$route.query.previous_first_id || null,
+                nextBeforeId: null,
                 batches: [],
                 searchQuery: this.$route.query.query || '',
                 searchTimeout: null,
                 requestController: null,
             };
+        },
+
+        computed: {
+            /**
+             * Get the current page's batch cursor.
+             */
+            beforeId() {
+                return this.$route.query.before_id;
+            },
+
+            /**
+             * Determine whether Previous can return to a visited batch page.
+             */
+            hasPreviousPage() {
+                // History state isn't reactive. Read the route so revisiting the same cursor checks its entry.
+                return this.$route.query.before_id && this.$router.options.history.state?.fromBatchPage;
+            },
         },
 
         /**
@@ -23,7 +39,17 @@
         mounted() {
             document.title = 'Horizon - Batches';
 
-            this.loadBatches(this.$route.query.before_id || '');
+            this.loadBatches();
+        },
+
+        /**
+         * Load the batch page for the new route.
+         */
+        beforeRouteUpdate(to) {
+            clearTimeout(this.searchTimeout);
+            this.searchQuery = to.query.query || '';
+            this.hasNewEntries = false;
+            this.loadBatches(to.query);
         },
 
         /**
@@ -43,12 +69,10 @@
                 clearTimeout(this.searchTimeout);
 
                 this.searchTimeout = setTimeout(() => {
-                    this.page = 1;
-                    this.previousFirstId = null;
-                    this.hasNewEntries = false;
-
-                    this.loadBatches();
-                    this.updateQueryParams();
+                    if (this.searchQuery !== (this.$route.query.query || '')) {
+                        // Keep the previous search page intact for browser Back and Forward.
+                        this.$router.push({ query: this.searchQuery ? { query: this.searchQuery } : {} });
+                    }
                 }, 500);
             },
 
@@ -63,7 +87,7 @@
             /**
              * Load the batches.
              */
-            loadBatches(beforeId = '', refreshing = false) {
+            loadBatches(query = this.$route.query, refreshing = false) {
                 if (refreshing && this.requestController) return;
 
                 this.requestController?.abort();
@@ -74,10 +98,9 @@
                     this.ready = false;
                 }
 
-                var searchQuery = this.searchQuery ? 'query=' + encodeURIComponent(this.searchQuery) + '&' : '';
-
                 return this.$http
-                    .get(Horizon.basePath + '/api/batches?' + searchQuery + 'before_id=' + beforeId, {
+                    .get(Horizon.basePath + '/api/batches', {
+                        params: { query: query.query, before_id: query.before_id },
                         signal: controller.signal,
                     })
                     .then((response) => {
@@ -97,6 +120,7 @@
                             this.hasNewEntries = true;
                         } else {
                             this.batches = response.data.batches;
+                            this.nextBeforeId = response.data.next_before_id;
                         }
 
                         this.ready = true;
@@ -112,57 +136,38 @@
             loadNewEntries() {
                 this.batches = [];
 
-                this.page = 1;
-                this.previousFirstId = null;
-
-                this.loadBatches('', false);
-
                 this.hasNewEntries = false;
-
-                this.updateQueryParams();
+                this.loadBatches();
             },
 
             /**
              * Poll handler to refresh the batches at regular intervals.
              */
             refreshBatchesPeriodically() {
-                if (this.page != 1) return;
+                if (this.beforeId || this.searchQuery) return;
 
-                if (this.searchQuery) return;
-
-                return this.loadBatches('', true);
+                return this.loadBatches(this.$route.query, true);
             },
 
             /**
              * Load the batches for the previous page.
              */
             previous() {
-                var beforeId = this.page == 2 ? '' : this.previousFirstId;
-
-                this.loadBatches(beforeId);
-
-                this.page -= 1;
-
-                this.hasNewEntries = false;
-
-                this.updateQueryParams(beforeId);
+                if (this.hasPreviousPage) {
+                    this.$router.back();
+                } else {
+                    this.$router.push({ query: { query: this.$route.query.query } });
+                }
             },
 
             /**
              * Load the batches for the next page.
              */
             next() {
-                this.previousFirstId = this.batches[0]?.id + '0';
-
-                var beforeId = this.batches.slice(-1)[0]?.id;
-
-                this.loadBatches(beforeId);
-
-                this.page += 1;
-
-                this.hasNewEntries = false;
-
-                this.updateQueryParams(beforeId);
+                this.$router.push({
+                    query: { query: this.$route.query.query, before_id: this.nextBeforeId },
+                    state: { fromBatchPage: true },
+                });
             },
 
             /**
@@ -170,20 +175,6 @@
              */
             clearSearch() {
                 this.searchQuery = '';
-            },
-
-            /**
-             * Sync pagination and search state to URL query params.
-             */
-            updateQueryParams(beforeId) {
-                var query = {};
-
-                if (this.searchQuery) query.query = this.searchQuery;
-                if (this.page > 1) query.page = this.page;
-                if (beforeId) query.before_id = beforeId;
-                if (this.previousFirstId && this.page > 1) query.previous_first_id = this.previousFirstId;
-
-                return this.$router.replace({ query });
             },
         },
     };
@@ -245,7 +236,7 @@
                 v-if="ready && batches.length == 0"
                 class="d-flex flex-column align-items-center justify-content-center card-bg-secondary p-5 bottom-radius"
             >
-                <span>There aren't any batches.</span>
+                <span>{{ beforeId || nextBeforeId ? 'No batches on this page.' : "There aren't any batches." }}</span>
             </div>
 
             <table v-if="ready && batches.length > 0" class="table table-hover mb-0">
@@ -316,9 +307,14 @@
                 </tbody>
             </table>
 
-            <div v-if="ready && batches.length" class="p-3 d-flex justify-content-between border-top">
-                <button @click="previous" class="btn btn-secondary btn-sm" :disabled="page == 1">Previous</button>
-                <button @click="next" class="btn btn-secondary btn-sm" :disabled="batches.length < 50">Next</button>
+            <div
+                v-if="ready && (batches.length || beforeId || nextBeforeId)"
+                class="p-3 d-flex justify-content-between border-top"
+            >
+                <button @click="previous" class="btn btn-secondary btn-sm" :disabled="!beforeId">
+                    {{ beforeId && !hasPreviousPage ? 'First page' : 'Previous' }}
+                </button>
+                <button @click="next" class="btn btn-secondary btn-sm" :disabled="!nextBeforeId">Next</button>
             </div>
         </div>
     </div>
