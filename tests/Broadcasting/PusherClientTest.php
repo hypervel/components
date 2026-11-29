@@ -14,6 +14,7 @@ use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\TransferStats;
 use GuzzleHttp\TransportSharing;
 use Hypervel\Broadcasting\BroadcastManager;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -261,6 +262,7 @@ class PusherClientTest extends TestCase
             'connect_timeout' => 2,
             'multiplex' => Multiplexing::EAGER,
             'headers' => ['X-Custom' => 'preserved'],
+            'telescope_tags' => ['alerts'],
             'handler' => static function (RequestInterface $request, array $options) use (&$requests): PromiseInterface {
                 $requests[] = [$request, $options];
 
@@ -276,6 +278,7 @@ class PusherClientTest extends TestCase
         $this->assertFalse($requests[1][1]['synchronous'] ?? false);
 
         foreach ($requests as [$request, $options]) {
+            $this->assertSame([TelescopeTag::Broadcasting, 'alerts'], $options['telescope_tags']);
             $this->assertSame('preserved', $request->getHeaderLine('X-Custom'));
             $this->assertSame(2, $options['connect_timeout']);
             $this->assertSame(3, $options['timeout']);

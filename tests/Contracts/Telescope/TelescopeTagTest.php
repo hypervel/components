@@ -11,15 +11,25 @@ class TelescopeTagTest extends TestCase
 {
     public function testCasesMapToExpectedWireValues(): void
     {
-        // Locks in the string values used at the wire level. Changing any of
-        // these would be a breaking change for consumers (MCP servers,
-        // dashboards, users filtering by tag).
-        $this->assertSame('scout', TelescopeTag::Scout->value);
-        $this->assertSame('algolia', TelescopeTag::Algolia->value);
-        $this->assertSame('meilisearch', TelescopeTag::Meilisearch->value);
-        $this->assertSame('saloon', TelescopeTag::Saloon->value);
-        $this->assertSame('turbopuffer', TelescopeTag::Turbopuffer->value);
-        $this->assertSame('typesense', TelescopeTag::Typesense->value);
+        $this->assertSame([
+            'Ai' => 'ai',
+            'Algolia' => 'algolia',
+            'ApiClient' => 'api-client',
+            'Broadcasting' => 'broadcasting',
+            'Image' => 'image',
+            'InertiaSsr' => 'inertia-ssr',
+            'Mcp' => 'mcp',
+            'Meilisearch' => 'meilisearch',
+            'Passport' => 'passport',
+            'ReverbWebhook' => 'reverb-webhook',
+            'Saloon' => 'saloon',
+            'SchedulePing' => 'schedule-ping',
+            'Scout' => 'scout',
+            'SlackNotification' => 'slack-notification',
+            'Socialite' => 'socialite',
+            'Turbopuffer' => 'turbopuffer',
+            'Typesense' => 'typesense',
+        ], array_column(TelescopeTag::cases(), 'value', 'name'));
     }
 
     public function testAllCasesHaveNonEmptyDescriptions(): void

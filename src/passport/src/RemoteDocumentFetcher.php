@@ -6,6 +6,7 @@ namespace Hypervel\Passport;
 
 use GuzzleHttp\Psr7\FnStream;
 use GuzzleHttp\Psr7\Utils;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Http\Client\Factory;
 use Hypervel\Passport\Http\HttpsDestinationPolicy;
 use LengthException;
@@ -45,6 +46,7 @@ class RemoteDocumentFetcher
         try {
             // A bounded sink limits decompressed bytes as they arrive, including outside coroutines.
             $response = $this->http->acceptJson()
+                ->withTelescopeTags([TelescopeTag::Passport])
                 ->withDestinationPolicy($this->destinations)
                 ->connectTimeout(2)
                 ->timeout(5)
