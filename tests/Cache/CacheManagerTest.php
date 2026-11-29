@@ -278,11 +278,13 @@ class CacheManagerTest extends TestCase
 
     public function testWrapperValidationRespectsCustomCreators(): void
     {
-        $manager = new CacheManager($this->getApp(['cache' => ['stores' => [
+        $manager = new CacheManager($this->getApp(['cache' => ['default' => 'main', 'stores' => [
             'main' => ['driver' => 'stack', 'stores' => ['custom']],
             'custom' => ['driver' => 'failover', 'stores' => ['custom']],
         ]]]));
         $manager->extend('failover', fn (): Repository => new Repository(new ArrayStore));
+
+        $this->assertSame([], $manager->getDefaultStoreNamesForDriver('failover'));
         $repository = $manager->store('main');
 
         $this->assertTrue($repository->put('key', 'value', 60));

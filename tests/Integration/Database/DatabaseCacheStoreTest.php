@@ -17,6 +17,21 @@ use RuntimeException;
 #[WithMigration('cache')]
 class DatabaseCacheStoreTest extends DatabaseTestCase
 {
+    public function testPruneCommandChecksAllStoresBeforeDeletingExpiredEntries(): void
+    {
+        $this->insertToCacheTable('expired', 'old', -60);
+        $this->insertToCacheTable('live', 'current');
+        config(['cache.stores.secondary' => config()->array('cache.stores.database')]);
+
+        $this->artisan('cache:prune-db-expired database array')->assertFailed();
+        $this->assertDatabaseHas($this->getCacheTableName(), ['key' => $this->withCachePrefix('expired')]);
+
+        $this->artisan('cache:prune-db-expired database secondary')
+            ->expectsOutputToContain('Successfully pruned 1 expired cache entries.')->assertSuccessful();
+        $this->assertDatabaseMissing($this->getCacheTableName(), ['key' => $this->withCachePrefix('expired')]);
+        $this->assertDatabaseHas($this->getCacheTableName(), ['key' => $this->withCachePrefix('live')]);
+    }
+
     public function testValueCanStoreNewCache(): void
     {
         $store = $this->getStore();

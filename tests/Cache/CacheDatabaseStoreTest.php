@@ -454,9 +454,11 @@ class CacheDatabaseStoreTest extends TestCase
 
         [$store, $table] = $this->getStore();
         $table->expects('where')->with('expiration', '<=', $now->getTimestamp())->returns($table);
-        $table->expects('delete')->returns(5);
+        $table->expects('orderBy')->with('expiration')->returns($table);
+        $table->expects('limit')->with(1000)->returns($table);
+        $table->expects('delete')->times(2)->returns(1000, 5);
 
-        $this->assertSame(5, $store->pruneExpired());
+        $this->assertSame(1005, $store->pruneExpired());
     }
 
     public function testGetPrefixReturnsConfiguredPrefix(): void

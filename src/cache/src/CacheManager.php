@@ -415,23 +415,7 @@ class CacheManager implements FactoryContract
      */
     protected function ensureStoresAreAcyclic(array $config, array $path = []): void
     {
-        $driver = $config['driver'] ?? null;
-
-        if (! in_array($driver, ['stack', 'failover'], true)
-            || isset($this->customCreators[$driver])
-            || ! is_array($config['stores'] ?? null)) {
-            return;
-        }
-
-        foreach ($config['stores'] as $name => $options) {
-            $name = $driver === 'stack' && is_array($options) ? $name : $options;
-            $name = $name instanceof UnitEnum ? (string) enum_value($name) : $name;
-            $name ??= $this->getDefaultDriver();
-
-            if (! is_string($name)) {
-                continue;
-            }
-
+        foreach ($this->childStoreNames($config) as $name) {
             if (($cycleStart = array_search($name, $path, true)) !== false) {
                 $cycle = [...array_slice($path, $cycleStart), $name];
 
@@ -444,6 +428,72 @@ class CacheManager implements FactoryContract
                 $this->ensureStoresAreAcyclic($child, [...$path, $name]);
             }
         }
+    }
+
+    /**
+     * Get the names of the stores backing a built-in stack or failover store.
+     *
+     * @return list<string>
+     */
+    protected function childStoreNames(array $config): array
+    {
+        $driver = $config['driver'] ?? null;
+
+        if (! in_array($driver, ['stack', 'failover'], true)
+            || isset($this->customCreators[$driver])
+            || ! is_array($config['stores'] ?? null)) {
+            return [];
+        }
+
+        $names = [];
+
+        foreach ($config['stores'] as $name => $options) {
+            $name = $driver === 'stack' && is_array($options) ? $name : $options;
+            $name = $name instanceof UnitEnum ? (string) enum_value($name) : $name;
+            $name ??= $this->getDefaultDriver();
+
+            if (is_string($name)) {
+                $names[] = $name;
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * Find stores of the given driver backing the default cache without opening connections.
+     *
+     * @internal
+     * @return list<string>
+     */
+    public function getDefaultStoreNamesForDriver(string $driver): array
+    {
+        if (isset($this->customCreators[$driver])) {
+            return [];
+        }
+
+        $pending = [$this->getDefaultDriver()];
+        $visited = [];
+        $stores = [];
+
+        while ($pending !== []) {
+            $name = array_pop($pending);
+
+            if (isset($visited[$name])) {
+                continue;
+            }
+
+            $visited[$name] = true;
+            $config = $this->getConfig($name) ?? [];
+
+            if (($config['driver'] ?? null) === $driver) {
+                $stores[] = $name;
+            } else {
+                array_push($pending, ...array_reverse($this->childStoreNames($config)));
+            }
+        }
+
+        return $stores;
     }
 
     /**
