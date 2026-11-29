@@ -1633,6 +1633,7 @@ class DataValidationCompiler
 
             $keyword = $this->ruleKeyword($rule);
 
+            // The validator matches implicit rules by their studly name, so REQUIRED_IF cannot replace required.
             if ($keyword !== null && in_array(StrCache::snake(StrCache::studly($keyword)), self::PRESENCE_RULES, true)) {
                 return true;
             }
