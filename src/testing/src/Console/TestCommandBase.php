@@ -114,7 +114,7 @@ abstract class TestCommandBase extends Command
                     $this->output->write($line);
                 });
             } catch (ProcessSignaledException $processSignaledException) {
-                if (extension_loaded('pcntl') && $processSignaledException->getSignal() !== SIGINT) {
+                if ($processSignaledException->getSignal() !== SIGINT) {
                     throw $processSignaledException;
                 }
             }
