@@ -150,28 +150,15 @@ You may add this middleware to the `middleware` option in your application's `co
 <a name="data-pruning"></a>
 ### Data Pruning
 
-Without pruning, the `telescope_entries` table can accumulate records very quickly. To mitigate this, you should [schedule](/docs/{{version}}/scheduling) the `telescope:prune` Artisan command to run daily:
+When Telescope is enabled, it schedules `telescope:prune` daily at 01:13 and keeps the last 24 hours of entries. In `config/telescope.php`, use `pruning.hours` to change retention and `pruning.keep_exceptions` to retain exceptions. Change `pruning.schedule` to choose another time, or set `pruning.enabled` to `false` to turn off automatic pruning.
 
-```php
-use Hypervel\Support\Facades\Schedule;
+> [!WARNING]
+> Without regular cleanup, the Telescope entries table can grow quickly.
 
-Schedule::command('telescope:prune')->daily();
-```
+You may also run the command manually:
 
-By default, all entries older than 24 hours will be pruned. You may use the `hours` option when calling the command to determine how long to retain Telescope data. For example, the following command will delete all records created over 48 hours ago:
-
-```php
-use Hypervel\Support\Facades\Schedule;
-
-Schedule::command('telescope:prune --hours=48')->daily();
-```
-
-You may also use the `keep-exceptions` option to retain exception entries while pruning other stale entries:
-
-```php
-use Hypervel\Support\Facades\Schedule;
-
-Schedule::command('telescope:prune --keep-exceptions')->daily();
+```shell
+php artisan telescope:prune --hours=48 --keep-exceptions
 ```
 
 <a name="dashboard-authorization"></a>
