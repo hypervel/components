@@ -118,7 +118,7 @@ class SenderTest extends TestCase
         $this->assertSame(0, $capturedOptions['delay']);
         $this->assertFalse($capturedOptions['http_errors']);
         $this->assertSame(
-            [TelescopeTag::Saloon, 'connection', 'operation'],
+            ['connection', TelescopeTag::Saloon, 'operation'],
             $capturedOptions['telescope_tags'],
         );
         $this->assertInstanceOf(CookieJarInterface::class, $capturedOptions['cookies']);

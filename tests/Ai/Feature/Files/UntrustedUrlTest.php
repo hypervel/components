@@ -8,6 +8,7 @@ use GuzzleHttp\Psr7\Utils;
 use Hypervel\Ai\Files\RemoteImage;
 use Hypervel\Ai\Files\UntrustedUrl;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Http\Client\ConnectionException;
 use Hypervel\Http\Client\Destinations\DestinationResolutionException;
@@ -144,6 +145,7 @@ class UntrustedUrlTest extends TestCase
         });
         Http::fake(function (Request $request, array $options) use ($normalized) {
             $this->assertSame($normalized, $request->url());
+            $this->assertSame([TelescopeTag::Ai], $options['telescope_tags']);
             $this->assertSame(['example.com:443:[2606:4700:4700::1111],93.184.216.34'], $options['curl'][CURLOPT_RESOLVE]);
 
             return Http::response('bytes');

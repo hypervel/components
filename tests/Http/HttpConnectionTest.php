@@ -263,7 +263,7 @@ class HttpConnectionTest extends TestCase
         $factory->registerConnection('api');
 
         $factory->connection('api')
-            ->withOptions(['multipart' => [['name' => 'meta', 'contents' => 'meta-contents']]])
+            ->withOptions(['multipart' => [2 => ['name' => 'meta', 'contents' => 'meta-contents']]])
             ->attach('file', 'file-contents', 'file.txt')
             ->post('https://example.com/upload');
 

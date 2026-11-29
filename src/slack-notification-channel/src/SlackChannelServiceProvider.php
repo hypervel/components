@@ -7,6 +7,7 @@ namespace Hypervel\Notifications;
 use GuzzleHttp\Client as HttpClient;
 use GuzzleHttp\HandlerStack;
 use Hypervel\Contracts\Container\Container;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Http\Client\Factory;
 use Hypervel\Http\Client\Guzzle\HandlerFactory;
 use Hypervel\Http\Client\Guzzle\ReleaseIdleDatabaseConnections;
@@ -35,7 +36,12 @@ class SlackChannelServiceProvider extends ServiceProvider
                 $handler = HandlerStack::create(HandlerFactory::create());
                 $handler->push(new ReleaseIdleDatabaseConnections, 'release_idle_database_connections');
 
-                return new HttpClient(['handler' => $handler, 'connect_timeout' => 10, 'timeout' => 30]);
+                return new HttpClient([
+                    'handler' => $handler,
+                    'connect_timeout' => 10,
+                    'timeout' => 30,
+                    'telescope_tags' => [TelescopeTag::SlackNotification],
+                ]);
             });
     }
 

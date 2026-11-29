@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Socialite;
 
 use GuzzleHttp\Client;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Http\Request;
 use Hypervel\Tests\Socialite\Fixtures\GenericTestProviderStub;
@@ -73,6 +74,13 @@ class AbstractProviderTest extends TestCase
 
         $this->assertSame('zero', $provider->getProviderConfig('0'));
         $this->assertSame([0 => 'zero', 'realm' => 'default'], $provider->getProviderConfig());
+    }
+
+    public function testProviderRequestsKeepConfiguredTelescopeTags(): void
+    {
+        $provider = new GenericTestProviderStub(new Request, ['telescope_tags' => ['login']]);
+
+        $this->assertSame([TelescopeTag::Socialite, 'login'], $provider->getProviderHttpClient()->getConfig('telescope_tags'));
     }
 
     public function testSetHttpClient(): void

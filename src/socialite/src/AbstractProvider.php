@@ -6,6 +6,7 @@ namespace Hypervel\Socialite;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\HandlerStack;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Http\Client\Guzzle\ReleaseIdleDatabaseConnections;
 use Hypervel\Http\Request;
 use Hypervel\Socialite\Concerns\HasProviderContext;
@@ -95,7 +96,10 @@ abstract class AbstractProvider
     protected function getHttpClient(): Client
     {
         return $this->getOrSetContext('httpClient', function () {
-            $client = new Client($this->guzzle);
+            $client = new Client([
+                ...$this->guzzle,
+                'telescope_tags' => [TelescopeTag::Socialite, ...($this->guzzle['telescope_tags'] ?? [])],
+            ]);
 
             if (! isset($this->guzzle['handler'])) {
                 // Guzzle applies client-level connection options only to the default handler it builds.

@@ -11,6 +11,7 @@ use Hypervel\Contracts\Filesystem\Filesystem as FilesystemContract;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Image\Driver;
 use Hypervel\Contracts\Image\Transformation;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Application as FoundationApplication;
 use Hypervel\Http\Client\Factory as HttpFactory;
@@ -542,11 +543,11 @@ class ImageManagerTest extends TestCase
 
         $http = new HttpFactory;
         $http->fake([
-            'https://example.com/photo.jpg' => HttpFactory::response(
-                $contents,
-                200,
-                ['Content-Type' => 'image/jpeg'],
-            ),
+            'https://example.com/photo.jpg' => function ($request, array $options) use ($contents) {
+                $this->assertSame([TelescopeTag::Image], $options['telescope_tags']);
+
+                return HttpFactory::response($contents, 200, ['Content-Type' => 'image/jpeg']);
+            },
         ]);
 
         $app = $this->makeApp([]);

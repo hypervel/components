@@ -972,6 +972,8 @@ The `timeout` and `connectTimeout` methods accept seconds, while `delay` accepts
 
 The `withoutRedirecting` method disables redirects, and the `sink` method writes the response body to a path or resource as it is received.
 
+Nested options such as `allow_redirects` merge by key. A request that supplies a list such as `allow_redirects.protocols` or a TLS key and password replaces that entire list. Telescope tags accumulate across the connection, connector, and request.
+
 The `withoutOptions` method removes options from the request, so the connector's value or the HTTP connection's configured value applies again. To remove a connector default, call `withoutOptions` on the pending request:
 
 ```php
@@ -1168,7 +1170,7 @@ public function handlePsrRequest(
 The connector hook runs before the request hook. Each hook runs once on the final PSR-7 request for network, fake, and cache-hit responses.
 
 > [!WARNING]
-> Saloon's default cache key is created before lower-level Hypervel HTTP middleware or a custom PSR-7 hook can change the response identity. If either layer changes the URI, headers, body, authentication, or another response-affecting value, define a matching [custom cache key](#custom-cache-keys).
+> Saloon builds its default cache key before Hypervel HTTP applies global options, middleware, or custom PSR-7 hooks. If any of these changes the URI, headers, body, authentication, or another value that affects the response, define a matching [custom cache key](#custom-cache-keys).
 
 <a name="plugins"></a>
 ### Plugins

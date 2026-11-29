@@ -37,6 +37,7 @@ use Hypervel\Contracts\ObjectPool\InvalidatesPool;
 use Hypervel\Contracts\Queue\Factory as Queue;
 use Hypervel\Contracts\Queue\ShouldQueueViaOutbox;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Foundation\Http\Middleware\PreventRequestForgery;
 use Hypervel\Http\Client\Guzzle\HandlerFactory;
@@ -484,6 +485,7 @@ class BroadcastManager implements BroadcastingFactoryContract
             $clientOptions['handler'] = HandlerStack::create(HandlerFactory::create($handlerOptions));
         }
 
+        $clientOptions['telescope_tags'] = [TelescopeTag::Broadcasting, ...($clientOptions['telescope_tags'] ?? [])];
         $guzzleClient = new GuzzleClient($clientOptions);
 
         $pusher = new Pusher(
