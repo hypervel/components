@@ -32,31 +32,47 @@ class PruneBatchesCommand extends Command
      */
     public function handle(): void
     {
+        $ages = [];
+
+        foreach (['hours', 'unfinished', 'cancelled'] as $option) {
+            $value = $this->option($option);
+            if ($value === null && $option !== 'hours' && ! $this->input->hasParameterOption("--{$option}")) {
+                continue;
+            }
+
+            $hours = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+            if ($hours === false) {
+                $this->fail("The --{$option} option must be a non-negative integer.");
+            }
+
+            $ages[$option] = $hours;
+        }
+
         $repository = $this->hypervel->make(BatchRepository::class);
 
         $count = 0;
 
         if ($repository instanceof PrunableBatchRepository) {
-            $count = $repository->prune(CarbonImmutable::now()->subHours((int) $this->option('hours')));
+            $count = $repository->prune(CarbonImmutable::now()->subHours($ages['hours']));
         }
 
         $this->components->info("{$count} entries deleted.");
 
-        if ($this->option('unfinished') !== null) {
+        if (isset($ages['unfinished'])) {
             $count = 0;
 
             if ($repository instanceof DatabaseBatchRepository) {
-                $count = $repository->pruneUnfinished(CarbonImmutable::now()->subHours((int) $this->option('unfinished')));
+                $count = $repository->pruneUnfinished(CarbonImmutable::now()->subHours($ages['unfinished']));
             }
 
             $this->components->info("{$count} unfinished entries deleted.");
         }
 
-        if ($this->option('cancelled') !== null) {
+        if (isset($ages['cancelled'])) {
             $count = 0;
 
             if ($repository instanceof DatabaseBatchRepository) {
-                $count = $repository->pruneCancelled(CarbonImmutable::now()->subHours((int) $this->option('cancelled')));
+                $count = $repository->pruneCancelled(CarbonImmutable::now()->subHours($ages['cancelled']));
             }
 
             $this->components->info("{$count} cancelled entries deleted.");
