@@ -1884,7 +1884,7 @@ class Worker
      */
     protected function supportsAsyncSignals(): bool
     {
-        return extension_loaded('pcntl');
+        return true;
     }
 
     /**

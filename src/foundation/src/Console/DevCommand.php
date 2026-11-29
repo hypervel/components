@@ -101,9 +101,7 @@ class DevCommand extends Command
 
         pcntl_exec('/usr/bin/env', ['sh', '-c', $command]);
 
-        passthru($command, $exitCode);
-
-        return $exitCode;
+        return self::FAILURE;
     }
 
     /**
