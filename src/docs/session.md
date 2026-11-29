@@ -92,21 +92,16 @@ To list and invalidate a user's Redis sessions, enable `SESSION_TRACK_USER_SESSI
 <a name="garbage-collection"></a>
 ### Garbage Collection
 
-The file and database session drivers remove expired sessions using a request-based lottery. You may run cleanup explicitly using the `session:garbage-collect` Artisan command:
+Hypervel schedules `session:garbage-collect` at 27 minutes past each hour for database and file sessions. The command removes expired records using your configured session lifetime. Sessions expire on read even between sweeps. Redis expires its own keys.
+
+> [!WARNING]
+> Keep the [scheduler](/docs/{{version}}/scheduling#running-the-scheduler) running, or expired database rows and session files will accumulate. If each server stores its own session files, run the scheduler on each of those servers and leave the global `Schedule::alwaysOnOneServer()` setting off.
+
+To choose another time, change `garbage_collection.schedule` in `config/session.php`. If you don't run the scheduler, set `garbage_collection.enabled` to `false` to restore the request lottery. By default, two in every hundred writable session requests collect garbage on average. To manage cleanup externally, also set `lottery` to `[0, 100]` and run the command yourself:
 
 ```shell
 php artisan session:garbage-collect
 ```
-
-To move cleanup out of requests, [schedule the command](/docs/{{version}}/scheduling) and set the `lottery` option in `config/session.php` to `[0, 100]`:
-
-```php
-use Hypervel\Support\Facades\Schedule;
-
-Schedule::command('session:garbage-collect')->hourly();
-```
-
-The command uses your configured session driver and lifetime. Redis sessions expire automatically and do not need scheduled garbage collection.
 
 <a name="interacting-with-the-session"></a>
 ## Interacting With the Session

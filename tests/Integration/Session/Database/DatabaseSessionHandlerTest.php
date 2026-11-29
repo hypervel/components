@@ -104,7 +104,15 @@ class DatabaseSessionHandlerTest extends DatabaseTestCase
 
         $handler = new DatabaseSessionHandler($resolver, null, 'sessions', 1, $this->app);
         $handler->write('simple_id_2', 'abcd');
-        $this->assertSame(1, $handler->gc(2));
+        $expired = [];
+        for ($i = 0; $i < 1000; ++$i) {
+            $expired[] = ['id' => "expired-{$i}", 'payload' => '', 'last_activity' => $now->getTimestamp() - 10];
+        }
+        foreach (array_chunk($expired, 200) as $rows) {
+            $connection->table('sessions')->insert($rows);
+        }
+
+        $this->assertSame(1001, $handler->gc(2));
         $this->assertSame(1, $connection->table('sessions')->count());
 
         CarbonImmutable::setTestNow($now->addSeconds(2));

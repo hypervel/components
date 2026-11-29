@@ -164,10 +164,8 @@ class StartSession
     {
         $config = $this->manager->getSessionConfig();
 
-        // Here we will see if this request hits the garbage collection lottery by hitting
-        // the odds needed to perform garbage collection on any given request. If we do
-        // hit it, we'll call this handler to let it delete all the expired sessions.
-        if (! $session->isReadOnly() && $this->configHitsLottery($config)) {
+        // Hypervel schedules database and file cleanup so requests don't repeat storage sweeps.
+        if (! $session->isReadOnly() && ! SessionManager::usesScheduledGarbageCollection($config) && $this->configHitsLottery($config)) {
             $session->getHandler()->gc($this->getSessionLifetimeInSeconds());
         }
     }
