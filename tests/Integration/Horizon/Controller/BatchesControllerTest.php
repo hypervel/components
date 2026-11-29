@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Horizon\Controller;
 
+use Hypervel\Bus\Batch;
+use Hypervel\Bus\BatchFactory;
+use Hypervel\Bus\BatchRepository;
+use Hypervel\Bus\DatabaseBatchRepository;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tests\Integration\Horizon\Controller\Fixtures\User;
 use Hypervel\Tests\Integration\Horizon\ControllerTestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class BatchesControllerTest extends ControllerTestCase
 {
@@ -133,6 +138,66 @@ class BatchesControllerTest extends ControllerTestCase
         $this->assertSame([], $response->original['batches']);
     }
 
+    public function testListingHonorsACustomRepositoryGetMethod(): void
+    {
+        $this->setupBatchTable();
+        $this->seedBatches();
+        $this->app->instance(BatchRepository::class, new class($this->app->make(BatchFactory::class), $this->app->make('db'), 'job_batches', 'testing', 'job_batch_results') extends DatabaseBatchRepository {
+            public function get(int $limit = 50, mixed $before = null): array
+            {
+                return [];
+            }
+        });
+
+        $response = $this->actingAs(new User)->get('/horizon/api/batches');
+        $response->assertOk();
+        $this->assertSame(['batches' => [], 'next_before_id' => null], $response->original);
+    }
+
+    public function testSearchUsesACustomRepositoryFindMethod(): void
+    {
+        $this->setupBatchTable();
+        $this->seedBatchPages();
+        $this->app->instance(BatchRepository::class, new class($this->app->make(BatchFactory::class), $this->app->make('db'), 'job_batches', 'testing', 'job_batch_results') extends DatabaseBatchRepository {
+            public function find(string $batchId): ?Batch
+            {
+                return $batchId === 'batch-002' ? null : parent::find($batchId);
+            }
+        });
+
+        $response = $this->actingAs(new User)
+            ->get('/horizon/api/batches?query=batch-');
+
+        $response->assertOk();
+        $this->assertCount(49, $response->original['batches']);
+        $this->assertNotContains('batch-002', array_column($response->original['batches'], 'id'));
+        $this->assertSame('batch-002', $response->original['next_before_id']);
+
+        $next = $this->get('/horizon/api/batches?query=batch-&before_id=' . $response->original['next_before_id']);
+        $next->assertOk();
+        $this->assertSame(['batch-001'], array_column($next->original['batches'], 'id'));
+        $this->assertNull($next->original['next_before_id']);
+    }
+
+    #[TestWith([''])]
+    #[TestWith(['query=batch-'])]
+    public function testOnlyReturnsACursorWhenAnotherBatchExists(string $query): void
+    {
+        $this->setupBatchTable();
+        $this->seedBatchPages();
+        $url = '/horizon/api/batches?' . $query;
+
+        $first = $this->actingAs(new User)->get($url);
+        $first->assertOk();
+        $this->assertCount(50, $first->original['batches']);
+        $this->assertSame('batch-002', $first->original['next_before_id']);
+
+        $exactlyFifty = $this->get($url . '&before_id=batch-051');
+        $exactlyFifty->assertOk();
+        $this->assertCount(50, $exactlyFifty->original['batches']);
+        $this->assertNull($exactlyFifty->original['next_before_id']);
+    }
+
     private function setupBatchTable(): void
     {
         $config = $this->app->make('config');
@@ -164,6 +229,13 @@ class BatchesControllerTest extends ControllerTestCase
         $this->insertBatch('batch-1', 'Import Users');
         $this->insertBatch('batch-2', 'Send Emails');
         $this->insertBatch('batch-3', 'Process Orders');
+    }
+
+    private function seedBatchPages(): void
+    {
+        for ($i = 1; $i <= 51; ++$i) {
+            $this->insertBatch(sprintf('batch-%03d', $i), 'Import Users');
+        }
     }
 
     private function insertBatch(string $id, string $name): void
