@@ -476,7 +476,7 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
     public function pruneExpired(): int
     {
         $chunkSize = 1000;
-        $query = $this->table()->where('expiration', '<=', $this->currentTime())->orderBy('expiration')->limit($chunkSize);
+        $query = $this->table()->identifiedBy('key')->where('expiration', '<=', $this->currentTime())->orderBy('expiration')->limit($chunkSize);
         $total = 0;
 
         do {

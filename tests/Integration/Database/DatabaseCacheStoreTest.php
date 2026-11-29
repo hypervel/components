@@ -10,6 +10,7 @@ use Hypervel\Database\SQLiteConnection;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\DB;
+use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testbench\Attributes\WithMigration;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
@@ -30,6 +31,19 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
             ->expectsOutputToContain('Successfully pruned 1 expired cache entries.')->assertSuccessful();
         $this->assertDatabaseMissing($this->getCacheTableName(), ['key' => $this->withCachePrefix('expired')]);
         $this->assertDatabaseHas($this->getCacheTableName(), ['key' => $this->withCachePrefix('live')]);
+    }
+
+    #[RequiresDatabase('sqlite')]
+    public function testPrunesExpiredPagesFromAStoreWithoutRowid(): void
+    {
+        DB::statement('create table keyed_cache (key text primary key, expiration integer, value text) without rowid');
+        DB::statement("with recursive keys(i) as (values(1) union all select i + 1 from keys where i < 1001) insert into keyed_cache select i, 0, 'old' from keys");
+        DB::table('keyed_cache')->insert(['key' => 'live', 'expiration' => time() + 3600, 'value' => 'current']);
+
+        $store = new DatabaseStore(resolver: app('db'), connectionName: null, table: 'keyed_cache');
+
+        $this->assertSame(1001, $store->pruneExpired());
+        $this->assertSame(['live'], DB::table('keyed_cache')->pluck('key')->all());
     }
 
     public function testValueCanStoreNewCache(): void

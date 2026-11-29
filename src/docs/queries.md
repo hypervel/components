@@ -1886,6 +1886,12 @@ $deleted = DB::table('users')->delete();
 $deleted = DB::table('users')->where('votes', '>', 100)->delete();
 ```
 
+On SQLite tables created with `WITHOUT ROWID`, use `identifiedBy` to supply a unique, non-null column for joined updates and deletes or writes with a limit or offset.
+
+```php
+DB::table('sessions')->identifiedBy('id')->orderBy('last_activity')->limit(1000)->delete();
+```
+
 <a name="pessimistic-locking"></a>
 ## Pessimistic Locking
 

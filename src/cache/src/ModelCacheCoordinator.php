@@ -167,6 +167,7 @@ class ModelCacheCoordinator
 
         $model = $query->getModel();
         $key = $model->getKeyName();
+        $query->getQuery()->identifiedBy($key);
         $qualifiedKey = $model->getQualifiedKeyName();
 
         // Batching must preserve the atomicity of the uncached, single-statement write.

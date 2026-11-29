@@ -241,7 +241,7 @@ class DatabaseSessionHandler implements CanManageUserSessions, ExistenceAwareInt
     public function gc(int $lifetime): int
     {
         $chunkSize = 1000;
-        $query = $this->getQuery()->where('last_activity', '<=', $this->currentTime() - $lifetime)
+        $query = $this->getQuery()->identifiedBy('id')->where('last_activity', '<=', $this->currentTime() - $lifetime)
             ->orderBy('last_activity')->limit($chunkSize);
         $total = 0;
 

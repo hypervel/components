@@ -458,7 +458,7 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
         } while ($deleted !== 0);
 
         do {
-            $deleted = $this->table('telescope_monitoring')->orderBy('tag')->take($this->chunkSize)->delete();
+            $deleted = $this->table('telescope_monitoring')->identifiedBy('tag')->orderBy('tag')->take($this->chunkSize)->delete();
         } while ($deleted !== 0);
     }
 

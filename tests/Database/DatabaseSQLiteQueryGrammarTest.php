@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Database;
 use Hypervel\Database\Connection;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Database\Query\Grammars\SQLiteGrammar;
+use Hypervel\Database\SQLiteConnection;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -23,6 +24,19 @@ class DatabaseSQLiteQueryGrammarTest extends TestCase
 
         (new SQLiteGrammar(Double::for(Connection::class)->strict()))
             ->prepareBindingsForUpdate([], ['payload' => [NAN]]);
+    }
+
+    public function testLimitedAndJoinedWritesUseTheDeclaredKey(): void
+    {
+        $connection = new SQLiteConnection(new PDO('sqlite::memory:'));
+        $query = $connection->table('entries')->identifiedBy('token')->limit(2);
+        $grammar = $connection->getQueryGrammar();
+
+        $this->assertSame('delete from "entries" where "token" in (select "entries"."token" from "entries" limit 2)', $grammar->compileDelete($query));
+
+        $query->from('entries', 'e')->join('owners', 'owners.id', '=', 'e.owner_id');
+
+        $this->assertSame('update "entries" as "e" set "used" = ? where "token" in (select "e"."token" from "entries" as "e" inner join "owners" on "owners"."id" = "e"."owner_id" limit 2)', $grammar->compileUpdate($query, ['used' => true]));
     }
 
     public function testToRawSql(): void
