@@ -14,6 +14,7 @@ use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Testing\DatabaseConnectionResolver;
 use Hypervel\Foundation\Testing\LazilyRefreshDatabase;
 use Hypervel\Foundation\Testing\TestCase as FoundationTestCase;
+use Hypervel\ObjectPool\PoolManager as ObjectPoolManager;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Facade;
 use Hypervel\Support\Facades\ParallelTesting;
@@ -80,9 +81,16 @@ class InteractsWithTestCaseLifecycleTest extends TestCase
                 }
             );
 
+            $objectPools = Double::for(ObjectPoolManager::class)->strict();
+            $objectPools->expects('purgeAll')->resolves(function () use (&$steps): void {
+                $steps[] = 'object pools';
+            });
+
             $app = Double::for(ApplicationContract::class, override: true)->strict();
             $app->expects('resolved')->with(PoolManager::class)->returns(true);
             $app->expects('make')->with(PoolManager::class)->returns($poolManager);
+            $app->expects('resolved')->with(ObjectPoolManager::class)->returns(true);
+            $app->expects('make')->with(ObjectPoolManager::class)->returns($objectPools);
             $app->expects('flush')->resolves(
                 function () use (&$steps, $applicationException): never {
                     $steps[] = 'application';
@@ -136,6 +144,7 @@ class InteractsWithTestCaseLifecycleTest extends TestCase
                 'parallel',
                 'database',
                 'pool',
+                'object pools',
                 'application',
                 'flushState',
             ], $steps);

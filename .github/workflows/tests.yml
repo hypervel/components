@@ -56,6 +56,10 @@ jobs:
     container:
       image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-swoole-nightly
 
+    services:
+      mailpit:
+        image: axllent/mailpit:v1.34.0
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v7.0.1
@@ -69,6 +73,8 @@ jobs:
         run: COMPOSER_MEMORY_LIMIT=-1 composer install --prefer-dist -n -o
 
       - name: Run framework test suite
+        env:
+          MAILPIT_HOST: mailpit
         run: vendor/bin/paratest -c phpunit.xml.dist
 
       - name: Run Permission suite with the database cache store

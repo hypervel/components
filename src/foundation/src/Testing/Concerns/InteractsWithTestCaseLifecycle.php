@@ -20,6 +20,7 @@ use Hypervel\Foundation\Testing\RefreshDatabaseState;
 use Hypervel\Foundation\Testing\WithFaker;
 use Hypervel\Foundation\Testing\WithoutEvents;
 use Hypervel\Foundation\Testing\WithoutMiddleware;
+use Hypervel\ObjectPool\PoolManager as ObjectPoolManager;
 use Hypervel\Support\Facades\Facade;
 use Hypervel\Support\Facades\ParallelTesting;
 use ReflectionClass;
@@ -137,6 +138,14 @@ trait InteractsWithTestCaseLifecycle
 
             try {
                 $this->disconnectDatabaseConnections();
+            } catch (Throwable $throwable) {
+                $exception = Coroutine::preferCancellation($exception, $throwable);
+            }
+
+            try {
+                if ($app->resolved(ObjectPoolManager::class)) {
+                    $this->runInCoroutine(fn () => $app->make(ObjectPoolManager::class)->purgeAll());
+                }
             } catch (Throwable $throwable) {
                 $exception = Coroutine::preferCancellation($exception, $throwable);
             }
