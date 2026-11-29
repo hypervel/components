@@ -47,6 +47,7 @@ class AuthPasswordBrokerConfigurationTest extends TestCase
         $users = config()->array('auth.passwords.users');
         config([
             'auth.passwords.staff' => ['connection' => config()->string('database.default')] + $users,
+            'auth.passwords.customers' => ['connection' => ''] + $users,
             'auth.passwords.members' => ['table' => 'member_resets'] + $users,
         ]);
 

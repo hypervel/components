@@ -75,6 +75,7 @@ class SessionPersistenceTest extends TestCase
     }
 
     #[TestWith([null, 'tenant', true])]
+    #[TestWith(['', 'tenant', true])]
     #[TestWith([null, null, false])]
     #[TestWith(['sessions', 'tenant', false])]
     public function testRequestLotteryCoversOnlyDatabaseSessionsOutsideTheScheduledConnection(?string $connection, ?string $target, bool $collects): void

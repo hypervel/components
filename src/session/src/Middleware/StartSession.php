@@ -171,7 +171,7 @@ class StartSession
 
         if (SessionManager::usesScheduledGarbageCollection($config)) {
             // Scheduled cleanup cannot reach a database selected only for this request.
-            if ($config['driver'] !== 'database' || $config['connection'] !== null) {
+            if ($config['driver'] !== 'database' || ($config['connection'] ?? '') !== '') {
                 return;
             }
 

@@ -61,7 +61,7 @@ class AuthServiceProvider extends ServiceProvider
                 }
 
                 $expression = $config->string("auth.passwords.{$name}.pruning.schedule");
-                $connection = $broker['connection'] ?? $config->string('database.default');
+                $connection = ($broker['connection'] ?? '') === '' ? $config->string('database.default') : $broker['connection'];
 
                 // Brokers sharing a token table need only one sweep per schedule.
                 if (! isset($scheduled[$connection][$broker['table']][$expression])) {
