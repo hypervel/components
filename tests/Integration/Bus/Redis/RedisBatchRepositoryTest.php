@@ -194,6 +194,32 @@ class RedisBatchRepositoryTest extends TestCase
         $this->assertSame([$newer->id, $older->id], array_column($repository->get(), 'id'));
     }
 
+    public function testPageRetainsItsCursorWhenPruningRemovesAllCandidatesDuringHydration(): void
+    {
+        $repository = $this->app->make(RedisBatchRepository::class);
+        $ids = [];
+        for ($i = 0; $i < 4; ++$i) {
+            $ids[] = $repository->store(Bus::batch([]))->id;
+        }
+        rsort($ids);
+
+        $deleted = false;
+        DB::listen(static function (QueryExecuted $query) use ($ids, &$deleted): void {
+            if (! $deleted && str_starts_with($query->sql, 'select') && str_contains($query->sql, 'job_batches')) {
+                $deleted = true;
+                DB::table('job_batches')->whereIn('id', array_slice($ids, 0, 3))->delete();
+            }
+        });
+
+        [$batches, $cursor] = $repository->getPage(2);
+        $this->assertSame([], $batches);
+        $this->assertSame($ids[1], $cursor);
+
+        [$older, $cursor] = $repository->getPage(2, $cursor);
+        $this->assertSame([$ids[3]], array_column($older, 'id'));
+        $this->assertNull($cursor);
+    }
+
     public function testLoadingAPageDoesNotConsumeWatchState(): void
     {
         $repository = $this->app->make(BatchRepository::class);

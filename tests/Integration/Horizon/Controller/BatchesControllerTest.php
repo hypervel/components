@@ -138,6 +138,22 @@ class BatchesControllerTest extends ControllerTestCase
         $this->assertSame([], $response->original['batches']);
     }
 
+    public function testListingHonorsACustomRepositoryGetMethod(): void
+    {
+        $this->setupBatchTable();
+        $this->seedBatches();
+        $this->app->instance(BatchRepository::class, new class($this->app->make(BatchFactory::class), $this->app->make('db'), 'job_batches', 'testing', 'job_batch_results') extends DatabaseBatchRepository {
+            public function get(int $limit = 50, mixed $before = null): array
+            {
+                return [];
+            }
+        });
+
+        $response = $this->actingAs(new User)->get('/horizon/api/batches');
+        $response->assertOk();
+        $this->assertSame(['batches' => [], 'next_before_id' => null], $response->original);
+    }
+
     public function testSearchUsesACustomRepositoryFindMethod(): void
     {
         $this->setupBatchTable();

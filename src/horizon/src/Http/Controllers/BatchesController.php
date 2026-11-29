@@ -39,17 +39,23 @@ class BatchesController extends Controller
                 return $this->searchBatches($request);
             }
 
-            $batches = $this->batches->get(self::PER_PAGE + 1, $request->query('before_id'));
+            $before = $request->query('before_id');
+            if ($this->inheritsDatabaseMethod('get')) {
+                [$batches, $next] = $this->batches->getPage(self::PER_PAGE, $before);
+            } else {
+                $batches = $this->batches->get(self::PER_PAGE + 1, $before);
+                $hasMore = count($batches) > self::PER_PAGE;
+                $batches = array_slice($batches, 0, self::PER_PAGE);
+                $next = $hasMore ? $batches[array_key_last($batches)]->id : null;
+            }
         } catch (QueryException $e) {
             $batches = [];
+            $next = null;
         }
 
-        $hasMore = count($batches) > self::PER_PAGE;
-        $page = array_slice($batches, 0, self::PER_PAGE);
-
         return [
-            'batches' => $page,
-            'next_before_id' => $hasMore ? $page[array_key_last($page)]->id : null,
+            'batches' => $batches,
+            'next_before_id' => $next,
         ];
     }
 
@@ -82,8 +88,7 @@ class BatchesController extends Controller
         $ids = $ids->take(self::PER_PAGE);
 
         // A repository that customizes find() keeps deciding which batches a search may return.
-        if ($this->batches instanceof DatabaseBatchRepository
-            && (new ReflectionMethod($this->batches, 'find'))->getDeclaringClass()->getName() === DatabaseBatchRepository::class) {
+        if ($this->inheritsDatabaseMethod('find')) {
             $batches = $this->batches->findMany($ids->all());
         } else {
             // Load progress here so a batch deleted before the response is serialized is left out.
@@ -97,6 +102,17 @@ class BatchesController extends Controller
             'batches' => $batches,
             'next_before_id' => $hasMore ? $ids->last() : null,
         ];
+    }
+
+    /**
+     * Determine whether the repository uses the database implementation of a lookup.
+     *
+     * @phpstan-assert-if-true =DatabaseBatchRepository $this->batches
+     */
+    private function inheritsDatabaseMethod(string $method): bool
+    {
+        return $this->batches instanceof DatabaseBatchRepository
+            && (new ReflectionMethod($this->batches, $method))->getDeclaringClass()->getName() === DatabaseBatchRepository::class;
     }
 
     /**
