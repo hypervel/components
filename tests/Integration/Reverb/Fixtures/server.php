@@ -63,10 +63,7 @@ $scaling = Env::get('REVERB_SCALING_ENABLED') === true;
 $workerNum = (int) (Env::get('REVERB_TEST_WORKER_NUM') ?: 1);
 $label = $scaling ? 'Reverb Redis test server' : ($workerNum > 1 ? "Reverb multi-worker test server ({$workerNum} workers)" : 'Reverb test server');
 
-// Set Reverb app env vars BEFORE boot so the config file picks them up.
-// These survive the worker-start config reload because the reload re-reads
-// environment values while rebuilding configuration from disk.
-// Only set defaults — don't override values already set by the caller.
+// Supply defaults before the application loads its Reverb configuration.
 $defaults = [
     'REVERB_APP_KEY' => 'reverb-key',
     'REVERB_APP_SECRET' => 'reverb-secret',
@@ -108,8 +105,7 @@ $baseApplication = $config->array('reverb.apps.apps.0');
 $disabledRateLimiting = array_replace($baseApplication['rate_limiting'], ['enabled' => false]);
 $disabledWebhooks = array_replace($baseApplication['webhooks'], ['url' => null]);
 
-// Webhook inspection only works with worker_num=1 (no fork).
-// Queue::fake() creates an in-memory fake that doesn't survive forking.
+// Webhook delivery and inspection need a single worker so they share the same in-memory queue fake.
 if ($workerNum === 1) {
     $config->set('reverb.apps.apps.0.webhooks', array_replace($baseApplication['webhooks'], [
         'url' => 'https://example.com/webhook',
@@ -122,8 +118,6 @@ if ($workerNum === 1) {
 }
 
 // Add additional test apps (env vars only support one app).
-// Boot-time configuration mutations are tracked automatically and survive
-// the worker-start configuration rebuild.
 $config->set('reverb.apps.apps.1', array_replace($baseApplication, [
     'key' => 'reverb-key-2',
     'secret' => 'reverb-secret-2',
