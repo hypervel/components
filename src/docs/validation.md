@@ -2671,6 +2671,8 @@ You may use the `strict` parameter to only consider the field valid if its value
 'amount' => ['numeric:strict']
 ```
 
+When evaluating numeric values, the `size`, `min`, `max`, `between`, `gt`, `gte`, `lt`, `lte`, and `multiple_of` rules reject submitted numeric strings longer than 4,096 characters. The limit applies after trimming surrounding whitespace and includes any sign, decimal point, and exponent as written.
+
 For convenience, numeric rules may also be constructed using the fluent `numeric` rule builder:
 
 ```php

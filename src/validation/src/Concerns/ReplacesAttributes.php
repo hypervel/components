@@ -470,7 +470,7 @@ trait ReplacesAttributes
         try {
             $size = $this->getSize($attribute, $value);
         } catch (MathException) {
-            // Rejected exponents fail validation; rendering their message must not throw.
+            // A numeric limit can reject the comparison value while its message is being rendered.
             $size = $this->trim($value);
         }
 
