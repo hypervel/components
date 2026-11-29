@@ -39,7 +39,7 @@ Almost every modern web application interacts with a database. Hypervel makes in
 
 <div class="content-list" markdown="1">
 
-- MariaDB 10.11+ ([Version Policy](https://mariadb.org/about/#maintenance-policy))
+- MariaDB 10.11.6+ ([Version Policy](https://mariadb.org/about/#maintenance-policy))
 - MySQL 5.7+ ([Version Policy](https://en.wikipedia.org/wiki/MySQL#Release_history))
 - PostgreSQL 10.0+ ([Version Policy](https://www.postgresql.org/support/versioning/))
 - SQLite 3.32.0+
