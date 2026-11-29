@@ -14,6 +14,9 @@ class RotatingFileHandler extends MonologRotatingFileHandler
 {
     use PerformsSafeStreamOperations;
 
+    /**
+     * Close the stream and rotate its files when needed.
+     */
     #[Override]
     public function close(): void
     {
@@ -24,6 +27,9 @@ class RotatingFileHandler extends MonologRotatingFileHandler
         }
     }
 
+    /**
+     * Write the record and rotate the log on schedule.
+     */
     #[Override]
     protected function write(LogRecord $record): void
     {
@@ -43,6 +49,9 @@ class RotatingFileHandler extends MonologRotatingFileHandler
         }
     }
 
+    /**
+     * Remove expired logs without replacing the error handler shared by other coroutines.
+     */
     #[Override]
     protected function rotate(): void
     {
@@ -55,12 +64,12 @@ class RotatingFileHandler extends MonologRotatingFileHandler
         }
 
         try {
-            $logFiles = glob($this->getGlobPattern());
+            $logFiles = $this->findRotatedFiles();
         } catch (Throwable) {
             return;
         }
 
-        if ($logFiles === false || $this->maxFiles >= count($logFiles)) {
+        if ($this->maxFiles >= count($logFiles)) {
             return;
         }
 

@@ -275,9 +275,12 @@ class StreamHandlerTest extends TestCase
         }
     }
 
-    public function testRotatingHandlerWritesThroughTheSafeStreamBoundary(): void
+    public function testRotatingHandlerWritesAndPrunesLogsInTheConfiguredDirectory(): void
     {
-        $handler = new RotatingFileHandler($this->directory . '/app.log', 1);
+        $directory = $this->directory . '/logs [app]\daily';
+        mkdir($directory);
+        touch($directory . '/app-2000-01-01.log');
+        $handler = new RotatingFileHandler($directory . '/app.log', 1);
 
         try {
             (new Logger('test', [$handler]))->info('rotating message');
@@ -285,10 +288,9 @@ class StreamHandlerTest extends TestCase
             $handler->close();
         }
 
-        $files = glob($this->directory . '/app-*.log');
-        $this->assertIsArray($files);
+        $files = (new Filesystem)->files($directory);
         $this->assertCount(1, $files);
-        $this->assertStringContainsString('rotating message', (string) file_get_contents($files[0]));
+        $this->assertStringContainsString('rotating message', $files[0]->getContents());
     }
 
     private function captureOpenFailureMessage(string $message): string
