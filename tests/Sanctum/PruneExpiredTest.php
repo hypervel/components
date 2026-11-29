@@ -152,7 +152,22 @@ class PruneExpiredTest extends TestCase
             'expires_at' => null,
         ]);
 
+        $expired = [];
+        for ($i = 0; $i < 1000; ++$i) {
+            $expired[] = [
+                'tokenable_type' => 'App\Models\User',
+                'tokenable_id' => 1,
+                'name' => 'expired',
+                'token' => hash('sha256', "expired-{$i}"),
+                'expires_at' => CarbonImmutable::now()->subDay(),
+            ];
+        }
+        foreach (array_chunk($expired, 100) as $tokens) {
+            PersonalAccessToken::insert($tokens);
+        }
+
         $this->artisan('sanctum:prune-expired --hours=2')
+            ->expectsOutputToContain('Pruned 1001 expired tokens.')
             ->expectsOutputToContain('Tokens expired for more than [2 hours] pruned successfully.');
 
         $this->assertDatabaseMissing('personal_access_tokens', ['name' => 'Test_1']);

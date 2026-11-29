@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Sanctum\Console\Commands;
 
 use Hypervel\Console\Command;
+use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Sanctum\Sanctum;
 use Symfony\Component\Console\Attribute\AsCommand;
 
@@ -46,13 +47,14 @@ class PruneExpired extends Command
 
         $this->info('Pruning tokens with expired expires_at timestamps...');
 
-        $expiredCount = $model::where('expires_at', '<', now()->subHours($hours))->delete();
+        $now = now();
+        $expiredCount = $this->prune($model::where('expires_at', '<', $now->subHours($hours)));
         $this->info("Pruned {$expiredCount} expired tokens.");
 
         if ($expiration) {
             $this->info('Pruning tokens with expired expiration value based on configuration file...');
 
-            $configExpiredCount = $model::where('created_at', '<', now()->subMinutes($expiration + ($hours * 60)))->delete();
+            $configExpiredCount = $this->prune($model::where('created_at', '<', $now->subMinutes($expiration + ($hours * 60))));
             $this->info("Pruned {$configExpiredCount} tokens based on configuration expiration.");
         } else {
             $this->warn('Expiration value not specified in configuration file.');
@@ -61,5 +63,22 @@ class PruneExpired extends Command
         $this->info("Tokens expired for more than [{$hours} hours] pruned successfully.");
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * Delete expired tokens in batches to limit the time each write holds locks.
+     */
+    protected function prune(Builder $query): int
+    {
+        $chunkSize = 1000;
+        $query->orderBy($query->getModel()->getQualifiedKeyName())->limit($chunkSize);
+        $total = 0;
+
+        do {
+            $deleted = $query->delete();
+            $total += $deleted;
+        } while ($deleted === $chunkSize);
+
+        return $total;
     }
 }

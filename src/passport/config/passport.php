@@ -117,6 +117,23 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Token Pruning
+    |--------------------------------------------------------------------------
+    |
+    | The scheduler purges revoked credentials and tokens that have been
+    | expired for the configured number of hours.
+    | Without cleanup, old credentials and expired request references accumulate.
+    |
+    */
+
+    'pruning' => [
+        'enabled' => (bool) env('PASSPORT_PRUNING_ENABLED', true),
+        'schedule' => env('PASSPORT_PRUNING_SCHEDULE', '53 2 * * *'),
+        'hours' => 168,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Signing Key Rotation
     |--------------------------------------------------------------------------
     |
@@ -137,6 +154,7 @@ return [
     'key_rotation' => [
         'enabled' => (bool) env('PASSPORT_KEY_ROTATION', true),
         'days' => (int) env('PASSPORT_KEY_ROTATION_DAYS', 90),
+        'schedule' => env('PASSPORT_KEY_ROTATION_SCHEDULE', '7 3 * * *'),
     ],
 
     /*

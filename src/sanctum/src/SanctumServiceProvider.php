@@ -7,6 +7,7 @@ namespace Hypervel\Sanctum;
 use Hypervel\Auth\AuthManager;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\ModelCacheStoreValidator;
+use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Container\Container;
@@ -43,6 +44,13 @@ class SanctumServiceProvider extends ServiceProvider
     {
         $cache = $this->app->make(CacheManager::class);
         $config = $this->app->make(ConfigRepository::class);
+
+        $this->callAfterResolving(Schedule::class, static function (Schedule $schedule) use ($config): void {
+            if ($config->boolean('sanctum.pruning.enabled')) {
+                $schedule->command('sanctum:prune-expired', ['--hours' => $config->integer('sanctum.pruning.hours')])
+                    ->cron($config->string('sanctum.pruning.schedule'))->onOneServer()->withoutOverlapping()->runInBackground();
+            }
+        });
 
         $cache->allowSerializableClassesUsing(function () use ($config): array {
             if (! Sanctum::cacheEnabled($config)) {
