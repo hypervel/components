@@ -154,14 +154,6 @@ class TestCase extends BaseTestCase implements Contracts\TestCase
         $this->prepareDatabaseTruncationForMethod($uses);
         $this->forgetStaleMigrationState($uses);
 
-        // Version requirements and migration hooks may query before the database traits run.
-        if (isset($uses[RefreshDatabase::class])
-            || isset($uses[DatabaseMigrations::class])
-            || isset($uses[DatabaseTruncation::class])
-            || isset($uses[DatabaseTransactions::class])) {
-            $this->ensureParallelDatabaseExists();
-        }
-
         $this->setUpDatabaseRequirements(function () use ($uses): void {
             if (isset($uses[RefreshDatabase::class])) {
                 $this->refreshDatabase();

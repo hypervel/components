@@ -49,7 +49,7 @@ final class TestingFeature
      * @param null|(Closure():mixed) $callback
      * @return Closure():mixed
      */
-    private static function once(?Closure $callback): Closure
+    public static function once(?Closure $callback): Closure
     {
         $called = false;
         $response = null;

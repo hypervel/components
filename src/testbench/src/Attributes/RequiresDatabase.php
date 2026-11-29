@@ -53,8 +53,9 @@ final class RequiresDatabase implements Actionable
      * Handle the attribute.
      *
      * @param Closure(string, array<int, mixed>):void $action
+     * @param null|Closure():void $prepareDefaultDatabase called when the default connection's driver matches, before checking its version
      */
-    public function handle(ApplicationContract $app, Closure $action): mixed
+    public function handle(ApplicationContract $app, Closure $action, ?Closure $prepareDefaultDatabase = null): mixed
     {
         $connection = DB::connection($this->connection);
 
@@ -80,6 +81,12 @@ final class RequiresDatabase implements Actionable
             );
 
             return null;
+        }
+
+        // Creating the worker database purges the connection, so resolve it again before checking its version.
+        if ($prepareDefaultDatabase !== null && $connection->getName() === $app->make('config')->nullableString('database.default')) {
+            $prepareDefaultDatabase();
+            $connection = DB::connection($this->connection);
         }
 
         if (

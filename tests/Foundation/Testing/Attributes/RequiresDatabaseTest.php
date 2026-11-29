@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Foundation\Testing\Attributes;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class RequiresDatabaseTest extends TestCase
 {
@@ -47,6 +48,28 @@ class RequiresDatabaseTest extends TestCase
 
         // Default connection is sqlite, so it should not skip
         $this->assertFalse($skipped);
+    }
+
+    #[TestWith(['sqlite', 'sqlite', 1])]
+    #[TestWith(['pgsql', 'sqlite', 0])]
+    #[TestWith(['sqlite', 'reporting', 0])]
+    public function testOnlyAMatchingDefaultConnectionIsPrepared(string $driver, string $connection, int $expectedCalls): void
+    {
+        config([
+            'database.default' => 'sqlite',
+            'database.connections.reporting' => ['driver' => 'sqlite', 'database' => ':memory:'],
+        ]);
+
+        $calls = 0;
+        (new RequiresDatabase($driver, connection: $connection))->handle(
+            $this->app,
+            static function (): void {},
+            static function () use (&$calls): void {
+                ++$calls;
+            },
+        );
+
+        $this->assertSame($expectedCalls, $calls);
     }
 
     public function testAcceptsArrayOfDrivers(): void

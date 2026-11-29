@@ -53,7 +53,6 @@ class DatabaseVectorImportTest extends TestCase
     #[DataProvider('poolCapacities')]
     public function testImportUsesTheQueryConnectionCapacity(int $capacity, bool $wrapResolver = false): void
     {
-        $this->ensureParallelDatabaseExists();
         config(['database.connections.vector_import.pool.max_connections' => $capacity]);
         $schema = Schema::connection('vector_import');
         if (! DB::connection('vector_import')->table('pg_available_extensions')->where('name', 'vector')->exists()) {
