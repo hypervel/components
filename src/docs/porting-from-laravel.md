@@ -537,6 +537,10 @@ Review inline `@phpstan-ignore` comments in ported code. Remove ignores for Octa
 <a name="scheduling"></a>
 ### Scheduling
 
+Hypervel schedules [database and file session garbage collection](/docs/{{version}}/session#garbage-collection) by default. If you do not run the scheduler, or cannot run it on each server that stores local session files, disable `session.garbage_collection.enabled` to keep the request lottery.
+
+Check `php artisan schedule:list` before porting maintenance entries from `routes/console.php`. Look for `cache:prune-stale-tags`, `auth:clear-resets`, `queue:prune-batches`, `passport:purge`, `sanctum:prune-expired`, `telescope:prune`, `horizon:snapshot` and `session:garbage-collect`. Hypervel also schedules its own `cache:prune-db-expired` and `rate-limiter:prune` commands. Move custom timing and retention into the package config and remove the duplicate entry. Otherwise both schedules run, and the shorter retention deletes data first.
+
 Add `--once` to cron entries that invoke `schedule:run`, or run `schedule:run` as a supervised process. For local development, use `schedule:run` in place of Laravel's `schedule:work`. See the [scheduling documentation](/docs/{{version}}/scheduling#running-the-scheduler).
 
 Replace scheduled task `user()` calls by running the scheduler as the required OS user, or by using `exec()` with an explicit command to run that task as another user. See [Scheduling Shell Commands](/docs/{{version}}/scheduling#scheduling-shell-commands).

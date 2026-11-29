@@ -403,7 +403,7 @@ public function boot(): void
 }
 ```
 
-Scheduled callbacks without a [name](#naming-unique-jobs), including closures and invokable objects, are excluded and will continue to run on every server.
+Scheduled callbacks without a [name](#naming-unique-jobs), including closures and invokable objects, are excluded and will continue to run on every server. The global setting also limits file session and file failed-job cleanup to one server. If each server stores its own files, use `onOneServer()` on individual shared tasks instead.
 
 You may use the `useCache` method to override the configured cache store used by the scheduler to obtain the atomic locks necessary for single-server tasks:
 
@@ -530,6 +530,11 @@ Schedule::daily()
 
 <a name="running-the-scheduler"></a>
 ## Running the Scheduler
+
+Packages register their maintenance commands when you run the scheduler. Use `php artisan schedule:list` to see the tasks enabled for your app. Their times use `app.schedule_timezone`, falling back to `app.timezone` (UTC by default). If the early morning is busy for your app, change the task's `schedule` in its package config. Set its `enabled` option to `false` to manage it yourself.
+
+> [!WARNING]
+> Keep the scheduler running when it owns cleanup. Expired cache rows, stale Redis tag references and expired tokens can continue to accumulate even though the application no longer uses them.
 
 Now that we have learned how to define scheduled tasks, let's discuss how to actually run them on our server. Hypervel's `schedule:run` Artisan command is a long-running coroutine-based process by default. It evaluates all due events, dispatches background tasks in coroutines, and continues polling for upcoming tasks.
 

@@ -15,6 +15,7 @@ use Hypervel\Console\Scheduling\SchedulingMutex;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Cache\Factory;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
+use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Sleep;
@@ -59,7 +60,7 @@ class SubMinuteSchedulingTest extends TestCase
         $container->instance(EventMutex::class, new CacheEventMutex($cache));
         $container->instance(SchedulingMutex::class, new CacheSchedulingMutex($cache));
 
-        $this->schedule = $this->app->make(Schedule::class);
+        $this->schedule = $this->app->instance(Schedule::class, $this->app->make(Kernel::class)->resolveConsoleSchedule());
     }
 
     public function testItDoesntWaitForSubMinuteEventsWhenNothingIsScheduled(): void

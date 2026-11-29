@@ -14,6 +14,7 @@ use Hypervel\Console\Scheduling\Event as ScheduledEvent;
 use Hypervel\Console\Scheduling\EventMutex;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Console\Scheduling\ScheduledTaskSkipReason;
+use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Container\BindingResolutionException;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Support\Carbon;
@@ -39,7 +40,7 @@ class ScheduleRunCommandTest extends TestCase
         ]);
 
         // Create a schedule and add the command
-        $schedule = $this->app->make(Schedule::class);
+        $schedule = $this->testSchedule();
         $task = $schedule->exec('exit 1')
             ->everyMinute();
 
@@ -73,7 +74,7 @@ class ScheduleRunCommandTest extends TestCase
         ]);
 
         // Create a schedule and add the command
-        $schedule = $this->app->make(Schedule::class);
+        $schedule = $this->testSchedule();
         $task = $schedule->exec('exit 1')
             ->everyMinute()
             ->runInBackground();
@@ -108,7 +109,7 @@ class ScheduleRunCommandTest extends TestCase
         ]);
 
         // Create a schedule and add the command
-        $schedule = $this->app->make(Schedule::class);
+        $schedule = $this->testSchedule();
         $task = $schedule->exec('exit 0')
             ->everyMinute();
 
@@ -138,7 +139,7 @@ class ScheduleRunCommandTest extends TestCase
         ]);
 
         // Create a schedule and add the command that just performs an action without explicit exit
-        $schedule = $this->app->make(Schedule::class);
+        $schedule = $this->testSchedule();
         $task = $schedule->exec('true')
             ->everyMinute();
 
@@ -168,7 +169,7 @@ class ScheduleRunCommandTest extends TestCase
         ]);
 
         // Create a schedule and add the command
-        $schedule = $this->app->make(Schedule::class);
+        $schedule = $this->testSchedule();
         $task = $schedule->exec('exit 0')
             ->everyMinute()
             ->runInBackground();
@@ -198,7 +199,7 @@ class ScheduleRunCommandTest extends TestCase
         $this->app->instance(EventMutex::class, new FakeEventMutex);
 
         $ran = false;
-        $schedule = $this->app->make(Schedule::class);
+        $schedule = $this->testSchedule();
         $task = $schedule->call(function () use (&$ran): void {
             $ran = true;
         })->name('test')->withoutOverlapping()->everyMinute();
@@ -229,7 +230,7 @@ class ScheduleRunCommandTest extends TestCase
         CarbonImmutable::setTestNow(CarbonImmutable::now()->startOfMinute());
 
         $ran = false;
-        $schedule = $this->app->make(Schedule::class);
+        $schedule = $this->testSchedule();
         $task = $schedule->call(function () use (&$ran): void {
             $ran = true;
         })->name('test')->onOneServer()->everyMinute();
@@ -251,7 +252,7 @@ class ScheduleRunCommandTest extends TestCase
     {
         Event::fake([ScheduledTaskSkipped::class]);
 
-        $task = $this->app->make(Schedule::class)->call(fn () => null)->everyMinute()->when(fn () => false);
+        $task = $this->testSchedule()->call(fn () => null)->everyMinute()->when(fn () => false);
 
         $this->runSchedule($task);
 
@@ -273,7 +274,7 @@ class ScheduleRunCommandTest extends TestCase
         ]);
 
         // Create a schedule and add the command that just performs an action without explicit exit
-        $schedule = $this->app->make(Schedule::class);
+        $schedule = $this->testSchedule();
         $task = $schedule->exec('true')
             ->everyMinute()
             ->runInBackground();
@@ -339,5 +340,13 @@ class ScheduleRunCommandTest extends TestCase
                 $this->assertFalse(Coroutine::exists($coroutineId), 'The scheduled task did not finish within five seconds.');
             }
         }
+    }
+
+    /**
+     * Build a fixture schedule using the test's current mutex bindings.
+     */
+    private function testSchedule(): Schedule
+    {
+        return $this->app->instance(Schedule::class, $this->app->make(Kernel::class)->resolveConsoleSchedule());
     }
 }
