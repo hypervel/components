@@ -186,7 +186,7 @@ class LoadSkill implements Tool, Transient
         }
 
         return collect(File::allFiles($skill->path))
-            ->map(fn (SplFileInfo $file): string => str_replace('\\', '/', $file->getRelativePathname()))
+            ->map(fn (SplFileInfo $file): string => $file->getRelativePathname())
             ->reject(fn (string $path): bool => $path === 'SKILL.md')
             ->sort()
             ->values()
@@ -218,7 +218,7 @@ class LoadSkill implements Tool, Transient
      */
     protected function discover(string $directory): Collection
     {
-        $directory = rtrim($directory, '/\\');
+        $directory = rtrim($directory, '/');
 
         if (isset(static::$discoveredSkills[$directory])) {
             return new Collection(static::$discoveredSkills[$directory]);
@@ -229,7 +229,7 @@ class LoadSkill implements Tool, Transient
             ->filter();
 
         foreach (Config::array('ai.skills.cached_paths') as $path) {
-            if (rtrim($path, '/\\') === $directory) {
+            if (rtrim($path, '/') === $directory) {
                 static::$discoveredSkills[$directory] = $skills->all();
 
                 break;

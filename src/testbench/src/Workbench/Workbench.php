@@ -346,7 +346,7 @@ class Workbench
                 $composer['autoload-dev']['psr-4'] ?? [],
             );
 
-            $path = trim(str_replace('\\', '/', workbench_relative_path($type)), '/');
+            $path = trim(workbench_relative_path($type), '/');
 
             foreach ((array) $collection as $namespace => $paths) {
                 foreach ((array) $paths as $pathChoice) {

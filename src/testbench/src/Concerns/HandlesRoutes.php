@@ -12,7 +12,6 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Application as HypervelApplication;
 use Hypervel\Routing\Router;
 use Hypervel\Support\Env;
-use Hypervel\Support\Str;
 use Hypervel\Testbench\Attributes\DefineRoute;
 use Hypervel\Testbench\Attributes\UsesVendor;
 use Hypervel\Testbench\Features\TestingFeature;
@@ -140,7 +139,7 @@ trait HandlesRoutes
 
             $cachedRoutesPath = $configuredCachedRoutesPath === null
                 ? join_paths($basePath, 'bootstrap', 'cache', 'routes-v7.php')
-                : (Str::startsWith($configuredCachedRoutesPath, ['/', '\\'])
+                : (str_starts_with($configuredCachedRoutesPath, '/')
                     ? $configuredCachedRoutesPath
                     : join_paths($basePath, $configuredCachedRoutesPath));
         }

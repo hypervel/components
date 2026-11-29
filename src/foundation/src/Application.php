@@ -111,7 +111,7 @@ class Application extends Container implements ApplicationContract, CachesConfig
      *
      * @var string[]
      */
-    protected array $absoluteCachePathPrefixes = ['/', '\\'];
+    protected array $absoluteCachePathPrefixes = ['/'];
 
     /**
      * Indicates if the framework's base configuration should be merged.
@@ -394,7 +394,7 @@ class Application extends Container implements ApplicationContract, CachesConfig
     #[BootOnly(whenShared: true)]
     public function setBasePath(string $basePath): static
     {
-        $this->basePath = rtrim($basePath, '\/');
+        $this->basePath = rtrim($basePath, '/');
 
         $this->bindPathsInContainer();
 

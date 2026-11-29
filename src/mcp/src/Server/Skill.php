@@ -41,9 +41,9 @@ abstract class Skill implements Arrayable
      */
     public function directory(): string
     {
-        $path = rtrim($this->path(), '/\\');
+        $path = rtrim($this->path(), '/');
 
-        if (str_starts_with($path, '/') || preg_match('~\A[a-z]:[\\\/]~i', $path) === 1) {
+        if (str_starts_with($path, '/')) {
             return $path;
         }
 
@@ -106,7 +106,7 @@ abstract class Skill implements Arrayable
                 continue;
             }
 
-            $files[] = str_replace('\\', '/', substr($file->getPathname(), strlen($directory) + 1));
+            $files[] = substr($file->getPathname(), strlen($directory) + 1);
             $size += $file->getSize();
 
             if (count($files) > self::MAX_FILES || $size > self::MAX_SIZE) {

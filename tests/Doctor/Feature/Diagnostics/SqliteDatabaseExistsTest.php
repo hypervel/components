@@ -56,30 +56,7 @@ class SqliteDatabaseExistsTest extends TestCase
         $this->assertSame($basePath . '/database/database.sqlite', $result->context['database']);
     }
 
-    #[DataProvider('windowsPaths')]
-    public function testPreservesAnAbsoluteWindowsSqliteDatabasePath(string $database): void
-    {
-        config([
-            'database.default' => 'sqlite',
-            'database.connections.sqlite.database' => $database,
-        ]);
-
-        $result = (new SqliteDatabaseExists)->check();
-
-        $this->assertSame('fail', $result->status->value);
-        $this->assertSame($database, $result->context['database']);
-    }
-
-    /**
-     * Provide absolute Windows path variants.
-     */
-    public static function windowsPaths(): array
-    {
-        return [
-            'backslash separators' => ['C:\Users\MyUser\Herd\my-project\database\database.sqlite'],
-            'forward slash separators' => ['C:/Users/MyUser/Herd/my-project/database/database.sqlite'],
-        ];
-    }
+    // REMOVED: testPreservesAnAbsoluteWindowsSqliteDatabasePath and windowsPaths cover native Windows only.
 
     #[DataProvider('splitDatabaseRoles')]
     public function testInspectsAndRepairsTheSelectedSplitDatabase(string $suffix, string $database): void

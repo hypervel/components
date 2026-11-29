@@ -9,7 +9,6 @@ use PHPStan\File\FileHelper;
 use function array_values;
 use function glob;
 use function is_dir;
-use function rtrim;
 use function strpbrk;
 
 use const GLOB_ONLYDIR;
@@ -46,7 +45,7 @@ class DirectoryResolver
                 : (glob($path, GLOB_ONLYDIR) ?: []);
 
             foreach ($matches as $directory) {
-                $directory = rtrim($fileHelper->normalizePath($directory), '/\\');
+                $directory = $fileHelper->normalizePath($directory);
                 $directories[$directory] = $directory;
             }
         }

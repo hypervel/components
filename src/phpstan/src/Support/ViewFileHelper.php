@@ -147,7 +147,7 @@ class ViewFileHelper
     public function getAllViewNames(): Generator
     {
         foreach ($this->namedViewDirectories as $viewDirectory) {
-            $prefix = rtrim($viewDirectory, '/\\') . DIRECTORY_SEPARATOR;
+            $prefix = rtrim($viewDirectory, '/') . DIRECTORY_SEPARATOR;
 
             foreach ($this->getViews($viewDirectory) as $view) {
                 $relativePath = substr($view->getPathname(), strlen($prefix));
