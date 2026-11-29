@@ -52,13 +52,9 @@ class NoPipeSeparatedValidationRulesReturnRule implements Rule
             return [];
         }
 
-        $shape = match (true) {
-            $node->getClassReflection()->is(FormRequest::class) => ValidationRuleHelper::MAP,
-            $node->getClassReflection()->is(ValidateableData::class) => ValidationRuleHelper::DATA_MAP,
-            default => null,
-        };
+        $class = $node->getClassReflection();
 
-        if ($shape === null) {
+        if (! $class->is(FormRequest::class) && ! $class->is(ValidateableData::class)) {
             return [];
         }
 
@@ -68,7 +64,7 @@ class NoPipeSeparatedValidationRulesReturnRule implements Rule
             $value = $statement->getReturnNode()->expr;
 
             if ($value !== null) {
-                $errors = [...$errors, ...$this->helper->check($value, $shape, $statement->getScope())];
+                $errors = [...$errors, ...$this->helper->check($value, ValidationRuleHelper::MAP, $statement->getScope())];
             }
         }
 

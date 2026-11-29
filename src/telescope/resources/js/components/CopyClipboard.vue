@@ -11,8 +11,8 @@ export default {
     },
 
     methods: {
-        handleCopy() {
-            if (copy(this.copyText)) {
+        async handleCopy() {
+            if (await copy(this.copyText, { fallbackToPrompt: true })) {
                 this.copying = true;
 
                 setTimeout(() => (this.copying = false), 1000);

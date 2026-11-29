@@ -16,14 +16,6 @@ interface FiltersByStatus
     public function scopeStatus(Builder $query, string $status): void;
 }
 
-trait FiltersByOwner
-{
-    /** @param Builder<Model> $query */
-    public function scopeOwnedBy(Builder $query, int $ownerId): void
-    {
-    }
-}
-
 class Post extends Model implements FiltersByStatus
 {
     use FiltersByOwner;
@@ -98,5 +90,13 @@ class Route
     public function scopeBindings(): static
     {
         return $this;
+    }
+}
+
+class Account extends Model
+{
+    /** @param Builder<Model> $query */
+    protected function scope2fa(Builder $query): void
+    {
     }
 }

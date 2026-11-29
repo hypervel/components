@@ -39,6 +39,28 @@ class SwallowedCancellationRuleTest extends RuleTestCase
         ];
     }
 
+    public function testTraitCatchLocationAndInlineIgnoreForEachConsumingJob(): void
+    {
+        $directory = dirname(__DIR__, 2) . '/Fixtures/Rules/';
+        $trait = $directory . 'ChecksJobState.php';
+        $jobs = $directory . 'TraitJobs.php';
+        $errors = $this->gatherAnalyserErrors([$jobs, $trait]);
+
+        $contexts = [];
+        foreach ($errors as $error) {
+            $this->assertSame('hypervel.cancellation.swallowed', $error->getIdentifier());
+            $this->assertSame($jobs, $error->getFilePath());
+            $this->assertSame($trait, $error->getTraitFilePath());
+            $this->assertSame(21, $error->getLine());
+            $contexts[] = $error->getFile();
+        }
+
+        $this->assertEqualsCanonicalizing([
+            $trait . ' (in context of class Hypervel\Tests\PHPStan\Fixtures\Rules\FirstJob)',
+            $trait . ' (in context of class Hypervel\Tests\PHPStan\Fixtures\Rules\SecondJob)',
+        ], $contexts);
+    }
+
     public function testRule(): void
     {
         $swallowed = self::swallowed(...);

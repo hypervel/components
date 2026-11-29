@@ -155,6 +155,7 @@ class Flight extends Model
 }
 ```
 
+A child's `Table` attribute replaces its parent's entire `Table` attribute. For example, if the parent specifies `#[Table('flights')]`, repeat the name in `#[Table('flights', timestamps: false)]` or use `#[WithoutTimestamps]` to keep the inherited table name.
 
 <a name="primary-keys"></a>
 ### Primary Keys
@@ -1232,6 +1233,8 @@ class Flight extends Model
 }
 ```
 
+To restore the default guard on a subclass of an unguarded model, declare `#[Guarded(['*'])]` on the child. If the guard depends on runtime settings, override `getGuarded()`. The model constructor fills the supplied attributes, so changing the guard after `parent::__construct()` is too late for those values.
+
 <a name="mass-assignment-exceptions"></a>
 #### Mass Assignment Exceptions
 
@@ -2070,6 +2073,33 @@ static::created(queueable(function (User $user) {
     // ...
 }));
 ```
+
+In a model trait, use `#[Boot]` to register listeners once per model class and `#[Initialize]` to set up each model instance. Both hooks keep working if you rename the trait.
+
+```php
+use Hypervel\Database\Eloquent\Attributes\Boot;
+use Hypervel\Database\Eloquent\Attributes\Initialize;
+use Hypervel\Database\Eloquent\Model;
+
+trait ExpiresAfterThirtyDays
+{
+    #[Boot]
+    protected static function setDefaultExpiration(): void
+    {
+        static::creating(function (Model $model): void {
+            $model->expires_at ??= now()->addDays(30);
+        });
+    }
+
+    #[Initialize]
+    protected function castExpiration(): void
+    {
+        $this->mergeCasts(['expires_at' => 'datetime']);
+    }
+}
+```
+
+Use protected or public hooks so subclasses inherit them. If you override an attributed hook, repeat the attribute on the override. For hooks that models are expected to override or wrap by name, Eloquent also recognizes `boot{Trait}` and `initialize{Trait}`, such as `bootSoftDeletes`.
 
 > [!WARNING]
 > Model event listeners and observers are registered on the worker-wide event dispatcher in Hypervel. Register them while your application or model boots, not from request-specific code.

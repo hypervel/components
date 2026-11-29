@@ -33,6 +33,7 @@ use Hypervel\Data\Support\DataConfig;
 use Hypervel\Data\Support\DataProperty;
 use Hypervel\Data\Support\Types\NamedType;
 use Hypervel\Data\Support\Validation\References\FieldReference;
+use Hypervel\Support\StrCache;
 use Hypervel\Validation\Rules\RequiredIf as NativeRequiredIf;
 use Hypervel\Validation\Rules\RequiredUnless as NativeRequiredUnless;
 use Hypervel\Validation\ValidationRuleParser;
@@ -1590,11 +1591,7 @@ class DataValidationCompiler
     protected function hasDistinctRule(array $rules): bool
     {
         foreach ($rules as $rule) {
-            if (is_array($rule) && $this->hasDistinctRule($rule)) {
-                return true;
-            }
-
-            if ($this->ruleKeyword($rule) === 'distinct') {
+            if (strcasecmp($this->ruleKeyword($rule) ?? '', 'distinct') === 0) {
                 return true;
             }
         }
@@ -1634,7 +1631,10 @@ class DataValidationCompiler
                 return true;
             }
 
-            if (in_array($this->ruleKeyword($rule), self::PRESENCE_RULES, true)) {
+            $keyword = $this->ruleKeyword($rule);
+
+            // The validator matches implicit rules by their studly name, so REQUIRED_IF cannot replace required.
+            if ($keyword !== null && in_array(StrCache::snake(StrCache::studly($keyword)), self::PRESENCE_RULES, true)) {
                 return true;
             }
         }
@@ -1648,10 +1648,14 @@ class DataValidationCompiler
     protected function ruleKeyword(mixed $rule): ?string
     {
         if (ValidationRuleParser::ruleUsesParameterizedDeclaration($rule)) {
-            $rule = $rule->toArray()[0];
+            $rule = $rule->toArray();
         }
 
-        return is_string($rule) ? strtolower(trim(explode(':', $rule, 2)[0])) : null;
+        if (is_array($rule)) {
+            $rule = $rule[0] ?? null;
+        }
+
+        return is_string($rule) ? trim(explode(':', $rule, 2)[0]) : null;
     }
 
     /**

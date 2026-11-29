@@ -59,6 +59,7 @@ class NoModelMakeRuleTest extends RuleTestCase
             $actualErrors[0]->getFile(),
         );
         $this->assertSame(13, $actualErrors[0]->getLine());
+        $this->assertSame(__DIR__ . '/data/ModelMakeTrait.php', $actualErrors[0]->getTraitFilePath());
     }
 
     public function testOnlyExactPlainModelsWithFixedConnectionsAreReported(): void

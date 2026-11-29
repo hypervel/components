@@ -94,8 +94,6 @@ class NoEnvCallsOutsideOfConfigRule implements Rule
         return [
             RuleErrorBuilder::message(sprintf("Called '%s' outside of the config directory. The .env file is not loaded when the configuration is cached, so use 'config' instead.", $reader))
                 ->identifier('hypervel.noEnvCallsOutsideOfConfig')
-                ->line($node->getStartLine())
-                ->file($scope->getFile(), $scope->getFileDescription())
                 ->build(),
         ];
     }

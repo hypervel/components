@@ -12,7 +12,7 @@ abstract class CustomValidationAttribute extends ValidationRule
     /**
      * Get the Validator rules.
      *
-     * @return array<object|string>|object|string
+     * @return array<array|object|string>|object|string
      */
     abstract public function getRules(ValidationPath $path): array|object|string;
 }

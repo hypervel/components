@@ -155,3 +155,36 @@ class Draft extends Model
         $this->makeVisible('body');
     }
 }
+
+interface HasPublicTable
+{
+    public ?string $table { get; }
+}
+
+class PublicTable extends Model implements HasPublicTable
+{
+    public protected(set) ?string $table = 'published';
+}
+
+class WritableTable extends PublicTable
+{
+    public ?string $table = 'drafts';
+}
+
+#[Table('articles')]
+class PrefixedTable extends Model
+{
+    protected ?string $table = null {
+        get => $this->table ?? 'tenant_articles';
+    }
+}
+
+class StringKeyArticles extends PrefixedTable
+{
+    protected string $keyType = 'string';
+}
+
+class FixedTable extends Model
+{
+    final protected ?string $table = 'articles';
+}

@@ -9,6 +9,7 @@ use Hypervel\PHPStan\Collectors\WorkerStateClassCollector;
 use Hypervel\PHPStan\Collectors\WorkerStateConfigOffsetCollector;
 use Hypervel\PHPStan\Collectors\WorkerStateGlobalWriteCollector;
 use Hypervel\PHPStan\Collectors\WorkerStateWriteCollector;
+use Hypervel\PHPStan\Rules\CollectedRuleError;
 use PhpParser\Node;
 use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
@@ -16,7 +17,6 @@ use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Node\CollectedDataNode;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
-use PHPStan\Rules\RuleErrorBuilder;
 
 use function array_all;
 use function sprintf;
@@ -113,7 +113,7 @@ class WorkerStateRule implements Rule
                 $diagnostic = $this->checkWrite($write, $context, $fresh ? null : $write['state'], $lifetimes);
 
                 if ($diagnostic !== null) {
-                    $errors[] = $this->buildError($diagnostic, $file, $write['line']);
+                    $errors[] = $this->buildError($diagnostic, $file, $write['line'], $write['function']['traitLocation'] ?? null);
                 }
             }
         }
@@ -150,7 +150,7 @@ class WorkerStateRule implements Rule
                 };
 
                 if ($message !== null) {
-                    $errors[] = $this->buildError(['identifier' => 'hypervel.staticStateMutation', 'message' => $message, 'tip' => self::STATIC_TIP], $file, $write['line']);
+                    $errors[] = $this->buildError(['identifier' => 'hypervel.staticStateMutation', 'message' => $message, 'tip' => self::STATIC_TIP], $file, $write['line'], $write['function']['traitLocation'] ?? null);
                 }
             }
         }
@@ -188,7 +188,7 @@ class WorkerStateRule implements Rule
                         'identifier' => 'hypervel.runtimeConfigMutation',
                         'message' => sprintf('Configuration is changed %s, which changes it for the whole worker.', WorkerStateAnalysis::describeContext($context)),
                         'tip' => self::CONFIG_TIP,
-                    ], $file, $write['line']);
+                    ], $file, $write['line'], $write['function']['traitLocation'] ?? null);
                 }
             }
         }
@@ -301,14 +301,10 @@ class WorkerStateRule implements Rule
      * Build the error for a diagnostic at the file and line.
      *
      * @param Diagnostic $diagnostic
+     * @param null|array{file: string, description: string} $traitLocation
      */
-    private function buildError(array $diagnostic, string $file, int $line): IdentifierRuleError
+    private function buildError(array $diagnostic, string $file, int $line, ?array $traitLocation = null): IdentifierRuleError
     {
-        return RuleErrorBuilder::message($diagnostic['message'])
-            ->tip($diagnostic['tip'])
-            ->identifier($diagnostic['identifier'])
-            ->file($file)
-            ->line($line)
-            ->build();
+        return CollectedRuleError::build($diagnostic['message'], $diagnostic['identifier'], $file, $line, $traitLocation, $diagnostic['tip']);
     }
 }

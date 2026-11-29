@@ -322,9 +322,7 @@ export default {
                                 duplicated.</small
                             >
                         </th>
-                        <th class="text-end">
-                            Duration<br /><small>{{ queriesSummary.time }}ms</small>
-                        </th>
+                        <th class="text-end">Duration<br /><small>{{ queriesSummary.time }}ms</small></th>
                         <th></th>
                     </tr>
                 </thead>
@@ -462,8 +460,7 @@ export default {
                 <tbody>
                     <tr v-for="entry in jobs">
                         <td>
-                            <span :title="entry.content.name">{{ truncate(entry.content.name, 68) }}</span
-                            ><br />
+                            <span :title="entry.content.name">{{ truncate(entry.content.name, 68) }}</span><br />
                             <small class="text-muted">
                                 Connection: {{ entry.content.connection }} | Queue: {{ entry.content.queue }}
                             </small>

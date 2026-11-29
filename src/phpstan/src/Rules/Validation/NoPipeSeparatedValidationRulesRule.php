@@ -63,6 +63,7 @@ class NoPipeSeparatedValidationRulesRule implements Rule
             'validate' => ['rules' => ValidationRuleHelper::MAP],
         ],
         ValidatorContract::class => [
+            'appendrules' => ['rules' => ValidationRuleHelper::MAP],
             'setrules' => ['rules' => ValidationRuleHelper::MAP],
             'sometimes' => ['rules' => ValidationRuleHelper::SET],
         ],
@@ -82,7 +83,7 @@ class NoPipeSeparatedValidationRulesRule implements Rule
             '__construct' => ['rules' => ValidationRuleHelper::SET, 'defaultRules' => ValidationRuleHelper::SET],
         ],
         AnyOf::class => ['__construct' => ['rules' => ValidationRuleHelper::ANY_OF]],
-        DataRule::class => ['__construct' => ['rules' => ValidationRuleHelper::DATA_SET]],
+        DataRule::class => ['__construct' => ['rules' => ValidationRuleHelper::SET]],
     ];
 
     /**

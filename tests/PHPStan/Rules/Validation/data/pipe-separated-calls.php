@@ -45,7 +45,7 @@ class PipeSeparatedCalls
         $validator->setRules(['name' => 'required|string']);
         $validator->sometimes('reason', 'required|max:500', static fn (): bool => true);
         new ValidatorInstance($translator, $data, ['name' => 'required|string']);
-
+        $factory->make($data, [])->appendRules(['code' => 'required|string']);
         Validator::make($data, [
             'name' => self::NAME_RULES,
             'nickname' => $flag ? 'nullable|string' : 'nullable',

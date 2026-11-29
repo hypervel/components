@@ -77,6 +77,8 @@ class LegacyPropertyHelper
             if (
                 $property->getDeclaringClass()->getName() !== $classReflection->getName()
                 || $property->isStatic()
+                || $property->isFinal()
+                || $property->hasHooks()
                 || ! $property->hasDefaultValue()
                 || $this->constructorParser->writesProperty($classReflection, $name, $setters[$name] ?? [])
             ) {
@@ -123,22 +125,30 @@ class LegacyPropertyHelper
     }
 
     /**
-     * Get the default a property has without the class's own declaration: its parent's, with the class
-     * declaring it there and whether it is public. Null when that default is not one constant.
+     * Get the inherited default and its declaring class. Return null when the default is unknown or
+     * removing the class's declaration would change access to the property.
      *
-     * @return null|array{value: mixed, declarer: ?string, public: bool}
+     * @return null|array{value: mixed, declarer: ?string}
      */
     public function inheritedDefault(ClassReflection $classReflection, string $name): ?array
     {
         $parent = $classReflection->getParentClass();
 
         if ($parent === null || ! $parent->hasNativeProperty($name)) {
-            return ['value' => null, 'declarer' => null, 'public' => false];
+            foreach ($classReflection->getInterfaces() as $interface) {
+                if ($interface->hasNativeProperty($name)) {
+                    return null;
+                }
+            }
+
+            return ['value' => null, 'declarer' => null];
         }
 
         $property = $parent->getNativeReflection()->getProperty($name);
 
-        if (! $property->hasDefaultValue()) {
+        if (! $property->hasDefaultValue()
+            || $property->hasHooks()
+            || $property->getModifiers() !== $classReflection->getNativeReflection()->getProperty($name)->getModifiers()) {
             return null;
         }
 
@@ -149,7 +159,7 @@ class LegacyPropertyHelper
             InitializerExprContext::fromClass($declarer->getName(), $declarer->getFileName() ?: null),
         ));
 
-        return $value === null ? null : ['value' => $value[0], 'declarer' => $declarer->getName(), 'public' => $property->isPublic()];
+        return $value === null ? null : ['value' => $value[0], 'declarer' => $declarer->getName()];
     }
 
     /**

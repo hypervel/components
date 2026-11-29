@@ -145,8 +145,6 @@ class NoLegacyQueuePropertiesRule implements Rule
                 || ! $this->representable($property, $declaration['value'])
                 || isset($unknown[$attributeClass])
                 || $inherited === null
-                // The queue cannot read a protected default, but a mailable's own methods can.
-                || (! $inherited['public'] && $inherited['value'] !== null)
             ) {
                 continue;
             }

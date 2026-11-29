@@ -57,7 +57,7 @@ class NoLegacyModelScopesRule implements Rule
             return [];
         }
 
-        $scopeName = $this->modelRuleHelper->attributedScopeName($classReflection, $method);
+        $scopeName = $this->modelRuleHelper->attributedScopeName($node, $scope);
 
         if ($scopeName === null) {
             return [];

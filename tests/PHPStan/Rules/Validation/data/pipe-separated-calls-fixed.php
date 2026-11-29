@@ -45,7 +45,7 @@ class PipeSeparatedCalls
         $validator->setRules(['name' => ['required', 'string']]);
         $validator->sometimes('reason', ['required', 'max:500'], static fn (): bool => true);
         new ValidatorInstance($translator, $data, ['name' => ['required', 'string']]);
-
+        $factory->make($data, [])->appendRules(['code' => ['required', 'string']]);
         Validator::make($data, [
             'name' => self::NAME_RULES,
             'nickname' => $flag ? 'nullable|string' : 'nullable',
@@ -84,7 +84,7 @@ class PipeSeparatedCalls
 
     public function data(string $list): void
     {
-        new DataRule(['required', 'string'], [['max:5', 'min:1']]);
+        new DataRule(['required', 'string'], ['max:5|min:1']);
         new DataRule('required|in:' . $list);
         new DataRule('required|regex:/^(a|b)$/');
     }

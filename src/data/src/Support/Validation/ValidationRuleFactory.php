@@ -122,7 +122,7 @@ use Hypervel\Data\Attributes\Validation\Url;
 use Hypervel\Data\Attributes\Validation\Uuid;
 use Hypervel\Data\Attributes\Validation\ValidationAttribute;
 use Hypervel\Data\Exceptions\CouldNotCreateValidationRule;
-use Hypervel\Support\Str;
+use Hypervel\Support\StrCache;
 use Hypervel\Validation\ValidationRuleParser;
 
 class ValidationRuleFactory
@@ -261,7 +261,7 @@ class ValidationRuleFactory
     {
         [$keyword, $parameters] = ValidationRuleParser::parse($rule);
 
-        $ruleClass = $this->mapping()[Str::snake($keyword)] ?? null;
+        $ruleClass = $this->mapping()[StrCache::snake($keyword)] ?? null;
 
         if ($ruleClass === null) {
             throw CouldNotCreateValidationRule::create(is_string($rule) ? $rule : $keyword);

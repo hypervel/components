@@ -22,7 +22,7 @@ class Rule extends ValidationRule
     /**
      * Create a custom rule attribute.
      *
-     * Each rule takes any form the validator accepts, including closures, fluent rule objects and conditional rules.
+     * Each argument is a rule set. Pass individual rules in an array to preserve literal pipes in their parameters.
      */
     public function __construct(
         string|array|Closure|Stringable|CompilableRules|ConditionalRules|ValidationRule|RuleContract|ValidationRuleContract ...$rules

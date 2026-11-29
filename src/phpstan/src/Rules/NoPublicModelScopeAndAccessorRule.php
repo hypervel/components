@@ -74,7 +74,7 @@ class NoPublicModelScopeAndAccessorRule implements Rule
 
         // Hypervel: NoLegacyModelScopesRule reports a legacy scope it can convert, with the protected #[Scope] method to declare.
         if ($this->isScopeMethod($node)
-            && ! ($this->noLegacyModelScopes && $this->modelRuleHelper->attributedScopeName($classReflection, $node->getMethodReflection()) !== null)) {
+            && ! ($this->noLegacyModelScopes && $this->modelRuleHelper->attributedScopeName($node, $scope) !== null)) {
             if (! $node->getOriginalNode()->isProtected()) {
                 $error = RuleErrorBuilder::message(
                     sprintf(
@@ -82,9 +82,7 @@ class NoPublicModelScopeAndAccessorRule implements Rule
                         $methodName,
                     ),
                 )
-                    ->identifier('hypervel.noPublicModelScopeMethod')
-                    ->line($node->getStartLine())
-                    ->file($scope->getFile());
+                    ->identifier('hypervel.noPublicModelScopeMethod');
 
                 return [
                     ($node->getOriginalNode()->isPrivate() ? $error->fixNode($node->getOriginalNode(), self::makeProtected(...)) : $error)->build(),
@@ -100,9 +98,7 @@ class NoPublicModelScopeAndAccessorRule implements Rule
                         $methodName,
                     ),
                 )
-                    ->identifier('hypervel.noPublicModelAccessorMethod')
-                    ->line($node->getStartLine())
-                    ->file($scope->getFile());
+                    ->identifier('hypervel.noPublicModelAccessorMethod');
 
                 return [
                     ($node->getOriginalNode()->isPrivate() ? $error->fixNode($node->getOriginalNode(), self::makeProtected(...)) : $error)->build(),

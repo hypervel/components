@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\PHPStan\Rules\Coroutine;
 
 use Hypervel\PHPStan\Collectors\SwallowedCancellationCollector;
+use Hypervel\PHPStan\Rules\CollectedRuleError;
 use PhpParser\Node;
 use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
@@ -13,7 +14,6 @@ use PHPStan\DependencyInjection\Conditional;
 use PHPStan\Node\CollectedDataNode;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
-use PHPStan\Rules\RuleErrorBuilder;
 
 use function sprintf;
 
@@ -71,16 +71,14 @@ class SwallowedCancellationRule implements Rule
                     continue;
                 }
 
-                $errors[] = RuleErrorBuilder::message(sprintf(
-                    'This catch swallows the cancellation of %s in its try block %s.',
-                    $catch['operation'],
-                    WorkerStateAnalysis::describeContext($context),
-                ))
-                    ->tip('Rethrow the exception, or rethrow it when Coroutine::causedByCancellation() is true, so the canceled work stops.')
-                    ->identifier('hypervel.cancellation.swallowed')
-                    ->file($file)
-                    ->line($catch['line'])
-                    ->build();
+                $errors[] = CollectedRuleError::build(
+                    sprintf('This catch swallows the cancellation of %s in its try block %s.', $catch['operation'], WorkerStateAnalysis::describeContext($context)),
+                    'hypervel.cancellation.swallowed',
+                    $file,
+                    $catch['line'],
+                    $catch['function']['traitLocation'] ?? null,
+                    'Rethrow the exception, or rethrow it when Coroutine::causedByCancellation() is true, so the canceled work stops.',
+                );
             }
         }
 
