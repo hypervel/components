@@ -29,6 +29,11 @@ trait MergesRequestOptions
             foreach ($layer as $key => $value) {
                 $current = $merged[$key] ?? null;
 
+                // Parts and tags stay lists when filtering leaves gaps. Other options, such as JSON, need their keys.
+                if (in_array($key, ['multipart', 'telescope_tags'], true) && is_array($value)) {
+                    $value = array_values($value);
+                }
+
                 $merged[$key] = is_array($current) && is_array($value)
                     ? $this->mergeOptionValue($current, $value, in_array($key, $this->mergeableOptions, true))
                     : $value;

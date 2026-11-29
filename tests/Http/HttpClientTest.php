@@ -7504,7 +7504,7 @@ class HttpClientTest extends TestCase
 
     public function testTelescopeTagsAccumulateAcrossRequestOptions(): void
     {
-        $this->factory->globalOptions(['telescope_tags' => ['global']]);
+        $this->factory->globalOptions(['telescope_tags' => [1 => 'global']]);
         $this->factory->registerConnection('billing', ['telescope_tags' => ['billing']]);
         $this->factory->fake(function (Request $request, array $options): PromiseInterface {
             $this->assertSame(['global', 'billing', 'stripe', 'charges', 'attempt'], $options['telescope_tags']);
@@ -7514,9 +7514,9 @@ class HttpClientTest extends TestCase
 
         $this->factory->connection('billing')
             ->withTelescopeTags(['stripe'])
-            ->withTelescopeTags(['charges'])
+            ->withTelescopeTags([3 => 'charges'])
             ->withTelescopeTags([])
-            ->send('GET', 'https://billing.test', ['telescope_tags' => ['attempt']]);
+            ->send('GET', 'https://billing.test', ['telescope_tags' => [5 => 'attempt']]);
     }
 
     protected function getContainer(array $config = []): ContainerContract
