@@ -34,9 +34,9 @@ class DatabaseSQLiteQueryGrammarTest extends TestCase
 
         $this->assertSame('delete from "entries" where "token" in (select "entries"."token" from "entries" limit 2)', $grammar->compileDelete($query));
 
-        $query->from('entries', 'e')->join('owners', 'owners.id', '=', 'e.owner_id');
+        $query->from('entries', 'e')->identifiedBy('e.token')->join('owners', 'owners.id', '=', 'e.owner_id');
 
-        $this->assertSame('update "entries" as "e" set "used" = ? where "token" in (select "e"."token" from "entries" as "e" inner join "owners" on "owners"."id" = "e"."owner_id" limit 2)', $grammar->compileUpdate($query, ['used' => true]));
+        $this->assertSame('update "entries" as "e" set "used" = ? where "e"."token" in (select "e"."token" from "entries" as "e" inner join "owners" on "owners"."id" = "e"."owner_id" limit 2)', $grammar->compileUpdate($query, ['used' => true]));
     }
 
     public function testToRawSql(): void
