@@ -93,7 +93,7 @@ class InspectorCommand extends Command
                 'Transport Type' => 'STDIO',
                 'Command' => $this->phpBinary(),
                 'Arguments' => implode(' ', [
-                    str_replace('\\', '/', $artisanPath),
+                    $artisanPath,
                     'mcp:start',
                     $handle,
                 ]),

@@ -1884,7 +1884,7 @@ class Worker
      */
     protected function supportsAsyncSignals(): bool
     {
-        return extension_loaded('pcntl');
+        return true;
     }
 
     /**
@@ -1995,9 +1995,7 @@ class Worker
      */
     protected function terminateProcess(int $status): never
     {
-        if (extension_loaded('posix')) {
-            posix_kill(getmypid(), SIGKILL);
-        }
+        posix_kill(getmypid(), SIGKILL);
 
         exit($status);
     }

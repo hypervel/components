@@ -360,10 +360,6 @@ class Commander
      */
     protected function prepareCommandSignals(): void
     {
-        if (! extension_loaded('pcntl')) {
-            return;
-        }
-
         $this->previousAsyncSignals = pcntl_async_signals();
         pcntl_async_signals(true);
 
@@ -401,10 +397,6 @@ class Commander
      */
     protected function unregisterSignals(): void
     {
-        if (! extension_loaded('pcntl')) {
-            return;
-        }
-
         foreach ($this->registeredSignals as $signal) {
             pcntl_signal($signal, SIG_DFL);
         }

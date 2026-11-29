@@ -9,10 +9,8 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Process\Factory as ProcessFactory;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use Swoole\Coroutine\Http\Client;
 
-#[RequiresOperatingSystem('Linux|Darwin')]
 class SwooleMaintenanceTimerWorkerRecycleTest extends TestCase
 {
     protected string $tempDir;

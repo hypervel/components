@@ -6,12 +6,10 @@ namespace Hypervel\Tests\Server\Listeners;
 
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use Symfony\Component\Process\Process;
 
 use function Hypervel\Support\php_binary;
 
-#[RequiresOperatingSystem('Linux|Darwin')]
 class ShutdownOnInterruptListenerTest extends TestCase
 {
     protected bool $runTestsInCoroutine = false;

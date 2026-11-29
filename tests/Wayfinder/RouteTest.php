@@ -50,8 +50,8 @@ class RouteTest extends TestCase
         $sibling = $base . '-backup' . DIRECTORY_SEPARATOR . 'Controller.php';
 
         $this->assertSame('app/Http/Controller.php', $relativePath->invoke($route, $inside));
-        $this->assertSame(str_replace(DIRECTORY_SEPARATOR, '/', $outside), $relativePath->invoke($route, $outside));
-        $this->assertSame(str_replace(DIRECTORY_SEPARATOR, '/', $sibling), $relativePath->invoke($route, $sibling));
+        $this->assertSame($outside, $relativePath->invoke($route, $outside));
+        $this->assertSame($sibling, $relativePath->invoke($route, $sibling));
     }
 
     public function testBindingAwareDefaultsNormalizeRoutableAndEnumValues(): void

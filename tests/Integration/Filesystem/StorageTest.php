@@ -7,10 +7,8 @@ namespace Hypervel\Tests\Integration\Filesystem;
 use Hypervel\Support\Facades\File;
 use Hypervel\Support\Facades\Storage;
 use Hypervel\Testbench\TestCase;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use Symfony\Component\Process\Process;
 
-#[RequiresOperatingSystem('Linux|Darwin')]
 class StorageTest extends TestCase
 {
     protected $stubFile;

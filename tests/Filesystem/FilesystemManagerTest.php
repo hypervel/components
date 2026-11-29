@@ -51,7 +51,6 @@ use League\Flysystem\ReadOnly\ReadOnlyFilesystemAdapter;
 use League\Flysystem\UnableToReadFile;
 use League\Flysystem\UnableToWriteFile;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Http\Message\RequestInterface;
 use ReflectionProperty;
@@ -811,7 +810,6 @@ class FilesystemManagerTest extends TestCase
         }
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testCanBuildScopedDisksWithVisibility(): void
     {
         try {
@@ -1274,7 +1272,6 @@ class FilesystemManagerTest extends TestCase
         $filesystem->disk('read-through')->get('fallback.txt');
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testReadThroughDisksSetVisibilityOnTheDiskContainingTheFile(): void
     {
         $filesystem = $this->readThroughFilesystemManager();

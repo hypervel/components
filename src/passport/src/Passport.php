@@ -722,10 +722,10 @@ class Passport
      */
     public static function keyPath(string $file): string
     {
-        $file = ltrim($file, '/\\');
+        $file = ltrim($file, '/');
 
         return isset(static::$keyPath)
-            ? rtrim(static::$keyPath, '/\\') . DIRECTORY_SEPARATOR . $file
+            ? rtrim(static::$keyPath, '/') . DIRECTORY_SEPARATOR . $file
             : storage_path($file);
     }
 

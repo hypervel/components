@@ -56,7 +56,6 @@ use League\Flysystem\UnableToSetVisibility;
 use League\Flysystem\UnableToWriteFile;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresFunction;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\ExpectationFailedException;
 use RuntimeException;
@@ -714,7 +713,6 @@ class FilesystemAdapterTest extends TestCase
         $this->assertStringEqualsFile($this->tempDir . '/backup/second.txt', 'Second');
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testCopyToDiskAndMoveToDiskSetVisibility(): void
     {
         $this->filesystem->write('first.txt', 'First', ['visibility' => 'public']);

@@ -44,7 +44,7 @@ trait TestViews
             return null;
         }
 
-        $path = rtrim($path, '\/');
+        $path = rtrim($path, '/');
         $suffix = '/test_' . ParallelTesting::token();
 
         return str_ends_with($path, $suffix)

@@ -10,10 +10,8 @@ use Hypervel\Testbench\Concerns\Database\InteractsWithSqliteDatabaseFile;
 use Hypervel\Testbench\TestbenchServiceProvider;
 use Hypervel\Tests\Testbench\TestCase;
 use Override;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use PHPUnit\Framework\Attributes\Test;
 
-#[RequiresOperatingSystem('Linux|Darwin')]
 class DropSqliteDbCommandTest extends TestCase
 {
     use InteractsWithSqliteDatabaseFile;

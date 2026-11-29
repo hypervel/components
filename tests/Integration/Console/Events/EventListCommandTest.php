@@ -39,7 +39,6 @@ class EventListCommandTest extends \Hypervel\Testbench\TestCase
         $this->dispatcher->listen(ExampleBroadcastEvent::class, ExampleBroadcastListener::class);
         $this->dispatcher->listen(ExampleEvent::class, fn () => '');
         $closureLineNumber = __LINE__ - 1;
-        $unixFilePath = str_replace('\\', '/', __FILE__);
 
         $this->artisan(EventListCommand::class)
             ->assertSuccessful()
@@ -48,7 +47,7 @@ class EventListCommandTest extends \Hypervel\Testbench\TestCase
             ->expectsOutputToContain('Hypervel\Tests\Integration\Console\Events\ExampleBroadcastEvent (ShouldBroadcast)')
             ->expectsOutputToContain('⇂ Hypervel\Tests\Integration\Console\Events\ExampleBroadcastListener')
             ->expectsOutputToContain('Hypervel\Tests\Integration\Console\Events\ExampleEvent')
-            ->expectsOutputToContain('⇂ Closure at: ' . $unixFilePath . ':' . $closureLineNumber);
+            ->expectsOutputToContain('⇂ Closure at: ' . __FILE__ . ':' . $closureLineNumber);
     }
 
     public function testClosurePathRemovesOnlyTheLeadingApplicationDirectory(): void
@@ -151,7 +150,6 @@ class EventListCommandTest extends \Hypervel\Testbench\TestCase
         $this->dispatcher->listen(ExampleBroadcastEvent::class, ExampleBroadcastListener::class);
         $this->dispatcher->listen(ExampleEvent::class, fn () => '');
         $closureLineNumber = __LINE__ - 1;
-        $unixFilePath = str_replace('\\', '/', __FILE__);
 
         $this->withoutMockingConsoleOutput()->artisan(EventListCommand::class, ['--json' => true]);
         $output = Artisan::output();
@@ -162,7 +160,7 @@ class EventListCommandTest extends \Hypervel\Testbench\TestCase
         $this->assertStringContainsString(json_encode('Hypervel\Tests\Integration\Console\Events\ExampleBroadcastEvent (ShouldBroadcast)'), $output);
         $this->assertStringContainsString(json_encode('Hypervel\Tests\Integration\Console\Events\ExampleBroadcastListener'), $output);
         $this->assertStringContainsString(json_encode('Hypervel\Tests\Integration\Console\Events\ExampleEvent'), $output);
-        $this->assertStringContainsString(json_encode('Closure at: ' . $unixFilePath . ':' . $closureLineNumber), $output);
+        $this->assertStringContainsString(json_encode('Closure at: ' . __FILE__ . ':' . $closureLineNumber), $output);
     }
 
     public function testDisplayFilteredEventAsJson(): void

@@ -12,8 +12,6 @@ use Symfony\Component\Process\Process;
 
 #[RequiresOperatingSystem('Linux')]
 #[RequiresPhpExtension('pdo_mysql')]
-#[RequiresPhpExtension('pcntl')]
-#[RequiresPhpExtension('posix')]
 #[RequiresPhpExtension('sockets')]
 class DatabasePdoReconnectTest extends TestCase
 {

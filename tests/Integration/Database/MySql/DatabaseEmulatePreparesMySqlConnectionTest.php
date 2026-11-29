@@ -6,10 +6,8 @@ namespace Hypervel\Tests\Integration\Database\MySql;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use PDO;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
-#[RequiresOperatingSystem('Linux|Darwin')]
 #[RequiresPhpExtension('pdo_mysql')]
 class DatabaseEmulatePreparesMySqlConnectionTest extends DatabaseMySqlConnectionTest
 {

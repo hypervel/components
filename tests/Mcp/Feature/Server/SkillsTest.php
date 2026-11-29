@@ -391,6 +391,19 @@ class SkillsTest extends TestCase
         $this->assertSame('image/png', $binary['mimeType']);
     }
 
+    public function testSkillFileNamesKeepTheirBackslashes(): void
+    {
+        $directory = $this->temporary . '/demo';
+        $skill = $this->temporarySkill($directory);
+        mkdir($directory . '/ref');
+        file_put_contents($directory . '/ref/spec.md', 'Nested file.');
+        file_put_contents($directory . '/ref\spec.md', 'Literal backslash.');
+
+        $uri = 'skill://demo/ref%5Cspec.md';
+        $this->assertSame(['skill://demo/SKILL.md', 'skill://demo/ref/spec.md', $uri], array_column($skill->toArray()['resources'], 'uri'));
+        $this->assertSame('Literal backslash.', (string) $skill->resourceFor($uri)?->handle()->content());
+    }
+
     public function testNeverServesFilesOutsideTheSkillDirectory(): void
     {
         $skill = $this->temporarySkill($this->temporary . '/demo');

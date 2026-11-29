@@ -119,7 +119,7 @@ class ProxyManager
      */
     protected function getProxyFilePath(string $className): string
     {
-        return rtrim($this->getProxyDir(), '/\\')
+        return rtrim($this->getProxyDir(), '/')
             . DIRECTORY_SEPARATOR
             . rawurlencode($className)
             . (isset($this->replacements[$className]) ? '.replacement' : '')

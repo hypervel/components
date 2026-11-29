@@ -6,14 +6,12 @@ namespace Hypervel\Tests\Integration\Database\Postgres;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Support\Facades\DB;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
 /**
  * Verify startup values through libpq's connection-string parser and the
  * server's options parser; DSN-only assertions cannot catch lost escaping.
  */
-#[RequiresOperatingSystem('Linux|Darwin')]
 #[RequiresPhpExtension('pdo_pgsql')]
 class PostgresStartupOptionsTest extends PostgresTestCase
 {

@@ -403,8 +403,7 @@ class Route
      */
     private function relativePath(string $path): string
     {
-        $path = str_replace(DIRECTORY_SEPARATOR, '/', $path);
-        $base = rtrim(str_replace(DIRECTORY_SEPARATOR, '/', base_path()), '/');
+        $base = rtrim(base_path(), '/');
 
         return str_starts_with($path, $base . '/')
             ? substr($path, strlen($base) + 1)

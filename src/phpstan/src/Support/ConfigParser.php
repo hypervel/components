@@ -67,7 +67,6 @@ use function strlen;
 use function strnatcmp;
 use function substr;
 
-use const DIRECTORY_SEPARATOR;
 use const SORT_NATURAL;
 
 /**
@@ -1218,7 +1217,7 @@ class ConfigParser
                 }
 
                 $relativePath = substr($files->getSubPathname(), 0, -strlen('.php'));
-                $configKey = str_replace(['/', DIRECTORY_SEPARATOR], '.', $relativePath);
+                $configKey = str_replace('/', '.', $relativePath);
 
                 // The first config directory that has a file for a key wins
                 $configFiles[$configKey] ??= $this->fileHelper->normalizePath($file->getPathname());

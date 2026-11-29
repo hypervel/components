@@ -74,7 +74,7 @@ class Response
      */
     public static function html(string $path): static
     {
-        $path = str_starts_with($path, '/') || preg_match('/^[a-zA-Z]:[\\\\\/]/', $path) ? $path : resource_path($path);
+        $path = str_starts_with($path, '/') ? $path : resource_path($path);
 
         if (! file_exists($path)) {
             throw new InvalidArgumentException("File not found at path [{$path}].");

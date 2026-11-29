@@ -69,6 +69,17 @@ class LoadSkillTest extends TestCase
         $this->assertStringContainsString("Run the script.\n\n<skill_resources>\nreferences/spec.md\nscripts/extract.py\n</skill_resources>", $result);
     }
 
+    public function testItKeepsBackslashesInBundledFileNames(): void
+    {
+        $path = $this->skill('pdf', "name: pdf\ndescription: Extract PDF text.");
+        $this->bundle($path, 'references/spec.md', 'Nested file.');
+        $this->bundle($path, 'references\spec.md', 'Literal backslash.');
+        $tool = new LoadSkill([$this->skills]);
+
+        $this->assertStringContainsString("references/spec.md\nreferences\\spec.md", $tool->handle(new Request(['name' => 'pdf'])));
+        $this->assertSame('Literal backslash.', $tool->handle(new Request(['name' => 'pdf', 'path' => 'references\spec.md'])));
+    }
+
     public function testItReadsAFileBundledWithASkill(): void
     {
         $path = $this->skill('pdf', "name: pdf\ndescription: Extract PDF text.");

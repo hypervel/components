@@ -87,7 +87,7 @@ class BladeMapper
         $directory = config()->string('view.compiled');
         $directory = realpath($directory) ?: $directory;
 
-        if (! str_starts_with($compiledPath, rtrim($directory, '/\\') . DIRECTORY_SEPARATOR)) {
+        if (! str_starts_with($compiledPath, rtrim($directory, '/') . DIRECTORY_SEPARATOR)) {
             return null;
         }
 

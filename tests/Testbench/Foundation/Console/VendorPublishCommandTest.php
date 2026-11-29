@@ -10,14 +10,12 @@ use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\TestbenchServiceProvider;
 use Hypervel\Tests\Testbench\TestCase;
 use Override;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use PHPUnit\Framework\Attributes\Test;
 
 use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Testbench\package_path;
 use function Hypervel\Testbench\transform_realpath_to_relative;
 
-#[RequiresOperatingSystem('Linux|Darwin')]
 class VendorPublishCommandTest extends TestCase
 {
     private Filesystem $filesystem;

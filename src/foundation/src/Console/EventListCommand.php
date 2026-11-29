@@ -178,11 +178,7 @@ class EventListCommand extends Command
         $reflection = new ReflectionFunction($rawListener);
 
         // Relative labels must not look absolute when console components normalize their output.
-        $path = str_replace(
-            DIRECTORY_SEPARATOR,
-            '/',
-            Str::replaceStart(base_path() . DIRECTORY_SEPARATOR, '', $reflection->getFileName() ?: '')
-        );
+        $path = Str::replaceStart(base_path() . DIRECTORY_SEPARATOR, '', $reflection->getFileName() ?: '');
 
         return 'Closure at: ' . $path . ':' . $reflection->getStartLine();
     }

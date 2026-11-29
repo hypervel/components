@@ -46,20 +46,7 @@ class McpInspectorCommandTest extends TestCase
         $this->registrar = Double::for(Registrar::class)->strict();
     }
 
-    public function testNormalizesMixedPathsCorrectly(): void
-    {
-        $testCases = [
-            'D:\Herd\cyborgfinance\artisan' => 'D:/Herd/cyborgfinance/artisan',
-            '/var/www/hypervel/artisan' => '/var/www/hypervel/artisan',
-            'C:\xampp\htdocs\project\artisan' => 'C:/xampp/htdocs/project/artisan',
-            '/home/user/project/artisan' => '/home/user/project/artisan',
-        ];
-
-        foreach ($testCases as $input => $expected) {
-            $normalized = str_replace('\\', '/', $input);
-            $this->assertSame($expected, $normalized);
-        }
-    }
+    // REMOVED: testNormalizesMixedPathsCorrectly covers native Windows path separators.
 
     public function testFailsWithInvalidHandle(): void
     {

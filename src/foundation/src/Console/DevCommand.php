@@ -99,13 +99,9 @@ class DevCommand extends Command
 
         $command = $packageManager->getExecCommand($multiplexCommand);
 
-        if (extension_loaded('pcntl')) {
-            pcntl_exec('/usr/bin/env', ['sh', '-c', $command]);
-        }
+        pcntl_exec('/usr/bin/env', ['sh', '-c', $command]);
 
-        passthru($command, $exitCode);
-
-        return $exitCode;
+        return self::FAILURE;
     }
 
     /**

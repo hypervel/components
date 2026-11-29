@@ -128,8 +128,6 @@ class SqliteDatabaseExists extends Diagnostic implements Fixable
      */
     private function isAbsolutePath(string $path): bool
     {
-        return str_starts_with($path, '/')
-            || str_starts_with($path, '\\')
-            || preg_match('/^[a-zA-Z]:[\\\\\/]/', $path) === 1;
+        return str_starts_with($path, '/');
     }
 }

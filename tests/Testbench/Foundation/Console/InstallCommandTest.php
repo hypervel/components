@@ -20,7 +20,6 @@ use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -30,7 +29,6 @@ use Symfony\Component\Process\Process;
 use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Support\php_binary;
 
-#[RequiresOperatingSystem('Linux|Darwin')]
 class InstallCommandTest extends TestCase
 {
     use VerifiesDoubles;

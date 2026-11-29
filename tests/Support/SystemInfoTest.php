@@ -5,10 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Support;
 
 use Hypervel\Tests\TestCase;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use Symfony\Component\Process\Process;
 
-#[RequiresOperatingSystem('Linux|Darwin')]
 class SystemInfoTest extends TestCase
 {
     public function testMemoryFormattingMethodsExposeMissingIntlExtension(): void
