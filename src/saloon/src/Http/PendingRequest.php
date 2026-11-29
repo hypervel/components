@@ -155,7 +155,7 @@ class PendingRequest
             $request->queryParameters(),
         ));
         $this->queryString = $request->queryString();
-        $this->optionRepository = new ArrayRepository(array_replace_recursive(
+        $this->optionRepository = new ArrayRepository($this->mergeOptionLayers(
             $connector->options(),
             $request->options(),
         ));

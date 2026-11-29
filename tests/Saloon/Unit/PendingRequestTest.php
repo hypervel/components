@@ -179,6 +179,7 @@ class PendingRequestTest extends TestCase
             ->withHeader('X-Request', 'request')
             ->withQueryParameters(['page' => 2])
             ->withOptions(['allow_redirects' => ['max' => 3]])
+            ->withTelescopeTags(['request'])
             ->delay(20)
             ->withData(['name' => 'Taylor']);
         $request->middleware()->onRequest(function (PendingRequest $pendingRequest): void {
@@ -196,6 +197,7 @@ class PendingRequestTest extends TestCase
         ], $pendingRequest->headers());
         $this->assertSame(['version' => 1, 'page' => 2], $pendingRequest->queryParameters());
         $this->assertSame(['strict' => true, 'max' => 3], $pendingRequest->options()['allow_redirects']);
+        $this->assertSame(['connector', 'request'], $pendingRequest->options()['telescope_tags']);
         $this->assertSame(20, $pendingRequest->delayMilliseconds());
         $this->assertSame(['connector' => true, 'name' => 'Taylor'], $pendingRequest->body());
     }
@@ -429,7 +431,7 @@ class PendingRequestConnectorStub extends Connector
      */
     protected function defaultOptions(): array
     {
-        return ['allow_redirects' => ['strict' => true]];
+        return ['allow_redirects' => ['strict' => true], 'telescope_tags' => ['connector']];
     }
 
     /**

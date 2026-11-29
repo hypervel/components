@@ -7502,15 +7502,21 @@ class HttpClientTest extends TestCase
         $this->assertFalse($options['telescope_enabled']);
     }
 
-    public function testWithTelescopeTagsSetsOption(): void
+    public function testTelescopeTagsAccumulateAcrossRequestOptions(): void
     {
-        $this->factory->fake();
+        $this->factory->globalOptions(['telescope_tags' => ['global']]);
+        $this->factory->registerConnection('billing', ['telescope_tags' => ['billing']]);
+        $this->factory->fake(function (Request $request, array $options): PromiseInterface {
+            $this->assertSame(['global', 'billing', 'stripe', 'charges', 'attempt'], $options['telescope_tags']);
 
-        $request = $this->factory->withTelescopeTags(['stripe', 'charges']);
+            return Factory::response();
+        });
 
-        $options = (fn () => $this->options)->call($request);
-
-        $this->assertSame(['stripe', 'charges'], $options['telescope_tags']);
+        $this->factory->connection('billing')
+            ->withTelescopeTags(['stripe'])
+            ->withTelescopeTags(['charges'])
+            ->withTelescopeTags([])
+            ->send('GET', 'https://billing.test', ['telescope_tags' => ['attempt']]);
     }
 
     protected function getContainer(array $config = []): ContainerContract

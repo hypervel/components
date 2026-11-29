@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Saloon\Traits\RequestProperties;
 
+use Hypervel\Http\Client\Concerns\MergesRequestOptions;
 use Hypervel\Saloon\Repositories\ArrayRepository;
 use Psr\Http\Message\StreamInterface;
 use UnitEnum;
 
 trait HasOptions
 {
+    use MergesRequestOptions;
+
     /**
      * The request options.
      */
@@ -33,7 +36,7 @@ trait HasOptions
      */
     public function withOptions(array $options): static
     {
-        $this->optionRepository()->set(array_replace_recursive($this->options(), $options));
+        $this->optionRepository()->set($this->mergeOptionLayers($this->options(), $options));
 
         return $this;
     }

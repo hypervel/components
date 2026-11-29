@@ -26,6 +26,7 @@ use Hypervel\Contracts\Container\Transient;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConnectionResolver;
+use Hypervel\Http\Client\Concerns\MergesRequestOptions;
 use Hypervel\Http\Client\Destinations\CurlCapabilities;
 use Hypervel\Http\Client\Destinations\DestinationPolicy;
 use Hypervel\Http\Client\Destinations\DestinationPolicyException;
@@ -61,6 +62,7 @@ class PendingRequest implements Transient
 {
     use Conditionable;
     use Macroable;
+    use MergesRequestOptions;
 
     public const string DATA_OPTION = 'hypervel_data';
 
@@ -251,17 +253,6 @@ class PendingRequest implements Transient
      * The current connection configuration for the pending request.
      */
     protected ?array $connectionConfig = null;
-
-    /**
-     * The Guzzle request options whose entries accumulate across option layers.
-     */
-    protected array $mergeableOptions = [
-        'form_params',
-        'headers',
-        'json',
-        'multipart',
-        'query',
-    ];
 
     /**
      * The length at which request exceptions will be truncated.
@@ -836,7 +827,7 @@ class PendingRequest implements Transient
     }
 
     /**
-     * Set Telescope tags for this request.
+     * Add Telescope tags to this request.
      *
      * @param array<int, string|UnitEnum> $tags
      * @return $this
@@ -2724,66 +2715,6 @@ class PendingRequest implements Transient
         }
 
         return $this->factory?->getConnectionOptions($this->connection) ?? [];
-    }
-
-    /**
-     * Merge HTTP option layers using the request-option merge rules.
-     */
-    protected function mergeOptionLayers(array ...$layers): array
-    {
-        $merged = [];
-
-        foreach ($layers as $layer) {
-            foreach ($layer as $key => $value) {
-                $current = $merged[$key] ?? null;
-
-                $merged[$key] = is_array($current) && is_array($value)
-                    ? $this->mergeOptionValue($current, $value, in_array($key, $this->mergeableOptions, true))
-                    : $value;
-            }
-        }
-
-        return $merged;
-    }
-
-    /**
-     * Merge an option value from a later layer over the current value.
-     *
-     * Maps merge by key, with later values winning. Lists such as header values, auth
-     * credentials and redirect protocols are replaced whole, since merging them by index
-     * would mix entries from both layers. The lists of a mergeable option, such as
-     * multipart parts, accumulate instead.
-     */
-    protected function mergeOptionValue(mixed $current, mixed $value, bool $mergeable = false): mixed
-    {
-        if (! is_array($current) || ! is_array($value)) {
-            return $value;
-        }
-
-        // An empty array adds no keys to a map such as curl, and an empty payload default, such as post()
-        // without data, keeps the earlier payload. An empty list still clears an earlier list such as auth.
-        if ($value === [] && ($mergeable || ! array_is_list($current))) {
-            return $current;
-        }
-
-        if (array_is_list($current) || array_is_list($value)) {
-            return $mergeable && array_is_list($current) && array_is_list($value)
-                ? [...$current, ...$value]
-                : $value;
-        }
-
-        $merged = [];
-
-        // A fresh array never writes through references in the caller's data.
-        foreach ($current as $key => $item) {
-            $merged[$key] = $item;
-        }
-
-        foreach ($value as $key => $item) {
-            $merged[$key] = $this->mergeOptionValue($merged[$key] ?? null, $item);
-        }
-
-        return $merged;
     }
 
     /**
