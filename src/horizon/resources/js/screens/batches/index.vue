@@ -6,7 +6,6 @@
         data() {
             return {
                 ready: false,
-                loadingNewEntries: false,
                 hasNewEntries: false,
                 nextBeforeId: null,
                 batches: [],
@@ -150,7 +149,7 @@
             },
 
             /**
-             * Load the batches for the previous page.
+             * Revisit the previous cursor. Deriving it from the rows loses earlier pages after going back twice.
              */
             previous() {
                 if (this.hasPreviousPage) {
@@ -253,13 +252,7 @@
                 <tbody>
                     <tr v-if="hasNewEntries && !this.$root.autoLoadsNewEntries" key="newEntries">
                         <td colspan="100" class="text-center card-bg-secondary py-2">
-                            <small
-                                ><a href="#" v-on:click.prevent="loadNewEntries" v-if="!loadingNewEntries"
-                                    >Load New Entries</a
-                                ></small
-                            >
-
-                            <small v-if="loadingNewEntries">Loading...</small>
+                            <small><a href="#" @click.prevent="loadNewEntries">Load New Entries</a></small>
                         </td>
                     </tr>
 
