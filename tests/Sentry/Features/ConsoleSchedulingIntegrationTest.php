@@ -12,6 +12,7 @@ use Hypervel\Console\Events\ScheduledTaskStarting;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Sentry\Features\ConsoleSchedulingIntegration;
 use Hypervel\Support\Facades\Artisan;
@@ -39,6 +40,13 @@ class ConsoleSchedulingIntegrationTest extends TestCase
             ConsoleSchedulingIntegration::class,
         ],
     ];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->app->instance(Schedule::class, $this->app->make(Kernel::class)->resolveConsoleSchedule());
+    }
 
     public function testScheduleMacro(): void
     {

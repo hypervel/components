@@ -129,18 +129,14 @@ PostgreSQL limiter connections must use the default `READ COMMITTED` transaction
 > [!NOTE]
 > The `inspect` method remains available inside a transaction because it does not change rate limit state. Under MySQL or MariaDB's `REPEATABLE READ` isolation, it reads the outer transaction's snapshot and may not include changes committed after the transaction began.
 
+The database store leaves expired rows for the [scheduler](/docs/{{version}}/scheduling#running-the-scheduler) to prune. When the default limiter uses the database, cleanup runs hourly at 41 minutes past the hour.
+
 > [!WARNING]
-> The database store does not delete expired rows during rate limit checks. Schedule the `rate-limiter:prune` command regularly or the `rate_limits` table will continue growing as new limiter keys are encountered.
+> Keep scheduled cleanup running or expired limiter keys will accumulate in the database.
 
-You may schedule the command to run hourly:
+In `config/rate-limiter.php`, change `pruning.schedule` to choose another time or set `pruning.enabled` to `false` to disable the task. The optional `pruning.stores` list replaces the default selection. Named stores run one after another and must support pruning.
 
-```php
-use Hypervel\Support\Facades\Schedule;
-
-Schedule::command('rate-limiter:prune')->hourly();
-```
-
-You may provide a store name and batch size when necessary:
+You may pass one or more store names to prune in order and choose the number of entries to delete per batch:
 
 ```shell
 php artisan rate-limiter:prune database --chunk=2000

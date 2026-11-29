@@ -98,6 +98,13 @@ return [
                 'default' => null,
                 'description' => 'The name of the store you would like to prune tags from',
             ],
+            [
+                'name' => 'additional-stores',
+                'mode' => 'optional',
+                'isArray' => true,
+                'default' => [],
+                'description' => 'Additional stores to prune in order',
+            ],
         ],
     ],
     \Hypervel\Concurrency\Console\InvokeSerializedClosureCommand::class => [

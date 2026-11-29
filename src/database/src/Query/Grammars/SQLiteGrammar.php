@@ -358,9 +358,10 @@ class SQLiteGrammar extends Grammar
         $columns = $this->compileUpdateColumns($query, $values);
 
         // Selecting row identifiers must not replace a reusable builder's columns or select bindings.
-        $selectSql = $this->compileSelectQuery((clone $query)->select($this->qualifyRowIdentifier($query, 'rowid')));
+        $key = $query->writeKey ?? 'rowid';
+        $selectSql = $this->compileSelectQuery((clone $query)->select($this->qualifyRowIdentifier($query, $key)));
 
-        return "update {$table} set {$columns} where {$this->wrap('rowid')} in ({$selectSql})";
+        return "update {$table} set {$columns} where {$this->wrap($key)} in ({$selectSql})";
     }
 
     /**
@@ -404,9 +405,10 @@ class SQLiteGrammar extends Grammar
         $table = $this->wrapTable($query->from);
 
         // Selecting row identifiers must not replace a reusable builder's columns or select bindings.
-        $selectSql = $this->compileSelectQuery((clone $query)->select($this->qualifyRowIdentifier($query, 'rowid')));
+        $key = $query->writeKey ?? 'rowid';
+        $selectSql = $this->compileSelectQuery((clone $query)->select($this->qualifyRowIdentifier($query, $key)));
 
-        return "delete from {$table} where {$this->wrap('rowid')} in ({$selectSql})";
+        return "delete from {$table} where {$this->wrap($key)} in ({$selectSql})";
     }
 
     /**

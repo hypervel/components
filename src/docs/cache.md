@@ -149,6 +149,8 @@ php artisan make:cache-table
 php artisan migrate
 ```
 
+The scheduler removes expired database cache entries at 11 minutes past each hour. Configure `pruning.database.schedule` or disable the task with `pruning.database.enabled` in `config/cache.php`. By default, it prunes database stores backing your default cache, including stack and failover layers. To prune specific stores instead, list their names in `pruning.database.stores`. You can also run `php artisan cache:prune-db-expired` manually or pass one or more store names.
+
 <a name="redis"></a>
 #### Redis
 
@@ -842,7 +844,7 @@ php artisan cache:prune-stale-tags
 php artisan cache:prune-stale-tags redis
 ```
 
-You may schedule this command to run periodically based on how often tagged cache entries are written and expired by your application.
+The scheduler prunes Redis tag indexes daily at 03:43 when Redis backs the default cache, including its stack or failover layers. In `config/cache.php`, set `pruning.stale_tags.schedule` to change the time or `pruning.stale_tags.enabled` to `false` to disable the task. To select specific stores instead, set `pruning.stale_tags.stores` to their names. Multiple stores are pruned in order, just as when you pass them to the command.
 
 <a name="atomic-locks"></a>
 ## Atomic Locks
@@ -1218,8 +1220,8 @@ Hypervel includes several Artisan commands for working with cache stores:
 | `cache:clear [store] --tags=tag-a,tag-b` | Flush tagged cache entries for a store that supports tags. |
 | `cache:clear [store] --locks` | Flush cache locks for a store that supports lock flushing. |
 | `cache:forget {key} [store]` | Forget a single cache key. |
-| `cache:prune-db-expired [store]` | Prune expired rows from a database cache store. |
-| `cache:prune-stale-tags [store]` | Prune stale Redis tag index entries. |
+| `cache:prune-db-expired [store...]` | Prune expired rows from a database cache store. |
+| `cache:prune-stale-tags [store...]` | Prune stale Redis tag index entries. |
 | `cache:redis-doctor [--store=]` | Run diagnostic checks against a Redis cache store. |
 | `cache:redis-benchmark [--store=]` | Benchmark Redis cache scenarios, including tag modes, bulk operations, and reads. |
 | `make:cache-table` | Create the `cache` and `cache_locks` table migrations. |

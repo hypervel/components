@@ -15,6 +15,7 @@ use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Console\Scheduling\SchedulingMutex;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Cache\Factory;
+use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Testbench\TestCase;
 use RuntimeException;
@@ -46,6 +47,7 @@ class CallbackSchedulingTest extends TestCase
 
         $container->instance(EventMutex::class, new CacheEventMutex($cache));
         $container->instance(SchedulingMutex::class, new CacheSchedulingMutex($cache));
+        $container->instance(Schedule::class, $container->make(Kernel::class)->resolveConsoleSchedule());
     }
 
     public function testExecutionOrder(): void

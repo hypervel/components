@@ -8,11 +8,13 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Http\Response;
 use Hypervel\Session\NullSessionHandler;
 use Hypervel\Session\TokenMismatchException;
+use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Facades\Session;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
 class SessionPersistenceTest extends TestCase
@@ -55,6 +57,37 @@ class SessionPersistenceTest extends TestCase
         );
         Exceptions::assertReportedCount(1);
         $this->assertSame(2, $handler->writeCount);
+    }
+
+    #[TestWith(['database', true, false])]
+    #[TestWith(['file', false, true])]
+    #[TestWith(['custom', true, true])]
+    public function testOnlyScheduledSessionHandlersSkipTheRequestLottery(string $driver, bool $scheduled, bool $collects): void
+    {
+        $handler = new FakeNullSessionHandler;
+        Session::extend($driver, fn () => $handler);
+        config(['session.driver' => $driver, 'session.garbage_collection.enabled' => $scheduled, 'session.lottery' => [1, 1]]);
+
+        Route::get('/', fn (): string => 'ok')->middleware('web');
+        $this->get('/')->assertOk();
+
+        $this->assertSame($collects, $handler->collected);
+    }
+
+    #[TestWith([null, 'tenant', true])]
+    #[TestWith(['', 'tenant', true])]
+    #[TestWith([null, null, false])]
+    #[TestWith(['sessions', 'tenant', false])]
+    public function testRequestLotteryCoversOnlyDatabaseSessionsOutsideTheScheduledConnection(?string $connection, ?string $target, bool $collects): void
+    {
+        $handler = new FakeNullSessionHandler;
+        Session::extend('database', fn () => $handler);
+        config(['session.driver' => 'database', 'session.connection' => $connection, 'session.lottery' => [1, 1]]);
+        Route::get('/', fn (): string => 'ok')->middleware('web');
+
+        DB::usingConnection($target ?? config()->string('database.default'), fn () => $this->get('/')->assertOk());
+
+        $this->assertSame($collects, $handler->collected);
     }
 
     public function testReadOnlySessionIsNotPersistedOrGarbageCollected(): void

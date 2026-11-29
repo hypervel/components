@@ -7,6 +7,7 @@ Documentation: https://hypervel.org/docs/authentication
 
 ## Differences From Laravel
 
+- The shipped database password broker schedules expired reset token cleanup. Configure the schedule on the broker when porting a manual `auth:clear-resets` entry.
 - `Auth::routes()` is intentionally omitted because Hypervel does not integrate `laravel/ui`. Register authentication routes explicitly or use Fortify.
 - Password brokers are guard-declared via `auth.guards.{guard}.passwords`; `auth.defaults.passwords` and `AUTH_PASSWORD_BROKER` do not exist, and bare `Password::` calls resolve through the current guard or throw.
 - `auth.defaults.provider` does not exist; `getUserProviderName()` resolves the provider declared by a given guard, `getDefaultUserProvider()` uses the current default guard, and `createUserProvider(null)` means no provider.

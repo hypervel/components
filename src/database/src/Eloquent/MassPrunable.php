@@ -6,6 +6,7 @@ namespace Hypervel\Database\Eloquent;
 
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Events\ModelsPruned;
+use Hypervel\Database\Query\Grammars\MySqlGrammar;
 use LogicException;
 
 trait MassPrunable
@@ -26,9 +27,34 @@ trait MassPrunable
         $events = null;
 
         do {
+            $batch = $query;
+
+            if ($query->getQuery()->getGrammar() instanceof MySqlGrammar) {
+                // forceDelete() deliberately ignores global scopes.
+                $batch = $softDeletable ? $query : $query->applyScopes()->withoutGlobalScopes();
+                $base = $batch->getQuery();
+
+                // MySQL cannot limit a joined delete. Select its keys in the original order instead.
+                if ($base->joins) {
+                    $key = $base->writeKey ?? $batch->getModel()->getKeyName()
+                        ?? throw new LogicException('Call identifiedBy() in prunable() to identify rows for joined pruning on [' . static::class . '].');
+                    $qualifiedKey = $batch->qualifyColumn($key);
+                    $ids = (clone $base)->select($qualifiedKey)->useWritePdo()->pluck($qualifiedKey);
+
+                    if ($ids->isEmpty()) {
+                        break;
+                    }
+
+                    $write = $base->cloneWithout(['wheres'])->cloneWithoutBindings(['where'])
+                        ->addNestedWhereQuery($base)->reorder()->limit(null)->offset(null);
+
+                    $batch = (clone $batch)->setQuery($write)->whereIn($qualifiedKey, $ids);
+                }
+            }
+
             $total += $count = $softDeletable
-                ? $query->forceDelete()
-                : $query->delete();
+                ? $batch->forceDelete()
+                : $batch->delete();
 
             if ($count > 0) {
                 $events ??= app(Dispatcher::class);

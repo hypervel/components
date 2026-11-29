@@ -15,7 +15,8 @@ class PruneStaleTagsCommand extends Command
     /**
      * The name and signature of the console command.
      */
-    protected ?string $signature = 'cache:prune-stale-tags {store? : The name of the store you would like to prune tags from}';
+    protected ?string $signature = 'cache:prune-stale-tags {store? : The name of the store you would like to prune tags from}
+                                {additional-stores?* : Additional stores to prune in order}';
 
     /**
      * The console command description.
@@ -27,31 +28,36 @@ class PruneStaleTagsCommand extends Command
      */
     public function handle(): int
     {
-        $store = $this->hypervel->make(CacheContract::class)
-            ->store($this->argument('store'))
-            ->getStore();
+        $manager = $this->hypervel->make(CacheContract::class);
 
-        if (! method_exists($store, 'flushStaleTags')) {
-            $this->components->info('The selected cache store does not support pruning stale tags.');
-
-            return self::SUCCESS;
+        $stores = [];
+        foreach (array_unique([$this->argument('store'), ...$this->argument('additional-stores')]) as $name) {
+            $stores[$name ?? $this->hypervel->make('config')->string('cache.default')] = $manager->store($name)->getStore();
         }
 
-        $stats = $store->flushStaleTags();
+        foreach ($stores as $name => $store) {
+            if (! method_exists($store, 'flushStaleTags')) {
+                $this->components->info("Cache store [{$name}] does not support pruning stale tags.");
 
-        if ($stats) {
-            $this->table(
-                ['Metric', 'Value'],
-                collect($stats)->map(fn (int $value, string $key) => [
-                    Str::headline($key),
-                    number_format($value),
-                ])->values()->all()
-            );
+                continue;
+            }
 
-            $this->newLine();
+            $stats = $store->flushStaleTags();
+
+            if ($stats) {
+                $this->table(
+                    ['Metric', 'Value'],
+                    collect($stats)->map(fn (int $value, string $key) => [
+                        Str::headline($key),
+                        number_format($value),
+                    ])->values()->all()
+                );
+
+                $this->newLine();
+            }
+
+            $this->components->info("Stale cache tags pruned from [{$name}].");
         }
-
-        $this->components->info('Stale cache tags pruned successfully.');
 
         return self::SUCCESS;
     }

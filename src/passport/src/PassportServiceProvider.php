@@ -51,7 +51,7 @@ class PassportServiceProvider extends ServiceProvider
         $this->confirmPendingAuthorizationsOnLogin();
         $this->configureCache();
         $this->configureRateLimiter();
-        $this->scheduleKeyRotation();
+        $this->scheduleMaintenance();
 
         if ($this->app->runningInConsole()) {
             $this->app->booted(fn () => $this->validateConfiguration());
@@ -267,17 +267,22 @@ class PassportServiceProvider extends ServiceProvider
     }
 
     /**
-     * Schedule automatic rotation for database-backed signing keys.
+     * Schedule token pruning and database signing key rotation.
      */
-    protected function scheduleKeyRotation(): void
+    protected function scheduleMaintenance(): void
     {
         $config = $this->app->make(Repository::class);
 
         $this->callAfterResolving(Schedule::class, static function (Schedule $schedule) use ($config): void {
+            if ($config->boolean('passport.pruning.enabled')) {
+                $schedule->command('passport:purge', ['--hours' => $config->integer('passport.pruning.hours')])
+                    ->cron($config->string('passport.pruning.schedule'))->onOneServer()->withoutOverlapping()->runInBackground();
+            }
+
             if (KeyStore::from($config->string('passport.key_store')) === KeyStore::Database
                 && $config->boolean('passport.key_rotation.enabled')) {
                 $schedule->command('passport:keys:rotate', ['--due'])
-                    ->daily()->onOneServer()->withoutOverlapping();
+                    ->cron($config->string('passport.key_rotation.schedule'))->onOneServer()->withoutOverlapping()->runInBackground();
             }
         });
     }

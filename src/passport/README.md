@@ -5,6 +5,7 @@ Documentation: https://hypervel.org/docs/passport
 
 ## Differences From Laravel
 
+- Passport schedules `passport:purge` automatically. Configure `passport.pruning` when porting an existing purge schedule.
 - Implicit and password grants are omitted in line with the OAuth security best current practice: they expose tokens in authorization responses or require applications to collect users' passwords. Use authorization code with PKCE or the device grant. PKCE requires `S256` so the authorization request does not expose the verifier.
 - Deprecated JSON API routes, their controllers and validation rules, and `TokenRepository` are omitted. Define application-owned management routes using `ClientRepository::create*Client()`, `$user->oauthApps()` and `$user->tokens()`.
 - `ClientRepository::findForUser()`, `forUser()`, `update()` and `delete()` are omitted. Use `$user->oauthApps()`, update client models directly, and revoke clients with `Client::revoke()`. `HasApiTokens::clients()` is replaced by `oauthApps()`, and `Client::user()` by `owner()`. Deprecated `Client::authCodes()`, `Token::user()` and `AuthCode::client()` relations are omitted. Use `Passport::defaultScopes()` instead of `setDefaultScope()`.

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\RateLimiter;
 
+use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Core\Events\AfterWorkerStart;
 use Hypervel\Core\Events\BeforeServerStart;
 use Hypervel\RateLimiter\Console\PruneCommand;
@@ -30,6 +31,26 @@ class RateLimiterServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        $config = $this->app->make('config');
+
+        $this->callAfterResolving(Schedule::class, static function (Schedule $schedule) use ($config): void {
+            if (! $config->boolean('rate-limiter.pruning.enabled')) {
+                return;
+            }
+
+            $stores = $config->nullableArray('rate-limiter.pruning.stores');
+
+            if ($stores === null) {
+                $name = $config->string('rate-limiter.default');
+                $stores = $config->string("rate-limiter.stores.{$name}.driver") === 'database' ? [$name] : [];
+            }
+
+            if ($stores !== []) {
+                $schedule->command('rate-limiter:prune', array_values(array_unique($stores)))
+                    ->cron($config->string('rate-limiter.pruning.schedule'))->onOneServer()->withoutOverlapping()->runInBackground();
+            }
+        });
+
         $events = $this->app->make('events');
 
         $events->listen(BeforeServerStart::class, function (BeforeServerStart $event): void {

@@ -1377,7 +1377,7 @@ class Grammar extends BaseGrammar
         $alias = $query->getFromAlias();
 
         if ($alias !== null) {
-            return $alias . '.' . $identifier;
+            return str_contains($identifier, '.') ? $identifier : $alias . '.' . $identifier;
         }
 
         // In a join, an unqualified identifier can resolve to the outer query in

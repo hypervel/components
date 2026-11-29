@@ -152,12 +152,18 @@ return [
     |
     | Here you can configure how many snapshots should be kept to display in
     | the metrics graph. Omitted job and queue values retain 24 snapshots.
-    | The snapshot lock prevents overlapping `horizon:snapshot` runs and
-    | defaults to 300 seconds when omitted.
+    | Snapshots are throttled for snapshot_lock seconds minus 30. Keep it
+    | above 30 and lower it if you choose a faster snapshot schedule.
     |
     */
 
     'metrics' => [
+        // Schedule snapshots to populate the dashboard's queue and job metrics.
+        'snapshots' => [
+            'enabled' => (bool) env('HORIZON_SNAPSHOTS_ENABLED', true),
+            'schedule' => env('HORIZON_SNAPSHOTS_SCHEDULE', '*/5 * * * *'),
+        ],
+
         'trim_snapshots' => [
             'job' => 24,
             'queue' => 24,
