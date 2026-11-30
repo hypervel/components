@@ -144,6 +144,14 @@ class MasterSupervisor implements Pausable, Restartable, Terminable
     }
 
     /**
+     * Schedule termination on the monitor loop.
+     */
+    public function requestTermination(): void
+    {
+        $this->pendingSignals['terminate'] = 'terminate';
+    }
+
+    /**
      * Terminate this master supervisor and all of its supervisors.
      */
     public function terminate(int $status = 0): void
@@ -197,19 +205,22 @@ class MasterSupervisor implements Pausable, Restartable, Terminable
     {
         $this->ensureNoOtherMasterSupervisors();
 
-        $this->listenForSignals();
+        try {
+            $this->listenForSignals();
+            $this->persist();
 
-        $this->persist();
+            while (true) {
+                // @phpstan-ignore hypervel.rawSleep (the monitor loop polls its processes in real time)
+                sleep(1);
 
-        while (true) {
-            // @phpstan-ignore hypervel.rawSleep (the monitor loop polls its processes in real time)
-            sleep(1);
+                $this->loop();
 
-            $this->loop();
-
-            if ($this->exitStatus !== null) {
-                return $this->exitStatus;
+                if ($this->exitStatus !== null) {
+                    return $this->exitStatus;
+                }
             }
+        } finally {
+            $this->stopListeningForSignals();
         }
     }
 

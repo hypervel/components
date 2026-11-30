@@ -59,6 +59,7 @@ class ListenCommand extends Command
         ]);
 
         $watcher = new Watcher($driver, $this->output, $strategy);
+        $this->trap([SIGINT, SIGTERM, SIGQUIT], fn () => $driver->stop());
         $watcher->run();
 
         return self::SUCCESS;

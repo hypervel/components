@@ -23,17 +23,6 @@ class HorizonRestartStrategy implements RestartStrategy
         protected OutputInterface $output,
         protected ?string $environment = null,
     ) {
-        pcntl_async_signals(true);
-
-        pcntl_signal(SIGINT, function () {
-            $this->stop();
-            exit(0);
-        });
-
-        pcntl_signal(SIGTERM, function () {
-            $this->stop();
-            exit(0);
-        });
     }
 
     /**

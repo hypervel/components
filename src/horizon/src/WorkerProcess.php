@@ -9,27 +9,14 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Horizon\Events\UnableToLaunchProcess;
 use Hypervel\Horizon\Events\WorkerProcessRestarting;
 use Hypervel\Support\CarbonImmutable;
-use RuntimeException;
 use Symfony\Component\Process\Exception\ExceptionInterface;
 use Symfony\Component\Process\Process;
-use Throwable;
 
 /**
  * @mixin Process
  */
 class WorkerProcess
 {
-    /**
-     * Signals handled by a queue worker after its application boots.
-     */
-    protected const array STARTUP_SIGNALS = [
-        SIGQUIT,
-        SIGTERM,
-        SIGINT,
-        SIGUSR2,
-        SIGCONT,
-    ];
-
     /**
      * The output handler callback.
      */
@@ -61,30 +48,7 @@ class WorkerProcess
 
         $this->cooldown();
 
-        $previousMask = [];
-
-        // Symfony's setIgnoredSignals() also suppresses Process::signal() on
-        // SIGCHLD builds. Horizon must still send these control signals, so
-        // only the fork-inherited process mask is changed here.
-        if (! pcntl_sigprocmask(SIG_BLOCK, static::STARTUP_SIGNALS, $previousMask)) {
-            throw new RuntimeException('Unable to block Horizon child startup signals.');
-        }
-
-        $exception = null;
-
-        try {
-            $this->process->start($callback);
-        } catch (Throwable $throwable) {
-            $exception = $throwable;
-        }
-
-        if (! pcntl_sigprocmask(SIG_SETMASK, $previousMask)) {
-            $exception ??= new RuntimeException('Unable to restore the Horizon parent signal mask.');
-        }
-
-        if ($exception !== null) {
-            throw $exception;
-        }
+        $this->process->start($callback);
 
         return $this;
     }
