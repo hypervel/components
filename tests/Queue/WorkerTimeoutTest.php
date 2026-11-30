@@ -91,6 +91,30 @@ class WorkerTimeoutTest extends TestCase
         $this->assertSame(0, (int) $database->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
     }
 
+    #[TestWith(['allow-exec'])]
+    #[TestWith(['deny-exec'])]
+    public function testContainerWorkerExitsWithItsTimeoutStatus(string $mode): void
+    {
+        $process = new Process([
+            PHP_BINARY,
+            __DIR__ . '/Fixtures/container-worker.php',
+            $this->directory . '/queue.sqlite',
+            'unwind-stall',
+            $mode,
+        ], timeout: 20);
+        $process->run();
+
+        $this->assertSame(17, $process->getExitCode(), $process->getErrorOutput());
+        $this->assertStringContainsString('unwind-start', $process->getOutput());
+        $this->assertStringNotContainsString('unwind-finished', $process->getOutput());
+        if ($mode === 'allow-exec') {
+            $this->assertStringNotContainsString('shutdown callback', $process->getOutput());
+        }
+
+        $database = new PDO('sqlite:' . $this->directory . '/queue.sqlite');
+        $this->assertSame(1, (int) $database->query('SELECT COUNT(*) FROM jobs WHERE reserved_at IS NOT NULL AND attempts = 1')->fetchColumn());
+    }
+
     public function testUnfinishedAttemptIsLeftReservedInsteadOfFailedConcurrently(): void
     {
         $process = $this->runWorker('unwind-stall');

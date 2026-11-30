@@ -54,6 +54,7 @@ use Hypervel\Support\Str;
 use LogicException;
 use PDOException;
 use Swoole\Coroutine\CanceledException;
+use Swoole\Event;
 use Throwable;
 
 class Worker
@@ -1848,7 +1849,13 @@ class Worker
 
         // A container's PID 1 ignores its own SIGKILL. Replace the process to exit
         // without running application preload or resuming any job coroutines.
-        pcntl_exec(PHP_BINARY, ['-n', '-r', "exit({$status});"]);
+        try {
+            pcntl_exec(PHP_BINARY, ['-n', '-r', "exit({$status});"]);
+        } finally {
+            // If exec fails, stop the event loop and apply the exit status outside the coroutine.
+            register_shutdown_function(static fn () => exit($status));
+            Event::exit();
+        }
 
         exit($status);
     }
