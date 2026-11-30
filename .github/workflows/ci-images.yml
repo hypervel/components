@@ -31,8 +31,8 @@ jobs:
       matrix:
         php: ["8.4", "8.5"]
         swoole:
-          - tag: swoole6.3.0-rc2
-            base_prefix: 6.3.0-rc2-
+          - tag: swoole6.3.0
+            base_prefix: 6.3.0-
           - tag: swoole-nightly
             base_prefix: ""
 
