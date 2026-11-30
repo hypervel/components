@@ -82,23 +82,6 @@ class SpinnerTest extends TestCase
         $this->assertFalse($spinner->static);
     }
 
-    public function testRestoresThePreviousSignalHandler(): void
-    {
-        Prompt::fake();
-
-        $originalSignalHandler = pcntl_signal_get_handler(SIGINT);
-        $signalHandler = fn (): null => null;
-        pcntl_signal(SIGINT, $signalHandler);
-
-        try {
-            spin(fn (): string => 'done', 'Running...');
-
-            $this->assertSame($signalHandler, pcntl_signal_get_handler(SIGINT));
-        } finally {
-            pcntl_signal(SIGINT, $originalSignalHandler);
-        }
-    }
-
     #[TestWith([false])]
     #[TestWith([true])]
     public function testCallbackFailureRemainsPrimaryUnlessTerminalRestorationIsCanceled(bool $canceled): void

@@ -14,6 +14,9 @@ use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use ReflectionProperty;
 use RuntimeException;
 
+use function Hypervel\Coroutine\run;
+use function Hypervel\Prompts\task;
+
 class TaskProcessTest extends TestCase
 {
     protected bool $runTestsInCoroutine = false;
@@ -34,6 +37,44 @@ class TaskProcessTest extends TestCase
             TaskInterruptedWaitFixture::class => TaskRenderer::class,
         ]);
         Prompt::theme('task-process-test');
+    }
+
+    public function testProcessSettlementPrintsCompletionLineOnlyAfterSuccess(): void
+    {
+        Prompt::fake();
+        $originalAsync = pcntl_async_signals();
+        $originalHandler = pcntl_signal_get_handler(SIGINT);
+
+        try {
+            (new Task(label: 'Failed Task', keepSummary: true))->applyMessage('reset', "\x00");
+            (new Task(label: 'Succeeded Task', keepSummary: true))->applyMessage('reset', "\x01");
+        } finally {
+            pcntl_async_signals($originalAsync);
+            pcntl_signal(SIGINT, $originalHandler);
+        }
+
+        Prompt::assertStrippedOutputDoesntContain('✔ Failed Task');
+        Prompt::assertStrippedOutputContains('✔ Succeeded Task');
+    }
+
+    public function testCoroutineTaskPreservesThePreviousSignalHandler(): void
+    {
+        Prompt::fake();
+
+        $originalSignalHandler = pcntl_signal_get_handler(SIGINT);
+        $signalHandler = fn (): null => null;
+        pcntl_signal(SIGINT, $signalHandler);
+
+        try {
+            run(static fn () => task(
+                label: 'Running...',
+                callback: fn (Logger $logger): null => null,
+            ));
+
+            $this->assertSame($signalHandler, pcntl_signal_get_handler(SIGINT));
+        } finally {
+            pcntl_signal(SIGINT, $originalSignalHandler);
+        }
     }
 
     #[RunInSeparateProcess]

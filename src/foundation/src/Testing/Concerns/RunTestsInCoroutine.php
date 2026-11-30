@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Testing\Concerns;
 
+use Closure;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Coordinator\Constants;
 use Hypervel\Coordinator\CoordinatorManager;
@@ -69,11 +70,13 @@ trait RunTestsInCoroutine
             }
         };
 
-        run(function () use (&$testResult, &$exception, &$timeoutException, &$rootCompleted, $capture, $methodName, $testArguments): void {
+        $this->runWithTestTimeLimit($timeoutException, function (?float $deadline) use (&$testResult, &$exception, &$timeoutException, &$rootCompleted, $capture, $methodName, $testArguments): void {
             $shouldBootFramework = false;
 
             try {
-                $this->enforceCoroutineTestTimeLimit($timeoutException, $rootCompleted);
+                if ($deadline !== null) {
+                    $this->enforceCoroutineTestTimeLimit($deadline, $timeoutException, $rootCompleted);
+                }
                 $this->clearNonCoroutineTransactionContext();
 
                 if ($this->copyNonCoroutineContext) {
@@ -127,24 +130,50 @@ trait RunTestsInCoroutine
     }
 
     /**
+     * Run the test while preserving PHPUnit's native deadline for non-yielding code.
+     *
+     * @param Closure(?float): void $test
+     */
+    private function runWithTestTimeLimit(?TimeoutException &$timeoutException, Closure $test): void
+    {
+        $handler = pcntl_signal_get_handler(SIGALRM);
+        $remaining = is_callable($handler) ? pcntl_alarm(0) : 0;
+        if ($remaining === 0) {
+            run(static fn () => $test(null));
+            return;
+        }
+
+        $deadline = hrtime(true) / 1e9 + $remaining;
+        // Swoole owns signal registration while the runtime is active. A late native
+        // alarm must not interrupt cleanup after the coroutine watchdog has fired.
+        pcntl_signal(SIGALRM, static function (int $signal, ?array $info) use ($handler, &$timeoutException): void {
+            if ($timeoutException === null) {
+                // @phpstan-ignore arguments.count (PCNTL passes the signal number and siginfo to the installed handler)
+                $handler($signal, $info);
+            }
+        });
+
+        try {
+            pcntl_alarm($remaining);
+            run(static fn () => $test($deadline));
+        } finally {
+            try {
+                if ($timeoutException !== null) {
+                    pcntl_alarm(0);
+                    pcntl_signal_dispatch();
+                }
+            } finally {
+                pcntl_signal(SIGALRM, $handler);
+            }
+        }
+    }
+
+    /**
      * Enforce PHPUnit's deadline while the test or its children are suspended.
      */
-    protected function enforceCoroutineTestTimeLimit(?TimeoutException &$timeoutException, bool &$rootCompleted): void
+    protected function enforceCoroutineTestTimeLimit(float $deadline, ?TimeoutException &$timeoutException, bool &$rootCompleted): void
     {
-        if (! function_exists('pcntl_alarm')) {
-            return;
-        }
-
-        // Keep the native alarm armed so non-yielding tests are still interrupted.
-        $remaining = pcntl_alarm(0);
-        pcntl_alarm($remaining);
-
-        if ($remaining === 0) {
-            return;
-        }
-
         $root = Coroutine::getCid();
-        $deadline = hrtime(true) / 1e9 + $remaining;
         // Buffer the exit signal so cleanup cannot block after the deadline has expired.
         $completed = new Channel(1);
         // Register first so the signal follows all other root cleanup defers.
@@ -184,11 +213,7 @@ trait RunTestsInCoroutine
                     }
                 }
 
-                // Cancel the native alarm while protected so it cannot fire during cleanup.
-                pcntl_alarm(0);
-                pcntl_signal_dispatch();
-
-                throw new TimeoutException('The coroutine test exceeded its time limit.');
+                throw $timeoutException = new TimeoutException('The coroutine test exceeded its time limit.');
             } catch (TimeoutException $exception) {
                 $timeoutException = $exception;
 

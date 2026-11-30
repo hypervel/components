@@ -11,6 +11,9 @@ use Hypervel\Tests\TestCase;
 use ReflectionProperty;
 use RuntimeException;
 
+use function Hypervel\Coroutine\run;
+use function Hypervel\Prompts\spin;
+
 class SpinnerNonCoroutineTest extends TestCase
 {
     protected bool $runTestsInCoroutine = false;
@@ -26,6 +29,23 @@ class SpinnerNonCoroutineTest extends TestCase
         $this->assertTrue($spinner->static);
         $this->assertSame(0, $spinner->count);
         Prompt::assertOutputContains('Running...');
+    }
+
+    public function testCoroutineSpinnerPreservesThePreviousSignalHandler(): void
+    {
+        Prompt::fake();
+
+        $originalSignalHandler = pcntl_signal_get_handler(SIGINT);
+        $signalHandler = fn (): null => null;
+        pcntl_signal(SIGINT, $signalHandler);
+
+        try {
+            run(static fn () => spin(fn (): string => 'done', 'Running...'));
+
+            $this->assertSame($signalHandler, pcntl_signal_get_handler(SIGINT));
+        } finally {
+            pcntl_signal(SIGINT, $originalSignalHandler);
+        }
     }
 
     public function testEraseFailureStillRestoresTerminalState(): void
