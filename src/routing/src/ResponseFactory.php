@@ -291,8 +291,10 @@ class ResponseFactory implements FactoryContract
 
     /**
      * Create a new redirect response to the previously intended location.
+     *
+     * @param (Closure(): string)|string $default
      */
-    public function redirectToIntended(string $default = '/', int $status = 302, array $headers = [], ?bool $secure = null): RedirectResponse
+    public function redirectToIntended(Closure|string $default = '/', int $status = 302, array $headers = [], ?bool $secure = null): RedirectResponse
     {
         return $this->redirector->intended($default, $status, $headers, $secure);
     }
