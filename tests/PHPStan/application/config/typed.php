@@ -2,7 +2,11 @@
 
 declare(strict_types=1);
 
+use Hypervel\Cache\TagMode;
+
 return [
+    'mode' => TagMode::All,
+    'mode_value' => 'any',
     'name' => 'Hypervel',
     'label' => 'Typed',
     'port' => 3306,

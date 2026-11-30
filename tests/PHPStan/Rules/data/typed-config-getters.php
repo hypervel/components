@@ -31,5 +31,6 @@ class Settings
         config('typed.optional_label');
         config('typed.environment');
         config('typed.name', static fn () => []);
+        config('typed.mode');
     }
 }

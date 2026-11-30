@@ -2,14 +2,17 @@
 
 namespace ConfigRepositoryMethod;
 
+use Hypervel\Cache\TagMode;
 use Hypervel\Config\Repository;
 use Hypervel\Support\Facades\Config;
+use UnitEnum;
 use function PHPStan\Testing\assertType;
 
 // Unlike upstream, an absent key returns its default and a present key ignores it, and only the
 // application's repository has the application's values: config() or a resolution of it from the
 // application container.
-function test(Repository $config, bool $secondary): void
+/** @param class-string<UnitEnum> $enumClass */
+function test(Repository $config, bool $secondary, string $enumClass): void
 {
     assertType('null', config()->get('foo'));
     assertType('array{guard: \'web\', passwords: \'users\'}', app('config')->get('auth.defaults'));
@@ -34,6 +37,15 @@ function test(Repository $config, bool $secondary): void
     assertType("Hypervel\Support\Collection<'guard'|'passwords', 'users'|'web'>", config()->collection('auth.defaults'));
     assertType('Hypervel\Support\Collection<0|1|2, 1|2|3>', config()->collection('test.bar'));
     assertType('*ERROR*', config()->collection('test.foo'));
+
+    assertType('UnitEnum', Config::enum('typed.mode_value', $enumClass));
+    assertType('Hypervel\Cache\TagMode::Any', Config::enum('typed.mode_value', TagMode::class));
+    assertType('Hypervel\Cache\TagMode::All', Config::enum('typed.mode', TagMode::class));
+    assertType('Hypervel\Cache\TagMode', Config::enum('logging.channels.undeclared', TagMode::class));
+    assertType('Hypervel\Cache\TagMode|null', $config->nullableEnum('unknown', TagMode::class));
+    assertType('null', Config::nullableEnum(default: null, enumClass: TagMode::class, key: 'test.missing'));
+    assertType('*ERROR*', config()->enum('typed.name', TagMode::class));
+    assertType('*ERROR*', config()->nullableEnum('test.missing', TagMode::class));
 
     // A repository received or built elsewhere may hold other values.
     assertType('mixed', $config->get('test.foo'));

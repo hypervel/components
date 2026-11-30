@@ -40,6 +40,7 @@ class TypedConfigGetterRuleTest extends RuleTestCase
                 $error("'typed.hosts'", 'an array', 'array', 19),
                 $error("'typed.label'|'typed.name'", 'a string', 'string', 20),
                 $error("'typed.optional_label'", 'a string or null', 'nullableString', 31),
+                $error("'typed.mode'", 'Hypervel\Cache\TagMode', 'enum', 34),
             ]);
         } finally {
             self::setPackageApplication($packageApplication);
