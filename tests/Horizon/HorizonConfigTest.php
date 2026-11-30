@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Horizon;
 use Hypervel\Config\Repository as ConfigRepository;
 use Hypervel\Container\Container;
 use Hypervel\Foundation\Application;
+use Hypervel\Horizon\Console\SnapshotCommand;
 use Hypervel\Horizon\HorizonServiceProvider;
 use Hypervel\Horizon\Repositories\RedisJobRepository;
 use Hypervel\Support\ServiceProvider;
@@ -21,7 +22,7 @@ class HorizonConfigTest extends TestCase
     public function testCanonicalDefaultsAreDeclared(): void
     {
         $config = $this->withEnvironmentValues(
-            ['HORIZON_PATH' => null, 'HORIZON_ENV' => null],
+            ['HORIZON_PATH' => null, 'HORIZON_ENV' => null, 'HORIZON_SNAPSHOTS_ENABLED' => null, 'HORIZON_SNAPSHOTS_SCHEDULE' => null],
             fn (): array => require dirname(__DIR__, 2) . '/src/horizon/config/horizon.php',
         );
 
@@ -41,6 +42,7 @@ class HorizonConfigTest extends TestCase
             'job' => 24,
             'queue' => 24,
         ], $config['metrics']['trim_snapshots']);
+        $this->assertSame(['enabled' => true, 'schedule' => SnapshotCommand::DEFAULT_SCHEDULE], $config['metrics']['snapshots']);
         $this->assertSame(300, $config['metrics']['snapshot_lock']);
         $this->assertFalse($config['fast_termination']);
         $this->assertSame(64, $config['memory_limit']);

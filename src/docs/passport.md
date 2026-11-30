@@ -220,12 +220,13 @@ php artisan passport:keys:import --retain-until="2030-01-01T00:00:00Z"
 
 After importing, set `PASSPORT_KEY_STORE=database` and restart your long-running processes once to select the new store. Later rotations require no restart.
 
-Passport registers a daily rotation check when the database store and key rotation are enabled. Run your application's [scheduler](/docs/{{version}}/scheduling#running-the-scheduler); you do not need to add the rotation task yourself. Configure automatic rotation in `config/passport.php`:
+Passport registers a daily rotation check at 03:07 when the database store and key rotation are enabled. Run your application's [scheduler](/docs/{{version}}/scheduling#running-the-scheduler); you do not need to add the rotation task yourself. Configure automatic rotation in `config/passport.php`:
 
 ```php
 'key_rotation' => [
     'enabled' => (bool) env('PASSPORT_KEY_ROTATION', true),
     'days' => (int) env('PASSPORT_KEY_ROTATION_DAYS', 90),
+    'schedule' => env('PASSPORT_KEY_ROTATION_SCHEDULE', '7 3 * * *'),
 ],
 ```
 
@@ -524,15 +525,7 @@ Configure `passport.replay.store` to use a shared Redis or database cache store.
 
 A database replay store cannot share an active application transaction, since rolling back that transaction would restore a used assertion. Use a separate cache connection when wrapping requests in transactions. Redis is recommended for high-volume assertion authentication, avoiding a database write per assertion.
 
-Database cache stores retain expired replay entries until they are pruned. Schedule the existing cache cleanup command, supplying your replay store's name:
-
-```php
-use Hypervel\Support\Facades\Schedule;
-
-Schedule::command('cache:prune-db-expired replay')->everyFiveMinutes();
-```
-
-Omit `replay` when using the default cache store. Choose a pruning interval appropriate to your request volume; storage includes entries waiting for the next cleanup as well as entries that are still valid.
+If you use a dedicated database cache store for replay entries, include its name in `cache.pruning.database.stores` along with any other database cache stores to prune, for example `['database', 'replay']`. The scheduler prunes them in order. Choose a [database cache pruning schedule](/docs/{{version}}/cache#prerequisites-database) that suits the volume of assertions and proofs.
 
 Remote keys use `passport.cache.store`, independently of whether token caching is enabled. The store must support atomic locks. `passport.client_keys.ttl` defaults to one hour; a new key identifier may trigger an earlier refresh, limited by `passport.client_keys.refresh_interval`, which defaults to 60 seconds. The TTL must be at least the refresh interval. Publish replacement keys before clients begin signing with them. Remote requests use public HTTPS destinations, bounded response sizes and timeouts.
 
@@ -627,7 +620,7 @@ Set a client's `require_pushed_authorization_requests` attribute to `true` to re
 
 PAR accepts form bodies up to 64 KiB. Errors return JSON, without redirecting to a callback; oversized bodies receive HTTP 413. Unknown, expired, consumed or mismatched references return `invalid_request_uri`. Exclude browser requests that consume PAR references from application-wide database transactions: a rollback could restore a used reference while its browser session survives.
 
-Schedule `passport:purge` to remove unused expired references. These are removed immediately on expiry whenever expired records are purged, regardless of `--hours`; `--revoked` alone leaves them unchanged. To customize storage, extend `Hypervel\Passport\PushedAuthorizationRequest` and register it with `Passport::usePushedAuthorizationRequestModel()` during application boot. Its database connection must match the other Passport credential models.
+The scheduled `passport:purge` removes unused expired references. These are removed immediately on expiry whenever expired records are purged, regardless of `--hours`; `--revoked` alone leaves them unchanged. To customize storage, extend `Hypervel\Passport\PushedAuthorizationRequest` and register it with `Passport::usePushedAuthorizationRequestModel()` during application boot. Its database connection must match the other Passport credential models.
 
 Custom authorization entry points may use `PushedAuthorizationRequestRepository::isPushedRequestUri($requestUri)` to recognize Passport's PAR namespace, then `find($requestUri, $clientId)` to inspect a live reference without consuming it. It returns null for an expired, unknown or mismatched reference. Inspection does not grant authorization; retain Passport's request validation and single-use consumption when continuing the browser flow. Other request-object URIs are unsupported and are never fetched.
 
@@ -1052,13 +1045,7 @@ php artisan passport:purge --expired
 
 Used authorization codes and revoked refresh tokens remain until they expire so Passport can detect reuse and revoke the credentials issued from them. Refresh records also remain while their access token is still valid, even if the refresh token has expired; this preserves the links needed to revoke the whole family. Empty refresh-token families are removed once none of their refresh tokens remain.
 
-You may also configure a [scheduled job](/docs/{{version}}/scheduling) in your application's `routes/console.php` file to automatically prune your tokens on a schedule:
-
-```php
-use Hypervel\Support\Facades\Schedule;
-
-Schedule::command('passport:purge')->hourly();
-```
+Passport schedules this purge daily at 02:53. The command retains expired credentials for seven days by default. In `config/passport.php`, change `pruning.hours` to adjust retention, `pruning.schedule` to choose another time, or set `pruning.enabled` to `false` to turn off the scheduled purge.
 
 <a name="code-grant-pkce"></a>
 ## Authorization Code Grant With PKCE

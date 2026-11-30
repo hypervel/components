@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\CacheServiceProvider;
 use Hypervel\Config\Repository as ConfigRepository;
+use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
@@ -43,6 +44,9 @@ class CacheServiceProviderTest extends TestCase
             });
         $bootedCallback = null;
         $application = Double::for(Application::class, override: true)->strict();
+        $application->allows('make')->with('config')->returns(new ConfigRepository);
+        $application->allows('afterResolving')->with(Schedule::class, Argument::type(Closure::class));
+        $application->allows('resolved')->with(Schedule::class)->returns(false);
         $application->expects('make')
             ->with(CacheManager::class)
             ->returns($manager);
@@ -95,6 +99,9 @@ class CacheServiceProviderTest extends TestCase
                 }
             });
         $application = Double::for(Application::class, override: true)->strict();
+        $application->allows('make')->with('config')->returns(new ConfigRepository);
+        $application->allows('afterResolving')->with(Schedule::class, Argument::type(Closure::class));
+        $application->allows('resolved')->with(Schedule::class)->returns(false);
         $application->expects('make')
             ->with(CacheManager::class)
             ->returns($workerManager);

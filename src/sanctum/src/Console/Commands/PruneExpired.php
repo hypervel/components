@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Sanctum\Console\Commands;
 
 use Hypervel\Console\Command;
+use Hypervel\Database\Eloquent\Builder;
+use Hypervel\Database\Query\Grammars\MySqlGrammar;
 use Hypervel\Sanctum\Sanctum;
 use Symfony\Component\Console\Attribute\AsCommand;
 
@@ -28,8 +30,6 @@ class PruneExpired extends Command
      */
     public function handle(): int
     {
-        $model = Sanctum::personalAccessTokenModel();
-
         $hours = filter_var(
             $this->option('hours'),
             FILTER_VALIDATE_INT,
@@ -46,13 +46,17 @@ class PruneExpired extends Command
 
         $this->info('Pruning tokens with expired expires_at timestamps...');
 
-        $expiredCount = $model::where('expires_at', '<', now()->subHours($hours))->delete();
+        $now = now();
+        $model = Sanctum::personalAccessTokenModel();
+        $query = $model::query()->applyScopes()->withoutGlobalScopes();
+
+        $expiredCount = $this->prune((clone $query)->where($query->qualifyColumn('expires_at'), '<', $now->subHours($hours)));
         $this->info("Pruned {$expiredCount} expired tokens.");
 
         if ($expiration) {
             $this->info('Pruning tokens with expired expiration value based on configuration file...');
 
-            $configExpiredCount = $model::where('created_at', '<', now()->subMinutes($expiration + ($hours * 60)))->delete();
+            $configExpiredCount = $this->prune($query->where($query->qualifyColumn('created_at'), '<', $now->subMinutes($expiration + ($hours * 60))));
             $this->info("Pruned {$configExpiredCount} tokens based on configuration expiration.");
         } else {
             $this->warn('Expiration value not specified in configuration file.');
@@ -61,5 +65,40 @@ class PruneExpired extends Command
         $this->info("Tokens expired for more than [{$hours} hours] pruned successfully.");
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * Delete expired tokens in batches to limit the time each write holds locks.
+     */
+    protected function prune(Builder $query): int
+    {
+        $chunkSize = 1000;
+        $key = $query->getModel()->getKeyName();
+        $qualifiedKey = $query->qualifyColumn($key);
+        $base = $query->getQuery()->identifiedBy($key);
+        $total = 0;
+
+        // MySQL cannot limit a joined delete. Page the matching keys on the writer instead.
+        if ($base->joins && $base->getGrammar() instanceof MySqlGrammar) {
+            (clone $base)->reorder()->select($qualifiedKey)->useWritePdo()->chunkById(
+                $chunkSize,
+                function ($rows) use ($query, $key, $qualifiedKey, &$total): void {
+                    $total += (clone $query)->reorder()->whereIn($qualifiedKey, $rows->pluck($key))->delete();
+                },
+                $qualifiedKey,
+                $key,
+            );
+
+            return $total;
+        }
+
+        $query->orderBy($qualifiedKey)->limit($chunkSize);
+
+        do {
+            $deleted = $query->delete();
+            $total += $deleted;
+        } while ($deleted === $chunkSize || ($base->joins && $deleted > 0));
+
+        return $total;
     }
 }

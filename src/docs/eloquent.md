@@ -1549,6 +1549,8 @@ class Flight extends Model
 }
 ```
 
+If your SQLite table was created with `WITHOUT ROWID`, call `identifiedBy()` on the `prunable()` query with a unique, non-null column. Use the same method for a joined pruning query on MySQL or MariaDB when the model has no primary key.
+
 <a name="replicating-models"></a>
 ## Replicating Models
 

@@ -2836,37 +2836,20 @@ php artisan queue:retry-batch 32dbc76c-4f82-4749-b610-a639fe0099b5
 <a name="pruning-batches"></a>
 ### Pruning Batches
 
-You should [schedule](/docs/{{version}}/scheduling) the `queue:prune-batches` Artisan command to run daily. It removes old batches and their results whether you store results in the database or Redis:
+The scheduler runs `queue:prune-batches` daily at 02:23 to remove finished batches and their results after 24 hours. In `config/queue.php`, change `batching.pruning.hours` to keep results longer or `batching.pruning.schedule` to choose a different time. If you disable `batching.pruning.enabled` and use Redis batch results, arrange to run the command yourself. It also drains pending result deletions and reconciles batch completions.
 
-```php
-use Hypervel\Support\Facades\Schedule;
+> [!WARNING]
+> Without regular cleanup, finished batches and their results accumulate even after all their jobs have run.
 
-Schedule::command('queue:prune-batches')->daily();
+You can run the command manually with a different retention period:
+
+```shell
+php artisan queue:prune-batches --hours=48
 ```
 
-By default, all finished batches that are more than 24 hours old will be pruned. You may use the `hours` option when calling the command to determine how long to retain batch data. For example, the following command will delete all batches that finished over 48 hours ago:
+Batches that allow failures finish once every job has run, so they are pruned along with other finished batches. If jobs are cleared before they run, their batch may remain unfinished.
 
-```php
-use Hypervel\Support\Facades\Schedule;
-
-Schedule::command('queue:prune-batches --hours=48')->daily();
-```
-
-Sometimes, your `job_batches` table may accumulate batch records for batches that never finished, such as batches whose jobs were cleared from the queue before they could run. Batches that [allow failures](#allowing-failures) finish once every job has run, so they are pruned along with other finished batches. You may instruct the `queue:prune-batches` command to prune these unfinished batch records using the `unfinished` option:
-
-```php
-use Hypervel\Support\Facades\Schedule;
-
-Schedule::command('queue:prune-batches --hours=48 --unfinished=72')->daily();
-```
-
-Likewise, your `job_batches` table may also accumulate batch records for cancelled batches. You may instruct the `queue:prune-batches` command to prune these cancelled batch records using the `cancelled` option:
-
-```php
-use Hypervel\Support\Facades\Schedule;
-
-Schedule::command('queue:prune-batches --hours=48 --cancelled=72')->daily();
-```
+The automatic schedule only prunes finished batches. With database batches, you may also pass `--unfinished=72` or `--cancelled=72` to remove unfinished or cancelled batches older than 72 hours. Choose these options according to your application's retry policy.
 
 <a name="storing-batch-results-in-redis"></a>
 ### Storing Batch Results in Redis
@@ -3641,6 +3624,8 @@ class ProcessPodcast implements ShouldQueue
 
 <a name="pruning-failed-jobs"></a>
 ### Pruning Failed Jobs
+
+Scheduled failed-job pruning is disabled by default so failures remain available to retry. To enable it, set `failed.pruning.enabled` to `true` in `config/queue.php`. The task runs daily at 04:29 and keeps 24 hours of failures. Use `failed.pruning.schedule` and `failed.pruning.hours` to change those values. For local file storage, run the scheduler on each node holding failed jobs and leave `Schedule::alwaysOnOneServer()` off.
 
 You may prune the records in your application's `failed_jobs` table by invoking the `queue:prune-failed` Artisan command:
 

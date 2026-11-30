@@ -177,6 +177,11 @@ class Builder implements BuilderContract
     public ?array $orders = null;
 
     /**
+     * The unique column identifying target rows in a limited or joined write.
+     */
+    public ?string $writeKey = null;
+
+    /**
      * The maximum number of records to return.
      */
     public ?int $limit = null;
@@ -5482,6 +5487,18 @@ class Builder implements BuilderContract
     public function getGrammar(): Grammar
     {
         return $this->grammar;
+    }
+
+    /**
+     * Identify rows for limited or joined updates and deletes on SQLite tables without a rowid.
+     *
+     * @return $this
+     */
+    public function identifiedBy(string $column): static
+    {
+        $this->writeKey = $column;
+
+        return $this;
     }
 
     /**

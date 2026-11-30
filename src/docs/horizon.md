@@ -803,13 +803,7 @@ Setting a queue's threshold to `0` will disable long wait notifications for that
 <a name="metrics"></a>
 ## Metrics
 
-Horizon includes a metrics dashboard which provides information regarding your job and queue wait times and throughput. In order to populate this dashboard, you should configure Horizon's `snapshot` Artisan command to run every five minutes in your application's `routes/console.php` file:
-
-```php
-use Hypervel\Support\Facades\Schedule;
-
-Schedule::command('horizon:snapshot')->everyFiveMinutes();
-```
+Horizon schedules `horizon:snapshot` every five minutes to populate its metrics dashboard. In `config/horizon.php`, set `metrics.snapshots.schedule` to change the cadence or `metrics.snapshots.enabled` to `false` to turn it off. You can also run `php artisan horizon:snapshot` manually.
 
 You may configure how many snapshots Horizon retains for its metrics graphs using the `metrics.trim_snapshots` option in your application's `config/horizon.php` configuration file. Because this option limits the number of snapshots rather than their age, the retention period depends on how frequently the `horizon:snapshot` command runs:
 
@@ -822,7 +816,7 @@ You may configure how many snapshots Horizon retains for its metrics graphs usin
 ],
 ```
 
-If either retention value is omitted, Horizon keeps 24 snapshots for that metric type. The optional `metrics.snapshot_lock` value prevents overlapping snapshot runs and defaults to 300 seconds.
+If either retention value is omitted, Horizon keeps 24 snapshots for that metric type. The optional `metrics.snapshot_lock` defaults to 300 seconds. After taking a snapshot, Horizon skips further snapshots for this interval minus 30 seconds. If you shorten the schedule, shorten the lock interval too. It must stay above 30 seconds. For example, use 60 seconds for a snapshot every minute.
 
 If you would like to delete all metric data, you can invoke the `horizon:clear-metrics` Artisan command:
 

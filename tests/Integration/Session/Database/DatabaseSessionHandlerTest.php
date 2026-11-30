@@ -104,13 +104,33 @@ class DatabaseSessionHandlerTest extends DatabaseTestCase
 
         $handler = new DatabaseSessionHandler($resolver, null, 'sessions', 1, $this->app);
         $handler->write('simple_id_2', 'abcd');
-        $this->assertSame(1, $handler->gc(2));
+        $expired = [];
+        for ($i = 0; $i < 1000; ++$i) {
+            $expired[] = ['id' => "expired-{$i}", 'payload' => '', 'last_activity' => $now->getTimestamp() - 10];
+        }
+        foreach (array_chunk($expired, 200) as $rows) {
+            $connection->table('sessions')->insert($rows);
+        }
+
+        $this->assertSame(1001, $handler->gc(2));
         $this->assertSame(1, $connection->table('sessions')->count());
 
         CarbonImmutable::setTestNow($now->addSeconds(2));
 
         $this->assertSame(1, $handler->gc(1));
         $this->assertSame(0, $connection->table('sessions')->count());
+    }
+
+    #[RequiresDatabase('sqlite')]
+    public function testGarbageCollectorUsesTheSessionIdOnATableWithoutRowid(): void
+    {
+        DB::statement('create table keyed_sessions (id text primary key, last_activity integer, payload text) without rowid');
+        DB::statement("with recursive ids(i) as (values(1) union all select i + 1 from ids where i < 1001) insert into keyed_sessions select i, 0, 'old' from ids");
+        DB::table('keyed_sessions')->insert(['id' => 'live', 'last_activity' => time(), 'payload' => 'current']);
+
+        $handler = new DatabaseSessionHandler($this->app->make('db'), null, 'keyed_sessions', 1, $this->app);
+        $this->assertSame(1001, $handler->gc(60));
+        $this->assertSame(['live'], DB::table('keyed_sessions')->pluck('id')->all());
     }
 
     public function testDestroy(): void

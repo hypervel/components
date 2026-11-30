@@ -33,6 +33,7 @@ class DatabaseTokenRepository implements TokenRepositoryInterface
         protected int $expires = 3600,
         protected int $throttle = 60,
         protected ?string $connectionName = null,
+        protected ?int $cleanupAge = null,
     ) {
     }
 
@@ -134,7 +135,7 @@ class DatabaseTokenRepository implements TokenRepositoryInterface
      */
     public function deleteExpired(): void
     {
-        $expiredAt = CarbonImmutable::now()->subSeconds($this->expires);
+        $expiredAt = CarbonImmutable::now()->subSeconds($this->cleanupAge ?? $this->expires);
 
         $this->getTable()->where('created_at', '<', $expiredAt)->delete();
     }

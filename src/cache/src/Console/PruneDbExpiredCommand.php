@@ -27,25 +27,35 @@ class PruneDbExpiredCommand extends Command
      */
     public function handle(): int
     {
-        $store = $this->argument('store');
-        $cache = $this->hypervel->make('cache')->store($store);
+        $manager = $this->hypervel->make('cache');
+        $targets = [];
 
-        if (! $cache->getStore() instanceof DatabaseStore) {
-            if (is_null($store)) {
-                $this->error('The default cache store is not using the database driver.');
-                $this->line('');
-                $this->line('To prune a specific database cache store, use:');
-                $this->line('  <info>artisan cache:prune-db-expired <store-name></info>');
-                $this->line('');
-                $this->line('Example: <info>artisan cache:prune-db-expired database</info>');
-            } else {
-                $this->error("The cache store [{$store}] is not using the database driver.");
+        foreach (array_unique([$this->argument('store'), ...$this->argument('additional-stores')]) as $store) {
+            $target = $manager->store($store)->getStore();
+
+            if (! $target instanceof DatabaseStore) {
+                if (is_null($store)) {
+                    $this->error('The default cache store is not using the database driver.');
+                    $this->line('');
+                    $this->line('To prune a specific database cache store, use:');
+                    $this->line('  <info>artisan cache:prune-db-expired <store-name></info>');
+                    $this->line('');
+                    $this->line('Example: <info>artisan cache:prune-db-expired database</info>');
+                } else {
+                    $this->error("The cache store [{$store}] is not using the database driver.");
+                }
+
+                return self::FAILURE;
             }
 
-            return self::FAILURE;
+            $targets[] = $target;
         }
 
-        $deleted = $cache->getStore()->pruneExpired();
+        $deleted = 0;
+
+        foreach ($targets as $target) {
+            $deleted += $target->pruneExpired();
+        }
 
         $this->info("Successfully pruned {$deleted} expired cache entries.");
 
@@ -59,6 +69,7 @@ class PruneDbExpiredCommand extends Command
     {
         return [
             ['store', InputArgument::OPTIONAL, 'The name of the store you would like to prune'],
+            ['additional-stores', InputArgument::IS_ARRAY, 'Additional stores to prune in order'],
         ];
     }
 }

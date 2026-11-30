@@ -70,6 +70,24 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Entry Pruning
+    |--------------------------------------------------------------------------
+    |
+    | The scheduler removes entries older than the configured number of hours.
+    | You may retain exceptions during pruning or disable scheduled cleanup.
+    | Keep the scheduler running or the entries table will continue to grow.
+    |
+    */
+
+    'pruning' => [
+        'enabled' => (bool) env('TELESCOPE_PRUNING_ENABLED', true),
+        'schedule' => env('TELESCOPE_PRUNING_SCHEDULE', '13 1 * * *'),
+        'hours' => 24,
+        'keep_exceptions' => false,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Telescope Defer
     |--------------------------------------------------------------------------
     |

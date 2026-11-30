@@ -54,6 +54,23 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Expired Token Pruning
+    |--------------------------------------------------------------------------
+    |
+    | The scheduler removes tokens that have been expired for the configured
+    | number of hours. This includes tokens with an individual expiry.
+    | Without cleanup, expired tokens remain in the database.
+    |
+    */
+
+    'pruning' => [
+        'enabled' => (bool) env('SANCTUM_PRUNING_ENABLED', true),
+        'schedule' => env('SANCTUM_PRUNING_SCHEDULE', '37 1 * * *'),
+        'hours' => 24,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Token Prefix
     |--------------------------------------------------------------------------
     |

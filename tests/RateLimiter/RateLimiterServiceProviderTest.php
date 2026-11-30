@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\RateLimiter;
 
+use Closure;
+use Hypervel\Config\Repository;
+use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Core\Events\AfterWorkerStart;
@@ -42,6 +45,9 @@ class RateLimiterServiceProviderTest extends TestCase
         $tables = Double::for(InitializeSwooleTables::class)->strict();
         $timers = Double::for(RegisterPruneTimer::class)->strict();
         $application = Double::for(Application::class, override: true)->strict();
+        $application->allows('make')->with('config')->returns(new Repository);
+        $application->allows('afterResolving')->with(Schedule::class, Argument::type(Closure::class));
+        $application->allows('resolved')->with(Schedule::class)->returns(false);
         $application->expects('make')->with('events')->returns($events);
         $application->expects('make')->with(InitializeSwooleTables::class)->returns($tables);
         $application->expects('make')->with(RegisterPruneTimer::class)->returns($timers);

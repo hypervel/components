@@ -7,6 +7,8 @@ Documentation: https://hypervel.org/docs/cache
 
 ## Differences From Laravel
 
+Hypervel schedules expired database entries and stale Redis tag references for cleanup according to `cache.pruning`. Move manual prune schedules into that configuration.
+
 Laravel's APC / APCu, DynamoDB, and Memcached cache stores are not provided. Use the `swoole` store for local shared-memory caching. See the [cache porting guide](https://hypervel.org/docs/porting-from-laravel#cache).
 
 `cache:clear` clears the AOP proxy cache instead of Laravel's real-time facade cache. Use explicit facade classes; real-time facades are not supported.

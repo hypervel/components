@@ -157,7 +157,7 @@ class SigningKeyCommandsTest extends TestCase
 
         $this->assertCount(1, $events);
         $this->assertStringContainsString('--due', $events[0]->command);
-        $this->assertSame('0 0 * * *', $events[0]->expression);
+        $this->assertSame('7 3 * * *', $events[0]->expression);
         $this->assertTrue($events[0]->onOneServer);
         $this->assertTrue($events[0]->withoutOverlapping);
     }
