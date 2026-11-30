@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Log;
 
+use Closure;
 use ErrorException;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Engine\Channel;
+use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Log\Handlers\RotatingFileHandler;
 use Hypervel\Log\Handlers\StreamHandler;
@@ -13,6 +16,8 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use Monolog\Formatter\LineFormatter;
 use Monolog\Logger;
+use Swoole\Coroutine\CanceledException;
+use Throwable;
 use UnexpectedValueException;
 
 use function Hypervel\Coroutine\parallel;
@@ -52,9 +57,14 @@ class StreamHandlerTest extends TestCase
 
     public function testYieldingOpenDoesNotCaptureASiblingCoroutineWarning(): void
     {
-        LogStreamWrapper::$entered = new Channel(1);
-        LogStreamWrapper::$release = new Channel(1);
-        LogStreamWrapper::$failOpenAfterYield = true;
+        $entered = new Channel(1);
+        $release = new Channel(1);
+        LogStreamWrapper::$opening = static function () use ($entered, $release): bool {
+            $entered->push(true);
+            $release->pop();
+
+            return false;
+        };
 
         $warnings = [];
         $exceptionMessage = null;
@@ -75,10 +85,10 @@ class StreamHandlerTest extends TestCase
                         $exceptionMessage = $exception->getMessage();
                     }
                 },
-                function (): void {
-                    LogStreamWrapper::$entered->pop();
+                function () use ($entered, $release): void {
+                    $entered->pop();
                     trigger_error('warning from sibling coroutine', E_USER_WARNING);
-                    LogStreamWrapper::$release->push(true);
+                    $release->push(true);
                 },
             ]);
         } finally {
@@ -88,6 +98,40 @@ class StreamHandlerTest extends TestCase
         $this->assertContains([E_USER_WARNING, 'warning from sibling coroutine'], $warnings);
         $this->assertStringContainsString(self::STREAM_SCHEME . '://failing', $exceptionMessage);
         $this->assertStringNotContainsString('warning from sibling coroutine', $exceptionMessage);
+    }
+
+    public function testStreamOpenPropagatesCleanupWarningsDuringCancellation(): void
+    {
+        $blocked = new Channel(1);
+        $result = new Channel(1);
+        LogStreamWrapper::$opening = static function () use ($blocked): bool {
+            try {
+                return $blocked->pop();
+            } finally {
+                trigger_error('Stream cleanup failed', E_USER_WARNING);
+            }
+        };
+        set_error_handler(static function (int $level, string $message): never {
+            throw new ErrorException($message, 0, $level);
+        });
+
+        try {
+            $writer = Coroutine::create(static function () use ($result): void {
+                try {
+                    (new Logger('test', [new StreamHandler(self::STREAM_SCHEME . '://cancelled')]))->info('message');
+                } catch (Throwable $exception) {
+                    $result->push($exception);
+                }
+            });
+
+            $this->assertTrue(EngineCoroutine::cancelById($writer, throwException: true));
+            $exception = $result->pop(1);
+            $this->assertInstanceOf(ErrorException::class, $exception);
+            $this->assertSame('Stream cleanup failed', $exception->getMessage());
+            $this->assertInstanceOf(CanceledException::class, $exception->getPrevious());
+        } finally {
+            restore_error_handler();
+        }
     }
 
     public function testOpenFailureIsNormalizedWithReturningAndThrowingErrorHandlers(): void
@@ -309,11 +353,8 @@ class StreamHandlerTest extends TestCase
 
 class LogStreamWrapper
 {
-    public static ?Channel $entered = null;
-
-    public static ?Channel $release = null;
-
-    public static bool $failOpenAfterYield = false;
+    /** @var null|Closure():bool */
+    public static ?Closure $opening = null;
 
     public static bool $failOpen = false;
 
@@ -342,9 +383,7 @@ class LogStreamWrapper
 
     public static function reset(): void
     {
-        self::$entered = null;
-        self::$release = null;
-        self::$failOpenAfterYield = false;
+        self::$opening = null;
         self::$failOpen = false;
         self::$failFirstWrite = false;
         self::$maximumWriteLength = null;
@@ -365,11 +404,8 @@ class LogStreamWrapper
             return false;
         }
 
-        if (self::$failOpenAfterYield) {
-            self::$entered?->push(true);
-            self::$release?->pop();
-
-            return false;
+        if (self::$opening !== null) {
+            return (self::$opening)();
         }
 
         return true;

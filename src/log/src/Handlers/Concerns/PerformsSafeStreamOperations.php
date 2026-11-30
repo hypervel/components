@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Log\Handlers\Concerns;
 
+use ErrorException;
+use Hypervel\Coroutine\Coroutine;
 use LogicException;
 use Monolog\LogRecord;
 use Monolog\Utils;
-use Throwable;
 use UnexpectedValueException;
 
 trait PerformsSafeStreamOperations
@@ -33,8 +34,8 @@ trait PerformsSafeStreamOperations
         if ($this->url !== null && is_resource($stream)) {
             try {
                 fclose($stream);
-            } catch (Throwable) {
-                // Closing is best-effort and must not abort reset or rotation.
+            } catch (ErrorException $warning) {
+                $this->handleStreamWarning($warning);
             }
         }
     }
@@ -67,8 +68,8 @@ trait PerformsSafeStreamOperations
                 $this->createStreamDirectory($url);
                 try {
                     $stream = fopen($url, $this->fileOpenMode);
-                } catch (Throwable) {
-                    $stream = false;
+                } catch (ErrorException $warning) {
+                    $stream = $this->handleStreamWarning($warning);
                 }
 
                 if (! is_resource($stream)) {
@@ -86,8 +87,8 @@ trait PerformsSafeStreamOperations
                 if ($this->filePermission !== null) {
                     try {
                         chmod($url, $this->filePermission);
-                    } catch (Throwable) {
-                        // File permissions are best-effort, matching Monolog.
+                    } catch (ErrorException $warning) {
+                        $this->handleStreamWarning($warning);
                     }
                 }
 
@@ -102,8 +103,8 @@ trait PerformsSafeStreamOperations
             if ($this->useLocking) {
                 try {
                     $locked = flock($stream, LOCK_EX);
-                } catch (Throwable) {
-                    // Locking is best-effort, matching Monolog.
+                } catch (ErrorException $warning) {
+                    $locked = $this->handleStreamWarning($warning);
                 }
             }
 
@@ -116,8 +117,8 @@ trait PerformsSafeStreamOperations
                             $stream,
                             $offset === 0 ? $contents : substr($contents, $offset),
                         );
-                    } catch (Throwable) {
-                        $written = false;
+                    } catch (ErrorException $warning) {
+                        $written = $this->handleStreamWarning($warning);
                     }
 
                     if ($written === false || $written === 0) {
@@ -130,8 +131,8 @@ trait PerformsSafeStreamOperations
                 if ($locked) {
                     try {
                         flock($stream, LOCK_UN);
-                    } catch (Throwable) {
-                        // Unlocking is best-effort, matching Monolog.
+                    } catch (ErrorException $warning) {
+                        $this->handleStreamWarning($warning);
                     }
                 }
             }
@@ -169,8 +170,8 @@ trait PerformsSafeStreamOperations
         if ($directory !== null && ! is_dir($directory)) {
             try {
                 $created = mkdir($directory, 0777, true);
-            } catch (Throwable) {
-                $created = false;
+            } catch (ErrorException $warning) {
+                $created = $this->handleStreamWarning($warning);
             }
 
             if (! $created && ! is_dir($directory)) {
@@ -204,8 +205,8 @@ trait PerformsSafeStreamOperations
 
         try {
             $inode = fileinode($this->url);
-        } catch (Throwable) {
-            return null;
+        } catch (ErrorException $warning) {
+            $inode = $this->handleStreamWarning($warning);
         }
 
         return $inode === false ? null : $inode;
@@ -215,5 +216,17 @@ trait PerformsSafeStreamOperations
     {
         return $this->safeInodeUrl !== null
             && $this->safeInodeUrl !== $this->getStreamInode();
+    }
+
+    /**
+     * Treat a stream warning as a failed operation unless it arose while unwinding cancellation.
+     */
+    private function handleStreamWarning(ErrorException $warning): false
+    {
+        if (Coroutine::causedByCancellation($warning)) {
+            throw $warning;
+        }
+
+        return false;
     }
 }

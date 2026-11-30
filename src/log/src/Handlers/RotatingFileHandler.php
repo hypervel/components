@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Log\Handlers;
 
+use ErrorException;
 use Hypervel\Log\Handlers\Concerns\PerformsSafeStreamOperations;
 use Monolog\Handler\RotatingFileHandler as MonologRotatingFileHandler;
 use Monolog\LogRecord;
 use Override;
-use Throwable;
 
 class RotatingFileHandler extends MonologRotatingFileHandler
 {
@@ -65,7 +65,8 @@ class RotatingFileHandler extends MonologRotatingFileHandler
 
         try {
             $logFiles = $this->findRotatedFiles();
-        } catch (Throwable) {
+        } catch (ErrorException $warning) {
+            $this->handleStreamWarning($warning);
             return;
         }
 
@@ -84,8 +85,8 @@ class RotatingFileHandler extends MonologRotatingFileHandler
 
             try {
                 $deleted = unlink($file);
-            } catch (Throwable) {
-                $deleted = false;
+            } catch (ErrorException $warning) {
+                $deleted = $this->handleStreamWarning($warning);
             }
 
             if (! $deleted) {
@@ -97,8 +98,8 @@ class RotatingFileHandler extends MonologRotatingFileHandler
             while ($directory !== $basePath) {
                 try {
                     $entries = scandir($directory);
-                } catch (Throwable) {
-                    break;
+                } catch (ErrorException $warning) {
+                    $entries = $this->handleStreamWarning($warning);
                 }
 
                 if ($entries === false || count(array_diff($entries, ['.', '..'])) > 0) {
@@ -107,8 +108,8 @@ class RotatingFileHandler extends MonologRotatingFileHandler
 
                 try {
                     $removed = rmdir($directory);
-                } catch (Throwable) {
-                    $removed = false;
+                } catch (ErrorException $warning) {
+                    $removed = $this->handleStreamWarning($warning);
                 }
 
                 if (! $removed) {
