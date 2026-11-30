@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ConfigTypeRule;
 
+use Hypervel\Cache\TagMode;
 use Hypervel\Config\Repository;
 use Hypervel\Support\Facades\Config;
 
@@ -56,6 +57,8 @@ class Foo
         Config::nullableString($secondary ? 'test.missing' : 'test.foo');
         Config::nullableInteger('test.missing');
         Config::nullableInteger('test.foo');
+        Config::enum('test.missing', TagMode::class);
+        config()->nullableEnum('test.foo', TagMode::class);
     }
 }
 

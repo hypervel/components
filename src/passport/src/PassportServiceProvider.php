@@ -279,7 +279,7 @@ class PassportServiceProvider extends ServiceProvider
                     ->cron($config->string('passport.pruning.schedule'))->onOneServer()->withoutOverlapping()->runInBackground();
             }
 
-            if (KeyStore::from($config->string('passport.key_store')) === KeyStore::Database
+            if ($config->enum('passport.key_store', KeyStore::class) === KeyStore::Database
                 && $config->boolean('passport.key_rotation.enabled')) {
                 $schedule->command('passport:keys:rotate', ['--due'])
                     ->cron($config->string('passport.key_rotation.schedule'))->onOneServer()->withoutOverlapping()->runInBackground();
@@ -326,7 +326,7 @@ class PassportServiceProvider extends ServiceProvider
             Passport::refreshToken(), Passport::refreshTokenFamily(), Passport::pushedAuthorizationRequest(),
         ];
 
-        if (KeyStore::from($config->string('passport.key_store')) === KeyStore::Database) {
+        if ($config->enum('passport.key_store', KeyStore::class) === KeyStore::Database) {
             $models[] = Passport::signingKey();
             $refreshInterval = $config->integer('passport.key_refresh_interval');
 

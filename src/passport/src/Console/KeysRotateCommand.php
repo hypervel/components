@@ -31,7 +31,7 @@ class KeysRotateCommand extends Command
      */
     public function handle(SigningKeyRepository $keys, Repository $config): int
     {
-        if (KeyStore::from($config->string('passport.key_store')) !== KeyStore::Database) {
+        if ($config->enum('passport.key_store', KeyStore::class) !== KeyStore::Database) {
             $this->components->error('This command requires the database key store. Rotate file keys manually using passport.verification_keys.');
 
             return Command::FAILURE;

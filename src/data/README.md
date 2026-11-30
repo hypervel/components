@@ -6,6 +6,8 @@ Documentation: https://hypervel.org/docs/data-objects
 
 `Resource` authorizes and validates request input under the default `OnlyRequests` strategy, as `Data` and `Dto` do, so request input is validated whichever base class receives it; Spatie's `Resource` never validates. When a named factory accepts a request, Hypervel authorizes the request but does not validate it first, so a factory that returns the finished object is responsible for validation.
 
+The shipped `data.validation_strategy` setting holds a `ValidationStrategy` case. Read it with the enum configuration getter. Published configurations may still use its string backing value.
+
 Data uses the Validator's syntax for rule sets. Convert Spatie declarations such as `['required|string']` to `['required', 'string']`, and place a regex containing `|` in its own array element. A nested rule array such as `[['in', 'a|b', null]]` is one rule with parameters. See [validation attributes](https://hypervel.org/docs/data-objects#validation-attributes).
 
 With multiple payloads, Hypervel validates the combined input once rather than a request payload on its own, so the rules check the values the object will receive. Later payloads take precedence, and a later explicit `null` replaces an earlier value where Spatie keeps the earlier value, so a later payload can clear a value. An `Optional` value never replaces an earlier value.

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Config;
 
 use ArrayAccess;
+use BackedEnum;
 use Closure;
 use Hypervel\Contracts\Config\Repository as ConfigContract;
 use Hypervel\Support\Arr;
@@ -13,6 +14,9 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Traits\Macroable;
 use InvalidArgumentException;
 use stdClass;
+use UnitEnum;
+
+use function Hypervel\Support\enum_try_from;
 
 class Repository implements ArrayAccess, ConfigContract
 {
@@ -284,6 +288,67 @@ class Repository implements ArrayAccess, ConfigContract
         }
 
         return $value;
+    }
+
+    /**
+     * Get the specified enum configuration value.
+     *
+     * @template TEnum of UnitEnum
+     * @param class-string<TEnum> $enumClass
+     * @param null|(Closure():(null|TEnum))|TEnum $default
+     * @return TEnum
+     * @throws InvalidArgumentException
+     */
+    public function enum(string $key, string $enumClass, mixed $default = null): UnitEnum
+    {
+        return $this->resolveEnum($key, $enumClass, $this->get($key, $default));
+    }
+
+    /**
+     * Get the specified nullable enum configuration value.
+     *
+     * Without a default the key must be present, even if its value is null.
+     *
+     * @template TEnum of UnitEnum
+     * @param class-string<TEnum> $enumClass
+     * @param null|(Closure():(null|TEnum))|TEnum $default
+     * @return null|TEnum
+     * @throws InvalidArgumentException
+     */
+    public function nullableEnum(string $key, string $enumClass, mixed $default = null): ?UnitEnum
+    {
+        $value = func_num_args() === 2 ? $this->getRequired($key) : $this->get($key, $default);
+
+        return $value === null ? null : $this->resolveEnum($key, $enumClass, $value);
+    }
+
+    /**
+     * Resolve an enum case or its exact backing value.
+     *
+     * @template TEnum of UnitEnum
+     * @param class-string<TEnum> $enumClass
+     * @return TEnum
+     */
+    private function resolveEnum(string $key, string $enumClass, mixed $value): UnitEnum
+    {
+        if ($value instanceof $enumClass) {
+            return $value;
+        }
+
+        if ((is_string($value) || is_int($value)) && is_subclass_of($enumClass, BackedEnum::class)) {
+            $case = enum_try_from($enumClass, $value);
+
+            if ($case !== null && $case->value === $value) {
+                return $case;
+            }
+        }
+
+        throw new InvalidArgumentException(sprintf(
+            'Configuration value for key [%s] must be a case or backing value of [%s], %s given.',
+            $key,
+            $enumClass,
+            is_string($value) || is_int($value) ? var_export($value, true) : get_debug_type($value),
+        ));
     }
 
     /**
