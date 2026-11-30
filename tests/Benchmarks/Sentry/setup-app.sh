@@ -35,8 +35,7 @@ php -r '
     $manifest["repositories"] = [
         "components" => ["type" => "path", "url" => $sourcePattern, "options" => ["symlink" => true, "versions" => $versions]],
         "framework" => ["type" => "path", "url" => Hypervel\Filesystem\glob_quote($argv[2]), "options" => ["symlink" => true]],
-        ...($manifest["repositories"] ?? []),
-    ];
+    ] + ($manifest["repositories"] ?? []);
     file_put_contents("composer.json", json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
 ' "$components" "$framework" "$harness"
 composer require hypervel/sentry:0.4.x-dev --no-update -n
