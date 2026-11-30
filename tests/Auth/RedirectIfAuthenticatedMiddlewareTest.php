@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Auth;
 
+use Hypervel\Auth\AuthenticationRedirects;
 use Hypervel\Auth\AuthManager;
 use Hypervel\Auth\EloquentUserProvider;
 use Hypervel\Auth\Middleware\RedirectIfAuthenticated;
@@ -16,6 +17,8 @@ use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Contracts\Auth\Guard;
 use Hypervel\Http\Request;
 use Hypervel\Support\Facades\Auth;
+use Hypervel\Support\Facades\Route;
+use Hypervel\Support\Facades\URL;
 use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -74,6 +77,7 @@ class RedirectIfAuthenticatedMiddlewareTest extends TestCase
         $this->swapAuthGuard(authenticated: true);
 
         RedirectIfAuthenticated::redirectUsing(fn (Request $request) => '/custom-path');
+        AuthenticationRedirects::redirectUsersTo('/shared');
 
         $request = Request::create('/login', 'GET');
 
@@ -93,8 +97,25 @@ class RedirectIfAuthenticatedMiddlewareTest extends TestCase
         $middleware = new RedirectIfAuthenticated;
         $result = $middleware->handle($request, fn () => new Response('should not reach'));
 
-        // No 'dashboard' or 'home' routes registered, so it falls back to '/'
         $this->assertSame(302, $result->getStatusCode());
+        $this->assertSame(url('/'), $result->getTargetUrl());
+    }
+
+    public function testSignedInDestinationPrefersRoutableNamesThenRegisteredGetPaths(): void
+    {
+        $request = Request::create('/login');
+        Route::get('home', fn () => 'home');
+        Route::get('dashboard', fn () => 'dashboard');
+        Route::name('dashboard')->get('{tenant}/panel', fn () => 'panel');
+        Route::compileAndWarm();
+
+        $this->assertSame('/dashboard', AuthenticationRedirects::userDestination($request));
+
+        Route::name('home')->get('welcome', fn () => 'welcome');
+        $this->assertSame(url('/welcome'), AuthenticationRedirects::userDestination($request));
+
+        URL::defaults(['tenant' => 'acme']);
+        $this->assertSame(url('/acme/panel'), AuthenticationRedirects::userDestination($request));
     }
 
     public function testMultipleGuardsRedirectsIfAnyAuthenticated(): void

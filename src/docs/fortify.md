@@ -168,7 +168,7 @@ public function register(): void
 <a name="redirects"></a>
 ### Redirects
 
-Static redirect fallbacks live in `fortify.redirects` and `fortify.home`. Successful login, registration, password confirmation, password reset, email verification, and logout responses use these paths as fallbacks.
+Fortify uses the [shared signed-in destination](/docs/{{version}}/authentication#redirecting-authenticated-users) after login, registration, password confirmation and email verification. A saved intended URL takes priority. Set a path in `fortify.redirects` to customize an individual action, such as sending newly registered users to onboarding.
 
 Redirects may also be computed per request:
 
@@ -186,9 +186,9 @@ public function boot(): void
 
 The callback is registered for the worker lifetime, but the callback result is computed for each request. This is safe for multi-tenant and multi-guard applications as long as you do not cache request-specific data in static properties.
 
-This Fortify redirect API controls successful Fortify action fallbacks, such as login or registration responses when no intended URL is stored. It does not configure auth or guest middleware redirects. Use `Auth::redirectGuestsTo()` and `Auth::redirectUsersTo()` for middleware redirects, or the middleware configurator equivalents in `bootstrap/app.php`.
+A non-empty destination returned by the action callback takes precedence over its configured path. After a password reset, Fortify uses the shared login destination when views are enabled and a login destination exists, otherwise the signed-in destination. Logout defaults to `/`. Both actions accept their own redirect overrides.
 
-Standalone Passkeys has its own `Passkeys::redirectUsing()` callback and `passkeys.redirect` fallback. When Fortify integrates passkeys, it installs a callback so passkey login uses the same request-aware login redirect as password login.
+Standalone Passkeys uses the same signed-in destination. Use `Passkeys::redirectUsing()` to customize passkey login specifically. When Fortify integrates passkeys, its login redirect applies to both password and passkey login.
 
 <a name="multi-guard-applications"></a>
 ### Multi-Guard Applications
@@ -914,7 +914,6 @@ Standalone routes use the following configuration options:
 | `middleware` | The required middleware applied to every standalone route. |
 | `management_middleware` | The required additional middleware applied when creating or deleting passkeys. |
 | `throttle` | The throttle middleware applied to passkey login, confirmation, and registration endpoints. Omission uses `throttle:6,1`; null disables throttling. |
-| `redirect` | The successful login destination used when no intended URL exists. Omission uses `/`. |
 
 Call `Passkeys::ignoreRoutes()` during boot before registering your own endpoints:
 

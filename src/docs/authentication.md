@@ -427,7 +427,7 @@ Route::get('/flights', function () {
 <a name="redirecting-unauthenticated-users"></a>
 #### Redirecting Unauthenticated Users
 
-When the `auth` middleware detects an unauthenticated user, it will redirect the user to the `login` [named route](/docs/{{version}}/routing#named-routes). You may modify this behavior using the `redirectGuestsTo` method within your application's `bootstrap/app.php` file:
+When the `auth` middleware detects an unauthenticated user, it redirects browser requests to the `login` [named route](/docs/{{version}}/routing#named-routes) if it exists. If the login route is missing or needs a parameter without a URL default, the response is HTTP 401. Requests your exception handler renders as JSON receive a JSON 401. You may modify this behavior using the `redirectGuestsTo` method within your application's `bootstrap/app.php` file:
 
 ```php
 use Hypervel\Foundation\Configuration\Middleware;
@@ -463,12 +463,12 @@ Redirect paths may be strings or request-aware callbacks. Passing `null` through
 
 Configure these redirects from `bootstrap/app.php` with the middleware configurator, or from a service provider / package with the `Auth` facade. Both high-level APIs configure the same global redirect callbacks, so an application should generally choose one style for each redirect. If both high-level APIs are called for the same redirect, the most recent registration wins.
 
-Under the hood, the `auth` middleware throws a `Hypervel\Auth\AuthenticationException` when a user is unauthenticated. This exception is converted into a redirect (or a 401 JSON response for API requests) by your application's exception handler. If you need lower-level control beyond the high-level APIs, you may override the `unauthenticated` method in your exception handler or configure the low-level redirect callbacks directly on the relevant middleware or exception classes.
+Under the hood, the `auth` middleware throws a `Hypervel\Auth\AuthenticationException` when a user is unauthenticated. This exception is converted into a redirect (or a 401 JSON response for API requests) by your application's exception handler. A redirect configured directly on an individual middleware or authentication exception takes precedence over the shared destination for that component, regardless of registration order.
 
 <a name="redirecting-authenticated-users"></a>
 #### Redirecting Authenticated Users
 
-When the `guest` middleware detects an authenticated user, it will redirect the user to the `dashboard` or `home` named route. You may modify this behavior using the `redirectUsersTo` method within your application's `bootstrap/app.php` file:
+When the `guest` middleware detects an authenticated user, it tries the `dashboard` and `home` named routes, then the corresponding registered GET paths, then `/`. Named routes that need a missing parameter are skipped. Fortify and standalone Passkeys also use this signed-in destination after login when there is no intended URL or flow-specific redirect. You may modify this behavior using the `redirectUsersTo` method within your application's `bootstrap/app.php` file:
 
 ```php
 use Hypervel\Foundation\Configuration\Middleware;
@@ -496,6 +496,25 @@ public function boot(): void
     Auth::redirectUsersTo(fn (Request $request) => route('panel'));
 }
 ```
+
+Pass a closure when the destination depends on the request. For example, generating a tenant route inside the closure uses the current request's route parameter defaults. Packages can read the shared destinations with `Hypervel\Auth\AuthenticationRedirects::guestDestination($request)` and `AuthenticationRedirects::userDestination($request)`.
+
+To redirect users from a package's guest routes to its own dashboard, attach a middleware subclass to those routes:
+
+```php
+use Hypervel\Auth\Middleware\RedirectIfAuthenticated;
+use Hypervel\Http\Request;
+
+class RedirectPackageUsers extends RedirectIfAuthenticated
+{
+    protected function redirectTo(Request $request): ?string
+    {
+        return route('admin.dashboard');
+    }
+}
+```
+
+If only some routes handled by this subclass need a custom destination, return `parent::redirectTo($request)` for the others.
 
 When the `guest` middleware names a guard and the request continues, that guard becomes the current default guard for the request. If multiple guards are listed, the first guard is selected.
 

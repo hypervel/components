@@ -10,7 +10,7 @@ Documentation: https://hypervel.org/docs/fortify
 - The `{passkey}` route binding resolves only the authenticated owner's passkeys, so another user's passkey returns 404 instead of Laravel's 403. Routes that manage other users' passkeys should use a different parameter name.
 - Passkeys omit Laravel's `relyingPartyName()` because `web-auth/webauthn-lib` deprecates non-empty relying party names.
 - Passkeys include explicit orphan cleanup for polymorphic owners.
-- Passkeys support boot-time request-aware callbacks for redirects and WebAuthn relying party / origin settings, such as for custom domains, multi-guard apps, or multi-tenant apps.
+- Standalone passkey login uses the shared signed-in destination in place of `passkeys.redirect`. Use `Passkeys::redirectUsing()` for a passkey-specific destination. Passkeys also support request-aware WebAuthn relying party and origin settings.
 - Passkeys keep Laravel's directly writable `$passkeyModel` static property private so worker-lifetime state remains typed and resettable. Use `usePasskeyModel()` instead.
 - Passkeys omit Laravel's protected `StorePasskey::ensureCredentialIsUnique()` pre-check because the unique `credential_id` index rejects duplicates without an extra query. Override `createPasskey()` to customize duplicate handling.
 

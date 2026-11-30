@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Routing;
 
 use BackedEnum;
+use Closure;
 use DateInterval;
 use DateTimeInterface;
 use Hypervel\Http\RedirectResponse;
@@ -70,10 +71,12 @@ class Redirector
 
     /**
      * Create a new redirect response to the previously intended location.
+     *
+     * @param (Closure(): string)|string $default
      */
-    public function intended(string $default = '/', int $status = 302, array $headers = [], ?bool $secure = null): RedirectResponse
+    public function intended(Closure|string $default = '/', int $status = 302, array $headers = [], ?bool $secure = null): RedirectResponse
     {
-        $path = $this->session->pull('url.intended', $default);
+        $path = $this->session->pull('url.intended') ?? value($default);
 
         return $this->to($path, $status, $headers, $secure);
     }

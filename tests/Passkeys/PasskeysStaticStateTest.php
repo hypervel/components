@@ -8,13 +8,14 @@ use Hypervel\Context\RequestContext;
 use Hypervel\Http\Request;
 use Hypervel\Passkeys\Passkey;
 use Hypervel\Passkeys\Passkeys;
+use Hypervel\Support\Facades\Auth;
 use Hypervel\Tests\Passkeys\Fixtures\User;
 
 class PasskeysStaticStateTest extends TestCase
 {
     public function testFlushStateResetsRouteRegistrationAndRedirectCallback(): void
     {
-        config(['passkeys.redirect' => '/account']);
+        Auth::redirectUsersTo('/account');
 
         Passkeys::ignoreRoutes();
         Passkeys::redirectUsing(static fn (Request $request): string => '/tenant-home');

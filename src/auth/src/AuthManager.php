@@ -298,11 +298,9 @@ class AuthManager implements FactoryContract
     }
 
     /**
-     * Configure where guests are redirected by the "auth" middleware.
+     * Set the shared login destination for the worker lifetime.
      *
-     * The callback persists in authentication middleware and exception
-     * static properties for the worker lifetime and affects every
-     * subsequent unauthenticated or session-mismatch request.
+     * Pass null to disable guest redirects.
      *
      * @return $this
      */
@@ -315,11 +313,7 @@ class AuthManager implements FactoryContract
     }
 
     /**
-     * Configure where users are redirected by the "guest" middleware.
-     *
-     * The callback persists in the guest middleware static property for the
-     * worker lifetime and affects every subsequent already-authenticated
-     * guest-route request.
+     * Set the shared signed-in destination for the worker lifetime.
      *
      * @return $this
      */
@@ -332,11 +326,7 @@ class AuthManager implements FactoryContract
     }
 
     /**
-     * Configure where users are redirected by the authentication and guest middleware.
-     *
-     * The callbacks persist in authentication middleware and exception
-     * static properties for the worker lifetime and affect every
-     * subsequent matching request.
+     * Configure the shared login and signed-in destinations for the worker lifetime.
      *
      * @return $this
      */

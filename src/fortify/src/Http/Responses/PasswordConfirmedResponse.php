@@ -19,6 +19,6 @@ class PasswordConfirmedResponse implements PasswordConfirmedResponseContract
     {
         return $request->wantsJson()
             ? new JsonResponse('', 201)
-            : redirect()->intended(Fortify::redirects('password-confirmation', request: $request));
+            : redirect()->intended(static fn (): string => Fortify::redirects('password-confirmation', request: $request));
     }
 }

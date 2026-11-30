@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Testbench\Integrations;
 
+use Hypervel\Auth\AuthenticationException;
 use Hypervel\Routing\Router;
 use Hypervel\Testbench\Attributes\DefineRoute;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\Concerns\WithWorkbench;
 use Hypervel\Tests\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\Test;
-use Symfony\Component\Routing\Exception\RouteNotFoundException;
 
 #[WithConfig('app.key', 'AckfSECXIvnK5r28GVIWUAxmbBSjTsmF')]
 class SlimSkeletonApplicationTest extends TestCase
@@ -27,8 +27,8 @@ class SlimSkeletonApplicationTest extends TestCase
     #[Test]
     public function itThrowsExceptionWhenTryingToAccessAuthenticatedRoutesAsGuestWithoutLoginRouteName(): void
     {
-        $this->expectException(RouteNotFoundException::class);
-        $this->expectExceptionMessageIs('Route [login] not defined.');
+        $this->expectException(AuthenticationException::class);
+        $this->expectExceptionMessageIs('Unauthenticated.');
 
         $this->withoutExceptionHandling()
             ->get(route('dashboard'));

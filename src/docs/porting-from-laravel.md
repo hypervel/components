@@ -650,6 +650,8 @@ Replace references to Laravel's deprecated `VerifyCsrfToken` and `ValidateCsrfTo
 <a name="fortify"></a>
 ### Fortify
 
+Replace `fortify.home` and `passkeys.redirect` with `Auth::redirectUsersTo()` for the shared signed-in destination. See [authentication redirects](/docs/{{version}}/authentication#redirecting-authenticated-users).
+
 User models that use Fortify's `TwoFactorAuthenticatable` trait must also implement `Hypervel\Fortify\Contracts\TwoFactorAuthenticationUser`, or two-factor challenges will fail. See [two-factor authentication](/docs/{{version}}/fortify#two-factor-authentication).
 
 Fortify ignores Laravel's `fortify.passwords` setting. Declare the password reset broker with the guard's `passwords` key in `config/auth.php` instead. See [password resets](/docs/{{version}}/fortify#password-resets). Laravel's deprecated `Laravel\Fortify\Rules\Password` rule is not available; use `Hypervel\Validation\Rules\Password`.

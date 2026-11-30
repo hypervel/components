@@ -90,7 +90,6 @@ class PasskeyTest extends TestCase
         $this->assertSame(['web'], config('passkeys.middleware'));
         $this->assertSame(['password.confirm'], config('passkeys.management_middleware'));
         $this->assertSame('throttle:6,1', config('passkeys.throttle'));
-        $this->assertSame('/', config('passkeys.redirect'));
 
         $request = Request::create('/');
 

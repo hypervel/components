@@ -9,12 +9,14 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\View\Factory as ViewFactory;
 use Hypervel\Http\IterableStreamedResponse;
+use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\StreamedEvent;
 use Hypervel\Routing\Redirector;
 use Hypervel\Routing\ResponseFactory;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
@@ -28,6 +30,16 @@ class RoutingResponseFactoryTest extends TestCase
 
     // PHPUnit's output capture runs outside the test coroutine.
     protected bool $runTestsInCoroutine = false;
+
+    public function testRedirectToIntendedForwardsTheLazyFallback(): void
+    {
+        $fallback = static fn (): string => '/account';
+        $response = new RedirectResponse('/saved');
+        $redirector = Double::for(Redirector::class)->strict();
+        $redirector->expects('intended')->with(Argument::same($fallback), 302, [], null)->returns($response);
+
+        $this->assertSame($response, $this->factory($redirector)->redirectToIntended($fallback));
+    }
 
     public function testStreamDownloadFilenameWithoutAsciiEquivalent(): void
     {
@@ -225,11 +237,11 @@ class RoutingResponseFactoryTest extends TestCase
         ];
     }
 
-    private function factory(): ResponseFactory
+    private function factory(?Redirector $redirector = null): ResponseFactory
     {
         return new ResponseFactory(
             Double::for(ViewFactory::class)->strict(),
-            Double::for(Redirector::class)->strict(),
+            $redirector ?? Double::for(Redirector::class)->strict(),
         );
     }
 }

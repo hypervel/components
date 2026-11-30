@@ -43,14 +43,13 @@ class PasskeysTest extends TestCase
         $this->assertSame('throttle:6,1', $config['throttle']);
     }
 
-    public function testOmittedTimeoutAndRedirectUseTheirDefaults(): void
+    public function testOmittedTimeoutUsesItsDefault(): void
     {
         $config = config()->array('passkeys');
-        unset($config['timeout'], $config['redirect']);
+        unset($config['timeout']);
         config()->set('passkeys', $config);
 
         $this->assertSame(Passkeys::DEFAULT_TIMEOUT, Passkeys::timeout());
-        $this->assertSame('/', Passkeys::redirectTo(Request::create('/')));
     }
 
     public function testItReturnsTheConfiguredUserHandleSecret(): void
