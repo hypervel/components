@@ -7,6 +7,7 @@ namespace Hypervel\Contracts\Routing;
 use BackedEnum;
 use DateInterval;
 use DateTimeInterface;
+use Hypervel\Routing\Exceptions\UrlGenerationException;
 use Hypervel\Support\Attributes\BootOnly;
 use InvalidArgumentException;
 
@@ -41,6 +42,7 @@ interface UrlGenerator
      * Get the URL to a named route.
      *
      * @throws InvalidArgumentException
+     * @throws UrlGenerationException
      */
     public function route(BackedEnum|string $name, mixed $parameters = [], bool $absolute = true): string;
 

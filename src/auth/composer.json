@@ -40,6 +40,7 @@
         "hypervel/macroable": "^0.4",
         "hypervel/notifications": "^0.4",
         "hypervel/queue": "^0.4",
+        "hypervel/routing": "^0.4",
         "hypervel/session": "^0.4",
         "hypervel/support": "^0.4",
         "nesbot/carbon": "^3.13.1",

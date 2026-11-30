@@ -6,6 +6,7 @@ namespace Hypervel\Auth;
 
 use Closure;
 use Hypervel\Http\Request;
+use Hypervel\Routing\Exceptions\UrlGenerationException;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Facades\Route;
 
@@ -63,7 +64,7 @@ class AuthenticationRedirects
             return (static::$guestDestinationCallback)($request);
         }
 
-        return Route::has('login') ? route('login') : null;
+        return static::namedDestination('login');
     }
 
     /**
@@ -76,8 +77,8 @@ class AuthenticationRedirects
         }
 
         foreach (['dashboard', 'home'] as $uri) {
-            if (Route::has($uri)) {
-                return route($uri);
+            if (($destination = static::namedDestination($uri)) !== null) {
+                return $destination;
             }
         }
 
@@ -90,6 +91,22 @@ class AuthenticationRedirects
         }
 
         return '/';
+    }
+
+    /**
+     * Resolve a conventional route when its required parameters are available.
+     */
+    protected static function namedDestination(string $name): ?string
+    {
+        if (! Route::has($name)) {
+            return null;
+        }
+
+        try {
+            return route($name);
+        } catch (UrlGenerationException) {
+            return null;
+        }
     }
 
     /**

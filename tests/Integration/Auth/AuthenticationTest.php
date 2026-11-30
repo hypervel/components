@@ -29,6 +29,7 @@ use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Support\Facades\URL;
 use Hypervel\Support\Sleep;
 use Hypervel\Support\Str;
 use Hypervel\Support\Testing\Fakes\EventFake;
@@ -111,8 +112,11 @@ class AuthenticationTest extends TestCase
         Route::get('/protected', fn () => 'private')->middleware('auth');
         $this->get('/protected')->assertUnauthorized();
 
-        Route::name('login')->get('/sign-in', fn () => 'login');
-        $this->get('/protected')->assertRedirect('/sign-in');
+        Route::name('login')->get('/{tenant}/sign-in', fn () => 'login');
+        $this->get('/protected')->assertUnauthorized();
+
+        URL::defaults(['tenant' => 'acme']);
+        $this->get('/protected')->assertRedirect('/acme/sign-in');
     }
 
     public function testApiJsonPolicyRunsBeforeTheSharedLoginCallback(): void
