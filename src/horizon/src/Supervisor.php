@@ -8,6 +8,7 @@ use Closure;
 use Exception;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Debug\ExceptionHandler;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Horizon\Contracts\HorizonCommandQueue;
 use Hypervel\Horizon\Contracts\Pausable;
 use Hypervel\Horizon\Contracts\Restartable;
@@ -276,6 +277,11 @@ class Supervisor implements Pausable, Restartable, Terminable
 
             event(new SupervisorLooped($this));
         } catch (Throwable $e) {
+            // Let cancellation unwind the monitor and release its signal handlers.
+            if (Coroutine::causedByCancellation($e)) {
+                throw $e;
+            }
+
             app(ExceptionHandler::class)->report($e);
         }
     }

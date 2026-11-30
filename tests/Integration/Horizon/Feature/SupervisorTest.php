@@ -32,6 +32,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
+use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 class SupervisorTest extends IntegrationTestCase
@@ -213,6 +214,18 @@ class SupervisorTest extends IntegrationTestCase
         $this->app->instance(ExceptionHandler::class, $exceptions);
 
         $this->supervisor = $supervisor = new SupervisorThatThrowsException($this->supervisorOptions());
+
+        $supervisor->loop();
+    }
+
+    public function testLoopPropagatesCancellation(): void
+    {
+        $supervisor = new Supervisor($this->supervisorOptions());
+        $supervisor->working = false;
+        $cancellation = new CanceledException;
+        Event::listen(SupervisorLooped::class, static fn () => throw $cancellation);
+
+        $this->expectExceptionObject($cancellation);
 
         $supervisor->loop();
     }

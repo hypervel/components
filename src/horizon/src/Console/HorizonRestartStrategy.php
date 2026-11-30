@@ -18,6 +18,8 @@ class HorizonRestartStrategy implements RestartStrategy
 {
     protected ?Process $horizonProcess = null;
 
+    protected bool $stopping = false;
+
     public function __construct(
         protected ApplicationContract $application,
         protected OutputInterface $output,
@@ -30,23 +32,28 @@ class HorizonRestartStrategy implements RestartStrategy
      */
     public function start(): void
     {
+        $this->stopping = false;
         $environmentFile = $this->application->environmentFilePath();
         DotenvManager::reload([dirname($environmentFile)], basename($environmentFile));
 
-        $this->horizonProcess = $this->createProcess();
-        $this->horizonProcess->start(function (string $type, string $line) {
+        if ($this->isStopping()) {
+            return;
+        }
+
+        $process = $this->horizonProcess = $this->createProcess();
+        $process->start(function (string $type, string $line) {
             $this->output->write($line);
         });
 
         // @phpstan-ignore hypervel.rawSleep (gives the started Horizon process real time to fail)
         usleep(100_000);
 
-        if ($this->horizonProcess->isTerminated()) {
+        if (! $this->isStopping() && $process->isTerminated()) {
             $message = sprintf(
                 'Horizon failed to start with exit code [%s].',
-                $this->horizonProcess->getExitCode() ?? 'unknown',
+                $process->getExitCode() ?? 'unknown',
             );
-            $errorOutput = trim($this->horizonProcess->getErrorOutput());
+            $errorOutput = trim($process->getErrorOutput());
 
             if ($errorOutput !== '') {
                 $message .= ' ' . $errorOutput;
@@ -61,10 +68,17 @@ class HorizonRestartStrategy implements RestartStrategy
      */
     public function restart(): void
     {
+        if ($this->isStopping()) {
+            return;
+        }
+
         $this->output->writeln('<info>File changed. Restarting Horizon...</info>');
 
-        $this->stop();
-        $this->start();
+        $this->stopProcess();
+
+        if (! $this->isStopping()) {
+            $this->start();
+        }
     }
 
     /**
@@ -72,8 +86,32 @@ class HorizonRestartStrategy implements RestartStrategy
      */
     public function stop(): void
     {
-        if ($this->horizonProcess?->isRunning()) {
-            $this->horizonProcess->stop();
+        $this->stopping = true;
+        $this->stopProcess();
+    }
+
+    /**
+     * Determine whether the strategy has been stopped.
+     *
+     * A signal can stop the strategy while a process operation yields.
+     *
+     * @phpstan-impure
+     */
+    protected function isStopping(): bool
+    {
+        return $this->stopping;
+    }
+
+    /**
+     * Stop the child without allowing two coroutines to wait on the same process.
+     */
+    protected function stopProcess(): void
+    {
+        $process = $this->horizonProcess;
+        $this->horizonProcess = null;
+
+        if ($process?->isRunning()) {
+            $process->stop();
         }
     }
 
