@@ -81,8 +81,8 @@ class VerifyEmailControllerTest extends TestCase
         $response->assertStatus(302);
         Event::assertNotDispatched(Verified::class);
 
-        config()->set('fortify.redirects.email-verification', '/account?tab=profile#email');
-        $this->actingAs($user)->get($url)->assertRedirect('/account?tab=profile&verified=1#email');
+        config()->set('fortify.redirects.email-verification', '/account?tag=one&tag=two&verified=0#email');
+        $this->actingAs($user)->get($url)->assertRedirect('/account?tag=one&tag=two&verified=1#email');
     }
 
     public function testEmailIsNotVerifiedIfIdDoesNotMatch(): void
