@@ -190,13 +190,13 @@ class ConfigHelper
             return null;
         }
 
-        $enumType = $this->enumType($methodName, $call, $scope);
         $lookup = $this->lookup($call, $scope);
 
         if ($lookup === null) {
-            return $enumType === null ? null : $this->getGetterType($methodName, $enumType);
+            return null;
         }
 
+        $enumType = $this->enumType($methodName, $call, $scope);
         $default = $call->getArg('default', $enumType === null ? 1 : 2);
         $valueType = $this->valueWithDefault($lookup, $default, $scope, $methodName !== 'get');
 
@@ -305,7 +305,7 @@ class ConfigHelper
      * Recommend a getter when every possible key is present and has one supported type.
      *
      * @param DependencyTracker&Scope $scope
-     * @return null|array{string, string, string}
+     * @return null|array{string, string, string, string}
      */
     public function recommendedGetter(CallLike $call, Scope $scope): ?array
     {
@@ -364,6 +364,7 @@ class ConfigHelper
             $scope->getType($key->value)->describe(VerbosityLevel::precise()),
             $this->getterName($method),
             $this->getterDescription($method, $enumType),
+            $enumType === null ? '' : sprintf(' Pass %s::class as the second argument.', $enumType->getClassName()),
         ];
     }
 

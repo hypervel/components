@@ -69,7 +69,7 @@ class TypedConfigGetterRule implements Rule
             return [];
         }
 
-        [$key, $getter, $description] = $recommendation;
+        [$key, $getter, $description, $argumentTip] = $recommendation;
 
         return [
             RuleErrorBuilder::message(sprintf(
@@ -82,7 +82,7 @@ class TypedConfigGetterRule implements Rule
                 ->tip(sprintf(
                     'Use config()->%1$s(), Config::%1$s() or the repository\'s %1$s(). Without a default, the key must exist. If the key may be omitted, pass its documented fallback. If omission means null, use a nullable getter with an explicit null.',
                     $getter,
-                ))
+                ) . $argumentTip)
                 ->build(),
         ];
     }

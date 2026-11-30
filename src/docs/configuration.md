@@ -365,7 +365,7 @@ Use `enum` with the enum class to retrieve a case. A backed enum accepts either 
 $currency = Config::enum('billing.currency', Currency::class);
 ```
 
-For integer-backed enums, the backing value must be an integer. For enums without backing values, store the case itself in your configuration file.
+When supplying a default to the getter, pass a case of the requested enum, such as `Config::enum('billing.currency', Currency::class, Currency::Usd)`. For integer-backed enums, the backing value must be an integer. For enums without backing values, store the case itself in your configuration file.
 
 When a setting accepts null, use `nullableString`, `nullableInteger`, `nullableFloat`, `nullableBoolean`, `nullableArray`, or `nullableEnum`. The key must exist unless you supply a default. For example, the shipped session configuration defines a cookie domain, which may be null. An application may also define an optional audit log channel:
 

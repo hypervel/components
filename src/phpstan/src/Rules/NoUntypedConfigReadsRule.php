@@ -68,7 +68,7 @@ class NoUntypedConfigReadsRule implements Rule
         $recommendation = $this->configHelper->recommendedGetter($node, $scope);
         $message = $recommendation === null
             ? 'Read configuration with the typed getter that matches the values this caller accepts.'
-            : sprintf('Read config key %s with %s().', $recommendation[0], $recommendation[1]);
+            : sprintf('Read config key %s with %s().%s', $recommendation[0], $recommendation[1], $recommendation[3]);
 
         return [
             RuleErrorBuilder::message($message)

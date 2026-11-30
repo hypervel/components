@@ -38,6 +38,8 @@ function test(Repository $config, bool $secondary, string $enumClass): void
     assertType('Hypervel\Support\Collection<0|1|2, 1|2|3>', config()->collection('test.bar'));
     assertType('*ERROR*', config()->collection('test.foo'));
 
+    assertType('Hypervel\Cache\TagMode', Config::enum(...['typed.mode', TagMode::class]));
+    assertType('Hypervel\Cache\TagMode', config()->enum('test.missing', TagMode::class, fn () => TagMode::Any));
     assertType('UnitEnum', Config::enum('typed.mode_value', $enumClass));
     assertType('Hypervel\Cache\TagMode::Any', Config::enum('typed.mode_value', TagMode::class));
     assertType('Hypervel\Cache\TagMode::All', Config::enum('typed.mode', TagMode::class));
