@@ -25,6 +25,7 @@ use PhpParser\Node\Name;
 use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredService;
+use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\MethodReflection;
 use PHPStan\TrinaryLogic;
 use PHPStan\Type\ArrayType;
@@ -44,6 +45,7 @@ use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeTraverser;
 use PHPStan\Type\UnionType;
 use PHPStan\Type\VerbosityLevel;
+use UnitEnum;
 
 use function array_all;
 use function array_any;
@@ -59,8 +61,8 @@ class ConfigHelper
      * The repository and Config facade methods whose return types come from config values.
      */
     private const array METHODS = [
-        'get', 'string', 'integer', 'float', 'boolean', 'array', 'collection',
-        'nullablestring', 'nullableinteger', 'nullablefloat', 'nullableboolean', 'nullablearray',
+        'get', 'string', 'integer', 'float', 'boolean', 'array', 'collection', 'enum',
+        'nullablestring', 'nullableinteger', 'nullablefloat', 'nullableboolean', 'nullablearray', 'nullableenum',
     ];
 
     /**
@@ -86,7 +88,7 @@ class ConfigHelper
     {
         $lookup = $this->lookup($call, $scope);
 
-        return $lookup === null ? null : $this->valueWithDefault($lookup, $call, $scope, false);
+        return $lookup === null ? null : $this->valueWithDefault($lookup, $call->getArg('default', 1), $scope, false);
     }
 
     /**
@@ -139,10 +141,9 @@ class ConfigHelper
      *
      * @param array{TrinaryLogic, Type} $lookup
      */
-    private function valueWithDefault(array $lookup, CallLike $call, Scope $scope, bool $typed): Type
+    private function valueWithDefault(array $lookup, ?Arg $default, Scope $scope, bool $typed): Type
     {
         [$presence, $type] = $lookup;
-        $default = $call->getArg('default', 1);
 
         if ($presence->yes() || ($typed && $default === null)) {
             return $type;
@@ -195,13 +196,15 @@ class ConfigHelper
             return null;
         }
 
-        $valueType = $this->valueWithDefault($lookup, $call, $scope, $methodName !== 'get');
+        $enumType = $this->enumType($methodName, $call, $scope);
+        $default = $call->getArg('default', $enumType === null ? 1 : 2);
+        $valueType = $this->valueWithDefault($lookup, $default, $scope, $methodName !== 'get');
 
         if ($methodName === 'get') {
             return $valueType;
         }
 
-        $type = TypeCombinator::intersect($valueType, $this->getGetterType($methodName));
+        $type = $this->typedResult($methodName, $valueType, $enumType);
 
         if ($type instanceof NeverType) {
             return new ErrorType;
@@ -231,29 +234,78 @@ class ConfigHelper
         $getter = $this->getterName($methodName);
         $keyDescription = $scope->getType($key->value)->describe(VerbosityLevel::precise());
 
-        if ($lookup[0]->no() && $call->getArg('default', 1) === null) {
+        $enumType = $this->enumType($methodName, $call, $scope);
+        $default = $call->getArg('default', $enumType === null ? 1 : 2);
+
+        if ($lookup[0]->no() && $default === null) {
             return sprintf('Config key %s is not defined, so %s() throws. Check the key and its configuration.', $keyDescription, $getter);
         }
 
-        $value = $this->valueWithDefault($lookup, $call, $scope, true);
+        $value = $this->valueWithDefault($lookup, $default, $scope, true);
 
-        if ($value instanceof NeverType || ! TypeCombinator::intersect($value, $this->getGetterType($methodName)) instanceof NeverType) {
+        if ($value instanceof NeverType || ! $this->typedResult($methodName, $value, $enumType) instanceof NeverType) {
             return null;
         }
 
         return sprintf(
             'Config key %s is not %s, so %s() throws. Correct the config value or use the getter that matches its type.',
             $keyDescription,
-            $this->getterDescription($methodName),
+            $this->getterDescription($methodName, $enumType),
             $getter,
         );
+    }
+
+    /**
+     * Resolve the enum getter's type from the requested enum class.
+     */
+    private function enumType(string $methodName, CallLike $call, Scope $scope): ?Type
+    {
+        if ($methodName !== 'enum' && $methodName !== 'nullableenum') {
+            return null;
+        }
+
+        $enum = new ObjectType(UnitEnum::class);
+        $argument = $call->getArg('enumClass', 1);
+        if ($argument !== null) {
+            $enum = TypeCombinator::intersect($enum, $scope->getType($argument->value)->getClassStringObjectType());
+        }
+
+        return $enum;
+    }
+
+    /**
+     * Narrow the result to values the getter accepts, including cases returned for backing values.
+     */
+    private function typedResult(string $method, Type $value, ?Type $enum): Type
+    {
+        $result = TypeCombinator::intersect($value, $this->getGetterType($method, $enum));
+
+        if ($enum === null || ($value->isString()->no() && $value->isInteger()->no())) {
+            return $result;
+        }
+
+        $classes = $enum->getObjectClassReflections();
+        if ($classes === [] || ! array_all($classes, static fn (ClassReflection $class): bool => $class->isEnum())) {
+            // The backing values of a runtime-selected enum class may be unknown.
+            return TypeCombinator::union($result, $enum);
+        }
+
+        $matches = [$result];
+        foreach ($enum->getEnumCases() as $case) {
+            $backing = $case->getBackingValueType();
+            if ($backing !== null && ! TypeCombinator::intersect($value, $backing) instanceof NeverType) {
+                $matches[] = $case;
+            }
+        }
+
+        return TypeCombinator::union(...$matches);
     }
 
     /**
      * Recommend a getter when every possible key is present and has one supported type.
      *
      * @param DependencyTracker&Scope $scope
-     * @return null|array{string, string, string}
+     * @return null|array{string, string, string, string}
      */
     public function recommendedGetter(CallLike $call, Scope $scope): ?array
     {
@@ -281,6 +333,8 @@ class ConfigHelper
         }
 
         $type = TypeCombinator::removeNull($lookup[1]);
+        $enumClasses = $type->isEnum()->yes() ? $type->getObjectClassReflections() : [];
+        $enumType = count($enumClasses) === 1 && $enumClasses[0]->isEnum() ? new ObjectType($enumClasses[0]->getName()) : null;
         $method = match (true) {
             $type instanceof NeverType => null,
             $type->isString()->yes() => 'string',
@@ -288,6 +342,7 @@ class ConfigHelper
             $type->isFloat()->yes() => 'float',
             $type->isBoolean()->yes() => 'boolean',
             $type->isArray()->yes() => 'array',
+            $enumType !== null => 'enum',
             default => null,
         };
 
@@ -301,14 +356,15 @@ class ConfigHelper
 
         $default = $call->getArg('default', 1);
 
-        if ($default !== null && ! TypeCombinator::addNull($this->getGetterType($method))->isSuperTypeOf($this->defaultType($default, $scope))->yes()) {
+        if ($default !== null && ! TypeCombinator::addNull($this->getGetterType($method, $enumType))->isSuperTypeOf($this->defaultType($default, $scope))->yes()) {
             return null;
         }
 
         return [
             $scope->getType($key->value)->describe(VerbosityLevel::precise()),
             $this->getterName($method),
-            $this->getterDescription($method),
+            $this->getterDescription($method, $enumType),
+            $enumType === null ? '' : sprintf(' Pass %s::class as the second argument.', $enumType->getClassName()),
         ];
     }
 
@@ -323,13 +379,14 @@ class ConfigHelper
     /**
      * Describe the config values a getter accepts.
      */
-    private function getterDescription(string $method): string
+    private function getterDescription(string $method, ?Type $enum = null): string
     {
         if (str_starts_with($method, 'nullable')) {
-            return $this->getterDescription(substr($method, 8)) . ' or null';
+            return $this->getterDescription(substr($method, 8), $enum) . ' or null';
         }
 
         return match ($method) {
+            'enum' => $enum->describe(VerbosityLevel::typeOnly()),
             'string' => 'a string',
             'integer' => 'an integer',
             'float' => 'a float',
@@ -438,13 +495,14 @@ class ConfigHelper
     /**
      * Get the type a typed getter requires its value to have.
      */
-    private function getGetterType(string $methodName): Type
+    private function getGetterType(string $methodName, ?Type $enum = null): Type
     {
         if (str_starts_with($methodName, 'nullable')) {
-            return TypeCombinator::addNull($this->getGetterType(substr($methodName, 8)));
+            return TypeCombinator::addNull($this->getGetterType(substr($methodName, 8), $enum));
         }
 
         return match ($methodName) {
+            'enum' => $enum,
             'string' => new StringType,
             'integer' => new IntegerType,
             'float' => new FloatType,

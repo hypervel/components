@@ -115,7 +115,7 @@ class DataConfig
         // @phpstan-ignore hypervel.untypedConfigRead (Date formats may be a string or a non-empty list of strings.)
         $this->dateFormats = self::normalizeDateFormats($config->get('data.date_format'));
         $this->dateTimezone = $config->nullableString('data.date_timezone');
-        $this->validationStrategy = ValidationStrategy::from($config->string('data.validation_strategy'));
+        $this->validationStrategy = $config->enum('data.validation_strategy', ValidationStrategy::class);
         $this->inputNameMapper = self::nameMapper($config, 'data.name_mapping_strategy.input');
         $this->outputNameMapper = self::nameMapper($config, 'data.name_mapping_strategy.output');
         $this->casts = self::extensionMap($config->array('data.casts'), Cast::class, 'data.casts');

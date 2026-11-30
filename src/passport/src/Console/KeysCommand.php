@@ -32,7 +32,7 @@ class KeysCommand extends Command
      */
     public function handle(): int
     {
-        if (KeyStore::from(config()->string('passport.key_store')) === KeyStore::Database) {
+        if (config()->enum('passport.key_store', KeyStore::class) === KeyStore::Database) {
             if (app(SigningKeyRepository::class)->create((int) $this->option('length')) === null) {
                 $this->components->error('Signing keys already exist. Use passport:keys:rotate to rotate them.');
 

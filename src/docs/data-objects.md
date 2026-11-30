@@ -1080,7 +1080,7 @@ Validation runs before construction, not when you call `new` or change a public 
 ```php
 use Hypervel\Data\Support\Creation\ValidationStrategy;
 
-'validation_strategy' => ValidationStrategy::Always->value,
+'validation_strategy' => ValidationStrategy::Always,
 ```
 
 <a name="inferred-rules"></a>
