@@ -254,8 +254,8 @@ class ApplicationBuilder
     public function withMiddleware(?callable $callback = null): static
     {
         $this->app->afterResolving(HttpKernel::class, function ($kernel) use ($callback) {
-            $middleware = (new Middleware)
-                ->redirectGuestsTo(fn () => route('login'));
+            // AuthenticationRedirects supplies the login default when the application has a login route.
+            $middleware = new Middleware;
 
             if (! is_null($callback)) {
                 $callback($middleware);

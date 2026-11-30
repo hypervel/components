@@ -4,71 +4,100 @@ declare(strict_types=1);
 
 namespace Hypervel\Auth;
 
-use Hypervel\Auth\Middleware\Authenticate;
-use Hypervel\Auth\Middleware\RedirectIfAuthenticated;
-use Hypervel\Session\Middleware\AuthenticateSession;
+use Closure;
+use Hypervel\Http\Request;
 use Hypervel\Support\Attributes\BootOnly;
+use Hypervel\Support\Facades\Route;
 
-/**
- * Single source of truth for boot-time auth redirect wiring.
- *
- * Configures the worker-lifetime redirect callbacks on the auth/guest
- * middleware and the authentication exception; it does not resolve or issue
- * redirects at runtime.
- */
 class AuthenticationRedirects
 {
+    /** @var null|Closure(Request): ?string */
+    protected static ?Closure $guestDestinationCallback = null;
+
+    /** @var null|Closure(Request): string */
+    protected static ?Closure $userDestinationCallback = null;
+
     /**
-     * Configure where guests are redirected by the "auth" middleware.
+     * Set the shared login destination for the worker lifetime.
      *
-     * The callback persists in authentication middleware and exception
-     * static properties for the worker lifetime and affects every
-     * subsequent unauthenticated or session-mismatch request.
+     * Pass null to disable guest redirects.
      */
     #[BootOnly]
     public static function redirectGuestsTo(callable|string|null $redirect): void
     {
-        $redirect = $redirect === null
-            ? static fn () => null
-            : $redirect;
-
-        self::redirectTo(guests: $redirect);
+        static::$guestDestinationCallback = is_string($redirect) || $redirect === null
+            ? static fn () => $redirect
+            : Closure::fromCallable($redirect);
     }
 
     /**
-     * Configure where users are redirected by the "guest" middleware.
-     *
-     * The callback persists in the guest middleware static property for the
-     * worker lifetime and affects every subsequent already-authenticated
-     * guest-route request.
+     * Set the shared signed-in destination for the worker lifetime.
      */
     #[BootOnly]
     public static function redirectUsersTo(callable|string $redirect): void
     {
-        self::redirectTo(users: $redirect);
+        static::$userDestinationCallback = is_string($redirect) ? static fn () => $redirect : Closure::fromCallable($redirect);
     }
 
     /**
-     * Configure where users are redirected by the authentication and guest middleware.
-     *
-     * The callbacks persist in authentication middleware and exception
-     * static properties for the worker lifetime and affect every
-     * subsequent matching request.
+     * Configure the shared login and signed-in destinations for the worker lifetime.
      */
     #[BootOnly]
     public static function redirectTo(callable|string|null $guests = null, callable|string|null $users = null): void
     {
-        $guests = is_string($guests) ? fn () => $guests : $guests;
-        $users = is_string($users) ? fn () => $users : $users;
-
-        if ($guests) {
-            Authenticate::redirectUsing($guests);
-            AuthenticateSession::redirectUsing($guests);
-            AuthenticationException::redirectUsing($guests);
+        if ($guests !== null) {
+            static::redirectGuestsTo($guests);
         }
 
-        if ($users) {
-            RedirectIfAuthenticated::redirectUsing($users);
+        if ($users !== null) {
+            static::redirectUsersTo($users);
         }
+    }
+
+    /**
+     * Resolve the login destination, if the application provides one.
+     */
+    public static function guestDestination(Request $request): ?string
+    {
+        if (static::$guestDestinationCallback !== null) {
+            return (static::$guestDestinationCallback)($request);
+        }
+
+        return Route::has('login') ? route('login') : null;
+    }
+
+    /**
+     * Resolve the signed-in destination for the current request.
+     */
+    public static function userDestination(Request $request): string
+    {
+        if (static::$userDestinationCallback !== null) {
+            return (static::$userDestinationCallback)($request);
+        }
+
+        foreach (['dashboard', 'home'] as $uri) {
+            if (Route::has($uri)) {
+                return route($uri);
+            }
+        }
+
+        $routes = Route::getRoutes()->get('GET');
+
+        foreach (['dashboard', 'home'] as $uri) {
+            if (isset($routes[$uri])) {
+                return '/' . $uri;
+            }
+        }
+
+        return '/';
+    }
+
+    /**
+     * Flush all static state.
+     */
+    public static function flushState(): void
+    {
+        static::$guestDestinationCallback = null;
+        static::$userDestinationCallback = null;
     }
 }

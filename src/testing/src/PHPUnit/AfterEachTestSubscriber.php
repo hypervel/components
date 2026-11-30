@@ -138,6 +138,7 @@ class AfterEachTestSubscriber implements FinishedSubscriber
 
         $this->callIfLoaded(\Hypervel\Auth\Access\Gate::class);
         $this->callIfLoaded(\Hypervel\Auth\AuthenticationException::class);
+        $this->callIfLoaded(\Hypervel\Auth\AuthenticationRedirects::class);
         $this->callIfLoaded(\Hypervel\Auth\EloquentUserProvider::class);
         $this->callIfLoaded(\Hypervel\Auth\Middleware\Authenticate::class);
         $this->callIfLoaded(\Hypervel\Auth\Middleware\RedirectIfAuthenticated::class);

@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Foundation\Configuration;
 
 use Hypervel\Auth\AuthenticationException;
-use Hypervel\Auth\Middleware\Authenticate;
-use Hypervel\Auth\Middleware\RedirectIfAuthenticated;
+use Hypervel\Auth\AuthenticationRedirects;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Cookie\Middleware\EncryptCookies;
 use Hypervel\Encryption\Encrypter;
@@ -22,7 +21,6 @@ use Hypervel\Http\Middleware\TrustHosts;
 use Hypervel\Http\Middleware\TrustProxies;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Router;
-use Hypervel\Session\Middleware\AuthenticateSession;
 use Hypervel\Session\Middleware\StartSession;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
@@ -281,35 +279,17 @@ class MiddlewareTest extends TestCase
         $middleware->redirectGuestsTo(static fn (): string => '/login');
         $middleware->redirectUsersTo('/dashboard');
 
-        $authenticateCallback = (new ReflectionClass(Authenticate::class))
-            ->getProperty('redirectToCallback')->getValue();
-        $sessionCallback = (new ReflectionClass(AuthenticateSession::class))
-            ->getProperty('redirectToCallback')->getValue();
-        $exceptionCallback = (new ReflectionClass(AuthenticationException::class))
-            ->getProperty('redirectToCallback')->getValue();
-        $usersCallback = (new ReflectionClass(RedirectIfAuthenticated::class))
-            ->getProperty('redirectToCallback')->getValue();
+        $request = Request::create('/login');
 
-        $this->assertSame('/login', $authenticateCallback(null));
-        $this->assertSame('/login', $sessionCallback(null));
-        $this->assertSame('/login', $exceptionCallback(null));
-        $this->assertSame('/dashboard', $usersCallback(null));
-
-        $reflection = new ReflectionClass(RedirectIfAuthenticated::class);
-        $method = $reflection->getMethod('redirectTo');
-
-        $this->assertSame('/dashboard', $method->invoke(new RedirectIfAuthenticated, Request::create('/login')));
+        $this->assertSame('/login', (new AuthenticationException)->redirectTo($request));
+        $this->assertSame('/dashboard', AuthenticationRedirects::userDestination($request));
     }
 
-    public function testRedirectGuestsToNullRegistersNullCallback(): void
+    public function testRedirectGuestsToNullDisablesGuestRedirects(): void
     {
         (new Middleware)->redirectGuestsTo(null);
 
-        $callback = (new ReflectionClass(Authenticate::class))
-            ->getProperty('redirectToCallback')->getValue();
-
-        $this->assertNotNull($callback);
-        $this->assertNull($callback(null));
+        $this->assertNull((new AuthenticationException)->redirectTo(Request::create('/')));
     }
 
     public function testPreventRequestsDuringMaintenance(): void

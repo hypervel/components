@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Auth;
 
+use Hypervel\Auth\AuthenticationRedirects;
 use Hypervel\Auth\AuthManager;
 use Hypervel\Auth\EloquentUserProvider;
 use Hypervel\Auth\Middleware\RedirectIfAuthenticated;
@@ -74,6 +75,7 @@ class RedirectIfAuthenticatedMiddlewareTest extends TestCase
         $this->swapAuthGuard(authenticated: true);
 
         RedirectIfAuthenticated::redirectUsing(fn (Request $request) => '/custom-path');
+        AuthenticationRedirects::redirectUsersTo('/shared');
 
         $request = Request::create('/login', 'GET');
 
