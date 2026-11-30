@@ -101,6 +101,22 @@ class StatusCodec
     }
 
     /**
+     * Map an HTTP/2 stream reset to a gRPC status.
+     */
+    public static function fromResetCode(int $resetCode): Status
+    {
+        $code = match ($resetCode) {
+            SWOOLE_HTTP2_ERROR_REFUSED_STREAM => StatusCode::Unavailable,
+            SWOOLE_HTTP2_ERROR_CANCEL => StatusCode::Cancelled,
+            SWOOLE_HTTP2_ERROR_ENHANCE_YOUR_CALM => StatusCode::ResourceExhausted,
+            SWOOLE_HTTP2_ERROR_INADEQUATE_SECURITY => StatusCode::PermissionDenied,
+            default => StatusCode::Internal,
+        };
+
+        return new Status($code, "The peer reset the HTTP/2 stream with error code {$resetCode}.");
+    }
+
+    /**
      * Map an HTTP response without grpc-status to a gRPC status.
      */
     public static function fromHttpStatus(int $httpStatus): Status

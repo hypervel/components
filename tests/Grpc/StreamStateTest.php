@@ -16,6 +16,7 @@ use Hypervel\Grpc\Status;
 use Hypervel\Grpc\StatusCode;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use stdClass;
 use Swoole\Coroutine\CanceledException;
@@ -60,6 +61,29 @@ class StreamStateTest extends TestCase
         $this->assertSame(['x-trailing' => ['two']], $state->trailers()->all());
         $this->assertTrue($state->committed());
         $this->assertFalse($state->trailersOnly());
+    }
+
+    #[TestWith([SWOOLE_HTTP2_ERROR_REFUSED_STREAM, false, StatusCode::Unavailable])]
+    #[TestWith([SWOOLE_HTTP2_ERROR_CANCEL, false, StatusCode::Cancelled])]
+    #[TestWith([SWOOLE_HTTP2_ERROR_CANCEL, true, StatusCode::DeadlineExceeded])]
+    public function testRemoteResetEndsTheStream(int $resetCode, bool $expired, StatusCode $status): void
+    {
+        $state = $this->state($expired ? Deadline::fromPeerTimeout(0) : null);
+
+        $state->handle(new Response(1, -3, [], null, false, $resetCode));
+
+        $this->assertSame($status, $state->status()->code());
+        $this->assertSame([], $state->metadata()->all());
+    }
+
+    public function testResetDiscardsAnIncompleteFrame(): void
+    {
+        $state = $this->state();
+        $state->handle(new Response(1, 200, ['content-type' => 'application/grpc'], "\x00", true));
+        $state->handle(new Response(1, -3, [], null, false, SWOOLE_HTTP2_ERROR_INTERNAL_ERROR));
+
+        $this->assertSame(StatusCode::Internal, $state->status()->code());
+        $this->assertNull($state->nextMessage());
     }
 
     public function testClassifiesFinalFirstEventAsTrailersOnly(): void
