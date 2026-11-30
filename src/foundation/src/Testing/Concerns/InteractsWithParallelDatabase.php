@@ -137,11 +137,17 @@ trait InteractsWithParallelDatabase
      */
     private function parallelDatabaseAddress(array $configuration): array
     {
-        if (in_array($configuration['driver'], ['mysql', 'mariadb'], true) && ! empty($configuration['unix_socket'])) {
+        $mysql = in_array($configuration['driver'], ['mysql', 'mariadb'], true);
+        if ($mysql && ! empty($configuration['unix_socket'])) {
             return ['socket' => $configuration['unix_socket']];
         }
 
-        $port = $configuration['port'] ?? null;
+        // The connection factory shuffles hosts. PDO MySQL defaults to port 3306,
+        // while libpq can take its port from the environment.
+        $hosts = (array) ($configuration['host'] ?? []);
+        sort($hosts, SORT_STRING);
+
+        $port = $configuration['port'] ?? ($mysql ? 3306 : null);
         $database = $configuration['database'];
         if ($configuration['driver'] === 'pgsql') {
             $port = $configuration['connect_via_port'] ?? $port;
@@ -149,7 +155,7 @@ trait InteractsWithParallelDatabase
         }
 
         return [
-            'host' => (array) ($configuration['host'] ?? []),
+            'host' => $hosts,
             'port' => (string) $port,
             'database' => $database,
         ];
