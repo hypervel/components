@@ -7,9 +7,13 @@ namespace Hypervel\Tests\Config;
 use Hypervel\Config\Repository;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Config;
+use Hypervel\Tests\Support\Fixtures\TestEnum;
+use Hypervel\Tests\Support\Fixtures\TestIntegerBackedEnum;
+use Hypervel\Tests\Support\Fixtures\TestStringBackedEnum;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class RepositoryTest extends TestCase
 {
@@ -325,6 +329,42 @@ class RepositoryTest extends TestCase
             'c',
             $this->repository->string('a.b')
         );
+    }
+
+    public function testEnumGettersReadCasesAndUseDefaultsOnlyForMissingKeys(): void
+    {
+        $repository = new Repository(['unit' => TestEnum::A, 'backed' => TestStringBackedEnum::B, 'disabled' => null]);
+        Config::swap($repository);
+
+        $this->assertSame(TestEnum::A, $repository->enum('unit', TestEnum::class));
+        $this->assertSame(TestStringBackedEnum::B, Config::nullableEnum('backed', TestStringBackedEnum::class));
+        $this->assertSame(TestEnum::A, $repository->enum('missing', TestEnum::class, static fn () => TestEnum::A));
+        $this->assertNull(Config::nullableEnum('disabled', TestEnum::class, TestEnum::A));
+        $this->assertNull(Config::nullableEnum('missing', TestEnum::class, null));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Configuration value for key [missing] is not defined.');
+        Config::nullableEnum('missing', TestEnum::class);
+    }
+
+    public function testEnumGettersResolveExactBackingValues(): void
+    {
+        $repository = new Repository(['text' => 'B', 'number' => 0]);
+
+        $this->assertSame(TestStringBackedEnum::B, $repository->enum('text', TestStringBackedEnum::class));
+        $this->assertSame(TestIntegerBackedEnum::Zero, $repository->nullableEnum('number', TestIntegerBackedEnum::class));
+    }
+
+    #[TestWith(['0', TestIntegerBackedEnum::class, "'0'"])]
+    #[TestWith(['typo', TestStringBackedEnum::class, "'typo'"])]
+    #[TestWith(['A', TestEnum::class, "'A'"])]
+    #[TestWith([TestStringBackedEnum::A, TestEnum::class, TestStringBackedEnum::class])]
+    public function testEnumGetterRejectsInvalidValues(mixed $value, string $enumClass, string $description): void
+    {
+        $repository = new Repository(['mode' => $value]);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs(sprintf('Configuration value for key [mode] must be a case or backing value of [%s], %s given.', $enumClass, $description));
+        $repository->enum('mode', $enumClass);
     }
 
     #[DataProvider('nullableGetters')]

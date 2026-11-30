@@ -56,6 +56,8 @@ php artisan config:show database --json
 php artisan config:show app.debug --json
 ```
 
+Enum settings are displayed as `Class::Case`. In JSON, a backed enum uses its backing value and a unit enum uses its case name.
+
 <a name="environment-configuration"></a>
 ## Environment Configuration
 
@@ -350,9 +352,22 @@ function settings(Repository $config): array
 }
 ```
 
-The available methods are `string`, `integer`, `float`, `boolean`, `array`, and `collection`. When no default is supplied, a missing key or wrong type causes Hypervel to throw an `InvalidArgumentException` that names the full configuration key.
+The available methods are `string`, `integer`, `float`, `boolean`, `array`, `collection`, and `enum`. When no default is supplied, a missing key or wrong type causes Hypervel to throw an `InvalidArgumentException` that names the full configuration key.
 
-When a setting accepts null, use `nullableString`, `nullableInteger`, `nullableFloat`, `nullableBoolean`, or `nullableArray`. The key must exist unless you supply a default. For example, the shipped session configuration defines a cookie domain, which may be null. An application may also define an optional audit log channel:
+Use `enum` with the enum class to retrieve a case. A backed enum accepts either the case itself or its exact string or integer value. For example, a setting can take its value from an environment variable:
+
+```php
+// config/billing.php
+'currency' => env('BILLING_CURRENCY', 'USD'),
+```
+
+```php
+$currency = Config::enum('billing.currency', Currency::class);
+```
+
+For integer-backed enums, the backing value must be an integer. For enums without backing values, store the case itself in your configuration file.
+
+When a setting accepts null, use `nullableString`, `nullableInteger`, `nullableFloat`, `nullableBoolean`, `nullableArray`, or `nullableEnum`. The key must exist unless you supply a default. For example, the shipped session configuration defines a cookie domain, which may be null. An application may also define an optional audit log channel:
 
 ```php
 $domain = config()->nullableString('session.domain');
