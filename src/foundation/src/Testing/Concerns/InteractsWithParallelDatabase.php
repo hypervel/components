@@ -6,7 +6,9 @@ namespace Hypervel\Foundation\Testing\Concerns;
 
 use Hypervel\Contracts\Config\Repository as ConfigContract;
 use Hypervel\Database\ConfigurationUrlParser;
+use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\QueryException;
 use Hypervel\Database\SQLiteDatabase;
 use Hypervel\Support\Env;
@@ -106,8 +108,51 @@ trait InteractsWithParallelDatabase
 
         $configuration = $config->nullableArray("database.connections.{$default}", null);
 
-        return ($configuration['driver'] ?? null) === $connection->getDriverName()
-            && ($configuration['database'] ?? null) === $connection->getDatabaseName();
+        if (($configuration['driver'] ?? null) !== $connection->getDriverName()
+            || ($configuration['database'] ?? null) !== $connection->getDatabaseName()) {
+            return false;
+        }
+
+        if ($connection->getDriverName() === 'sqlite') {
+            return true;
+        }
+
+        $role = $connection->getConfig(Connection::READ_WRITE_TYPE_CONFIG_KEY) ?? ConnectionName::WRITE;
+        $endpoints = $configuration[$role] ?? [];
+        $address = $this->parallelDatabaseAddress($connection->getConfig());
+
+        foreach (isset($endpoints[0]) ? $endpoints : [$endpoints] as $endpoint) {
+            if ($this->parallelDatabaseAddress(array_replace($configuration, $endpoint)) === $address) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Get the configured server address without opening a database connection.
+     *
+     * @param array<string, mixed> $configuration
+     */
+    private function parallelDatabaseAddress(array $configuration): array
+    {
+        if (in_array($configuration['driver'], ['mysql', 'mariadb'], true) && ! empty($configuration['unix_socket'])) {
+            return ['socket' => $configuration['unix_socket']];
+        }
+
+        $port = $configuration['port'] ?? null;
+        $database = $configuration['database'];
+        if ($configuration['driver'] === 'pgsql') {
+            $port = $configuration['connect_via_port'] ?? $port;
+            $database = $configuration['connect_via_database'] ?? $database;
+        }
+
+        return [
+            'host' => (array) ($configuration['host'] ?? []),
+            'port' => (string) $port,
+            'database' => $database,
+        ];
     }
 
     /**
