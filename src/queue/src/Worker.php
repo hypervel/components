@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Queue;
 
+use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Cache\Repository as CacheContract;
 use Hypervel\Contracts\Debug\ExceptionHandler as ExceptionHandlerContract;
@@ -16,6 +17,7 @@ use Hypervel\Contracts\Queue\JobLifecycleCallbacks;
 use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\Coordinator\Timer;
 use Hypervel\Coroutine\Coroutine as FrameworkCoroutine;
+use Hypervel\Coroutine\SignalRegistry;
 use Hypervel\Coroutine\WaitConcurrent;
 use Hypervel\Coroutine\Waiter;
 use Hypervel\Coroutine\WaitGroup;
@@ -51,7 +53,6 @@ use Hypervel\Support\Sleep;
 use Hypervel\Support\Str;
 use LogicException;
 use PDOException;
-use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
@@ -113,7 +114,7 @@ class Worker
     /**
      * The timeout job IDs.
      *
-     * @var array<string, float>
+     * @var array<string, true>
      */
     protected array $timeoutJobIds = [];
 
@@ -128,36 +129,6 @@ class Worker
      * The job monitor's ID.
      */
     protected ?int $monitorId = null;
-
-    /**
-     * The independent event-loop liveness timer.
-     */
-    protected ?int $livenessTimerId = null;
-
-    /**
-     * The last time the event loop made progress.
-     */
-    protected float $lastLoopProgressAt = 0;
-
-    /**
-     * Indicates whether this daemon owns the timeout alarm.
-     */
-    protected bool $ownsTimeoutAlarm = false;
-
-    /**
-     * The deadline currently armed with PCNTL.
-     */
-    protected ?float $timeoutAlarmAt = null;
-
-    /**
-     * Indicates that blocked-loop recovery has committed to terminating the worker.
-     */
-    protected bool $recoveringBlockedLoop = false;
-
-    /**
-     * The coroutine frozen by emergency recovery.
-     */
-    protected ?int $parkedCoroutineId = null;
 
     /**
      * The timer that owns the timeout monitor.
@@ -175,7 +146,7 @@ class Worker
     protected ?float $lastJobProcessedAt = null;
 
     /**
-     * Signals awaiting delivery outside the asynchronous PCNTL handler.
+     * Worker control signals awaiting delivery in the daemon loop.
      *
      * @var list<array{signal: int, connectionName: string, queue: string, options: WorkerOptions}>
      */
@@ -312,10 +283,7 @@ class Worker
     {
         $this->pendingSignals = [];
 
-        if ($this->supportsAsyncSignals()) {
-            $this->listenForSignals($connectionName, $queue, $options);
-        }
-
+        $supportsAsyncSignals = $this->supportsAsyncSignals();
         $startTime = $this->currentTime();
         $jobsAdmitted = 0;
 
@@ -329,25 +297,28 @@ class Worker
         $this->lastPolledQueues = null;
 
         $lifecycleWaiter = new Waiter(-1);
-        $lastRestart = $lifecycleWaiter->wait(fn (): ?int => $this->withCoroutineContext(
-            $options,
-            function () use ($connectionName, $queue, $options): ?int {
-                $lastRestart = $this->getTimestampOfLastQueueRestart();
-                $this->raiseWorkerStartingEvent($connectionName, $queue, $options);
-
-                return $lastRestart;
-            },
-        ));
-
         $popWaiter = $this->createPopWaiter();
         $concurrent = new WaitConcurrent($options->concurrency);
 
         try {
-            $this->startTimeoutAlarm($options);
+            if ($supportsAsyncSignals) {
+                $this->listenForSignals($connectionName, $queue, $options);
+            }
+
+            $lastRestart = $lifecycleWaiter->wait(fn (): ?int => $this->withCoroutineContext(
+                $options,
+                function () use ($connectionName, $queue, $options): ?int {
+                    $lastRestart = $this->getTimestampOfLastQueueRestart();
+                    $this->raiseWorkerStartingEvent($connectionName, $queue, $options);
+
+                    return $lastRestart;
+                },
+            ));
+
             $this->monitorTimeoutJobs($options, $connectionName, $queue);
 
             while (true) {
-                if ($this->recoveringBlockedLoop || (static::$killOnTimeout && $this->hasTimeoutJobs())) {
+                if (static::$killOnTimeout && $this->hasTimeoutJobs()) {
                     $this->sleep(self::SHUTDOWN_WAIT_SECONDS);
 
                     continue;
@@ -439,7 +410,7 @@ class Worker
                         return $job;
                     },
                 ));
-                if ($this->recoveringBlockedLoop || (static::$killOnTimeout && $this->hasTimeoutJobs())) {
+                if (static::$killOnTimeout && $this->hasTimeoutJobs()) {
                     // Leave an already reserved job for its normal reservation expiry.
                     continue;
                 }
@@ -501,16 +472,8 @@ class Worker
             try {
                 $concurrent->cancel();
             } finally {
-                if ($this->ownsTimeoutAlarm && ! $this->recoveringBlockedLoop) {
-                    pcntl_alarm(0);
-                    pcntl_signal(SIGALRM, SIG_DFL);
-                    $this->ownsTimeoutAlarm = false;
-                    $this->timeoutAlarmAt = null;
-                }
-
-                if ($this->livenessTimerId !== null) {
-                    $this->timer->clear($this->livenessTimerId);
-                    $this->livenessTimerId = null;
+                if ($supportsAsyncSignals) {
+                    Container::getInstance()->make(SignalRegistry::class)->unregister($this);
                 }
 
                 if ($this->monitorId !== null) {
@@ -630,97 +593,11 @@ class Worker
     }
 
     /**
-     * Allow a full monitor interval plus whole-second alarm granularity.
+     * Get the maximum time to wait for canceled job coroutines to finish.
      */
     protected function timeoutGracePeriod(WorkerOptions $options): int
     {
         return max(1, $options->monitorInterval) + 1;
-    }
-
-    /**
-     * Recover kill-mode timeouts when PHP code prevents the monitor from running.
-     */
-    protected function startTimeoutAlarm(WorkerOptions $options): void
-    {
-        if (! static::$killOnTimeout || ! $this->supportsAsyncSignals()) {
-            return;
-        }
-
-        $this->ownsTimeoutAlarm = true;
-        $this->lastLoopProgressAt = $this->currentTime();
-        pcntl_signal(SIGALRM, fn () => $this->handleTimeoutAlarm($options));
-
-        if (! pcntl_sigprocmask(SIG_UNBLOCK, [SIGALRM])) {
-            throw new RuntimeException('Unable to unblock the queue worker timeout alarm.');
-        }
-
-        // The timeout monitor can itself wait on yielding failure callbacks.
-        // Track the loop independently so those callbacks retain time to finish.
-        $this->livenessTimerId = $this->timer->tick(max(1, $options->monitorInterval), function (): void {
-            $this->lastLoopProgressAt = $this->currentTime();
-        });
-    }
-
-    /**
-     * Arm an earlier timeout check without scanning jobs on the admission path.
-     */
-    protected function armTimeoutAlarm(float $deadline): void
-    {
-        if (! $this->ownsTimeoutAlarm || $this->recoveringBlockedLoop
-            || ($this->timeoutAlarmAt !== null && $this->timeoutAlarmAt <= $deadline)) {
-            return;
-        }
-
-        $this->timeoutAlarmAt = $deadline;
-        pcntl_alarm(max(1, (int) ceil($deadline - $this->currentTime())));
-    }
-
-    /**
-     * Give the normal timeout handler a bounded chance to recover a blocked loop.
-     */
-    protected function handleTimeoutAlarm(WorkerOptions $options): void
-    {
-        $this->timeoutAlarmAt = null;
-        $deadline = null;
-
-        foreach ($this->runningJobs as $job) {
-            if ($job['expires_at'] !== null) {
-                $deadline = $deadline === null ? $job['expires_at'] : min($deadline, $job['expires_at']);
-            }
-        }
-
-        foreach ($this->timeoutJobIds as $expiresAt) {
-            $deadline = $deadline === null ? $expiresAt : min($deadline, $expiresAt);
-        }
-
-        if ($deadline === null) {
-            return;
-        }
-
-        $grace = $this->timeoutGracePeriod($options);
-        $now = $this->currentTime();
-        if ($now < $deadline + $grace || $now < $this->lastLoopProgressAt + $grace) {
-            $this->armTimeoutAlarm(max($deadline + $grace, $this->lastLoopProgressAt + $grace));
-
-            return;
-        }
-
-        $this->recoveringBlockedLoop = true;
-        $this->parkedCoroutineId = Coroutine::id();
-
-        // PHP cannot dispatch another signal callback while this one is parked.
-        // The kernel's default action still terminates a second stall or blocked cleanup.
-        pcntl_signal(SIGALRM, SIG_DFL);
-        pcntl_alarm($grace);
-
-        try {
-            if (Coroutine::id() > 0) {
-                Coroutine::yield();
-            }
-        } finally {
-            // Never return to the interrupted job if it is resumed or canceled.
-            $this->terminateProcess(static::$timedOutExitCode ?? static::EXIT_ERROR);
-        }
     }
 
     /**
@@ -738,7 +615,7 @@ class Worker
             }
 
             if ($job['expires_at'] !== null && $job['expires_at'] <= $currentTime) {
-                $this->timeoutJobIds[$jobId] = $job['expires_at'];
+                $this->timeoutJobIds[$jobId] = true;
 
                 if (! static::$killOnTimeout) {
                     $this->interruptTimeoutJob($jobId, $job);
@@ -746,18 +623,7 @@ class Worker
                     continue;
                 }
 
-                $job['parked'] = $job['coroutine_id'] === $this->parkedCoroutineId;
                 $expiredJobs[$jobId] = $job;
-            }
-        }
-
-        // A parked attempt cannot resume. Handle it before spending its kernel
-        // deadline waiting for other attempts to unwind.
-        foreach ($expiredJobs as $jobId => $job) {
-            if ($job['parked']) {
-                $this->notifyTimeoutJob($job['job']);
-                $this->handleTimeoutJob($job['job'], $options, $job['processing_marker']);
-                unset($expiredJobs[$jobId]);
             }
         }
 
@@ -766,7 +632,7 @@ class Worker
         foreach ($expiredJobs as $jobId => $job) {
             $this->interruptTimeoutJob($jobId, $job);
 
-            if ($job['coroutine_id'] !== $this->parkedCoroutineId && Coroutine::exists($job['coroutine_id'])) {
+            if (Coroutine::exists($job['coroutine_id'])) {
                 $coroutineIds[] = $job['coroutine_id'];
             }
         }
@@ -801,7 +667,6 @@ class Worker
             $notification?->done();
 
             if (isset($this->runningJobs[$jobId])
-                && $job['coroutine_id'] !== $this->parkedCoroutineId
                 && Coroutine::exists($job['coroutine_id'])) {
                 // @TODO: Pass TimeoutExceededException as the cancellation reason if Swoole adds cancellation reasons.
                 Coroutine::cancelById($job['coroutine_id'], throwException: true);
@@ -1453,10 +1318,6 @@ class Worker
                 : null,
         ];
 
-        if ($this->runningJobs[$jobId]['expires_at'] !== null) {
-            $this->armTimeoutAlarm($this->runningJobs[$jobId]['expires_at'] + $this->timeoutGracePeriod($options));
-        }
-
         return $jobId;
     }
 
@@ -1775,29 +1636,17 @@ class Worker
     }
 
     /**
-     * Enable async signals for the process.
+     * Listen for worker control signals through the coroutine runtime.
      */
     protected function listenForSignals(string $connectionName, string $queue, WorkerOptions $options): void
     {
-        // queue:work owns PCNTL signals in its console process. A Swoole server process
-        // must use SignalManager instead; registering both would create competing consumers.
-        pcntl_async_signals(true);
-
-        foreach ([SIGQUIT, SIGTERM, SIGINT] as $signal) {
-            pcntl_signal($signal, fn (int $signal) => $this->handleInterruptionSignal(
-                $signal,
-                $connectionName,
-                $queue,
-                $options
-            ));
-        }
-
-        pcntl_signal(SIGUSR2, fn () => $this->handlePauseSignal($connectionName, $queue, $options));
-        pcntl_signal(SIGCONT, fn () => $this->handleResumeSignal($connectionName, $queue, $options));
-
-        if (! pcntl_sigprocmask(SIG_UNBLOCK, self::HANDLED_SIGNALS)) {
-            throw new RuntimeException('Unable to unblock queue worker signals.');
-        }
+        Container::getInstance()->make(SignalRegistry::class)->register($this, self::HANDLED_SIGNALS, function (int $signal) use ($connectionName, $queue, $options): void {
+            match ($signal) {
+                SIGUSR2 => $this->handlePauseSignal($connectionName, $queue, $options),
+                SIGCONT => $this->handleResumeSignal($connectionName, $queue, $options),
+                default => $this->handleInterruptionSignal($signal, $connectionName, $queue, $options),
+            };
+        });
     }
 
     /**
@@ -1996,6 +1845,10 @@ class Worker
     protected function terminateProcess(int $status): never
     {
         posix_kill(getmypid(), SIGKILL);
+
+        // A container's PID 1 ignores its own SIGKILL. Replace the process to exit
+        // without running application preload or resuming any job coroutines.
+        pcntl_exec(PHP_BINARY, ['-n', '-r', "exit({$status});"]);
 
         exit($status);
     }
