@@ -22,6 +22,8 @@ class FortifyStaticStateTest extends TestCase
         $this->assertSame('/dashboard', Fortify::redirects('login', request: Request::create('/', server: ['HTTP_X_ADMIN' => '1'])));
         $this->assertSame('/account', Fortify::redirects('login', request: Request::create('/')));
 
+        $this->assertSame('/account', Fortify::redirects('login'));
+
         Fortify::flushState();
 
         $this->assertSame('/home', Fortify::redirects('login', request: Request::create('/')));

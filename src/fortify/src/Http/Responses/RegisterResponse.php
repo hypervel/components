@@ -16,6 +16,6 @@ class RegisterResponse implements RegisterResponseContract
     {
         return $request->wantsJson()
             ? new JsonResponse('', 201)
-            : redirect()->intended(Fortify::redirects('register', request: $request));
+            : redirect()->intended(static fn (): string => Fortify::redirects('register', request: $request));
     }
 }

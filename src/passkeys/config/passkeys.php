@@ -108,15 +108,4 @@ return [
     */
 
     'throttle' => 'throttle:6,1',
-
-    /*
-    |--------------------------------------------------------------------------
-    | Redirect
-    |--------------------------------------------------------------------------
-    |
-    | The path to redirect to after successful passkey verification.
-    |
-    */
-
-    'redirect' => '/',
 ];

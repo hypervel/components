@@ -34,6 +34,15 @@ class AuthenticatedSessionControllerWithTwoFactorTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function testMissingChallengeUsesTheSharedLoginWithoutSavingAnIntendedUrl(): void
+    {
+        Auth::redirectGuestsTo('/sign-in');
+        $this->get('/two-factor-challenge')->assertRedirect('/sign-in')->assertSessionMissing('url.intended');
+
+        Auth::redirectGuestsTo(null);
+        $this->get('/two-factor-challenge')->assertUnauthorized();
+    }
+
     #[TestWith([false])]
     #[TestWith([true])]
     public function testFailedLoginIsTimeboxedUsingTheConfiguredDuration(bool $usingCallback): void

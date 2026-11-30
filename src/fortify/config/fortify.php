@@ -15,7 +15,6 @@ return [
     'username' => 'email',
     'email' => 'email',
     'views' => true,
-    'home' => '/home',
     'prefix' => '',
     'domain' => null,
     'lowercase_usernames' => false,

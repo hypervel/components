@@ -59,7 +59,8 @@ class AuthenticationException extends Exception
             return call_user_func(static::$redirectToCallback, $request);
         }
 
-        return null;
+        // The handler resolves the shared login destination only after checking for a JSON response.
+        return AuthenticationRedirects::guestDestination($request);
     }
 
     /**

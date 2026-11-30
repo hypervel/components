@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\Auth\Middleware;
 
 use Closure;
+use Hypervel\Auth\AuthenticationRedirects;
 use Hypervel\Http\Request;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Facades\Auth;
-use Hypervel\Support\Facades\Route;
 use Symfony\Component\HttpFoundation\Response;
 
 class RedirectIfAuthenticated
@@ -57,30 +57,10 @@ class RedirectIfAuthenticated
     {
         return static::$redirectToCallback
             ? call_user_func(static::$redirectToCallback, $request)
-            : $this->defaultRedirectUri();
+            : AuthenticationRedirects::userDestination($request);
     }
 
-    /**
-     * Get the default URI the user should be redirected to when they are authenticated.
-     */
-    protected function defaultRedirectUri(): string
-    {
-        foreach (['dashboard', 'home'] as $uri) {
-            if (Route::has($uri)) {
-                return route($uri);
-            }
-        }
-
-        $routes = Route::getRoutes()->get('GET');
-
-        foreach (['dashboard', 'home'] as $uri) {
-            if (isset($routes[$uri])) {
-                return '/' . $uri;
-            }
-        }
-
-        return '/';
-    }
+    // AuthenticationRedirects owns the fallback shared with Fortify and Passkeys in place of defaultRedirectUri().
 
     /**
      * Specify the callback that should be used to generate the redirect path.

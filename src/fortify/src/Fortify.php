@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Fortify;
 
 use Closure;
+use Hypervel\Auth\AuthenticationRedirects;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Contracts\Auth\StatefulGuard;
@@ -82,7 +83,8 @@ class Fortify
      */
     public static function redirects(string $redirect, mixed $default = null, ?Request $request = null): string
     {
-        if ($request !== null && isset(self::$redirectUsingCallbacks[$redirect])) {
+        if (isset(self::$redirectUsingCallbacks[$redirect])) {
+            $request ??= self::container()->make('request');
             $resolved = (self::$redirectUsingCallbacks[$redirect])($request);
 
             if (is_string($resolved) && $resolved !== '') {
@@ -91,8 +93,8 @@ class Fortify
         }
 
         return (string) (self::config()->nullableString("fortify.redirects.{$redirect}", null)
-            ?? $default
-            ?? self::config()->string('fortify.home'));
+            ?? value($default)
+            ?? AuthenticationRedirects::userDestination($request ?? self::container()->make('request')));
     }
 
     /**

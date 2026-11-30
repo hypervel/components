@@ -24,6 +24,6 @@ class RedirectAsIntended implements Responsable
      */
     public function toResponse(Request $request): Response
     {
-        return redirect()->intended(Fortify::redirects($this->name, request: $request));
+        return redirect()->intended(fn (): string => Fortify::redirects($this->name, request: $request));
     }
 }

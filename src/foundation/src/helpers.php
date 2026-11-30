@@ -38,6 +38,7 @@ use Hypervel\Http\Response as HypervelResponse;
 use Hypervel\Log\Context\Repository as ContextRepository;
 use Hypervel\Log\LogManager;
 use Hypervel\Queue\CallQueuedClosure;
+use Hypervel\Routing\Exceptions\UrlGenerationException;
 use Hypervel\Routing\Redirector;
 use Hypervel\Routing\Router;
 use Hypervel\Session\SessionManager;
@@ -874,6 +875,7 @@ if (! function_exists('route')) {
      * Generate the URL to a named route.
      *
      * @throws InvalidArgumentException
+     * @throws UrlGenerationException
      */
     function route(BackedEnum|string $name, mixed $parameters = [], bool $absolute = true): string
     {

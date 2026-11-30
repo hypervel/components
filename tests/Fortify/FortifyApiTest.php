@@ -46,6 +46,7 @@ use Hypervel\Http\JsonResponse;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\RateLimiter\RateLimiter;
+use Hypervel\Support\Facades\Auth;
 use Hypervel\Support\Facades\Password;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -122,6 +123,11 @@ class FortifyApiTest extends TestCase
 
         $this->assertInstanceOf(RedirectResponse::class, $viewRedirectResponse);
         $this->assertSame(route('login'), $viewRedirectResponse->getTargetUrl());
+
+        $this->app->make(Config::class)->set('fortify.redirects.password-reset', '/reset-complete');
+        Auth::redirectGuestsTo(fn () => $this->fail('The reset destination already exists.'));
+
+        $this->assertSame(url('/reset-complete'), $response->toResponse(Request::create('/'))->getTargetUrl());
     }
 
     public function testPackageConfigurationRetainsInternalDefaults(): void

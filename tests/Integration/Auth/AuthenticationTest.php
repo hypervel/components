@@ -21,11 +21,15 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Events\Dispatcher;
 use Hypervel\Foundation\Testing\RefreshDatabase;
+use Hypervel\Http\Request;
 use Hypervel\Routing\Router;
 use Hypervel\Session\SessionId;
+use Hypervel\Support\Facades\Auth;
 use Hypervel\Support\Facades\Event;
+use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Support\Facades\URL;
 use Hypervel\Support\Sleep;
 use Hypervel\Support\Str;
 use Hypervel\Support\Testing\Fakes\EventFake;
@@ -101,6 +105,29 @@ class AuthenticationTest extends TestCase
             'password' => bcrypt('password'),
             'is_active' => true,
         ]);
+    }
+
+    public function testGuestGetsUnauthorizedUntilALoginRouteIsAvailable(): void
+    {
+        Route::get('/protected', fn () => 'private')->middleware('auth');
+        $this->get('/protected')->assertUnauthorized();
+
+        Route::name('login')->get('/{tenant}/sign-in', fn () => 'login');
+        $this->get('/protected')->assertUnauthorized();
+
+        URL::defaults(['tenant' => 'acme']);
+        $this->get('/protected')->assertRedirect('/acme/sign-in');
+    }
+
+    public function testApiJsonPolicyRunsBeforeTheSharedLoginCallback(): void
+    {
+        Route::get('/api/private', fn () => 'private')->middleware('auth');
+        Exceptions::shouldRenderJsonWhen(
+            static fn (Request $request): bool => $request->is('api/*'),
+        );
+        Auth::redirectGuestsTo(fn () => $this->fail('JSON authentication failures do not redirect.'));
+
+        $this->get('/api/private')->assertUnauthorized()->assertJsonPath('message', 'Unauthenticated.');
     }
 
     public function testBasicAuthProtectsRoute(): void
