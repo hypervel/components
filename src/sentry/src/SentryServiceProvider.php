@@ -34,7 +34,7 @@ use Hypervel\Sentry\Http\HypervelRequestFetcher;
 use Hypervel\Sentry\Http\SetRequestIpMiddleware;
 use Hypervel\Sentry\Integration\ExceptionContextIntegration;
 use Hypervel\Sentry\Integration\HypervelContextIntegration;
-use Hypervel\Sentry\Profiling\CoroutineProfiler;
+use Hypervel\Sentry\Profiling\TransactionSampler;
 use Hypervel\Sentry\State\CoroutineRuntimeContextStorage;
 use Hypervel\Sentry\State\RuntimeContextBoundary;
 use Hypervel\Sentry\Tracing\BacktraceHelper;
@@ -251,8 +251,8 @@ class SentryServiceProvider extends ServiceProvider
             $sentryOptions = $clientBuilder->getOptions();
 
             if (extension_loaded('excimer') && $sentryOptions->getProfilerFactory() === null) {
-                $storage = $this->app->make(CoroutineRuntimeContextStorage::class);
-                $sentryOptions->setProfilerFactory(static fn (Options $options): CoroutineProfiler => new CoroutineProfiler($options, $storage));
+                $sampler = $this->app->make(TransactionSampler::class);
+                $sentryOptions->setProfilerFactory($sampler->createProfiler(...));
             }
 
             // Make the pooled transport the default transport option for async sending via Swoole coroutines,

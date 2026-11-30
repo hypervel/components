@@ -67,7 +67,7 @@ CPU affinity is optional. On a machine with those CPUs available, add `--server-
 | C4 | Sample rate one, shipped instrumentation defaults |
 | C5 | Sample rate one, optional breadcrumb and tracing instrumentation disabled |
 
-C5 is not zero instrumentation: request transactions, runtime boundaries and trace propagation still have work to do. The structural inventory explains which registrations remain. Request/transaction profiling stays at its shipped disabled default; this harness does not enable Excimer profiling or resolve its coroutine-attribution limitation.
+C5 is not zero instrumentation: request transactions, runtime boundaries and trace propagation still have work to do. The structural inventory explains which registrations remain. Transaction profiling stays disabled in this benchmark.
 
 Each configuration uses a fresh single-worker server. `/plain` returns a string. `/work` runs three SQLite queries, array-cache reads and writes, one log event, two child coroutines and a small Blade view. Logging uses the `null` channel, checked in the cached config, to exercise breadcrumbs without file I/O. The statistics endpoint bypasses the HTTP kernel so measuring resources does not create Sentry events.
 

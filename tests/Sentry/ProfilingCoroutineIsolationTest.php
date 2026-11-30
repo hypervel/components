@@ -7,9 +7,11 @@ namespace Hypervel\Tests\Sentry;
 use Closure;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Engine\Channel;
+use Hypervel\Sentry\Profiling\TransactionSampler;
 use Hypervel\Sentry\State\RuntimeContextBoundary;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\TestWith;
+use ReflectionProperty;
 use Sentry\Profiling\Profile;
 use Sentry\Tracing\TransactionContext;
 use WeakReference;
@@ -24,7 +26,9 @@ class ProfilingCoroutineIsolationTest extends TestCase
         'sentry.profiles_sample_rate' => 1.0,
     ];
 
-    public function testTransactionProfileExcludesWorkFromAnotherRequest(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testTransactionProfileExcludesWorkFromAnotherRequest(bool $profileRequestB): void
     {
         $requestAStarted = new Channel(1);
         $requestBFinished = new Channel(1);
@@ -45,18 +49,30 @@ class ProfilingCoroutineIsolationTest extends TestCase
                     $transaction->finish();
                 }
             },
-            function () use ($requestAStarted, $requestBFinished): void {
+            function () use ($requestAStarted, $requestBFinished, $profileRequestB): void {
                 try {
                     $this->assertTrue($requestAStarted->pop(2.0));
                     $this->app->make(RuntimeContextBoundary::class)->start();
+                    $transaction = $profileRequestB
+                        ? $this->getSentryHubFromContainer()->startTransaction(new TransactionContext('request-b'))
+                        : null;
                     $this->requestBWork();
+                    $transaction?->finish();
                 } finally {
                     $requestBFinished->push(true);
                 }
             },
         ]);
 
-        $this->assertSentryTransactionCount(1);
+        $this->assertSentryTransactionCount($profileRequestB ? 2 : 1);
+        if ($profileRequestB) {
+            $other = $this->getCapturedSentryEvents()[0][0];
+            $otherProfile = $other->getSdkMetadata('profile')->getFormattedData($other);
+            $functions = array_column($otherProfile['profile']['frames'], 'function');
+            $this->assertContains(self::class . '::requestBWork', $functions);
+            $this->assertNotContains(self::class . '::requestAWork', $functions);
+        }
+
         $event = $this->getLastSentryEvent();
         $this->assertNotNull($event);
         $this->assertSame('request-a', $event->getTransaction());
@@ -106,14 +122,61 @@ class ProfilingCoroutineIsolationTest extends TestCase
         $this->assertNotContains(self::class . '::requestBWork', $functions);
     }
 
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testOverlappingTransactionsKeepTheirOwnStacks(bool $startWithContext): void
+    {
+        $hub = $this->getSentryHubFromContainer();
+        if ($startWithContext) {
+            $this->app->make(RuntimeContextBoundary::class)->start();
+        }
+        $outer = $hub->startTransaction(new TransactionContext('outer'));
+        $this->app->make(RuntimeContextBoundary::class)->start();
+        $inner = $hub->startTransaction(new TransactionContext('inner'));
+
+        $this->requestAWork();
+        Coroutine::create(fn () => $this->attachedChildWork());
+        $inner->finish();
+        $this->requestBWork();
+        $outer->finish();
+
+        [$innerEvent, $outerEvent] = array_column($this->getCapturedSentryEvents(), 0);
+        $innerPayload = $innerEvent->getSdkMetadata('profile')->getFormattedData($innerEvent);
+        $outerPayload = $outerEvent->getSdkMetadata('profile')->getFormattedData($outerEvent);
+        $innerFunctions = array_column($innerPayload['profile']['frames'], 'function');
+        $outerFunctions = array_column($outerPayload['profile']['frames'], 'function');
+        $this->assertContains(self::class . '::requestAWork', $outerFunctions);
+        $this->assertContains(self::class . '::requestAWork', $innerFunctions);
+        $this->assertContains(self::class . '::attachedChildWork', $innerFunctions);
+        $this->assertSame($startWithContext, in_array(self::class . '::attachedChildWork', $outerFunctions, true));
+        $this->assertContains(self::class . '::requestBWork', $outerFunctions);
+        $this->assertNotContains(self::class . '::requestBWork', $innerFunctions);
+    }
+
     public function testAnUnfinishedTransactionReleasesItsProfilerWhenCollected(): void
     {
-        $transaction = $this->getSentryHubFromContainer()->startTransaction(new TransactionContext('unfinished'));
+        $hub = $this->getSentryHubFromContainer();
+        $sampler = $this->app->make(TransactionSampler::class);
+        $native = new ReflectionProperty($sampler, 'profiler');
+        $transaction = $hub->startTransaction(new TransactionContext('unfinished'));
         $profiler = WeakReference::create($transaction->getProfiler());
+        $timer = WeakReference::create($native->getValue($sampler));
+        $other = $hub->startTransaction(new TransactionContext('other'));
+        $this->assertSame($timer->get(), $native->getValue($sampler));
+        $other->finish();
+        $this->assertNotNull($timer->get());
+
         unset($transaction);
         gc_collect_cycles();
 
         $this->assertNull($profiler->get());
+        $this->assertNull($timer->get());
+
+        $next = $hub->startTransaction(new TransactionContext('next'));
+        $this->requestAWork();
+        $next->finish();
+        $event = $this->getLastSentryEvent();
+        $this->assertNotNull($event->getSdkMetadata('profile')->getFormattedData($event));
     }
 
     /**

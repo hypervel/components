@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Sentry\Profiling;
 
-use ExcimerLog;
-
 /**
  * @internal
  */
@@ -20,32 +18,35 @@ class ProfileSamples
 
     private ?float $idleSince = null;
 
-    private bool $tooLong = false;
+    public private(set) bool $tooLong = false;
 
     /**
-     * Record the running stack or the beginning of a gap in this transaction's work.
+     * Capture the monotonic origin used for this transaction's sample timestamps.
      */
-    public function record(ExcimerLog $log, bool $belongsToTransaction): void
+    public function __construct(private readonly float $startedAt)
     {
-        if ($this->tooLong) {
-            return;
+    }
+
+    /**
+     * Remember the first tick spent outside the transaction between two samples.
+     */
+    public function markIdle(float $now): void
+    {
+        if ($this->samples !== []) {
+            $this->idleSince ??= $now - $this->startedAt;
         }
+    }
 
-        if (! $belongsToTransaction) {
-            if ($this->samples !== []) {
-                $this->idleSince ??= $log[0]->getTimestamp();
-            }
-
-            return;
-        }
-
-        $entry = $log[0];
+    /**
+     * Record a stack captured while this transaction was running.
+     */
+    public function record(float $now, array $trace, int $eventCount): void
+    {
         if ($this->idleSince !== null) {
             $this->samples[] = ['trace' => [], 'timestamp' => $this->idleSince];
             $this->idleSince = null;
         }
 
-        $trace = $entry->getTrace();
         // Flushing one native sample at a time loses Excimer's frame sharing across samples.
         foreach ($trace as $index => $frame) {
             $trace[$index] = $this->frames[serialize($frame)] ??= $frame;
@@ -54,8 +55,8 @@ class ProfileSamples
         $previous = array_key_last($this->samples);
         $this->samples[] = [
             'trace' => $trace,
-            'timestamp' => $entry->getTimestamp(),
-            'event_count' => $entry->getEventCount(),
+            'timestamp' => $now - $this->startedAt,
+            'event_count' => $eventCount,
         ];
 
         // The SDK can backdate a coalesced sample, but no earlier than its predecessor.

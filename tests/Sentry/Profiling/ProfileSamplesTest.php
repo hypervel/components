@@ -4,13 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Sentry\Profiling;
 
-use ExcimerLog;
-use ExcimerLogEntry;
 use Hypervel\Sentry\Profiling\ProfileSamples;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
-use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Log\LoggerInterface;
 use Sentry\Context\OsContext;
@@ -19,24 +16,24 @@ use Sentry\Event;
 use Sentry\Options;
 use Sentry\Profiling\Profile;
 
-#[RequiresPhpExtension('excimer')]
 class ProfileSamplesTest extends TestCase
 {
     use VerifiesDoubles;
 
     public function testAnIdleIntervalOnlySeparatesTwoRealSamples(): void
     {
-        $samples = new ProfileSamples;
-        $samples->record($this->logAt(0.01), false);
-        $samples->record($this->logAt(0.02), true);
-        $samples->record($this->logAt(0.03), false);
-        $samples->record($this->logAt(0.04), false);
+        $samples = new ProfileSamples(1.0);
+        $trace = [['file' => __FILE__, 'line' => __LINE__]];
+        $samples->markIdle(1.125);
+        $samples->record(1.25, $trace, 1);
+        $samples->markIdle(1.375);
+        $samples->markIdle(1.5);
 
-        $samples->record($this->logAt(0.05, 3), true);
-        $samples->record($this->logAt(0.06), false);
+        $samples->record(1.625, $trace, 3);
+        $samples->markIdle(1.75);
 
         $recording = $samples->finish();
-        $this->assertSame([0.02, 0.03, 0.05], array_column($recording, 'timestamp'));
+        $this->assertSame([0.25, 0.375, 0.625], array_column($recording, 'timestamp'));
         $this->assertSame([], $recording[1]['trace']);
         $this->assertSame(3, $recording[2]['event_count']);
     }
@@ -49,11 +46,16 @@ class ProfileSamplesTest extends TestCase
         int $eventCount,
         float $expectedDuration,
     ): void {
-        $samples = new ProfileSamples;
-        $samples->record($this->logAt(29.9), true);
-        $samples->record($this->logAt(30.1), $ownsPredecessor);
-        $samples->record($this->logAt($lastTimestamp, $eventCount), true);
-        $samples->record(Double::for(ExcimerLog::class)->strict(), true);
+        $samples = new ProfileSamples(0.0);
+        $trace = [['file' => __FILE__, 'line' => __LINE__]];
+        $samples->record(29.9, $trace, 1);
+        if ($ownsPredecessor) {
+            $samples->record(30.1, $trace, 1);
+        } else {
+            $samples->markIdle(30.1);
+        }
+        $samples->record($lastTimestamp, $trace, $eventCount);
+        $this->assertTrue($samples->tooLong);
 
         $recording = $samples->finish();
         $this->assertSame([30.1, $lastTimestamp], array_column($recording, 'timestamp'));
@@ -70,20 +72,5 @@ class ProfileSamplesTest extends TestCase
             ->setRuntimeContext(new RuntimeContext('PHP', PHP_VERSION, PHP_SAPI));
 
         $this->assertNull($profile->getFormattedData($event));
-    }
-
-    /**
-     * Supply a native log entry at a known offset from the start of the profile.
-     */
-    private function logAt(float $timestamp, int $eventCount = 1): ExcimerLog
-    {
-        $entry = Double::for(ExcimerLogEntry::class)->strict();
-        $entry->allows('getTrace')->returns([['file' => __FILE__, 'line' => __LINE__]]);
-        $entry->allows('getTimestamp')->returns($timestamp);
-        $entry->allows('getEventCount')->returns($eventCount);
-        $log = Double::for(ExcimerLog::class)->strict();
-        $log->allows('offsetGet')->with(0)->returns($entry);
-
-        return $log;
     }
 }
