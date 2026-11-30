@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Hypervel\Log\Handlers;
 
 use ErrorException;
+use FilesystemIterator;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Log\Handlers\Concerns\PerformsSafeStreamOperations;
 use Monolog\Handler\RotatingFileHandler as MonologRotatingFileHandler;
 use Monolog\LogRecord;
 use Override;
+use UnexpectedValueException;
 
 class RotatingFileHandler extends MonologRotatingFileHandler
 {
@@ -117,6 +120,62 @@ class RotatingFileHandler extends MonologRotatingFileHandler
                 }
 
                 $directory = dirname($directory);
+            }
+        }
+    }
+
+    /**
+     * Find rotated files without swallowing cancellation from a stream wrapper.
+     *
+     * Monolog's nested iterator uses CATCH_GET_CHILD, which suppresses cancellation along with directory errors.
+     */
+    #[Override]
+    protected function findRotatedFiles(): array
+    {
+        $pattern = $this->getGlobPattern();
+        // Monolog quotes literal [, * and ? as bracket expressions in the directory prefix.
+        preg_match('{^(?:[^*?\[]|\[[*?\[]\])*}', $pattern, $literalPrefix);
+        $slashPosition = strrpos($literalPrefix[0], '/');
+        $directory = $slashPosition === false ? './' : strtr(substr($pattern, 0, $slashPosition + 1), ['[[]' => '[', '[*]' => '*', '[?]' => '?']);
+        $relativePattern = $slashPosition === false ? $pattern : substr($pattern, $slashPosition + 1);
+
+        $files = [];
+        $this->collectRotatedFiles($directory, $relativePattern, $files);
+
+        return $files;
+    }
+
+    /**
+     * Descend through directories matching each segment of the rotation pattern.
+     *
+     * @param list<string> $files
+     */
+    private function collectRotatedFiles(string $directory, string $pattern, array &$files): void
+    {
+        [$segment, $remaining] = array_pad(explode('/', $pattern, 2), 2, null);
+
+        try {
+            $entries = new FilesystemIterator($directory, FilesystemIterator::SKIP_DOTS | FilesystemIterator::CURRENT_AS_SELF);
+
+            foreach ($entries as $entry) {
+                $name = $entry->getFilename();
+                if (! fnmatch($segment, $name, FNM_NOESCAPE)) {
+                    continue;
+                }
+
+                $path = $directory . $name;
+                if ($remaining === null) {
+                    if (is_file($path)) {
+                        $files[] = $path;
+                    }
+                } elseif (! is_link($path) && is_dir($path)) {
+                    $this->collectRotatedFiles($path . '/', $remaining, $files);
+                }
+            }
+        } catch (ErrorException|UnexpectedValueException $exception) {
+            // Skip unreadable directories, but propagate cancellation from stream wrappers.
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
             }
         }
     }
