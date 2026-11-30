@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Fortify\Http\Controllers;
 
+use Hypervel\Auth\AuthenticationRedirects;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Database\Eloquent\Model;
@@ -38,7 +39,14 @@ class TwoFactorAuthenticatedSessionController extends Controller
     public function create(TwoFactorLoginRequest $request): TwoFactorChallengeViewResponse
     {
         if (! $request->hasChallengedUser()) {
-            throw new HttpResponseException(redirect()->route('login'));
+            $destination = AuthenticationRedirects::guestDestination($request);
+
+            if ($destination === null) {
+                abort(401);
+            }
+
+            // A fresh login must not return the user to an expired challenge.
+            throw new HttpResponseException(redirect($destination));
         }
 
         return $this->container->make(TwoFactorChallengeViewResponse::class);

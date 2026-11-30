@@ -17,14 +17,14 @@ class PasskeyLoginResponse implements PasskeyLoginResponseContract
      */
     public function toResponse(Request $request): Response
     {
-        $redirect = Passkeys::redirectTo($request);
+        $redirect = redirect()->intended(static fn (): string => Passkeys::redirectTo($request));
 
         if ($request->wantsJson()) {
             return new JsonResponse([
-                'redirect' => redirect()->intended($redirect)->getTargetUrl(),
+                'redirect' => $redirect->getTargetUrl(),
             ], 200);
         }
 
-        return redirect()->intended($redirect);
+        return $redirect;
     }
 }

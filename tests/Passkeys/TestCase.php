@@ -59,7 +59,6 @@ abstract class TestCase extends TestbenchTestCase
             'passkeys.relying_party_id' => 'localhost',
             'passkeys.allowed_origins' => ['https://localhost'],
             'passkeys.user_handle_secret' => 'test-passkey-secret',
-            'passkeys.redirect' => '/',
             'passkeys.timeout' => 60000,
         ]);
     }

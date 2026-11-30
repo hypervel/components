@@ -8,14 +8,19 @@ use Hypervel\Fortify\Contracts\VerifyEmailResponse as VerifyEmailResponseContrac
 use Hypervel\Fortify\Fortify;
 use Hypervel\Http\JsonResponse;
 use Hypervel\Http\Request;
+use Hypervel\Support\Uri;
 use Symfony\Component\HttpFoundation\Response;
 
 class VerifyEmailResponse implements VerifyEmailResponseContract
 {
     public function toResponse(Request $request): Response
     {
-        return $request->wantsJson()
-            ? new JsonResponse('', 204)
-            : redirect()->intended(Fortify::redirects('email-verification', request: $request) . '?verified=1');
+        if ($request->wantsJson()) {
+            return new JsonResponse('', 204);
+        }
+
+        return redirect()->intended(static fn (): string => (string) Uri::of(
+            Fortify::redirects('email-verification', request: $request)
+        )->withQuery(['verified' => '1']));
     }
 }
