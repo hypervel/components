@@ -17,6 +17,11 @@ interface ResponseInterface
     public function getStatusCode(): int;
 
     /**
+     * Get the HTTP/2 error code when the peer resets the stream.
+     */
+    public function getResetCode(): ?int;
+
+    /**
      * Get the response headers.
      */
     public function getHeaders(): array;

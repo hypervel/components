@@ -65,14 +65,15 @@ class MercureChannelEncrypterTest extends TestCase
     {
         $encrypter = new ChannelEncrypter($this->key());
 
-        $jwe = (new CompactSerializer)->unserialize(
-            $encrypter->encrypt('{"event":"Tick"}', 'private-encrypted-a')
-        );
-
+        $serializer = new CompactSerializer;
         $decrypter = new JWEDecrypter(new AlgorithmManager([new Dir, new A256GCM]));
 
-        $this->assertTrue($decrypter->decryptUsingKey($jwe, new JWK($encrypter->channelJwk('private-encrypted-a')), 0));
-        $this->assertSame('{"event":"Tick"}', $jwe->getPayload());
-        $this->assertSame(['alg' => 'dir', 'enc' => 'A256GCM'], $jwe->getSharedProtectedHeader());
+        foreach (['private-encrypted-a', 'private-encrypted-b'] as $channel) {
+            $jwe = $serializer->unserialize($encrypter->encrypt('{"event":"Tick"}', $channel));
+
+            $this->assertTrue($decrypter->decryptUsingKey($jwe, new JWK($encrypter->channelJwk($channel)), 0));
+            $this->assertSame('{"event":"Tick"}', $jwe->getPayload());
+            $this->assertSame(['alg' => 'dir', 'enc' => 'A256GCM'], $jwe->getSharedProtectedHeader());
+        }
     }
 }

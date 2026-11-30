@@ -6,7 +6,11 @@ namespace Hypervel\Tests\Integration\Horizon\Feature;
 
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Horizon\Contracts\MasterSupervisorRepository;
+use Hypervel\Horizon\Events\MasterSupervisorLooped;
 use Hypervel\Horizon\MasterSupervisor;
+use Hypervel\Horizon\Supervisor;
+use Hypervel\Support\Facades\Event;
+use Hypervel\Tests\Integration\Horizon\Feature\Fixtures\EternalSupervisor;
 use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
@@ -20,6 +24,26 @@ class HorizonCommandTest extends IntegrationTestCase
         $this->artisan('horizon')
             ->expectsOutputToContain('A master supervisor is already running on this machine.')
             ->assertExitCode(0);
+    }
+
+    #[RunInSeparateProcess]
+    public function testInterruptForgetsTheMasterWhileWaitingForItsSupervisorToStop(): void
+    {
+        $supervisor = new EternalSupervisor;
+        $supervisor->options->timeout = 2;
+        (new Supervisor($supervisor->options))->persist();
+
+        Event::listen(MasterSupervisorLooped::class, static function (MasterSupervisorLooped $event) use ($supervisor): void {
+            if ($event->master->supervisors->isEmpty()) {
+                $event->master->supervisors->push($supervisor);
+                posix_kill(getmypid(), SIGINT);
+            }
+        });
+
+        $this->artisan('horizon', ['--environment' => 'empty'])->assertExitCode(0);
+
+        $this->assertTrue($supervisor->killed);
+        $this->assertNull(app(MasterSupervisorRepository::class)->find(MasterSupervisor::name()));
     }
 
     #[DataProvider('environmentProvider')]

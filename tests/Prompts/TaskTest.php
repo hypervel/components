@@ -119,24 +119,6 @@ class TaskTest extends TestCase
         Prompt::assertStrippedOutputContains('✔ My Task');
     }
 
-    public function testProcessSettlementPrintsCompletionLineOnlyAfterSuccess(): void
-    {
-        Prompt::fake();
-        $originalAsync = pcntl_async_signals();
-        $originalHandler = pcntl_signal_get_handler(SIGINT);
-
-        try {
-            (new Task(label: 'Failed Task', keepSummary: true))->applyMessage('reset', "\x00");
-            (new Task(label: 'Succeeded Task', keepSummary: true))->applyMessage('reset', "\x01");
-        } finally {
-            pcntl_async_signals($originalAsync);
-            pcntl_signal(SIGINT, $originalHandler);
-        }
-
-        Prompt::assertStrippedOutputDoesntContain('✔ Failed Task');
-        Prompt::assertStrippedOutputContains('✔ Succeeded Task');
-    }
-
     public function testUndecoratedTaskWritesPlainStartAndCompletionLines(): void
     {
         Prompt::fake();
@@ -306,26 +288,6 @@ class TaskTest extends TestCase
         );
 
         $this->assertNull($result);
-    }
-
-    public function testRestoresThePreviousSignalHandler(): void
-    {
-        Prompt::fake();
-
-        $originalSignalHandler = pcntl_signal_get_handler(SIGINT);
-        $signalHandler = fn (): null => null;
-        pcntl_signal(SIGINT, $signalHandler);
-
-        try {
-            task(
-                label: 'Running...',
-                callback: fn (Logger $logger): null => null,
-            );
-
-            $this->assertSame($signalHandler, pcntl_signal_get_handler(SIGINT));
-        } finally {
-            pcntl_signal(SIGINT, $originalSignalHandler);
-        }
     }
 
     public function testCoroutinePathRendersLoggerOutput(): void

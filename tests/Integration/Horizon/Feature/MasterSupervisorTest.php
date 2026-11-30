@@ -23,6 +23,7 @@ use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Process\Process;
 
 class MasterSupervisorTest extends IntegrationTestCase
@@ -202,6 +203,18 @@ class MasterSupervisorTest extends IntegrationTestCase
 
         $masterRecord = resolve(MasterSupervisorRepository::class)->find($master->name);
         $this->assertSame('paused', $masterRecord->status);
+    }
+
+    public function testLoopPropagatesCancellation(): void
+    {
+        $master = new MasterSupervisor;
+        $master->working = false;
+        $cancellation = new CanceledException;
+        Event::listen(MasterSupervisorLooped::class, static fn () => throw $cancellation);
+
+        $this->expectExceptionObject($cancellation);
+
+        $master->loop();
     }
 
     public function testMasterStateIsPersistedBeforeLoopedEvent(): void

@@ -567,7 +567,6 @@ class Kernel implements KernelContract
 
         if ($this->symfonyDispatcher instanceof EventDispatcher) {
             $artisan->setDispatcher($this->symfonyDispatcher);
-            $artisan->setSignalsToDispatchEvent();
         }
 
         $this->setArtisan($artisan);

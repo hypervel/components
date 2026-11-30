@@ -53,7 +53,7 @@ class ChannelEncrypter
 
         $this->serializer ??= new CompactSerializer;
 
-        $jwe = $this->jweBuilder->create()
+        $jwe = $this->jweBuilder
             ->withPayload($plaintext)
             ->withSharedProtectedHeader(['alg' => 'dir', 'enc' => 'A256GCM'])
             ->addRecipient(new JWK(['kty' => 'oct', 'k' => Base64UrlSafe::encodeUnpadded($this->channelKey($channel))]))

@@ -25,6 +25,7 @@
     "require": {
         "php": "^8.4",
         "ext-filter": "*",
+        "ext-pcntl": "*",
         "ext-posix": "*",
         "composer-runtime-api": "^2.2",
         "brick/math": "^1.0",

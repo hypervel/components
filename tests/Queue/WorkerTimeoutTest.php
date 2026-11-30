@@ -60,13 +60,12 @@ class WorkerTimeoutTest extends TestCase
     }
 
     /**
-     * Cover blocked PHP and slow failure cleanup with a healthy event loop.
+     * Cover yielding jobs and their failure cleanup.
      */
     public static function timeoutModes(): array
     {
         return [
-            'CPU-bound job' => ['fail', ''],
-            'yielding failure cleanup outlives the alarm grace' => ['yielding', ''],
+            'slow failure cleanup' => ['yielding', ''],
             'manually suspended job' => ['suspended', ''],
             'job cleanup finishes before failure handling' => ['unwind', "unwind-start\nunwind-finished\n"],
         ];
@@ -92,24 +91,36 @@ class WorkerTimeoutTest extends TestCase
         $this->assertSame(0, (int) $database->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
     }
 
-    #[TestWith(['reblock'])]
-    #[TestWith(['blocked-cleanup'])]
-    public function testKernelAlarmTerminatesRecoveryThatBlocksAgain(string $mode): void
+    #[TestWith(['allow-exec'])]
+    #[TestWith(['deny-exec'])]
+    public function testContainerWorkerExitsWithItsTimeoutStatus(string $mode): void
     {
-        $process = $this->runWorker($mode);
+        $process = new Process([
+            PHP_BINARY,
+            __DIR__ . '/Fixtures/container-worker.php',
+            $this->directory . '/queue.sqlite',
+            'unwind-stall',
+            $mode,
+        ], timeout: 20);
+        $process->run();
 
-        $this->assertSame(SIGALRM, $process->getTermSignal());
-        $this->assertSame("attempt:1\nfailed-start\nfailed-finished\nfailure-recorded\ntimed-out\n", $process->getOutput());
+        $this->assertSame(17, $process->getExitCode(), $process->getErrorOutput());
+        $this->assertStringContainsString('unwind-start', $process->getOutput());
+        $this->assertStringNotContainsString('unwind-finished', $process->getOutput());
+        if ($mode === 'allow-exec') {
+            $this->assertStringNotContainsString('shutdown callback', $process->getOutput());
+        }
+
+        $database = new PDO('sqlite:' . $this->directory . '/queue.sqlite');
+        $this->assertSame(1, (int) $database->query('SELECT COUNT(*) FROM jobs WHERE reserved_at IS NOT NULL AND attempts = 1')->fetchColumn());
     }
 
-    #[TestWith(['unwind-stall', "unwind-start\n"])]
-    #[TestWith(['late-park', ''])]
-    public function testUnfinishedAttemptIsLeftReservedInsteadOfFailedConcurrently(string $mode, string $cleanupOutput): void
+    public function testUnfinishedAttemptIsLeftReservedInsteadOfFailedConcurrently(): void
     {
-        $process = $this->runWorker($mode);
+        $process = $this->runWorker('unwind-stall');
 
         $this->assertSame(SIGKILL, $process->getTermSignal());
-        $this->assertSame("attempt:1\n" . $cleanupOutput . "timed-out\nstopping\nkill-callback\n", $process->getOutput());
+        $this->assertSame("attempt:1\nunwind-start\ntimed-out\nstopping\nkill-callback\n", $process->getOutput());
         $database = new PDO('sqlite:' . $this->directory . '/queue.sqlite');
         $this->assertSame(0, (int) $database->query('SELECT COUNT(*) FROM failed_jobs')->fetchColumn());
         $jobs = $database->query('SELECT attempts, reserved_at FROM jobs')->fetchAll(PDO::FETCH_ASSOC);

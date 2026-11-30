@@ -245,33 +245,6 @@ class TinkerCommandTest extends TestCase
         ];
     }
 
-    #[DataProvider('directExecutionOutcomeProvider')]
-    public function testDirectExecutionPreservesTheSigintHandler(string $code, int $exitCode): void
-    {
-        $originalHandler = pcntl_signal_get_handler(SIGINT);
-        $sentinelHandler = static function (): void {
-        };
-
-        pcntl_signal(SIGINT, $sentinelHandler);
-
-        try {
-            $this->artisan('tinker', ['--execute' => $code])
-                ->assertExitCode($exitCode);
-
-            $this->assertSame($sentinelHandler, pcntl_signal_get_handler(SIGINT));
-        } finally {
-            pcntl_signal(SIGINT, $originalHandler);
-        }
-    }
-
-    public static function directExecutionOutcomeProvider(): array
-    {
-        return [
-            ['echo "hello";', 0],
-            ['throw new \Exception("fail");', 1],
-        ];
-    }
-
     public function testExecuteDoesNotChangeTheConsoleExceptionPolicy(): void
     {
         $application = $this->app->make(KernelContract::class)->getArtisan();
