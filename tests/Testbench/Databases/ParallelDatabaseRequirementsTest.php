@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Testbench\Databases;
 
+use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Testing\DatabaseMigrations;
 use Hypervel\Support\Env;
@@ -19,10 +20,12 @@ class ParallelDatabaseRequirementsTest extends TestCase
     /**
      * @param class-string<ParallelDatabaseRequirementsFixture> $fixtureClass
      */
-    #[TestWith([ParallelSqliteRequirementsFixture::class])]
-    #[TestWith([ParallelSqliteMigrationsFixture::class])]
-    #[TestWith([ParallelPostgresMigrationsFixture::class, 'Requires pgsql to be configured for "sqlite" database connection'])]
-    public function testWorkerDatabaseIsCreatedOnlyForMatchingRequirements(string $fixtureClass, ?string $expectedSkip = null): void
+    #[TestWith([ParallelSqliteRequirementsFixture::class, true])]
+    #[TestWith([ParallelSqliteMigrationsFixture::class, true])]
+    #[TestWith([ParallelSqliteReportingFixture::class, true])]
+    #[TestWith([IndependentSqliteReportingFixture::class, false])]
+    #[TestWith([ParallelPostgresMigrationsFixture::class, false, 'Requires pgsql to be configured for "sqlite" database connection'])]
+    public function testWorkerDatabaseIsCreatedOnlyForMatchingRequirements(string $fixtureClass, bool $expectsWorkerDatabase, ?string $expectedSkip = null): void
     {
         $directory = ParallelTesting::tempDir('ParallelDatabaseRequirementsTest');
         $files = new Filesystem;
@@ -68,7 +71,7 @@ class ParallelDatabaseRequirementsTest extends TestCase
                 }
 
                 $this->assertSame($expectedSkip, $skip);
-                $this->assertSame($expectedSkip === null, is_file($database . '_test_' . $environment['TEST_TOKEN']));
+                $this->assertSame($expectsWorkerDatabase, is_file($database . '_test_' . $environment['TEST_TOKEN']));
             } finally {
                 $fixtureClass::tearDownAfterClass();
             }
@@ -134,4 +137,29 @@ class ParallelSqliteMigrationsFixture extends ParallelDatabaseRequirementsFixtur
 class ParallelPostgresMigrationsFixture extends ParallelDatabaseRequirementsFixture
 {
     use DatabaseMigrations;
+}
+
+#[RequiresDatabase('sqlite', '>=3.0.0', connection: 'reporting')]
+class ParallelSqliteReportingFixture extends ParallelDatabaseRequirementsFixture
+{
+    /**
+     * Point the reporting connection at the same worker database.
+     */
+    protected function defineEnvironment(Application $app): void
+    {
+        $config = $app->make('config');
+        $config->set('database.connections.reporting', $config->array('database.connections.sqlite'));
+    }
+}
+
+#[RequiresDatabase('sqlite', '>=3.0.0', connection: 'reporting')]
+class IndependentSqliteReportingFixture extends ParallelDatabaseRequirementsFixture
+{
+    /**
+     * Give the reporting connection its own in-memory database.
+     */
+    protected function defineEnvironment(Application $app): void
+    {
+        $app->make('config')->set('database.connections.reporting', ['driver' => 'sqlite', 'database' => ':memory:']);
+    }
 }

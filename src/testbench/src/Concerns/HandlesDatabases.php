@@ -6,6 +6,7 @@ namespace Hypervel\Testbench\Concerns;
 
 use Closure;
 use Hypervel\Config\Repository;
+use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\Events\DatabaseRefreshed;
 use Hypervel\Database\SQLiteDatabase;
 use Hypervel\Foundation\Testing\DatabaseMigrations;
@@ -41,7 +42,11 @@ trait HandlesDatabases
             $requirement->handle(
                 $app,
                 fn ($method, $parameters) => $this->{$method}(...$parameters),
-                $prepareDatabase,
+                function (ConnectionInterface $connection) use ($prepareDatabase): void {
+                    if ($this->usesParallelDatabase($connection)) {
+                        $prepareDatabase();
+                    }
+                },
             );
         }
 

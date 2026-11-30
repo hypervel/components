@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Foundation\Testing\Attributes;
 
+use Hypervel\Database\ConnectionInterface;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
@@ -50,26 +51,26 @@ class RequiresDatabaseTest extends TestCase
         $this->assertFalse($skipped);
     }
 
-    #[TestWith(['sqlite', 'sqlite', 1])]
-    #[TestWith(['pgsql', 'sqlite', 0])]
-    #[TestWith(['sqlite', 'reporting', 0])]
-    public function testOnlyAMatchingDefaultConnectionIsPrepared(string $driver, string $connection, int $expectedCalls): void
+    #[TestWith(['sqlite', 'sqlite', 'sqlite'])]
+    #[TestWith(['pgsql', 'sqlite', null])]
+    #[TestWith(['sqlite', 'reporting', 'reporting'])]
+    public function testPreparationReceivesTheMatchingConnection(string $driver, string $connection, ?string $expected): void
     {
         config([
             'database.default' => 'sqlite',
             'database.connections.reporting' => ['driver' => 'sqlite', 'database' => ':memory:'],
         ]);
 
-        $calls = 0;
+        $prepared = null;
         (new RequiresDatabase($driver, connection: $connection))->handle(
             $this->app,
             static function (): void {},
-            static function () use (&$calls): void {
-                ++$calls;
+            static function (ConnectionInterface $connection) use (&$prepared): void {
+                $prepared = $connection->getName();
             },
         );
 
-        $this->assertSame($expectedCalls, $calls);
+        $this->assertSame($expected, $prepared);
     }
 
     public function testAcceptsArrayOfDrivers(): void

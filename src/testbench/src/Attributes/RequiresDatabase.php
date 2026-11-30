@@ -7,6 +7,7 @@ namespace Hypervel\Testbench\Attributes;
 use Attribute;
 use Closure;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Database\ConnectionInterface;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\DB;
@@ -53,9 +54,9 @@ final class RequiresDatabase implements Actionable
      * Handle the attribute.
      *
      * @param Closure(string, array<int, mixed>):void $action
-     * @param null|Closure():void $prepareDefaultDatabase called when the default connection's driver matches, before checking its version
+     * @param null|Closure(ConnectionInterface):void $prepareDatabase called when the driver matches, before checking its version
      */
-    public function handle(ApplicationContract $app, Closure $action, ?Closure $prepareDefaultDatabase = null): mixed
+    public function handle(ApplicationContract $app, Closure $action, ?Closure $prepareDatabase = null): mixed
     {
         $connection = DB::connection($this->connection);
 
@@ -84,8 +85,8 @@ final class RequiresDatabase implements Actionable
         }
 
         // Creating the worker database purges the connection, so resolve it again before checking its version.
-        if ($prepareDefaultDatabase !== null && $connection->getName() === $app->make('config')->nullableString('database.default')) {
-            $prepareDefaultDatabase();
+        if ($prepareDatabase !== null) {
+            $prepareDatabase($connection);
             $connection = DB::connection($this->connection);
         }
 

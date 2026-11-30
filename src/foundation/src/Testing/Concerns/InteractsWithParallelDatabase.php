@@ -6,6 +6,7 @@ namespace Hypervel\Foundation\Testing\Concerns;
 
 use Hypervel\Contracts\Config\Repository as ConfigContract;
 use Hypervel\Database\ConfigurationUrlParser;
+use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\QueryException;
 use Hypervel\Database\SQLiteDatabase;
 use Hypervel\Support\Env;
@@ -21,8 +22,8 @@ use InvalidArgumentException;
  *    connection's database name to {database}_test_{token} before
  *    defineEnvironment() runs, so custom connections derived from the
  *    default connection inherit the correct database name.
- * 2. Database creation (before Testbench database requirements and in database
- *    traits): ensures the per-worker database exists, creating it on demand.
+ * 2. Database creation: Testbench and the database testing traits create
+ *    the worker database when a test needs it.
  *
  * In-memory SQLite databases are skipped — each worker process gets its
  * own memory space naturally.
@@ -87,12 +88,34 @@ trait InteractsWithParallelDatabase
     }
 
     /**
+     * Determine whether a test connection targets the default worker database.
+     */
+    protected function usesParallelDatabase(ConnectionInterface $connection): bool
+    {
+        /** @var ConfigContract $config */
+        $config = $this->app->make('config');
+        $default = $config->nullableString('database.default', null);
+
+        if ($default === null) {
+            return false;
+        }
+
+        if ($connection->getName() === $default) {
+            return true;
+        }
+
+        $configuration = $config->nullableArray("database.connections.{$default}", null);
+
+        return ($configuration['driver'] ?? null) === $connection->getDriverName()
+            && ($configuration['database'] ?? null) === $connection->getDatabaseName();
+    }
+
+    /**
      * Ensure the per-worker database exists, creating it if needed.
      *
-     * Called before Testbench database requirements and from database testing
-     * traits (RefreshDatabase, DatabaseMigrations, DatabaseTruncation,
-     * DatabaseTransactions) after the app is booted and connections are available.
-     * The config has already been rewritten by configureParallelDatabaseName().
+     * Testbench calls this after a requirement matches the driver of a connection
+     * that uses the worker database, before it checks the server version. Database
+     * testing traits also call it after the app boots.
      *
      * No-op when not running in parallel or when using in-memory SQLite.
      */
