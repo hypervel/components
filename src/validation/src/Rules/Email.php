@@ -97,16 +97,18 @@ class Email implements Rule, DataAwareRule, ValidatorAwareRule, Transient
      */
     public static function default(): static
     {
-        if (static::$defaultCallback === null) {
+        $email = static::$defaultCallback;
+
+        if (is_callable($email)) {
+            $email = $email();
+        }
+
+        if ($email === null) {
             return new static;
         }
 
-        $email = is_callable(static::$defaultCallback)
-            ? call_user_func(static::$defaultCallback)
-            : static::$defaultCallback;
-
         if (! $email instanceof static) {
-            throw new InvalidArgumentException('The default callback must return an instance of ' . static::class . '.');
+            throw new InvalidArgumentException('The default callback must return an instance of ' . static::class . ' or null.');
         }
 
         return clone $email;

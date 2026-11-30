@@ -10,8 +10,10 @@ use Hypervel\Contracts\Validation\ValidationRule;
 use Hypervel\Engine\Channel;
 use Hypervel\Tests\TestCase;
 use Hypervel\Validation\Rules\Email;
+use Hypervel\Validation\Rules\File;
 use Hypervel\Validation\Rules\Password;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function Hypervel\Coroutine\parallel;
 
@@ -86,12 +88,23 @@ class ValidationDefaultRuleIsolationTest extends TestCase
         $this->assertSame(['string', 'min:12'], $default);
     }
 
+    #[TestWith([Email::class])]
+    #[TestWith([File::class])]
+    #[TestWith([Password::class])]
+    public function testNullCallbackResultUsesTheBuiltInDefault(string $rule): void
+    {
+        $default = $rule::default();
+        $rule::defaults(static fn () => null);
+
+        $this->assertEquals($default, $rule::default());
+    }
+
     public function testInvalidCallableResultIsRejected(): void
     {
         Password::defaults(static fn (): Email => new Email);
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('The default callback must return an instance of ' . Password::class . '.');
+        $this->expectExceptionMessageIs('The default callback must return an instance of ' . Password::class . ' or null.');
 
         Password::default();
     }

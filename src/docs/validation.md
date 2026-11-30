@@ -3492,7 +3492,7 @@ You may convert a `Password` rule object to a string suitable for the HTML `pass
 <a name="defining-default-password-rules"></a>
 #### Defining Default Password Rules
 
-You may find it convenient to specify the default validation rules for passwords in a single location of your application. You can easily accomplish this using the `Password::defaults` method, which accepts a closure. The closure given to the `defaults` method should return the default configuration of the Password rule. Typically, the `defaults` rule should be called within the `boot` method of one of your application's service providers:
+You may find it convenient to specify the default validation rules for passwords in a single location of your application. You can easily accomplish this using the `Password::defaults` method, which accepts a closure. The closure may return a configured Password rule or `null` to use the built-in eight-character minimum. Typically, the `defaults` rule should be called within the `boot` method of one of your application's service providers:
 
 ```php
 use Hypervel\Validation\Rules\Password;
