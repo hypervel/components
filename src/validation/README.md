@@ -7,6 +7,7 @@ Documentation: https://hypervel.org/docs/validation
 
 ## Differences From Laravel
 
+- Hypervel throws if a default callback for `Email`, `File`, or `Password` returns anything other than an instance of that rule or `null`. Laravel accepts any `Rule` instance for `File` and `Password`. Its `Email` rule uses the built-in default for other results.
 - String rule parameters use standard CSV quoting with literal backslashes. See [rule parameters](https://hypervel.org/docs/validation#rule-parameters).
 - The `encoding` rule rejects numbers, booleans, and non-nullable `null`; it does not coerce scalar values to strings.
 - Date comparison rules allow a referenced field to be missing or `null` unless it is also required. Unparseable date strings and invalid referenced values fail validation instead of being compared with `null`.

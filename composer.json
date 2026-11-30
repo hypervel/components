@@ -71,7 +71,7 @@
         "league/flysystem-read-only": "^3.25.1",
         "league/oauth2-server": "^9.4",
         "league/uri": "^7.6",
-        "monolog/monolog": "^3.10",
+        "monolog/monolog": "^3.13",
         "nesbot/carbon": "^3.13.1",
         "nikic/php-parser": "^5.7",
         "nunomaduro/termwind": "^2.0",

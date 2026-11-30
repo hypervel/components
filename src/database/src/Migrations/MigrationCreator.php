@@ -14,6 +14,8 @@ use Hypervel\Support\Str;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function Hypervel\Filesystem\glob_quote;
+
 class MigrationCreator
 {
     protected const string CURRENT_MIGRATION_PATH_CONTEXT_KEY_PREFIX = '__database.migration_creator.current_path.';
@@ -75,7 +77,7 @@ class MigrationCreator
     protected function ensureMigrationDoesntAlreadyExist(string $name, ?string $migrationPath = null): void
     {
         if (! empty($migrationPath)) {
-            $migrationFiles = $this->matchingFiles($migrationPath . '/*.php');
+            $migrationFiles = $this->matchingFiles(glob_quote($migrationPath) . '/*.php');
 
             foreach ($migrationFiles as $migrationFile) {
                 $this->files->requireOnce($migrationFile);
@@ -199,7 +201,7 @@ class MigrationCreator
 
         $date = Date::now();
 
-        while ($this->matchingFiles($path . '/' . $date->format('Y_m_d_His') . '_*.php')) {
+        while ($this->matchingFiles(glob_quote($path) . '/' . $date->format('Y_m_d_His') . '_*.php')) {
             $date = $date->addSecond();
         }
 

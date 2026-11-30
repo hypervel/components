@@ -5490,7 +5490,8 @@ class Builder implements BuilderContract
     }
 
     /**
-     * Identify rows for limited or joined updates and deletes on SQLite tables without a rowid.
+     * Set the unique, non-null column that identifies rows for limited or joined SQLite writes.
+     * Joined mass pruning on MySQL and MariaDB also uses this column in place of the model's primary key.
      *
      * @return $this
      */

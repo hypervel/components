@@ -26,7 +26,7 @@
     "require": {
         "php": "^8.4",
         "hypervel/attributes": "^0.4",
-        "monolog/monolog": "^3.10",
+        "monolog/monolog": "^3.13",
         "nesbot/carbon": "^3.13.1",
         "psr/container": "^2.0.1",
         "psr/http-message": "^2.0",

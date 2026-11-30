@@ -10,6 +10,7 @@ use RuntimeException;
 use Symfony\Component\Finder\SplFileInfo;
 use Throwable;
 
+use function Hypervel\Filesystem\glob_quote;
 use function Hypervel\Filesystem\join_paths;
 
 /**
@@ -255,8 +256,9 @@ trait InteractsWithPublishedFiles
     {
         $filesystem = $this->app->make(Filesystem::class);
         $files = (new Collection($this->files ?? []))
-            ->transform(fn ($file) => $this->app->basePath($file))
-            ->map(fn ($file) => str_contains($file, '*') ? [...$filesystem->glob($file)] : $file)
+            ->map(fn ($file) => str_contains($file, '*')
+                ? [...$filesystem->glob(join_paths(glob_quote($this->app->basePath()), $file))]
+                : $this->app->basePath($file))
             ->flatten()
             ->filter(fn ($file) => $filesystem->exists($file))
             ->reject(static fn ($file) => str_ends_with($file, '.gitkeep') || str_ends_with($file, '.gitignore'))
@@ -286,7 +288,7 @@ trait InteractsWithPublishedFiles
             ? $this->app->basePath($directory)
             : $this->app->databasePath('migrations');
 
-        return $this->app->make('files')->glob(join_paths($migrationPath, "*{$filename}"))[0] ?? null;
+        return $this->app->make('files')->glob(join_paths(glob_quote($migrationPath), '*' . glob_quote($filename)))[0] ?? null;
     }
 
     /**

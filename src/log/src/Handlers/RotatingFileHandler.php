@@ -4,16 +4,22 @@ declare(strict_types=1);
 
 namespace Hypervel\Log\Handlers;
 
+use ErrorException;
+use FilesystemIterator;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Log\Handlers\Concerns\PerformsSafeStreamOperations;
 use Monolog\Handler\RotatingFileHandler as MonologRotatingFileHandler;
 use Monolog\LogRecord;
 use Override;
-use Throwable;
+use UnexpectedValueException;
 
 class RotatingFileHandler extends MonologRotatingFileHandler
 {
     use PerformsSafeStreamOperations;
 
+    /**
+     * Close the stream and rotate its files when needed.
+     */
     #[Override]
     public function close(): void
     {
@@ -24,6 +30,9 @@ class RotatingFileHandler extends MonologRotatingFileHandler
         }
     }
 
+    /**
+     * Write the record and rotate the log on schedule.
+     */
     #[Override]
     protected function write(LogRecord $record): void
     {
@@ -43,6 +52,9 @@ class RotatingFileHandler extends MonologRotatingFileHandler
         }
     }
 
+    /**
+     * Remove expired logs without replacing the error handler shared by other coroutines.
+     */
     #[Override]
     protected function rotate(): void
     {
@@ -55,12 +67,13 @@ class RotatingFileHandler extends MonologRotatingFileHandler
         }
 
         try {
-            $logFiles = glob($this->getGlobPattern());
-        } catch (Throwable) {
+            $logFiles = $this->findRotatedFiles();
+        } catch (ErrorException $warning) {
+            $this->handleStreamWarning($warning);
             return;
         }
 
-        if ($logFiles === false || $this->maxFiles >= count($logFiles)) {
+        if ($this->maxFiles >= count($logFiles)) {
             return;
         }
 
@@ -75,8 +88,8 @@ class RotatingFileHandler extends MonologRotatingFileHandler
 
             try {
                 $deleted = unlink($file);
-            } catch (Throwable) {
-                $deleted = false;
+            } catch (ErrorException $warning) {
+                $deleted = $this->handleStreamWarning($warning);
             }
 
             if (! $deleted) {
@@ -88,8 +101,8 @@ class RotatingFileHandler extends MonologRotatingFileHandler
             while ($directory !== $basePath) {
                 try {
                     $entries = scandir($directory);
-                } catch (Throwable) {
-                    break;
+                } catch (ErrorException $warning) {
+                    $entries = $this->handleStreamWarning($warning);
                 }
 
                 if ($entries === false || count(array_diff($entries, ['.', '..'])) > 0) {
@@ -98,8 +111,8 @@ class RotatingFileHandler extends MonologRotatingFileHandler
 
                 try {
                     $removed = rmdir($directory);
-                } catch (Throwable) {
-                    $removed = false;
+                } catch (ErrorException $warning) {
+                    $removed = $this->handleStreamWarning($warning);
                 }
 
                 if (! $removed) {
@@ -107,6 +120,62 @@ class RotatingFileHandler extends MonologRotatingFileHandler
                 }
 
                 $directory = dirname($directory);
+            }
+        }
+    }
+
+    /**
+     * Find rotated files without swallowing cancellation from a stream wrapper.
+     *
+     * Monolog's nested iterator uses CATCH_GET_CHILD, which suppresses cancellation along with directory errors.
+     */
+    #[Override]
+    protected function findRotatedFiles(): array
+    {
+        $pattern = $this->getGlobPattern();
+        // Monolog quotes literal [, * and ? as bracket expressions in the directory prefix.
+        preg_match('{^(?:[^*?\[]|\[[*?\[]\])*}', $pattern, $literalPrefix);
+        $slashPosition = strrpos($literalPrefix[0], '/');
+        $directory = $slashPosition === false ? './' : strtr(substr($pattern, 0, $slashPosition + 1), ['[[]' => '[', '[*]' => '*', '[?]' => '?']);
+        $relativePattern = $slashPosition === false ? $pattern : substr($pattern, $slashPosition + 1);
+
+        $files = [];
+        $this->collectRotatedFiles($directory, $relativePattern, $files);
+
+        return $files;
+    }
+
+    /**
+     * Descend through directories matching each segment of the rotation pattern.
+     *
+     * @param list<string> $files
+     */
+    private function collectRotatedFiles(string $directory, string $pattern, array &$files): void
+    {
+        [$segment, $remaining] = array_pad(explode('/', $pattern, 2), 2, null);
+
+        try {
+            $entries = new FilesystemIterator($directory, FilesystemIterator::SKIP_DOTS | FilesystemIterator::CURRENT_AS_SELF);
+
+            foreach ($entries as $entry) {
+                $name = $entry->getFilename();
+                if (! fnmatch($segment, $name, FNM_NOESCAPE)) {
+                    continue;
+                }
+
+                $path = $directory . $name;
+                if ($remaining === null) {
+                    if (is_file($path)) {
+                        $files[] = $path;
+                    }
+                } elseif (! is_link($path) && is_dir($path)) {
+                    $this->collectRotatedFiles($path . '/', $remaining, $files);
+                }
+            }
+        } catch (ErrorException|UnexpectedValueException $exception) {
+            // Skip unreadable directories, but propagate cancellation from stream wrappers.
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
             }
         }
     }

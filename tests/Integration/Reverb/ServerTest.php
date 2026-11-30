@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Reverb;
 
+use Hypervel\Support\Facades\Broadcast;
+use Hypervel\Testbench\Foundation\Application as TestbenchApplication;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Swoole\Coroutine\Http\Client;
 
@@ -363,28 +365,44 @@ class ServerTest extends ReverbIntegrationTestCase
 
     // ── Broadcasting ───────────────────────────────────────────────────
 
-    public function testCanReceiveABroadcastFromTheServer(): void
+    public function testCanReceiveAMessageBroadcastFromTheServer(): void
     {
-        ['client' => $clientOne, 'socketId' => $socketIdOne] = $this->connect();
-        $this->subscribe($clientOne, $socketIdOne, 'test-channel');
+        $app = TestbenchApplication::create();
+        $clients = [];
 
-        ['client' => $clientTwo, 'socketId' => $socketIdTwo] = $this->connect();
-        $this->subscribe($clientTwo, $socketIdTwo, 'test-channel');
+        try {
+            config(['broadcasting.connections.reverb' => [
+                'driver' => 'reverb',
+                'app_id' => $this->appId,
+                'key' => $this->appKey,
+                'secret' => $this->appSecret,
+                'options' => ['host' => $this->getServerHost(), 'port' => $this->getServerPort(), 'scheme' => 'http'],
+            ]]);
 
-        $this->triggerEvent('test-channel', 'App\Events\TestEvent', ['foo' => 'bar']);
+            for ($i = 0; $i < 3; ++$i) {
+                ['client' => $client, 'socketId' => $socketId] = $this->connect();
+                $clients[] = $client;
+                $this->subscribe($client, $socketId, 'test-channel');
+            }
 
-        $msgOne = $this->recv($clientOne);
-        $msgTwo = $this->recv($clientTwo);
+            Broadcast::on('test-channel')->via('reverb')->as('OrderShipped')->with(['order_id' => 42])->sendNow();
 
-        $this->assertNotNull($msgOne);
-        $this->assertNotNull($msgTwo);
-
-        $dataOne = json_decode($msgOne, associative: true);
-        $this->assertSame('App\Events\TestEvent', $dataOne['event']);
-        $this->assertSame('test-channel', $dataOne['channel']);
-
-        $this->disconnect($clientOne);
-        $this->disconnect($clientTwo);
+            foreach ($clients as $client) {
+                $frame = $this->recv($client);
+                $this->assertNotNull($frame);
+                $this->assertSame([
+                    'event' => 'OrderShipped',
+                    'data' => '{"order_id":42}',
+                    'channel' => 'test-channel',
+                ], $this->decodeEventMessage($frame));
+            }
+        } finally {
+            foreach ($clients as $client) {
+                $this->disconnect($client);
+            }
+            $app->terminate();
+            $app->flush();
+        }
     }
 
     public function testCanHandleAnEventOnPresenceChannel(): void

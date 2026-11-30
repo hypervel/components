@@ -382,6 +382,8 @@ Integration tests that use an external service must use that service's test trai
 | `InteractsWithMeilisearch` | Meilisearch | `MEILISEARCH_HOST`, `MEILISEARCH_PORT`, `MEILISEARCH_KEY` |
 | `InteractsWithTypesense` | Typesense | `TYPESENSE_HOST`, `TYPESENSE_PORT`, `TYPESENSE_API_KEY`, `TYPESENSE_PROTOCOL` |
 | `InteractsWithAlgolia` | Algolia | `ALGOLIA_APP_ID`, `ALGOLIA_SECRET` |
+| `InteractsWithMailpit` | Mailpit | `MAILPIT_HOST`, `MAILPIT_SMTP_PORT`, `MAILPIT_HTTP_PORT` |
+| `InteractsWithMercure` | Mercure | `MERCURE_URL`, `MERCURE_JWT_SECRET` |
 | `InteractsWithServer` | Engine test servers | `TEST_SERVER_HOST` |
 
 The Meilisearch, Typesense, and Algolia traits require their corresponding client package: `meilisearch/meilisearch-php`, `typesense/typesense-php`, or `algolia/algoliasearch-client-php`.
@@ -393,6 +395,8 @@ These traits are required for external-service tests to work correctly under Par
 The traits handle service-specific setup and cleanup. If a service is not configured, the trait skips the test before connecting. If the service is configured but unreachable or misconfigured, the test fails.
 
 The search traits create a worker-specific prefix from `TEST_TOKEN`. Prefix test indexes and collections with `$this->meilisearchTestPrefix`, `$this->typesenseTestPrefix`, or `$this->algoliaTestPrefix`. Cleanup only removes resources that start with the matching prefix.
+
+`InteractsWithMailpit` points the `smtp` mailer at Mailpit and makes it the default. Send mail to addresses at `$this->mailpitDomain` and read the delivered messages with `$this->mailpitMessages()`. Cleanup deletes only messages sent to that domain.
 
 <a name="parallel-testing-and-redis"></a>
 #### Parallel Testing and Redis

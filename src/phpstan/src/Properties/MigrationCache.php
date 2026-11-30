@@ -24,6 +24,7 @@ use function getmypid;
 use function glob;
 use function hash;
 use function hash_file;
+use function Hypervel\Filesystem\glob_quote;
 use function implode;
 use function is_array;
 use function is_file;
@@ -199,7 +200,7 @@ class MigrationCache
     private function cleanupOldCacheFiles(string $currentFingerprint): void
     {
         $currentCacheFile = sprintf('%s%s.cache', self::CACHE_PREFIX, $currentFingerprint);
-        $files = glob(sprintf('%s/%s*.cache', $this->cacheDirectory, self::CACHE_PREFIX)) ?: [];
+        $files = glob(sprintf('%s/%s*.cache', glob_quote($this->cacheDirectory), self::CACHE_PREFIX)) ?: [];
 
         foreach (array_filter($files, static fn (string $file): bool => ! str_ends_with($file, $currentCacheFile)) as $file) {
             @unlink($file);

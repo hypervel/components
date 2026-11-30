@@ -15,6 +15,7 @@ use Hypervel\Testbench\Workbench\Actions\RemoveAssetSymlinkFolders;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Throwable;
 
+use function Hypervel\Filesystem\glob_quote;
 use function Hypervel\Filesystem\join_paths;
 
 #[AsCommand(name: 'package:purge-skeleton', description: 'Purge skeleton folder to original state')]
@@ -83,10 +84,10 @@ class PurgeSkeletonCommand extends Command
         ))->handle(
             (new LazyCollection(function () use ($filesystem) {
                 yield $this->hypervel->databasePath('database.sqlite');
-                yield $filesystem->glob($this->hypervel->basePath(join_paths('routes', 'testbench-*.php')));
-                yield $filesystem->glob($this->hypervel->storagePath(join_paths('app', 'public', '*')));
-                yield $filesystem->glob($this->hypervel->storagePath(join_paths('app', '*')));
-                yield $filesystem->glob($this->hypervel->storagePath(join_paths('framework', 'sessions', '*')));
+                yield $filesystem->glob(glob_quote($this->hypervel->basePath('routes')) . '/testbench-*.php');
+                yield $filesystem->glob(glob_quote($this->hypervel->storagePath('app/public')) . '/*');
+                yield $filesystem->glob(glob_quote($this->hypervel->storagePath('app')) . '/*');
+                yield $filesystem->glob(glob_quote($this->hypervel->storagePath('framework/sessions')) . '/*');
             }))->flatten()
         ));
 
@@ -96,10 +97,10 @@ class PurgeSkeletonCommand extends Command
             pretending: $pretending,
         ))->handle(
             (new LazyCollection($files))
-                ->map(fn (string $file) => $this->hypervel->basePath($file))
-                ->map(static fn (string $file) => str_contains($file, '*') ? [...$filesystem->glob($file)] : $file)
+                ->map(fn (string $file) => str_contains($file, '*')
+                    ? [...$filesystem->glob(join_paths(glob_quote($this->hypervel->basePath()), $file))]
+                    : $this->hypervel->basePath($file))
                 ->flatten()
-                ->reject(static fn (string $file) => str_contains($file, '*'))
         ));
 
         $run(fn () => (new Actions\DeleteDirectories(
@@ -108,10 +109,10 @@ class PurgeSkeletonCommand extends Command
             pretending: $pretending,
         ))->handle(
             (new Collection($directories))
-                ->map(fn (string $directory) => $this->hypervel->basePath($directory))
-                ->map(static fn (string $directory) => str_contains($directory, '*') ? [...$filesystem->glob($directory)] : $directory)
+                ->map(fn (string $directory) => str_contains($directory, '*')
+                    ? [...$filesystem->glob(join_paths(glob_quote($this->hypervel->basePath()), $directory))]
+                    : $this->hypervel->basePath($directory))
                 ->flatten()
-                ->reject(static fn (string $directory) => str_contains($directory, '*'))
         ));
 
         if (! $pretending) {

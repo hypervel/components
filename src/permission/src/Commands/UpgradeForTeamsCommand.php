@@ -9,6 +9,8 @@ use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Throwable;
 
+use function Hypervel\Filesystem\glob_quote_prefix;
+
 #[AsCommand(name: 'permission:setup-teams')]
 class UpgradeForTeamsCommand extends Command
 {
@@ -106,7 +108,7 @@ class UpgradeForTeamsCommand extends Command
      */
     protected function alreadyExistingMigrations(): array
     {
-        $matchingFiles = glob($this->getMigrationPath('*'));
+        $matchingFiles = glob(glob_quote_prefix($this->getMigrationPath('*'), database_path('migrations')));
 
         if ($matchingFiles === false) {
             return [];

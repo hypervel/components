@@ -110,6 +110,14 @@ class OAuthAccounts
     }
 
     /**
+     * Determine whether shared credential caching is enabled.
+     */
+    public static function cacheEnabled(ConfigRepository $config): bool
+    {
+        return $config->boolean('saloon.oauth_accounts.cache.enabled', false);
+    }
+
+    /**
      * Configure the account partition resolver.
      *
      * The column and callback persist for the worker lifetime and affect every account operation.
@@ -234,7 +242,7 @@ class OAuthAccounts
         $this->ensurePartition($identity);
         $read = fn (): OAuthAccount => $identity->query()->useWritePdo()->firstOrFail()->unsetRelations();
 
-        $account = $this->cacheEnabled()
+        $account = static::cacheEnabled($this->config)
             ? $this->cacheCoordinator->fill(
                 $this->cache(),
                 $identity->newModel(...),
@@ -254,7 +262,7 @@ class OAuthAccounts
      */
     public function invalidate(OAuthAccountIdentity $identity): void
     {
-        if (! $this->cacheEnabled()) {
+        if (! static::cacheEnabled($this->config)) {
             return;
         }
 
@@ -534,14 +542,6 @@ class OAuthAccounts
             $exception instanceof GuzzleResponseException => $exception->getResponse(),
             default => null,
         };
-    }
-
-    /**
-     * Determine whether shared credential caching is enabled.
-     */
-    protected function cacheEnabled(): bool
-    {
-        return $this->config->boolean('saloon.oauth_accounts.cache.enabled', false);
     }
 
     /**

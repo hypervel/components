@@ -58,10 +58,13 @@ class MigrationsAreUpToDate extends Diagnostic implements Fixable
         $migrator = app('migrator');
 
         try {
-            $files = $migrator->getMigrationFiles(array_values(array_unique([
-                ...$migrator->paths(),
-                database_path('migrations'),
-            ])));
+            $paths = $migrator->paths();
+
+            if (is_dir($directory = database_path('migrations'))) {
+                $paths[] = $directory;
+            }
+
+            $files = $migrator->getMigrationFiles(array_values(array_unique($paths)));
 
             if ($files === []) {
                 return $this->pass('no-files');

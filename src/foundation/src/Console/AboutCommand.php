@@ -13,6 +13,8 @@ use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function Hypervel\Filesystem\glob_quote;
+
 #[AsCommand(name: 'about')]
 class AboutCommand extends Command
 {
@@ -254,9 +256,9 @@ class AboutCommand extends Command
     /**
      * Determine whether the given directory has PHP files.
      */
-    protected function hasPhpFiles(string $path, string $extension = 'php'): bool
+    protected function hasPhpFiles(string $path): bool
     {
-        $files = @glob($path . "/*.{$extension}");
+        $files = @glob(glob_quote($path) . '/*.php');
 
         return $files !== false && $files !== [];
     }

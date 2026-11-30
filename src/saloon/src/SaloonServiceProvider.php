@@ -67,7 +67,7 @@ class SaloonServiceProvider extends ServiceProvider
             DateTimeImmutable::class,
             BaseCarbonImmutable::class,
             CarbonImmutable::class,
-            OAuthAccounts::accountModel(),
+            ...(OAuthAccounts::cacheEnabled($config) ? [OAuthAccounts::accountModel()] : []),
         ]);
 
         $connection = $config->string('saloon.connection.name');

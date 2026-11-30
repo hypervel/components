@@ -7,6 +7,7 @@ namespace Hypervel\Console;
 use Hypervel\Filesystem\Filesystem;
 use RuntimeException;
 
+use function Hypervel\Filesystem\glob_quote;
 use function Hypervel\Filesystem\join_paths;
 
 abstract class MigrationGeneratorCommand extends Command
@@ -92,7 +93,7 @@ abstract class MigrationGeneratorCommand extends Command
     protected function migrationExists(string $table): bool
     {
         return $this->matchingMigrationFiles(
-            join_paths($this->hypervel->databasePath('migrations'), '*_*_*_*_create_' . $table . '_table.php')
+            join_paths(glob_quote($this->hypervel->databasePath('migrations')), '*_*_*_*_create_' . glob_quote($table) . '_table.php')
         ) !== [];
     }
 

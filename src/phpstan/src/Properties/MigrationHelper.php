@@ -206,6 +206,10 @@ class MigrationHelper
         $paths = $this->getMigrationPaths();
 
         if ($this->databaseMigrationPath === [] && $paths !== []) {
+            if (! is_dir($directory = database_path('migrations'))) {
+                unset($paths[$directory]);
+            }
+
             // Unlike upstream, default discovery is migrate's: a later path's migration replaces an
             // earlier one of the same name, so a published copy replaces its package's original.
             return $this->migrationFiles = array_map(

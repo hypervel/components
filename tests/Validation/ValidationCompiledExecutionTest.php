@@ -480,10 +480,32 @@ class ValidationCompiledExecutionTest extends TestCase
         }
     }
 
+    public function testNumericArithmeticLimitsTheWrittenLengthOfEitherInput(): void
+    {
+        $withinLimit = '+' . str_repeat('0', 4094) . '1';
+        $oversized = '+' . str_repeat('0', 4095) . '1';
+
+        foreach ([Validator::class, DelegatedValidationValidator::class] as $validatorClass) {
+            $passes = fn (array $data, array $rules): bool => $this->makeValidator($data, ['value' => $rules], validatorClass: $validatorClass)->passes();
+
+            $this->assertTrue($passes(['value' => $oversized], ['numeric']));
+
+            foreach (['size:1', 'min:1', 'max:1', 'between:1,1', 'multiple_of:1', 'gt:lower', 'gte:lower', 'lt:upper', 'lte:upper'] as $rule) {
+                $this->assertTrue($passes(['value' => " {$withinLimit} ", 'lower' => 0, 'upper' => 2], ['numeric', $rule]), $rule);
+                $this->assertFalse($passes(['value' => " {$oversized} ", 'lower' => 0, 'upper' => 2], ['numeric', $rule]), $rule);
+            }
+
+            foreach (['gt' => 2, 'gte' => 1, 'lt' => 0, 'lte' => 1] as $rule => $value) {
+                $this->assertTrue($passes(['value' => $value, 'other' => " {$withinLimit} "], ['numeric', $rule . ':other']), $rule);
+                $this->assertFalse($passes(['value' => $value, 'other' => " {$oversized} "], ['numeric', $rule . ':other']), $rule);
+            }
+        }
+    }
+
     public function testMultipleOfHonorsExponentOverridesWithoutRestrictingRuleLiterals(): void
     {
         foreach ([Validator::class, DelegatedValidationValidator::class] as $validatorClass) {
-            $validator = $this->makeValidator(['value' => '1e1001'], ['value' => 'multiple_of:1'], validatorClass: $validatorClass);
+            $validator = $this->makeValidator(['value' => '1e5000'], ['value' => 'multiple_of:1'], validatorClass: $validatorClass);
             $arguments = [];
             $validator->ensureExponentWithinAllowedRangeUsing(function (...$values) use (&$arguments): bool {
                 $arguments[] = $values;
@@ -492,7 +514,7 @@ class ValidationCompiledExecutionTest extends TestCase
             });
 
             $this->assertTrue($validator->passes());
-            $this->assertSame([[1001, 'value', '1e1001']], $arguments);
+            $this->assertSame([[5000, 'value', '1e5000']], $arguments);
             $this->assertTrue($this->makeValidator(['value' => 0], ['value' => 'multiple_of:1e1001'], validatorClass: $validatorClass)->passes());
         }
     }

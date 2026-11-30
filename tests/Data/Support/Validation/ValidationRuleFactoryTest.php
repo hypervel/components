@@ -14,13 +14,15 @@ use Hypervel\Tests\TestCase;
 use Hypervel\Validation\Rule;
 use ReflectionClass;
 
+use function Hypervel\Filesystem\glob_quote;
+
 class ValidationRuleFactoryTest extends TestCase
 {
     public function testMapsEveryValidationAttributeByItsKeyword(): void
     {
         $expected = [];
 
-        foreach (glob(dirname(__DIR__, 4) . '/src/data/src/Attributes/Validation/*.php') as $file) {
+        foreach (glob(glob_quote(dirname(__DIR__, 4)) . '/src/data/src/Attributes/Validation/*.php') as $file) {
             $class = 'Hypervel\Data\Attributes\Validation\\' . basename($file, '.php');
             $reflection = new ReflectionClass($class);
 

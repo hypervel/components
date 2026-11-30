@@ -15,6 +15,8 @@ use PHPUnit\Framework\Attributes\AfterClass;
 use RuntimeException;
 use Throwable;
 
+use function Hypervel\Filesystem\glob_quote;
+
 trait InteractsWithSqliteDatabaseFile
 {
     use InteractsWithPublishedFiles;
@@ -288,9 +290,9 @@ trait InteractsWithSqliteDatabaseFile
 
         $filesystem->delete(
             (new Collection([
-                ...$filesystem->glob(database_path('database.sqlite*.backup-*')),
-                ...$filesystem->glob(database_path('database.sqlite-*')),
-                ...$filesystem->glob(database_path('database.sqlite_test_*')),
+                ...$filesystem->glob(glob_quote(database_path()) . '/database.sqlite*.backup-*'),
+                ...$filesystem->glob(glob_quote(database_path()) . '/database.sqlite-*'),
+                ...$filesystem->glob(glob_quote(database_path()) . '/database.sqlite_test_*'),
             ]))->filter(static fn ($file) => $filesystem->exists($file))
                 ->all()
         );

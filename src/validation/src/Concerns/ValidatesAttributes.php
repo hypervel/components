@@ -48,6 +48,8 @@ use function with;
 
 trait ValidatesAttributes
 {
+    private const int MAX_NUMERIC_LENGTH = 4096;
+
     /**
      * Validate that an attribute was "accepted".
      *
@@ -3212,12 +3214,16 @@ trait ValidatesAttributes
     }
 
     /**
-     * Ensure the exponent is within the allowed range.
+     * Ensure the numeric input's written length and exponent are within the allowed range.
      */
     protected function ensureExponentWithinAllowedRange(string $attribute, mixed $value): mixed
     {
         if (! is_numeric($value)) {
             return $value;
+        }
+
+        if (is_string($value) && strlen($value) > self::MAX_NUMERIC_LENGTH) {
+            throw new MathException('Numeric input exceeds the maximum length for arithmetic validation.');
         }
 
         if (is_float($value)) {

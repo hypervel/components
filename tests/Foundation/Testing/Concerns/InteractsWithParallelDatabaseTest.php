@@ -24,6 +24,38 @@ class InteractsWithParallelDatabaseTest extends TestCase
     use InteractsWithParallelDatabase;
     use VerifiesDoubles;
 
+    #[DataProvider('namedConnectionServers')]
+    public function testNamedConnectionUsesTheWorkerDatabaseOnTheSameServer(
+        array $primary,
+        array $overrides,
+        bool $expected
+    ): void {
+        $config = $this->app->make('config');
+        $default = $primary + ['driver' => 'mysql', 'database' => 'app_test_1', 'host' => '127.0.0.1'];
+        $config->set('database.default', 'primary');
+        $config->set('database.connections.primary', $default);
+        $config->set('database.connections.reporting', array_replace($default, $overrides));
+
+        $this->assertSame($expected, $this->usesParallelDatabase(DB::connection('reporting')));
+    }
+
+    public static function namedConnectionServers(): iterable
+    {
+        yield 'copied connection' => [[], [], true];
+        yield 'separate server on another port' => [[], ['port' => 3307], false];
+        yield 'explicit default port' => [[], ['port' => 3306], true];
+        yield 'same hosts in a different order' => [
+            ['host' => ['primary', 'replica']],
+            ['host' => ['replica', 'primary']],
+            true,
+        ];
+        yield 'copied connection with a separate write host' => [
+            ['read' => ['host' => 'reader'], 'write' => ['host' => 'writer']],
+            [],
+            true,
+        ];
+    }
+
     public function testParallelTestDatabaseAppendsTokenToName(): void
     {
         $result = $this->parallelTestDatabase('testing', '3');

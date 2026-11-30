@@ -6,9 +6,12 @@ namespace Hypervel\Tests\Foundation\Support\Providers;
 
 use Hypervel\Auth\Events\Registered;
 use Hypervel\Auth\Listeners\SendEmailVerificationNotification;
+use Hypervel\Filesystem\Filesystem;
+use Hypervel\Foundation\Events\DiscoverEvents;
 use Hypervel\Foundation\Support\Providers\EventServiceProvider;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Integration\Foundation\Fixtures\EventDiscovery\Events\EventOne;
 use Hypervel\Tests\Integration\Foundation\Fixtures\EventDiscovery\Listeners\AbstractListener;
 use Hypervel\Tests\Integration\Foundation\Fixtures\EventDiscovery\Listeners\Listener;
@@ -134,6 +137,31 @@ class EventServiceProviderTest extends TestCase
         $paths = $reflection->invoke($provider);
 
         $this->assertSame(['/custom/path'], $paths);
+    }
+
+    public function testDiscoversListenersFromAWildcardUnderALiteralBasePath(): void
+    {
+        $base = $this->app->basePath();
+        $project = ParallelTesting::tempDir('EventDiscovery [a]');
+        $files = new Filesystem;
+        $files->deleteDirectory($project);
+
+        try {
+            mkdir($project . '/bootstrap', recursive: true);
+            mkdir($project . '/app/Domain/Billing/Listeners', recursive: true);
+            touch($project . '/app/Domain/Billing/Listeners/Listener.php');
+
+            $this->app->setBasePath($project);
+            DiscoverEvents::guessClassNamesUsing(fn () => Listener::class);
+            EventServiceProvider::setEventDiscoveryPaths([$project . '/bootstrap/../app/Domain/*/Listeners']);
+
+            $events = (new EventServiceProvider($this->app))->discoverEvents();
+
+            $this->assertContains(Listener::class . '@handle', $events[EventOne::class] ?? []);
+        } finally {
+            $this->app->setBasePath($base);
+            $files->deleteDirectory($project);
+        }
     }
 
     public function testAddEventDiscoveryPaths(): void

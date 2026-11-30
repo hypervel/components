@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Tests\PHPStan\Unit;
 
 use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Filesystem\Filesystem;
 use Hypervel\PHPStan\Properties\ConnectionConfigResolver;
 use Hypervel\PHPStan\Properties\SchemaConnection;
 use Hypervel\PHPStan\Schema\BlueprintMacroExtension;
+use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\PHPStan\Fixtures\Bootstrap\Billing\BillingBlueprintMacros;
 use Hypervel\Tests\PHPStan\Fixtures\Bootstrap\Billing\BillingSchema;
 use Hypervel\Tests\PHPStan\Fixtures\CreatesMigrationHelpers;
@@ -88,6 +90,29 @@ class MigrationHelperTest extends PHPStanTestCase
 
         self::assertSame([self::getContainer()->getByType(FileHelper::class)->absolutizePath(__DIR__ . '/data/missing') => '*.[pP][hH][pP]'], $migrationHelper->getMigrationPaths());
         self::assertSame([], $migrationHelper->getMigrationFiles());
+    }
+
+    #[Test]
+    public function itDoesNotReadALookalikeDirectoryWhenTheDefaultIsMissing(): void
+    {
+        $root = ParallelTesting::tempDir('AnalyzerMigrationPaths');
+        $files = new Filesystem;
+        $files->deleteDirectory($root);
+        $database = database_path();
+
+        try {
+            $files->ensureDirectoryExists($root . '/database a/migrations');
+            $unrelated = $root . '/database a/migrations/2024_01_01_000000_other_project.php';
+            touch($unrelated);
+            app()->useDatabasePath($root . '/database [a]');
+
+            $helper = $this->createMigrationHelper();
+            $this->assertArrayHasKey(database_path('migrations'), $helper->getMigrationPaths());
+            $this->assertNotContains($unrelated, array_map(strval(...), $helper->getMigrationFiles()));
+        } finally {
+            app()->useDatabasePath($database);
+            $files->deleteDirectory($root);
+        }
     }
 
     #[Test]
