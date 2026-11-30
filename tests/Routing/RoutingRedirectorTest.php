@@ -104,6 +104,11 @@ class RoutingRedirectorTest extends RoutingTestCase
 
         $this->assertSame('http://foo.com/bar', $response->getTargetUrl());
         $this->assertNull($this->session->get('url.intended'));
+
+        $this->session->put('url.intended', 'http://foo.com/bar');
+        $response = $this->redirect->intended(fn () => $this->fail('The intended URL already exists.'));
+
+        $this->assertSame('http://foo.com/bar', $response->getTargetUrl());
     }
 
     public function testIntendedWithoutIntendedUrlInSession(): void
@@ -114,6 +119,9 @@ class RoutingRedirectorTest extends RoutingTestCase
 
         // with a fallback url
         $response = $this->redirect->intended('bar');
+        $this->assertSame('http://foo.com/bar', $response->getTargetUrl());
+
+        $response = $this->redirect->intended(static fn (): string => 'bar');
         $this->assertSame('http://foo.com/bar', $response->getTargetUrl());
     }
 
