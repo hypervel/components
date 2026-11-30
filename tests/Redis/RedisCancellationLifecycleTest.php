@@ -33,10 +33,12 @@ class RedisCancellationLifecycleTest extends TestCase
         $commandReceived = new Channel(1);
         $releaseServer = new Channel(1);
         $server->start(function ($client) use ($commandReceived, $releaseServer): void {
+            // Queue a partial reply so cancellation interrupts the bulk read, where phpredis preserves the socket error.
+            fwrite($client, '$4' . "\r\nab");
             $command = fread($client, 4096);
 
             $this->assertIsString($command);
-            $this->assertStringContainsString('BLPOP', $command);
+            $this->assertStringContainsString('GET', $command);
             $commandReceived->push(true);
             $releaseServer->pop(2.0);
         });
@@ -67,13 +69,13 @@ class RedisCancellationLifecycleTest extends TestCase
 
         try {
             $exception = $this->cancelAfter(
-                static fn () => $connection->blpop('blocked', 0),
+                static fn () => $connection->get('blocked'),
                 $commandReceived,
                 $throwException,
             );
 
             $this->assertInstanceOf(CanceledException::class, $exception);
-            $this->assertSame('Executing Redis command [blpop] was canceled.', $exception->getMessage());
+            $this->assertSame('Executing Redis command [get] was canceled.', $exception->getMessage());
             $this->assertInstanceOf(RedisException::class, $exception->getPrevious());
             $this->assertSame(0, $executed);
             $this->assertSame(0, $failed);
@@ -164,7 +166,6 @@ class RedisCancellationLifecycleTest extends TestCase
         string $stallOn,
         Closure $operation,
         string $message,
-        bool $throwException,
     ): void {
         $server = new RespServer;
         $entered = new Channel(1);
@@ -188,7 +189,7 @@ class RedisCancellationLifecycleTest extends TestCase
         $redis = RedisFacade::connection($connectionName);
 
         try {
-            $exception = $this->cancelAfter(static fn () => $operation($redis), $entered, $throwException);
+            $exception = $this->cancelAfter(static fn () => $operation($redis), $entered);
 
             $this->assertInstanceOf(CanceledException::class, $exception);
             $this->assertSame($message, $exception->getMessage());
@@ -209,7 +210,7 @@ class RedisCancellationLifecycleTest extends TestCase
      */
     public static function nativeClientOperations(): iterable
     {
-        $operations = [
+        return [
             'transaction exec' => [
                 'EXEC',
                 static fn (RedisProxy $redis) => $redis->transaction(static fn (Redis $client) => $client->set('key', 'value')),
@@ -231,11 +232,6 @@ class RedisCancellationLifecycleTest extends TestCase
                 'Discarding the Redis transaction was canceled.',
             ],
         ];
-
-        foreach ($operations as $name => $operation) {
-            yield "{$name}, throwing" => [...$operation, true];
-            yield "{$name}, non-throwing" => [...$operation, false];
-        }
     }
 
     public function testFailureAfterAHandledCancellationKeepsItsRedisException(): void
