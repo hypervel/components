@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Saloon;
 
+use __PHP_Incomplete_Class;
 use GuzzleHttp\TransportSharing;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Http\Client\Factory;
 use Hypervel\Saloon\Facades\Saloon;
+use Hypervel\Saloon\OAuthAccount;
 use Hypervel\Saloon\OAuthAccounts;
 use Hypervel\Saloon\SaloonManager;
 use Hypervel\Saloon\SaloonServiceProvider;
@@ -41,6 +43,14 @@ class SaloonServiceProviderTest extends TestCase
         ], $this->app->make(Factory::class)->getConnectionConfig('saloon'));
         $this->assertSame(OAuthAccounts::DEFAULT_CACHE_TTL, config('saloon.oauth_accounts.cache.ttl'));
         $this->assertSame(OAuthAccounts::DEFAULT_CACHE_PREFIX, config('saloon.oauth_accounts.cache.prefix'));
+    }
+
+    public function testAccountModelIsExcludedFromCacheDeserializationByDefault(): void
+    {
+        $cache = $this->app->make('cache')->build(['driver' => 'array', 'serialize' => true]);
+        $cache->put('account', new OAuthAccount);
+
+        $this->assertInstanceOf(__PHP_Incomplete_Class::class, $cache->get('account'));
     }
 
     public function testOmittedFixtureSettingsUsePackageDefaults(): void
