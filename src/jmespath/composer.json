@@ -1,0 +1,55 @@
+{
+    "name": "hypervel/jmespath",
+    "description": "JMESPath expressions with compile-time limits and an evaluation budget for Hypervel.",
+    "license": "MIT",
+    "type": "library",
+    "keywords": [
+        "php",
+        "jmespath",
+        "swoole",
+        "hypervel"
+    ],
+    "authors": [
+        {
+            "name": "Albert Chen",
+            "email": "albert@hypervel.org"
+        },
+        {
+            "name": "Raj Siva-Rajah",
+            "homepage": "https://github.com/binaryfire"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/hypervel/components/issues",
+        "source": "https://github.com/hypervel/components"
+    },
+    "require": {
+        "php": "^8.4",
+        "ext-mbstring": "*",
+        "hypervel/attributes": "^0.4",
+        "hypervel/console": "^0.4",
+        "hypervel/container": "^0.4",
+        "hypervel/contracts": "^0.4",
+        "hypervel/filesystem": "^0.4",
+        "hypervel/support": "^0.4",
+        "symfony/console": "^8.1.10"
+    },
+    "autoload": {
+        "psr-4": {
+            "Hypervel\\JmesPath\\": "src/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-main": "0.4-dev"
+        },
+        "hypervel": {
+            "providers": [
+                "Hypervel\\JmesPath\\JmesPathServiceProvider"
+            ]
+        }
+    }
+}
