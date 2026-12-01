@@ -437,10 +437,7 @@ class Dispatcher implements DispatcherContract
         // When the given "event" is actually an object, we will assume it is an event
         // object, and use the class as the event name and this event itself as the
         // payload to the handler, which makes object-based events quite simple.
-        [$isEventObject, $parsedEvent, $parsedPayload] = [
-            is_object($event),
-            ...$this->parseEventAndPayload($event, $payload),
-        ];
+        [$parsedEvent, $parsedPayload] = $this->parseEventAndPayload($event, $payload);
 
         // Unlike Laravel, marked events skip deferral. Connection lifecycle events use this, since
         // delayed setup or cleanup could act on the connection's next borrower.
@@ -458,7 +455,7 @@ class Dispatcher implements DispatcherContract
         // If the event is not intended to be dispatched unless the current database
         // transaction is successful, we'll register a callback which will handle
         // dispatching this event on the next successful DB transaction commit.
-        if ($isEventObject
+        if (is_object($event)
             && $parsedPayload[0] instanceof ShouldDispatchAfterCommit
             && ! is_null($transactions = $this->resolveTransactionManager())) {
             $transactions->addCallback(function () use ($parsedEvent, $parsedPayload, $halt) {
@@ -577,7 +574,7 @@ class Dispatcher implements DispatcherContract
     protected function parseEventAndPayload(object|string $event, mixed $payload): array
     {
         if (is_object($event)) {
-            [$payload, $event] = [[$event], get_class($event)];
+            return [$event::class, [$event]];
         }
 
         return [$event, Arr::wrap($payload)];
