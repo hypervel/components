@@ -3,6 +3,7 @@
 - [Introduction](#introduction)
 - [Generating An SDK](#generating-an-sdk)
     - [Reviewing The Generated SDK](#reviewing-the-generated-sdk)
+    - [Generating An SDK With A Coding Agent](#generating-an-sdk-with-a-coding-agent)
 - [OpenAPI Sources](#openapi-sources)
     - [Multiple Sources](#multiple-sources)
     - [Correcting A Description](#correcting-a-description)
@@ -141,6 +142,17 @@ Successful generation and static analysis do not replace this review.
 Keep non-obvious correction reasons in patch descriptions or brief `sdk.php`
 comments. Use a Notes section in `SOURCE.md` for supporting evidence, links and
 update caveats. Keep these notes current rather than retaining audit history.
+
+### Generating An SDK With A Coding Agent
+
+When asking a coding agent to build or update a provider SDK, give it one SDK to complete and the following steps.
+
+1. **Prepare the package and pin the source.** For an existing SDK, read its definition, guide, tests and source notes first. For a new SDK, set up the package layout and Composer autoloading described above. Obtain the official OpenAPI description, its referenced files and required license notices. Record the source URL, retrieval date and available revision in `SOURCE.md`, and set `OpenApiSource::revision()` when a revision is available. Cover the snapshot's operations and record a reason for each exclusion. On updates, recheck existing patches and remove any corrections the provider has already made.
+2. **Generate a working SDK.** Configure authentication, base URLs, operation selection, request and response formats, types, pagination and any necessary variants. Check questionable contracts against provider documentation, implementation or maintained first-party SDK tests. For example, a `page` parameter tells you what the caller can send. Check a documented response before deciding where the list of items lives. Keep the provider snapshot intact and express verified corrections as asserted `SpecPatch` changes in `sdk.php`. Generate the actual package.
+3. **Verify the functional SDK.** Exercise common workflows through the generated classes with Saloon fakes. Derive expected requests and responses from provider evidence. Cover authentication, serialization, response conversion, pagination and custom behavior where applicable, including credential isolation across accounts. Link a guide from the SDK's README explaining supported operations, usage and limitations. Validate the Composer metadata, check formatting, run static analysis over the generated classes, run the affected tests and check for drift with `vendor/bin/hypervel-sdk generate --check path/to/sdk.php`. Review and commit the working baseline before tuning the API.
+4. **Audit the caller's experience.** Review every generated file, the SDK definition and handwritten support. Trace common workflows from the connector call to the returned value. Check resource grouping and discoverability, class and method names, properties, parameters, enum cases, types and signatures, omitted and nullable values, wire formats, pagination and documentation. Inspect shared generated code and handwritten support for repeated work, unnecessary complexity, memory growth and mutable state shared across coroutines. Collect findings before editing and check uncertain behavior against provider evidence.
+5. **Tune the API and regenerate.** Address findings that improve correctness or make a specific workflow easier. Preserve meaningful provider terminology. Apply naming, grouping and type changes in the definition, use class customizers where needed, and keep handwritten support in `src/`. Regeneration replaces `generated/`. If a defect belongs to the generator, report it with a minimal example or contribute a fix with a focused regression test. Regenerate and inspect the diff for each affected SDK.
+6. **Verify the finished package.** Update examples and focused tests for changed behavior, repeat the baseline checks and review the final diff. For a new SDK or changed dependencies or autoloading, verify installation in a clean Composer project. Keep correction reasons in `sdk.php`, supporting evidence and update caveats in `SOURCE.md`, and caller-facing limitations in the provider guide.
 
 ## OpenAPI Sources
 
