@@ -42,6 +42,9 @@ class Composer
     /** @var list<Diagnostic> */
     private array $diagnostics = [];
 
+    /** @var list<Diagnostic> */
+    private array $streamDiagnostics = [];
+
     private bool $atDirectives = false;
 
     private int $nodeCount = 0;
@@ -88,13 +91,19 @@ class Composer
         }
 
         if ($token instanceof DocumentEnd) {
-            $end = EndResolver::resolve($token->end, $token->offset + strlen($token->source), $this->options->strict, $this->record(...));
+            $standalone = $this->document === null || $this->document->directives->documentEnd || $this->atDirectives;
+            $end = EndResolver::resolve(
+                $token->end,
+                $token->offset + strlen($token->source),
+                $this->options->strict,
+                $standalone ? $this->recordStreamDiagnostic(...) : $this->record(...),
+            );
 
             if ($this->atDirectives) {
                 $this->record(new Diagnostic('MISSING_CHAR', 'Directives must be followed by a document-start indicator and document.', [$token->offset, $token->offset + strlen($token->source)]));
             }
 
-            if ($this->document === null || $this->document->directives->documentEnd || $this->atDirectives) {
+            if ($standalone) {
                 foreach ($token->end as $part) {
                     if ($part->type === TokenType::Comment || $part->type === TokenType::Newline) {
                         $this->prelude[] = $part->source;
@@ -120,7 +129,11 @@ class Composer
             $message = $token->message . ($token->source === '' ? '' : ': ' . json_encode($token->source, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
             $diagnostic = new Diagnostic('UNEXPECTED_TOKEN', $message, [$token->offset, $token->offset + strlen($token->source)]);
 
-            $this->record($diagnostic);
+            if ($this->document !== null && ! $this->document->directives->documentEnd && ! $this->atDirectives) {
+                $this->document->addDiagnostic($diagnostic);
+            } else {
+                $this->recordStreamDiagnostic($diagnostic);
+            }
 
             return;
         }
@@ -183,7 +196,7 @@ class Composer
         [$comment] = $this->preludeComment();
         $stream->comment = $comment === '' ? null : $comment;
 
-        foreach ($this->diagnostics as $diagnostic) {
+        foreach (array_merge($this->streamDiagnostics, $this->diagnostics) as $diagnostic) {
             $diagnostic = $diagnostic->withSource($this->source, $this->lineCounter);
 
             if ($diagnostic->severity === Severity::Error) {
@@ -370,6 +383,14 @@ class Composer
 
             ++$offset;
         }
+    }
+
+    /**
+     * Retain a diagnostic outside any document without assigning it to the next one.
+     */
+    private function recordStreamDiagnostic(Diagnostic $diagnostic): void
+    {
+        $this->streamDiagnostics[] = $diagnostic;
     }
 
     /**

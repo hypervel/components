@@ -8,6 +8,7 @@ use Hypervel\Tests\TestCase;
 use Hypervel\Yaml\Document;
 use Hypervel\Yaml\Enums\ScalarStyle;
 use Hypervel\Yaml\Exceptions\DepthLimitException;
+use Hypervel\Yaml\Exceptions\DumpException;
 use Hypervel\Yaml\Nodes\Alias;
 use Hypervel\Yaml\Nodes\CreateContext;
 use Hypervel\Yaml\Nodes\Mapping;
@@ -252,6 +253,25 @@ class DocumentEditingTest extends TestCase
         $replacement = $sequence->get([0]);
         $this->assertSame($replacement, $replacement->get('self')->resolve($sequence));
         $this->assertSame($replacement, $sequence->get([1])->resolve($sequence));
+    }
+
+    public function testGeneratedAnchorsLeaveDanglingAliasesForExplicitRepair(): void
+    {
+        $document = Yaml::parseDocument("target: {inner: &a1 old}\nlater: *a1\n");
+        $shared = (object) ['name' => 'new'];
+        $document->set('target', [$shared, $shared]);
+
+        $this->assertNotSame($document->get('later')->name, $document->get('target.1')->name);
+        try {
+            $document->toYaml();
+            $this->fail('The old alias no longer has a target.');
+        } catch (DumpException $exception) {
+            $this->assertStringContainsString('Alias "a1" has no preceding anchor', $exception->getMessage());
+        }
+
+        $document->createAlias($document->get('target'), 'a1');
+        $this->assertSame($document->get('target'), $document->get('later')->resolve($document));
+        $this->assertSame($document->get('target.0'), $document->get('target.1')->resolve($document));
     }
 
     public function testRootReplacementReservesAnchorsOnlyAgainstItsNewContents(): void

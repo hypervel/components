@@ -75,7 +75,7 @@ class Anchors
             if ($name !== null) {
                 self::validateName($name);
 
-                if (! isset($this->names[$name])) {
+                if (($this->names[$name] ?? 0) === 0) {
                     $this->names[$name] = 1;
 
                     return $node->anchor = $name;
@@ -116,7 +116,10 @@ class Anchors
 
         $seen[$node] = null;
 
-        if (($node instanceof Scalar || $node instanceof Collection) && $node->anchor !== null) {
+        if ($node instanceof Alias) {
+            // Generated anchors must not silently give a dangling alias a new target.
+            $this->names[$node->name] ??= 0;
+        } elseif (($node instanceof Scalar || $node instanceof Collection) && $node->anchor !== null) {
             $this->names[$node->anchor] = ($this->names[$node->anchor] ?? 0) + 1;
         }
 

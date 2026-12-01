@@ -46,7 +46,7 @@ class ParserTest extends TestCase
 
     public function testNextAndEndReturnOnlyNewlyCompletedTokens(): void
     {
-        $source = "%YAML 1.2\n---\na: b\n...\n# trailing\n---\n[]\n";
+        $source = "%YAML 1.2\n---\na: b\n...\n# trailing\n---\n]\n---\n[]\n";
         $parser = new Parser;
         $actual = [];
 

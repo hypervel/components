@@ -79,6 +79,21 @@ class ComposerTest extends TestCase
 
         $this->assertSame('first', $first->throwIfInvalid()->toNative());
         $this->assertSame(['UNEXPECTED_TOKEN'], array_column($second->errors, 'code'));
+
+        [$first, $second] = $this->compose("[one]]\n---\ntwo\n")->documents;
+        $this->assertSame(['UNEXPECTED_TOKEN'], array_column($first->errors, 'code'));
+        $this->assertSame([5, 6], $first->errors[0]->range);
+        $this->assertSame('two', $second->throwIfInvalid()->toNative());
+    }
+
+    public function testMalformedSuffixesBelongToAnOpenDocumentOrTheStream(): void
+    {
+        $stream = $this->compose("... ]\n---\nfirst\n... ]\n... ]\n---\ngood\n");
+        [$first, $second] = $stream->documents;
+
+        $this->assertSame([1, 5], array_map(fn ($error) => $error->position->line, $stream->errors));
+        $this->assertSame([4], array_map(fn ($error) => $error->position->line, $first->errors));
+        $this->assertSame('good', $second->throwIfInvalid()->toNative());
     }
 
     public function testTrailingDirectivesRemainAnInvalidStreamRatherThanDecoratingThePreviousDocument(): void

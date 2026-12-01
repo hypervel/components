@@ -458,7 +458,7 @@ class Parser
         if ($value !== null) {
             $this->push($value);
         } else {
-            $this->tokens[] = new ErrorToken($this->offset, $this->source, "Unexpected {$this->type->value} token in YAML document");
+            $document->start[] = $this->sourceToken();
         }
     }
 
