@@ -12,6 +12,7 @@ use Hypervel\ActivityLog\Models\Concerns\LogsActivity;
 use Hypervel\ActivityLog\Support\ChangeDetector;
 use Hypervel\ActivityLog\Support\LogOptions;
 use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
+use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Database\Eloquent\Casts\AsCollection;
 use Hypervel\Database\Eloquent\Casts\AsEncryptedArrayObject;
 use Hypervel\Database\Eloquent\Casts\Attribute;
@@ -468,21 +469,21 @@ class DetectsChangesRegressionTest extends TestCase
         ], $this->lastActivity()->attribute_changes->get('attributes'));
     }
 
-    public function testDirtyLoggingPreservesStringAndJsonScalarTypes(): void
+    /**
+     * @param class-string $mappedItem
+     */
+    #[DataProvider('mappedCollectionItems')]
+    public function testDirtyLoggingPreservesStringAndJsonScalarTypes(string $mappedItem): void
     {
         $article = new class extends Article {
             use LogsActivity;
-
-            protected function casts(): array
-            {
-                return ['json' => 'object', 'text' => AsCollection::of(Fluent::class)];
-            }
 
             public function getActivityLogOptions(): LogOptions
             {
                 return LogOptions::defaults()->logOnly(['name', 'json', 'text'])->logOnlyDirty();
             }
         };
+        $article->mergeCasts(['json' => 'object', 'text' => AsCollection::of($mappedItem)]);
         $article->fill(['name' => '01', 'json' => [['n' => 1]], 'text' => [['n' => 1]]])->save();
         $article->update(['name' => '1']);
         $this->assertSame([
@@ -496,6 +497,16 @@ class DetectsChangesRegressionTest extends TestCase
             'attributes' => ['json' => [['n' => '1']], 'text' => [['n' => '1']]],
             'old' => ['json' => [['n' => 1]], 'text' => [['n' => 1]]],
         ], $this->lastActivity()->attribute_changes->all());
+    }
+
+    /**
+     * @return iterable<string, array{class-string}>
+     */
+    public static function mappedCollectionItems(): iterable
+    {
+        yield 'JSON serializable' => [Fluent::class];
+        yield 'public field' => [ActivityLogPublicItem::class];
+        yield 'arrayable' => [ActivityLogArrayableItem::class];
     }
 
     public function testDirectSaveClearingDeletedAtIsLoggedAndPartialRestoreIsLoggedOnce(): void
@@ -1291,6 +1302,31 @@ class DetectsChangesRegressionTest extends TestCase
         );
 
         ChangeDetector::resolveRelatedAttribute($user, 'articles.name');
+    }
+}
+
+class ActivityLogPublicItem
+{
+    public int|string $n;
+
+    /** @param array{n: int|string} $values */
+    public function __construct(array $values)
+    {
+        $this->n = $values['n'];
+    }
+}
+
+/** @implements Arrayable<array{n: int|string}> */
+class ActivityLogArrayableItem implements Arrayable
+{
+    /** @param array{n: int|string} $values */
+    public function __construct(private array $values)
+    {
+    }
+
+    public function toArray(): array
+    {
+        return $this->values;
     }
 }
 

@@ -10,11 +10,8 @@ use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Database\Eloquent\Relations\Relation;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
-use JsonSerializable;
-use stdClass;
 
 class ChangeDetector
 {
@@ -155,10 +152,6 @@ class ChangeDetector
             return CarbonInterval::make($new)->equalTo($old) ? 0 : 1;
         }
 
-        if ($new instanceof Collection && $old instanceof Collection) {
-            return static::compareValues($new->all(), $old->all());
-        }
-
         if (is_array($new) && is_array($old)) {
             if (array_keys($new) !== array_keys($old)) {
                 return 1;
@@ -173,14 +166,9 @@ class ChangeDetector
             return 0;
         }
 
-        if (($new instanceof stdClass && $old instanceof stdClass)
-            || ($new instanceof JsonSerializable && $old instanceof JsonSerializable)) {
+        if (is_object($new) && is_object($old)) {
             return json_encode($new, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION)
                 === json_encode($old, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION) ? 0 : 1;
-        }
-
-        if (is_object($new) && is_object($old)) {
-            return $new == $old ? 0 : 1;
         }
 
         return 1;
