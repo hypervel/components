@@ -33,6 +33,7 @@
 - [Migrating From Spatie](#migrating-from-spatie)
 - [Security](#security)
 - [Testing](#testing)
+- [Credits](#credits)
 
 <a name="introduction"></a>
 ## Introduction
@@ -780,3 +781,8 @@ $this->assertSame('paid', $activity->attribute_changes['attributes']['status']);
 Hypervel's PHPUnit extension clears `beforeLogging()` callbacks and logger macros after each test. Causer, logging status, and buffer state are isolated by each test's coroutine and application lifecycle.
 
 When buffering is enabled in a test, finish the real request/job/application boundary or call `ActivityBuffer::finalizeCurrent()` outside an activity-connection transaction before asserting database rows. Do not use a test transaction that is designed to roll back around a buffered activity you expect to commit; the buffer correctly discards it with that transaction.
+
+<a name="credits"></a>
+## Credits
+
+Hypervel Activity Log began as a port of [Spatie’s Laravel Activity Log](https://github.com/spatie/laravel-activitylog) and has been adapted for Hypervel’s coroutine runtime.
