@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\ActivityLog\Models\Concerns;
 
+use DateTimeInterface;
 use Hypervel\ActivityLog\Contracts\Activity as ActivityContract;
 use Hypervel\ActivityLog\Enums\ActivityEvent;
 use Hypervel\ActivityLog\Exceptions\CouldNotLogActivity;
@@ -18,6 +19,7 @@ use Hypervel\Database\Eloquent\Relations\MorphMany;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
+use UnitEnum;
 
 /**
  * @phpstan-require-extends Model
@@ -550,10 +552,14 @@ trait LogsActivity
 
         $changes = [];
         $selected = null;
+        $jsonRoots = [];
 
         foreach ($attributes as $attribute) {
             if (Str::contains($attribute, '.')) {
-                $changes += ChangeDetector::resolveRelatedAttribute($model, $attribute);
+                $related = ChangeDetector::resolveRelatedModel($model, $attribute);
+                $changes[$attribute] = $related === null
+                    ? null
+                    : static::readAttributeForLogging($related, Str::afterLast($attribute, '.'));
 
                 continue;
             }
@@ -570,10 +576,13 @@ trait LogsActivity
                     }
                 }
 
+                [$root, $path] = explode('->', $attribute, 2);
+                $jsonRoots[$root] ??= ChangeDetector::jsonPathRoot(static::readAttributeForLogging($model, $root));
+
                 data_set(
                     $changes,
                     str_replace('->', '.', $attribute),
-                    ChangeDetector::resolveJsonAttribute($model, $attribute),
+                    data_get($jsonRoots[$root], str_replace('->', '.', $path)),
                 );
 
                 continue;
@@ -599,13 +608,17 @@ trait LogsActivity
             return [$attribute => $model->getAttributeFromArray($attribute)];
         }
 
+        return [$attribute => static::readAttributeForLogging($model, $attribute)];
+    }
+
+    /**
+     * Read a selected model attribute in the form recorded in an activity.
+     */
+    protected static function readAttributeForLogging(Model $model, string $attribute): mixed
+    {
         $value = $model->getAttribute($attribute);
 
-        if ($value === null) {
-            return [$attribute => null];
-        }
-
-        return [$attribute => static::formatAttributeValue($model, $attribute, $value)];
+        return $value === null ? null : static::formatAttributeValue($model, $attribute, $value);
     }
 
     /**
@@ -619,17 +632,22 @@ trait LogsActivity
         if ($model->hasCast($attribute)) {
             $cast = $model->getCasts()[$attribute];
 
-            if ($model->isEnumCastable($attribute)) {
+            if ($value instanceof UnitEnum && $model->isEnumCastable($attribute)) {
                 return $model->getStorableEnumValue($cast, $value);
             }
 
-            if ($model->isCustomDateTimeCast($cast)
-                || $model->isImmutableCustomDateTimeCast($cast)) {
+            if ($value instanceof DateTimeInterface
+                && ($model->isCustomDateTimeCast($cast) || $model->isImmutableCustomDateTimeCast($cast))) {
                 return $model->asDateTime($value)->format(explode(':', $cast, 2)[1]);
+            }
+
+            if ($model->isClassSerializable($attribute) && ! $model->hasAnyGetMutator($attribute)) {
+                return $model->serializeClassCastableAttribute($attribute, $value);
             }
         }
 
-        if ($model->isDateAttribute($attribute)) {
+        if ($model->isDateAttribute($attribute)
+            && ($value instanceof DateTimeInterface || ! $model->hasAnyGetMutator($attribute))) {
             return $model->serializeDate($model->asDateTime($value));
         }
 

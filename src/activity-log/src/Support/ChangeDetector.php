@@ -10,6 +10,7 @@ use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Database\Eloquent\Relations\Relation;
+use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 
@@ -22,8 +23,20 @@ class ChangeDetector
      */
     public static function resolveRelatedAttribute(Model $model, string $attribute): array
     {
+        $related = static::resolveRelatedModel($model, $attribute);
+
+        return [$attribute => $related?->getAttribute(Str::afterLast($attribute, '.'))];
+    }
+
+    /**
+     * Find the model that owns the leaf of a dotted attribute.
+     *
+     * @internal
+     */
+    public static function resolveRelatedModel(Model $model, string $attribute): ?Model
+    {
         $segments = explode('.', $attribute);
-        $relatedAttribute = array_pop($segments);
+        array_pop($segments);
 
         $relatedModel = $model;
 
@@ -51,7 +64,7 @@ class ChangeDetector
                     // A partial snapshot can lack the key needed to build this relation.
                     $relatedModel->setRelation($relationName, null);
 
-                    return [$attribute => null];
+                    return null;
                 }
 
                 if (! $relation instanceof Relation) {
@@ -66,7 +79,7 @@ class ChangeDetector
             $related = $relatedModel->getRelation($relationName);
 
             if ($related === null) {
-                return [$attribute => null];
+                return null;
             }
 
             if (! $related instanceof Model) {
@@ -80,7 +93,7 @@ class ChangeDetector
             $relatedModel = $related;
         }
 
-        return [$attribute => $relatedModel->getAttribute($relatedAttribute)];
+        return $relatedModel;
     }
 
     /**
@@ -104,9 +117,24 @@ class ChangeDetector
         $modelAttribute = array_shift($path);
 
         return data_get(
-            collect($model->getAttribute($modelAttribute)),
+            static::jsonPathRoot($model->getAttribute($modelAttribute)),
             implode('.', $path),
         );
+    }
+
+    /**
+     * Get the fields exposed by a JSON path's root value.
+     *
+     * @internal
+     * @return array<array-key, mixed>
+     */
+    public static function jsonPathRoot(mixed $value): array
+    {
+        if (is_array($value)) {
+            return $value;
+        }
+
+        return $value instanceof Collection ? $value->jsonSerialize() : collect($value)->all();
     }
 
     /**

@@ -311,7 +311,7 @@ return LogOptions::defaults()
 <a name="casts-raw-values-and-json-paths"></a>
 ### Casts, Raw Values, and JSON Paths
 
-Selected values follow Eloquent accessors and casts, including enums, custom date formats, date attributes, intervals, class casts, and modern `Attribute` accessors. Reading these values for an activity does not change the subject model's attributes, cast values, dirty state, or loaded relations.
+Selected values follow Eloquent accessors and casts, including enums, custom date formats, date attributes, intervals, class casts, and modern `Attribute` accessors. When a class cast defines how it serializes its value, Activity Log uses that representation. For example, a collection of non-backed enum cases is recorded as an array of case names. Reading these values for an activity does not change the subject model's attributes, cast values, dirty state, or loaded relations.
 
 Use `useAttributeRawValues()` for stored bytes instead of cast-visible values:
 

@@ -15,15 +15,20 @@ use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Database\Eloquent\Casts\AsCollection;
 use Hypervel\Database\Eloquent\Casts\AsEncryptedArrayObject;
+use Hypervel\Database\Eloquent\Casts\AsEnumArrayObject;
+use Hypervel\Database\Eloquent\Casts\AsEnumCollection;
 use Hypervel\Database\Eloquent\Casts\Attribute;
 use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Fluent;
+use Hypervel\Tests\ActivityLog\Enums\NonBackedEnum;
 use Hypervel\Tests\ActivityLog\Enums\StringBackedEnum;
 use Hypervel\Tests\ActivityLog\Models\Article;
 use Hypervel\Tests\ActivityLog\Models\User;
@@ -478,9 +483,11 @@ class DetectsChangesRegressionTest extends TestCase
         $article = new class extends Article {
             use LogsActivity;
 
+            public array $selected = ['name', 'json', 'text'];
+
             public function getActivityLogOptions(): LogOptions
             {
-                return LogOptions::defaults()->logOnly(['name', 'json', 'text'])->logOnlyDirty();
+                return LogOptions::defaults()->logOnly($this->selected)->logOnlyDirty();
             }
         };
         $article->mergeCasts(['json' => 'object', 'text' => AsCollection::of($mappedItem)]);
@@ -497,6 +504,9 @@ class DetectsChangesRegressionTest extends TestCase
             'attributes' => ['json' => [['n' => '1']], 'text' => [['n' => '1']]],
             'old' => ['json' => [['n' => 1]], 'text' => [['n' => 1]]],
         ], $this->lastActivity()->attribute_changes->all());
+
+        $article->selected = ['text->0->n'];
+        $this->assertSame(['text' => [['n' => '1']]], $article::extractChanges($article));
     }
 
     /**
@@ -507,6 +517,71 @@ class DetectsChangesRegressionTest extends TestCase
         yield 'JSON serializable' => [Fluent::class];
         yield 'public field' => [ActivityLogPublicItem::class];
         yield 'arrayable' => [ActivityLogArrayableItem::class];
+    }
+
+    public function testTypedAccessorResultsKeepTheirEnumAndDateFormats(): void
+    {
+        $article = new class extends Article {
+            use LogsActivity;
+
+            protected array $casts = ['status' => NonBackedEnum::class, 'updated_at' => 'immutable_datetime:Y-m-d'];
+
+            public function getStatusAttribute(): NonBackedEnum
+            {
+                return NonBackedEnum::Published;
+            }
+
+            protected function updatedAt(): Attribute
+            {
+                return Attribute::get(static fn () => CarbonImmutable::parse('2026-12-01 12:00:00'));
+            }
+
+            public function getActivityLogOptions(): LogOptions
+            {
+                return LogOptions::defaults()->logOnly(['status', 'updated_at']);
+            }
+        };
+
+        $this->assertSame(['status' => 'Published', 'updated_at' => '2026-12-01'], $article::extractChanges($article));
+    }
+
+    public function testEnumContainersUseTheirCastSerializerForWholeValuesAndPaths(): void
+    {
+        $draft = User::query()->forceCreate(['text' => '["Draft"]']);
+        $published = User::query()->forceCreate(['text' => '["Published"]']);
+        $article = new class extends Article {
+            use LogsActivity;
+
+            protected static array $recordEvents = ['updated'];
+
+            protected function casts(): array
+            {
+                return [
+                    'json' => AsEnumCollection::of(NonBackedEnum::class),
+                    'text' => AsEnumArrayObject::of(NonBackedEnum::class),
+                ];
+            }
+
+            public function user(): BelongsTo
+            {
+                return parent::user()->withCasts(['text' => AsEnumCollection::of(NonBackedEnum::class)]);
+            }
+
+            public function getActivityLogOptions(): LogOptions
+            {
+                return LogOptions::defaults()->logOnly(['json', 'text->0', 'user.text'])->logOnlyDirty()->dontLogEmptyChanges();
+            }
+        };
+        $article->fill(['json' => [NonBackedEnum::Draft], 'text' => [NonBackedEnum::Draft], 'user_id' => $draft->getKey()])->save();
+        $article->update(['name' => 'unrelated']);
+        $this->assertSame(0, Activity::query()->count());
+
+        $article->update(['json' => [NonBackedEnum::Published], 'text' => [NonBackedEnum::Published], 'user_id' => $published->getKey()]);
+
+        $this->assertSame([
+            'attributes' => ['json' => ['Published'], 'text' => ['Published'], 'user.text' => ['Published']],
+            'old' => ['json' => ['Draft'], 'text' => ['Draft'], 'user.text' => ['Draft']],
+        ], $this->lastActivity()->attribute_changes->all());
     }
 
     public function testDirectSaveClearingDeletedAtIsLoggedAndPartialRestoreIsLoggedOnce(): void
