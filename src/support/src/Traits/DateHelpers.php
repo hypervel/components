@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Support\Traits;
 
 use Carbon\OverflowMode;
+use DateTimeImmutable;
 use InvalidArgumentException;
 use Symfony\Component\Uid\TimeBasedUidInterface;
 use Symfony\Component\Uid\Ulid;
@@ -14,6 +15,28 @@ trait DateHelpers
 {
     use Conditionable;
     use Dumpable;
+
+    /**
+     * Create a date from a specific format.
+     */
+    public static function rawCreateFromFormat(string $format, string $time, mixed $timezone = null): ?static
+    {
+        // SQL timestamps need none of Carbon's format rewrites. Test clocks can change the input timezone.
+        if (static::class === self::class && $timezone === null
+            && ($format === 'Y-m-d H:i:s' || $format === 'Y-m-d H:i:s.u')
+            && ! static::hasTestNow()) {
+            $date = DateTimeImmutable::createFromFormat($format, $time);
+
+            if ($date !== false) {
+                static::$lastErrors = DateTimeImmutable::getLastErrors();
+
+                // Carbon's clone hook initializes the object identity of dates created by PHP.
+                return clone static::createFromInterface($date);
+            }
+        }
+
+        return parent::rawCreateFromFormat($format, $time, $timezone);
+    }
 
     /**
      * Format the date as an ISO 8601 timestamp with microseconds.
