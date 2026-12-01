@@ -44,7 +44,7 @@ final readonly class ExpressionFunction
         public array $arguments,
         public ?Closure $callback = null,
     ) {
-        if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $name) !== 1) {
+        if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $name) !== 1) {
             throw new InvalidArgumentException("The JMESPath function name [{$name}] must be an identifier.");
         }
 
@@ -95,9 +95,9 @@ final readonly class ExpressionFunction
      */
     private function parseType(string $alternative): array
     {
-        if (preg_match('/^array\[(\w+)\]$/', $alternative, $matches) === 1) {
+        if (preg_match('/^array\[(\w+)\]$/D', $alternative, $matches) === 1) {
             [$type, $of] = ['array', $matches[1]];
-        } elseif (preg_match('/^expression->(\w+)$/', $alternative, $matches) === 1) {
+        } elseif (preg_match('/^expression->(\w+)$/D', $alternative, $matches) === 1) {
             [$type, $of] = ['expression', $matches[1]];
         } else {
             [$type, $of] = [$alternative, null];

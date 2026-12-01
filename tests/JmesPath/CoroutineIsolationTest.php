@@ -4,16 +4,54 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\JmesPath;
 
+use Closure;
+use Hypervel\JmesPath\Exceptions\EvaluationException;
 use Hypervel\JmesPath\Exceptions\ExpressionBudgetExceededException;
 use Hypervel\JmesPath\Expression;
 use Hypervel\JmesPath\ExpressionFunction;
 use Hypervel\JmesPath\ExpressionFunctions;
+use Hypervel\JmesPath\ExpressionLimits;
 use Hypervel\Tests\TestCase;
 
 use function Hypervel\Coroutine\parallel;
 
 class CoroutineIsolationTest extends TestCase
 {
+    public function testNestedReferenceOperationsStopAtTheRuntimeLimit(): void
+    {
+        $limits = new ExpressionLimits(depth: 160);
+        $inner = str_repeat('map(&', 31) . '$v' . str_repeat(', `[1]`)[0]', 31);
+        $query = 'let $ref = (let $v = `1` in &(' . $inner . ')) in map($ref, `[1]`)[0]';
+        $this->assertSame(1, Expression::compile($query, $limits)->search(null));
+
+        $this->expectException(EvaluationException::class);
+        $this->expectExceptionMessage('may not nest more than 32 levels');
+        Expression::compile('map(&(' . $query . '), `[1]`)', $limits)->search(null);
+    }
+
+    public function testParallelReferenceCallsCountDepthOnTheirOwnStacks(): void
+    {
+        $events = [];
+        $functions = new ExpressionFunctions(
+            new ExpressionFunction('fan', ['expression'], static fn (Closure $reference): array => parallel([
+                static fn () => $reference(1),
+                static fn () => $reference(2),
+            ])),
+            new ExpressionFunction('pause', ['number'], static function (int $value) use (&$events): int {
+                $events[] = 'start';
+                usleep(5_000);
+                $events[] = 'end';
+
+                return $value;
+            }),
+        );
+        $nested = str_repeat('map(&', 18) . 'pause(@)' . str_repeat(', [@])[0]', 18);
+        $expression = Expression::compile('fan(&' . $nested . ')', new ExpressionLimits(depth: 100), functions: $functions);
+
+        $this->assertSame([1, 2], $expression->search(null));
+        $this->assertSame(['start', 'start', 'end', 'end'], $events);
+    }
+
     public function testConcurrentSearchesKeepTheirOwnResultsAndBudgets(): void
     {
         $events = [];

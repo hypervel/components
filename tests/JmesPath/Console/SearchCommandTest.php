@@ -7,9 +7,12 @@ namespace Hypervel\Tests\JmesPath\Console;
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\JmesPath\Console\SearchCommand;
+use Hypervel\JmesPath\Exceptions\EvaluationException;
+use Hypervel\JmesPath\Factory;
 use Hypervel\JmesPath\JmesPathServiceProvider;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Console\Tester\CommandTester;
 
 class SearchCommandTest extends TestCase
@@ -48,6 +51,19 @@ class SearchCommandTest extends TestCase
         );
     }
 
+    public function testRethrowsWrappedCancellationFromACustomFunction(): void
+    {
+        $error = new EvaluationException('Interrupted', previous: new CanceledException('Canceled'));
+        $this->app->make(Factory::class)->extend('interrupt', [], static fn () => throw $error);
+
+        try {
+            $this->search(['expression' => 'interrupt()'], '{}');
+            $this->fail('Expected cancellation to propagate.');
+        } catch (EvaluationException $exception) {
+            $this->assertSame($error, $exception);
+        }
+    }
+
     public function testKeepsEmptyObjectsUnlessAssociative(): void
     {
         $this->assertSame("{\n    \"a\": {}\n}\n", $this->search(['expression' => '@'], '{"a": {}}')[1]);
@@ -78,6 +94,24 @@ class SearchCommandTest extends TestCase
      */
     public static function failureProvider(): iterable
     {
+        yield 'malformed JSON' => [['expression' => '@'], '{', "Syntax error\n"];
+        yield 'missing file' => [
+            ['expression' => '@', '--file' => __DIR__ . '/missing.json'],
+            '',
+            'File does not exist at path ' . __DIR__ . "/missing.json.\n",
+        ];
+        yield 'result exceeds encoder depth' => [
+            ['expression' => '[[[@]]]'],
+            str_repeat('[', 510) . '1' . str_repeat(']', 510),
+            "Maximum stack depth exceeded\n",
+        ];
+        yield 'invalid work units' => [['expression' => '@', '--work-units' => '3oops'], '{}', "--work-units must be a non-negative integer.\n"];
+        yield 'zero work units' => [['expression' => '@', '--work-units' => '0'], '{}', "The JMESPath expression exceeded its budget of [0] work units.\n"];
+        yield 'mixed keys in associative input' => [
+            ['expression' => '@', '--associative' => true],
+            '{"inner":{"0":2,"name":1}}',
+            "This JSON object cannot be represented as an associative array. Run without --associative.\n",
+        ];
         yield 'syntax' => [
             ['expression' => 'a || ,b'],
             '{}',

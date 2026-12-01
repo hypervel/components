@@ -494,7 +494,7 @@ class Parser
      */
     protected function led_lparen(array $left): array
     {
-        if (! isset($left['type'], $left['value']) || $left['type'] !== 'field') {
+        if ($left['type'] !== 'field' || $this->tokens[$this->tpos - 1]['type'] !== T::T_IDENTIFIER) {
             throw $this->syntax('Invalid function name');
         }
 
@@ -678,7 +678,9 @@ class Parser
 
         do {
             if ($this->token['type'] === T::T_COLON) {
-                ++$pos;
+                if (++$pos > 2) {
+                    throw $this->syntax('Invalid array slice syntax: too many colons');
+                }
                 $expected = $matchNext;
             } elseif ($this->token['type'] === T::T_NUMBER) {
                 $parts[$pos] = $this->token['value'];
@@ -694,10 +696,6 @@ class Parser
         if ($pos === 0) {
             // No colons were found so this is a simple index extraction
             return $this->node(['type' => 'index', 'value' => $parts[0]]);
-        }
-
-        if ($pos > 2) {
-            throw $this->syntax('Invalid array slice syntax: too many colons');
         }
 
         // Sliced array from start (e.g., [2:])

@@ -7,6 +7,8 @@ namespace Hypervel\Tests\JmesPath;
 use Hypervel\JmesPath\Exceptions\EvaluationException;
 use Hypervel\JmesPath\Exceptions\ExpressionBudgetExceededException;
 use Hypervel\JmesPath\Expression;
+use Hypervel\JmesPath\ExpressionFunction;
+use Hypervel\JmesPath\ExpressionFunctions;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
@@ -71,6 +73,23 @@ class EvaluationTest extends TestCase
         yield 'an expression reference result' => ['&a', null, 'The JMESPath expression produced a value that is not JSON [Closure].'];
     }
 
+    #[DataProvider('invalidUtf8Results')]
+    public function testRejectsInvalidUtf8FromACustomFunction(mixed $result): void
+    {
+        $functions = new ExpressionFunctions(new ExpressionFunction('output', [], static fn () => $result));
+
+        $this->expectException(EvaluationException::class);
+        $this->expectExceptionMessage('not valid UTF-8');
+        Expression::compile('output()', functions: $functions)->search(null);
+    }
+
+    public static function invalidUtf8Results(): iterable
+    {
+        yield 'string' => ["\xFF"];
+        yield 'list member' => [["\xFF"]];
+        yield 'member name' => [["\xFF" => 1]];
+    }
+
     #[DataProvider('functionResultProvider')]
     public function testEvaluatesFunctions(string $expression, mixed $data, mixed $expected): void
     {
@@ -84,6 +103,9 @@ class EvaluationTest extends TestCase
      */
     public static function functionResultProvider(): iterable
     {
+        yield 'average with an overflowing sum' => ['avg(@)', [1e308, 1e308], 1e308];
+        yield 'average of maximal floats' => ['avg(@)', array_fill(0, 3, PHP_FLOAT_MAX), PHP_FLOAT_MAX];
+        yield 'subnormal residual after overflow and cancellation' => ['avg(@)', [1e308, 1e308, -1e308, -1e308, 4e-323], 4e-323 / 5];
         yield 'average of one float' => ['avg(@)', [1.5], 1.5];
         yield 'sum of one float' => ['sum(@)', [1.5], 1.5];
         yield 'join of one string' => ["join('|', @)", ['a'], 'a'];
@@ -297,6 +319,7 @@ class EvaluationTest extends TestCase
 
         $this->assertSame('{"x":1,"y":3,"0":4}', json_encode(Expression::compile('merge(a, b)')->search($data)));
         $this->assertSame('{"x":1,"y":2}', json_encode($data->a));
+        $this->assertSame('{"y":3,"0":4}', json_encode($data->b));
         $merge = Expression::compile('merge(a, b)', associative: true);
         $this->assertSame(['a' => 1, 'b' => 2], $merge->search(['a' => (object) ['a' => 1], 'b' => ['b' => 2]]));
         $this->assertSame(['a' => 2], $merge->search(['a' => ['a' => 1], 'b' => (object) ['a' => 2]]));

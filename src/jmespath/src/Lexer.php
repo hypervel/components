@@ -518,16 +518,16 @@ class Lexer
     {
         $value = json_decode($token['value'], $this->associative);
 
-        if (json_last_error() !== JSON_ERROR_NONE) {
+        if (in_array(json_last_error(), [JSON_ERROR_SYNTAX, JSON_ERROR_STATE_MISMATCH], true)) {
             // Legacy support for elided quotes. Try to parse again by adding
             // quotes around the bad input value.
             $value = json_decode('"' . $token['value'] . '"', true);
+        }
 
-            if (json_last_error() !== JSON_ERROR_NONE) {
-                $token['type'] = self::T_UNKNOWN;
+        if (json_last_error() !== JSON_ERROR_NONE) {
+            $token['type'] = self::T_UNKNOWN;
 
-                return $token;
-            }
+            return $token;
         }
 
         $token['value'] = $value;

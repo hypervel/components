@@ -113,7 +113,7 @@ class Factory
 
         // Execution follows the AST rather than the source, so a cached restore
         // serves only the same tree, and a different one replaces it.
-        if ($expression?->ast === $ast) {
+        if ($expression?->hasAst($ast)) {
             return $expression;
         }
 

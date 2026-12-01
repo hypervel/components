@@ -5,21 +5,18 @@ declare(strict_types=1);
 namespace Hypervel\JmesPath\Facades;
 
 use Closure;
-use Hypervel\JmesPath\Expression;
-use Hypervel\JmesPath\ExpressionFunctions;
-use Hypervel\JmesPath\ExpressionLimits;
 use Hypervel\JmesPath\Factory;
 use Hypervel\Support\Facades\Facade;
 
 /**
- * @method static Expression compile(string $source, ExpressionLimits|null $limits = null, bool $associative = false)
- * @method static Expression restore(string $source, array $ast, bool $associative = false)
- * @method static mixed search(string $expression, mixed $data, int|null $workUnits = null, bool $associative = false)
- * @method static array validate(string $source, ExpressionLimits|null $limits = null, bool $associative = false)
- * @method static ExpressionFunctions functions()
- * @method static void extend(string $name, array $arguments, Closure $callback)
+ * @method static \Hypervel\JmesPath\Expression compile(string $source, null|\Hypervel\JmesPath\ExpressionLimits $limits = null, bool $associative = false)
+ * @method static void extend(string $name, array<int, string> $arguments, Closure $callback)
+ * @method static \Hypervel\JmesPath\ExpressionFunctions functions()
+ * @method static \Hypervel\JmesPath\Expression restore(string $source, array<string, mixed> $ast, bool $associative = false)
+ * @method static mixed search(string $expression, mixed $data, null|int $workUnits = null, bool $associative = false)
+ * @method static array<int, string> validate(string $source, null|\Hypervel\JmesPath\ExpressionLimits $limits = null, bool $associative = false)
  *
- * @see Factory
+ * @see \Hypervel\JmesPath\Factory
  */
 class JmesPath extends Facade
 {

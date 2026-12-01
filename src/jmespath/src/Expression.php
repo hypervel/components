@@ -45,15 +45,20 @@ final class Expression
      */
     private ?int $weight = null;
 
+    /** @var array<string, mixed> A detached tree suitable for storage. */
+    public array $ast {
+        get => $this->associative ? $this->tree : self::detachObjects($this->tree);
+    }
+
     /**
      * Create an expression.
      *
-     * @param array<string, mixed> $ast
+     * @param array<string, mixed> $tree
      * @param bool $associative Whether JSON objects are PHP arrays rather than stdClass objects
      */
     private function __construct(
         public readonly string $source,
-        public readonly array $ast,
+        private readonly array $tree,
         public readonly bool $associative,
         public readonly ExpressionFunctions $functions,
     ) {
@@ -125,7 +130,63 @@ final class Expression
         bool $associative = false,
         ExpressionFunctions $functions = new ExpressionFunctions,
     ): self {
-        return new self($source, $ast, $associative, $functions);
+        return new self($source, $associative ? $ast : self::detachObjects($ast), $associative, $functions);
+    }
+
+    /**
+     * Compare a stored tree with this expression without exporting its literals.
+     *
+     * @param array<string, mixed> $ast
+     */
+    public function hasAst(array $ast): bool
+    {
+        return $this->associative ? $this->tree === $ast : self::sameValue($this->tree, $ast);
+    }
+
+    /**
+     * Copy object literals while leaving scalar arrays to PHP's copy-on-write.
+     */
+    private static function detachObjects(mixed $value): mixed
+    {
+        if ($value instanceof stdClass) {
+            return (object) self::detachObjects(get_object_vars($value));
+        }
+
+        if (is_array($value)) {
+            foreach ($value as $key => $element) {
+                if (is_array($element) || $element instanceof stdClass) {
+                    $copy = self::detachObjects($element);
+                    if ($copy !== $element) {
+                        $value[$key] = $copy;
+                    }
+                }
+            }
+        }
+
+        return $value;
+    }
+
+    private static function sameValue(mixed $left, mixed $right): bool
+    {
+        if ($left === $right) {
+            return true;
+        }
+
+        if ($left instanceof stdClass && $right instanceof stdClass) {
+            return self::sameValue(get_object_vars($left), get_object_vars($right));
+        }
+
+        if (! is_array($left) || ! is_array($right) || array_keys($left) !== array_keys($right)) {
+            return false;
+        }
+
+        foreach ($left as $key => $element) {
+            if (! self::sameValue($element, $right[$key])) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -137,7 +198,7 @@ final class Expression
     {
         // Building never yields, so coroutines sharing this expression cannot
         // see a partly built program.
-        $this->program ??= (new Compiler($this->associative, $this->functions))->compile($this->ast);
+        $this->program ??= (new Compiler($this->associative, $this->functions))->compile($this->tree);
         $evaluation = new Evaluation($workUnits, $this->associative);
 
         return $evaluation->result(($this->program)($data, $evaluation));
@@ -148,7 +209,7 @@ final class Expression
      */
     public function weight(): int
     {
-        return $this->weight ??= strlen($this->source) + self::weighNode($this->ast);
+        return $this->weight ??= strlen($this->source) + self::weighNode($this->tree);
     }
 
     /**
@@ -289,14 +350,14 @@ final class Expression
     /**
      * Determine whether a decoded literal contains a map with integer keys.
      */
-    private static function hasIntegerKeyedMap(mixed $value): bool
+    public static function hasIntegerKeyedMap(mixed $value): bool
     {
         if (! is_array($value)) {
             return false;
         }
 
         if (! array_is_list($value)) {
-            foreach (array_keys($value) as $key) {
+            foreach ($value as $key => $_) {
                 if (is_int($key)) {
                     return true;
                 }

@@ -5,11 +5,16 @@ declare(strict_types=1);
 namespace Hypervel\JmesPath\Console;
 
 use Hypervel\Console\Command;
+use Hypervel\Contracts\Config\Repository;
+use Hypervel\Contracts\Filesystem\FileNotFoundException;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\JmesPath\Exceptions\EvaluationException;
 use Hypervel\JmesPath\Exceptions\InvalidExpressionException;
 use Hypervel\JmesPath\Exceptions\SyntaxErrorException;
+use Hypervel\JmesPath\Expression;
 use Hypervel\JmesPath\Factory;
+use JsonException;
 use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\StreamableInputInterface;
@@ -45,7 +50,7 @@ class SearchCommand extends Command
     /**
      * Execute the console command.
      */
-    public function handle(Factory $jmespath, Filesystem $files): int
+    public function handle(Factory $jmespath, Filesystem $files, Repository $config): int
     {
         $source = $this->argument('expression');
         $associative = $this->option('associative');
@@ -60,23 +65,54 @@ class SearchCommand extends Command
                 : implode(PHP_EOL, str_replace(':attribute', 'given', $exception->messages())));
         }
 
-        if ($this->option('ast')) {
-            $this->output->getErrorStyle()->writeln(
-                json_encode($expression->ast, self::JSON_FLAGS),
-                OutputInterface::OUTPUT_RAW,
-            );
+        $workUnits = $this->option('work-units');
+        if ($workUnits === null) {
+            $workUnits = $config->integer('jmespath.work_units');
+        } else {
+            $workUnits = filter_var($workUnits, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+            if ($workUnits === false) {
+                return $this->writeError('--work-units must be a non-negative integer.');
+            }
         }
 
-        $data = json_decode($this->readInput($files), $associative, flags: JSON_THROW_ON_ERROR);
-        $workUnits = $this->option('work-units');
-
         try {
-            $result = $jmespath->search($source, $data, $workUnits === null ? null : (int) $workUnits, $associative);
-        } catch (EvaluationException $exception) {
+            if ($this->option('ast')) {
+                $this->output->getErrorStyle()->writeln(
+                    json_encode($expression->ast, self::JSON_FLAGS),
+                    OutputInterface::OUTPUT_RAW,
+                );
+            }
+
+            $data = json_decode($this->readInput($files), $associative, flags: JSON_THROW_ON_ERROR);
+        } catch (FileNotFoundException|JsonException|RuntimeException $exception) {
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
+            }
+
             return $this->writeError($exception->getMessage());
         }
 
-        $this->output->writeln(json_encode($result, self::JSON_FLAGS), OutputInterface::OUTPUT_RAW);
+        if ($associative && Expression::hasIntegerKeyedMap($data)) {
+            return $this->writeError('This JSON object cannot be represented as an associative array. Run without --associative.');
+        }
+
+        try {
+            $result = $expression->search($data, $workUnits);
+        } catch (EvaluationException $exception) {
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
+            }
+
+            return $this->writeError($exception->getMessage());
+        }
+
+        try {
+            $json = json_encode($result, self::JSON_FLAGS);
+        } catch (JsonException $exception) {
+            return $this->writeError($exception->getMessage());
+        }
+
+        $this->output->writeln($json, OutputInterface::OUTPUT_RAW);
 
         return self::SUCCESS;
     }

@@ -50,6 +50,7 @@ class EvaluationBudgetTest extends TestCase
         yield 'sort of long strings with a common prefix' => ['sort(@)', 'prefixed strings'];
         yield 'string contains with a crafted needle' => ['contains(subject, needle)', 'crafted needle'];
         yield 'flatten beyond the budget' => ['@[]', 'large list'];
+        yield 'minimum integer budget' => ['@', 'one', PHP_INT_MIN];
         yield 'projection of a large object' => ['*', 'large object', 1_000];
         yield 'length of a large object' => ['length(@)', 'large object', 1_000];
         yield 'returned list beyond the budget' => ['@', 'medium list', 1_000];

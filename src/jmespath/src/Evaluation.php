@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\JmesPath;
 
 use Closure;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\JmesPath\Exceptions\EvaluationException;
 use Hypervel\JmesPath\Exceptions\ExpressionBudgetExceededException;
 use JsonException;
@@ -63,6 +64,11 @@ class Evaluation
     /** @var array<string, mixed> The variables visible in this lexical scope. */
     protected array $variables = [];
 
+    /** @var array<int, int> Active reference-capable operations on each executing coroutine. */
+    private array $callDepth = [];
+
+    private const int MAX_CALL_DEPTH = 32;
+
     /**
      * Create the state of one search.
      *
@@ -73,6 +79,9 @@ class Evaluation
         protected bool $associative = false,
     ) {
         $this->remaining = $workUnits;
+        if ($workUnits <= 0) {
+            throw $this->exhausted();
+        }
     }
 
     /**
@@ -86,6 +95,7 @@ class Evaluation
         $scope = clone $this;
         // All scopes spend the same search budget, including calls through expression references.
         $scope->remaining = &$this->remaining;
+        $scope->callDepth = &$this->callDepth;
         $scope->variables = $variables + $this->variables;
 
         return $scope;
@@ -153,16 +163,16 @@ class Evaluation
             'join' => $this->join($arguments[0], $arguments[1]),
             'keys' => $this->keys($arguments[0]),
             'length' => $this->length($arguments[0]),
-            'map' => $this->map($arguments[0], $arguments[1]),
+            'map' => $this->withCallDepth(fn () => $this->map($arguments[0], $arguments[1])),
             'max' => $this->extreme($function, $arguments[0], 1),
-            'max_by' => $this->extremeBy($function, $arguments[0], $arguments[1], 1),
+            'max_by' => $this->withCallDepth(fn () => $this->extremeBy($function, $arguments[0], $arguments[1], 1)),
             'merge' => $this->merge($arguments),
             'min' => $this->extreme($function, $arguments[0], -1),
-            'min_by' => $this->extremeBy($function, $arguments[0], $arguments[1], -1),
+            'min_by' => $this->withCallDepth(fn () => $this->extremeBy($function, $arguments[0], $arguments[1], -1)),
             'not_null' => array_find($arguments, static fn (mixed $argument): bool => $argument !== null),
             'reverse' => $this->reverse($arguments[0]),
             'sort' => $this->sort($arguments[0]),
-            'sort_by' => $this->sortBy($arguments[0], $arguments[1]),
+            'sort_by' => $this->withCallDepth(fn () => $this->sortBy($arguments[0], $arguments[1])),
             'starts_with' => $this->startsWith($arguments[0], $arguments[1]),
             'sum' => $this->sum($function, $this->ensureArray($function, 1, $arguments[0])),
             'to_array' => $this->isArray($arguments[0]) ? $arguments[0] : [$arguments[0]],
@@ -189,7 +199,30 @@ class Evaluation
             $arguments[$index] = $this->ensureSignature($function, $index + 1, $parameter, $argument);
         }
 
-        return ($function->callback)(...$arguments);
+        return $this->withCallDepth(fn () => ($function->callback)(...$arguments));
+    }
+
+    /**
+     * Bound dynamic nesting once per operation, outside its element loop.
+     */
+    private function withCallDepth(Closure $operation): mixed
+    {
+        $id = Coroutine::id();
+        $depth = $this->callDepth[$id] ?? 0;
+        if ($depth >= self::MAX_CALL_DEPTH) {
+            throw new EvaluationException(sprintf('JMESPath expression reference calls may not nest more than %d levels.', self::MAX_CALL_DEPTH));
+        }
+
+        $this->callDepth[$id] = $depth + 1;
+        try {
+            return $operation();
+        } finally {
+            if ($depth === 0) {
+                unset($this->callDepth[$id]);
+            } else {
+                $this->callDepth[$id] = $depth;
+            }
+        }
     }
 
     /**
@@ -265,7 +298,25 @@ class Evaluation
     {
         $values = $this->ensureArray('avg', 1, $values);
 
-        return $values === [] ? null : $this->sum('avg', $values) / count($values);
+        if ($values === []) {
+            return null;
+        }
+
+        $sum = $this->sum('avg', $values);
+        $count = count($values);
+        if (is_finite($sum)) {
+            return $sum / $count;
+        }
+
+        // Divide by a power of two just large enough to keep the sum finite.
+        $this->charge($count);
+        $scale = 2 ** ceil(log($count, 2));
+        $scaled = 0.0;
+        foreach ($values as $value) {
+            $scaled += $value / $scale;
+        }
+
+        return $scaled / ($count / $scale);
     }
 
     /**
@@ -803,32 +854,36 @@ class Evaluation
     {
         if (! is_array($value) && ! $value instanceof stdClass) {
             $this->charge($this->scalarUnits($value));
+            if (is_string($value)) {
+                $this->checkUtf8($value);
+            }
 
             return;
         }
 
         $this->charge(1);
-        $keyed = ! is_array($value) || ($value !== [] && array_key_first($value) !== 0);
 
         // This loop visits every value of a result, so it computes and spends
         // units inline rather than through method calls; each value is charged
         // before the next is read, and a container before it is entered.
         foreach ($value as $key => $element) {
-            $units = $keyed ? intdiv(self::ENCODED_BYTE_GROWTH * strlen((string) $key) + 63, 64) : 0;
+            if (is_string($key)) {
+                $this->charge($this->byteUnits(self::ENCODED_BYTE_GROWTH * strlen($key)));
+                $this->checkUtf8($key);
+            }
 
             if (is_array($element) || $element instanceof stdClass) {
-                $this->charge($units);
                 $this->measure($element);
 
                 continue;
             }
 
             if (is_int($element) || is_bool($element) || $element === null) {
-                ++$units;
+                $units = 1;
             } elseif (is_string($element)) {
-                $units += 1 + intdiv(self::ENCODED_BYTE_GROWTH * strlen($element) + 63, 64);
+                $units = 1 + intdiv(self::ENCODED_BYTE_GROWTH * strlen($element) + 63, 64);
             } else {
-                $units += $this->scalarUnits($element);
+                $units = $this->scalarUnits($element);
             }
 
             $this->remaining -= $units;
@@ -836,6 +891,17 @@ class Evaluation
             if ($this->remaining < 0) {
                 throw $this->exhausted();
             }
+
+            if (is_string($element)) {
+                $this->checkUtf8($element);
+            }
+        }
+    }
+
+    private function checkUtf8(string $value): void
+    {
+        if (! mb_check_encoding($value, 'UTF-8')) {
+            throw new EvaluationException('The JMESPath result contains a string that is not valid UTF-8.');
         }
     }
 

@@ -31,6 +31,7 @@ class JmesPathServiceProviderTest extends TestCase
         $this->assertSame(ExpressionLimits::DEFAULT_NODES, config('jmespath.limits.nodes'));
         $this->assertSame(ExpressionLimits::DEFAULT_DEPTH, config('jmespath.limits.depth'));
         $this->assertSame(Expression::DEFAULT_WORK_UNITS, config('jmespath.work_units'));
+        $this->assertSame(16_777_216, config('jmespath.cache.bytes'));
     }
 
     public function testPublishesTheConfiguration(): void

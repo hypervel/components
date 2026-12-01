@@ -48,6 +48,10 @@ class ExpressionFunctionsTest extends TestCase
             static fn () => new ExpressionFunction('pad', ['string...', 'number'], $callback),
             'Only the last argument of the JMESPath function [pad] may repeat.',
         ];
+        yield 'a trailing newline in the name' => [
+            static fn () => new ExpressionFunction("label\n", [], $callback),
+            "The JMESPath function name [label\n] must be an identifier.",
+        ];
         yield 'an unknown type' => [
             static fn () => new ExpressionFunction('half', ['integer'], $callback),
             'The JMESPath function [half] has an unknown argument type [integer].',

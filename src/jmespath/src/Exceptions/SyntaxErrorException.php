@@ -49,9 +49,18 @@ class SyntaxErrorException extends InvalidArgumentException
     ) {
         $token += ['pos' => strlen($expression), 'value' => null];
         // Token positions are byte offsets; the message reports characters.
-        $character = mb_strlen(substr($expression, 0, $token['pos']), 'UTF-8');
+        $prefix = substr($expression, 0, $token['pos']);
+        $character = mb_strlen($prefix, 'UTF-8');
+        $lf = strrpos($prefix, "\n");
+        $cr = strrpos($prefix, "\r");
+        $lineStart = max($lf === false ? 0 : $lf + 1, $cr === false ? 0 : $cr + 1);
+        $line = substr($expression, $lineStart, strcspn($expression, "\r\n", $lineStart));
+        $indent = implode("\t", array_map(
+            static fn (string $span): string => str_repeat(' ', mb_strwidth($span, 'UTF-8')),
+            explode("\t", substr($prefix, $lineStart)),
+        ));
         $message = sprintf("Syntax error at character %d\n", $character)
-            . $expression . "\n" . str_repeat(' ', $character) . "^\n";
+            . $line . "\n" . $indent . "^\n";
         $message .= ! is_array($expectedTypesOrMessage)
             ? $expectedTypesOrMessage
             : $this->createTokenMessage($token, $expectedTypesOrMessage);

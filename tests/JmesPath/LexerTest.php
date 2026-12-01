@@ -16,7 +16,7 @@ class LexerTest extends TestCase
     {
         $l = new Lexer;
         $tokens = $l->tokenize($input);
-        $this->assertEquals($tokens[0]['type'], $type);
+        $this->assertSame([$type, Lexer::T_EOF], array_column($tokens, 'type'));
     }
 
     /**
@@ -38,8 +38,6 @@ class LexerTest extends TestCase
             ['8', 'number'],
             ['9', 'number'],
             ['-1', 'number'],
-            ['-1.5', 'number'],
-            ['109.5', 'number'],
             ['.', 'dot'],
             ['{', 'lbrace'],
             ['}', 'rbrace'],
@@ -55,14 +53,30 @@ class LexerTest extends TestCase
             ['$foo', 'variable'],
             ['$_', 'variable'],
             ['$', 'unknown'],
-            ['$1', 'unknown'],
-            ['$ foo', 'unknown'],
             ['"foo"', 'quoted_identifier'],
             ['`true`', 'literal'],
             ['`false`', 'literal'],
             ['`null`', 'literal'],
             ['`"true"`', 'literal'],
         ];
+    }
+
+    public function testTokenizesBareDecimalsAndMalformedVariables(): void
+    {
+        $lexer = new Lexer;
+        foreach (['-1.5', '109.5'] as $input) {
+            $this->assertSame(['number', 'dot', 'number', 'eof'], array_column($lexer->tokenize($input), 'type'));
+        }
+        $this->assertSame(['unknown', 'number', 'eof'], array_column($lexer->tokenize('$1'), 'type'));
+        $this->assertSame(['unknown', 'identifier', 'eof'], array_column($lexer->tokenize('$ foo'), 'type'));
+    }
+
+    public function testRejectsOverlyNestedJsonLiteralsAndKeepsElidedQuotes(): void
+    {
+        $lexer = new Lexer;
+        $source = '`' . str_repeat('[', 513) . '0' . str_repeat(']', 513) . '`';
+        $this->assertSame('unknown', $lexer->tokenize($source)[0]['type']);
+        $this->assertSame('[}', $lexer->tokenize('`[}`')[0]['value']);
     }
 
     public function testTokenizesJsonLiterals(): void

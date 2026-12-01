@@ -92,6 +92,23 @@ class FactoryTest extends TestCase
         $this->assertNotSame($replacement, $factory->restore('a', $ast, associative: true));
     }
 
+    public function testStoredObjectLiteralsAreDetachedAndComparedStrictly(): void
+    {
+        $factory = $this->app->make(Factory::class);
+        $source = '`{"x":[1],"y":2}`';
+        $compiled = $factory->compile($source);
+        $ast = $compiled->ast;
+        $restored = $factory->restore($source, $ast);
+        $this->assertSame($restored, $factory->restore($source, unserialize(serialize($ast))));
+        $ast['value']->x[0] = '1';
+        $this->assertSame([1], $compiled->search(null)->x);
+        $this->assertSame([1], $restored->search(null)->x);
+        $replacement = $factory->restore($source, $ast);
+        $this->assertSame(['1'], $replacement->search(null)->x);
+        $ast['value'] = (object) ['y' => 2, 'x' => ['1']];
+        $this->assertNotSame($replacement, $factory->restore($source, $ast));
+    }
+
     public function testRestoresNeverSatisfyCompiles(): void
     {
         $factory = $this->app->make(Factory::class);

@@ -168,6 +168,8 @@ $result = $expression->search($data, workUnits: 1_000_000);
 
 The configured budget applies to the facade's `search` method. When you search a compiled `Expression` yourself, it spends 250,000 units unless you pass a budget.
 
+A search can nest up to 32 operations that can call an expression reference on the same coroutine. These operations are `map`, `min_by`, `max_by`, `sort_by`, and registered functions. A map over a list counts as one active operation for the entire list. This limit is independent of parser depth and work units. Exceeding it throws an `EvaluationException`.
+
 A unit is roughly one step of work: visiting a node of the expression, producing one array element, comparing two numbers, or producing, scanning or comparing 64 bytes of a string. The package charges for work before doing it, so an expression that runs out fails before it allocates the memory it would have used. For example, a two-field projection such as `[*].{id: id, total: total}` over 16,000 objects costs about 80,000 units.
 
 Sorting spends units on each comparison it makes, so its cost depends on the order and length of the values as well as how many there are. As an example, sorting 20,000 numbers in random order needs about 300,000 comparisons, which is more than the default budget.

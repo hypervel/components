@@ -7,6 +7,7 @@ namespace Hypervel\Tests\JmesPath;
 use Hypervel\JmesPath\Exceptions\EvaluationException;
 use Hypervel\JmesPath\Exceptions\ExpressionBudgetExceededException;
 use Hypervel\JmesPath\Exceptions\InvalidExpressionException;
+use Hypervel\JmesPath\Exceptions\SyntaxErrorException;
 use Hypervel\JmesPath\Expression;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -54,10 +55,23 @@ class ComplianceTest extends TestCase
         $this->assertNotNull($exception, "The [{$error}] case was accepted.");
         $this->assertNotInstanceOf(ExpressionBudgetExceededException::class, $exception);
 
+        if ($exception instanceof InvalidExpressionException) {
+            $message = implode(' ', $exception->messages());
+            match ($error) {
+                'syntax' => $this->assertInstanceOf(SyntaxErrorException::class, $exception->getPrevious()),
+                'invalid-value' => $this->assertStringContainsString('slice step may not be zero', $message),
+                'invalid-arity' => $this->assertStringContainsString('] requires ', $message),
+                'unknown-function' => $this->assertStringContainsString('] is not supported', $message),
+                default => $this->fail("Unexpected compile error for [{$error}]: {$message}"),
+            };
+
+            return;
+        }
+
         match ($error) {
-            'syntax', 'invalid-arity', 'unknown-function' => $this->assertInstanceOf(InvalidExpressionException::class, $exception),
-            'invalid-type', 'undefined-variable' => $this->assertInstanceOf(EvaluationException::class, $exception),
-            default => null,
+            'undefined-variable' => $this->assertStringStartsWith('Undefined variable: $', $exception->getMessage()),
+            'invalid-type' => $this->assertMatchesRegularExpression('/^(?:Argument|The expression in argument) \d+ of .* must /', $exception->getMessage()),
+            default => $this->fail("Unexpected evaluation error for [{$error}]: {$exception->getMessage()}"),
         };
     }
 
