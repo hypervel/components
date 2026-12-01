@@ -33,6 +33,14 @@ class InvalidConfiguration extends Exception
     }
 
     /**
+     * Create an exception for cleaning an activity model without a primary key.
+     */
+    public static function activityModelDoesNotHavePrimaryKey(string $className): self
+    {
+        return new self("Cleaning the activity log requires a primary key on [{$className}].");
+    }
+
+    /**
      * Create an exception for an invalid activity action class.
      */
     public static function actionIsNotValid(string $className, string $expectedBaseClass): self

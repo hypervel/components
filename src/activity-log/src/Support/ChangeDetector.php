@@ -13,6 +13,7 @@ use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
+use JsonSerializable;
 use stdClass;
 
 class ChangeDetector
@@ -32,7 +33,7 @@ class ChangeDetector
         foreach ($segments as $segment) {
             $relationName = static::resolveRelationName($relatedModel, $segment);
 
-            if (! $relatedModel->isRelation($relationName)) {
+            if (method_exists(Model::class, $relationName) || ! $relatedModel->isRelation($relationName)) {
                 throw new InvalidArgumentException(
                     "Activity log attribute [{$attribute}] references undefined relation ["
                     . $relatedModel::class . "::{$relationName}].",
@@ -54,6 +55,13 @@ class ChangeDetector
                     $relatedModel->setRelation($relationName, null);
 
                     return [$attribute => null];
+                }
+
+                if (! $relation instanceof Relation) {
+                    throw new InvalidArgumentException(
+                        "Activity log attribute [{$attribute}] references ["
+                        . $relatedModel::class . "::{$relationName}], which does not return an Eloquent relation.",
+                    );
                 }
 
                 $relatedModel->setRelation($relationName, $missingMorphType ? null : $relation->getResults());
@@ -131,11 +139,11 @@ class ChangeDetector
      */
     protected static function compareValues(mixed $new, mixed $old): int
     {
-        if ($old === null) {
-            return $new === null ? 0 : 1;
+        if ($new === $old) {
+            return 0;
         }
 
-        if ($new === null) {
+        if ($new === null || $old === null) {
             return 1;
         }
 
@@ -151,15 +159,30 @@ class ChangeDetector
             return static::compareValues($new->all(), $old->all());
         }
 
-        if ($new instanceof stdClass && $old instanceof stdClass) {
-            // Match Eloquent's object JSON cast: nested objects preserve both shape and scalar types.
-            return serialize($new) === serialize($old) ? 0 : 1;
+        if (is_array($new) && is_array($old)) {
+            if (array_keys($new) !== array_keys($old)) {
+                return 1;
+            }
+
+            foreach ($new as $key => $value) {
+                if (static::compareValues($value, $old[$key]) !== 0) {
+                    return 1;
+                }
+            }
+
+            return 0;
+        }
+
+        if (($new instanceof stdClass && $old instanceof stdClass)
+            || ($new instanceof JsonSerializable && $old instanceof JsonSerializable)) {
+            return json_encode($new, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION)
+                === json_encode($old, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION) ? 0 : 1;
         }
 
         if (is_object($new) && is_object($old)) {
             return $new == $old ? 0 : 1;
         }
 
-        return $new === $old ? 0 : 1;
+        return 1;
     }
 }

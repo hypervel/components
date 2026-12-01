@@ -57,7 +57,8 @@ class CleanActivityLogAction
             ?? throw InvalidConfiguration::activityModelDoesNotHaveCreatedAtColumn(
                 $activity::class,
             );
-        $key = $activity->getKeyName();
+        $key = $activity->getKeyName()
+            ?? throw InvalidConfiguration::activityModelDoesNotHavePrimaryKey($activity::class);
         $batchSize = $this->configuration->cleanBatchSize();
 
         $deleted = 0;

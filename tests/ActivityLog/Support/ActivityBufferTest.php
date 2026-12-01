@@ -16,6 +16,7 @@ use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Database\QueryException;
 use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Foundation\Testing\DatabaseTransactionsManager;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tests\ActivityLog\Models\Article;
@@ -201,6 +202,30 @@ class ActivityBufferTest extends TestCase
         );
     }
 
+    public function testBufferedInsertHookReceivesTimestampsAndControlsTheStoredColumns(): void
+    {
+        $model = new class extends Activity {
+            protected function getAttributesForInsert(): array
+            {
+                $attributes = parent::getAttributesForInsert();
+                $attributes['description'] = $attributes['created_at'];
+                unset($attributes['updated_at']);
+
+                return $attributes;
+            }
+        };
+        config()->set('activity-log.activity_model', $model::class);
+
+        $activity = activity()->log('custom insert');
+        $this->buffer()->flush();
+
+        $this->assertNull($activity->created_at);
+        $row = Activity::query()->toBase()->sole();
+        $this->assertNotNull($row->created_at);
+        $this->assertSame($row->created_at, $row->description);
+        $this->assertNull($row->updated_at);
+    }
+
     public function testSetsTimestampsAutomaticallyWhenNotProvided(): void
     {
         activity()->log('auto timestamp');
@@ -261,6 +286,48 @@ class ActivityBufferTest extends TestCase
             'Subject is my article',
             Activity::query()->firstOrFail()->description,
         );
+    }
+
+    public function testWrapperRollbackRemovesDirectAndCommittedInnerActivities(): void
+    {
+        $database = $this->app->make('db');
+        $connection = $database->connection();
+        config()->set('activity-log.buffer.batch_size', 3);
+        (new DatabaseTransactionsManager(['sqlite']))->beginTransactions($database);
+
+        try {
+            activity()->log('wrapper');
+            $connection->transaction(static fn () => activity()->log('inner commit'));
+            $connection->beginTransaction();
+            activity()->log('inner rollback');
+            $connection->rollBack();
+
+            $this->assertSame(['wrapper', 'inner commit'], Activity::query()->orderBy('id')->pluck('description')->all());
+
+            $connection->beginTransaction();
+            // The missing description fails the first batch, leaving the fourth row unattempted.
+            $this->buffer()->add(new Activity);
+            $connection->transaction(static function (): void {
+                activity()->log('second in batch');
+                activity()->log('third in batch');
+                activity()->log('unattempted');
+            });
+
+            try {
+                $connection->commit();
+                $this->fail('Expected the first insert to fail.');
+            } catch (QueryException $exception) {
+                $this->assertStringContainsString('activity_log.description', $exception->getMessage());
+            }
+
+            $this->assertSame(1, $this->buffer()->count());
+        } finally {
+            $connection->rollBack(0);
+        }
+
+        $this->assertSame(0, $this->buffer()->count());
+        ActivityBuffer::finalizeCurrent();
+        $this->assertSame(0, Activity::query()->count());
     }
 
     public function testTransactionRowsRemainStagedUntilTheOuterCommit(): void

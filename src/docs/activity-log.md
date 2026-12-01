@@ -101,7 +101,7 @@ The published `config/activity-log.php` contains these settings:
 | `actions.log_activity` | package action | Logging pipeline action |
 | `actions.clean_log` | package action | Retention action |
 
-These settings can also be configured in your environment.
+The package configuration reads the following environment variables.
 
 ```dotenv
 ACTIVITY_LOG_ENABLED=true
@@ -333,7 +333,7 @@ return LogOptions::defaults()->logOnly([
 ]);
 ```
 
-The stored change payload uses a matching nested array shape.
+The stored change payload uses a matching nested array shape. Selecting the whole column or a parent path records its full value. To record only a safe subset, select those paths explicitly.
 
 <a name="related-attributes"></a>
 ### Related Attributes
@@ -618,7 +618,7 @@ After the domain transaction commits, buffered activities are written in a new t
 
 If the activity must commit atomically with domain data, disable buffering and write it immediately using the same transaction and connection. For durable or cross-connection delivery, use an application outbox.
 
-Calling `ActivityBuffer::flush()` while the buffer has work and its activity connection has an open transaction throws. It drains rows in call order and stops at the first activity whose transaction outcome is still pending.
+Calling `ActivityBuffer::flush()` while the buffer has work and its activity connection has an open application transaction throws. It drains rows in call order and stops at the first activity whose transaction outcome is still pending.
 
 Normal applications should rely on lifecycle flushing. Advanced code may resolve the scoped `ActivityBuffer` and call `flush()` after its activity-connection transaction has completed when it needs an earlier persistence boundary.
 
@@ -780,7 +780,7 @@ $this->assertSame('paid', $activity->attribute_changes['attributes']['status']);
 
 Hypervel's PHPUnit extension clears `beforeLogging()` callbacks and logger macros after each test. Causer, logging status, and buffer state are isolated by each test's coroutine and application lifecycle.
 
-When buffering is enabled in a test, finish the real request/job/application boundary or call `ActivityBuffer::finalizeCurrent()` outside an activity-connection transaction before asserting database rows. Do not use a test transaction that is designed to roll back around a buffered activity you expect to commit; the buffer correctly discards it with that transaction.
+When buffering is enabled in a test, finish the request or job, or call `ActivityBuffer::finalizeCurrent()` after any application transaction commits, before asserting database rows. With `RefreshDatabase` or `DatabaseTransactions`, the buffer writes eligible rows inside the test’s wrapping transaction so its rollback removes them.
 
 <a name="credits"></a>
 ## Credits

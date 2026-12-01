@@ -1824,9 +1824,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         // If the model has an incrementing key, we can use the "insertGetId" method on
         // the query builder, which will give us back the final inserted ID for this
         // table from the database. Not all tables have to be incrementing though.
-        $attributes = $this->prepareBinaryAttributesForDatabase(
-            $this->getAttributesForInsert()
-        );
+        $attributes = $this->getDatabaseAttributesForInsert();
 
         if ($this->getIncrementing()) {
             $this->insertAndSetId($query, $attributes);
@@ -1879,9 +1877,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             $this->updateTimestamps();
         }
 
-        $attributes = $this->prepareBinaryAttributesForDatabase(
-            $this->getAttributesForInsert()
-        );
+        $attributes = $this->getDatabaseAttributesForInsert();
 
         if ($attributes === []) {
             throw new LogicException('Cannot use saveOrIgnore on a model without attributes.');

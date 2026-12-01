@@ -201,6 +201,22 @@ class CleanActivityLogActionTest extends TestCase
         }
     }
 
+    public function testKeylessActivitiesCanBeLoggedButCannotBeCleaned(): void
+    {
+        $model = new class extends Activity {
+            protected ?string $primaryKey = null;
+
+            public bool $incrementing = false;
+        };
+        config()->set('activity-log.activity_model', $model::class);
+        activity()->log('keyless activity');
+
+        $this->assertSame('keyless activity', Activity::query()->value('description'));
+        $this->expectException(InvalidConfiguration::class);
+        $this->expectExceptionMessage('Cleaning the activity log requires a primary key on [' . $model::class . '].');
+        $this->action()->execute(30);
+    }
+
     public function testRejectsAnActivityModelWithoutACreatedAtColumn(): void
     {
         config()->set(

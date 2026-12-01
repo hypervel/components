@@ -12,6 +12,7 @@ use Hypervel\ActivityLog\Models\Concerns\LogsActivity;
 use Hypervel\ActivityLog\Support\ChangeDetector;
 use Hypervel\ActivityLog\Support\LogOptions;
 use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
+use Hypervel\Database\Eloquent\Casts\AsCollection;
 use Hypervel\Database\Eloquent\Casts\AsEncryptedArrayObject;
 use Hypervel\Database\Eloquent\Casts\Attribute;
 use Hypervel\Database\Eloquent\Collection;
@@ -21,6 +22,7 @@ use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Support\Fluent;
 use Hypervel\Tests\ActivityLog\Enums\StringBackedEnum;
 use Hypervel\Tests\ActivityLog\Models\Article;
 use Hypervel\Tests\ActivityLog\Models\User;
@@ -332,6 +334,27 @@ class DetectsChangesRegressionTest extends TestCase
         $this->assertSame($rawBefore, $article->rawAttributesForTest());
     }
 
+    public function testWildcardKeepsTheFullJsonValueWhenASubpathIsSelected(): void
+    {
+        $article = new class extends Article {
+            use LogsActivity;
+
+            protected array $casts = ['json' => 'array'];
+
+            public function getActivityLogOptions(): LogOptions
+            {
+                return LogOptions::defaults()->logOnly(['*', 'json->data'])->logOnlyDirty()->dontLogEmptyChanges();
+            }
+        };
+        $article->fill(['json' => ['data' => 1, 'extra' => 2]])->save();
+        $article->update(['json' => ['data' => 1, 'extra' => 3]]);
+
+        $activity = $this->lastActivity();
+        $this->assertSame('updated', $activity->event);
+        $this->assertSame(['data' => 1, 'extra' => 3], $activity->attribute_changes['attributes']['json']);
+        $this->assertSame(['data' => 1, 'extra' => 2], $activity->attribute_changes['old']['json']);
+    }
+
     public function testJsonPathUsesTheNormalizedCachedClassCast(): void
     {
         $article = new class extends Article {
@@ -452,7 +475,7 @@ class DetectsChangesRegressionTest extends TestCase
 
             protected function casts(): array
             {
-                return ['json' => 'object', 'text' => 'collection'];
+                return ['json' => 'object', 'text' => AsCollection::of(Fluent::class)];
             }
 
             public function getActivityLogOptions(): LogOptions
@@ -460,12 +483,18 @@ class DetectsChangesRegressionTest extends TestCase
                 return LogOptions::defaults()->logOnly(['name', 'json', 'text'])->logOnlyDirty();
             }
         };
-        $article->fill(['name' => '01', 'json' => ['n' => 1], 'text' => ['n' => 1]])->save();
-        $article->update(['name' => '1', 'json' => ['n' => '1'], 'text' => ['n' => '1']]);
+        $article->fill(['name' => '01', 'json' => [['n' => 1]], 'text' => [['n' => 1]]])->save();
+        $article->update(['name' => '1']);
+        $this->assertSame([
+            'attributes' => ['name' => '1'],
+            'old' => ['name' => '01'],
+        ], $this->lastActivity()->attribute_changes->all());
+
+        $article->update(['json' => [['n' => '1']], 'text' => [['n' => '1']]]);
 
         $this->assertSame([
-            'attributes' => ['name' => '1', 'json' => ['n' => '1'], 'text' => ['n' => '1']],
-            'old' => ['name' => '01', 'json' => ['n' => 1], 'text' => ['n' => 1]],
+            'attributes' => ['json' => [['n' => '1']], 'text' => [['n' => '1']]],
+            'old' => ['json' => [['n' => 1]], 'text' => [['n' => 1]]],
         ], $this->lastActivity()->attribute_changes->all());
     }
 
@@ -1204,6 +1233,34 @@ class DetectsChangesRegressionTest extends TestCase
             ['dynamic_user.name' => 'owner'],
             ChangeDetector::resolveRelatedAttribute($article, 'dynamic_user.name'),
         );
+    }
+
+    public function testBaseModelMethodIsNeverInvokedAsARelation(): void
+    {
+        $article = Article::query()->firstOrFail();
+
+        try {
+            ChangeDetector::resolveRelatedAttribute($article, 'delete.name');
+            $this->fail('Expected an invalid relation path.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringContainsString('delete.name', $exception->getMessage());
+        }
+
+        $this->assertNotNull($article->fresh());
+    }
+
+    public function testCustomMethodReturningAScalarIsRejectedAsARelation(): void
+    {
+        $article = new class extends Article {
+            public function author(): string
+            {
+                return 'editor';
+            }
+        };
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('::author], which does not return an Eloquent relation.');
+        ChangeDetector::resolveRelatedAttribute($article, 'author.name');
     }
 
     public function testUndefinedRelationThrowsPreciseException(): void

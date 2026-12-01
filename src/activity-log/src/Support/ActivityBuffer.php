@@ -15,6 +15,7 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Query\Builder;
+use Hypervel\Foundation\Testing\DatabaseTransactionsManager as TestingTransactionsManager;
 use Hypervel\Support\Collection;
 use RuntimeException;
 
@@ -64,7 +65,7 @@ class ActivityBuffer implements NonCopyableContext
         $sequence = $this->nextSequence++;
         $connection = $this->activityConnection();
 
-        if ($connection->transactionLevel() > 0) {
+        if ($connection->hasApplicableTransaction()) {
             $connection->afterRollBack(function () use ($sequence): void {
                 unset($this->staged[$sequence]);
             });
@@ -111,7 +112,7 @@ class ActivityBuffer implements NonCopyableContext
      */
     public function canFlush(): bool
     {
-        if ($this->pending === [] || $this->activityConnection()->transactionLevel() > 0) {
+        if ($this->pending === [] || $this->activityConnection()->hasApplicableTransaction()) {
             return false;
         }
 
@@ -160,8 +161,21 @@ class ActivityBuffer implements NonCopyableContext
         $this->pending[$sequence] = $record;
         $this->registerLifecycle();
 
-        if ($this->staged === []
-            && count($this->pending) >= $this->batchSize()) {
+        $connection = $this->activityConnection();
+        if ($connection->transactionLevel() > 0) {
+            try {
+                $this->drainPending();
+            } finally {
+                // An earlier staged row or failed batch can leave this row in memory past rollback.
+                $manager = $connection->getTransactionManager();
+                if (isset($this->pending[$sequence]) && $manager instanceof TestingTransactionsManager) {
+                    $wrapper = $manager->wrappingTransactionFor($this->activityConnectionName());
+                    $wrapper?->addCallbackForRollback(function () use ($sequence): void {
+                        unset($this->pending[$sequence]);
+                    });
+                }
+            }
+        } elseif ($this->staged === [] && count($this->pending) >= $this->batchSize()) {
             $this->flushBatch();
         }
     }
@@ -258,28 +272,20 @@ class ActivityBuffer implements NonCopyableContext
             $activity->setUniqueIds();
         }
 
+        $activity = clone $activity;
+        if ($activity->usesTimestamps()) {
+            $activity->updateTimestamps();
+        }
+
         $attributes = [];
 
-        foreach ($activity->prepareBinaryAttributesForDatabase($activity->getAttributes()) as $key => $value) {
+        foreach ($activity->getDatabaseAttributesForInsert() as $key => $value) {
             if ($value instanceof Collection) {
                 $attributes[$key] = $value->toJson();
             } elseif ($value instanceof DateTimeInterface) {
                 $attributes[$key] = $activity->fromDateTime($value);
             } else {
                 $attributes[$key] = $value;
-            }
-        }
-
-        if ($activity->usesTimestamps()) {
-            $timestamp = null;
-
-            foreach ([$activity->getCreatedAtColumn(), $activity->getUpdatedAtColumn()] as $column) {
-                if ($column === null || array_key_exists($column, $attributes)) {
-                    continue;
-                }
-
-                $timestamp ??= $activity->freshTimestampString();
-                $attributes[$column] = $timestamp;
             }
         }
 
@@ -381,7 +387,7 @@ class ActivityBuffer implements NonCopyableContext
      */
     protected function ensureActivityConnectionIsNotTransacting(): void
     {
-        if ($this->activityConnection()->transactionLevel() > 0) {
+        if ($this->activityConnection()->hasApplicableTransaction()) {
             throw CouldNotLogActivity::activityBufferCannotBeFlushedDuringTransaction();
         }
     }

@@ -549,6 +549,7 @@ trait LogsActivity
         $model->setRawAttributes($normalizedAttributes);
 
         $changes = [];
+        $selected = null;
 
         foreach ($attributes as $attribute) {
             if (Str::contains($attribute, '.')) {
@@ -558,6 +559,17 @@ trait LogsActivity
             }
 
             if (Str::contains($attribute, '->')) {
+                $selected ??= array_flip($attributes);
+                $ancestor = $attribute;
+
+                while (($separator = strrpos($ancestor, '->')) !== false) {
+                    $ancestor = substr($ancestor, 0, $separator);
+
+                    if (isset($selected[$ancestor])) {
+                        continue 2;
+                    }
+                }
+
                 data_set(
                     $changes,
                     str_replace('->', '.', $attribute),
