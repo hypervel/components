@@ -126,6 +126,7 @@ return (new Config)
             ->notPath('tests/Foundation/Fixtures/fake-compiled-view.php')
             // Analyzer data and the fixture application mirror upstream Larastan fixtures, whose syntax and line numbers are deliberate.
             ->notPath('#^tests/PHPStan/((.+/)?data|application)/#')
+            ->name('hypervel-sdk')
             ->name('hypervel-test-profile')
             ->in(__DIR__)
     )

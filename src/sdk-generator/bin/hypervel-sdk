@@ -1,0 +1,44 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use Hypervel\Filesystem\Filesystem;
+use Hypervel\SdkGenerator\Console\Application;
+use Hypervel\SdkGenerator\Generation\ArtifactGenerator;
+use Hypervel\SdkGenerator\Generation\ModelCompiler;
+use Hypervel\SdkGenerator\OpenApi\DocumentLoader;
+use Hypervel\SdkGenerator\OpenApi\YamlLoader;
+use Hypervel\SdkGenerator\Output\OutputManager;
+use Hypervel\SdkGenerator\Rendering\PackageValidator;
+use Hypervel\SdkGenerator\Rendering\PhpRenderer;
+use Hypervel\SdkGenerator\SdkGenerator;
+use PhpParser\ParserFactory;
+
+// Composer proxies supply this path; the fallback supports the development aggregate.
+$autoload = $_composer_autoload_path ?? dirname(__DIR__, 3) . '/vendor/autoload.php';
+require $autoload;
+
+$files = new Filesystem;
+$parser = (new ParserFactory)->createForNewestSupportedVersion();
+$output = new OutputManager($files);
+$generator = new SdkGenerator(
+    $files,
+    new ModelCompiler(new DocumentLoader($files, new YamlLoader)),
+    new ArtifactGenerator,
+    new PhpRenderer($parser),
+    new PackageValidator($files, $parser),
+    $output,
+);
+
+$application = new Application($generator, $output);
+$application->setAutoExit(false);
+$application->setCatchExceptions(false);
+
+try {
+    exit($application->run());
+} catch (Throwable $exception) {
+    fwrite(STDERR, 'Error: ' . $exception->getMessage() . PHP_EOL);
+
+    exit(2);
+}
