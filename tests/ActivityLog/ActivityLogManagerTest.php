@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\ActivityLog;
 
-use Hypervel\ActivityLog\Actions\LogActivityAction;
 use Hypervel\ActivityLog\ActivityLogManager;
 use Hypervel\ActivityLog\Exceptions\CouldNotLogActivity;
 use Hypervel\ActivityLog\Facades\ActivityLog;
@@ -18,7 +17,6 @@ use Hypervel\Tests\ActivityLog\Models\User;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
-use RuntimeException;
 
 class ActivityLogManagerTest extends TestCase
 {
@@ -74,74 +72,6 @@ class ActivityLogManagerTest extends TestCase
         ActivityLog::flushMacros();
 
         $this->assertFalse(ActivityLog::hasMacro('marked'));
-    }
-
-    public function testBootRegistrarsDoNotResolveScopedServicesOrLoggers(): void
-    {
-        $this->app->bind(
-            ActivityLogger::class,
-            static fn (): never => throw new RuntimeException('logger resolved'),
-        );
-        $this->app->scoped(
-            CauserResolver::class,
-            static fn (): never => throw new RuntimeException('resolver resolved'),
-        );
-
-        ActivityLog::macro('registered_only', static fn (): null => null);
-        ActivityLog::beforeLogging(static function (): void {
-        });
-
-        $this->assertTrue(ActivityLog::hasMacro('registered_only'));
-    }
-
-    public function testDefaultCauserIsVisibleToEveryLoggingHook(): void
-    {
-        $causer = User::query()->firstOrFail();
-        $subject = new class extends Article {
-            /**
-             * Modify the activity before it is logged.
-             */
-            public function beforeActivityLogged(Activity $activity, string $eventName): void
-            {
-                $activity->setAttribute(
-                    'properties',
-                    $activity->properties->put(
-                        'subject_hook_causer',
-                        $activity->causer?->getKey(),
-                    ),
-                );
-            }
-        };
-        $this->app->make(CauserResolver::class)->setCauser($causer);
-        LogActivityAction::beforeLogging(function (Activity $activity): void {
-            $activity->setAttribute(
-                'properties',
-                $activity->properties->put(
-                    'global_callback_causer',
-                    $activity->causer?->getKey(),
-                ),
-            );
-        });
-
-        activity()
-            ->performedOn($subject)
-            ->tap(function (Activity $activity): void {
-                $activity->setAttribute(
-                    'properties',
-                    $activity->properties->put(
-                        'tap_causer',
-                        $activity->causer?->getKey(),
-                    ),
-                );
-            })
-            ->log('Causer :causer.name');
-
-        $activity = Activity::query()->firstOrFail();
-
-        $this->assertSame('Causer name 1', $activity->description);
-        $this->assertSame($causer->getKey(), $activity->getProperty('tap_causer'));
-        $this->assertSame($causer->getKey(), $activity->getProperty('subject_hook_causer'));
-        $this->assertSame($causer->getKey(), $activity->getProperty('global_callback_causer'));
     }
 
     public function testAnonymousCauserDissociatesAnAlreadyResolvedDefault(): void

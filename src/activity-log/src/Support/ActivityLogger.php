@@ -296,14 +296,18 @@ class ActivityLogger
      */
     protected function useDefaultCauserIfNoneWasGiven(): void
     {
-        if ($this->causerResolved || $this->getActivity()->getAttribute('causer_id') !== null) {
+        if ($this->causerResolved) {
             return;
         }
 
-        $causer = $this->causerResolver->resolve();
+        $activity = $this->getActivity();
 
-        if ($causer !== null) {
-            $this->getActivity()->causer()->associate($causer);
+        if ($activity->getAttribute('causer_id') === null) {
+            $causer = $this->causerResolver->resolve();
+
+            if ($causer !== null) {
+                $activity->causer()->associate($causer);
+            }
         }
 
         $this->causerResolved = true;

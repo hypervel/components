@@ -144,7 +144,7 @@ class CauserResolverTest extends TestCase
         $this->assertSame($first->getKey(), $resolver->resolve()?->getKey());
     }
 
-    public function testRestoresThePreviousCauserWhenWithCauserThrows(): void
+    public function testRestoresThePreviousCauserAfterWithCauserEvenWhenAnExceptionIsThrown(): void
     {
         $first = User::query()->firstOrFail();
         $second = User::query()->findOrFail(2);
