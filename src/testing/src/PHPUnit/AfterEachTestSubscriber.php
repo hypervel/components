@@ -358,6 +358,7 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfLoaded(\Hypervel\WebSocketServer\Collector\FdCollector::class);
         $this->callIfLoaded(\Hypervel\WebSocketServer\Context::class);
 
+        $this->flushActivityLogState();
         $this->flushAiState();
         $this->flushDataState();
         $this->flushDoctorState();
@@ -381,6 +382,15 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->flushTelescopeState();
         $this->flushTestbenchState();
         $this->flushWayfinderState();
+    }
+
+    /**
+     * Flush Activity Log state.
+     */
+    protected function flushActivityLogState(): void
+    {
+        $this->callIfLoaded(\Hypervel\ActivityLog\Actions\LogActivityAction::class);
+        $this->callIfLoaded(\Hypervel\ActivityLog\Support\ActivityLogger::class, 'flushMacros');
     }
 
     /**

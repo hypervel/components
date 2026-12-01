@@ -155,6 +155,7 @@
         "ext-ftp": "*"
     },
     "replace": {
+        "hypervel/activity-log": "self.version",
         "hypervel/ai": "self.version",
         "hypervel/api-client": "self.version",
         "hypervel/attributes": "self.version",
@@ -249,12 +250,14 @@
         "aws/aws-sdk-php": "<3.369.1",
         "intervention/image": "<4.2 || >=5.0",
         "league/flysystem-ftp": "<3.13",
-        "league/flysystem-sftp-v3": "<3.13"
+        "league/flysystem-sftp-v3": "<3.13",
+        "spatie/laravel-activitylog": "*"
     },
     "minimum-stability": "stable",
     "prefer-stable": true,
     "autoload": {
         "psr-4": {
+            "Hypervel\\ActivityLog\\": "src/activity-log/src/",
             "Hypervel\\Ai\\": "src/ai/src/",
             "Hypervel\\ApiClient\\": "src/api-client/src/",
             "Hypervel\\Auth\\": "src/auth/src/",
@@ -350,6 +353,7 @@
             "Hypervel\\Workbench\\": "src/workbench/src/"
         },
         "files": [
+            "src/activity-log/src/helpers.php",
             "src/ai/src/functions.php",
             "src/coordinator/src/functions.php",
             "src/coroutine/src/functions.php",
@@ -430,6 +434,7 @@
                 "Socialite": "Hypervel\\Socialite\\Socialite"
             },
             "providers": [
+                "Hypervel\\ActivityLog\\ActivityLogServiceProvider",
                 "Hypervel\\Ai\\AiServiceProvider",
                 "Hypervel\\Auth\\AuthServiceProvider",
                 "Hypervel\\Auth\\Passwords\\PasswordResetServiceProvider",

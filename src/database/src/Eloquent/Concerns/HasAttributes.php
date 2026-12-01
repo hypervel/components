@@ -2086,6 +2086,17 @@ trait HasAttributes
     }
 
     /**
+     * Prepare the model's insert attributes for database binding.
+     *
+     * @internal
+     * @return array<string, mixed>
+     */
+    public function getDatabaseAttributesForInsert(): array
+    {
+        return $this->prepareBinaryAttributesForDatabase($this->getAttributesForInsert());
+    }
+
+    /**
      * Determine whether the given attribute uses the binary cast.
      */
     private function isBinaryCast(?string $cast): bool

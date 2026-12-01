@@ -103,6 +103,7 @@
     - [Mocking](/docs/{{version}}/mocking)
     - [Static Analysis](/docs/{{version}}/static-analysis)
 - ## Packages
+    - [Activity Log](/docs/{{version}}/activity-log)
     - [API Client](/docs/{{version}}/api-client)
     - [Doctor](/docs/{{version}}/doctor)
     - [Fortify](/docs/{{version}}/fortify)
