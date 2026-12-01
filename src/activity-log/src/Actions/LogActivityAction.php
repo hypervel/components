@@ -116,6 +116,9 @@ class LogActivityAction
      */
     protected function save(ActivityContract&Model $activity): void
     {
+        // REMOVED: Spatie defers to the subject's transaction across connections.
+        // Only the activity connection owns this write. Atomic audits share the
+        // subject's transaction; durable delivery to another database needs an outbox.
         if ($this->shouldBuffer()) {
             $this->container->make(ActivityBuffer::class)->add($activity);
 

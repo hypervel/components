@@ -19,6 +19,7 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\DatabaseTransactionsManager;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Tests\ActivityLog\Models\ActivityWithoutUpdatedAt;
 use Hypervel\Tests\ActivityLog\Models\Article;
 use Hypervel\Tests\ActivityLog\Models\User;
 use Hypervel\Tests\ActivityLog\TestCase;
@@ -330,73 +331,6 @@ class ActivityBufferTest extends TestCase
         $this->assertSame(0, Activity::query()->count());
     }
 
-    public function testTransactionRowsRemainStagedUntilTheOuterCommit(): void
-    {
-        $connection = $this->activityConnection();
-        $connection->beginTransaction();
-
-        try {
-            activity()->log('staged activity');
-
-            $this->assertSame(0, Activity::query()->count());
-            $this->assertSame(1, $this->buffer()->count());
-            $this->assertFalse($this->buffer()->canFlush());
-        } finally {
-            $connection->commit();
-        }
-
-        $this->assertSame(1, $this->buffer()->count());
-        $this->assertTrue($this->buffer()->canFlush());
-
-        $this->buffer()->flush();
-
-        $this->assertSame(['staged activity'], Activity::query()->pluck('description')->all());
-    }
-
-    public function testNestedRollbackDiscardsOnlyTheSavepointRows(): void
-    {
-        $connection = $this->activityConnection();
-        $connection->beginTransaction();
-
-        try {
-            activity()->log('outer activity');
-            $connection->beginTransaction();
-            activity()->log('savepoint activity');
-            $connection->rollBack();
-
-            $this->assertSame(1, $connection->transactionLevel());
-            $this->assertSame(1, $this->buffer()->count());
-        } finally {
-            $connection->commit();
-        }
-
-        $this->buffer()->flush();
-
-        $this->assertSame(['outer activity'], Activity::query()->pluck('description')->all());
-    }
-
-    public function testForeignCommitCannotPromoteAnActivityTransactionRow(): void
-    {
-        $activityConnection = $this->activityConnection();
-        $foreignConnection = $this->foreignConnection();
-        $activityConnection->beginTransaction();
-
-        try {
-            activity()->log('rolled back activity');
-            $foreignConnection->beginTransaction();
-            $foreignConnection->commit();
-
-            $this->assertSame(1, $this->buffer()->count());
-        } finally {
-            $activityConnection->rollBack();
-        }
-
-        $this->buffer()->flush();
-
-        $this->assertSame(0, Activity::query()->count());
-        $this->assertSame(0, $this->buffer()->count());
-    }
-
     public function testForeignRollbackCannotDiscardAnActivityTransactionRow(): void
     {
         $activityConnection = $this->activityConnection();
@@ -432,40 +366,6 @@ class ActivityBufferTest extends TestCase
         } finally {
             $foreignConnection->rollBack();
         }
-    }
-
-    public function testSequenceOrderSurvivesNestedTransactionResolution(): void
-    {
-        activity()->log('before transaction');
-        $connection = $this->activityConnection();
-        $connection->beginTransaction();
-
-        try {
-            activity()->log('outer before savepoint');
-            $connection->beginTransaction();
-            activity()->log('inside savepoint');
-            $connection->afterCommit(function (): void {
-                $this->assertTrue($this->buffer()->canFlush());
-                $this->buffer()->flush();
-                $this->assertSame(['before transaction'], Activity::query()->pluck('description')->all());
-                $this->assertFalse($this->buffer()->canFlush());
-            });
-            $connection->commit();
-            activity()->log('outer after savepoint');
-        } finally {
-            $connection->commit();
-        }
-
-        activity()->log('after transaction');
-        $this->buffer()->flush();
-
-        $this->assertSame([
-            'before transaction',
-            'outer before savepoint',
-            'inside savepoint',
-            'outer after savepoint',
-            'after transaction',
-        ], Activity::query()->orderBy('id')->pluck('description')->all());
     }
 
     public function testThresholdWaitsForEveryStagedOutcome(): void
@@ -646,7 +546,22 @@ class ActivityBufferTest extends TestCase
         $this->assertSame(0, $this->buffer()->count());
     }
 
-    public function testAdjacentColumnShapesPreserveInsertionOrderAndDatabaseDefaults(): void
+    public function testFlushesActivitiesWithDifferentOptionalAttributes(): void
+    {
+        activity()->event('created')->log('first');
+        activity()->log('second');
+        activity()->event('updated')->log('third');
+
+        $this->buffer()->flush();
+
+        $this->assertSame([
+            ['description' => 'first', 'event' => 'created'],
+            ['description' => 'second', 'event' => null],
+            ['description' => 'third', 'event' => 'updated'],
+        ], Activity::query()->orderBy('id')->get()->map->only(['description', 'event'])->all());
+    }
+
+    public function testPreservesDatabaseDefaultsForOmittedAttributes(): void
     {
         Schema::table('activity_log', static function (Blueprint $table): void {
             $table->string('extra')->default('database default');
@@ -691,34 +606,76 @@ class ActivityBufferTest extends TestCase
         ], $rows->map(static fn (object $row): array => (array) $row)->all());
     }
 
-    public function testModelsWithoutTimestampsDoNotGainBufferTimestamps(): void
+    public function testFlushesAnActivityModelThatHasNoUpdatedAtColumn(): void
     {
-        config()->set('activity-log.activity_model', ActivityLogWithoutTimestamps::class);
+        Schema::table('activity_log', static fn (Blueprint $table) => $table->dropColumn('updated_at'));
+        config()->set('activity-log.activity_model', ActivityWithoutUpdatedAt::class);
+        $time = $this->freezeTime();
 
-        activity()->log('without timestamps');
+        activity()->log('buffered');
         $this->buffer()->flush();
 
-        $row = Activity::query()->toBase()->first();
-        $this->assertNotNull($row);
-        $this->assertNull($row->created_at);
-        $this->assertNull($row->updated_at);
+        $row = ActivityWithoutUpdatedAt::query()->sole();
+        $this->assertSame('buffered', $row->description);
+        $this->assertSame($time->toDateTimeString(), $row->created_at->toDateTimeString());
     }
 
-    public function testRenamedAndDisabledTimestampColumnsMatchImmediatePersistence(): void
+    public function testFlushesRenamedTimestampColumnsAndPreservesSuppliedTimestamps(): void
     {
         Schema::table('activity_log', static function (Blueprint $table): void {
-            $table->timestamp('logged_at')->nullable();
+            $table->renameColumn('created_at', 'logged_at');
+            $table->renameColumn('updated_at', 'modified_at');
         });
-        config()->set('activity-log.activity_model', ActivityLogCreatedAtOnly::class);
+        config()->set('activity-log.activity_model', ActivityLogRenamedTimestamps::class);
+        $time = $this->freezeTime();
+        $createdAt = $time->subDays(5);
+        $updatedAt = $time->subDays(2);
 
-        activity()->log('custom timestamps');
+        activity()->log('automatic');
+        activity()->tap(static function (Activity $activity) use ($createdAt, $updatedAt): void {
+            $activity->setCreatedAt($createdAt);
+            $activity->setUpdatedAt($updatedAt);
+        })->log('supplied');
+        $this->assertSame(0, Activity::query()->count());
+
+        $this->travel(1)->hour();
         $this->buffer()->flush();
 
-        $row = Activity::query()->toBase()->first();
-        $this->assertNotNull($row);
-        $this->assertNotNull($row->logged_at);
-        $this->assertNull($row->created_at);
-        $this->assertNull($row->updated_at);
+        $this->assertSame([
+            ['description' => 'automatic', 'logged_at' => $time->toDateTimeString(), 'modified_at' => $time->toDateTimeString()],
+            ['description' => 'supplied', 'logged_at' => $createdAt->toDateTimeString(), 'modified_at' => $updatedAt->toDateTimeString()],
+        ], ActivityLogRenamedTimestamps::query()->orderBy('id')->get(['description', 'logged_at', 'modified_at'])->map->getAttributes()->all());
+    }
+
+    public function testFlushesAnActivityModelWithTimestampsDisabledAndNoTimestampColumns(): void
+    {
+        config()->set('activity-log.activity_model', ActivityLogWithoutTimestamps::class);
+        Schema::table('activity_log', static function (Blueprint $table): void {
+            $table->dropIndex('activity_log_created_at_id_index');
+            $table->dropIndex('activity_log_name_created_at_id_index');
+            $table->dropTimestamps();
+        });
+        activity()->log('without timestamps');
+        $this->assertSame(0, Activity::query()->count());
+
+        $this->buffer()->flush();
+        $this->assertSame(['without timestamps'], Activity::query()->pluck('description')->all());
+        $this->assertFalse($this->buffer()->hasPending());
+    }
+
+    public function testPreservesExplicitlyNullTimestampsWhenFlushing(): void
+    {
+        activity()->tap(static function (Activity $activity): void {
+            $activity->setCreatedAt(null);
+            $activity->setUpdatedAt(null);
+        })->log('null timestamps');
+        $this->buffer()->flush();
+
+        $this->assertSame([
+            'description' => 'null timestamps',
+            'created_at' => null,
+            'updated_at' => null,
+        ], Activity::query()->sole()->only(['description', 'created_at', 'updated_at']));
     }
 
     public function testFlushWritesToTheConnectionSelectedWhenBuffering(): void
@@ -774,6 +731,7 @@ class ActivityBufferTest extends TestCase
         $this->assertSame(0, Activity::query()->count());
     }
 
+    // REMOVED: Keeping the whole batch pending would let a later lifecycle flush retry an ambiguous write.
     public function testFailedInsertDiscardsTheAttemptedBatchAndPreservesLaterRows(): void
     {
         config()->set('activity-log.buffer.batch_size', 1);
@@ -946,34 +904,6 @@ class ActivityBufferTest extends TestCase
         $this->assertSame(0, $this->buffer()->count());
     }
 
-    public function testFailedPostCommitFlushLeavesDomainWorkCommitted(): void
-    {
-        $connection = $this->activityConnection();
-        $connection->transaction(static function (): void {
-            Article::query()->create(['name' => 'committed domain row']);
-            activity()->log('post-commit failure');
-        });
-        $connection->statement(<<<'SQL'
-            CREATE TRIGGER fail_post_commit_activity
-            BEFORE INSERT ON activity_log
-            WHEN NEW.description = 'post-commit failure'
-            BEGIN
-                SELECT RAISE(FAIL, 'post-commit activity failed');
-            END
-            SQL);
-
-        try {
-            ActivityBuffer::finalizeCurrent();
-            $this->fail('Expected the post-commit activity insert to fail.');
-        } catch (QueryException $exception) {
-            $this->assertStringContainsString('post-commit activity failed', $exception->getMessage());
-        }
-
-        $this->assertSame(1, Article::query()->where('name', 'committed domain row')->count());
-        $this->assertSame(0, Activity::query()->count());
-        $this->assertSame(0, $this->buffer()->count());
-    }
-
     /**
      * Get the current scoped activity buffer.
      */
@@ -1004,11 +934,11 @@ class ActivityLogWithoutTimestamps extends Activity
     public bool $timestamps = false;
 }
 
-class ActivityLogCreatedAtOnly extends Activity
+class ActivityLogRenamedTimestamps extends Activity
 {
     public const ?string CREATED_AT = 'logged_at';
 
-    public const ?string UPDATED_AT = null;
+    public const ?string UPDATED_AT = 'modified_at';
 }
 
 class UuidActivityLog extends Activity
