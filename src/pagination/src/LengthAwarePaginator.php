@@ -105,21 +105,27 @@ class LengthAwarePaginator extends AbstractPaginator implements Arrayable, Array
      */
     public function linkCollection(): Collection
     {
-        /** @var Collection<int, array<string, mixed>> */
-        return (new Collection($this->elements()))->flatMap(function ($item) {
+        $groups = [];
+        foreach ($this->elements() as $item) {
             if (! is_array($item)) {
-                return [['url' => null, 'label' => '...', 'active' => false]];
+                $groups[] = [['url' => null, 'label' => '...', 'active' => false]];
+                continue;
             }
 
-            return (new Collection($item))->map(function ($url, $page) {
-                return [
+            $links = [];
+            foreach ($item as $page => $url) {
+                $links[$page] = [
                     'url' => $url,
                     'label' => (string) $page,
                     'page' => $page,
                     'active' => $this->currentPage() === $page,
                 ];
-            });
-        })->prepend([
+            }
+            $groups[] = $links;
+        }
+
+        /** @var Collection<int, array<string, mixed>> */
+        return (new Collection(array_merge(...$groups)))->prepend([
             'url' => $this->previousPageUrl(),
             'label' => function_exists('__') ? __('pagination.previous') : 'Previous',
             'page' => $this->currentPage() > 1 ? $this->currentPage() - 1 : null,
