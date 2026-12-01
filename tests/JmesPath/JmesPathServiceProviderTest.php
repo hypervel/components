@@ -1,0 +1,48 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hypervel\Tests\JmesPath;
+
+use Hypervel\Contracts\Console\Kernel;
+use Hypervel\Contracts\Foundation\Application;
+use Hypervel\JmesPath\Console\SearchCommand;
+use Hypervel\JmesPath\Expression;
+use Hypervel\JmesPath\ExpressionLimits;
+use Hypervel\JmesPath\JmesPathServiceProvider;
+use Hypervel\Support\ServiceProvider;
+use Hypervel\Testbench\TestCase;
+
+class JmesPathServiceProviderTest extends TestCase
+{
+    /**
+     * Get package providers.
+     *
+     * @return array<int, class-string>
+     */
+    protected function getPackageProviders(Application $app): array
+    {
+        return [JmesPathServiceProvider::class];
+    }
+
+    public function testMergesTheShippedPackageDefaults(): void
+    {
+        $this->assertSame(ExpressionLimits::DEFAULT_BYTES, config('jmespath.limits.bytes'));
+        $this->assertSame(ExpressionLimits::DEFAULT_NODES, config('jmespath.limits.nodes'));
+        $this->assertSame(ExpressionLimits::DEFAULT_DEPTH, config('jmespath.limits.depth'));
+        $this->assertSame(Expression::DEFAULT_WORK_UNITS, config('jmespath.work_units'));
+    }
+
+    public function testPublishesTheConfiguration(): void
+    {
+        $this->assertSame(
+            [dirname(__DIR__, 2) . '/src/jmespath/config/jmespath.php' => config_path('jmespath.php')],
+            ServiceProvider::pathsToPublish(JmesPathServiceProvider::class, 'jmespath-config'),
+        );
+    }
+
+    public function testRegistersTheSearchCommand(): void
+    {
+        $this->assertInstanceOf(SearchCommand::class, $this->app->make(Kernel::class)->all()['jmespath:search']);
+    }
+}
