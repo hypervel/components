@@ -32,7 +32,7 @@ class ActivityModelTest extends TestCase
 
     public function testProvidesAScopeToGetLogItemsFromMultipleLogs(): void
     {
-        $activities = Activity::inLog('log2', 'log4')->get();
+        $activities = Activity::inLog('log2', 'log4')->orderBy('log_name')->get();
 
         $this->assertCount(2, $activities);
         $this->assertSame('log2', $activities->first()->log_name);
@@ -41,7 +41,7 @@ class ActivityModelTest extends TestCase
 
     public function testProvidesAScopeToGetLogItemsFromMultipleLogsUsingAnArray(): void
     {
-        $activities = Activity::inLog(['log1', 'log2'])->get();
+        $activities = Activity::inLog(['log1', 'log2'])->orderBy('log_name')->get();
 
         $this->assertCount(2, $activities);
         $this->assertSame('log1', $activities->first()->log_name);

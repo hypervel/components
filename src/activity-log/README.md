@@ -7,8 +7,8 @@ Documentation: https://hypervel.org/docs/activity-log
 
 - Public names use `ActivityLog` and `activity-log` casing. The global
   `activity()` helper is retained.
-- Empty and `"0"` log names are distinct; only `null` selects the configured
-  default log name.
+- `activity(null)` selects the configured default. Empty string and `"0"` are
+  distinct log names. `useLog(null)` and `inLog(null)` explicitly set a null name.
 - Automatic model logging uses the event's in-memory snapshot without another
   subject query. `refreshBeforeLogging()` provides an explicit,
   transaction-only refresh for database-generated values.

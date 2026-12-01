@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\ActivityLog;
 
+use BackedEnum;
 use Closure;
 use Hypervel\ActivityLog\Actions\LogActivityAction;
 use Hypervel\ActivityLog\Contracts\Activity as ActivityContract;
@@ -21,6 +22,8 @@ use ReflectionException;
 
 /**
  * Create fresh activity builders without retaining coroutine-scoped state.
+ *
+ * @mixin ActivityLogger
  */
 class ActivityLogManager
 {
@@ -34,7 +37,7 @@ class ActivityLogManager
     /**
      * Create a fresh activity logger.
      */
-    public function logger(?string $logName = null): ActivityLogger
+    public function logger(BackedEnum|string|null $logName = null): ActivityLogger
     {
         $logger = $this->container->make(ActivityLogger::class);
 

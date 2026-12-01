@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\ActivityLog\Concurrency;
 
+use Hypervel\ActivityLog\Models\Activity;
 use Hypervel\ActivityLog\Support\ActivityBuffer;
 use Hypervel\ActivityLog\Support\ActivityLogStatus;
 use Hypervel\ActivityLog\Support\CauserResolver;
@@ -66,17 +67,21 @@ class ActivityLogIsolationTest extends TestCase
         $this->assertNull($this->app->make(CauserResolver::class)->resolve());
     }
 
-    public function testExplicitContextCopySharesScopedInstances(): void
+    public function testCopiedContextSharesCauserAndStatusButFinalizesItsOwnBuffer(): void
     {
         $causer = User::query()->firstOrFail();
         $status = $this->app->make(ActivityLogStatus::class);
         $resolver = $this->app->make(CauserResolver::class);
         $buffer = $this->app->make(ActivityBuffer::class);
+        config(['activity-log.buffer.enabled' => true]);
+        activity()->log('parent');
         $status->disable();
         $resolver->setCauser($causer);
 
         $result = parallel([
             'child' => function (): array {
+                activity()->enableLogging()->log('child');
+                activity()->disableLogging();
                 $status = $this->app->make(ActivityLogStatus::class);
                 $resolver = $this->app->make(CauserResolver::class);
                 $buffer = $this->app->make(ActivityBuffer::class);
@@ -93,7 +98,9 @@ class ActivityLogIsolationTest extends TestCase
 
         $this->assertSame(spl_object_id($status), $result['status_id']);
         $this->assertSame(spl_object_id($resolver), $result['resolver_id']);
-        $this->assertSame(spl_object_id($buffer), $result['buffer_id']);
+        $this->assertNotSame(spl_object_id($buffer), $result['buffer_id']);
+        $this->assertSame(['child'], Activity::query()->pluck('description')->all());
+        $this->assertSame(1, $buffer->count());
         $this->assertTrue($result['disabled']);
         $this->assertSame($causer->getKey(), $result['causer']);
     }

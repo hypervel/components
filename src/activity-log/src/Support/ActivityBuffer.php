@@ -10,14 +10,15 @@ use Hypervel\ActivityLog\Contracts\Activity as ActivityContract;
 use Hypervel\ActivityLog\Exceptions\CouldNotLogActivity;
 use Hypervel\ActivityLog\Exceptions\InvalidConfiguration;
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Context\NonCopyableContext;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
-use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Query\Builder;
 use Hypervel\Support\Collection;
 use RuntimeException;
 
-class ActivityBuffer
+class ActivityBuffer implements NonCopyableContext
 {
     protected const string CONTEXT_KEY = '__activity-log.buffer';
 
@@ -31,7 +32,9 @@ class ActivityBuffer
 
     protected ?Connection $connection = null;
 
-    protected ?DatabaseTransactionsManager $transactionsManager = null;
+    protected Builder $insertQuery;
+
+    protected bool $pendingNeedsSorting = false;
 
     protected ?string $connectionName = null;
 
@@ -53,29 +56,28 @@ class ActivityBuffer
      */
     public function add(ActivityContract&Model $activity): void
     {
-        $this->assertPersistenceTargetWasNotChanged($activity);
+        $this->ensurePersistenceTargetWasNotChanged($activity);
+        // Resolve the insert on the original target even if the default connection changes before flush.
+        $this->insertQuery ??= $this->activityModel()->newQuery()->toBase();
 
         $record = $this->prepareForInsert($activity);
         $sequence = $this->nextSequence++;
         $connection = $this->activityConnection();
 
         if ($connection->transactionLevel() > 0) {
-            $transactions = $this->transactionManager();
-            $connectionName = $this->activityConnectionName();
+            $connection->afterRollBack(function () use ($sequence): void {
+                unset($this->staged[$sequence]);
+            });
 
             $this->staged[$sequence] = $record;
             $this->registerLifecycle();
 
-            $transactions->addCallback(function () use ($sequence): void {
+            $connection->afterCommit(function () use ($sequence): void {
                 $record = $this->staged[$sequence];
                 unset($this->staged[$sequence]);
 
                 $this->enqueue($sequence, $record);
-            }, $connectionName);
-
-            $transactions->addCallbackForRollback(function () use ($sequence): void {
-                unset($this->staged[$sequence]);
-            }, $connectionName);
+            });
 
             return;
         }
@@ -92,7 +94,7 @@ class ActivityBuffer
             return;
         }
 
-        $this->assertActivityConnectionIsNotTransacting();
+        $this->ensureActivityConnectionIsNotTransacting();
         $this->drainPending();
     }
 
@@ -109,8 +111,14 @@ class ActivityBuffer
      */
     public function canFlush(): bool
     {
-        return $this->pending !== []
-            && $this->activityConnection()->transactionLevel() === 0;
+        if ($this->pending === [] || $this->activityConnection()->transactionLevel() > 0) {
+            return false;
+        }
+
+        $this->orderPending();
+        $firstStaged = array_key_first($this->staged);
+
+        return $firstStaged === null || array_key_first($this->pending) < $firstStaged;
     }
 
     /**
@@ -146,6 +154,9 @@ class ActivityBuffer
      */
     protected function enqueue(int $sequence, array $record): void
     {
+        if ($this->pending !== [] && $sequence < array_key_last($this->pending)) {
+            $this->pendingNeedsSorting = true;
+        }
         $this->pending[$sequence] = $record;
         $this->registerLifecycle();
 
@@ -160,34 +171,45 @@ class ActivityBuffer
      */
     protected function drainPending(): void
     {
-        while ($this->pending !== []) {
+        while ($this->canFlush()) {
             $this->flushBatch();
         }
     }
 
     /**
-     * Flush one bounded batch.
+     * Restore call order after transaction callbacks promoted rows out of sequence.
+     */
+    protected function orderPending(): void
+    {
+        if ($this->pendingNeedsSorting) {
+            ksort($this->pending);
+            $this->pendingNeedsSorting = false;
+        }
+    }
+
+    /**
+     * Flush one bounded batch preceding the earliest unresolved activity.
      */
     protected function flushBatch(): void
     {
-        ksort($this->pending);
-
-        $size = min(count($this->pending), $this->batchSize());
-        $batch = array_slice($this->pending, 0, $size, preserve_keys: true);
-        $sequences = array_keys($batch);
-        $records = array_values($batch);
-        $activity = $this->activityModel();
-        $connection = $this->activityConnection();
+        $this->orderPending();
+        $firstStaged = array_key_first($this->staged);
+        $records = [];
 
         // Claim before writing: transaction callbacks and events may re-enter
         // the buffer, and must never observe or insert this in-flight batch.
-        foreach ($sequences as $sequence) {
+        foreach (array_slice($this->pending, 0, $this->batchSize(), preserve_keys: true) as $sequence => $record) {
+            if ($firstStaged !== null && $sequence >= $firstStaged) {
+                break;
+            }
+
+            $records[] = $record;
             unset($this->pending[$sequence]);
         }
 
-        $connection->transaction(function () use ($activity, $records): void {
+        $this->activityConnection()->transaction(function () use ($records): void {
             foreach ($this->groupConsecutiveByColumns($records) as $group) {
-                if (! $activity->newQuery()->toBase()->insert($group)) {
+                if (! (clone $this->insertQuery)->insert($group)) {
                     throw CouldNotLogActivity::activityCouldNotBePersisted();
                 }
             }
@@ -238,7 +260,7 @@ class ActivityBuffer
 
         $attributes = [];
 
-        foreach ($activity->getAttributes() as $key => $value) {
+        foreach ($activity->prepareBinaryAttributesForDatabase($activity->getAttributes()) as $key => $value) {
             if ($value instanceof Collection) {
                 $attributes[$key] = $value->toJson();
             } elseif ($value instanceof DateTimeInterface) {
@@ -313,7 +335,7 @@ class ActivityBuffer
             return $this->connectionName;
         }
 
-        return $this->connectionName = $this->activityConnection()->getName()
+        return $this->connectionName = $this->activityConnection()->getNameWithReadWriteType()
             ?? throw new RuntimeException('The activity log database connection has not been named.');
     }
 
@@ -334,24 +356,13 @@ class ActivityBuffer
     }
 
     /**
-     * Get the transaction manager used by the activity connection.
-     */
-    protected function transactionManager(): DatabaseTransactionsManager
-    {
-        return $this->transactionsManager ??= (
-            $this->activityConnection()->getTransactionManager()
-            ?? throw new RuntimeException('Transactions Manager has not been set.')
-        );
-    }
-
-    /**
      * Ensure the activity still targets the configured connection and table.
      */
-    protected function assertPersistenceTargetWasNotChanged(ActivityContract&Model $activity): void
+    protected function ensurePersistenceTargetWasNotChanged(ActivityContract&Model $activity): void
     {
         $expectedConnection = $this->activityConnectionName();
         $expectedTable = $this->activityTable();
-        $actualConnection = $activity->getConnection()->getName();
+        $actualConnection = $activity->getConnection()->getNameWithReadWriteType();
         $actualTable = $activity->getTable();
 
         if ($actualTable !== $expectedTable || $actualConnection !== $expectedConnection) {
@@ -368,7 +379,7 @@ class ActivityBuffer
     /**
      * Ensure the activity transaction has completed before flushing.
      */
-    protected function assertActivityConnectionIsNotTransacting(): void
+    protected function ensureActivityConnectionIsNotTransacting(): void
     {
         if ($this->activityConnection()->transactionLevel() > 0) {
             throw CouldNotLogActivity::activityBufferCannotBeFlushedDuringTransaction();

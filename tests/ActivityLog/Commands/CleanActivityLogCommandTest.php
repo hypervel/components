@@ -92,6 +92,7 @@ class CleanActivityLogCommandTest extends TestCase
         $exitCode = Artisan::call('activity-log:clean');
 
         $this->assertSame(1, $exitCode);
+        $this->assertStringContainsString('activity-log.clean_after_days', Artisan::output());
         $this->assertCount(60, Activity::all());
     }
 

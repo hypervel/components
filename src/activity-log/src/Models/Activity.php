@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\ActivityLog\Models;
 
+use BackedEnum;
 use Carbon\CarbonInterface;
 use Hypervel\ActivityLog\Contracts\Activity as ActivityContract;
 use Hypervel\ActivityLog\Enums\ActivityEvent;
@@ -85,21 +86,23 @@ class Activity extends Model implements ActivityContract
      */
     public function getProperty(string $propertyName, mixed $defaultValue = null): mixed
     {
-        return Arr::get($this->properties?->toArray() ?? [], $propertyName, $defaultValue);
+        return Arr::get($this->properties ?? [], $propertyName, $defaultValue);
     }
 
     /**
      * Scope activities to the given log names.
      *
-     * @param array<string>|string ...$logNames
+     * @param array<BackedEnum|string>|BackedEnum|string ...$logNames
      */
     #[Scope]
-    protected function inLog(Builder $query, string|array ...$logNames): void
+    protected function inLog(Builder $query, BackedEnum|string|array ...$logNames): void
     {
         $names = [];
 
         foreach ($logNames as $value) {
-            array_push($names, ...(array) $value);
+            foreach (is_array($value) ? $value : [$value] as $name) {
+                $names[] = $name instanceof BackedEnum ? (string) $name->value : $name;
+            }
         }
 
         $query->whereIn('log_name', $names);

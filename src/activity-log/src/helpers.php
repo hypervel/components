@@ -9,7 +9,7 @@ if (! function_exists('activity')) {
     /**
      * Create a fresh activity logger.
      */
-    function activity(?string $logName = null): ActivityLogger
+    function activity(BackedEnum|string|null $logName = null): ActivityLogger
     {
         return app(ActivityLogManager::class)->logger($logName);
     }

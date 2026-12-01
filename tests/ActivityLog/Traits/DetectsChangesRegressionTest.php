@@ -16,9 +16,12 @@ use Hypervel\Database\Eloquent\Casts\AsEncryptedArrayObject;
 use Hypervel\Database\Eloquent\Casts\Attribute;
 use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\Relations\MorphTo;
+use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Tests\ActivityLog\Enums\StringBackedEnum;
 use Hypervel\Tests\ActivityLog\Models\Article;
 use Hypervel\Tests\ActivityLog\Models\User;
 use Hypervel\Tests\ActivityLog\TestCase;
@@ -370,6 +373,122 @@ class DetectsChangesRegressionTest extends TestCase
         $this->assertSame($rawBefore, $article->rawAttributesForTest());
     }
 
+    public function testAutomaticChangesUseTheResolvedSnapshotAndExtractorForBothSides(): void
+    {
+        $article = new class extends Article {
+            use LogsActivity {
+                extractChanges as private extractSelectedChanges;
+            }
+
+            protected bool $selected = false;
+
+            public ?self $retainedSnapshot = null;
+
+            public function getActivityLogOptions(): LogOptions
+            {
+                return LogOptions::defaults()->useLogName($this->selected ? 'snapshot' : 'event');
+            }
+
+            public function attributesToBeLogged(): array
+            {
+                return $this->selected ? ['name'] : [];
+            }
+
+            protected function resolveModelForLogging(string $processingEvent): static
+            {
+                $this->retainedSnapshot = (new self)->setRawAttributes($this->getAttributes());
+                $this->retainedSnapshot->selected = true;
+
+                return $this->retainedSnapshot;
+            }
+
+            public static function extractChanges(Model $model): array
+            {
+                $attributes = self::extractSelectedChanges($model);
+
+                return ['redacted' => strlen($attributes['name'])];
+            }
+        };
+
+        $article->name = 'before';
+        $article->save();
+        $article->update(['name' => 'after']);
+        $this->assertSame('snapshot', $article->retainedSnapshot->getLogNameToUse());
+
+        $this->assertSame([
+            'attributes' => ['redacted' => 5],
+            'old' => ['redacted' => 6],
+        ], $this->lastActivity()->attribute_changes->all());
+    }
+
+    public function testRawEnumAndDateFieldsKeepTheirStoredRepresentation(): void
+    {
+        $article = new class extends Article {
+            use LogsActivity;
+
+            protected function casts(): array
+            {
+                return ['status' => StringBackedEnum::class, 'updated_at' => 'datetime:Y-m-d'];
+            }
+
+            public function getActivityLogOptions(): LogOptions
+            {
+                return LogOptions::defaults()->logOnly(['status', 'updated_at'])->useAttributeRawValues(['status', 'updated_at']);
+            }
+        };
+        $article->setAttribute('status', StringBackedEnum::Published);
+        $article->save();
+
+        $this->assertSame([
+            'status' => 'published',
+            'updated_at' => $article->getRawOriginal('updated_at'),
+        ], $this->lastActivity()->attribute_changes->get('attributes'));
+    }
+
+    public function testDirtyLoggingPreservesStringAndJsonScalarTypes(): void
+    {
+        $article = new class extends Article {
+            use LogsActivity;
+
+            protected function casts(): array
+            {
+                return ['json' => 'object', 'text' => 'collection'];
+            }
+
+            public function getActivityLogOptions(): LogOptions
+            {
+                return LogOptions::defaults()->logOnly(['name', 'json', 'text'])->logOnlyDirty();
+            }
+        };
+        $article->fill(['name' => '01', 'json' => ['n' => 1], 'text' => ['n' => 1]])->save();
+        $article->update(['name' => '1', 'json' => ['n' => '1'], 'text' => ['n' => '1']]);
+
+        $this->assertSame([
+            'attributes' => ['name' => '1', 'json' => ['n' => '1'], 'text' => ['n' => '1']],
+            'old' => ['name' => '01', 'json' => ['n' => 1], 'text' => ['n' => 1]],
+        ], $this->lastActivity()->attribute_changes->all());
+    }
+
+    public function testDirectSaveClearingDeletedAtIsLoggedAndPartialRestoreIsLoggedOnce(): void
+    {
+        $article = new class extends Article {
+            use LogsActivity;
+            use SoftDeletes;
+        };
+        $article->name = 'record';
+        $article->save();
+        $article->delete();
+        $article->update(['deleted_at' => null, 'name' => 'changed']);
+        $this->assertSame('updated', $this->lastActivity()->event);
+
+        $article->delete();
+        $partial = $article->newQuery()->onlyTrashed()->select(['id', 'name'])->findOrFail($article->getKey());
+        Activity::query()->delete();
+        $partial->restore();
+
+        $this->assertSame(['restored'], Activity::query()->pluck('event')->all());
+    }
+
     public function testEncryptedRawCreateAndUpdateValuesMatchThePersistedRow(): void
     {
         $articleClass = new class extends Article {
@@ -710,6 +829,7 @@ class DetectsChangesRegressionTest extends TestCase
 
     public function testPartialUpdateRefreshDocumentsUnavailableOldValues(): void
     {
+        Model::preventAccessingMissingAttributes();
         $articleClass = new class extends Article {
             use LogsActivity;
 
@@ -747,7 +867,8 @@ class DetectsChangesRegressionTest extends TestCase
             'not selected before the update',
             $changes['attributes']['text'] ?? null,
         );
-        $this->assertNull($changes['old']['text'] ?? null);
+        $this->assertArrayHasKey('text', $changes['old']);
+        $this->assertNull($changes['old']['text']);
     }
 
     public function testReadButUnwrittenCachedRawValueUsesTheEventSnapshot(): void
@@ -932,6 +1053,57 @@ class DetectsChangesRegressionTest extends TestCase
         );
     }
 
+    public function testPartialSnapshotWithAnUnselectedForeignKeyRecordsAnUnknownRelation(): void
+    {
+        Model::preventAccessingMissingAttributes();
+        $subject = new class extends Article {
+            use LogsActivity;
+
+            public function getActivityLogOptions(): LogOptions
+            {
+                return LogOptions::defaults()->logOnly(['user.name']);
+            }
+        };
+        $subject->name = 'initial';
+        $subject->save();
+        $projected = $subject->newQuery()->select(['id', 'name'])->findOrFail($subject->getKey());
+        $projected->update(['name' => 'current side missing']);
+        $this->assertSame(['user.name' => null], $this->lastActivity()->attribute_changes->get('attributes'));
+
+        $user = User::query()->firstOrFail();
+        $projected->update(['user_id' => $user->getKey()]);
+
+        $this->assertSame([
+            'attributes' => ['user.name' => $user->name],
+            'old' => ['user.name' => null],
+        ], $this->lastActivity()->attribute_changes->all());
+    }
+
+    public function testProjectedMorphRelationNeedsItsTypeToRecordARelatedValue(): void
+    {
+        Model::preventAccessingMissingAttributes();
+        $article = new class extends Article {
+            public function target(): MorphTo
+            {
+                return $this->morphTo('target', 'status', 'user_id', 'id');
+            }
+        };
+        $user = User::query()->firstOrFail();
+        $article->newQuery()->whereKey($user->getKey())->update([
+            'name' => 'source article',
+            'status' => $user->getMorphClass(),
+            'user_id' => $user->getKey(),
+        ]);
+        $complete = $article->newQuery()->findOrFail($user->getKey());
+        $projected = $article->newQuery()->select('id', 'user_id')->findOrFail($user->getKey());
+
+        $expected = ['target.name' => $user->name];
+        $this->assertSame($expected, ChangeDetector::resolveRelatedAttribute($complete, 'target.name'));
+        $this->assertSame(['target.name' => null], ChangeDetector::resolveRelatedAttribute($projected, 'target.name'));
+        $projected->setRelation('target', $user);
+        $this->assertSame($expected, ChangeDetector::resolveRelatedAttribute($projected, 'target.name'));
+    }
+
     public function testNullableDirectRelationRetainsConfiguredKey(): void
     {
         $article = Article::query()->create(['name' => 'subject']);
@@ -982,8 +1154,10 @@ class DetectsChangesRegressionTest extends TestCase
             'created_at' => '2026-01-01 00:00:00',
         ]);
 
+        $article = $article->fresh();
+        $article->preventsLazyLoading = true;
         $article->setAttribute('user_id', null);
-        $article->save();
+        Relation::noConstraintsForRelation(fn () => $article->save());
 
         $this->assertSame([
             'attributes' => [

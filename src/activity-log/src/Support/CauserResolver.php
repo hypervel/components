@@ -7,11 +7,15 @@ namespace Hypervel\ActivityLog\Support;
 use Closure;
 use Hypervel\ActivityLog\Exceptions\CouldNotLogActivity;
 use Hypervel\Auth\AuthManager;
+use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Auth\UserProvider;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Eloquent\Model;
 
 class CauserResolver
 {
+    protected const string RESOLVING_CONTEXT_KEY = '__activity-log.resolving-causer';
+
     protected ?string $authDriver;
 
     /** @var null|Closure(null|int|Model|string):(null|int|Model|string) */
@@ -35,6 +39,30 @@ class CauserResolver
             return $this->causerOverride;
         }
 
+        if ($subject instanceof Model && $this->resolverOverride === null) {
+            return $this->getCauser($subject);
+        }
+
+        // Hydrating an auth user can itself log a retrieved event. A copied
+        // coroutine context belongs to a different lookup, so compare owners.
+        $owner = Coroutine::id();
+        if (CoroutineContext::get(self::RESOLVING_CONTEXT_KEY) === $owner) {
+            return $subject === null ? null : $this->resolveCauser($subject);
+        }
+
+        CoroutineContext::set(self::RESOLVING_CONTEXT_KEY, $owner);
+        try {
+            return $this->resolveCauser($subject);
+        } finally {
+            CoroutineContext::forget(self::RESOLVING_CONTEXT_KEY);
+        }
+    }
+
+    /**
+     * Resolve the causer through the configured resolver or authentication guard.
+     */
+    protected function resolveCauser(Model|int|string|null $subject): ?Model
+    {
         if ($this->resolverOverride !== null) {
             $causer = ($this->resolverOverride)($subject);
 

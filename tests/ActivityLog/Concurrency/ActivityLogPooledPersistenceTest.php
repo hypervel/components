@@ -10,6 +10,7 @@ use Hypervel\ActivityLog\Support\ActivityBuffer;
 use Hypervel\ActivityLog\Support\ActivityLogConfiguration;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Support\Facades\DB;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\ActivityLog\TestCase;
 
@@ -61,6 +62,25 @@ class ActivityLogPooledPersistenceTest extends TestCase
                 'heartbeat_interval' => null,
             ],
         ]);
+    }
+
+    public function testWriteAliasRollbackDiscardsBufferedActivities(): void
+    {
+        config(['activity-log.buffer.enabled' => true]);
+
+        DB::usingConnection('sqlite::write', function (): void {
+            $connection = (new Activity)->getConnection();
+            $connection->beginTransaction();
+
+            try {
+                activity()->log('rolled back');
+            } finally {
+                $connection->rollBack();
+            }
+        });
+
+        ActivityBuffer::finalizeCurrent();
+        $this->assertSame(0, Activity::query()->count());
     }
 
     public function testSiblingBuffersPersistThroughTheirBorrowedConnections(): void

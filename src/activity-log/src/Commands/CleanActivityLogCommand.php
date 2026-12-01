@@ -47,8 +47,10 @@ class CleanActivityLogCommand extends Command
                 : (is_int($days) || is_string($days)
                     ? filter_var($days, FILTER_VALIDATE_INT)
                     : false);
-        } catch (InvalidArgumentException) {
-            $maxAgeInDays = false;
+        } catch (InvalidArgumentException $exception) {
+            $this->error($exception->getMessage());
+
+            return self::FAILURE;
         }
 
         if ($maxAgeInDays === false || $maxAgeInDays < 1) {

@@ -203,17 +203,7 @@ trait LogsActivity
      */
     protected function isRestoring(): bool
     {
-        $deletedAtColumn = method_exists($this, 'getDeletedAtColumn')
-            ? $this->getDeletedAtColumn()
-            : 'deleted_at';
-        $changes = $this->getChanges();
-
-        if (! array_key_exists($deletedAtColumn, $changes)) {
-            return false;
-        }
-
-        return ($this->getPrevious()[$deletedAtColumn] ?? null) !== null
-            && $changes[$deletedAtColumn] === null;
+        return method_exists($this, 'isBeingRestored') && $this->isBeingRestored();
     }
 
     /**
@@ -343,10 +333,6 @@ trait LogsActivity
         $attributes = $this->attributesToBeLogged();
         $shouldRefresh = $this->shouldRefreshBeforeLogging($processingEvent);
 
-        if ($attributes === [] && ! $shouldRefresh) {
-            return [];
-        }
-
         $options = $this->resolvedActivityLogOptions();
         $oldRawAttributes = $this->isUpdatedEvent($processingEvent)
             ? $this->getRawOriginal()
@@ -360,39 +346,42 @@ trait LogsActivity
             $this->activityLogAttributes = null;
         }
 
-        $current->activityLogOptions = $options;
-
-        if ($shouldRefresh) {
+        if ($current !== $this) {
+            // A snapshot override may return an application-owned model.
+            $current = clone $current;
+            $current->activityLogOptions = $options;
             $attributes = $current->attributesToBeLogged();
         }
 
-        if ($attributes === []) {
-            return [];
+        if ($processingEvent === ActivityEvent::Restored->value && ! $shouldRefresh && $options->attributeRawValues !== []) {
+            // finishSave may already have merged cached casts over the bytes written during restore.
+            $current = clone $current;
+            $current->attributes = array_replace(
+                $current->attributes,
+                array_intersect_key($this->getChanges(), array_flip($options->attributeRawValues)),
+            );
         }
 
-        $rawAttributeOverrides = [];
-
-        if ($processingEvent === ActivityEvent::Restored->value && ! $shouldRefresh) {
-            $rawAttributeOverrides = $this->getChanges();
+        $current->activityLogAttributes = $attributes;
+        try {
+            $properties = ['attributes' => static::extractChanges($current)];
+        } finally {
+            $current->activityLogAttributes = null;
         }
-
-        $properties = [
-            'attributes' => static::extractChangesForAttributes(
-                $current,
-                $attributes,
-                $options,
-                $rawAttributeOverrides,
-            ),
-        ];
 
         if ($oldRawAttributes !== null) {
             // The clone inherits the live model's current cast caches. Syncing
             // would merge those values over this exact pre-update raw snapshot.
             $old = $this->withoutRelations()->setRawAttributes($oldRawAttributes);
             $old->activityLogOptions = $options;
-            $oldAttributes = static::extractChangesForAttributes($old, $attributes, $options);
+            $old->activityLogAttributes = $attributes;
+            $oldAttributes = static::extractChanges($old);
             $nullProperties = array_fill_keys(array_keys($properties['attributes']), null);
             $properties['old'] = array_merge($nullProperties, $oldAttributes);
+        }
+
+        if ($attributes === [] && $properties['attributes'] === [] && ($properties['old'] ?? []) === []) {
+            return [];
         }
 
         if ($options->logOnlyDirty && isset($properties['old'])) {
@@ -509,7 +498,7 @@ trait LogsActivity
 
         return static::extractChangesForAttributes(
             $model,
-            $model->attributesToBeLogged(),
+            $model->activityLogAttributes ?? $model->attributesToBeLogged(),
             $options,
         );
     }
@@ -518,21 +507,21 @@ trait LogsActivity
      * Extract selected model attributes.
      *
      * @param list<string> $attributes
-     * @param array<string, mixed> $rawAttributeOverrides
      * @return array<string, mixed>
      */
     protected static function extractChangesForAttributes(
         Model $model,
         array $attributes,
         LogOptions $options,
-        array $rawAttributeOverrides = [],
     ): array {
+        if ($attributes === []) {
+            return [];
+        }
+
         $rawValues = [];
 
         foreach ($options->attributeRawValues as $attribute) {
-            if (array_key_exists($attribute, $rawAttributeOverrides)) {
-                $rawValues[$attribute] = $rawAttributeOverrides[$attribute];
-            } elseif (array_key_exists($attribute, $model->attributes)) {
+            if (array_key_exists($attribute, $model->attributes)) {
                 $rawValues[$attribute] = $model->attributes[$attribute];
             }
         }
@@ -541,6 +530,22 @@ trait LogsActivity
         // selections retain persisted bytes even when their setter is nondeterministic.
         $model = clone $model;
         $normalizedAttributes = array_replace($model->getAttributes(), $rawValues);
+        // A projected-out column has no known value in this snapshot. Give it a
+        // null value on the clone so strict mode still runs accessors and casts normally.
+        if ($model::preventsAccessingMissingAttributes()) {
+            foreach ($attributes as $attribute) {
+                if (! str_contains($attribute, '.')) {
+                    $key = Str::before($attribute, '->');
+                    if (! array_key_exists($key, $normalizedAttributes)
+                        && ! $model->hasGetMutator($key)
+                        && ! $model->hasAttributeGetMutator($key)
+                        && ! $model->relationLoaded($key)
+                        && ! $model->isRelation($key)) {
+                        $normalizedAttributes[$key] = null;
+                    }
+                }
+            }
+        }
         $model->setRawAttributes($normalizedAttributes);
 
         $changes = [];
@@ -578,9 +583,11 @@ trait LogsActivity
         string $attribute,
         LogOptions $options,
     ): array {
-        $value = in_array($attribute, $options->attributeRawValues, true)
-            ? $model->getAttributeFromArray($attribute)
-            : $model->getAttribute($attribute);
+        if (in_array($attribute, $options->attributeRawValues, true)) {
+            return [$attribute => $model->getAttributeFromArray($attribute)];
+        }
+
+        $value = $model->getAttribute($attribute);
 
         if ($value === null) {
             return [$attribute => null];

@@ -196,15 +196,45 @@ class ActivityLoggerTest extends TestCase
         ]);
 
         $user = User::query()->firstOrFail();
-
-        activity()
-            ->causedBy($user)
-            ->log($this->activityDescription);
+        Auth::guard('foo')->setUser($user);
+        activity()->log($this->activityDescription);
 
         $activity = Activity::query()->firstOrFail();
 
         $this->assertInstanceOf(User::class, $activity->causer);
         $this->assertSame($user->getKey(), $activity->causer?->getKey());
+    }
+
+    public function testPreassignedCauserAndArrayPropertiesOnACustomActivity(): void
+    {
+        $user = User::query()->findOrFail(2);
+        Auth::login($user);
+        config(['activity-log.activity_model' => ActivityWithDefaultCauser::class]);
+
+        $activity = activity()->withProperty('key', ['nested' => 'value'])->log('custom')->fresh();
+
+        $this->assertSame(1, $activity->causer_id);
+        $this->assertSame('value', $activity->getProperty('key.nested'));
+    }
+
+    public function testBackedEnumLogNamesWorkAcrossLoggerOptionsAndQueryScopes(): void
+    {
+        activity(StringBackedEnum::Published)->log('published');
+        activity()->inLog(IntBackedEnum::Draft)->log('draft');
+        $article = new class extends Article {
+            use LogsActivity;
+
+            public function getActivityLogOptions(): LogOptions
+            {
+                return LogOptions::defaults()->useLogName(StringBackedEnum::Draft);
+            }
+        };
+        $article->name = 'example';
+        $article->save();
+
+        $this->assertSame('0', Activity::inLog(IntBackedEnum::Draft)->sole()->log_name);
+        $this->assertSame(['published', '0'], Activity::inLog(StringBackedEnum::Published, IntBackedEnum::Draft)->orderBy('id')->pluck('log_name')->all());
+        $this->assertSame(['published', 'draft'], Activity::inLog([StringBackedEnum::Published, 'draft'])->orderBy('id')->pluck('log_name')->all());
     }
 
     public function testCanLogActivityWithProperties(): void
@@ -336,10 +366,10 @@ class ActivityLoggerTest extends TestCase
         activity()
             ->performedOn($article)
             ->withProperties(['key' => 'value', 'key2' => ['subkey' => 'subvalue']])
-            ->log('Subject name is :subject.name, deeply nested property is :subject.foo.bar.baz, accessor property is :subject.owner_name');
+            ->log('Subject name is :subject.name, deeply nested property is :subject.foo.bar.baz, object :subject.foo, array :properties.key2, accessor property is :subject.owner_name');
 
         $this->assertSame(
-            'Subject name is article name, deeply nested property is zal, accessor property is name 1',
+            'Subject name is article name, deeply nested property is zal, object :subject.foo, array :properties.key2, accessor property is name 1',
             $this->lastActivity()->description,
         );
     }
@@ -542,6 +572,7 @@ class ActivityLoggerTest extends TestCase
 
         activity()->withoutLogging(function (): void {
             activity()->log('created');
+            activity()->enableLogging();
         });
 
         $this->assertNull($this->getLastActivity());
@@ -558,6 +589,7 @@ class ActivityLoggerTest extends TestCase
         try {
             activity()->withoutLogging(function (): never {
                 activity()->log('created');
+                activity()->enableLogging();
 
                 throw new Exception('OH NO');
             });
@@ -666,6 +698,18 @@ class ActivityLoggerTest extends TestCase
         $article->save();
 
         $this->assertTrue($this->lastActivity()->getProperty('hook_ran'));
+    }
+}
+
+class ActivityWithDefaultCauser extends Activity
+{
+    protected ?string $table = 'activity_log';
+
+    protected array $attributes = ['causer_type' => User::class, 'causer_id' => 1];
+
+    protected function casts(): array
+    {
+        return array_replace(parent::casts(), ['properties' => 'array']);
     }
 }
 

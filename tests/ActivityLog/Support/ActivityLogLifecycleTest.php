@@ -10,7 +10,9 @@ use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Queue\Job;
 use Hypervel\Database\QueryException;
 use Hypervel\Queue\Events\JobAttempted;
+use Hypervel\Queue\Jobs\FakeJob;
 use Hypervel\Queue\Jobs\SyncJob;
+use Hypervel\Queue\WorkerOptions;
 use Hypervel\Tests\ActivityLog\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -72,13 +74,21 @@ class ActivityLogLifecycleTest extends TestCase
 
     public function testJobAttemptedFlushesAFailedAsynchronousAttempt(): void
     {
-        activity()->log('failed job activity');
+        $job = new class(connectionName: 'database') extends FakeJob {
+            public function fire(): void
+            {
+                activity()->log('failed job activity');
 
-        $this->app->make('events')->dispatch(new JobAttempted(
-            'test',
-            Double::for(Job::class)->strict(),
-            new RuntimeException('job failed'),
-        ));
+                throw new RuntimeException('job failed');
+            }
+        };
+
+        try {
+            $this->app->make('queue.worker')->process('database', $job, new WorkerOptions);
+            $this->fail('Expected the job to fail.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($job->failedWith, $exception);
+        }
 
         $this->assertSame(
             ['failed job activity'],

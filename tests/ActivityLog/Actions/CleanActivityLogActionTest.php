@@ -14,6 +14,7 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tests\ActivityLog\TestCase;
 use InvalidArgumentException;
+use PDO;
 
 class CleanActivityLogActionTest extends TestCase
 {
@@ -58,11 +59,18 @@ class CleanActivityLogActionTest extends TestCase
         $connection = (new Activity)->getConnection();
         $connection->flushQueryLog();
         $connection->enableQueryLog();
+        // The replica has not received the activities. Every cleanup page must read the writer.
+        $replica = new PDO('sqlite::memory:');
+        $replica->exec('create table activity_log (id integer, created_at text)');
+        $previousReadPdo = $connection->getRawReadPdo();
+        $connection->setReadPdo($replica);
 
         try {
+            $this->assertSame(0, Activity::query()->count());
             $deleted = $this->action()->execute(30);
             $queries = $connection->getQueryLog();
         } finally {
+            $connection->setReadPdo($previousReadPdo);
             $connection->disableQueryLog();
             $connection->flushQueryLog();
         }

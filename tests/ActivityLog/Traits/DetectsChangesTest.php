@@ -1098,6 +1098,12 @@ class DetectsChangesTest extends TestCase
         ];
 
         $this->assertEquals($expectedChanges, $this->getLastActivity()->attribute_changes->toArray());
+        $article->update(['name' => 'excluded', 'text' => 'included']);
+        $changes = $this->lastActivity()->attribute_changes->all();
+        $this->assertSame('included', $changes['attributes']['text']);
+        $this->assertNull($changes['old']['text']);
+        $this->assertArrayNotHasKey('name', $changes['attributes']);
+        $this->assertArrayNotHasKey('name', $changes['old']);
     }
 
     public function testCanUseUnguardedAsLoggableAttributes(): void

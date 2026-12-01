@@ -11,10 +11,12 @@ use Hypervel\ActivityLog\Support\ActivityBuffer;
 use Hypervel\ActivityLog\Support\ActivityLogConfiguration;
 use Hypervel\Database\Connection;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
+use Hypervel\Database\Eloquent\Casts\AsBinary;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Database\QueryException;
 use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tests\ActivityLog\Models\Article;
 use Hypervel\Tests\ActivityLog\Models\User;
@@ -375,6 +377,12 @@ class ActivityBufferTest extends TestCase
             activity()->log('outer before savepoint');
             $connection->beginTransaction();
             activity()->log('inside savepoint');
+            $connection->afterCommit(function (): void {
+                $this->assertTrue($this->buffer()->canFlush());
+                $this->buffer()->flush();
+                $this->assertSame(['before transaction'], Activity::query()->pluck('description')->all());
+                $this->assertFalse($this->buffer()->canFlush());
+            });
             $connection->commit();
             activity()->log('outer after savepoint');
         } finally {
@@ -528,6 +536,12 @@ class ActivityBufferTest extends TestCase
 
     public function testThresholdAndRemainderUseBoundedInsertStatements(): void
     {
+        $statements = 0;
+        Activity::addGlobalScope('track-statements', static function (EloquentBuilder $builder) use (&$statements): void {
+            $builder->getQuery()->beforeQuery(static function () use (&$statements): void {
+                ++$statements;
+            });
+        });
         config()->set('activity-log.buffer.batch_size', 2);
         $connection = $this->activityConnection();
         $connection->flushQueryLog();
@@ -554,6 +568,7 @@ class ActivityBufferTest extends TestCase
         ));
 
         $this->assertCount(3, $inserts);
+        $this->assertSame(3, $statements);
         $this->assertSame([
             'activity 1',
             'activity 2',
@@ -637,6 +652,37 @@ class ActivityBufferTest extends TestCase
         $this->assertNotNull($row->logged_at);
         $this->assertNull($row->created_at);
         $this->assertNull($row->updated_at);
+    }
+
+    public function testFlushWritesToTheConnectionSelectedWhenBuffering(): void
+    {
+        DB::usingConnection('custom_connection_name', function (): void {
+            $this->migrateActivityLogTable();
+            activity()->log('scoped database');
+        });
+
+        $this->buffer()->flush();
+
+        $this->assertSame(0, Activity::query()->count());
+        $this->assertSame(['scoped database'], $this->foreignConnection()->table('activity_log')->pluck('description')->all());
+    }
+
+    public function testBufferedBinaryValuesUseBinaryBindings(): void
+    {
+        Schema::table('activity_log', static function (Blueprint $table): void {
+            $table->binary('token')->nullable();
+        });
+
+        $activity = new Activity;
+        $activity->mergeCasts(['token' => AsBinary::class . ':uuid']);
+        $activity->setAttribute('description', 'binary value');
+        $activity->setAttribute('token', '00112233-4455-6677-8899-aabbccddeeff');
+        $this->buffer()->add($activity);
+        $this->buffer()->flush();
+
+        $row = $this->activityConnection()->selectOne('select typeof(token) as storage, hex(token) as value from activity_log');
+        $this->assertSame('blob', $row->storage);
+        $this->assertSame('00112233445566778899AABBCCDDEEFF', $row->value);
     }
 
     public function testChangingTheBufferedPersistenceTargetIsRejected(): void

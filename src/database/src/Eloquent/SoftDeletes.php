@@ -22,6 +22,8 @@ trait SoftDeletes
      */
     protected bool $forceDeleting = false;
 
+    protected bool $beingRestored = false;
+
     /**
      * Boot the soft deleting trait for a model.
      */
@@ -172,13 +174,28 @@ trait SoftDeletes
         // totally finished. Then we will return the result of the save call.
         $this->exists = true;
 
-        $result = $this->save();
+        $previous = $this->beingRestored;
+        $this->beingRestored = true;
+
+        try {
+            $result = $this->save();
+        } finally {
+            $this->beingRestored = $previous;
+        }
 
         if ($result) {
             $this->fireModelEvent('restored', false);
         }
 
         return $result;
+    }
+
+    /**
+     * Determine whether the model is being saved by restore().
+     */
+    public function isBeingRestored(): bool
+    {
+        return $this->beingRestored;
     }
 
     /**

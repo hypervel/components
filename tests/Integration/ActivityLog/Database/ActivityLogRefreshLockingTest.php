@@ -101,8 +101,6 @@ class ActivityLogRefreshLockingTest extends TestCase
                     throw new RuntimeException('The competing writer did not start.');
                 }
 
-                // Give the competing coroutine time to enter its blocked update.
-                usleep(50_000);
                 $competitorFinishedBeforeRefresh = $competitorFinished->pop(0.001) !== false;
             });
 
@@ -125,7 +123,11 @@ class ActivityLogRefreshLockingTest extends TestCase
                         throw new RuntimeException('The first update statement did not complete.');
                     }
 
-                    $competitorAttempting->push(true);
+                    $competitor->beforeExecuting(static function (string $sql) use ($competitorAttempting): void {
+                        if (str_starts_with(strtolower(ltrim($sql)), 'update ')) {
+                            $competitorAttempting->push(true);
+                        }
+                    });
                     $competitor->table($table)
                         ->where('id', $subject->getKey())
                         ->update(['name' => 'second writer']);

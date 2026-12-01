@@ -644,7 +644,7 @@ class LogsActivityTest extends TestCase
 
         $this->assertInstanceOf($articleClass::class, $activity->subject);
         $this->assertSame($article->getKey(), $activity->subject?->getKey());
-        $this->assertNotSame($article->getAttribute('name'), $activity->attribute_changes['attributes']['name']);
+        $this->assertSame($article->getRawOriginal('name'), $activity->attribute_changes['attributes']['name']);
         $this->assertSame('created', $activity->description);
         $this->assertSame('created', $activity->event);
     }

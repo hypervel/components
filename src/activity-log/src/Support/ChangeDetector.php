@@ -6,9 +6,14 @@ namespace Hypervel\ActivityLog\Support;
 
 use Carbon\CarbonInterval;
 use DateInterval;
+use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\Relations\MorphTo;
+use Hypervel\Database\Eloquent\Relations\Relation;
+use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
+use stdClass;
 
 class ChangeDetector
 {
@@ -34,7 +39,28 @@ class ChangeDetector
                 );
             }
 
-            $related = $relatedModel->getRelationValue($relationName);
+            if (! $relatedModel->relationLoaded($relationName)) {
+                try {
+                    $relation = Relation::withConstraintsForNestedRelation(fn () => $relatedModel->{$relationName}());
+                } catch (MissingAttributeException $exception) {
+                    if (! $relatedModel::preventsAccessingMissingAttributes()) {
+                        throw $exception;
+                    }
+
+                    // A partial snapshot can lack the key needed to build this relation.
+                    $relatedModel->setRelation($relationName, null);
+
+                    return [$attribute => null];
+                }
+
+                // A morph ID without its type would query Eloquent's placeholder on the source table.
+                $missingMorphType = $relation instanceof MorphTo
+                    && in_array($relatedModel->getAttributes()[$relation->getMorphType()] ?? null, [null, ''], true)
+                    && $relation->getParentKey() !== null;
+
+                $relatedModel->setRelation($relationName, $missingMorphType ? null : $relation->getResults());
+            }
+            $related = $relatedModel->getRelation($relationName);
 
             if ($related === null) {
                 return [$attribute => null];
@@ -123,6 +149,19 @@ class ChangeDetector
             return CarbonInterval::make($new)->equalTo($old) ? 0 : 1;
         }
 
-        return $new <=> $old;
+        if ($new instanceof Collection && $old instanceof Collection) {
+            return static::compareValues($new->all(), $old->all());
+        }
+
+        if ($new instanceof stdClass && $old instanceof stdClass) {
+            // Match Eloquent's object JSON cast: nested objects preserve both shape and scalar types.
+            return serialize($new) === serialize($old) ? 0 : 1;
+        }
+
+        if (is_object($new) && is_object($old)) {
+            return $new == $old ? 0 : 1;
+        }
+
+        return $new === $old ? 0 : 1;
     }
 }

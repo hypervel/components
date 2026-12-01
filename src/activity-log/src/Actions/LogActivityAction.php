@@ -13,6 +13,9 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Str;
+use Stringable;
+
+use function Hypervel\Support\enum_value;
 
 class LogActivityAction
 {
@@ -157,7 +160,9 @@ class LogActivityAction
 
             $value = data_get($attributeValue, $propertyName, $match);
 
-            return $value === null ? $match : (string) $value;
+            $value = enum_value($value);
+
+            return is_scalar($value) || $value instanceof Stringable ? (string) $value : $match;
         }, $description);
 
         return $resolved;

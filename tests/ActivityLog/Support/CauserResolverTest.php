@@ -7,6 +7,7 @@ namespace Hypervel\Tests\ActivityLog\Support;
 use Hypervel\ActivityLog\Exceptions\CouldNotLogActivity;
 use Hypervel\ActivityLog\Facades\ActivityLog;
 use Hypervel\ActivityLog\Models\Activity;
+use Hypervel\ActivityLog\Models\Concerns\LogsActivity;
 use Hypervel\ActivityLog\Support\CauserResolver;
 use Hypervel\Auth\GenericUser;
 use Hypervel\Support\Facades\Auth;
@@ -26,6 +27,18 @@ class CauserResolverTest extends TestCase
 
         $this->assertInstanceOf(User::class, $causer);
         $this->assertSame($user->getKey(), $causer->getKey());
+    }
+
+    public function testResolvingASessionUserCanLogItsRetrievedEvent(): void
+    {
+        config(['auth.providers.users.model' => LoggedAccessUser::class]);
+        $guard = Auth::guard('web');
+        $guard->getSession()->put($guard->getName(), 1);
+
+        $activity = activity()->log('manual');
+
+        $this->assertSame(1, $activity->causer_id);
+        $this->assertNull(Activity::query()->where('event', 'retrieved')->sole()->causer_id);
     }
 
     public function testReportsTheGuardWhenTheAuthenticatedUserIsNotAnEloquentModel(): void
@@ -69,6 +82,27 @@ class CauserResolverTest extends TestCase
 
         $this->assertInstanceOf(Article::class, $causer);
         $this->assertSame(1, $causer->getKey());
+    }
+
+    public function testExplicitCauserInsideResolutionUsesTheConfiguredMapper(): void
+    {
+        $user = User::query()->firstOrFail();
+        $article = Article::query()->firstOrFail();
+
+        $this->resolver()->resolveUsing(static function ($subject) use ($user, $article) {
+            if ($subject === null) {
+                activity()->causedBy('mapped-actor')->log('inner');
+
+                return $user;
+            }
+
+            return $subject === 'mapped-actor' ? $article : null;
+        });
+
+        $outer = activity()->log('outer');
+
+        $this->assertTrue($outer->causer->is($user));
+        $this->assertTrue(Activity::query()->where('description', 'inner')->sole()->causer->is($article));
     }
 
     public function testWillResolveAnyModel(): void
@@ -119,11 +153,11 @@ class CauserResolverTest extends TestCase
         $resolver->setCauser($first);
 
         try {
-            $resolver->withCauser($second, static function (): never {
-                throw new RuntimeException('test');
-            });
+            $failure = new RuntimeException('test');
+            $resolver->withCauser($second, static fn (): never => throw $failure);
+            $this->fail('Expected the callback exception.');
         } catch (RuntimeException $exception) {
-            $this->assertSame('test', $exception->getMessage());
+            $this->assertSame($failure, $exception);
         }
 
         $this->assertSame($first->getKey(), $resolver->resolve()?->getKey());
@@ -198,4 +232,11 @@ class CauserResolverTest extends TestCase
     {
         return $this->app->make(CauserResolver::class);
     }
+}
+
+class LoggedAccessUser extends User
+{
+    use LogsActivity;
+
+    protected static array $recordEvents = ['retrieved'];
 }

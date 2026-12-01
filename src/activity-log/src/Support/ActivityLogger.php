@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\ActivityLog\Support;
 
+use BackedEnum;
 use Closure;
 use DateTimeInterface;
 use Hypervel\ActivityLog\Contracts\Activity as ActivityContract;
@@ -154,8 +155,8 @@ class ActivityLogger
         $activity = $this->getActivity();
         $properties = $activity->getAttribute('properties');
 
-        /** @var Collection<string, mixed> $properties */
-        $activity->setAttribute('properties', $properties->put($key, $value));
+        $properties[$key] = $value;
+        $activity->setAttribute('properties', $properties);
 
         return $this;
     }
@@ -179,10 +180,10 @@ class ActivityLogger
     /**
      * Set the activity log name.
      */
-    public function useLog(?string $logName): static
+    public function useLog(BackedEnum|string|null $logName): static
     {
-        $this->logName = $logName;
-        $this->activity?->setAttribute('log_name', $logName);
+        $this->logName = $logName instanceof BackedEnum ? (string) $logName->value : $logName;
+        $this->activity?->setAttribute('log_name', $this->logName);
 
         return $this;
     }
@@ -190,7 +191,7 @@ class ActivityLogger
     /**
      * Set the activity log name.
      */
-    public function inLog(?string $logName): static
+    public function inLog(BackedEnum|string|null $logName): static
     {
         return $this->useLog($logName);
     }
@@ -202,7 +203,7 @@ class ActivityLogger
      */
     public function tap(callable $callback, ?string $eventName = null): static
     {
-        $this->resolveDefaultCauser();
+        $this->useDefaultCauserIfNoneWasGiven();
         call_user_func($callback, $this->getActivity(), $eventName);
 
         return $this;
@@ -238,7 +239,7 @@ class ActivityLogger
                 return null;
             }
 
-            $this->resolveDefaultCauser();
+            $this->useDefaultCauserIfNoneWasGiven();
 
             return $this->configuration->logActivityAction()->execute(
                 $this->getActivity(),
@@ -259,16 +260,17 @@ class ActivityLogger
      */
     public function withoutLogging(Closure $callback): mixed
     {
-        if ($this->logStatus->disabled()) {
-            return $callback();
-        }
-
+        $wasDisabled = $this->logStatus->disabled();
         $this->logStatus->disable();
 
         try {
             return $callback();
         } finally {
-            $this->logStatus->enable();
+            if ($wasDisabled) {
+                $this->logStatus->disable();
+            } else {
+                $this->logStatus->enable();
+            }
         }
     }
 
@@ -292,9 +294,9 @@ class ActivityLogger
     /**
      * Associate the default causer when no explicit decision was made.
      */
-    protected function resolveDefaultCauser(): void
+    protected function useDefaultCauserIfNoneWasGiven(): void
     {
-        if ($this->causerResolved) {
+        if ($this->causerResolved || $this->getActivity()->getAttribute('causer_id') !== null) {
             return;
         }
 

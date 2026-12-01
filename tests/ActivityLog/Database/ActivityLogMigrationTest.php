@@ -7,9 +7,11 @@ namespace Hypervel\Tests\ActivityLog\Database;
 use Hypervel\Database\Migrations\Migration;
 use Hypervel\Database\Schema\Builder as SchemaBuilder;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+#[RequiresDatabase('sqlite')]
 class ActivityLogMigrationTest extends TestCase
 {
     public function tearDown(): void

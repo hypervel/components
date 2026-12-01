@@ -205,7 +205,7 @@ activity()
 
 The `createdAt()` method uses the activity model's configured created-at column. It cannot be used when that model does not define one.
 
-Use `activity('security')`, `useLog()`, or `inLog()` to select a log. Passing `null` to `activity()` selects `default_log_name`; empty string and `"0"` are valid, distinct log names. Calling `useLog(null)` or `inLog(null)` explicitly sets the pending activity's log name to `null`.
+Use `activity('security')`, `useLog()`, or `inLog()` to select a log. These methods, `LogOptions::useLogName()`, and the `inLog` query scope also accept backed enums. Their backing values are stored as strings. Passing `null` to `activity()` selects `default_log_name`; empty string and `"0"` are valid, distinct log names. Calling `useLog(null)` or `inLog(null)` explicitly sets the pending activity's log name to `null`.
 
 <a name="placeholders"></a>
 ### Placeholders
@@ -220,7 +220,7 @@ activity()
     ->log(':causer.name paid :subject.number through :properties.gateway');
 ```
 
-Unknown placeholders and null values remain unchanged. Other roots are not expanded.
+Scalar and stringable values expand in descriptions. Enums expand to their backing value or case name. For a missing value, null, an array, or an object without a string representation, the placeholder stays in the description.
 
 Use `tap()` when the pending activity needs a change that is not covered by the fluent methods:
 
@@ -346,9 +346,9 @@ return LogOptions::defaults()->logOnly([
 ]);
 ```
 
-Each segment may use the exact relation name, its snake/camel alias, or a relation registered with `resolveRelationUsing()`. The activity key remains exactly as configured. For example, `customer_profile.name` stays `customer_profile.name` even when traversal calls `customerProfile()`.
+Each segment may use the exact relation name, its snake/camel alias, or a relation registered with `resolveRelationUsing()`. The leaf value is the value returned by the related model's attribute accessor or cast. The activity key remains exactly as configured. For example, `customer_profile.name` stays `customer_profile.name` even when traversal calls `customerProfile()`.
 
-A null relation or null intermediate relation produces the configured key with a null value. Undefined relations and to-many results throw a clear exception; dotted logging is limited to singular model relations.
+A null relation or an omitted relation key on a partially selected model produces the configured key with a null value. Load the foreign key before the write if your audit record needs the old related value. Undefined relations and to-many results throw a clear exception; dotted logging is limited to singular model relations.
 
 Without refresh, direct subject values come from the model event without a query. Dotted relations are live queries. An update can query both the current and old foreign-key paths. If subject and related values must form one database snapshot, perform the write in a transaction with an isolation level that provides the consistency your application needs.
 
@@ -390,7 +390,7 @@ return LogOptions::defaults()
 
 Description closures remain serializable with the model and its active options. Models may also override `getDescriptionForEvent()` and `getLogNameToUse()`.
 
-If the subject defines `beforeActivityLogged($activity, $eventName)`, it runs after change transformation and before global callbacks and persistence.
+If the subject defines a public `beforeActivityLogged($activity, $eventName)`, it runs after change transformation and before global callbacks and persistence.
 
 <a name="refreshing-database-values"></a>
 ### Refreshing Database Values
@@ -493,7 +493,7 @@ return ActivityLog::defaultCauser(
 );
 ```
 
-The callback form restores the previous causer in a `finally` block and nests safely. Without a callback, `defaultCauser()` changes the remainder of the current scope.
+Within this scope the selected causer takes precedence over `causedBy()` and custom resolution callbacks. Use `causedByAnonymous()` for an anonymous entry. The callback form restores the previous causer in a `finally` block and nests safely. Without a callback, `defaultCauser()` changes the remainder of the current scope.
 
 For advanced identifier mapping, configure the scoped resolver:
 
@@ -617,7 +617,7 @@ After the domain transaction commits, buffered activities are written in a new t
 
 If the activity must commit atomically with domain data, disable buffering and write it immediately using the same transaction and connection. For durable or cross-connection delivery, use an application outbox.
 
-Calling `ActivityBuffer::flush()` while the buffer has work and its activity connection has an open transaction throws. It drains only rows whose transaction outcome is already known.
+Calling `ActivityBuffer::flush()` while the buffer has work and its activity connection has an open transaction throws. It drains rows in call order and stops at the first activity whose transaction outcome is still pending.
 
 Normal applications should rely on lifecycle flushing. Advanced code may resolve the scoped `ActivityBuffer` and call `flush()` after its activity-connection transaction has completed when it needs an earlier persistence boundary.
 
@@ -687,7 +687,7 @@ class Activity extends BaseActivity
 }
 ```
 
-Set `activity_model` to the class and adapt the published migration. You may use a dedicated connection for activity storage; the package uses the connection configured on the activity model and works with Hypervel's persistent connection pools.
+Set `activity_model` to the class and adapt the published migration. For a dedicated audit database, set the connection on both sides of each relationship. For example, set `$connection = 'audit'` on the activity model and `$connection = 'mysql'` on the subject and causer models. Eloquent inherits the parent model’s connection when the related model leaves its connection unset. This applies when reading a subject or causer from an activity and when reading activity history from a subject or causer.
 
 Custom actions must extend `LogActivityAction` or `CleanActivityLogAction`. Set them in `actions.log_activity` and `actions.clean_log`. The service container honors explicit bindings and otherwise creates a fresh action for each operation. Useful protected extension points include:
 
@@ -698,7 +698,7 @@ Keep the logging pipeline order when extending it: placeholders, change transfor
 
 The `LogsActivity::attributesToBeLogged()` and `LogsActivity::extractChanges()` methods are public for model and action integrations. You may also override the protected event selection and change-building methods. When overriding snapshot selection, make sure your implementation provides the query and transaction consistency required by your application.
 
-Published migrations belong to the application. Add tenant columns, partitions, or application indexes there. If one physical table serves multiple tenants, add tenant predicates to custom query/cleanup surfaces and include tenant columns in the indexes that support those predicates.
+Published migrations belong to the application. Add tenant columns, partitions, or application indexes there. A morph type and ID alone cannot distinguish tenants with the same model IDs. If one physical table serves multiple tenants, add tenant predicates to custom query/cleanup surfaces and include tenant columns in the indexes that support those predicates.
 
 <a name="high-volume-applications"></a>
 ## High-Volume Applications

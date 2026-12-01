@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\ActivityLog\Support;
 
+use BackedEnum;
 use Closure;
 use Laravel\SerializableClosure\SerializableClosure;
 
@@ -152,9 +153,9 @@ class LogOptions
     /**
      * Customize log name.
      */
-    public function useLogName(?string $logName): self
+    public function useLogName(BackedEnum|string|null $logName): self
     {
-        $this->logName = $logName;
+        $this->logName = $logName instanceof BackedEnum ? (string) $logName->value : $logName;
 
         return $this;
     }

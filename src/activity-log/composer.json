@@ -53,6 +53,9 @@
         "nesbot/carbon": "^3.13.1",
         "symfony/console": "^8.1.10"
     },
+    "conflict": {
+        "spatie/laravel-activitylog": "*"
+    },
     "config": {
         "sort-packages": true
     },
