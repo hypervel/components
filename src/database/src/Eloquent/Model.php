@@ -316,7 +316,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Cache of resolved class attributes.
      *
-     * @var array<string, null|object>
+     * @var array<class-string, array<class-string, false|object>>
      */
     protected static array $classAttributes = [];
 
@@ -2592,15 +2592,16 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * @template TAttribute of object
      *
      * @param class-string<TAttribute> $attributeClass
+     * @param null|class-string $class
      */
     protected static function resolveClassAttribute(string $attributeClass, ?string $property = null, ?string $class = null): mixed
     {
         $class ??= static::class;
 
-        $cacheKey = $class . '@' . $attributeClass;
+        $instance = static::$classAttributes[$class][$attributeClass] ?? null;
 
-        if (! array_key_exists($cacheKey, static::$classAttributes)) {
-            $instance = null;
+        if ($instance === null) {
+            $instance = false;
             $reflection = new ReflectionClass($class);
 
             do {
@@ -2621,12 +2622,10 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
                 }
             } while ($reflection = $reflection->getParentClass());
 
-            static::$classAttributes[$cacheKey] = $instance;
+            static::$classAttributes[$class][$attributeClass] = $instance;
         }
 
-        $instance = static::$classAttributes[$cacheKey];
-
-        return $instance === null ? null : ($property !== null ? $instance->{$property} : $instance);
+        return $instance === false ? null : ($property !== null ? $instance->{$property} : $instance);
     }
 
     /**
