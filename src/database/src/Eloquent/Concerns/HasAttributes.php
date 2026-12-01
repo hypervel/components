@@ -1634,6 +1634,11 @@ trait HasAttributes
      */
     protected function serializeDate(DateTimeInterface $date): string
     {
+        // The default immutable date serializes without mutation. A subclass can override toJSON().
+        if ($date::class === CarbonImmutable::class) {
+            return $date->toJSON();
+        }
+
         return $date instanceof DateTimeImmutable
             ? CarbonImmutable::instance($date)->toJSON()
             // @phpstan-ignore hypervel.mutableDate (copies the date only to serialize it, keeping a mutable Carbon subclass's toJSON())

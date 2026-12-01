@@ -748,6 +748,34 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertSame(CarbonImmutable::class, $model->updated_at::class);
     }
 
+    public function testDateSerializationCallsCustomJsonOnACopy(): void
+    {
+        $date = new class('2026-01-02') extends CarbonImmutable {
+            public int $calls = 0;
+
+            /**
+             * Include the invocation count in the custom date representation.
+             */
+            public function toJSON(): string
+            {
+                return 'custom-' . ++$this->calls;
+            }
+        };
+        $model = new class extends Model {
+            /**
+             * Return the date as supplied by the driver.
+             */
+            protected function asDateTime(mixed $value): CarbonInterface
+            {
+                return $value;
+            }
+        };
+        $model->setRawAttributes(['created_at' => $date]);
+
+        $this->assertSame(['created_at' => 'custom-1'], $model->toArray());
+        $this->assertSame(0, $date->calls);
+    }
+
     public function testTimestampsAreReturnedAsObjectsOnCreate(): void
     {
         $timestamps = [
