@@ -245,7 +245,8 @@
         "hypervel/watcher": "self.version",
         "hypervel/wayfinder": "self.version",
         "hypervel/websocket-server": "self.version",
-        "hypervel/workbench": "self.version"
+        "hypervel/workbench": "self.version",
+        "hypervel/yaml": "self.version"
     },
     "conflict": {
         "aws/aws-sdk-php": "<3.369.1",
@@ -352,7 +353,8 @@
             "Hypervel\\Watcher\\": "src/watcher/src/",
             "Hypervel\\Wayfinder\\": "src/wayfinder/src/",
             "Hypervel\\WebSocketServer\\": "src/websocket-server/src/",
-            "Hypervel\\Workbench\\": "src/workbench/src/"
+            "Hypervel\\Workbench\\": "src/workbench/src/",
+            "Hypervel\\Yaml\\": "src/yaml/src/"
         },
         "files": [
             "src/activity-log/src/helpers.php",
