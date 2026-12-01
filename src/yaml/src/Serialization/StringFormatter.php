@@ -17,9 +17,11 @@ class StringFormatter
      */
     public static function comment(string $value, DumpOptions $options): string
     {
-        return $options->commentFormatter !== null
-            ? ($options->commentFormatter)($value)
-            : preg_replace('/^(?!$)(?: $)?/m', '#', $value);
+        if ($options->commentFormatter !== null) {
+            return ($options->commentFormatter)($value);
+        }
+
+        return preg_replace('/^(?!$)(?: $)?/m', '#', str_replace(["\r\n", "\r"], "\n", $value));
     }
 
     /**

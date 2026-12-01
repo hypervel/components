@@ -158,6 +158,12 @@ class Directives
             }
 
             $this->declaredHandles[$handle] = true;
+            if (str_contains(',[]', $source[0])) {
+                $onError(0, 'A global tag prefix must escape an initial flow delimiter.', false);
+
+                return false;
+            }
+
             $prefix = $this->decode($source, fn (string $message) => $onError(0, $message, false));
 
             if ($prefix === null) {
@@ -272,7 +278,13 @@ class Directives
                 continue;
             }
 
-            $lines[] = '%TAG ' . $handle . ' ' . $this->encode($prefix);
+            $encoded = $this->encode($prefix);
+
+            if (str_contains('#,[]', $encoded[0])) {
+                $encoded = rawurlencode($encoded[0]) . substr($encoded, 1);
+            }
+
+            $lines[] = '%TAG ' . $handle . ' ' . $encoded;
         }
 
         return implode("\n", $lines);

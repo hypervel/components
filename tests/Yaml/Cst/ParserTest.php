@@ -153,6 +153,8 @@ class ParserTest extends TestCase
     {
         yield 'empty stream' => ['', 1, 0];
         yield 'trivia is not a value node' => ["# comment\n", 1, 0];
+        yield 'two omitted values' => ["-\n-\n", 2, 3];
+        yield 'omitted mapping key and value' => [":\n", 2, 3];
         yield 'scalar root' => ['a', 1, 1];
         yield 'empty collection root' => ['[]', 1, 1];
         yield 'scalar key promotion' => ['a: b', 2, 3];
@@ -160,6 +162,17 @@ class ParserTest extends TestCase
         yield 'implicit flow-pair maps belong to composition' => ['[a: [b: c]]', 3, 5];
         yield 'alias is a node' => ['[&a x, *a]', 2, 3];
         yield 'separate documents share one count' => ["a\n---\nb", 1, 2];
+    }
+
+    public function testEmptyItemsConsumeTheBudgetWhileTheSequenceIsStillOpen(): void
+    {
+        $parser = new Parser(maxNodes: 2);
+        $this->expectException(ParseException::class);
+        $this->expectExceptionMessage('node count');
+
+        foreach (Lexer::lex("-\n-\n-\n") as $lexeme) {
+            $parser->next($lexeme);
+        }
     }
 
     #[DataProvider('exceededLimits')]

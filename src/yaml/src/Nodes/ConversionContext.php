@@ -105,6 +105,10 @@ class ConversionContext
 
         if ($node instanceof Scalar) {
             $value = $node->value;
+
+            if (! $this->options->associative && $this->options->reviver !== null && (is_array($value) || $value instanceof stdClass)) {
+                $value = $this->copyReviverContainer($value, $depth);
+            }
         } elseif ($node instanceof Set) {
             $value = [];
 
@@ -152,6 +156,32 @@ class ConversionContext
         }
 
         return $value;
+    }
+
+    /**
+     * Keep reviver edits to a custom scalar's containers local to this occurrence.
+     */
+    private function copyReviverContainer(array|stdClass $value, int $depth): array|stdClass
+    {
+        $this->ensureDepth($depth);
+        $copy = is_array($value) ? [] : clone $value;
+        $children = is_array($value) ? $value : get_object_vars($value);
+
+        foreach ($children as $key => $child) {
+            if (is_array($child) || $child instanceof stdClass) {
+                $child = $this->copyReviverContainer($child, $depth + 1);
+            }
+
+            if (is_array($copy)) {
+                $copy[$key] = $child;
+            } else {
+                // Cloning preserves PHP references. Detach the copied property before writing it.
+                unset($copy->{$key});
+                $copy->{$key} = $child;
+            }
+        }
+
+        return $copy;
     }
 
     /**
@@ -314,22 +344,25 @@ class ConversionContext
 
         if (is_array($value)) {
             $list = array_is_list($value);
+            $result = [];
 
-            foreach (array_keys($value) as $childKey) {
+            foreach ($value as $childKey => $childValue) {
                 $path[] = $childKey;
-                $child = $this->revive($value[$childKey], $childKey, $path, $depth + 1);
+                $child = $this->revive($childValue, $childKey, $path, $depth + 1);
                 array_pop($path);
 
                 if ($child === VisitAction::Remove) {
-                    unset($value[$childKey]);
+                    continue;
+                }
+
+                if ($list) {
+                    $result[] = $child;
                 } else {
-                    $value[$childKey] = $child;
+                    $result[$childKey] = $child;
                 }
             }
 
-            if ($list) {
-                $value = array_values($value);
-            }
+            $value = $result;
         } elseif (! $this->options->associative && $value instanceof stdClass) {
             /** @var string $childKey */
             foreach ($value as $childKey => $childValue) { // @phpstan-ignore foreach.nonIterable (stdClass yields string property names.)

@@ -8,6 +8,8 @@ use Closure;
 use Hypervel\Yaml\Cst\Collection;
 use Hypervel\Yaml\Cst\CollectionItem;
 use Hypervel\Yaml\Cst\Document;
+use Hypervel\Yaml\Cst\FlowCollection;
+use Hypervel\Yaml\Enums\TokenType;
 use Hypervel\Yaml\Enums\VisitAction;
 use InvalidArgumentException;
 
@@ -114,6 +116,16 @@ trait InteractsWithItems
                         return $next;
                     } elseif ($next === VisitAction::Remove) {
                         array_splice($token->items, $index, 1);
+
+                        if ($index === 0 && $token instanceof FlowCollection && isset($token->items[0])) {
+                            foreach ($token->items[0]->start as $offset => $property) {
+                                if ($property->type === TokenType::Comma) {
+                                    array_splice($token->items[0]->start, $offset, 1);
+                                    break;
+                                }
+                            }
+                        }
+
                         --$index;
                     }
                 }

@@ -157,7 +157,7 @@ class Document
     public function set(string|array $path, mixed $value, int $maxDepth = Yaml::DEFAULT_MAX_DEPTH): static
     {
         $segments = $this->segments($path, $maxDepth);
-        $context = new CreateContext($this->schema, new CreateOptions(maxDepth: $maxDepth), $this->value, count($segments));
+        $context = new CreateContext($this->schema, new CreateOptions(maxDepth: $maxDepth), $segments === [] ? null : $this->value, count($segments));
 
         if ($segments === []) {
             $value = $context->replace($this->value, $value);
@@ -214,11 +214,11 @@ class Document
                 $branch = $container;
             }
 
-            $context->finish($key instanceof Node ? [$key, $branch] : [$branch]);
-
             if ($parent instanceof Mapping) {
+                $context->finish([$key, $branch], $pair);
                 $parent->set($key, $branch, $remainingDepth);
             } else {
+                $context->finish([$branch], $parent, $index);
                 $parent->set($key, $branch);
             }
 

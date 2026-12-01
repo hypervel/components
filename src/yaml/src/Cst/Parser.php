@@ -253,11 +253,50 @@ class Parser
     }
 
     /**
+     * Charge completed empty entries before the parser buffers another sibling.
+     */
+    private function appendItem(Collection $collection, CollectionItem $item): void
+    {
+        if ($this->maxNodes !== null) {
+            $this->countEmptyItem($collection);
+        }
+
+        $collection->items[] = $item;
+    }
+
+    /**
+     * Nonempty entries already paid for a child token. Composition counts the exact representation.
+     */
+    private function countEmptyItem(Collection $collection): void
+    {
+        $item = $collection->items[count($collection->items) - 1] ?? null;
+
+        if ($item === null || $item->key !== null || $item->value !== null) {
+            return;
+        }
+
+        if ($item->explicitKey || $this->includes($item->start, TokenType::ExplicitKeyIndicator)
+            || $this->includes($item->separator ?? [], TokenType::MapValueIndicator)) {
+            $this->countNode();
+            $this->countNode();
+        } elseif ($this->includes($item->start, TokenType::SequenceItemIndicator)
+            || $this->includes($item->start, TokenType::Tag) || $this->includes($item->start, TokenType::Anchor)) {
+            $this->countNode();
+        }
+    }
+
+    /**
      * Attach a completed construction or syntax error to its parent.
      */
     protected function pop(?Token $token = null): void
     {
-        $token ??= array_pop($this->stack);
+        if ($token === null) {
+            $token = array_pop($this->stack);
+
+            if ($this->maxNodes !== null && $token instanceof Collection) {
+                $this->countEmptyItem($token);
+            }
+        }
 
         if ($token === null) {
             throw new LogicException('The parser cannot complete an empty stack.');
@@ -313,7 +352,7 @@ class Parser
                 $item->value = $token;
             }
         } elseif ($top instanceof FlowCollection) {
-            $item = $top->items[array_key_last($top->items)] ?? null;
+            $item = $top->items[count($top->items) - 1] ?? null;
 
             if ($item === null || $item->value !== null) {
                 $top->items[] = new CollectionItem(key: $token, separator: []);
@@ -333,7 +372,7 @@ class Parser
         }
 
         if (($top instanceof Document || $top instanceof BlockCollection) && $token instanceof BlockCollection) {
-            $last = $token->items[array_key_last($token->items)] ?? null;
+            $last = $token->items[count($token->items) - 1] ?? null;
 
             if ($last !== null && $last->separator === null && $last->value === null && $last->start !== []
                 && $this->firstNonTrivia($last->start) === -1) {
@@ -480,7 +519,7 @@ class Parser
 
                 if ($item->value !== null) {
                     if (($item->value instanceof FlowScalar || $item->value instanceof FlowCollection)
-                        && ($item->value->end[array_key_last($item->value->end)] ?? null)?->type === TokenType::Comment) {
+                        && ($item->value->end[count($item->value->end) - 1] ?? null)?->type === TokenType::Comment) {
                         $item->value->end[] = $this->sourceToken();
                     } else {
                         $map->items[] = new CollectionItem(start: [$this->sourceToken()]);
@@ -537,7 +576,7 @@ class Parser
                 case TokenType::Tag:
                     if ($atNextItem || $item->value !== null) {
                         $start[] = $this->sourceToken();
-                        $map->items[] = new CollectionItem(start: $start);
+                        $this->appendItem($map, new CollectionItem(start: $start));
                         $this->onKeyLine = true;
                     } elseif ($item->separator !== null) {
                         $item->separator[] = $this->sourceToken();
@@ -552,7 +591,7 @@ class Parser
                         $item->explicitKey = true;
                     } elseif ($atNextItem || $item->value !== null) {
                         $start[] = $this->sourceToken();
-                        $map->items[] = new CollectionItem(start: $start, explicitKey: true);
+                        $this->appendItem($map, new CollectionItem(start: $start, explicitKey: true));
                     } else {
                         $this->push($this->createBlockMap($this->offset, $this->indent, [new CollectionItem(start: [$this->sourceToken()], explicitKey: true)]));
                     }
@@ -594,7 +633,7 @@ class Parser
                         $item->key = null;
                         $item->separator = [$this->sourceToken()];
                     } elseif ($item->value !== null || $atNextItem) {
-                        $map->items[] = new CollectionItem($start, separator: [$this->sourceToken()]);
+                        $this->appendItem($map, new CollectionItem($start, separator: [$this->sourceToken()]));
                     } elseif ($this->includes($item->separator, TokenType::MapValueIndicator)) {
                         $this->push($this->createBlockMap($this->offset, $this->indent, [new CollectionItem(separator: [$this->sourceToken()])]));
                     } else {
@@ -611,7 +650,7 @@ class Parser
                     $scalar = $this->flowScalar();
 
                     if ($atNextItem || $item->value !== null) {
-                        $map->items[] = new CollectionItem($start, $scalar, []);
+                        $this->appendItem($map, new CollectionItem($start, $scalar, []));
                         $this->onKeyLine = true;
                     } elseif ($item->separator !== null) {
                         $this->push($scalar);
@@ -633,7 +672,7 @@ class Parser
                                 return;
                             }
                         } elseif ($atMapIndent && ($item->separator !== null || $item->explicitKey || $start !== [])) {
-                            $map->items[] = new CollectionItem(start: $start);
+                            $this->appendItem($map, new CollectionItem(start: $start));
                         }
 
                         $this->push($value);
@@ -658,7 +697,7 @@ class Parser
             case TokenType::Newline:
                 if ($item->value !== null) {
                     if (($item->value instanceof FlowScalar || $item->value instanceof FlowCollection)
-                        && ($item->value->end[array_key_last($item->value->end)] ?? null)?->type === TokenType::Comment) {
+                        && ($item->value->end[count($item->value->end) - 1] ?? null)?->type === TokenType::Comment) {
                         $item->value->end[] = $this->sourceToken();
                     } else {
                         $sequence->items[] = new CollectionItem(start: [$this->sourceToken()]);
@@ -692,7 +731,7 @@ class Parser
                 }
 
                 if ($item->value !== null || $this->includes($item->start, TokenType::SequenceItemIndicator)) {
-                    $sequence->items[] = new CollectionItem(start: [$this->sourceToken()]);
+                    $this->appendItem($sequence, new CollectionItem(start: [$this->sourceToken()]));
                 } else {
                     $item->start[] = $this->sourceToken();
                 }
@@ -719,7 +758,7 @@ class Parser
      */
     protected function flowCollection(FlowCollection $collection): void
     {
-        $item = $collection->items[array_key_last($collection->items)] ?? null;
+        $item = $collection->items[count($collection->items) - 1] ?? null;
 
         if ($this->type === TokenType::FlowErrorEnd) {
             do {
@@ -730,7 +769,7 @@ class Parser
                 case TokenType::Comma:
                 case TokenType::ExplicitKeyIndicator:
                     if ($item === null || $item->separator !== null) {
-                        $collection->items[] = new CollectionItem(start: [$this->sourceToken()]);
+                        $this->appendItem($collection, new CollectionItem(start: [$this->sourceToken()]));
                     } else {
                         $item->start[] = $this->sourceToken();
                     }

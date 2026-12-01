@@ -120,11 +120,7 @@ class Composer
             $message = $token->message . ($token->source === '' ? '' : ': ' . json_encode($token->source, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
             $diagnostic = new Diagnostic('UNEXPECTED_TOKEN', $message, [$token->offset, $token->offset + strlen($token->source)]);
 
-            if ($this->document !== null && ! $this->atDirectives) {
-                $this->document->addDiagnostic($diagnostic);
-            } else {
-                $this->record($diagnostic);
-            }
+            $this->record($diagnostic);
 
             return;
         }

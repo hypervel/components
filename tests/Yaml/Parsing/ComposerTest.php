@@ -73,6 +73,14 @@ class ComposerTest extends TestCase
         }
     }
 
+    public function testUnexpectedTokenBelongsToTheDocumentBeingParsed(): void
+    {
+        [$first, $second] = $this->compose("first\n---\n]\n")->documents;
+
+        $this->assertSame('first', $first->throwIfInvalid()->toNative());
+        $this->assertSame(['UNEXPECTED_TOKEN'], array_column($second->errors, 'code'));
+    }
+
     public function testTrailingDirectivesRemainAnInvalidStreamRatherThanDecoratingThePreviousDocument(): void
     {
         $stream = $this->compose("value\n...\n%YAML 1.2\n# awaiting document\n");

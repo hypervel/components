@@ -21,8 +21,12 @@ class Anchors
      *
      * @param iterable<Node> $roots
      */
-    public function __construct(iterable $roots = [], private readonly int $maxDepth = Yaml::DEFAULT_MAX_DEPTH)
-    {
+    public function __construct(
+        iterable $roots = [],
+        private readonly int $maxDepth = Yaml::DEFAULT_MAX_DEPTH,
+        private readonly Pair|Sequence|null $replacedIn = null,
+        private readonly ?int $replacedIndex = null,
+    ) {
         if ($maxDepth < 1) {
             throw new InvalidArgumentException('The maximum anchor traversal depth must be at least one.');
         }
@@ -119,11 +123,15 @@ class Anchors
         if ($node instanceof Mapping) {
             foreach ($node->pairs() as $pair) {
                 $this->collect($pair->key, $seen, $depth + 1);
-                $this->collect($pair->value, $seen, $depth + 1);
+                if ($pair !== $this->replacedIn) {
+                    $this->collect($pair->value, $seen, $depth + 1);
+                }
             }
         } elseif ($node instanceof Sequence) {
-            foreach ($node as $child) {
-                $this->collect($child, $seen, $depth + 1);
+            foreach ($node as $index => $child) {
+                if ($node !== $this->replacedIn || $index !== $this->replacedIndex) {
+                    $this->collect($child, $seen, $depth + 1);
+                }
             }
         }
     }

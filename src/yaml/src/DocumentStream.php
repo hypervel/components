@@ -62,7 +62,7 @@ class DocumentStream implements Countable, IteratorAggregate
         $previous = null;
 
         foreach ($this->documents as $document) {
-            $output .= (new Stringifier($document, $options))->stringify($previous);
+            $output .= (new Stringifier($document, $options))->stringify($previous, inStream: true);
             $previous = $document->directives;
         }
 

@@ -227,6 +227,41 @@ class DocumentEditingTest extends TestCase
         $this->assertSame([], Yaml::parseDocument($document->toYaml())->errors);
     }
 
+    public function testNativeReplacementKeepsTheAnchorForExistingAndNewAliases(): void
+    {
+        $document = Yaml::parseDocument("target: &keep {}\nlater: *keep\n");
+        $recursive = (object) [];
+        $recursive->self = $recursive;
+        $document->set('target', $recursive);
+        $target = $document->get('target');
+        $this->assertSame($target, $target->get('self')->resolve($document));
+        $this->assertSame($target, $document->get('later')->resolve($document));
+        $this->assertSame([], Yaml::parseDocument($document->toYaml())->errors);
+
+        $document->set('another', $target);
+        try {
+            $document->set('target', $recursive);
+            $this->fail('The retained anchor already belongs to another node.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringContainsString('more than one node', $exception->getMessage());
+        }
+        $this->assertSame($target, $document->get('target'));
+
+        $sequence = Yaml::parseDocument('[&keep {}, *keep]');
+        $sequence->set([-2], $recursive);
+        $replacement = $sequence->get([0]);
+        $this->assertSame($replacement, $replacement->get('self')->resolve($sequence));
+        $this->assertSame($replacement, $sequence->get([1])->resolve($sequence));
+    }
+
+    public function testRootReplacementReservesAnchorsOnlyAgainstItsNewContents(): void
+    {
+        $document = Document::from([[[['deep']]]]);
+        $shared = (object) [];
+        $document->set([], [$shared, $shared], maxDepth: 2);
+        $this->assertSame($document->get('0'), $document->get('1')->resolve($document));
+    }
+
     public function testNativeSharingReservesAnAnchorOnTheNewKey(): void
     {
         $tag = new class extends StringTag {

@@ -208,6 +208,30 @@ class DirectivesTest extends TestCase
         $this->assertSame('%TAG !e! tag:example:foo%2521', $directives->toYaml());
     }
 
+    #[DataProvider('escapedPrefixStarts')]
+    public function testDirectivePrefixesEscapeTheirLeadingDelimiter(string $first): void
+    {
+        $encoded = '%TAG !e! ' . rawurlencode($first) . 'part#end';
+        $directives = new Directives;
+        $this->addDirective($directives, $encoded);
+        $this->assertSame($first . 'part#end', $directives->tags['!e!']);
+        $this->assertSame($encoded, $directives->toYaml());
+
+        if ($first !== '#') {
+            $this->assertFalse((new Directives)->add('%TAG !e! ' . $first . 'part', static function (): void {}));
+        }
+    }
+
+    /**
+     * Provide characters that must be escaped at the beginning of a directive prefix.
+     */
+    public static function escapedPrefixStarts(): iterable
+    {
+        foreach (['#', ',', '[', ']'] as $first) {
+            yield [$first];
+        }
+    }
+
     #[DataProvider('invalidTags')]
     public function testRejectsMalformedTagSpellings(string $source): void
     {

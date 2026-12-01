@@ -89,7 +89,7 @@ class Stringifier
     /**
      * Emit a complete document with the boundaries required by its stream position.
      */
-    public function stringify(?Directives $previous = null): string
+    public function stringify(?Directives $previous = null, bool $inStream = false): string
     {
         $this->emitted = new SplObjectStorage;
         $this->owners = [];
@@ -108,7 +108,7 @@ class Stringifier
         $root = $this->document->value;
         $body = $this->node($root, $context);
         $header = $this->options->directives === false ? '' : $directives->toYaml(array_keys($this->tags));
-        $hasMarker = $previous !== null || $header !== '' || $this->options->directives === true
+        $hasMarker = ($inStream && $body === '') || $previous !== null || $header !== '' || $this->options->directives === true
             || ($this->options->directives !== false && $directives->documentStart);
         $lines = $header === '' ? [] : [$header];
 
@@ -447,6 +447,14 @@ class Stringifier
             } else {
                 ++$child->depth;
                 $body = $this->node($item, $child);
+
+                if ($body === '' && $item instanceof ScalarNode) {
+                    // An empty flow entry needs its tag or the sequence loses the item.
+                    $tag = $item->definition->name();
+                    $body = $this->directives->formatTag($tag);
+                    $this->tags[$tag] = true;
+                }
+
                 $comment = $context->nativeKey || $child->commentConsumed ? null : $item->comment;
             }
 

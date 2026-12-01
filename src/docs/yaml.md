@@ -159,9 +159,10 @@ Comment text does not include the `#`. A leading space produces the familiar
 `# Comment` style. `getPair` returns a mapping entry so you can edit its key's
 presentation; it returns null for a root, sequence entry, or missing path.
 
-Replacing a scalar with `set` keeps its comments, anchor, and compatible style,
-while inferring the replacement's type. To keep a specific tag, use `withValue`
-and install the returned scalar:
+Replacing an anchored scalar or collection with a native value keeps the anchor,
+so existing aliases still resolve. For scalars, `set` also keeps the comments
+and compatible style while inferring the replacement's type. To keep a specific
+tag, use `withValue` and install the returned scalar:
 
 ```php
 $document = Yaml::parseDocument('payload: !!binary aGVsbG8=');
@@ -414,7 +415,9 @@ another occurrence. Sets, ordered maps, and pairs keep their array forms.
 `BigInteger`, dates, enums, iterables, `JsonSerializable` values, and objects
 identified by a custom tag. Dates are captured as immutable values. Backed enums
 use their backing value and unit enums their case name unless a custom tag
-handles them first. Other objects are not reflected automatically.
+handles them first. When a `JsonSerializable` returns another serializable object,
+`maxDepth` also limits how many wrappers can be unwrapped consecutively.
+Other objects are not reflected automatically.
 
 PHP list arrays become sequences; other arrays become mappings. Use `(object) []`
 or an explicit `Mapping` to create an empty mapping:

@@ -107,6 +107,19 @@ class DocumentStreamTest extends TestCase
         $this->assertSame('!', $second->directives->tags['!']);
     }
 
+    public function testAnEmptyNullSpellingRetainsTheFirstDocument(): void
+    {
+        $options = new DumpOptions(nullString: '');
+        $stream = new DocumentStream([Document::from(null)]);
+        $single = Yaml::parseDocuments($stream->toYaml($options))->throwIfInvalid();
+        $this->assertCount(1, $single);
+        $this->assertNull($single->documents[0]->toNative());
+
+        $stream->documents[] = Document::from('next');
+        $multiple = Yaml::parseDocuments($stream->toYaml($options))->throwIfInvalid();
+        $this->assertSame([null, 'next'], array_map(fn ($document) => $document->toNative(), $multiple->documents));
+    }
+
     public function testEmptyAndCommentOnlyStreamsDoNotCreateNullDocuments(): void
     {
         $this->assertSame('', (new DocumentStream)->toYaml());

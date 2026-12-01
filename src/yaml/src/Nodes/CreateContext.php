@@ -159,7 +159,14 @@ class CreateContext
      */
     public function replace(?Node $previous, mixed $value): Node
     {
-        return $this->create($value, previous: $previous instanceof Scalar ? $previous : null);
+        $node = $this->create($value, previous: $previous instanceof Scalar ? $previous : null);
+
+        if (! $value instanceof Node && ($node instanceof Scalar || $node instanceof Collection)
+            && ($previous instanceof Scalar || $previous instanceof Collection) && $previous->anchor !== null) {
+            $node->anchor = $previous->anchor;
+        }
+
+        return $node;
     }
 
     /**
@@ -167,14 +174,14 @@ class CreateContext
      *
      * @param list<Node> $roots
      */
-    public function finish(array $roots): void
+    public function finish(array $roots, Pair|Sequence|null $replacedIn = null, ?int $replacedIndex = null): void
     {
         if ($this->pending !== []) {
             if ($this->root !== null) {
                 $roots[] = $this->root;
             }
 
-            $anchors = new Anchors($roots, $this->options->maxDepth);
+            $anchors = new Anchors($roots, $this->options->maxDepth, $replacedIn, $replacedIndex);
 
             foreach ($this->pending as $reference) {
                 if ($reference->node === null) {
@@ -347,6 +354,10 @@ class CreateContext
 
                 if (isset($serialized[$identity])) {
                     throw new InvalidArgumentException('JsonSerializable must resolve to a YAML value rather than a recursive serialization chain.');
+                }
+
+                if (count($serialized) >= $this->options->maxDepth) {
+                    throw new DepthLimitException('The maximum YAML serialization chain depth was exceeded.');
                 }
 
                 $serialized[$identity] = $value;

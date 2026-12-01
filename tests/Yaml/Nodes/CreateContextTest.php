@@ -149,6 +149,16 @@ class CreateContextTest extends TestCase
         (new CreateContext(Schema::core(), new CreateOptions(aliasDuplicateObjects: false)))->build($value);
     }
 
+    public function testSerializedWrappersRespectDepthWithoutConsumingExtraNodes(): void
+    {
+        $value = new SerializedCreationValue(new SerializedCreationValue('leaf'));
+        $options = new CreateOptions(maxDepth: 2, maxNodes: 1);
+        $this->assertSame('leaf', (new CreateContext(Schema::core(), $options))->build($value)->value);
+
+        $this->expectException(DepthLimitException::class);
+        (new CreateContext(Schema::core(), $options))->build(new SerializedCreationValue($value));
+    }
+
     public function testDisablingAliasesDuplicatesAcyclicObjects(): void
     {
         $value = (object) ['name' => 'shared'];

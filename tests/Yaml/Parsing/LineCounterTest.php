@@ -31,6 +31,17 @@ class LineCounterTest extends TestCase
         $this->assertEquals(new Position(1, 1, 1), (new LineCounter)->positionAt('', 0));
     }
 
+    public function testLongLineColumnsWorkBackwardsAndWithAReplacementSource(): void
+    {
+        $counter = new LineCounter;
+        $source = str_repeat('a', 1023) . "\u{1f680}" . str_repeat('é', 1024);
+        $this->assertEquals(new Position(1, 2049, 2050), $counter->positionAt($source, strlen($source)));
+        $this->assertEquals(new Position(1, 1025, 1026), $counter->positionAt($source, 1027));
+
+        $ascii = str_repeat('a', strlen($source));
+        $this->assertEquals(new Position(1, 1028, 1028), $counter->positionAt($ascii, 1027));
+    }
+
     #[DataProvider('invalidOffsets')]
     public function testRejectsOffsetsOutsideTheSourceOrInsideACharacter(int $offset): void
     {

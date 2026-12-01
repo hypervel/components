@@ -20,6 +20,7 @@ use Hypervel\Yaml\Yaml;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use stdClass;
 
 class ConversionContextTest extends TestCase
 {
@@ -106,6 +107,50 @@ class ConversionContextTest extends TestCase
             $this->assertSame($document->value->value, $document->toNative($options));
             $this->assertSame([[]], $paths);
         }
+    }
+
+    public function testRevivingAliasedScalarObjectsKeepsTheirOriginalValues(): void
+    {
+        $parse = new ParseOptions(schema: Schema::core()->withTags([new NativeObjectKeyTag]));
+        $document = Yaml::parseDocument('[&name !native-key test, *name]', $parse);
+        $original = $document->value->get(0)->value;
+        $count = 1;
+        $counter = new class extends stdClass {
+            public int $count;
+        };
+        $counter->count = &$count;
+        $original->nested = [$counter];
+
+        [$first, $second] = $document->toNative(new ConversionOptions(
+            reviver: fn ($key, $value, $path) => $key === 'count' ? $value + $path[0] + 1 : $value,
+            associative: false,
+        ));
+
+        $this->assertInstanceOf($counter::class, $first->nested[0]);
+        $this->assertSame(2, $first->nested[0]->count);
+        $this->assertSame(3, $second->nested[0]->count);
+        $this->assertSame(1, $original->nested[0]->count);
+    }
+
+    public function testRevivingReferencedArrayEntriesLeavesTheScalarAndItsSourceUnchanged(): void
+    {
+        $tag = new class extends NativeKeyTag {
+            public int $count = 1;
+
+            /**
+             * Return a reference to the tag's original count.
+             */
+            public function resolve(string $value, ParseContext $context): array
+            {
+                return ['count' => &$this->count];
+            }
+        };
+        $document = Yaml::parseDocument('[&entry !native-key value, *entry]', new ParseOptions(schema: Schema::core()->withTags([$tag])));
+        $result = $document->toNative(new ConversionOptions(reviver: fn ($key, $value) => $key === 'count' ? $value + 1 : $value));
+
+        $this->assertSame([['count' => 2], ['count' => 2]], $result);
+        $this->assertSame(1, $tag->count);
+        $this->assertSame(['count' => 1], $document->value->get(0)->value);
     }
 
     #[DataProvider('locatedFailures')]

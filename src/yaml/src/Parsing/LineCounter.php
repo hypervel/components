@@ -9,6 +9,13 @@ use InvalidArgumentException;
 
 class LineCounter
 {
+    private const int COLUMN_STRIDE = 1024;
+
+    private ?string $columnSource = null;
+
+    /** @var array<int, list<array{int, int}>> Cumulative code points and supplementary characters by line and byte block. */
+    private array $columns = [];
+
     /** @var list<int> */
     protected array $lineStarts = [0];
 
@@ -48,11 +55,45 @@ class LineCounter
             }
         }
 
-        $prefix = substr($source, $this->lineStarts[$lower], $offset - $this->lineStarts[$lower]);
-        $column = mb_strlen($prefix, 'UTF-8') + 1;
-        // Supplementary code points occupy two UTF-16 code units, but one column.
-        $utf16Column = $column + preg_match_all('/[\xf0-\xf4]/', $prefix);
+        $start = $this->lineStarts[$lower];
+        $block = intdiv($offset - $start, self::COLUMN_STRIDE);
+        $characters = $supplementary = 0;
 
-        return new Position($lower + 1, $column, $utf16Column);
+        if ($block > 0) {
+            if ($this->columnSource !== $source) {
+                $this->columnSource = $source;
+                $this->columns = [];
+            }
+
+            $this->columns[$lower] ??= [[0, 0]];
+            $columns = &$this->columns[$lower];
+
+            for ($next = count($columns); $next <= $block; ++$next) {
+                $previous = $next - 1;
+                $chunk = substr($source, $start + $previous * self::COLUMN_STRIDE, self::COLUMN_STRIDE);
+                [$characters, $supplementary] = $this->advanceColumns($chunk, ...$columns[$previous]);
+                $columns[] = [$characters, $supplementary];
+            }
+
+            [$characters, $supplementary] = $columns[$block];
+            $start += $block * self::COLUMN_STRIDE;
+        }
+
+        [$characters, $supplementary] = $this->advanceColumns(substr($source, $start, $offset - $start), $characters, $supplementary);
+
+        return new Position($lower + 1, $characters + 1, $characters + $supplementary + 1);
+    }
+
+    /**
+     * Count UTF-8 leading bytes so even blocks ending inside a character add up correctly.
+     *
+     * @return array{int, int}
+     */
+    private function advanceColumns(string $bytes, int $characters, int $supplementary): array
+    {
+        return [
+            $characters + strlen($bytes) - preg_match_all('/[\x80-\xbf]/', $bytes),
+            $supplementary + preg_match_all('/[\xf0-\xf4]/', $bytes),
+        ];
     }
 }

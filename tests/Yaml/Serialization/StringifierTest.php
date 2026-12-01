@@ -56,6 +56,7 @@ class StringifierTest extends TestCase
             'yaml 1.1' => "%YAML 1.1\n---\na: yes\nb: 052\nc: 1:00.0",
             'leading comments' => "# Document\n\n# Mapping\na: one\n\n# Next\nb: two\n",
             'key and value comments' => "a: # key\n  # before value\n  one # value\nb: two\n",
+            'comments separated by carriage returns' => "a: 1 # first\r # continued comment\rb: 2\r",
             'flow comments' => "{a: one, # first\n b: [two, # item\n three]} # last\n",
             'keep scalar' => "a: |+\n  content\n\n\n# next\nb: two\n",
             'set comments' => "!!set\n? one # member\n? two",
@@ -127,6 +128,13 @@ class StringifierTest extends TestCase
                 yield $indent . ':' . $index => [$source, $indent];
             }
         }
+    }
+
+    public function testEmptyNullSpellingKeepsFlowSequenceEntries(): void
+    {
+        $values = [null, 'middle', null];
+        $output = Yaml::dump($values, new DumpOptions(collectionStyle: CollectionStyle::Flow, nullString: ''));
+        $this->assertSame($values, Yaml::parse($output));
     }
 
     public function testFlowSetCommentsFollowCommasAndDoNotRepeat(): void

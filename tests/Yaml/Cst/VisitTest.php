@@ -87,6 +87,25 @@ class VisitTest extends TestCase
         yield 'next index' => [3, 3, "- \" foo\"\n- \"foo\"\n- \"bar\"\n"];
     }
 
+    #[DataProvider('firstFlowItems')]
+    public function testRemovingTheFirstFlowItemPreservesTheFollowingTrivia(string $source, string $expected): void
+    {
+        $document = $this->document($source);
+        $first = $document->value->items[0];
+        $document->visit(fn ($item) => $item === $first ? VisitAction::Remove : null);
+        $this->assertSame($expected, $document->toSource());
+    }
+
+    /**
+     * Provide flow items whose following comma belongs to the removed entry.
+     */
+    public static function firstFlowItems(): iterable
+    {
+        yield ['[a, b]', '[ b]'];
+        yield ["{a: 1, # note\n b: 2}", "{ # note\n b: 2}"];
+        yield ['[a,]', '[]'];
+    }
+
     public function testSkipsChildrenAndVisitsFollowingSiblings(): void
     {
         $document = $this->document("- \" foo\"\n- [foo, 13, 42]\n- \"bar\"\n");
