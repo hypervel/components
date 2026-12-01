@@ -14,6 +14,8 @@ use Hypervel\JmesPath\Lexer as T;
  *
  * @link https://dl.acm.org/doi/10.1145/512927.512931
  *
+ * Lexical scoping follows jmespath.php commit 8346b99d0670964111b5abddd5b6abc84576224c.
+ *
  * Ported from mtdowling/jmespath.php 2.9.2 (https://github.com/jmespath/jmespath.php,
  * commit 2157c5e50e813ec6a96c1eed3be7f64a20fb32a8), which is distributed under the
  * following license:
@@ -51,6 +53,8 @@ class Parser
         T::T_EOF => 0,
         T::T_QUOTED_IDENTIFIER => 0,
         T::T_IDENTIFIER => 0,
+        T::T_VARIABLE => 0,
+        T::T_ASSIGN => 0,
         T::T_UNKNOWN => 0,
         T::T_LITERAL => 0,
         T::T_RBRACKET => 0,
@@ -192,10 +196,66 @@ class Parser
      */
     protected function nud_identifier(): array
     {
+        if ($this->isLet()) {
+            return $this->parseLet();
+        }
+
         $token = $this->token;
         $this->next();
 
         return $this->node(['type' => 'field', 'value' => $token['value']]);
+    }
+
+    /**
+     * Recognize "let" as a keyword only when followed by a variable.
+     */
+    protected function isLet(): bool
+    {
+        return $this->token['type'] === T::T_IDENTIFIER
+            && $this->token['value'] === 'let'
+            && $this->lookahead() === T::T_VARIABLE;
+    }
+
+    /**
+     * Parse the bindings and body of a let expression.
+     */
+    protected function parseLet(): array
+    {
+        $bindings = [];
+
+        do {
+            $this->next([T::T_VARIABLE => true]);
+            $name = $this->token['value'];
+            $this->next([T::T_ASSIGN => true]);
+            $this->next();
+            $bindings[] = $this->node([
+                'type' => 'variable_binding',
+                'value' => $name,
+                'children' => [$this->expr()],
+            ]);
+        } while ($this->token['type'] === T::T_COMMA);
+
+        if ($this->token['type'] !== T::T_IDENTIFIER || $this->token['value'] !== 'in') {
+            throw $this->syntax('Expected "in" after the let bindings');
+        }
+
+        $this->next();
+
+        return $this->node([
+            'type' => 'let',
+            'children' => [$this->node(['type' => 'bindings', 'children' => $bindings]), $this->expr()],
+        ]);
+    }
+
+    /**
+     * Parse a variable reference.
+     */
+    protected function nud_variable(): array
+    {
+        $name = $this->token['value'];
+        $this->next();
+
+        return $this->node(['type' => 'variable', 'value' => $name]);
     }
 
     /**
@@ -539,6 +599,10 @@ class Parser
             // Like the multi-select list above, a multi-select hash ends any
             // projection: tokens that follow apply to the projected list.
             return $this->nud_lbrace();
+        }
+
+        if ($this->isLet()) {
+            throw $this->syntax('A let expression is not allowed after a dot');
         }
 
         return $this->expr($bp);

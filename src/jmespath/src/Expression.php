@@ -253,7 +253,7 @@ final class Expression
         $weight = self::NODE_WEIGHT;
         $type = $node['type'];
 
-        if ($type === 'field' || $type === 'key_val_pair') {
+        if (in_array($type, ['field', 'key_val_pair', 'variable', 'variable_binding'], true)) {
             $weight += strlen($node['value']);
         } elseif ($type === 'literal') {
             $weight += self::weighLiteral($node['value']);

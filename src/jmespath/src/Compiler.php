@@ -18,6 +18,8 @@ use stdClass;
  *
  * @internal
  *
+ * Lexical scoping follows jmespath.php commit 8346b99d0670964111b5abddd5b6abc84576224c.
+ *
  * Derived from TreeInterpreter in mtdowling/jmespath.php 2.9.2
  * (https://github.com/jmespath/jmespath.php, commit 2157c5e50e813ec6a96c1eed3be7f64a20fb32a8),
  * which is distributed under the following license:
@@ -71,6 +73,8 @@ class Compiler
             'flatten' => $this->flatten($node),
             'literal' => $this->literal($node['value']),
             'current' => $this->current(),
+            'variable' => $this->variable($node['value']),
+            'let' => $this->let($node),
             'or' => $this->or($node),
             'and' => $this->and($node),
             'not' => $this->not($node),
@@ -345,6 +349,44 @@ class Compiler
             }
 
             return $value;
+        };
+    }
+
+    /**
+     * Compile a lookup in the lexical scope where this node runs.
+     */
+    protected function variable(string $name): Closure
+    {
+        return static function (mixed $value, Evaluation $evaluation) use ($name): mixed {
+            if (--$evaluation->remaining < 0) {
+                throw $evaluation->exhausted();
+            }
+
+            return $evaluation->variable($name);
+        };
+    }
+
+    /**
+     * Evaluate all bindings in the enclosing scope before entering the body.
+     *
+     * @param array<string, mixed> $node
+     */
+    protected function let(array $node): Closure
+    {
+        $bindings = [];
+        foreach ($node['children'][0]['children'] as $binding) {
+            $bindings[] = [$binding['value'], $this->compile($binding['children'][0])];
+        }
+        $body = $this->compile($node['children'][1]);
+
+        return static function (mixed $value, Evaluation $evaluation) use ($bindings, $body): mixed {
+            $evaluation->charge(2 + count($bindings)); // The let, bindings list and binding nodes.
+            $variables = [];
+            foreach ($bindings as [$name, $expression]) {
+                $variables[$name] = $expression($value, $evaluation);
+            }
+
+            return $body($value, $evaluation->withScope($variables));
         };
     }
 

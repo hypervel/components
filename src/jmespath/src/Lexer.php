@@ -7,6 +7,8 @@ namespace Hypervel\JmesPath;
 /**
  * Tokenizes JMESPath expressions, decoding JSON literals in the expression's representation.
  *
+ * Lexical scoping follows jmespath.php commit 8346b99d0670964111b5abddd5b6abc84576224c.
+ *
  * Ported from mtdowling/jmespath.php 2.9.2 (https://github.com/jmespath/jmespath.php,
  * commit 2157c5e50e813ec6a96c1eed3be7f64a20fb32a8), which is distributed under the
  * following license:
@@ -40,6 +42,10 @@ class Lexer
     public const string T_COMMA = 'comma';
 
     public const string T_COLON = 'colon';
+
+    public const string T_ASSIGN = 'assign';
+
+    public const string T_VARIABLE = 'variable';
 
     public const string T_CURRENT = 'current';
 
@@ -111,6 +117,8 @@ class Lexer
 
     public const int STATE_AND = 13;
 
+    public const int STATE_VARIABLE = 14;
+
     /**
      * The token each character starts.
      */
@@ -118,6 +126,7 @@ class Lexer
         '<' => self::STATE_LT,
         '>' => self::STATE_GT,
         '=' => self::STATE_EQ,
+        '$' => self::STATE_VARIABLE,
         '!' => self::STATE_NOT,
         '[' => self::STATE_LBRACKET,
         '|' => self::STATE_PIPE,
@@ -297,16 +306,24 @@ class Lexer
                     'value' => $current,
                 ];
                 next($chars);
-            } elseif ($state === self::STATE_IDENTIFIER) {
-                // Consume identifiers
+            } elseif ($state === self::STATE_IDENTIFIER || $state === self::STATE_VARIABLE) {
                 $start = key($chars);
+                if ($state === self::STATE_VARIABLE) {
+                    $current = next($chars);
+                    if ($current === false || (self::TRANSITION_TABLE[$current] ?? null) !== self::STATE_IDENTIFIER) {
+                        $tokens[] = ['type' => self::T_UNKNOWN, 'value' => '$', 'pos' => $start];
+
+                        continue;
+                    }
+                }
+
                 $buffer = '';
                 do {
                     $buffer .= $current;
                     $current = next($chars);
                 } while ($current !== false && isset(self::VALID_IDENTIFIER[$current]));
                 $tokens[] = [
-                    'type' => self::T_IDENTIFIER,
+                    'type' => $state === self::STATE_VARIABLE ? self::T_VARIABLE : self::T_IDENTIFIER,
                     'value' => $buffer,
                     'pos' => $start,
                 ];
@@ -378,7 +395,7 @@ class Lexer
                 $tokens[] = $token;
             } elseif ($state === self::STATE_EQ) {
                 // Consume equals
-                $tokens[] = $this->matchOr($chars, '=', '=', self::T_COMPARATOR, self::T_UNKNOWN);
+                $tokens[] = $this->matchOr($chars, '=', '=', self::T_COMPARATOR, self::T_ASSIGN);
             } elseif ($state === self::STATE_AND) {
                 $tokens[] = $this->matchOr($chars, '&', '&', self::T_AND, self::T_EXPREF);
             } elseif ($state === self::STATE_NOT) {

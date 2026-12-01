@@ -21,6 +21,8 @@ use stdClass;
  *
  * @internal
  *
+ * Lexical scoping follows jmespath.php commit 8346b99d0670964111b5abddd5b6abc84576224c.
+ *
  * Derived from TreeInterpreter, FnDispatcher and Utils in mtdowling/jmespath.php
  * 2.9.2 (https://github.com/jmespath/jmespath.php, commit
  * 2157c5e50e813ec6a96c1eed3be7f64a20fb32a8), which is distributed under the
@@ -58,6 +60,9 @@ class Evaluation
      */
     public int $remaining;
 
+    /** @var array<string, mixed> The variables visible in this lexical scope. */
+    protected array $variables = [];
+
     /**
      * Create the state of one search.
      *
@@ -68,6 +73,34 @@ class Evaluation
         protected bool $associative = false,
     ) {
         $this->remaining = $workUnits;
+    }
+
+    /**
+     * Enter a lexical scope, keeping expression references bound to their original scope.
+     *
+     * @param array<string, mixed> $variables
+     */
+    public function withScope(array $variables): self
+    {
+        $this->charge(count($this->variables));
+        $scope = clone $this;
+        // All scopes spend the same search budget, including calls through expression references.
+        $scope->remaining = &$this->remaining;
+        $scope->variables = $variables + $this->variables;
+
+        return $scope;
+    }
+
+    /**
+     * Read a variable, distinguishing an absent binding from one bound to null.
+     */
+    public function variable(string $name): mixed
+    {
+        if (! array_key_exists($name, $this->variables)) {
+            throw new EvaluationException('Undefined variable: $' . $name);
+        }
+
+        return $this->variables[$name];
     }
 
     /**
