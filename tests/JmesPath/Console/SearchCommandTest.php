@@ -81,7 +81,7 @@ class SearchCommandTest extends TestCase
         yield 'syntax' => [
             ['expression' => 'a || ,b'],
             '{}',
-            "Syntax error at character 5\na || ,b\n     ^\nUnexpected \"comma\" token (nud_comma). Expected one of the following tokens: \"identifier\", \"quoted_identifier\", \"current\", \"literal\", \"expref\", \"not\", \"lparen\", \"lbrace\", \"flatten\", \"filter\", \"star\", \"lbracket\"\n",
+            "Syntax error at character 5\na || ,b\n     ^\nUnexpected \"comma\" token (nud_comma). Expected one of the following tokens: \"identifier\", \"variable\", \"quoted_identifier\", \"current\", \"literal\", \"expref\", \"not\", \"lparen\", \"lbrace\", \"flatten\", \"filter\", \"star\", \"lbracket\"\n",
         ];
         yield 'compilation' => [
             ['expression' => 'missing(a)'],

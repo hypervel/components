@@ -35,10 +35,20 @@ class EvaluationTest extends TestCase
      */
     public static function invalidEvaluationProvider(): iterable
     {
+        yield 'variable outside its scope' => ['[let $foo = @ in $foo, $foo]', [], 'Undefined variable: $foo'];
+        yield 'null merge argument' => ['merge(`{"x":1}`, `null`)', null, 'Argument 2 of merge() must be an object; null given.'];
+        yield 'min of one array' => ['min(@)', [[1]], 'Argument 1 of min() must contain only numbers or only strings; array found.'];
+        yield 'min_by with one invalid key' => ['min_by(@, &a)', [['a' => false]], 'The expression in argument 2 of min_by() must return only numbers or only strings; boolean returned.'];
         yield 'sum of a boolean' => ['sum(@)', [false], 'Argument 1 of sum() must contain only numbers; boolean found.'];
+        yield 'sum of one string' => ['sum(@)', ['a'], 'Argument 1 of sum() must contain only numbers; string found.'];
         yield 'avg of a boolean' => ['avg(@)', [false], 'Argument 1 of avg() must contain only numbers; boolean found.'];
+        yield 'average starts with a string' => ['avg(@)', ['a', 1, 2], 'Argument 1 of avg() must contain only numbers; string found.'];
+        yield 'sum starts with a string' => ['sum(@)', ['a', 1, 2], 'Argument 1 of sum() must contain only numbers; string found.'];
         yield 'sort of one array' => ['sort(@)', [[1]], 'Argument 1 of sort() must contain only numbers or only strings; array found.'];
         yield 'max of one array' => ['max(@)', [[1]], 'Argument 1 of max() must contain only numbers or only strings; array found.'];
+        yield 'max of one boolean' => ['max(@)', [true], 'Argument 1 of max() must contain only numbers or only strings; boolean found.'];
+        yield 'sort of one boolean' => ['sort(@)', [true], 'Argument 1 of sort() must contain only numbers or only strings; boolean found.'];
+        yield 'sort_by with one boolean key' => ['sort_by(@, &k)', [['k' => true]], 'The expression in argument 2 of sort_by() must return only numbers or only strings; boolean returned.'];
         yield 'max_by with one invalid key' => ['max_by(@, &a)', [['a' => false]], 'The expression in argument 2 of max_by() must return only numbers or only strings; boolean returned.'];
         yield 'sort_by with one invalid key' => ['sort_by(@, &a)', [['a' => [1]]], 'The expression in argument 2 of sort_by() must return only numbers or only strings; array returned.'];
         yield 'max of mixed types' => ['max(@)', [1, 'a'], 'Argument 1 of max() must contain only numbers or only strings; string found.'];
@@ -47,7 +57,9 @@ class EvaluationTest extends TestCase
         yield 'min_by with mixed key types' => ['min_by(@, &k)', [['k' => 1], ['k' => 'a']], 'The expression in argument 2 of min_by() must return only numbers or only strings; string returned.'];
         yield 'map of a non-array' => ['map(&a, @)', null, 'Argument 2 of map() must be an array; null given.'];
         yield 'join of one number' => ["join(',', @)", [1], 'Argument 2 of join() must contain only strings; number found.'];
+        yield 'join of null' => ["join('|', @)", [null], 'Argument 2 of join() must contain only strings; null found.'];
         yield 'merge of a list' => ['merge(@)', [1], 'Argument 1 of merge() must be an object; array given.'];
+        yield 'merge of a single number' => ['merge(@)', 1, 'Argument 1 of merge() must be an object; number given.'];
         yield 'merge of a number' => ['merge(`{"a": 1}`, `1`)', null, 'Argument 2 of merge() must be an object; number given.'];
         yield 'merge of an integer-like property in associative mode' => ['merge(@)', json_decode('{"1": 2}'), 'Argument 1 of merge() has a property name that cannot be an array key in associative mode.', true];
         yield 'merge of a null-byte key in object mode' => ['merge(@)', ["\0a" => 1], 'Argument 1 of merge() has a key that cannot be an object property.'];
@@ -72,6 +84,28 @@ class EvaluationTest extends TestCase
      */
     public static function functionResultProvider(): iterable
     {
+        yield 'average of one float' => ['avg(@)', [1.5], 1.5];
+        yield 'sum of one float' => ['sum(@)', [1.5], 1.5];
+        yield 'join of one string' => ["join('|', @)", ['a'], 'a'];
+        yield 'sort of one string' => ['sort(@)', ['a'], ['a']];
+        yield 'max_by of one element' => ['max_by(@, &k)', [['k' => 1]], ['k' => 1]];
+        yield 'min_by of one element' => ['min_by(@, &k)', [['k' => 1]], ['k' => 1]];
+        yield 'sort_by of one element' => ['sort_by(@, &k)', [['k' => 1]], [['k' => 1]]];
+        yield 'flatten preserves mixed elements in order' => ['[]', [1, ['name' => 'x'], [], [2, 3], 4, 5, [6], 7], [1, ['name' => 'x'], 2, 3, 4, 5, 6, 7]];
+        yield 'function sees a missing field as null' => ['missing.type(@)', [], 'null'];
+        yield 'function supplies a fallback for a missing field' => ["missing.not_null(@, 'fallback')", [], 'fallback'];
+        yield 'function supplies a fallback for an unordered comparison' => ["not_null('a' < `1`, 'fallback')", null, 'fallback'];
+        yield 'comparison of strings is null' => ["'a' > 'a'", null, null];
+        yield 'comparison of a number and a list is null' => ['`1` >= `[]`', null, null];
+        yield 'comparison with a missing field is null' => ['missing <= `1`', [], null];
+        yield 'contains finds an empty search in text' => ["contains(@, '')", 'foobar', true];
+        yield 'projected function receives null for missing and null fields' => [
+            'items[*].a.type(@)',
+            ['items' => [['a' => 1], ['a' => null], []]],
+            ['number', 'null', 'null'],
+        ];
+        yield 'a non-numeric comparison passes null to the next function' => ["('a' < `1`).not_null(@, 'fallback')", null, 'fallback'];
+        yield 'contains finds an empty string in an empty string' => ["contains(@, '')", '', true];
         yield 'to_string of an object' => ['to_string(@)', (object) ['foo' => 'bar'], '{"foo":"bar"}'];
         yield 'values of an empty object' => ['values(@)', new stdClass, []];
         yield 'reverse of a two-byte character' => ['reverse(@)', "\u{00E9}a", "a\u{00E9}"];
@@ -176,6 +210,9 @@ class EvaluationTest extends TestCase
      */
     public static function classificationProvider(): iterable
     {
+        $list = [1, 2];
+        end($list);
+        yield 'list with its internal pointer advanced' => ['[type(@), *]', $list, ['array', null]];
         yield 'index of a map' => ['@[0]', ['a' => 1], null];
         yield 'index of an object' => ['@[0]', (object) ['a' => 1], null];
         yield 'object projection of a list' => ['*', [1, 2], null];
@@ -260,6 +297,9 @@ class EvaluationTest extends TestCase
 
         $this->assertSame('{"x":1,"y":3,"0":4}', json_encode(Expression::compile('merge(a, b)')->search($data)));
         $this->assertSame('{"x":1,"y":2}', json_encode($data->a));
+        $merge = Expression::compile('merge(a, b)', associative: true);
+        $this->assertSame(['a' => 1, 'b' => 2], $merge->search(['a' => (object) ['a' => 1], 'b' => ['b' => 2]]));
+        $this->assertSame(['a' => 2], $merge->search(['a' => ['a' => 1], 'b' => (object) ['a' => 2]]));
         $this->assertSame(['x' => 1, 'y' => 3], Expression::compile('merge(a, b)', associative: true)->search([
             'a' => ['x' => 1, 'y' => 2],
             'b' => ['y' => 3],

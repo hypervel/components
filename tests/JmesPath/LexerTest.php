@@ -50,6 +50,13 @@ class LexerTest extends TestCase
             ['||', 'or'],
             ['*', 'star'],
             ['foo', 'identifier'],
+            ['=', 'assign'],
+            ['==', 'comparator'],
+            ['$foo', 'variable'],
+            ['$_', 'variable'],
+            ['$', 'unknown'],
+            ['$1', 'unknown'],
+            ['$ foo', 'unknown'],
             ['"foo"', 'quoted_identifier'],
             ['`true`', 'literal'],
             ['`false`', 'literal'],
@@ -83,6 +90,20 @@ class LexerTest extends TestCase
         $this->assertEquals(120, $tokens[6]['value']);
     }
 
+    public function testTokenizesVariables(): void
+    {
+        $l = new Lexer;
+        $tokens = $l->tokenize('let $foo_1 = $Bar');
+        $this->assertSame('identifier', $tokens[0]['type']);
+        $this->assertSame('variable', $tokens[1]['type']);
+        $this->assertSame('foo_1', $tokens[1]['value']);
+        $this->assertSame(4, $tokens[1]['pos']);
+        $this->assertSame('assign', $tokens[2]['type']);
+        $this->assertSame('variable', $tokens[3]['type']);
+        $this->assertSame('Bar', $tokens[3]['value']);
+        $this->assertSame(13, $tokens[3]['pos']);
+    }
+
     public function testDecodesJsonObjectLiteralsPerRepresentation(): void
     {
         $this->assertEquals((object) ['a' => [new stdClass]], (new Lexer)->tokenize('`{"a": [{}]}`')[0]['value']);
@@ -105,7 +126,7 @@ class LexerTest extends TestCase
      */
     public static function operatorPositionProvider(): iterable
     {
-        yield 'single operator at the end' => ['foo =', 1, 'unknown', 4];
+        yield 'single operator at the end' => ['foo =', 1, 'assign', 4];
         yield 'double operator at the end' => ['a ==', 1, 'comparator', 2];
         yield 'double operator inside' => ['a==b', 1, 'comparator', 1];
         yield 'or' => ['a||b', 1, 'or', 1];

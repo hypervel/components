@@ -39,6 +39,7 @@ class EvaluationBudgetTest extends TestCase
      */
     public static function exhaustingProvider(): iterable
     {
+        yield 'let bodies share one search budget' => ['map(&(let $x = @ in [$x, $x, $x, $x]), @) | length(@)', 'ten numbers', 75];
         yield 'repeated flattened doubling' => ['@' . str_repeat(' | [@, @][]', 24), 'ten numbers'];
         yield 'repeated string doubling' => ['@' . str_repeat(" | join('', [@, @])", 24), 'short string'];
         yield 'reverse of a grown non-ASCII string' => ['@' . str_repeat(" | join('', [@, @])", 17) . ' | reverse(@)', 'non-ASCII string'];

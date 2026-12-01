@@ -56,7 +56,7 @@ class ComplianceTest extends TestCase
 
         match ($error) {
             'syntax', 'invalid-arity', 'unknown-function' => $this->assertInstanceOf(InvalidExpressionException::class, $exception),
-            'invalid-type' => $this->assertInstanceOf(EvaluationException::class, $exception),
+            'invalid-type', 'undefined-variable' => $this->assertInstanceOf(EvaluationException::class, $exception),
             default => null,
         };
     }

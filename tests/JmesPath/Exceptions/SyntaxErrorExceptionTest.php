@@ -58,6 +58,8 @@ EOT;
     public static function tokens(): iterable
     {
         yield 'array' => ['literal', [1], 'array'];
+        yield 'object' => ['literal', json_decode('{"a":1}'), 'stdClass'];
+        yield 'string' => ['literal', 'def', 'def'];
         yield 'true' => ['literal', true, 'true'];
         yield 'false' => ['literal', false, 'false'];
         yield 'null literal' => ['literal', null, 'null'];
