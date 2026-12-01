@@ -456,7 +456,10 @@ trait HasAttributes
             // attributes, since null is used to represent empty relationships if
             // it has a has one or belongs to type relationships on the models.
             elseif (is_null($value)) {
-                $relation = $value;
+                $relation = null;
+            } else {
+                // Only arrayable and null relations are included in the output.
+                continue;
             }
 
             // If the relationships snake-casing is enabled, we will snake case this
@@ -466,14 +469,7 @@ trait HasAttributes
                 $key = StrCache::snake($key);
             }
 
-            // If the relation value has been set, we will set it on this attributes
-            // list for returning. If it was not arrayable or null, we'll not set
-            // the value on the array because it is some type of invalid value.
-            if (array_key_exists('relation', get_defined_vars())) { // check if $relation is in scope (could be null)
-                $attributes[$key] = $relation ?? null;
-            }
-
-            unset($relation);
+            $attributes[$key] = $relation;
         }
 
         return $attributes;

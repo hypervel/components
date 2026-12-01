@@ -1229,6 +1229,7 @@ class DatabaseEloquentModelTest extends TestCase
         ]));
         $model->setRelation('partner', new ModelStub(['name' => 'abby']));
         $model->setRelation('group', null);
+        $model->setRelation('unsupported', 'skip this value');
         $model->setRelation('multi', new BaseCollection);
         $array = $model->toArray();
 
@@ -1238,6 +1239,7 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertSame('boom', $array['names'][1]['bam']);
         $this->assertSame('abby', $array['partner']['name']);
         $this->assertNull($array['group']);
+        $this->assertArrayNotHasKey('unsupported', $array);
         $this->assertSame([], $array['multi']);
         $this->assertFalse(isset($array['password']));
 
