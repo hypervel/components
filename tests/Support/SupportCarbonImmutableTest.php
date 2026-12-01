@@ -31,6 +31,48 @@ class SupportCarbonImmutableTest extends TestCase
         $this->assertSame('2026-07-22T00:34:56.123456Z', $date->jsonSerialize());
     }
 
+    #[DataProvider('isoDateProvider')]
+    public function testIsoSerializationMatchesCarbon(string $input, string $timezone): void
+    {
+        $expected = new BaseCarbonImmutable($input, $timezone);
+
+        foreach ([new CarbonImmutable($input, $timezone), new Carbon($input, $timezone)] as $date) {
+            $this->assertSame($expected->toJSON(), $date->toJSON());
+            $this->assertSame($expected->toISOString(true), $date->toISOString(true));
+            $this->assertSame($expected->format('Y-m-d H:i:s.u e'), $date->format('Y-m-d H:i:s.u e'));
+        }
+    }
+
+    /**
+     * Provide dates whose UTC conversion, validity or year representation differs.
+     */
+    public static function isoDateProvider(): array
+    {
+        return [
+            'UTC' => ['2026-01-01 00:00:00.000000', 'UTC'],
+            'offset crosses midnight' => ['2026-07-01 23:59:59.123456', 'America/New_York'],
+            'year zero' => ['0000-01-01', 'UTC'],
+            'negative year' => ['-0001-01-01', 'UTC'],
+            'expanded year' => ['+10000-01-01', 'UTC'],
+            'UTC crosses into expanded year' => ['9999-12-31 23:59:59', '-04:00'],
+        ];
+    }
+
+    public function testIsoFormattingPreservesSubclassTokensWhenSerializingDates(): void
+    {
+        $date = new class('2026-07-22 12:34:56.123456', 'Pacific/Auckland') extends CarbonImmutable {
+            /**
+             * Customize the four-digit year token.
+             */
+            public static function getIsoUnits(): array
+            {
+                return ['YYYY' => static fn (): string => 'custom'] + parent::getIsoUnits();
+            }
+        };
+
+        $this->assertSame('custom-07-22T00:34:56.123456Z', $date->toJSON());
+    }
+
     public function testConditionableBehaviorRetainsImmutability(): void
     {
         $date = CarbonImmutable::parse('2026-07-22 12:34:56');

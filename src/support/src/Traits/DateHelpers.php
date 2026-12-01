@@ -16,6 +16,25 @@ trait DateHelpers
     use Dumpable;
 
     /**
+     * Format the date as an ISO 8601 timestamp with microseconds.
+     */
+    public function toISOString(bool $keepOffset = false): ?string
+    {
+        // Carbon uses a fixed UTC format for ordinary JSON dates. Subclasses may customize its ISO tokens.
+        if (static::class === self::class && ! $keepOffset) {
+            $year = (int) $this->rawFormat('Y');
+
+            if ($year >= 1 && $year <= 9999) {
+                $date = $this->getOffset() === 0 ? $this : $this->avoidMutation()->utc();
+
+                return $date->rawFormat('Y-m-d\TH:i:s.u\Z');
+            }
+        }
+
+        return parent::toISOString($keepOffset);
+    }
+
+    /**
      * Create a date instance from a given time-based UUID or ULID.
      */
     public static function createFromId(Uuid|Ulid|string $id): static
