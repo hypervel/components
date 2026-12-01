@@ -126,4 +126,5 @@
     - [Socialite](/docs/{{version}}/socialite)
     - [Telescope](/docs/{{version}}/telescope)
     - [Testbench](/docs/{{version}}/testbench)
+    - [YAML](/docs/{{version}}/yaml)
 - [API Documentation](https://api.hypervel.org/{{version}}/)
