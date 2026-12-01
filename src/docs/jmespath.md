@@ -4,6 +4,7 @@
 - [Installation](#installation)
     - [Configuration](#configuration)
 - [Searching Data](#searching-data)
+    - [Binding Variables](#binding-variables)
     - [Compiling Expressions](#compiling-expressions)
     - [The Expression Cache](#the-expression-cache)
 - [Data](#data)
@@ -25,7 +26,7 @@ The JMESPath package allows you to select, filter, and transform JSON data using
 
 Expressions have configurable size and evaluation limits, making them suitable for use in long-running Hypervel workers. A search that exceeds its evaluation budget throws an exception.
 
-The package implements the [JMESPath specification](https://jmespath.org/specification.html) and passes its compliance tests. It does not include the additions of the JMESPath Community edition. Any [functions you register](#custom-functions) are extensions to the language.
+The package implements the [JMESPath specification](https://jmespath.org/specification.html) and supports [lexical variables](#binding-variables) from jmespath.php. Any [functions you register](#custom-functions) are extensions to the language.
 
 <a name="installation"></a>
 ## Installation
@@ -63,6 +64,17 @@ $orders = JmesPath::search('orders[?total > `100`].{id: id, total: total}', json
 The expression is compiled with your configured limits and searched within the configured [work budget](#the-evaluation-budget).
 
 To use the same API through dependency injection, type-hint `Hypervel\JmesPath\Factory` in your class's constructor or method.
+
+<a name="binding-variables"></a>
+### Binding Variables
+
+A `let` expression names a value you want to use later in the query. For example, save a threshold from the outer document before a filter changes the current value to an individual order:
+
+```php
+$orders = JmesPath::search('let $minimum = minimum in orders[?total >= $minimum]', $document);
+```
+
+You can bind several variables before `in`, separated by commas. Each binding reads from the enclosing scope. To use one binding in the definition of another, nest a second `let`. Variables are visible only in the body after `in`. Reading an undefined variable raises an `EvaluationException`, while a variable bound to a missing field holds `null`.
 
 <a name="compiling-expressions"></a>
 ### Compiling Expressions
