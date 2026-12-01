@@ -1316,6 +1316,14 @@ class SupportArrTest extends TestCase
         $this->assertSame([], $mapped);
     }
 
+    public function testMapPreservesSequentialAndSparseIntegerKeys(): void
+    {
+        $callback = static fn (string $value, int $key): string => $key . $value;
+
+        $this->assertSame(['0a', '1b'], Arr::map(['a', 'b'], $callback));
+        $this->assertSame([1 => '1a', 3 => '3b'], Arr::map([1 => 'a', 3 => 'b'], $callback));
+    }
+
     public function testMapNullValues(): void
     {
         $data = ['first' => 'taylor', 'last' => null];

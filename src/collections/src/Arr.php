@@ -823,10 +823,10 @@ class Arr
             $items = array_map($callback, $array, $keys);
         } catch (ArgumentCountError) {
             // @phpstan-ignore argument.type (only reached by callbacks that reject the key argument, such as internal functions)
-            $items = array_map($callback, $array);
+            return array_map($callback, $array);
         }
 
-        return array_combine($keys, $items);
+        return array_is_list($array) ? $items : array_combine($keys, $items);
     }
 
     /**
