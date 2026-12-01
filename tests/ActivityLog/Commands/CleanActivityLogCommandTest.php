@@ -9,6 +9,7 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Artisan;
 use Hypervel\Tests\ActivityLog\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class CleanActivityLogCommandTest extends TestCase
 {
@@ -46,7 +47,7 @@ class CleanActivityLogCommandTest extends TestCase
 
         $this->assertCount(60, Activity::all());
 
-        Artisan::call('activity-log:clean');
+        $this->assertSame(0, Artisan::call('activity-log:clean'));
 
         $this->assertCount(31, Activity::all());
 
@@ -55,7 +56,9 @@ class CleanActivityLogCommandTest extends TestCase
         $this->assertCount(0, Activity::where('created_at', '<', $cutOffDate)->get());
     }
 
-    public function testCanAcceptDaysAsOptionToOverrideConfigSetting(): void
+    #[TestWith([1])]
+    #[TestWith([7])]
+    public function testCanAcceptDaysAsOptionToOverrideConfigSetting(int $days): void
     {
         foreach (range(1, 60) as $index) {
             Activity::create([
@@ -66,11 +69,11 @@ class CleanActivityLogCommandTest extends TestCase
 
         $this->assertCount(60, Activity::all());
 
-        Artisan::call('activity-log:clean', ['--days' => 7]);
+        $this->assertSame(0, Artisan::call('activity-log:clean', ['--days' => $days]));
 
-        $this->assertCount(7, Activity::all());
+        $this->assertCount($days, Activity::all());
 
-        $cutOffDate = CarbonImmutable::now()->subDays(7)->format('Y-m-d H:i:s');
+        $cutOffDate = CarbonImmutable::now()->subDays($days)->format('Y-m-d H:i:s');
 
         $this->assertCount(0, Activity::where('created_at', '<', $cutOffDate)->get());
     }
@@ -137,6 +140,7 @@ class CleanActivityLogCommandTest extends TestCase
         $exitCode = Artisan::call('activity-log:clean', ['--days' => $days]);
 
         $this->assertSame(1, $exitCode);
+        $this->assertStringContainsString('The days option must be a positive integer.', Artisan::output());
         $this->assertCount(60, Activity::all());
     }
 
@@ -152,6 +156,8 @@ class CleanActivityLogCommandTest extends TestCase
             'non-numeric string' => ['abc'],
             'fraction' => ['7.5'],
             'empty string' => [''],
+            'zero' => [0],
+            'negative' => [-1],
         ];
     }
 }

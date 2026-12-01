@@ -167,7 +167,7 @@ class DetectsChangesTest extends TestCase
         $this->assertEquals($expectedChangesForInterval, $this->getLastActivity()->attribute_changes->toArray());
     }
 
-    public function testCanStoreTheRelationValuesWhenUpdatingAModel(): void
+    public function testCanStoreTheRelationValuesWhenCreatingAModel(): void
     {
         $articleClass = new class extends Article {
             use LogsActivity;
@@ -189,6 +189,8 @@ class DetectsChangesTest extends TestCase
             'user_id' => $user->id,
         ]);
 
+        $this->assertSame('user name', $this->lastActivity()->attribute_changes->get('attributes')['user.name']);
+
         $article->name = 'updated name';
         $article->text = 'updated text';
         $article->save();
@@ -209,7 +211,7 @@ class DetectsChangesTest extends TestCase
         $this->assertEquals($expectedChanges, $this->getLastActivity()->attribute_changes->toArray());
     }
 
-    public function testCanStoreAnEmptyRelationWhenUpdatingAModel(): void
+    public function testCanStoreEmptyRelationWhenCreatingAModel(): void
     {
         $articleClass = new class extends Article {
             use LogsActivity;
@@ -229,6 +231,8 @@ class DetectsChangesTest extends TestCase
             'name' => 'original name',
             'text' => 'original text',
         ]);
+
+        $this->assertSame(null, $this->lastActivity()->attribute_changes->get('attributes')['user.name']);
 
         $article->name = 'updated name';
         $article->text = 'updated text';
@@ -566,7 +570,7 @@ class DetectsChangesTest extends TestCase
         $this->assertEquals($expectedChanges, $this->getLastActivity()->attribute_changes->toArray());
     }
 
-    public function testCanStoreTheChangesWhenSavingAMultilevelRelatedModel(): void
+    public function testCanStoreTheChangesWhenSavingIncludingMultiLevelRelatedModel(): void
     {
         $articleClass = new class extends Article {
             use LogsActivity;
@@ -1025,7 +1029,7 @@ class DetectsChangesTest extends TestCase
         $this->assertEquals($expectedChanges, $this->getLastActivity()->attribute_changes->toArray());
     }
 
-    public function testCanStoreTheChangesWhenABooleanFieldChangesFromFalseToNull(): void
+    public function testCanStoreTheChangesWhenABooleanFieldIsChangedFromFalseToNull(): void
     {
         $articleClass = new class extends Article {
             use LogsActivity;
@@ -1135,7 +1139,7 @@ class DetectsChangesTest extends TestCase
         $this->assertEquals($expectedChanges, $this->getLastActivity()->attribute_changes->toArray());
     }
 
-    public function testWillStoreNoChangesWithWildcardGuardAndLogUnguarded(): void
+    public function testWillStoreNoChangesWhenWildcardGuardAndLogUnguardedAttributes(): void
     {
         $articleClass = new class extends Article {
             use LogsActivity;
@@ -1157,7 +1161,7 @@ class DetectsChangesTest extends TestCase
         $this->assertEquals([], $this->getLastActivity()->attribute_changes->toArray());
     }
 
-    public function testCanLogUnguardedAttributesWhenModelIsGloballyUnguarded(): void
+    public function testCanLogUnguardedAttributesWhenModelUnguardIsCalledGlobally(): void
     {
         // Model without explicit $fillable or $guarded
         $articleClass = new class extends Article {
@@ -1225,7 +1229,7 @@ class DetectsChangesTest extends TestCase
         $this->assertEquals($expectedChanges, $this->getLastActivity()->attribute_changes->toArray());
     }
 
-    public function testCanUseOverloadedAttributesAsLoggableAttributes(): void
+    public function testCanUseOverloadedAsLoggableAttributes(): void
     {
         $articleClass = new class extends Article {
             use LogsActivity;
@@ -1272,7 +1276,7 @@ class DetectsChangesTest extends TestCase
         $this->assertEquals($expectedChanges, $this->getLastActivity()->attribute_changes->toArray());
     }
 
-    public function testCanUseMutatedAttributesAsLoggableAttributes(): void
+    public function testCanUseMutatedAsLoggableAttributes(): void
     {
         $userClass = new class extends User {
             use LogsActivity;
@@ -1332,7 +1336,7 @@ class DetectsChangesTest extends TestCase
         $this->assertEquals($expectedChanges, $this->getLastActivity()->attribute_changes->toArray());
     }
 
-    public function testCanUseAccessorsAsLoggableAttributes(): void
+    public function testCanUseAccessorAsLoggableAttributes(): void
     {
         $userClass = new class extends User {
             use LogsActivity;
@@ -1392,7 +1396,7 @@ class DetectsChangesTest extends TestCase
         $this->assertEquals($expectedChanges, $this->getLastActivity()->attribute_changes->toArray());
     }
 
-    public function testCanUseEncryptedAttributesAsLoggableAttributes(): void
+    public function testCanUseEncryptedAsLoggableAttributes(): void
     {
         $userClass = new class extends User {
             use LogsActivity;
@@ -1460,7 +1464,7 @@ class DetectsChangesTest extends TestCase
         $this->assertEquals($expectedChanges, $this->getLastActivity()->attribute_changes->toArray());
     }
 
-    public function testCanUseCastedAttributesAsLoggableAttributes(): void
+    public function testCanUseCastedAsLoggableAttribute(): void
     {
         $articleClass = new class extends Article {
             use LogsActivity;
@@ -1512,7 +1516,7 @@ class DetectsChangesTest extends TestCase
         $this->assertIsFloat($changes['attributes']['price']);
     }
 
-    public function testCanUseNullableDatesAsLoggableAttributes(): void
+    public function testCanUseNullableDateAsLoggableAttributes(): void
     {
         $userClass = new class extends User {
             use LogsActivity;
@@ -1552,7 +1556,7 @@ class DetectsChangesTest extends TestCase
         $this->assertEquals($expectedChanges, $this->getLastActivity()->attribute_changes->toArray());
     }
 
-    public function testCanUseCustomDateCastsAsLoggableAttributes(): void
+    public function testCanUseCustomDateCastAsLoggableAttributes(): void
     {
         $userClass = new class extends User {
             use LogsActivity;
@@ -1589,7 +1593,7 @@ class DetectsChangesTest extends TestCase
         $this->assertEquals($expectedChanges, $this->getLastActivity()->attribute_changes->toArray());
     }
 
-    public function testCanUseCustomImmutableDateCastsAsLoggableAttributes(): void
+    public function testCanUseCustomImmutableDateCastAsLoggableAttributes(): void
     {
         $userClass = new class extends User {
             use LogsActivity;
@@ -1702,7 +1706,7 @@ class DetectsChangesTest extends TestCase
         $this->assertSame($expectedChanges, $changes);
     }
 
-    public function testWillReturnNullForAMissingJsonAttribute(): void
+    public function testWillReturnNullForMissingJsonAttribute(): void
     {
         $articleClass = new class extends Article {
             use LogsActivity;
@@ -1753,7 +1757,7 @@ class DetectsChangesTest extends TestCase
         $this->assertSame($expectedChanges, $changes);
     }
 
-    public function testWillReturnAnArrayForASubkeyInAJsonAttribute(): void
+    public function testWillReturnAnArrayForSubKeyInJsonAttribute(): void
     {
         $articleClass = new class extends Article {
             use LogsActivity;
@@ -1820,7 +1824,7 @@ class DetectsChangesTest extends TestCase
         $this->assertSame($expectedChanges, $changes);
     }
 
-    public function testWillAccessBeyondLevelOneInAJsonAttribute(): void
+    public function testWillAccessFurtherThanLevelOneJsonAttribute(): void
     {
         $articleClass = new class extends Article {
             use LogsActivity;
@@ -1884,7 +1888,7 @@ class DetectsChangesTest extends TestCase
         $this->assertSame($expectedChanges, $changes);
     }
 
-    public function testCanExcludeAttributesGloballyViaConfiguration(): void
+    public function testCanExcludeAttributesGloballyViaConfigDefaultExceptAttributes(): void
     {
         config()->set('activity-log.default_except_attributes', ['text']);
 
@@ -1912,7 +1916,7 @@ class DetectsChangesTest extends TestCase
         $this->assertEquals($expectedChanges, $this->getLastActivity()->attribute_changes->toArray());
     }
 
-    public function testMergesConfiguredDefaultExclusionsWithModelExclusions(): void
+    public function testMergesConfigDefaultExceptAttributesWithModelLogExcept(): void
     {
         config()->set('activity-log.default_except_attributes', ['text']);
 

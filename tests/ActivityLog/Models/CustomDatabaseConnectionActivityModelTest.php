@@ -44,7 +44,12 @@ class CustomDatabaseConnectionActivityModelTest extends TestCase
         }
     }
 
-    public function testUsesTheCustomConnectionForImmediateWrites(): void
+    public function testUsesTheDefaultDatabaseConnection(): void
+    {
+        $this->assertSame(DB::connection('sqlite'), (new DefaultActivity)->getConnection());
+    }
+
+    public function testUsesTheDatabaseConnectionFromACustomModel(): void
     {
         config()->set(
             'activity-log.activity_model',

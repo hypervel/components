@@ -109,7 +109,7 @@ class LogsActivityTest extends TestCase
         $this->assertNull($this->getLastActivity());
     }
 
-    public function testCanExcludeSpecificEventsUsingDoNotRecordEvents(): void
+    public function testCanExcludeSpecificEventsFromBeingLoggedUsingDoNotRecordEvents(): void
     {
         $articleClass = new class extends Article {
             use LogsActivity;
@@ -264,7 +264,7 @@ class LogsActivityTest extends TestCase
         $this->assertSame('changed name', $activity->subject?->getAttribute('name'));
     }
 
-    public function testCanFetchSubjectWithoutSoftDeletesWhenConfigIsEnabled(): void
+    public function testCanFetchSubjectWhenModelDoesNotUseSoftDeletesAndConfigIsEnabled(): void
     {
         config()->set('activity-log.include_soft_deleted_subjects', true);
 
@@ -311,7 +311,7 @@ class LogsActivityTest extends TestCase
         $this->assertSame('custom_log', $this->lastActivity()->log_name);
     }
 
-    public function testWillNotLogAnUpdateIfOnlyIgnoredAttributesChanged(): void
+    public function testWillNotLogAnUpdateOfTheModelIfOnlyIgnoredAttributesAreChanged(): void
     {
         $articleClass = new class extends Article {
             use LogsActivity;
@@ -340,7 +340,7 @@ class LogsActivityTest extends TestCase
         $this->assertSame('created', $activity->event);
     }
 
-    public function testWillNotFailIfAskedToReplaceFromAnEmptyAttribute(): void
+    public function testWillNotFailIfAskedToReplaceFromEmptyAttribute(): void
     {
         $model = new class extends Article {
             use LogsActivity;
@@ -371,7 +371,7 @@ class LogsActivityTest extends TestCase
         $this->assertSame(':causer.name updated', $activities[1]->description);
     }
 
-    public function testCanLogActivityOnSubjectByTheSameCauser(): void
+    public function testCanLogActivityOnSubjectBySameCauser(): void
     {
         $user = $this->loginWithFakeUser();
         $user->setAttribute('name', 'LogsActivity Name');

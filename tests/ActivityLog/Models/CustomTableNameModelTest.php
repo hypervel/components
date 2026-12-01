@@ -46,10 +46,13 @@ class CustomTableNameModelTest extends TestCase
         }
     }
 
-    public function testUsesTheCustomTableForImmediateQueriesAndCleanup(): void
+    public function testUsesActivityLogAsTheDefaultTableName(): void
     {
         $this->assertSame('activity_log', (new DefaultActivity)->getTable());
+    }
 
+    public function testUsesTheTableNameFromACustomModel(): void
+    {
         config()->set(
             'activity-log.activity_model',
             CustomTableNameOnActivityModel::class,
