@@ -122,6 +122,7 @@
     - [Saloon](/docs/{{version}}/saloon)
     - [Sanctum](/docs/{{version}}/sanctum)
     - [Scout](/docs/{{version}}/scout)
+    - [SDK Generator](/docs/{{version}}/sdk-generator)
     - [Sentry](/docs/{{version}}/sentry)
     - [Socialite](/docs/{{version}}/socialite)
     - [Telescope](/docs/{{version}}/telescope)
