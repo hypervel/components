@@ -1,0 +1,31 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: worker-config
+data:
+  enabled: 'true'
+  queue: '001'
+  startup.sh: |
+    #!/bin/sh
+    set -eu
+    exec php artisan queue:work
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+spec:
+  replicas: 3
+  selector:
+    matchLabels: {app: worker}
+  template:
+    metadata:
+      labels: {app: worker}
+    spec:
+      containers:
+        - name: worker
+          image: registry.example.com/worker:1.0
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+          envFrom:
+            - configMapRef: {name: worker-config}
