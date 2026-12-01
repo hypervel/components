@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Database\EloquentMorphToTouchesTest;
 
+use Hypervel\Database\Eloquent\Casts\AsArrayObject;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Database\Schema\Blueprint;
@@ -27,6 +28,7 @@ class EloquentMorphToTouchesTest extends DatabaseTestCase
         Schema::create('comments', function (Blueprint $table) {
             $table->increments('id');
             $table->nullableMorphs('commentable');
+            $table->text('settings')->nullable();
         });
 
         Post::create();
@@ -41,6 +43,44 @@ class EloquentMorphToTouchesTest extends DatabaseTestCase
         $comment->save();
 
         $this->assertCount(2, DB::getQueryLog());
+    }
+
+    public function testProjectedMorphIdCannotReadOrTouchTheSourceRow(): void
+    {
+        $post = Post::firstOrFail();
+        $comment = new Comment;
+        $settings = '{ "mode": "live" }';
+        $comment->setAttribute('settings', $settings);
+        $comment->commentable()->associate($post);
+        $comment->save();
+        $partial = Comment::query()->select('id', 'commentable_id', 'settings')->findOrFail($comment->getKey());
+        $partial->mergeCasts(['settings' => AsArrayObject::class]);
+        $this->assertSame('live', $partial->settings['mode']);
+        $this->assertSame($partial->getKey(), $post->getKey());
+
+        DB::enableQueryLog();
+        $this->assertNull($partial->commentable);
+        $partial->commentable()->touch();
+        $this->assertSame([], DB::getQueryLog());
+        $this->assertNull($partial->commentable()->value('id'));
+
+        Model::preventAccessingMissingAttributes();
+        try {
+            $violations = [];
+            Model::handleMissingAttributeViolationUsing(static function (Model $model, string $key) use (&$violations): void {
+                $violations[] = $key;
+            });
+            $default = $partial->commentable()->withDefault(['label' => 'unknown'])->getResults();
+            $this->assertSame('unknown', $default->label);
+            $this->assertSame(['commentable_type'], $violations);
+            $this->assertSame($settings, $partial->rawSettings());
+
+            $partial->commentable()->associate($post);
+            $this->assertTrue($post->is($partial->commentable));
+        } finally {
+            Model::handleMissingAttributeViolationUsing(null);
+            Model::preventAccessingMissingAttributes(false);
+        }
     }
 
     public function testNull(): void
@@ -58,6 +98,14 @@ class Comment extends Model
     public bool $timestamps = false;
 
     protected array $touches = ['commentable'];
+
+    /**
+     * Read the stored JSON without writing back the cached cast.
+     */
+    public function rawSettings(): string
+    {
+        return $this->attributes['settings'];
+    }
 
     /**
      * Get the model that owns the comment.

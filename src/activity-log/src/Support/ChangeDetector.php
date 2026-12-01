@@ -42,6 +42,9 @@ class ChangeDetector
             if (! $relatedModel->relationLoaded($relationName)) {
                 try {
                     $relation = Relation::withConstraintsForNestedRelation(fn () => $relatedModel->{$relationName}());
+                    $missingMorphType = $relation instanceof MorphTo
+                        && $relation->eagerLoadingPlaceholder
+                        && $relation->getParentKey() !== null;
                 } catch (MissingAttributeException $exception) {
                     if (! $relatedModel::preventsAccessingMissingAttributes()) {
                         throw $exception;
@@ -52,11 +55,6 @@ class ChangeDetector
 
                     return [$attribute => null];
                 }
-
-                // A morph ID without its type would query Eloquent's placeholder on the source table.
-                $missingMorphType = $relation instanceof MorphTo
-                    && in_array($relatedModel->getAttributes()[$relation->getMorphType()] ?? null, [null, ''], true)
-                    && $relation->getParentKey() !== null;
 
                 $relatedModel->setRelation($relationName, $missingMorphType ? null : $relation->getResults());
             }

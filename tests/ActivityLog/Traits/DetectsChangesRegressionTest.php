@@ -1097,6 +1097,9 @@ class DetectsChangesRegressionTest extends TestCase
         $complete = $article->newQuery()->findOrFail($user->getKey());
         $projected = $article->newQuery()->select('id', 'user_id')->findOrFail($user->getKey());
 
+        $idOnly = $article->newQuery()->select('id')->findOrFail($user->getKey());
+        $this->assertSame(['target.name' => null], ChangeDetector::resolveRelatedAttribute($idOnly, 'target.name'));
+
         $expected = ['target.name' => $user->name];
         $this->assertSame($expected, ChangeDetector::resolveRelatedAttribute($complete, 'target.name'));
         $this->assertSame(['target.name' => null], ChangeDetector::resolveRelatedAttribute($projected, 'target.name'));

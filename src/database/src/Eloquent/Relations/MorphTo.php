@@ -38,6 +38,9 @@ class MorphTo extends BelongsTo
      */
     protected bool $ownerKeyInferred = false;
 
+    /** @internal */
+    public private(set) bool $eagerLoadingPlaceholder = false;
+
     /**
      * The models whose relations are being eager loaded.
      *
@@ -81,6 +84,33 @@ class MorphTo extends BelongsTo
         $this->morphType = $type;
 
         parent::__construct($query, $parent, $foreignKey, $ownerKey, $relation);
+    }
+
+    /**
+     * Mark the source-model query built before a morph target is known.
+     *
+     * @internal
+     * @return $this
+     */
+    public function asEagerLoadingPlaceholder(): static
+    {
+        $this->eagerLoadingPlaceholder = true;
+
+        return $this;
+    }
+
+    #[Override]
+    public function getResults()
+    {
+        if (! $this->eagerLoadingPlaceholder) {
+            return parent::getResults();
+        }
+
+        if ($this->parent::preventsAccessingMissingAttributes()) {
+            $this->parent->ensureMorphTypeIsLoaded($this->morphType, $this->foreignKey);
+        }
+
+        return $this->getDefaultFor($this->parent);
     }
 
     #[Override]
@@ -277,7 +307,7 @@ class MorphTo extends BelongsTo
     #[Override]
     public function touch(): void
     {
-        if (! is_null($this->getParentKey())) {
+        if (! $this->eagerLoadingPlaceholder && ! is_null($this->getParentKey())) {
             parent::touch();
         }
     }
