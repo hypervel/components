@@ -12,6 +12,7 @@
     - [Refreshing Attributes After Writes](#refreshing-attributes-after-writes)
     - [Configuring Eloquent Strictness](#configuring-eloquent-strictness)
 - [Retrieving Models](#retrieving-models)
+    - [Read Projections](#read-projections)
     - [Collections](#collections)
     - [Chunking Results](#chunking-results)
     - [Chunking Using Lazy Collections](#chunking-using-lazy-collections)
@@ -597,6 +598,32 @@ DB::transaction(function () use ($flight) {
     // Update the locked model...
 });
 ```
+
+<a name="read-projections"></a>
+### Read Projections
+
+When a read endpoint only needs a few database columns, you may call `project` on its Eloquent query. Specify the fields the endpoint may return and, optionally, the fields from each direct `belongsTo` relationship:
+
+```php
+$posts = Post::query()
+    ->where('published', true)
+    ->orderByDesc('id')
+    ->project(['id', 'title'], ['author' => ['id', 'name']])
+    ->paginate(50);
+```
+
+Use `get()` for a support collection of arrays, `first()` for one array or `null`, or `paginate()` for a length-aware paginator of arrays. Query scopes and SQL constraints on the declared relationships apply. Matching columns such as `author_id` are selected automatically unless the query already has an explicit select. In that case include any required matching columns in the select. A missing related row is returned as `null`.
+
+The field list defines the output, including which fields may be exposed. Projections read raw database values and bypass model hydration, retrieval events, casts, accessors, appends and model visibility settings. Queries that register Eloquent `afterQuery` callbacks require hydrated results and cannot be projected. List only columns that the caller may see. To format a value, key a closure by its column name:
+
+```php
+$amounts = Invoice::query()->project([
+    'id',
+    'amount_cents' => static fn ($value) => (int) $value,
+])->get()->all();
+```
+
+Related rows are formatted once per query result, even when several parents share the same row. Each execution reads fresh data. Projections currently support direct, non-polymorphic `belongsTo` relationships.
 
 <a name="collections"></a>
 ### Collections
