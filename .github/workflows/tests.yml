@@ -36,7 +36,9 @@ jobs:
         run: COMPOSER_MEMORY_LIMIT=-1 composer install --prefer-dist -n -o
 
       - name: Check code style
-        run: PHP_CS_FIXER_IGNORE_ENV=1 vendor/bin/php-cs-fixer fix --dry-run --diff
+        run: |
+          echo 'memory_limit=256M' > "$PHP_INI_DIR/conf.d/99-code-style.ini"
+          PHP_CS_FIXER_IGNORE_ENV=1 vendor/bin/php-cs-fixer fix --dry-run --diff
 
       - name: Check skeleton configuration
         run: composer check:skeleton-config

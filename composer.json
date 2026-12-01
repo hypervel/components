@@ -73,6 +73,7 @@
         "league/uri": "^7.6",
         "monolog/monolog": "^3.13",
         "nesbot/carbon": "^3.13.1",
+        "nette/php-generator": "^4.2.2",
         "nikic/php-parser": "^5.7",
         "nunomaduro/termwind": "^2.0",
         "nyholm/psr7": "^1.0",
@@ -91,6 +92,7 @@
         "psr/log": "^3.0",
         "psr/simple-cache": "^3.0",
         "psy/psysh": "dev-main",
+        "sebastian/diff": "^9.0",
         "sentry/sentry": "^4.38.0",
         "spomky-labs/otphp": "^11.0",
         "symfony/console": "^8.1.10",
@@ -226,6 +228,7 @@
         "hypervel/sanctum": "self.version",
         "hypervel/schema-parser": "self.version",
         "hypervel/scout": "self.version",
+        "hypervel/sdk-generator": "self.version",
         "hypervel/sentinel": "self.version",
         "hypervel/sentry": "self.version",
         "hypervel/server": "self.version",
@@ -327,6 +330,7 @@
             "Hypervel\\Sanctum\\": "src/sanctum/src/",
             "Hypervel\\SchemaParser\\": "src/schema-parser/src/",
             "Hypervel\\Scout\\": "src/scout/src/",
+            "Hypervel\\SdkGenerator\\": "src/sdk-generator/src/",
             "Hypervel\\Sentinel\\": "src/sentinel/src/",
             "Hypervel\\Sentry\\": "src/sentry/src/",
             "Hypervel\\ServerProcess\\": "src/server-process/src/",
@@ -382,6 +386,11 @@
     "autoload-dev": {
         "psr-4": {
             "Hypervel\\Tests\\": "tests/",
+            "Hypervel\\Tests\\SdkGenerator\\Fixtures\\AnalysedSdk\\": [
+                "types/SdkGenerator/AnalysedSdk/src/",
+                "types/SdkGenerator/AnalysedSdk/generated/"
+            ],
+            "Hypervel\\Tests\\SdkGenerator\\Fixtures\\ExternalSdk\\": "tests/SdkGenerator/Fixtures/ExternalSdk/src/",
             "Workbench\\App\\": "src/testbench/workbench/app/",
             "Workbench\\Database\\Factories\\": "src/testbench/workbench/database/factories/",
             "Workbench\\Database\\Seeders\\": "src/testbench/workbench/database/seeders/"
@@ -407,6 +416,7 @@
     },
     "bin": [
         "src/facade-documenter/facade.php",
+        "src/sdk-generator/bin/hypervel-sdk",
         "src/testbench/bin/testbench"
     ],
     "config": {

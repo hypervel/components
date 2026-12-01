@@ -131,6 +131,9 @@ class PendingRequest
      */
     protected bool $bootingPlugins = false;
 
+    /** @var array<array-key, mixed> Connector values that still serve as URL query fallbacks. */
+    private array $queryFallbacks = [];
+
     /**
      * Create a side-effect-free pending request.
      *
@@ -150,10 +153,14 @@ class PendingRequest
         HeaderNormalizer::ensureValidNames($headers);
 
         $this->headerRepository = new ArrayRepository($headers);
-        $this->queryRepository = new ArrayRepository(array_merge(
-            $connector->queryParameters(),
-            $request->queryParameters(),
-        ));
+        $connectorQuery = $connector->queryParameters();
+        $requestQuery = $request->queryParameters();
+        $this->queryRepository = new ArrayRepository(array_replace($connectorQuery, $requestQuery));
+
+        if ($connectorQuery !== [] && $connector->prefersUrlQuery()) {
+            $this->queryFallbacks = array_diff_key($connectorQuery, $requestQuery);
+        }
+
         $this->queryString = $request->queryString();
         $this->optionRepository = new ArrayRepository($this->mergeOptionLayers(
             $connector->options(),
@@ -273,6 +280,7 @@ class PendingRequest
         return UrlResolver::withQuery(
             $query === null ? $uri : $uri->withQuery($query),
             $this->queryParameters(),
+            $this->queryFallbacks,
         );
     }
 
@@ -298,6 +306,10 @@ class PendingRequest
     {
         $this->uri = null;
         $this->addQueryParameters($parameters);
+
+        if ($this->queryFallbacks !== []) {
+            $this->queryFallbacks = array_diff_key($this->queryFallbacks, $parameters);
+        }
 
         return $this;
     }
