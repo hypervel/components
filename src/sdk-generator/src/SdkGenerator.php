@@ -64,7 +64,7 @@ class SdkGenerator
      */
     public function generate(DefinitionConfiguration $definition, ?string $only = null): GeneratedSdk
     {
-        $stage = $this->output->stage($definition->package);
+        $stage = $this->output->stage($definition->package, $previousManifest);
 
         try {
             $definitionHash = hash('xxh128', $this->files->get($definition->package->definition));
@@ -99,7 +99,7 @@ class SdkGenerator
             $manifest = Manifest::fromModel($model, $definitionHash, $hashes);
             $this->output->write($stage, Manifest::FILE, $manifest->json());
 
-            return new GeneratedSdk($definition->package, $stage, $manifest, count($model->groups), $model->skippedOperations, $model->warnings, $only);
+            return new GeneratedSdk($definition->package, $stage, $manifest, count($model->groups), $model->skippedOperations, $model->warnings, $only, $previousManifest);
         } catch (Throwable $exception) {
             try {
                 $this->output->discard($stage);

@@ -157,6 +157,7 @@ class SchemaGraph
         $parents = [];
         $ready = [];
         $types = [];
+        $localNulls = [];
 
         foreach ($nodes as $key => $node) {
             $children = [];
@@ -180,15 +181,20 @@ class SchemaGraph
             $key = array_pop($ready);
             $node = $nodes[$key];
             $types[$key] = $node->types;
+            $enum = $node->enum;
+            $membersAllowNull = true;
 
             if ($node->alternatives !== []) {
                 $alternatives = [];
                 $enums = [];
+                $matchingNullArms = 0;
+                $kind = $node->composition->groups[0]->kind;
                 $types[$key] = [];
 
                 foreach ($node->alternatives as $alternative) {
-                    $child = $nodes[$alternative->key()];
-                    $kinds = $types[$alternative->key()];
+                    $childKey = $alternative->key();
+                    $child = $nodes[$childKey];
+                    $kinds = $types[$childKey];
 
                     if ($kinds === []) {
                         continue;
@@ -197,16 +203,30 @@ class SchemaGraph
                     $alternatives[] = $alternative;
                     $types[$key] = SchemaTypes::union($types[$key], $kinds);
                     $enums[] = $child->alternatives === [] ? $child->enum : null;
+
+                    if (isset($localNulls[$childKey])) {
+                        ++$matchingNullArms;
+                    }
                 }
 
-                $enum = $this->enums->union($node->composition->groups[0]->kind, $enums, $node->enum);
+                $enum = $this->enums->union($kind, $enums, $node->enum, $matchingNullArms);
 
                 if ($enum !== null) {
                     $alternatives = [];
                     $types[$key] = $enum->types;
+                    $membersAllowNull = $matchingNullArms > 0;
                 }
 
                 $nodes[$key] = new SchemaNode($node->composition, null, null, null, $node->discriminators, $alternatives, $types[$key], $enum ?? $node->enum);
+            }
+
+            if (isset($parents[$key]) && $enum !== null && in_array('null', $enum->types, true)) {
+                $use = $node->composition->use;
+
+                // Parent unions count null only when this arm accepts it without the parent's constraints.
+                if ($use->constraints === [] || $this->enums->allowsNull($this->compositions->resolve(new SchemaUse($use->source, $use->direction)), $membersAllowNull)) {
+                    $localNulls[$key] = true;
+                }
             }
 
             foreach ($parents[$key] ?? [] as $parent) {

@@ -135,10 +135,32 @@ class MediaSelector
                 continue;
             }
 
+            $best = null;
+            $bestRank = null;
+
             foreach ($ranges as $candidate) {
-                if ($candidate->type->overlaps($preference)) {
-                    return $this->raw($candidate, $content, $preference);
+                $intersection = $candidate->type->intersection($preference);
+
+                if ($intersection === null) {
+                    continue;
                 }
+
+                $rank = [$candidate->type->covers($preference), ...$candidate->type->priority()];
+
+                if ($bestRank !== null && $rank <= $bestRank) {
+                    continue;
+                }
+
+                $selection = $this->raw($candidate, $content, $preference);
+
+                if (! array_any($selection->excluded, static fn (MediaType $excluded): bool => $excluded->covers($intersection))) {
+                    $best = $selection;
+                    $bestRank = $rank;
+                }
+            }
+
+            if ($best !== null) {
+                return $best;
             }
         }
 

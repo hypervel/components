@@ -215,6 +215,24 @@ class EnumResolverTest extends TestCase
         yield 'enclosing open oneOf subtraction' => ['oneOf', [['a', 'b'], ['b', 'c']], ['a', 'c'], false, ['a', 'b', 'c']];
     }
 
+    public function testFiniteUnionsCountOnlyIndependentlyNullableArms(): void
+    {
+        $arms = [['enum' => ['a', null]], ['enum' => ['b', null]]];
+
+        foreach (['oneOf' => ['string'], 'anyOf' => ['null', 'string']] as $kind => $types) {
+            $shape = $this->resolve(['Value' => ['type' => ['string', 'null'], $kind => $arms]]);
+            $this->assertSame($types, $shape->types);
+            $this->assertSame(['a', 'b'], array_column($shape->values, 'value'));
+        }
+
+        $nonNull = [['enum' => ['a']], ['enum' => ['b']]];
+        foreach ([$nonNull, [['anyOf' => $nonNull]]] as $group) {
+            $shape = $this->resolve(['Value' => ['type' => ['string', 'null'], 'oneOf' => [...$group, ['enum' => ['c', null]]]]]);
+            $this->assertSame(['null', 'string'], $shape->types);
+            $this->assertSame(['a', 'b', 'c'], array_column($shape->values, 'value'));
+        }
+    }
+
     public function testNestedNamedEnumsRetainParentConstraintsAndIntegerEquality(): void
     {
         $shape = $this->resolve([

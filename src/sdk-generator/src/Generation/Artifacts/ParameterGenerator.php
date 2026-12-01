@@ -439,6 +439,8 @@ class ParameterGenerator
 
     /**
      * Flatten one collection level while keeping delimiters separate from values.
+     *
+     * RFC 6570 section 3.2.1 omits the equals sign for an empty exploded member outside form-style queries.
      */
     private function join(ClassType $class): void
     {

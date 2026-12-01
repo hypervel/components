@@ -57,14 +57,14 @@ class ArtifactGenerator
                 $source = $operation->source->rawSource->node;
 
                 foreach ($model->groups[$operation->source->key()] as $group) {
-                    $groups[] = $this->resource($context, $tree, $roots, $group, $source);
+                    $groups[] = $this->resource($context, $tree, $roots, $group, $source, $operation->source->source);
                 }
 
                 $name = $operation->variant === null ? $names->operation($operation->source)
                     : $names->resolve($operation->variant, NameKind::Operation, $source);
                 $method = $names->resolve($name, NameKind::Method, $source);
-                $path = 'Requests/' . $tree[$groups[0]]->directory . '/' . $name . '.php';
-                $class = $definition->package->namespace . '\\' . str_replace('/', '\\', substr($path, 0, -4));
+                $path = $definition->sourcePath($operation->source->source, 'Requests/' . $tree[$groups[0]]->directory . '/' . $name . '.php');
+                $class = $definition->package->classForPath($path);
                 $requestArtifacts[] = $requests->generate($operation, $class, $path);
 
                 foreach ($groups as $group) {
@@ -117,7 +117,7 @@ class ArtifactGenerator
      * @param array<string, ResourceClass> $tree
      * @param array<string, string> $roots
      */
-    private function resource(GenerationContext $context, array &$tree, array &$roots, ResourcePath $path, SourceNode $source): string
+    private function resource(GenerationContext $context, array &$tree, array &$roots, ResourcePath $path, SourceNode $source, string $sourceKey): string
     {
         $segments = [];
         $directory = '';
@@ -128,8 +128,8 @@ class ArtifactGenerator
             $name = $context->names->resource(ResourcePath::make(...$segments), $source);
             $label = str_ends_with($name, 'Resource') && $name !== 'Resource' ? substr($name, 0, -8) : $name;
             $method = $context->names->resolve($label, NameKind::Method, $source);
-            $relative = 'Resources/' . ($directory === '' ? '' : $directory . '/') . $name . '.php';
-            $class = $context->model->definition->package->namespace . '\\' . str_replace('/', '\\', substr($relative, 0, -4));
+            $relative = $context->model->definition->sourcePath($sourceKey, 'Resources/' . ($directory === '' ? '' : $directory . '/') . $name . '.php');
+            $class = $context->model->definition->package->classForPath($relative);
             $directory .= ($directory === '' ? '' : '/') . $label;
 
             if (isset($tree[$class]) && $tree[$class]->segments !== $segments) {

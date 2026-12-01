@@ -227,6 +227,15 @@ class ScalarRendererTest extends TestCase
         $this->assertSame($emptyObject, $class::serialize(new ScalarRendererValue($emptyObject), '/value'));
     }
 
+    public function testNumericUnionSerializerKeepsListsAndConvertsObjectMaps(): void
+    {
+        [$class] = $this->load($this->conversion(ScalarConversionKind::External, ['array', 'number', 'object'], new PhpType(ScalarRendererValue::class), external: $this->mapping('fromArray', 'toNumberOrArray')));
+
+        $this->assertSame([1], $class::serialize(new ScalarRendererValue([1]), '/value'));
+        $this->assertEquals((object) ['count' => 1], $class::serialize(new ScalarRendererValue(['count' => 1]), '/value'));
+        $this->assertSame(1.0, $class::serialize(new ScalarRendererValue(1), '/value'));
+    }
+
     #[DataProvider('numericResults')]
     public function testNativeFloatReturnsStillNeedFiniteAndIntegerPrecisionChecks(array $kinds, float $value, int|float $expected, float $invalid): void
     {
@@ -421,6 +430,14 @@ class ScalarRendererValue
      * @return array<array-key, mixed>|stdClass
      */
     public function toObjectOrArray(): array|stdClass
+    {
+        return $this->value;
+    }
+
+    /**
+     * Return either a numeric value or a collection from a single typed adapter.
+     */
+    public function toNumberOrArray(): int|array
     {
         return $this->value;
     }

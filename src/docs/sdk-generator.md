@@ -598,6 +598,8 @@ $definition->connector('CloudConnector', function (ConnectorConfiguration $conne
 });
 ```
 
+Connector query values provide defaults for missing parameters. A value encoded by the operation takes precedence, including repeated values. An explicit call to `withQueryParameters()` can override either value.
+
 Connection reuse belongs to Hypervel's transport and does not require sharing
 credential-bearing connectors. See the [Saloon documentation](https://hypervel.org/docs/saloon)
 for connections, middleware, retries, caching and test fakes.

@@ -20,12 +20,12 @@
     "requirements": {
         "guzzlehttp/psr7": "^3.1",
         "hypervel/data": "^0.4",
-        "hypervel/guzzle": "^8.3",
+        "hypervel/guzzle": "^8.6.0.1",
         "hypervel/saloon": "^0.4",
         "hypervel/support": "^0.4",
         "php": "^8.4",
         "psr/http-message": "^2.0",
-        "symfony/http-foundation": "^8.1"
+        "symfony/http-foundation": "^8.1.11"
     },
     "files": {
         "AnalysedSdkConnector.php": "638be862812c1f70bc6d0d6b0fc24381",

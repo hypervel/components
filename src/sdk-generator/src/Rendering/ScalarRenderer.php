@@ -140,7 +140,7 @@ class ScalarRenderer
                 $body .= "if ({$condition}) {\n    return (object) \$value;\n}\n\n";
             }
 
-            if (($result = $this->directResult($conversion, $directTypes, arraysConverted: true)) !== null) {
+            if (($result = $this->directResult($conversion, $arrayAllowed ? [...$directTypes, 'array'] : $directTypes, arraysConverted: true)) !== null) {
                 return $body . $result;
             }
         }
@@ -229,7 +229,7 @@ class ScalarRenderer
     {
         $method = $conversion->node->external->serializer;
         $return = $method->returnType();
-        $converted = $arraysConverted ? ['array'] : [];
+        $converted = $arraysConverted && ! in_array('array', $allowed, true) ? ['array'] : [];
 
         if (! $this->returnsOnly($method, $return, [...$allowed, ...$converted])) {
             return null;

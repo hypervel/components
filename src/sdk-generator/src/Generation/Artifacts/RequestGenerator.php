@@ -93,8 +93,12 @@ class RequestGenerator
 
         if ($operation->pagination !== null) {
             $pagination = new PaginationGenerator($this->context, $operation);
-            $paginationPath = 'Pagination/' . substr(str_starts_with($path, 'Requests/') ? substr($path, 9) : $path, 0, -4) . 'Paginator.php';
-            $paginationClass = $this->context->model->definition->package->namespace . '\\' . str_replace('/', '\\', substr($paginationPath, 0, -4));
+            $definition = $this->context->model->definition;
+            $sourceKey = $operation->source->source;
+            $requests = $definition->sourcePath($sourceKey, 'Requests/');
+            $relative = str_starts_with($path, $requests) ? substr($path, strlen($requests)) : $path;
+            $paginationPath = $definition->sourcePath($sourceKey, 'Pagination/' . substr($relative, 0, -4) . 'Paginator.php');
+            $paginationClass = $definition->package->classForPath($paginationPath);
             $paginationValues = $pagination->decorate($class, $scope, $paginationClass);
             $this->paginators[] = $pagination->generate($className, $paginationClass, $paginationPath);
             $this->helpers += array_fill_keys($pagination->helpers(), true);

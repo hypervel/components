@@ -128,12 +128,31 @@ class EnumResolver
     }
 
     /**
+     * Check null membership before an enum arm inherits its enclosing type.
+     */
+    public function allowsNull(SchemaComposition $composition, bool $membersAllowNull): bool
+    {
+        if ($composition->types !== null) {
+            return in_array('null', $composition->types, true);
+        }
+
+        foreach ($composition->branches as $branch) {
+            if (($branch->constant !== null && $branch->constant->kind !== SourceKind::Null)
+                || ($branch->enum !== null && ! array_any($branch->enum, static fn (SourceNode $value): bool => $value->kind === SourceKind::Null))) {
+                return false;
+            }
+        }
+
+        return $membersAllowNull;
+    }
+
+    /**
      * Merge compatible finite enum arms using their original alternative multiplicity.
      *
      * @param 'anyOf'|'oneOf' $kind
      * @param list<null|EnumShape> $enums
      */
-    public function union(string $kind, array $enums, ?EnumShape $enclosing = null): ?EnumShape
+    public function union(string $kind, array $enums, ?EnumShape $enclosing, int $matchingNullArms): ?EnumShape
     {
         // An enclosing Open enum owns conversion; independently open arms retain their own classes.
         $mode = $enclosing?->closed && $enclosing->mode === EnumMode::Open ? EnumMode::Open : EnumMode::Native;
@@ -176,7 +195,8 @@ class EnumResolver
         ksort($values, SORT_STRING);
         $types = $values === [] ? [] : [$backing === 'int' ? 'integer' : 'string'];
 
-        if ($nullable) {
+        // An enclosing nullable type can allow null even when the provider lists only non-null enum values.
+        if ($nullable && ($kind !== 'oneOf' || $matchingNullArms <= 1)) {
             $types[] = 'null';
         }
 

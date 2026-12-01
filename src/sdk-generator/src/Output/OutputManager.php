@@ -28,9 +28,9 @@ class OutputManager
     /**
      * Create a hidden staging sibling after verifying existing output ownership.
      */
-    public function stage(PackageLayout $package): string
+    public function stage(PackageLayout $package, ?string &$previousManifest = null): string
     {
-        $this->validate($package);
+        $previousManifest = $this->validate($package)[Manifest::FILE] ?? null;
         $stage = dirname($package->output) . '/.' . basename($package->output) . '.hypervel-sdk-stage-' . bin2hex(random_bytes(8));
         $this->files->ensureDirectoryExists(dirname($stage));
 
@@ -145,6 +145,31 @@ class OutputManager
             return false;
         }
 
+        // The parent survives both renames and lets competing installers coordinate without a lockfile.
+        $directory = fopen(dirname($sdk->package->output), 'r');
+
+        if ($directory === false) {
+            throw new UnsafeOutputException("Cannot open the SDK output parent for [{$sdk->package->output}].");
+        }
+
+        try {
+            if (! flock($directory, LOCK_EX | LOCK_NB)) {
+                throw new UnsafeOutputException("Another installation holds the SDK output parent for [{$sdk->package->output}].");
+            }
+
+            $this->replace($sdk);
+        } finally {
+            fclose($directory);
+        }
+
+        return true;
+    }
+
+    /**
+     * Replace the output while holding its parent directory lock.
+     */
+    private function replace(GeneratedSdk $sdk): void
+    {
         $package = $sdk->package;
         $backup = $this->backup($package);
         $saved = false;
@@ -159,6 +184,12 @@ class OutputManager
                 $saved = true;
             }
 
+            $previous = $saved ? $this->ownedFiles($package, $backup) : [];
+
+            if (($previous[Manifest::FILE] ?? null) !== $sdk->previousManifest) {
+                throw new UnsafeOutputException("SDK output [{$package->output}] changed during generation. Generate again to use its current contents.");
+            }
+
             if (! $this->files->move($sdk->stage, $package->output)) {
                 throw new UnsafeOutputException("Cannot install SDK staging directory [{$sdk->stage}].");
             }
@@ -171,7 +202,7 @@ class OutputManager
                     $this->discard($package->output);
                 }
 
-                if ($saved && ! $this->files->move($backup, $package->output)) {
+                if ($saved && (file_exists($package->output) || is_link($package->output) || ! $this->files->move($backup, $package->output))) {
                     throw new UnsafeOutputException("Cannot restore SDK backup [{$backup}] to [{$package->output}].");
                 }
 
@@ -190,8 +221,6 @@ class OutputManager
                 throw new UnsafeOutputException("SDK output [{$package->output}] was installed, but backup cleanup failed: {$exception->getMessage()}", previous: $exception);
             }
         }
-
-        return true;
     }
 
     /**

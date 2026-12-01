@@ -146,6 +146,14 @@ abstract class Connector
     }
 
     /**
+     * Determine whether query values in the resolved URL take precedence over connector defaults.
+     */
+    public function prefersUrlQuery(): bool
+    {
+        return false;
+    }
+
+    /**
      * Get the default request options.
      *
      * @return array<string, mixed>

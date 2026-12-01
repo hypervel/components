@@ -232,6 +232,45 @@ class OutputManagerTest extends TestCase
         $this->assertDirectoryDoesNotExist($this->tempDir . '/.generated.hypervel-sdk-backup');
     }
 
+    public function testInstallationRestoresAnEditMadeAfterTheDiffWasCalculated(): void
+    {
+        $sdk = $this->sdkGenerator()->generate($this->definition());
+        $this->output->install($sdk, $this->output->changes($sdk));
+        $this->source('fetchItem');
+        $sdk = $this->sdkGenerator()->generate($this->definition());
+        $changes = $this->output->changes($sdk);
+        $file = $sdk->package->output . '/notes.txt';
+        $this->files->put($file, 'keep this edit');
+
+        try {
+            $this->output->install($sdk, $changes);
+            $this->fail('An intervening edit must prevent replacement.');
+        } catch (UnsafeOutputException $exception) {
+            $this->assertStringContainsString('notes.txt', $exception->getMessage());
+        }
+
+        $this->assertSame('keep this edit', $this->files->get($file));
+        $this->assertDirectoryDoesNotExist($sdk->stage);
+    }
+
+    public function testAStaleGenerationPreservesTheSdkInstalledInTheMeantime(): void
+    {
+        $stale = $this->sdkGenerator()->generate($this->definition());
+        $changes = $this->output->changes($stale);
+        $this->source('fetchItem');
+        $current = $this->sdkGenerator()->generate($this->definition());
+        $this->output->install($current, $this->output->changes($current));
+
+        try {
+            $this->output->install($stale, $changes);
+            $this->fail('A stale generation must preserve the installed SDK.');
+        } catch (UnsafeOutputException $exception) {
+            $this->assertStringContainsString('changed during generation', $exception->getMessage());
+        }
+
+        $this->assertSame([], $this->output->changes($current));
+    }
+
     public function testManifestRecordsOriginalReferencedBytesAndAppliedCorrections(): void
     {
         $this->files->put($this->tempDir . '/response.yaml', "description: Ready\n");

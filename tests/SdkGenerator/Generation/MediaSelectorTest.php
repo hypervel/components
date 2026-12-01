@@ -197,6 +197,19 @@ class MediaSelectorTest extends TestCase
         $this->assertSame('text/*', $selector->resolveRaw(array_reverse($content))->type->value);
     }
 
+    public function testRawRangeChoosesTheMostSpecificCoverAndRejectsAnExcludedIntersection(): void
+    {
+        $selector = new MediaSelector;
+        $content = array_map($this->content(...), ['*/*', 'image/*', 'image/*;profile=thumbnail']);
+        $preference = MediaType::parse('image/*;profile=thumbnail');
+        $selected = $selector->resolveRaw($content, [$preference]);
+        $this->assertSame($content[2], $selected->content);
+        $this->assertTrue($selected->matches(MediaType::parse('image/png;profile=thumbnail')));
+
+        $content = array_map($this->content(...), ['image/*;a=1', 'image/*;b=2']);
+        $this->assertNull($selector->resolveRaw($content, [MediaType::parse('image/*;a=1;b=2')]));
+    }
+
     public function testUnspecifiedProvenanceDoesNotChangeSelectionOrMatching(): void
     {
         $declared = $this->content('*/*');

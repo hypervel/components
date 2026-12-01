@@ -466,6 +466,10 @@ class ValueRenderer
             $body .= $this->presence($name, '$value', '$pointer', $input);
         }
 
+        if (! $input) {
+            $body .= $this->requirements($node, '$value', '$pointer', false, $shape->required);
+        }
+
         $conversion = $this->expression($child, '$item', '$itemPointer', $input);
         $body .= "\$result = [];\n\nforeach (\$value as \$key => \$item) {\n"
             . "    \$itemPointer = \$pointer . '/' . str_replace(['~', '/'], ['~0', '~1'], (string) \$key);\n";
@@ -477,6 +481,10 @@ class ValueRenderer
         }
 
         $body .= "    \$result[\$key] = {$conversion};\n}\n\n";
+
+        if ($input) {
+            $body .= $this->requirements($node, '$result', '$pointer', true);
+        }
 
         return $body . ($input ? 'return (object) $result;' : 'return $result;');
     }

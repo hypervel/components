@@ -54,7 +54,8 @@ trait HasQuery
      */
     public function withQueryParameters(array $parameters): static
     {
-        $this->queryRepository()->merge($parameters);
+        $repository = $this->queryRepository();
+        $repository->set(array_replace($repository->all(), $parameters));
 
         return $this;
     }

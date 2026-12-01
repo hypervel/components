@@ -31,6 +31,14 @@ readonly class PackageLayout
     }
 
     /**
+     * Resolve a generated PHP path against the SDK's PSR-4 namespace.
+     */
+    public function classForPath(string $path): string
+    {
+        return $this->namespace . '\\' . str_replace('/', '\\', substr($path, 0, -4));
+    }
+
+    /**
      * Validate the adjacent component without inspecting or rewriting its aggregate.
      */
     public static function fromDefinition(string $definition, string $namespace, string $output, Filesystem $files): self

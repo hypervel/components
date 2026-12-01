@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\Tests\SdkGenerator\Generation\Artifacts;
 
 use Closure;
+use Hypervel\Saloon\Enums\Method;
 use Hypervel\Saloon\Http\Auth\TokenAuthenticator;
 use Hypervel\Saloon\Http\Connector;
+use Hypervel\Saloon\Http\PendingRequest;
 use Hypervel\Saloon\Http\Request;
 use Hypervel\Saloon\Pagination\Contracts\HasRequestPagination;
 use Hypervel\Saloon\Pagination\Paginator;
@@ -78,15 +80,27 @@ class ConnectorGeneratorTest extends TestCase
     {
         $class = $this->generate([], configure: static fn (SdkDefinition $definition) => $definition->connector('ServiceConnector', static fn (ConnectorConfiguration $connector) => $connector
             ->withoutDefaultBaseUrl()->connection('cloud')->header('User-Agent', 'example-sdk')
-            ->query('region', 'eu')->option('timeout', 4)->allowBaseUrlOverride()));
+            ->query('region', 'eu')->query('123', 'default')->option('timeout', 4)->allowBaseUrlOverride()));
         $this->assertFalse((new ReflectionMethod($class, '__construct'))->getParameters()[0]->isDefaultValueAvailable());
         $connector = new $class('https://tenant.test');
         $this->assertSame('https://tenant.test', $connector->resolveBaseUrl());
         $this->assertSame('cloud', $connector->resolveHttpConnection());
         $this->assertSame(['User-Agent' => 'example-sdk'], $connector->headers());
-        $this->assertSame(['region' => 'eu'], $connector->queryParameters());
+        $this->assertSame(['region' => 'eu', 123 => 'default'], $connector->queryParameters());
         $this->assertSame(['timeout' => 4], $connector->options());
         $this->assertTrue($connector->allowsBaseUrlOverride());
+
+        $request = new class extends Request {
+            protected Method $method = Method::GET;
+
+            public function resolveEndpoint(): string
+            {
+                return '/items?123=a%2fb&123=c';
+            }
+        };
+        $pending = new PendingRequest($connector, $request);
+        $this->assertSame('123=a%2fb&123=c&region=eu', $pending->finalizeUri()->uri()->getQuery());
+        $this->assertSame('region=eu&123=override', $pending->withQueryParameters([123 => 'override'])->finalizeUri()->uri()->getQuery());
     }
 
     public function testPaginationDelegatesToTheRequestAndRejectsNonPaginatedRequests(): void

@@ -96,6 +96,12 @@ class ConnectorGenerator
             $overrides[] = 'resolveHttpConnection';
         }
 
+        if ($configuration->query !== []) {
+            $class->addMethod('prefersUrlQuery')->setReturnType('bool')->addComment('Keep query values encoded by the request ahead of connector defaults.')
+                ->setBody('return true;');
+            $overrides[] = 'prefersUrlQuery';
+        }
+
         if ($configuration->allowBaseUrlOverride) {
             $class->addMethod('allowsBaseUrlOverride')->setReturnType('bool')->addComment('Allow explicitly selected operation servers.')
                 ->setBody('return true;');

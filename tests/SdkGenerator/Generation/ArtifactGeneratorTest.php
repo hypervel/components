@@ -12,7 +12,9 @@ use Hypervel\Saloon\Http\Response;
 use Hypervel\Saloon\SaloonManager;
 use Hypervel\SdkGenerator\Definition\Grouping;
 use Hypervel\SdkGenerator\Definition\Naming;
+use Hypervel\SdkGenerator\Definition\OpenApiSource;
 use Hypervel\SdkGenerator\Definition\OperationVariant;
+use Hypervel\SdkGenerator\Definition\Pagination;
 use Hypervel\SdkGenerator\Definition\ResourcePath;
 use Hypervel\SdkGenerator\Exceptions\GenerationException;
 use Hypervel\SdkGenerator\Generation\ArtifactGenerator;
@@ -75,6 +77,34 @@ class ArtifactGeneratorTest extends TestCase
         $connector->items()->listItems();
         $connector->search()->listItems();
         $this->assertSame($classes[0], $classes[1]);
+    }
+
+    public function testSourceNamespaceSeparatesModelsRequestsAndResources(): void
+    {
+        $context = $this->context(function (SdkDefinition $definition): void {
+            $document = json_decode($this->files->get($this->tempDir . '/api.json'), true, flags: JSON_THROW_ON_ERROR);
+            $response = ['description' => 'Items', 'content' => ['application/json' => ['schema' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Item']]]]];
+
+            foreach (['api' => 'integer', 'billing' => 'string'] as $source => $type) {
+                $document['paths']['/items']['get']['operationId'] = $source . 'Item';
+                $document['paths']['/items']['get']['tags'] = [$source];
+                $document['paths']['/items']['get']['responses'] = ['200' => $response];
+                $document['components']['schemas']['Item'] = ['type' => 'object', 'properties' => ['id' => ['type' => $type]], 'required' => ['id']];
+                $this->writeDocument($source . '.json', $document);
+            }
+
+            $definition->source(OpenApiSource::file('billing.json')->key('billing')->namespace('Billing'))
+                ->pagination('billingItem', Pagination::page('limit', perPageParameter: null), source: 'billing');
+        });
+
+        $code = $this->render($context);
+        $this->assertArrayHasKey('Data/ItemData.php', $code);
+        $this->assertArrayHasKey('Billing/Data/ItemData.php', $code);
+        $this->assertArrayHasKey('Billing/Resources/BillingResource.php', $code);
+        $this->assertArrayHasKey('Billing/Requests/Billing/BillingItem.php', $code);
+        $this->assertArrayHasKey('Billing/Pagination/Billing/BillingItemPaginator.php', $code);
+        $this->assertStringContainsString('Billing\Data\ItemData', $code['Billing/Requests/Billing/BillingItem.php']);
+        $this->assertStringContainsString('Billing\Pagination\Billing\BillingItemPaginator', $code['Billing/Requests/Billing/BillingItem.php']);
     }
 
     public function testGenerationIsStableAcrossReorderedPathsAndSourceMembers(): void

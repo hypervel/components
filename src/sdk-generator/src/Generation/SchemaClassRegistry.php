@@ -88,8 +88,9 @@ class SchemaClassRegistry
             $api = $model->sources[$node->composition->use->source->node->location->source];
             $primary = $schemas->primary($node, $api->registry);
             $base = $schemas->base($names[$key], $primary, $node->composition->use->constraints);
-            $bucket = $kind->name . ':' . strtolower($base);
-            $buckets[$bucket][] = [$node, $kind, $base];
+            $directory = $model->definition->sourcePath($primary->node->location->source, $kind === ArtifactKind::Enum ? 'Enums' : 'Data');
+            $bucket = strtolower($directory . '/' . $base);
+            $buckets[$bucket][] = [$node, $kind, $base, $directory];
         }
 
         $declarations = [];
@@ -98,7 +99,7 @@ class SchemaClassRegistry
         foreach ($buckets as $candidates) {
             $groups = [];
 
-            foreach ($candidates as [$node, $kind, $base]) {
+            foreach ($candidates as [$node, $kind, $base, $directory]) {
                 foreach ($groups as $index => $group) {
                     if ($comparator->declarationsEquivalent($group['members'][0]->composition->use, $node->composition->use)) {
                         $groups[$index]['members'][] = $node;
@@ -126,14 +127,14 @@ class SchemaClassRegistry
 
                 $suffix = $kind === ArtifactKind::Enum ? '' : ($output === null ? 'Input' : 'Data');
                 $name = $base . $suffix;
-                $countKey = $kind->name . ':' . strtolower($name);
+                $countKey = strtolower($directory . '/' . $name);
                 $counts[$countKey] = ($counts[$countKey] ?? 0) + 1;
-                $declarations[] = compact('kind', 'base', 'suffix', 'name', 'countKey', 'members', 'input', 'output');
+                $declarations[] = compact('kind', 'directory', 'base', 'suffix', 'name', 'countKey', 'members', 'input', 'output');
             }
         }
 
         foreach ($declarations as $declaration) {
-            ['kind' => $kind, 'base' => $base, 'suffix' => $suffix, 'name' => $name, 'countKey' => $countKey,
+            ['kind' => $kind, 'directory' => $directory, 'base' => $base, 'suffix' => $suffix, 'name' => $name, 'countKey' => $countKey,
                 'members' => $members, 'input' => $input, 'output' => $output] = $declaration;
 
             if ($counts[$countKey] > 1 && ! array_any($members, static fn (SchemaNode $member): bool => isset($ordinary[$member->composition->use->key()]))) {
@@ -157,8 +158,8 @@ class SchemaClassRegistry
             $node = $nodes[($output ?? $input)->key()];
             $api = $model->sources[$node->composition->use->source->node->location->source];
             $primary = $schemas->primary($node, $api->registry);
-            $directory = $kind === ArtifactKind::Enum ? 'Enums' : 'Data';
-            $className = $model->definition->package->namespace . '\\' . $directory . '\\' . $name;
+            $path = $directory . '/' . $name . '.php';
+            $className = $model->definition->package->classForPath($path);
             $classKey = strtolower($className);
 
             if (isset($this->classes[$classKey])) {
@@ -183,7 +184,7 @@ class SchemaClassRegistry
             $this->classes[$classKey] = new SchemaClass(
                 $kind,
                 $className,
-                $directory . '/' . $name . '.php',
+                $path,
                 $node,
                 $primary,
                 $input,
@@ -262,7 +263,8 @@ class SchemaClassRegistry
                     $form->required, $form->excluded, $fieldSignatures,
                     $form->additionalFields === null ? null : $this->fieldSignature($form->additionalFields),
                 ]);
-                $bucket = strtolower($base);
+                $directory = $model->definition->sourcePath($primary->node->location->source, 'Data');
+                $bucket = strtolower($directory . '/' . $base);
                 $family = $body->encoder->name;
 
                 foreach ($buckets[$bucket][$family] ?? [] as $index => $group) {
@@ -274,7 +276,7 @@ class SchemaClassRegistry
                     }
                 }
 
-                $buckets[$bucket][$family][] = compact('body', 'primary', 'base', 'properties', 'documentation', 'fieldDocumentation', 'sensitive', 'signature')
+                $buckets[$bucket][$family][] = compact('body', 'primary', 'base', 'directory', 'properties', 'documentation', 'fieldDocumentation', 'sensitive', 'signature')
                     + ['owners' => [$owner], 'bodies' => [$body]];
             }
         }
@@ -287,7 +289,8 @@ class SchemaClassRegistry
                     sort($owners, SORT_STRING);
                     $suffix = count($families) === 1 ? '' : ($body->encoder === BodyEncoder::Multipart ? 'Multipart' : 'UrlEncoded');
                     $name = (count($groups) === 1 ? '' : $owners[0]) . $group['base'] . $suffix . 'Form';
-                    $className = $model->definition->package->namespace . '\Data\\' . $name;
+                    $path = $group['directory'] . '/' . $name . '.php';
+                    $className = $model->definition->package->classForPath($path);
                     $key = strtolower($className);
 
                     if (isset($this->forms[$key]) || isset($this->classes[$key])) {
@@ -298,7 +301,7 @@ class SchemaClassRegistry
 
                     $this->forms[$key] = new FormClass(
                         $className,
-                        'Data/' . $name . '.php',
+                        $path,
                         $body,
                         $group['primary'],
                         $group['properties'],

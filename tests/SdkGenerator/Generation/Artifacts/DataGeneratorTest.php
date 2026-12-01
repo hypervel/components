@@ -615,6 +615,27 @@ class DataGeneratorTest extends TestCase
         $codec::serialize($value);
     }
 
+    public function testMapOnlyCaseValidatesItsTagInBothDirections(): void
+    {
+        [$codec] = $this->generate('TaggedMap', [
+            'Value' => ['oneOf' => [['$ref' => '#/components/schemas/Case']], 'discriminator' => ['propertyName' => 'kind']],
+            'Case' => ['type' => 'object', 'additionalProperties' => ['type' => 'string']],
+        ]);
+
+        $valid = ['kind' => 'Case', 'value' => 'present'];
+        $this->assertSame($valid, $codec::hydrate((object) $valid));
+        $this->assertEquals((object) $valid, $codec::serialize($valid));
+
+        foreach (['hydrate' => (object) ['kind' => 'other'], 'serialize' => ['kind' => 'other']] as $method => $value) {
+            try {
+                $codec::$method($value);
+                $this->fail("Expected {$method} to reject the discriminator.");
+            } catch (InvalidArgumentException|RuntimeException $exception) {
+                $this->assertStringContainsString('/kind', $exception->getMessage());
+            }
+        }
+    }
+
     public function testNullableMappedCaseUsesTheEnclosingObjectContract(): void
     {
         [$codec] = $this->generate('MixedCase', [

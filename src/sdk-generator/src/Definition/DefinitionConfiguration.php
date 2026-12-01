@@ -44,4 +44,14 @@ readonly class DefinitionConfiguration
         public bool $rackForms = false,
     ) {
     }
+
+    /**
+     * Place a source-owned artifact beneath its configured namespace.
+     */
+    public function sourcePath(string $source, string $path): string
+    {
+        $namespace = $this->sources[$source]->namespace;
+
+        return $namespace === null ? $path : str_replace('\\', '/', $namespace) . '/' . $path;
+    }
 }

@@ -44,7 +44,8 @@ class SchemaComparator
             foreach ($api->schemas as $key => $node) {
                 if ($node->enum?->backingType !== null) {
                     $primary = $schemas->primary($node, $api->registry);
-                    $this->enumClasses[$key] = $model->definition->package->namespace . '\Enums\\' . $schemas->base($this->names[$key], $primary, $node->composition->use->constraints);
+                    $name = $schemas->base($this->names[$key], $primary, $node->composition->use->constraints);
+                    $this->enumClasses[$key] = $model->definition->package->classForPath($model->definition->sourcePath($primary->node->location->source, 'Enums/' . $name . '.php'));
                 }
             }
         }
@@ -196,7 +197,7 @@ class SchemaComparator
 
         if (SchemaClass::kindFor($node) !== null) {
             $signature['declaration'] = [
-                $this->schemas->base($this->names[$key], $primary, $use->constraints),
+                $this->model->definition->sourcePath($primary->node->location->source, $this->schemas->base($this->names[$key], $primary, $use->constraints)),
                 SchemaDocumentation::declaration($node, $primary),
             ];
         }
@@ -239,7 +240,15 @@ class SchemaComparator
             $counts = [];
 
             foreach ($node->leaves($api->schemas) as $alternative) {
-                if ($alternative->external !== null || ! in_array('object', $alternative->types ?? [], true)) {
+                if ($alternative->external !== null) {
+                    continue;
+                }
+
+                if ($alternative->array !== null) {
+                    $children['arrayAlternative'] = $alternative->composition->use;
+                }
+
+                if (! in_array('object', $alternative->types ?? [], true)) {
                     continue;
                 }
 

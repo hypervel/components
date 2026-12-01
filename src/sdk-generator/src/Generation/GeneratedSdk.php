@@ -22,6 +22,7 @@ readonly class GeneratedSdk
         public int $skippedOperations,
         public array $warnings,
         public ?string $only = null,
+        public ?string $previousManifest = null,
     ) {
     }
 }

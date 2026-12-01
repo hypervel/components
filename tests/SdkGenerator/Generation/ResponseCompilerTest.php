@@ -233,18 +233,18 @@ class ResponseCompilerTest extends TestCase
     {
         [$compiler, $operation, $sources] = $this->prepare(['200' => ['description' => 'Export', 'content' => [
             'application/json' => ['schema' => ['$ref' => 'missing-json.json']],
-            'text/csv' => ['schema' => ['$ref' => 'missing-csv.json']],
+            'text/*' => ['schema' => ['$ref' => 'missing-text.json']],
         ]]]);
         $result = $compiler->compile($operation, ResponseMapping::make()->stream()->freeze($this->packageLayout()));
 
         $this->assertCount(1, $result->branches);
-        $this->assertSame(['application/json', 'text/csv'], array_map(static fn ($selection) => $selection->type->value, $result->branches[0]->media));
+        $this->assertSame(['application/json', 'text/*'], array_map(static fn ($selection) => $selection->type->value, $result->branches[0]->media));
         $this->assertSame(ResponseDecoder::Stream, $result->branches[0]->value->decoder);
         $this->assertCount(1, $sources->documents());
 
-        $selected = $compiler->compile($operation, ResponseMapping::make()->stream()->media('text/csv')->freeze($this->packageLayout()));
+        $selected = $compiler->compile($operation, ResponseMapping::make()->stream()->media('text/*', 'application/json')->freeze($this->packageLayout()));
         $this->assertCount(1, $selected->branches[0]->media);
-        $this->assertSame('text/csv', $selected->branches[0]->media[0]->type->value);
+        $this->assertSame('text/*', $selected->branches[0]->media[0]->type->value);
         $this->assertSame(ResponseDecoder::Stream, $selected->branches[0]->value->decoder);
 
         $served = $compiler->compile($operation, ResponseMapping::make()->stream()->servedAs('application/octet-stream', 'text/plain')->freeze($this->packageLayout()));

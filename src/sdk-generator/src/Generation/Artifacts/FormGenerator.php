@@ -223,6 +223,7 @@ class FormGenerator
             return $this->context->types->resolve($field->schema);
         }
 
+        // Raw fields carry bytes. A nullable schema does not define a byte representation for PHP null.
         $type = $multipart ? new PhpType('string|' . StreamInterface::class . '|' . MultipartValue::class) : new PhpType('string');
 
         if (! in_array('array', $field->types ?? [], true)) {

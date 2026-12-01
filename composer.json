@@ -74,7 +74,7 @@
         "monolog/monolog": "^3.13",
         "nesbot/carbon": "^3.13.1",
         "nette/php-generator": "^4.2.2",
-        "nikic/php-parser": "^5.8",
+        "nikic/php-parser": "^5.7",
         "nunomaduro/termwind": "^2.0",
         "nyholm/psr7": "^1.0",
         "open-telemetry/api": "^1.10",

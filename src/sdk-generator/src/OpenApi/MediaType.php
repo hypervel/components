@@ -102,8 +102,15 @@ readonly class MediaType
      */
     public function matches(self $actual): bool
     {
-        if ($actual->isRange()
-            || ($this->type !== '*' && $this->type !== $actual->type)
+        return ! $actual->isRange() && $this->covers($actual);
+    }
+
+    /**
+     * Determine whether every representation in the other range matches this declaration.
+     */
+    public function covers(self $actual): bool
+    {
+        if (($this->type !== '*' && $this->type !== $actual->type)
             || ($this->subtype !== '*' && $this->subtype !== $actual->subtype)) {
             return false;
         }
@@ -134,6 +141,24 @@ readonly class MediaType
         }
 
         return true;
+    }
+
+    /**
+     * Find the range accepted by both declarations.
+     */
+    public function intersection(self $other): ?self
+    {
+        if (! $this->overlaps($other)) {
+            return null;
+        }
+
+        $type = $this->type === '*' ? $other->type : $this->type;
+        $subtype = $this->subtype === '*' ? $other->subtype : $this->subtype;
+        $parameters = $this->parameters + $other->parameters;
+        ksort($parameters, SORT_STRING);
+        $value = $type . '/' . $subtype . ($parameters === [] ? '' : '; ' . HeaderUtils::toString($parameters, ';'));
+
+        return new self($value, $type, $subtype, $parameters);
     }
 
     /**

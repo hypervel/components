@@ -82,10 +82,19 @@ class ResponseCompiler
                 continue;
             }
 
-            $type = $this->media->select($response->content, $preferences);
-            $media = $type === null
-                ? $this->media->resolveRaw($response->content, $preferences)
-                : $this->media->resolve($response->content, $type);
+            $media = null;
+            $choices = $mapping?->mode === ResponseMode::Stream
+                ? array_map(static fn ($preference): array => [$preference], $preferences)
+                : [$preferences];
+
+            foreach ($choices as $choice) {
+                $type = $this->media->select($response->content, $choice);
+                $media = $type === null ? $this->media->resolveRaw($response->content, $choice) : $this->media->resolve($response->content, $type);
+
+                if ($media !== null) {
+                    break;
+                }
+            }
 
             if ($media === null) {
                 throw new InvalidDefinitionException("Response media for [{$operation->id()}] at [{$response->rawSource->node->location}] matches no declared representation; select a covering ResponseMapping::media() choice.");

@@ -133,6 +133,10 @@ class SchemaComparatorTest extends TestCase
             ['type' => 'object', 'properties' => ['id' => ['type' => 'string']], 'required' => ['id'], 'deprecated' => true],
         ];
         yield 'required bag keys' => [['type' => 'object', 'required' => ['id']], ['type' => 'object']];
+        yield 'list alternative items' => [
+            ['anyOf' => [['type' => 'integer'], ['type' => 'array', 'items' => ['type' => 'string']]]],
+            ['anyOf' => [['type' => 'integer'], ['type' => 'array', 'items' => ['type' => 'integer']]]],
+        ];
         yield 'closed tuple tail' => [
             ['type' => 'array', 'prefixItems' => [['type' => 'string']], 'items' => false],
             ['type' => 'array', 'prefixItems' => [['type' => 'string']]],
