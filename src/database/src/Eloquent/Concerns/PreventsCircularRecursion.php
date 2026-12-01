@@ -53,8 +53,8 @@ trait PreventsCircularRecursion
     {
         if ($stack = Arr::except(static::getRecursiveCallStack($object), $hash)) {
             static::getRecursionCache()->offsetSet($object, $stack);
-        } elseif (static::getRecursionCache()->offsetExists($object)) {
-            static::getRecursionCache()->offsetUnset($object);
+        } else {
+            unset(static::getRecursionCache()[$object]);
         }
     }
 
@@ -65,9 +65,7 @@ trait PreventsCircularRecursion
      */
     protected static function getRecursiveCallStack(object $object): array
     {
-        return static::getRecursionCache()->offsetExists($object)
-            ? static::getRecursionCache()->offsetGet($object)
-            : [];
+        return static::getRecursionCache()[$object] ?? [];
     }
 
     /**
@@ -85,10 +83,9 @@ trait PreventsCircularRecursion
      */
     protected static function setRecursiveCallValue(object $object, string $hash, mixed $value): mixed
     {
-        static::getRecursionCache()->offsetSet(
-            $object,
-            tap(static::getRecursiveCallStack($object), fn (array &$stack) => $stack[$hash] = $value),
-        );
+        $stack = static::getRecursiveCallStack($object);
+        $stack[$hash] = $value;
+        static::getRecursionCache()[$object] = $stack;
 
         return static::getRecursiveCallStack($object)[$hash];
     }
