@@ -49,7 +49,7 @@ class User extends Model implements Authenticatable
      */
     public function getAuthPassword(): ?string
     {
-        return $this->getAttribute('password');
+        return $this->getAttribute($this->getAuthPasswordName());
     }
 
     /**

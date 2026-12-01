@@ -11,6 +11,7 @@ use Hypervel\ActivityLog\Exceptions\InvalidConfiguration;
 use Hypervel\ActivityLog\Facades\ActivityLog as ActivityFacade;
 use Hypervel\ActivityLog\Models\Activity;
 use Hypervel\ActivityLog\Models\Concerns\LogsActivity;
+use Hypervel\ActivityLog\Support\ActivityLogger;
 use Hypervel\ActivityLog\Support\CauserResolver;
 use Hypervel\ActivityLog\Support\LogOptions;
 use Hypervel\Database\Eloquent\JsonEncodingException;
@@ -26,6 +27,7 @@ use Hypervel\Tests\ActivityLog\Models\Article;
 use Hypervel\Tests\ActivityLog\Models\User;
 use Hypervel\Tests\ActivityLog\TestCase;
 use InvalidArgumentException;
+use RuntimeException;
 use stdClass;
 
 class ActivityLoggerTest extends TestCase
@@ -174,7 +176,7 @@ class ActivityLoggerTest extends TestCase
         $this->assertSame($article->getKey(), $activity->causer?->getKey());
     }
 
-    public function testCanLogAnActivityWithACauserSetFromAnotherContext(): void
+    public function testCanLogAnActivityWithACauserThatHasBeenSetFromOtherContext(): void
     {
         $causer = Article::query()->firstOrFail();
         $this->app->make(CauserResolver::class)->setCauser($causer);
@@ -215,12 +217,27 @@ class ActivityLoggerTest extends TestCase
 
         $this->assertSame(1, $activity->causer_id);
         $this->assertSame('value', $activity->getProperty('key.nested'));
+
+        $anonymous = activity()->tap(static fn (Activity $activity) => $activity->causer()->dissociate())->log('anonymous');
+        $this->assertNull($anonymous->fresh()->causer_id);
     }
 
-    public function testBackedEnumLogNamesWorkAcrossLoggerOptionsAndQueryScopes(): void
+    public function testCanUseAStringBackedEnumAsLogName(): void
     {
         activity(StringBackedEnum::Published)->log('published');
-        activity()->inLog(IntBackedEnum::Draft)->log('draft');
+
+        $this->assertSame('published', $this->lastActivity()->log_name);
+    }
+
+    public function testCanUseAnIntBackedEnumAsLogName(): void
+    {
+        activity()->useLog(IntBackedEnum::Draft)->log('draft');
+
+        $this->assertSame('0', $this->lastActivity()->log_name);
+    }
+
+    public function testCanUseABackedEnumAsLogNameInTheLogOptions(): void
+    {
         $article = new class extends Article {
             use LogsActivity;
 
@@ -232,9 +249,25 @@ class ActivityLoggerTest extends TestCase
         $article->name = 'example';
         $article->save();
 
-        $this->assertSame('0', Activity::inLog(IntBackedEnum::Draft)->sole()->log_name);
+        $this->assertSame('draft', $this->lastActivity()->log_name);
+    }
+
+    public function testCanQueryByLogNameUsingABackedEnum(): void
+    {
+        activity(StringBackedEnum::Published)->log('published');
+        activity()->inLog(IntBackedEnum::Draft)->log('draft');
+
+        $this->assertSame('draft', Activity::inLog(IntBackedEnum::Draft)->sole()->description);
+    }
+
+    public function testCanQueryByLogNameUsingMultipleBackedEnums(): void
+    {
+        activity(StringBackedEnum::Published)->log('published');
+        activity()->inLog(IntBackedEnum::Draft)->log('draft');
+        activity('other')->log('other');
+
         $this->assertSame(['published', '0'], Activity::inLog(StringBackedEnum::Published, IntBackedEnum::Draft)->orderBy('id')->pluck('log_name')->all());
-        $this->assertSame(['published', 'draft'], Activity::inLog([StringBackedEnum::Published, 'draft'])->orderBy('id')->pluck('log_name')->all());
+        $this->assertSame(['published', 'other'], Activity::inLog([StringBackedEnum::Published, 'other'])->orderBy('id')->pluck('log_name')->all());
     }
 
     public function testCanLogActivityWithProperties(): void
@@ -313,17 +346,139 @@ class ActivityLoggerTest extends TestCase
         $this->assertSame($user->getKey(), $activity->causer?->getKey());
     }
 
-    public function testCanLogActivityUsingAnAnonymousCauser(): void
+    public function testResolvesTheDefaultCauserWhenTheActivityIsLoggedNotWhenTheLoggerIsBuilt(): void
     {
-        activity()
-            ->causedByAnonymous()
-            ->log('hello poetsvrouwman');
+        $logger = activity();
+        Auth::login(User::query()->findOrFail(1));
+        $logger->log('late login');
+
+        $this->assertInstanceOf(User::class, $this->lastActivity()->causer);
+        $this->assertSame(1, $this->lastActivity()->causer_id);
+    }
+
+    public function testDoesNotResolveTheCauserWhenTheFacadeIsResolved(): void
+    {
+        $this->app->bind(
+            ActivityLogger::class,
+            static fn (): never => throw new RuntimeException('logger resolved'),
+        );
+        $this->app->scoped(
+            CauserResolver::class,
+            static fn (): never => throw new RuntimeException('resolver resolved'),
+        );
+
+        ActivityFacade::macro('registered_only', static fn (): null => null);
+        ActivityFacade::beforeLogging(static function (): void {
+        });
+
+        $this->assertTrue(ActivityFacade::hasMacro('registered_only'));
+    }
+
+    public function testPreservesAnExplicitlyResolvedAnonymousCauser(): void
+    {
+        $default = User::query()->findOrFail(1);
+        $this->app->make(CauserResolver::class)->resolveUsing(static fn ($subject) => $subject?->getKey() === 2 ? null : $default);
+
+        activity()->causedBy(User::query()->findOrFail(2))->log('anonymous');
 
         $this->assertNull($this->lastActivity()->causer_id);
         $this->assertNull($this->lastActivity()->causer_type);
     }
 
-    public function testAnonymousCauserOverridesTheLoggedInUser(): void
+    public function testPreservesAnExplicitCauserWithoutAPrimaryKey(): void
+    {
+        Auth::login(User::query()->findOrFail(1));
+        $causer = new User;
+
+        $activity = activity()->causedBy($causer)->log('unsaved causer');
+
+        $this->assertSame($causer, $activity->causer);
+        $this->assertNull($activity->causer_id);
+    }
+
+    public function testResolvesAFreshDefaultCauserWhenReusingALoggerAfterAnonymousLogging(): void
+    {
+        $logger = activity()->causedByAnonymous();
+        Auth::login(User::query()->findOrFail(1));
+        $this->assertNull($logger->log('anonymous')->causer_id);
+
+        Auth::login(User::query()->findOrFail(2));
+        $this->assertSame(2, $logger->log('authenticated')->causer_id);
+    }
+
+    public function testPreservesACauserAssociatedThroughTap(): void
+    {
+        Auth::login(User::query()->findOrFail(1));
+        activity()->tap(static fn (Activity $activity) => $activity->causer()->associate(User::query()->findOrFail(2)))->log('explicit');
+        $this->assertSame(2, $this->lastActivity()->causer_id);
+    }
+
+    public function testMakesTheDefaultCauserAvailableToTapAndPreservesItsChanges(): void
+    {
+        Auth::login(User::query()->findOrFail(1));
+        activity()->tap(static function (Activity $activity): void {
+            $activity->properties = collect(['name' => $activity->causer->name]);
+            $activity->causer()->dissociate();
+        })->log('anonymous');
+
+        $activity = $this->lastActivity();
+        $this->assertSame('name 1', $activity->getProperty('name'));
+        $this->assertNull($activity->causer_id);
+        $this->assertNull($activity->causer_type);
+    }
+
+    public function testMakesTheDefaultCauserAvailableToDescriptionPlaceholdersAndBeforeLoggingCallbacks(): void
+    {
+        $causer = User::query()->firstOrFail();
+        $subject = new class extends Article {
+            /**
+             * Modify the activity before it is logged.
+             */
+            public function beforeActivityLogged(Activity $activity, string $eventName): void
+            {
+                $activity->setAttribute(
+                    'properties',
+                    $activity->properties->put(
+                        'subject_hook_causer',
+                        $activity->causer?->getKey(),
+                    ),
+                );
+            }
+        };
+        $logger = activity();
+        Auth::login($causer);
+        LogActivityAction::beforeLogging(function (Activity $activity): void {
+            $activity->setAttribute(
+                'properties',
+                $activity->properties->put(
+                    'global_callback_causer',
+                    $activity->causer?->getKey(),
+                ),
+            );
+        });
+
+        $logger->performedOn($subject)->log('Causer :causer.name');
+
+        $activity = Activity::query()->firstOrFail();
+
+        $this->assertSame('Causer name 1', $activity->description);
+        $this->assertSame($causer->getKey(), $activity->getProperty('subject_hook_causer'));
+        $this->assertSame($causer->getKey(), $activity->getProperty('global_callback_causer'));
+    }
+
+    public function testCanLogActivityUsingAnAnonymousCauser(): void
+    {
+        $activity = activity()
+            ->causedBy(User::query()->findOrFail(1))
+            ->causedByAnonymous()
+            ->log('hello poetsvrouwman');
+
+        $this->assertNull($activity->causer);
+        $this->assertNull($this->lastActivity()->causer_id);
+        $this->assertNull($this->lastActivity()->causer_type);
+    }
+
+    public function testWillOverrideTheLoggedInUserAsTheCauserWhenAnAnonymousCauserIsSpecified(): void
     {
         Auth::login(User::query()->findOrFail(1));
 
@@ -352,7 +507,7 @@ class ActivityLoggerTest extends TestCase
         );
     }
 
-    public function testCanReplacePlaceholdersWithObjectPropertiesAndAccessors(): void
+    public function testCanReplaceThePlaceholdersWithObjectPropertiesAndAccessors(): void
     {
         $article = Article::create([
             'name' => 'article name',
@@ -395,7 +550,7 @@ class ActivityLoggerTest extends TestCase
         $this->assertSame($description, $this->lastActivity()->description);
     }
 
-    public function testReturnsTheConfiguredCustomActivityModelAfterLogging(): void
+    public function testReturnsAnInstanceOfTheActivityLogAfterLoggingWhenUsingACustomModel(): void
     {
         $activityModel = new class extends Activity {
         };
@@ -566,7 +721,7 @@ class ActivityLoggerTest extends TestCase
         $this->assertSame('outer', $this->lastActivity()->description);
     }
 
-    public function testWillDisableLogsForACallbackWithoutAffectingDisabledState(): void
+    public function testWillDisableLogsForACallbackWithoutAffectingPreviousStateEvenWhenAlreadyDisabled(): void
     {
         activity()->disableLogging();
 
@@ -582,7 +737,7 @@ class ActivityLoggerTest extends TestCase
         $this->assertNull($this->getLastActivity());
     }
 
-    public function testWillRestoreDisabledStateWhenTheCallbackThrows(): void
+    public function testWillDisableLogsForACallbackWithoutAffectingPreviousStateEvenWithException(): void
     {
         activity()->disableLogging();
 

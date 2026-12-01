@@ -208,6 +208,21 @@ The `createdAt()` method uses the activity model's configured created-at column.
 
 Use `activity('security')`, `useLog()`, or `inLog()` to select a log. These methods, `LogOptions::useLogName()`, and the `inLog` query scope also accept backed enums. Their backing values are stored as strings. Passing `null` to `activity()` selects `default_log_name`; empty string and `"0"` are valid, distinct log names. Calling `useLog(null)` or `inLog(null)` explicitly sets the pending activity's log name to `null`.
 
+To read the log name back as an enum, register a custom activity model and add the cast to the model's existing casts:
+
+```php
+use App\Enums\LogName;
+use Hypervel\ActivityLog\Models\Activity as BaseActivity;
+
+class Activity extends BaseActivity
+{
+    protected function casts(): array
+    {
+        return [...parent::casts(), 'log_name' => LogName::class];
+    }
+}
+```
+
 <a name="placeholders"></a>
 ### Placeholders
 
@@ -233,7 +248,7 @@ activity()
     ->log('Invoice approved');
 ```
 
-The default causer has already been associated when the tap runs.
+The default causer is available when the tap runs. If the callback replaces or clears the causer, `log()` preserves that choice.
 
 <a name="conditional-logging"></a>
 ### Conditional Logging
@@ -596,9 +611,9 @@ ACTIVITY_LOG_BUFFER_BATCH_SIZE=500
 Buffered activities are kept in memory for the current coroutine and are never combined with activities from another request or job. The buffer is created only when the first activity needs it.
 
 > [!WARNING]
-> Buffering is not a durable queue. If you need activities to survive a worker crash or to be delivered across database connections, use an application outbox or queue.
+> A worker crash can lose activities still in memory. If those activities must survive a crash, use a durable queue or transactional outbox.
 
-Buffered activities are written in call order. Custom columns, timestamp settings, and database defaults are preserved.
+The buffer writes each bounded batch in one transaction. Consecutive activities with the same columns share an insert. This preserves logging order and lets the database apply defaults to omitted columns. The activity model controls its timestamps.
 
 Before enabling buffering, keep these differences in mind:
 
@@ -612,11 +627,11 @@ A UUID/ULID key can therefore exist before the row is persisted. Do not treat a 
 <a name="transactions"></a>
 ### Transactions
 
-An activity prepared while its own activity connection is transacting is staged against that exact connection. The outer commit makes it eligible for insertion; rollback discards it. Savepoint order is preserved, and a transaction on another connection does not decide its outcome.
+A buffered activity prepared inside a transaction on the activity model's connection becomes eligible for insertion when the outer transaction commits. Rolling back discards it. Savepoint order is preserved. If the subject uses a different connection, its transaction does not control the activity write, even when the activity was recorded by a model event.
 
-After the domain transaction commits, buffered activities are written in a new transaction. Activities from rolled-back transactions are discarded, but the later insert is not atomic with your domain changes. A crash between the two commits can lose the activity.
+When the activity and domain models share a connection, buffered activities are written in a new transaction after the domain transaction commits. A crash between the two commits can lose the activity. On a separate connection, the activity can be written before the domain transaction finishes.
 
-If the activity must commit atomically with domain data, disable buffering and write it immediately using the same transaction and connection. For durable or cross-connection delivery, use an application outbox.
+If the activity must commit atomically with domain data, disable buffering and write it immediately using the same transaction and connection. If delivery to a separate audit database must be guaranteed for each committed domain change, write an outbox record in the domain transaction and have a worker deliver it to the audit database.
 
 Calling `ActivityBuffer::flush()` while the buffer has work and its activity connection has an open application transaction throws. It drains rows in call order and stops at the first activity whose transaction outcome is still pending.
 
@@ -741,7 +756,7 @@ Review custom models, actions, callbacks, and tests for these public differences
 - `activity()` selects the default log name only for `null`, not empty string or `"0"`;
 - automatic logging does not call `fresh()` unless `refreshBeforeLogging()` is enabled inside a transaction;
 - dotted relation keys retain the configured spelling;
-- buffering is coroutine-scoped, bounded, and transaction-aware;
+- buffering is coroutine-scoped and bounded; a transaction on a separate subject connection does not defer or discard an activity write;
 - `setLogStatus()` is replaced by `enableLogging()`, `disableLogging()`, and `withoutLogging()`;
 - Hypervel clears registered callbacks between tests.
 

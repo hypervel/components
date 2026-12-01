@@ -210,8 +210,8 @@ class ActivityBuffer implements NonCopyableContext
         $firstStaged = array_key_first($this->staged);
         $records = [];
 
-        // Claim before writing: transaction callbacks and events may re-enter
-        // the buffer, and must never observe or insert this in-flight batch.
+        // Claim the batch before writing so reentrant callbacks cannot insert it again.
+        // Keep it removed on failure: if the commit outcome is unknown, a retry can duplicate rows.
         foreach (array_slice($this->pending, 0, $this->batchSize(), preserve_keys: true) as $sequence => $record) {
             if ($firstStaged !== null && $sequence >= $firstStaged) {
                 break;
@@ -363,6 +363,8 @@ class ActivityBuffer implements NonCopyableContext
 
     /**
      * Ensure the activity still targets the configured connection and table.
+     *
+     * All rows in this buffer share an insert target and its transaction callbacks.
      */
     protected function ensurePersistenceTargetWasNotChanged(ActivityContract&Model $activity): void
     {

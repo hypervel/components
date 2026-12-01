@@ -108,6 +108,7 @@ class CleanActivityLogAction
             ->where($createdAtColumn, '<', $cutOffDate);
 
         if ($logName !== null) {
+            // Custom activity models implement the storage contract and may have no inLog scope.
             $query->where('log_name', $logName);
         }
 

@@ -168,12 +168,12 @@ class CauserResolver
     /**
      * Determine whether a resolver result can identify a causer.
      */
-    protected function isResolvable(mixed $causer): bool
+    protected function isResolvable(mixed $model): bool
     {
-        return $causer instanceof Model
-            || is_int($causer)
-            || is_string($causer)
-            || $causer === null;
+        return $model instanceof Model
+            || is_int($model)
+            || is_string($model)
+            || $model === null;
     }
 
     /**
