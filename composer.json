@@ -386,6 +386,11 @@
     "autoload-dev": {
         "psr-4": {
             "Hypervel\\Tests\\": "tests/",
+            "Hypervel\\Tests\\SdkGenerator\\Fixtures\\AnalysedSdk\\": [
+                "types/SdkGenerator/AnalysedSdk/src/",
+                "types/SdkGenerator/AnalysedSdk/generated/"
+            ],
+            "Hypervel\\Tests\\SdkGenerator\\Fixtures\\ExternalSdk\\": "tests/SdkGenerator/Fixtures/ExternalSdk/src/",
             "Workbench\\App\\": "src/testbench/workbench/app/",
             "Workbench\\Database\\Factories\\": "src/testbench/workbench/database/factories/",
             "Workbench\\Database\\Seeders\\": "src/testbench/workbench/database/seeders/"

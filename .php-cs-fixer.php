@@ -122,6 +122,8 @@ return (new Config)
             // These deliberately omit strict_types so PHP applies its native weak scalar conversion.
             ->notPath('src/container/src/NativeInvoker.php')
             ->notPath('src/data/src/Support/Creation/NativeScalar.php')
+            // The SDK fixture is compared byte-for-byte with fresh generator output.
+            ->exclude('types/SdkGenerator/AnalysedSdk/generated')
             ->notPath('tests/Data/Fixtures/PhpDocTypeContext.php')
             ->notPath('tests/Foundation/Fixtures/fake-compiled-view.php')
             // Analyzer data and the fixture application mirror upstream Larastan fixtures, whose syntax and line numbers are deliberate.

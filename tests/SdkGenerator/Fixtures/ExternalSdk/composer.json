@@ -1,0 +1,13 @@
+{
+    "autoload": {
+        "psr-4": {
+            "Hypervel\\Tests\\SdkGenerator\\Fixtures\\ExternalSdk\\": ["src/", "generated/"]
+        }
+    },
+    "require": {
+        "php": "^8.4",
+        "hypervel/data": "^0.4",
+        "hypervel/saloon": "^0.4",
+        "hypervel/support": "^0.4"
+    }
+}
