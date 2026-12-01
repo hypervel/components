@@ -212,6 +212,11 @@ Compatible named models may share a class; conflicting models need separate
 names or namespaces. Configuration methods with a `source` argument can target
 one source by its key.
 
+All sources share one connector. If two sources in different PHP namespaces
+both expose an `Items` resource, give one of them a distinct name in the
+`naming()` callback. For example, `$names->resource('Items', 'BillingItemsResource', source: 'billing')`
+lets callers use `$cloud->items()` and `$cloud->billingItems()` on the same connector.
+
 ### Correcting A Description
 
 When a description disagrees with the provider's API, use `SpecPatch` instead
