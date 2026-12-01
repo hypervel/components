@@ -248,7 +248,7 @@ activity()
     ->log('Invoice approved');
 ```
 
-The default causer has already been associated when the tap runs.
+The default causer is available when the tap runs. If the callback replaces or clears the causer, `log()` preserves that choice.
 
 <a name="conditional-logging"></a>
 ### Conditional Logging
@@ -611,9 +611,9 @@ ACTIVITY_LOG_BUFFER_BATCH_SIZE=500
 Buffered activities are kept in memory for the current coroutine and are never combined with activities from another request or job. The buffer is created only when the first activity needs it.
 
 > [!WARNING]
-> Buffering is not a durable queue. If you need activities to survive a worker crash or to be delivered across database connections, use an application outbox or queue.
+> A worker crash can lose activities still in memory. If those activities must survive a crash, use a durable queue or transactional outbox.
 
-Buffered activities are written in call order. Custom columns, timestamp settings, and database defaults are preserved.
+The buffer writes each bounded batch in one transaction. Consecutive activities with the same columns share an insert. This preserves logging order and lets the database apply defaults to omitted columns. The activity model controls its timestamps.
 
 Before enabling buffering, keep these differences in mind:
 
@@ -631,7 +631,7 @@ A buffered activity prepared inside a transaction on the activity model's connec
 
 When the activity and domain models share a connection, buffered activities are written in a new transaction after the domain transaction commits. A crash between the two commits can lose the activity. On a separate connection, the activity can be written before the domain transaction finishes.
 
-If the activity must commit atomically with domain data, disable buffering and write it immediately using the same transaction and connection. For durable or cross-connection delivery, use an application outbox.
+If the activity must commit atomically with domain data, disable buffering and write it immediately using the same transaction and connection. If delivery to a separate audit database must be guaranteed for each committed domain change, write an outbox record in the domain transaction and have a worker deliver it to the audit database.
 
 Calling `ActivityBuffer::flush()` while the buffer has work and its activity connection has an open application transaction throws. It drains rows in call order and stops at the first activity whose transaction outcome is still pending.
 
