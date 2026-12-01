@@ -111,6 +111,7 @@
     - [Head](/docs/{{version}}/head)
     - [Horizon](/docs/{{version}}/horizon)
     - [Inertia](/docs/{{version}}/inertia)
+    - [JMESPath](/docs/{{version}}/jmespath)
     - [Nested Set](/docs/{{version}}/nested-set)
     - [OpenTelemetry](/docs/{{version}}/opentelemetry)
     - [Passport](/docs/{{version}}/passport)
