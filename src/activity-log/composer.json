@@ -1,0 +1,69 @@
+{
+    "name": "hypervel/activity-log",
+    "type": "library",
+    "description": "Coroutine-safe activity logging for Hypervel applications.",
+    "license": "MIT",
+    "keywords": [
+        "php",
+        "swoole",
+        "activity-log",
+        "hypervel"
+    ],
+    "authors": [
+        {
+            "name": "Albert Chen",
+            "email": "albert@hypervel.org"
+        },
+        {
+            "name": "Raj Siva-Rajah",
+            "homepage": "https://github.com/binaryfire"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/hypervel/components/issues",
+        "source": "https://github.com/hypervel/components"
+    },
+    "autoload": {
+        "psr-4": {
+            "Hypervel\\ActivityLog\\": "src/"
+        },
+        "files": [
+            "src/helpers.php"
+        ]
+    },
+    "require": {
+        "php": "^8.4",
+        "hypervel/attributes": "^0.4",
+        "hypervel/auth": "^0.4",
+        "hypervel/collections": "^0.4",
+        "hypervel/conditionable": "^0.4",
+        "hypervel/config": "^0.4",
+        "hypervel/console": "^0.4",
+        "hypervel/container": "^0.4",
+        "hypervel/context": "^0.4",
+        "hypervel/contracts": "^0.4",
+        "hypervel/coroutine": "^0.4",
+        "hypervel/database": "^0.4",
+        "hypervel/events": "^0.4",
+        "hypervel/foundation": "^0.4",
+        "hypervel/macroable": "^0.4",
+        "hypervel/queue": "^0.4",
+        "hypervel/support": "^0.4",
+        "laravel/serializable-closure": "^2.0.11",
+        "nesbot/carbon": "^3.13.1",
+        "symfony/console": "^8.1.10"
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-main": "0.4-dev"
+        },
+        "hypervel": {
+            "providers": [
+                "Hypervel\\ActivityLog\\ActivityLogServiceProvider"
+            ]
+        }
+    }
+}

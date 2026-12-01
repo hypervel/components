@@ -1,0 +1,173 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hypervel\ActivityLog\Actions;
+
+use Closure;
+use Hypervel\ActivityLog\Contracts\Activity as ActivityContract;
+use Hypervel\ActivityLog\Exceptions\CouldNotLogActivity;
+use Hypervel\ActivityLog\Support\ActivityBuffer;
+use Hypervel\ActivityLog\Support\ActivityLogConfiguration;
+use Hypervel\Contracts\Container\Container;
+use Hypervel\Database\Eloquent\Model;
+use Hypervel\Support\Attributes\BootOnly;
+use Hypervel\Support\Str;
+
+class LogActivityAction
+{
+    protected const string PLACEHOLDER_PATTERN = '/:[a-z0-9._-]+(?<![.])/i';
+
+    /** @var list<Closure(ActivityContract&Model): void> */
+    protected static array $beforeLoggingCallbacks = [];
+
+    public function __construct(
+        protected ActivityLogConfiguration $configuration,
+        protected Container $container,
+    ) {
+    }
+
+    /**
+     * Register a callback to run before an activity is persisted.
+     *
+     * The callback persists in a static property for the worker lifetime
+     * and affects every subsequent request.
+     *
+     * @param Closure(ActivityContract&Model): void $callback
+     */
+    #[BootOnly]
+    public static function beforeLogging(Closure $callback): void
+    {
+        static::$beforeLoggingCallbacks[] = $callback;
+    }
+
+    // REMOVED: clearBeforeLoggingCallbacks() duplicated package test cleanup;
+    // flushState() is the single reset for this worker-lifetime registry.
+
+    /**
+     * Prepare and persist an activity.
+     */
+    public function execute(ActivityContract&Model $activity, string $description): ActivityContract&Model
+    {
+        $activity->setAttribute(
+            'description',
+            $this->resolveDescription($activity, $description),
+        );
+
+        $this->transformChanges($activity);
+
+        $this->beforeActivityLogged($activity);
+
+        foreach (static::$beforeLoggingCallbacks as $callback) {
+            $callback($activity);
+        }
+
+        $this->save($activity);
+
+        return $activity;
+    }
+
+    /**
+     * Resolve placeholders in the activity description.
+     */
+    protected function resolveDescription(ActivityContract&Model $activity, string $description): string
+    {
+        $activityDescription = $activity->getAttribute('description');
+
+        return $this->replacePlaceholders(
+            $activityDescription === null ? $description : (string) $activityDescription,
+            $activity,
+        );
+    }
+
+    /**
+     * Transform activity changes before persistence.
+     */
+    protected function transformChanges(ActivityContract&Model $activity): void
+    {
+    }
+
+    /**
+     * Invoke the subject's activity hook when available.
+     */
+    protected function beforeActivityLogged(ActivityContract&Model $activity): void
+    {
+        $subject = $activity->getRelationValue('subject');
+
+        if (! $subject instanceof Model) {
+            return;
+        }
+
+        if (! method_exists($subject, 'beforeActivityLogged')) {
+            return;
+        }
+
+        $subject->beforeActivityLogged(
+            $activity,
+            $activity->getAttribute('event') ?? '',
+        );
+    }
+
+    /**
+     * Persist or buffer the activity.
+     */
+    protected function save(ActivityContract&Model $activity): void
+    {
+        if ($this->shouldBuffer()) {
+            $this->container->make(ActivityBuffer::class)->add($activity);
+
+            return;
+        }
+
+        if (! $activity->save()) {
+            throw CouldNotLogActivity::activityCouldNotBePersisted();
+        }
+    }
+
+    /**
+     * Determine whether activities should be buffered.
+     */
+    protected function shouldBuffer(): bool
+    {
+        return $this->configuration->bufferEnabled();
+    }
+
+    /**
+     * Replace supported placeholders in a description.
+     */
+    protected function replacePlaceholders(string $description, ActivityContract&Model $activity): string
+    {
+        /** @var string $resolved */
+        $resolved = preg_replace_callback(self::PLACEHOLDER_PATTERN, function (array $matches) use ($activity): string {
+            $match = $matches[0];
+
+            $attribute = Str::before(Str::after($match, ':'), '.');
+
+            if (! in_array($attribute, ['subject', 'causer', 'properties'], true)) {
+                return $match;
+            }
+
+            $propertyName = substr($match, strpos($match, '.') + 1);
+
+            $attributeValue = $activity->getAttribute($attribute);
+
+            if ($attributeValue === null) {
+                return $match;
+            }
+
+            $value = data_get($attributeValue, $propertyName, $match);
+
+            return $value === null ? $match : (string) $value;
+        }, $description);
+
+        return $resolved;
+    }
+
+    /**
+     * Flush all static state.
+     */
+    public static function flushState(): void
+    {
+        static::$beforeLoggingCallbacks = [];
+    }
+}
