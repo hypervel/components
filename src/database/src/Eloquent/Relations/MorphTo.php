@@ -183,6 +183,25 @@ class MorphTo extends BelongsTo
 
         $ownerKey = $this->getDeclaredOwnerKeyName() ?? $instance->getKeyName();
 
+        $query = $this->newQueryForType($instance);
+        $whereIn = $this->whereInMethod($instance, $ownerKey);
+
+        return $query->{$whereIn}(
+            $instance->qualifyColumn($ownerKey),
+            $this->gatherKeysByType($type, $instance->getKeyType())
+        )->get();
+    }
+
+    /**
+     * Build the constrained query for one concrete morph target.
+     *
+     * @param TRelatedModel $instance
+     * @return Builder<TRelatedModel>
+     *
+     * @internal
+     */
+    public function newQueryForType(Model $instance): Builder
+    {
         $query = $this->replayMacros($instance->newQuery())
             ->mergeConstraintsFrom($this->getQuery())
             ->with(array_merge(
@@ -197,12 +216,7 @@ class MorphTo extends BelongsTo
             $callback($query);
         }
 
-        $whereIn = $this->whereInMethod($instance, $ownerKey);
-
-        return $query->{$whereIn}(
-            $instance->qualifyColumn($ownerKey),
-            $this->gatherKeysByType($type, $instance->getKeyType())
-        )->get();
+        return $query;
     }
 
     /**

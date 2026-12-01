@@ -952,12 +952,12 @@ class Builder implements BuilderContract
     }
 
     /**
-     * Read explicit fields and belongs-to relationships as arrays of database values.
+     * Read explicit fields and relationships as arrays of database values.
      *
      * A field keyed by column name can supply a formatter for the raw value.
      *
      * @param array<array-key, Closure|string> $fields
-     * @param array<string, array<array-key, Closure|string>> $relations
+     * @param array<string, array|MorphProjection> $relations
      * @return ReadProjection<TModel>
      */
     public function project(array $fields, array $relations = []): ReadProjection

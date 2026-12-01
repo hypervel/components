@@ -87,9 +87,9 @@ class MorphToMany extends BelongsToMany
         return $this;
     }
 
-    public function addEagerConstraints(array $models): void
+    public function addEagerConstraintsForKeys(array $keys): void
     {
-        parent::addEagerConstraints($models);
+        parent::addEagerConstraintsForKeys($keys);
 
         $this->query->where($this->qualifyPivotColumn($this->morphType), $this->morphClass);
     }

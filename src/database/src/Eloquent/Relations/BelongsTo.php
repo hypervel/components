@@ -93,6 +93,16 @@ class BelongsTo extends Relation
 
     public function addEagerConstraints(array $models): void
     {
+        $this->addEagerConstraintsForKeys($this->getEagerModelKeys($models));
+    }
+
+    /**
+     * Constrain an eager read using the distinct keys from its parent rows.
+     *
+     * @internal
+     */
+    public function addEagerConstraintsForKeys(array $keys): void
+    {
         // We'll grab the primary key name of the related models since it could be set to
         // a non-standard name and not "id". We will then construct the constraint for
         // our eagerly loading query so it returns the proper models from execution.
@@ -100,7 +110,7 @@ class BelongsTo extends Relation
 
         $whereIn = $this->whereInMethod($this->related, $this->ownerKey);
 
-        $this->whereInEager($whereIn, $key, $this->getEagerModelKeys($models));
+        $this->whereInEager($whereIn, $key, $keys);
     }
 
     /**

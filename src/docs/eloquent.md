@@ -602,7 +602,7 @@ DB::transaction(function () use ($flight) {
 <a name="read-projections"></a>
 ### Read Projections
 
-When a read endpoint only needs a few database columns, you may call `project` on its Eloquent query. Specify the fields the endpoint may return and, optionally, the fields from each direct `belongsTo` relationship:
+When a read endpoint only needs a few database columns, you may call `project` on its Eloquent query. Specify the fields the endpoint may return and, optionally, the fields from each relationship:
 
 ```php
 $posts = Post::query()
@@ -623,7 +623,31 @@ $amounts = Invoice::query()->project([
 ])->get()->all();
 ```
 
-Related rows are formatted once per query result, even when several parents share the same row. Each execution reads fresh data. Projections currently support direct, non-polymorphic `belongsTo` relationships.
+You can nest a relationship inside its parent's field list. Eloquent loads each relationship in a batch, honoring its SQL constraints, ordering and scopes. A missing singular relation produces `null`; a plural relation with no matches produces an empty array. On a many-to-many relation, declare fields under `pivot` (or the name supplied to `as()`) to include those pivot values:
+
+```php
+$authors = Author::query()->project(['name'], [
+    'posts' => [
+        'title',
+        'tags' => ['name', 'pivot' => ['position']],
+    ],
+])->get();
+```
+
+A `morphTo` may use a common field list or a different list for each target model. Use `MorphProjection` to name the allowed model classes; other types return `null`. Eloquent resolves morph map aliases and loads each allowed type separately:
+
+```php
+use Hypervel\Database\Eloquent\MorphProjection;
+
+$feed = Activity::query()->project(['id'], [
+    'subject' => new MorphProjection([
+        Post::class => ['title', 'author' => ['name']],
+        Photo::class => ['url'],
+    ]),
+])->get();
+```
+
+Each execution reads fresh data. A shared `belongsTo` target is formatted once for the batch. Matching and output use database values; model defaults such as `withDefault()` do not synthesize projected rows.
 
 <a name="collections"></a>
 ### Collections

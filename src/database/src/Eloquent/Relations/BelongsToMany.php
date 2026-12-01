@@ -228,12 +228,22 @@ class BelongsToMany extends Relation
 
     public function addEagerConstraints(array $models): void
     {
+        $this->addEagerConstraintsForKeys($this->getKeys($models, $this->parentKey));
+    }
+
+    /**
+     * Constrain an eager read using the distinct keys from its parent rows.
+     *
+     * @internal
+     */
+    public function addEagerConstraintsForKeys(array $keys): void
+    {
         $whereIn = $this->whereInMethod($this->parent, $this->parentKey);
 
         $this->whereInEager(
             $whereIn,
             $this->getQualifiedForeignPivotKeyName(),
-            $this->getKeys($models, $this->parentKey)
+            $keys
         );
     }
 
