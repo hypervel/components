@@ -501,8 +501,16 @@ class Arr
             return value($default);
         }
 
+        // Unlike Laravel, the base class checks plain array segments directly. A subclass keeps
+        // its accessible() and exists() overrides.
+        $native = static::class === self::class;
+
         foreach (explode('.', (string) $key) as $segment) {
-            if (static::accessible($array) && static::exists($array, $segment)) {
+            $exists = $native && is_array($array)
+                ? array_key_exists($segment, $array)
+                : static::accessible($array) && static::exists($array, $segment);
+
+            if ($exists) {
                 $array = $array[$segment];
             } else {
                 return value($default);
@@ -823,10 +831,11 @@ class Arr
             $items = array_map($callback, $array, $keys);
         } catch (ArgumentCountError) {
             // @phpstan-ignore argument.type (only reached by callbacks that reject the key argument, such as internal functions)
-            $items = array_map($callback, $array);
+            return array_map($callback, $array);
         }
 
-        return array_combine($keys, $items);
+        // A list already has the keys array_combine() would assign.
+        return array_is_list($array) ? $items : array_combine($keys, $items);
     }
 
     /**

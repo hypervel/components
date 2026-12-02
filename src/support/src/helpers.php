@@ -262,7 +262,7 @@ if (! function_exists('once')) {
     function once(callable $callback): mixed
     {
         $onceable = Onceable::tryFromTrace(
-            debug_backtrace(DEBUG_BACKTRACE_PROVIDE_OBJECT, 2),
+            debug_backtrace(DEBUG_BACKTRACE_PROVIDE_OBJECT | DEBUG_BACKTRACE_IGNORE_ARGS, 2),
             $callback,
         );
 

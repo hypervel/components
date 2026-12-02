@@ -95,7 +95,9 @@ class PostgresConnection extends PdoConnection
                 ? $this->readConnectionConfig
                 : $this->config;
 
-        return (bool) ($config['options'][PDO::ATTR_EMULATE_PREPARES] ?? false);
+        // The PDO option, then the named setting, then the framework's default. A connector that changes
+        // the mode only through its own default options cannot be seen from here.
+        return (bool) ($config['options'][PDO::ATTR_EMULATE_PREPARES] ?? $config['emulate_prepares'] ?? true);
     }
 
     /**

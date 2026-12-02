@@ -48,6 +48,25 @@ class OnceableTest extends TestCase
         $this->assertNotSame($onceableA->hash, $onceableC->hash);
     }
 
+    public function testHashingAnObjectCapturedByReferenceLeavesTheReferenceIntact(): void
+    {
+        $object = new OnceHashStub('first');
+        $captured = $object;
+        $callback = function () use (&$captured): OnceHashStub {
+            return $captured;
+        };
+
+        $trace = debug_backtrace(DEBUG_BACKTRACE_PROVIDE_OBJECT, 2);
+        $first = Onceable::tryFromTrace($trace, $callback);
+        $this->assertNotNull($first);
+        $this->assertSame($object, $captured);
+        $captured = new OnceHashStub('second');
+        $second = Onceable::tryFromTrace($trace, $callback);
+        $this->assertNotNull($second);
+        $this->assertNotSame($first->hash, $second->hash);
+        $this->assertSame($captured, $callback());
+    }
+
     /**
      * Create a onceable from the calling method.
      */

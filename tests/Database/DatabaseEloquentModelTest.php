@@ -748,6 +748,34 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertSame(CarbonImmutable::class, $model->updated_at::class);
     }
 
+    public function testDateSerializationCallsCustomJsonOnACopy(): void
+    {
+        $date = new class('2026-01-02') extends CarbonImmutable {
+            public int $calls = 0;
+
+            /**
+             * Include the invocation count in the custom date representation.
+             */
+            public function toJSON(): string
+            {
+                return 'custom-' . ++$this->calls;
+            }
+        };
+        $model = new class extends Model {
+            /**
+             * Return the date as supplied by the driver.
+             */
+            protected function asDateTime(mixed $value): CarbonInterface
+            {
+                return $value;
+            }
+        };
+        $model->setRawAttributes(['created_at' => $date]);
+
+        $this->assertSame(['created_at' => 'custom-1'], $model->toArray());
+        $this->assertSame(0, $date->calls);
+    }
+
     public function testTimestampsAreReturnedAsObjectsOnCreate(): void
     {
         $timestamps = [
@@ -1229,6 +1257,7 @@ class DatabaseEloquentModelTest extends TestCase
         ]));
         $model->setRelation('partner', new ModelStub(['name' => 'abby']));
         $model->setRelation('group', null);
+        $model->setRelation('unsupported', 'skip this value');
         $model->setRelation('multi', new BaseCollection);
         $array = $model->toArray();
 
@@ -1238,6 +1267,7 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertSame('boom', $array['names'][1]['bam']);
         $this->assertSame('abby', $array['partner']['name']);
         $this->assertNull($array['group']);
+        $this->assertArrayNotHasKey('unsupported', $array);
         $this->assertSame([], $array['multi']);
         $this->assertFalse(isset($array['password']));
 
@@ -1551,6 +1581,21 @@ class DatabaseEloquentModelTest extends TestCase
         $model = new ModelStub;
 
         $this->assertSame('stub.column', $model->qualifyColumn('column'));
+    }
+
+    public function testEmptyFillsStillApplyTheModelsFillableFilter(): void
+    {
+        $model = new class extends Model {
+            protected array $fillable = ['name'];
+
+            protected function fillableFromArray(array $attributes): array
+            {
+                return parent::fillableFromArray($attributes + ['name' => 'default']);
+            }
+        };
+
+        $model->fill(['name' => 'changed']);
+        $this->assertSame('default', $model->fill([])->name);
     }
 
     public function testForceFillMethodFillsGuardedAttributes(): void
@@ -1940,6 +1985,28 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertSame('dark', $model->settings['theme']);
         $this->assertSame('{"theme":"dark"}', $model->getRawOriginal('settings'));
         $this->assertSame([], $model->getDirty());
+    }
+
+    public function testReplacingACastWritesBackItsCachedObjectFirst(): void
+    {
+        $model = (new ModelStub)->mergeCasts(['settings' => AsArrayObject::class]);
+        $model->setRawAttributes(['settings' => '{"theme":"light"}'], true);
+        $model->settings['theme'] = 'dark';
+
+        $model->mergeCasts(['settings' => 'string']);
+
+        $this->assertSame('{"theme":"dark"}', $model->settings);
+    }
+
+    public function testRedeclaringACastKeepsItsCachedObject(): void
+    {
+        $model = (new ModelStub)->mergeCasts(['settings' => AsArrayObject::class]);
+        $model->setRawAttributes(['settings' => '{"theme":"light"}'], true);
+        $settings = $model->settings;
+
+        $model->mergeCasts(['settings' => AsArrayObject::class, 'name' => 'string']);
+
+        $this->assertSame($settings, $model->settings);
     }
 
     public function testCasterWritesToOtherAttributesSurviveAssignmentAndWriteback(): void
@@ -4032,7 +4099,7 @@ class DatabaseEloquentModelTest extends TestCase
         $reflection->setStaticPropertyValue('relationResolvers', [ModelStub::class => ['foo' => fn () => null]]);
         $reflection->setStaticPropertyValue('guardableColumns', [ModelStub::class => ['id']]);
         $reflection->setStaticPropertyValue('guardConfigurations', [ModelStub::class => ['guarded' => [], 'propertyDefault' => ['*']]]);
-        $reflection->setStaticPropertyValue('classAttributeOverrides', [ModelStub::class . '@attribute@property' => true]);
+        $reflection->setStaticPropertyValue('classAttributeOverrides', [ModelStub::class => [Table::class => ['table' => true]]]);
         $reflection->setStaticPropertyValue('classPropertyDeclarers', [ModelStub::class . '@table' => ModelStub::class]);
         $reflection->setStaticPropertyValue('mutatorCache', [ModelStub::class => ['foo']]);
         $reflection->setStaticPropertyValue('attributeMutatorCache', [ModelStub::class => ['foo' => true]]);

@@ -28,6 +28,7 @@
         "composer-runtime-api": "^2.2",
         "ext-pcntl": "*",
         "ext-posix": "*",
+        "laravel/serializable-closure": "^2.0.11",
         "mockery/mockery": "^1.6.15",
         "phpunit/phpunit": "~13.4.3",
         "symfony/console": "^8.1.10",

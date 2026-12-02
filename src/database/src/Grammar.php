@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Database;
 
 use Hypervel\Contracts\Database\Query\Expression;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Traits\Macroable;
 use RuntimeException;
 
@@ -61,10 +60,7 @@ abstract class Grammar
         if (str_contains($table, '.')) {
             $table = substr_replace($table, '.' . $prefix, strrpos($table, '.'), 1);
 
-            // Keep this explode() to avoid an extra Stringable allocation per call.
-            return (new Collection(explode('.', $table)))
-                ->map($this->wrapValue(...))
-                ->implode('.');
+            return implode('.', array_map($this->wrapValue(...), explode('.', $table)));
         }
 
         return $this->wrapValue($prefix . $table);
@@ -133,11 +129,17 @@ abstract class Grammar
      */
     protected function wrapSegments(array $segments): string
     {
-        return (new Collection($segments))->map(function ($segment, $key) use ($segments) {
-            return $key === count($segments) - 2
+        // Unlike Laravel, the table is the segment before the column, so a schema-qualified column
+        // prefixes its table and not its schema. A plain loop, as this runs for every identifier.
+        $table = count($segments) - 2;
+
+        foreach ($segments as $key => $segment) {
+            $segments[$key] = $key === $table
                 ? $this->wrapTable($segment)
                 : $this->wrapValue($segment);
-        })->implode('.');
+        }
+
+        return implode('.', $segments);
     }
 
     /**

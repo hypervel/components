@@ -284,6 +284,24 @@ class HttpRequestTest extends TestCase
         $this->assertSame('https://foo.com/?key=value%20with%20spaces', $request->fullUrlWithQuery(['key' => 'value with spaces']));
     }
 
+    public function testQueryStringFollowsChangesToTheRawValue(): void
+    {
+        $request = Request::create('http://foo.com/foo/bar?b=2&a=1');
+
+        $this->assertSame('a=1&b=2', $request->getQueryString());
+        $this->assertSame('http://foo.com/foo/bar?a=1&b=2', $request->fullUrl());
+
+        $request->server->set('QUERY_STRING', 'name=taylor');
+
+        $this->assertSame('name=taylor', $request->getQueryString());
+        $this->assertSame('http://foo.com/foo/bar?name=taylor', $request->fullUrl());
+
+        $request->server->set('QUERY_STRING', '');
+
+        $this->assertNull($request->getQueryString());
+        $this->assertSame('http://foo.com/foo/bar', $request->fullUrl());
+    }
+
     public function testFullUrlWithoutQueryMethod(): void
     {
         $request = Request::create('http://foo.com/foo/bar?name=taylor&age=30');

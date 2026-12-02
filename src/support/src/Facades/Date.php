@@ -101,6 +101,7 @@ use Hypervel\Support\DateFactory;
  * @method static void useDefault()
  * @method static void useFactory(\Carbon\Factory $factory)
  * @method static void useMonthsOverflow(mixed $monthsOverflow = true)
+ * @method static bool usesDefault()
  * @method static void useStrictMode(mixed $strictModeEnabled = true)
  * @method static void useYearsOverflow(mixed $yearsOverflow = true)
  * @method static mixed withTestNow(mixed $testNow, callable $callback)

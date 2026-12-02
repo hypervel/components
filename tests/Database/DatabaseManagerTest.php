@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Database\Capsule\Manager as DB;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionResolver;
@@ -46,6 +47,34 @@ class DatabaseManagerTest extends TestCase
             'driver' => 'sqlite',
             'database' => ':memory:',
         ]);
+    }
+
+    public function testDefaultConnectionIsNullWhenNoneIsConfigured(): void
+    {
+        $container = new Container;
+        $container->instance('config', new Repository([]));
+
+        $manager = new DatabaseManager($container, Double::for(ConnectionFactory::class)->strict());
+
+        $this->assertNull($manager->getDefaultConnection());
+    }
+
+    public function testCapsuleReadsConfigurationOnlyThroughTheRepositoryContract(): void
+    {
+        $repository = new Repository;
+        $config = Double::for(ConfigRepository::class)->strict();
+        $config->allows('set')->resolves($repository->set(...));
+        $config->allows('array')->resolves($repository->array(...));
+        $config->allows('nullableString')->resolves($repository->nullableString(...));
+
+        $container = new Container;
+        $container->instance('config', $config);
+
+        $db = new DB($container);
+        $db->addConnection(['driver' => 'sqlite', 'database' => ':memory:']);
+
+        $this->assertSame('default', $db->getDatabaseManager()->getDefaultConnection());
+        $this->assertSame(1, $db->getConnection()->scalar('select 1'));
     }
 
     public function testSetDefaultConnectionAcceptsEnums(): void

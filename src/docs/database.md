@@ -75,6 +75,21 @@ MySQL and MariaDB connections must configure either `strict` or `modes`. The shi
 
 If your application uses `NO_BACKSLASH_ESCAPES`, include it here instead of relying on the server's default mode. Hypervel uses this configuration to quote values correctly. Keep the backslash-escaping mode consistent across read and write connections.
 
+<a name="emulated-prepares"></a>
+#### Emulated Prepares
+
+MySQL, MariaDB, and PostgreSQL connections emulate prepared statements by default. Hypervel prepares a query, runs it once, and discards it, so a separate prepare on the server adds a network round trip to each prepared query. With emulation, PDO quotes the bound values itself and sends the finished query in one round trip:
+
+```php
+'emulate_prepares' => (bool) env('DB_EMULATE_PREPARES', true),
+```
+
+We recommend leaving this option enabled. If you need server-side prepared statements, set it to `false` on the connection. These connections also emulate prepares when the option is omitted, and a `PDO::ATTR_EMULATE_PREPARES` value in the connection's `options` array takes precedence over it. SQLite runs in-process, so there is no round trip to save.
+
+PostgreSQL connections bind boolean values to suit the configured mode. If a custom connector uses server-side prepares, set this option to `false` on the connection as well, including in any `read` or `write` configuration that differs.
+
+When emulating, MySQL 8.0.16 and later throw an exception if a bound string that is not a valid date is compared with a date column, instead of matching no rows. PostgreSQL rejects such values with or without emulation. Validate date input before using it in a query.
+
 <a name="sqlite-configuration"></a>
 #### SQLite Configuration
 
@@ -928,6 +943,14 @@ DB::unprepared('update users set votes = 100 where name = "Dries"');
 
 > [!WARNING]
 > Since unprepared statements do not bind parameters, they may be vulnerable to SQL injection. You should never allow user controlled values within an unprepared statement.
+
+MySQL and MariaDB connections accept one statement per call. To run several statements from a single string, enable PDO's multi-statement option in the connection's `options` array:
+
+```php
+'options' => [
+    \Pdo\Mysql::ATTR_MULTI_STATEMENTS => true,
+],
+```
 
 <a name="implicit-commits-in-transactions"></a>
 #### Implicit Commits

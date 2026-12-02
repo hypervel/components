@@ -16,6 +16,7 @@ use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Database\Query\Grammars\SQLiteGrammar;
 use Hypervel\Engine\Coroutine;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PDO;
@@ -629,6 +630,19 @@ class ConnectionResolverTest extends TestCase
             $this->assertSame('Y-m-d H:i:s.u', $resolver->connectionDateFormat('pgsql::write'));
             $this->assertFalse(CoroutineContext::has('__database.connection.pgsql'));
         });
+    }
+
+    #[TestWith(['connection'])]
+    #[TestWith(['getHeldConnection'])]
+    #[TestWith(['connectionDateFormat'])]
+    public function testConnectionLookupsRejectTheDirectSuffix(string $method): void
+    {
+        $resolver = $this->makeResolver('sqlite', new PoolManager(Container::getInstance()));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Database connection suffix [::direct] is not supported.');
+
+        $resolver->{$method}('sqlite::direct');
     }
 
     public function testConnectionDateFormatPrefersTheGrammarOfAHeldConnection(): void

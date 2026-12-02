@@ -33,6 +33,7 @@ use Hypervel\Database\Eloquent\Attributes\UseEloquentBuilder;
 use Hypervel\Database\Eloquent\Attributes\WithoutIncrementing;
 use Hypervel\Database\Eloquent\Attributes\WithoutTimestamps;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
+use Hypervel\Database\Eloquent\Concerns\HasUniqueStringIds;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Eloquent\Relations\Concerns\AsPivot;
 use Hypervel\Database\Eloquent\Relations\HasManyThrough;
@@ -56,6 +57,7 @@ use LogicException;
 use ReflectionClass;
 use ReflectionMethod;
 use ReflectionProperty;
+use ReflectionReference;
 use RuntimeException;
 use Stringable;
 use Throwable;
@@ -316,9 +318,23 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Cache of resolved class attributes.
      *
-     * @var array<string, null|object>
+     * @var array<class-string, array<class-string, false|object>>
      */
     protected static array $classAttributes = [];
+
+    /**
+     * Whether each class can create stored models by copying a new instance.
+     *
+     * @var array<class-string, bool>
+     */
+    protected static array $clonesNewInstances = [];
+
+    /**
+     * Whether each class guards recursion with the framework's own methods.
+     *
+     * @var array<class-string, bool>
+     */
+    protected static array $defaultRecursionGuards = [];
 
     /**
      * Cache of whether class attributes override inherited properties.
@@ -326,7 +342,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * True overrides unconditionally; false keeps the property. Other values
      * are inherited property defaults that may be replaced if still unchanged.
      *
-     * @var array<string, bool|string|UnitEnum>
+     * @var array<class-string, array<class-string, array<string, bool|string|UnitEnum>>>
      */
     protected static array $classAttributeOverrides = [];
 
@@ -608,6 +624,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$booting = [];
         static::$booted = [];
         static::$bootedCallbacks = [];
+        static::$clonesNewInstances = [];
         static::$classAttributes = [];
         static::$classAttributeOverrides = [];
         static::$classPropertyDeclarers = [];
@@ -2301,10 +2318,43 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function toArray(): array
     {
-        return $this->withoutRecursion(
-            fn () => array_merge($this->attributesToArray(), $this->relationsToArray()),
-            fn () => $this->attributesToArray(),
-        );
+        if (! (static::$defaultRecursionGuards[static::class] ??= static::inheritsModelMethods([
+            'withoutRecursion', 'getRecursionCache', 'getRecursiveCallStack', 'setRecursiveCallValue', 'clearRecursiveCallValue',
+        ]))) {
+            return $this->withoutRecursion(
+                fn () => array_merge($this->attributesToArray(), $this->relationsToArray()),
+                fn () => $this->attributesToArray(),
+            );
+        }
+
+        // The serializer has one fixed call site, so its guard entry is written
+        // straight to the coroutine's recursion cache instead of through a backtrace.
+        $cache = static::getRecursionCache();
+        $stack = $cache[$this] ?? [];
+
+        if (array_key_exists(__METHOD__, $stack)) {
+            // This model is already being serialized, so the nested call gets its attributes alone.
+            return is_callable($stack[__METHOD__])
+                ? static::setRecursiveCallValue($this, __METHOD__, $stack[__METHOD__]())
+                : $stack[__METHOD__];
+        }
+
+        $stack[__METHOD__] = $this->attributesToArray(...);
+        $cache[$this] = $stack;
+
+        try {
+            return array_merge($this->attributesToArray(), $this->relationsToArray());
+        } finally {
+            // Another guard on this model may have stored its value meanwhile, so only this entry is removed.
+            $stack = $cache[$this] ?? [];
+            unset($stack[__METHOD__]);
+
+            if ($stack === []) {
+                unset($cache[$this]);
+            } else {
+                $cache[$this] = $stack;
+            }
+        }
     }
 
     /**
@@ -2516,6 +2566,99 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     }
 
     /**
+     * Create models for stored records by copying one new instance, or return null when each needs its own construction.
+     *
+     * @param array<int, array<string, mixed>|object> $records
+     * @return null|array<int, static>
+     */
+    public function newManyFromBuilder(array $records, bool $preventsLazyLoading = false): ?array
+    {
+        // Custom constructors and initializers run on each instance. For models we can copy,
+        // construction-time calls such as setTable() and fill() run once per result.
+        if (! (static::$clonesNewInstances[static::class] ??= static::canCloneNewInstances())) {
+            return null;
+        }
+
+        $prototype = $this->newInstance([], true);
+
+        // Copies would share any object, resource or PHP reference the new instance holds, so such models are built one by one.
+        if (! static::holdsOnlyValues((array) $prototype)) {
+            return null;
+        }
+
+        $connection = $this->getConnectionName();
+        $models = [];
+
+        // Only construction is replaced by the copy. Each row then goes through the same steps as newFromBuilder().
+        foreach ($records as $key => $record) {
+            $model = clone $prototype;
+
+            $model->setRawAttributes((array) $record, true);
+
+            $model->setConnection($connection);
+
+            $model->fireModelEvent('retrieved', false);
+
+            if ($preventsLazyLoading) {
+                $model->preventsLazyLoading = true;
+            }
+
+            $models[$key] = $model;
+        }
+
+        return $models;
+    }
+
+    /**
+     * Determine whether constructing the model runs only the framework's per-instance setup.
+     */
+    protected static function canCloneNewInstances(): bool
+    {
+        if (method_exists(static::class, '__clone') || ! static::inheritsModelMethods([
+            '__construct', 'newInstance', 'newFromBuilder', 'initializeTraits', 'initializeModelAttributes',
+        ])) {
+            return false;
+        }
+
+        foreach (static::$traitInitializers[static::class] as $name) {
+            $method = new ReflectionMethod(static::class, $name);
+
+            if ($method->class === self::class) {
+                continue;
+            }
+
+            // These optional traits only configure the deleted-at cast or unique-ID flag.
+            // An imported trait method reports the model as its class, even when unchanged.
+            $trait = match ($name) {
+                'initializeSoftDeletes' => SoftDeletes::class,
+                'initializeHasUniqueStringIds' => HasUniqueStringIds::class,
+                default => null,
+            };
+
+            if ($trait === null || $method->getFileName() !== (new ReflectionClass($trait))->getFileName()) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Determine whether an array holds only scalars, nulls and arrays of them, none by reference.
+     */
+    protected static function holdsOnlyValues(array $values): bool
+    {
+        foreach ($values as $key => $value) {
+            if (ReflectionReference::fromArrayElement($values, $key) !== null
+                || (is_array($value) ? ! static::holdsOnlyValues($value) : ($value !== null && ! is_scalar($value)))) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Determine whether this model uses the framework's normal connection resolution.
      */
     protected function usesDefaultConnectionResolution(): bool
@@ -2592,15 +2735,18 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * @template TAttribute of object
      *
      * @param class-string<TAttribute> $attributeClass
+     * @param null|class-string $class
      */
     protected static function resolveClassAttribute(string $attributeClass, ?string $property = null, ?string $class = null): mixed
     {
         $class ??= static::class;
 
-        $cacheKey = $class . '@' . $attributeClass;
+        // Nested by class, unlike Laravel's joined string key, so a lookup builds no string.
+        // False marks a class without the attribute.
+        $instance = static::$classAttributes[$class][$attributeClass] ?? null;
 
-        if (! array_key_exists($cacheKey, static::$classAttributes)) {
-            $instance = null;
+        if ($instance === null) {
+            $instance = false;
             $reflection = new ReflectionClass($class);
 
             do {
@@ -2621,12 +2767,10 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
                 }
             } while ($reflection = $reflection->getParentClass());
 
-            static::$classAttributes[$cacheKey] = $instance;
+            static::$classAttributes[$class][$attributeClass] = $instance;
         }
 
-        $instance = static::$classAttributes[$cacheKey];
-
-        return $instance === null ? null : ($property !== null ? $instance->{$property} : $instance);
+        return $instance === false ? null : ($property !== null ? $instance->{$property} : $instance);
     }
 
     /**
@@ -2643,9 +2787,9 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     protected function classAttributeOverridesProperty(string $attributeClass, string $property): bool
     {
         $class = static::class;
-        $cacheKey = $class . '@' . $attributeClass . '@' . $property;
+        $override = static::$classAttributeOverrides[$class][$attributeClass][$property] ?? null;
 
-        if (! isset(static::$classAttributeOverrides[$cacheKey])) {
+        if ($override === null) {
             $declarer = static::classPropertyDeclarer($property);
             $reflection = new ReflectionClass($class);
             $override = false;
@@ -2663,10 +2807,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
                 }
             } while ($reflection = $reflection->getParentClass());
 
-            static::$classAttributeOverrides[$cacheKey] = $override;
+            static::$classAttributeOverrides[$class][$attributeClass][$property] = $override;
         }
-
-        $override = static::$classAttributeOverrides[$cacheKey];
 
         return $override === true || ($override !== false && $override === $this->{$property});
     }
@@ -3094,6 +3236,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$traitInitializers = [];
         static::$globalScopes = [];
         static::$resolvesDefaultConnections = [];
+        static::$clonesNewInstances = [];
+        static::$defaultRecursionGuards = [];
         static::$classAttributes = [];
         static::$classAttributeOverrides = [];
         static::$classPropertyDeclarers = [];
@@ -3121,6 +3265,10 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$getAttributeMutatorCache = [];
         static::$setAttributeMutatorCache = [];
         static::$attributeMethodNames = [];
+        static::$defaultAttributeReads = [];
+        static::$directAttributes = [];
+        static::$defaultCastSerialization = [];
+        static::$defaultDateSerialization = [];
         static::$casterCache = [];
         static::$castTypeCache = [];
         static::$encrypter = null;

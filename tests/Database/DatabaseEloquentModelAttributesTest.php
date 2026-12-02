@@ -650,8 +650,7 @@ class DatabaseEloquentModelAttributesTest extends TestCase
             'guarded' => ['cached'],
             'propertyDefault' => ['*'],
         ];
-        $cacheKey = ChildModelWithTableAttribute::class . '@' . Table::class . '@table';
-        $classAttributeOverrides[$cacheKey] = false;
+        $classAttributeOverrides[ChildModelWithTableAttribute::class][Table::class]['table'] = false;
 
         $guardConfigurationsProperty->setValue(null, $guardConfigurations);
         $classAttributeOverridesProperty->setValue(null, $classAttributeOverrides);
@@ -659,7 +658,7 @@ class DatabaseEloquentModelAttributesTest extends TestCase
         $this->assertSame(['cached'], (new ModelWithUnguardedAttribute)->getGuarded());
         $this->assertSame('parent_prop', (new ChildModelWithTableAttribute)->getTable());
 
-        unset($classAttributeOverrides[$cacheKey]);
+        unset($classAttributeOverrides[ChildModelWithTableAttribute::class][Table::class]['table']);
         $classPropertyDeclarers[ChildModelWithTableAttribute::class . '@table'] = ChildModelWithTableAttribute::class;
         $classAttributeOverridesProperty->setValue(null, $classAttributeOverrides);
         $classPropertyDeclarersProperty->setValue(null, $classPropertyDeclarers);
