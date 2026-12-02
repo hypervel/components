@@ -327,7 +327,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * True overrides unconditionally; false keeps the property. Other values
      * are inherited property defaults that may be replaced if still unchanged.
      *
-     * @var array<string, bool|string|UnitEnum>
+     * @var array<class-string, array<class-string, array<string, bool|string|UnitEnum>>>
      */
     protected static array $classAttributeOverrides = [];
 
@@ -2305,39 +2305,10 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         $serialize = fn () => array_merge($this->attributesToArray(), $this->relationsToArray());
         $attributes = $this->attributesToArray(...);
 
-        if (! $this->usesStandardSerializationGuard()) {
-            return $this->withoutRecursion($serialize, $attributes);
-        }
-
-        $cache = static::getRecursionCache();
-
-        if (isset($cache[$this])) {
-            return $this->withoutRecursionForKey(__METHOD__, $serialize, $attributes);
-        }
-
-        // The built-in serializer has one fixed call site. Most models enter with
-        // an empty stack, so register the fallback directly in the current coroutine.
-        $cache[$this] = [__METHOD__ => $attributes];
-
-        try {
-            return $serialize();
-        } finally {
-            static::clearRecursiveCallValue($this, __METHOD__);
-        }
-    }
-
-    /**
-     * Determine whether the first serialization call may enter the default recursion stack directly.
-     */
-    private function usesStandardSerializationGuard(): bool
-    {
-        foreach (['withoutRecursion', 'getRecursiveCallStack', 'setRecursiveCallValue', 'clearRecursiveCallValue', 'getRecursionCache'] as $method) {
-            if (ClassMetadataCache::reflectMethod($this, $method)->class !== self::class) {
-                return false;
-            }
-        }
-
-        return true;
+        // The serializer has one fixed call site, so skip the backtrace lookup unless a subclass customizes withoutRecursion().
+        return ClassMetadataCache::reflectMethod($this, 'withoutRecursion')->class === self::class
+            ? $this->withoutRecursionForKey(__METHOD__, $serialize, $attributes)
+            : $this->withoutRecursion($serialize, $attributes);
     }
 
     /**
@@ -2675,9 +2646,9 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     protected function classAttributeOverridesProperty(string $attributeClass, string $property): bool
     {
         $class = static::class;
-        $cacheKey = $class . '@' . $attributeClass . '@' . $property;
+        $override = static::$classAttributeOverrides[$class][$attributeClass][$property] ?? null;
 
-        if (! isset(static::$classAttributeOverrides[$cacheKey])) {
+        if ($override === null) {
             $declarer = static::classPropertyDeclarer($property);
             $reflection = new ReflectionClass($class);
             $override = false;
@@ -2695,10 +2666,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
                 }
             } while ($reflection = $reflection->getParentClass());
 
-            static::$classAttributeOverrides[$cacheKey] = $override;
+            static::$classAttributeOverrides[$class][$attributeClass][$property] = $override;
         }
-
-        $override = static::$classAttributeOverrides[$cacheKey];
 
         return $override === true || ($override !== false && $override === $this->{$property});
     }

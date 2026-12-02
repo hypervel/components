@@ -83,7 +83,8 @@ trait PreventsCircularRecursion
      */
     protected static function getRecursionCache(): WeakMap
     {
-        return CoroutineContext::getOrSet(self::RECURSION_CACHE_CONTEXT_KEY, fn () => new WeakMap);
+        return CoroutineContext::get(self::RECURSION_CACHE_CONTEXT_KEY)
+            ?? CoroutineContext::set(self::RECURSION_CACHE_CONTEXT_KEY, new WeakMap);
     }
 
     /**
