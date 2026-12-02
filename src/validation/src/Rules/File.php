@@ -14,6 +14,7 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Facades\Validator as ValidatorFacade;
 use Hypervel\Support\Str;
+use Hypervel\Support\Stringable as FluentString;
 use Hypervel\Support\Traits\Conditionable;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Validation\Rules\Concerns\ClonesCustomRules;
@@ -297,6 +298,8 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
         foreach ($rules as $rule) {
             if ($rule instanceof self && $rule->usesBuiltInValidation()) {
                 yield from self::expandRules($rule->buildValidationRules());
+            } elseif (is_object($rule) && $rule::class === FluentString::class) {
+                yield (string) $rule;
             } else {
                 yield $rule;
             }

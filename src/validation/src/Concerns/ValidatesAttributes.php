@@ -844,12 +844,18 @@ trait ValidatesAttributes
 
                 [$name, $parameters] = $validator->parseRuleDeclaration($rule);
 
-                if (match ($name) {
-                    'Image' => in_array('allow_svg', $parameters, true),
-                    'Mimes' => array_any($parameters, static fn ($type) => is_string($type) && strtolower($type) === 'svg'),
-                    'Mimetypes' => array_any($parameters, static fn ($type) => is_string($type) && in_array(strtolower($type), ['image/svg+xml', 'image/svg'], true)),
-                    default => false,
-                }) {
+                if ($name === 'Image' && in_array('allow_svg', $parameters, true)) {
+                    return true;
+                }
+
+                $svgTypes = match ($name) {
+                    'Mimes' => ['svg'],
+                    'Mimetypes' => ['image/svg+xml', 'image/svg'],
+                    default => [],
+                };
+
+                if ($svgTypes !== [] && array_any($parameters, static fn ($type) => (is_string($type) || $type instanceof Stringable)
+                    && in_array(strtolower((string) $type), $svgTypes, true))) {
                     return true;
                 }
             }

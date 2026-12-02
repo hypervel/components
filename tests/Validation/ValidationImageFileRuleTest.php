@@ -9,6 +9,7 @@ use Hypervel\Contracts\Validation\ParameterizedRule;
 use Hypervel\Contracts\Validation\ValidationRule;
 use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Arr;
+use Hypervel\Support\Str;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Translation\ArrayLoader;
 use Hypervel\Translation\Translator;
@@ -165,6 +166,9 @@ class ValidationImageFileRuleTest extends TestCase
         $this->passes(['image:allow_svg', (new File)->rules(Rule::dimensions()->maxWidth(1))], $svg);
         $this->passes([File::image(allowSvg: true), Rule::dimensions()->maxWidth(1)], $svg);
         $this->passes([Rule::dimensions()->maxWidth(1), File::types(['svg'])], $svg);
+        $this->passes([Rule::dimensions()->maxWidth(1), (new File)->rules(Str::of('mimes:svg'))], $svg);
+        $this->passes([Rule::dimensions()->maxWidth(1), ['mimes', Str::of('svg')]], $svg);
+        $this->passes([Rule::dimensions()->maxWidth(1), ['mimetypes', Str::of('image/svg+xml')]], $svg);
 
         $this->passes(
             File::types(['svg'])->rules(Rule::dimensions()->maxWidth(1)->maxHeight(1)),
@@ -198,24 +202,30 @@ class ValidationImageFileRuleTest extends TestCase
 
         $this->fails(['bail', $dimensions, $custom], $svg, ['validation.dimensions']);
         $this->assertSame(0, $custom->builds);
-    }
 
-    public function testFileRuleInspectionLeavesPropertyHooksAndCustomValidationAlone(): void
-    {
-        $contextual = new class extends File {
-            protected array $allowedMimetypes {
-                get => $this->data['types'];
-            }
-        };
-        $custom = new class extends File implements ValidationRule {
+        $validationRule = new class(true) extends ImageFile implements ValidationRule {
             public function validate(string $attribute, mixed $value, Closure $fail): void
             {
                 $fail('This upload is unavailable.');
             }
         };
 
-        $rules = [$contextual, $custom];
-        $this->assertSame($rules, iterator_to_array(File::expandRules($rules), false));
+        $this->fails(['bail', $dimensions, (new File)->rules([$validationRule])], $svg, ['validation.dimensions']);
+    }
+
+    public function testDimensionsLeavesDataDependentFileRulesUntilValidation(): void
+    {
+        $fileRule = new class extends File {
+            protected array $allowedMimetypes {
+                get => $this->data['kind'] === 'diagram' ? ['svg'] : ['png'];
+            }
+        };
+        $svg = new UploadedFile(__DIR__ . '/Fixtures/image.svg', 'diagram.svg', 'image/svg+xml', null, true);
+        $validator = new Validator($this->app->make('translator'), ['kind' => 'diagram', 'upload' => $svg], [
+            'upload' => [Rule::dimensions()->maxWidth(1), $fileRule, 'mimes:svg'],
+        ]);
+
+        $this->assertTrue($validator->passes());
     }
 
     public function testDimensionsReadsTheCapturedSvgDeclaration(): void
