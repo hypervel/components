@@ -222,8 +222,7 @@ class ConnectionResolver implements ConnectionResolverInterface
             return $held->getQueryGrammar()->getDateFormat();
         }
 
-        $connectionName = ConnectionName::parse($name);
-        $pool = $this->poolManager->existing($connectionName->requested);
+        $pool = $this->poolManager->existing($name);
 
         if ($pool !== null) {
             // Role aliases of a shared in-memory PDO are held under the pool's own name.
@@ -243,8 +242,8 @@ class ConnectionResolver implements ConnectionResolverInterface
         try {
             return $connection->getQueryGrammar()->getDateFormat();
         } finally {
-            $pool = $this->poolManager->existing($connectionName->requested);
-            $owner = $pool?->getSharedInMemorySqlitePdo() !== null ? $pool->getName() : $connectionName->requested;
+            $pool = $this->poolManager->existing($name);
+            $owner = $pool?->getSharedInMemorySqlitePdo() !== null ? $pool->getName() : $name;
             $lease = CoroutineContext::get($this->getLeaseContextKey($owner));
 
             if ($lease instanceof ConnectionLease) {
