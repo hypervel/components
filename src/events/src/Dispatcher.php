@@ -465,6 +465,19 @@ class Dispatcher implements DispatcherContract
             return null;
         }
 
+        // Unlike Laravel, an event that nothing can receive returns here: a model fires one for each
+        // row it hydrates. Any wildcard or interface listener sends every event down the usual path,
+        // as does a subclass, which may supply listeners of its own.
+        if (static::class === self::class
+            && ! isset($this->listeners[$parsedEvent])
+            && ! isset($this->observers[$parsedEvent])
+            && $this->wildcards === []
+            && $this->observerWildcards === []
+            && $this->interfaceListeners === []
+            && ! (($parsedPayload[0] ?? null) instanceof ShouldBroadcast)) {
+            return $halt ? null : [];
+        }
+
         return $this->invokeListenersAndObservers($parsedEvent, $parsedPayload, $halt);
     }
 
