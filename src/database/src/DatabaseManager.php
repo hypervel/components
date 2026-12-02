@@ -9,7 +9,6 @@ use Closure;
 use DateTimeInterface;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
-use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
@@ -25,7 +24,6 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Attributes\Unsupported;
-use Hypervel\Support\Fluent;
 use Hypervel\Support\InteractsWithTime;
 use Hypervel\Support\Traits\Macroable;
 use InvalidArgumentException;
@@ -274,7 +272,7 @@ class DatabaseManager implements ConnectionResolverInterface
         $connectionName = is_string($name) ? ConnectionName::parse($name) : $name;
 
         /** @var array<string, array> $connections */
-        $connections = $this->configValue('database.connections', []);
+        $connections = $this->app->make('config')->array('database.connections', []);
 
         $config = Arr::get($connections, $connectionName->base);
 
@@ -546,7 +544,7 @@ class DatabaseManager implements ConnectionResolverInterface
     {
         /** @var null|string $defaultConnection */
         $defaultConnection = CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY)
-            ?? $this->configValue('database.default');
+            ?? $this->app->make('config')->nullableString('database.default', null);
 
         return $defaultConnection;
     }
@@ -633,20 +631,6 @@ class DatabaseManager implements ConnectionResolverInterface
         } else {
             CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, $name);
         }
-    }
-
-    /**
-     * Get a config value.
-     */
-    protected function configValue(string $key, mixed $default = null): mixed
-    {
-        /** @var ConfigRepository|Fluent $config */
-        $config = $this->app->make('config');
-
-        // Read before applying the default: `$config[$key] ?? $default` looks the key up twice.
-        $value = $config[$key];
-
-        return $value ?? $default;
     }
 
     /**
