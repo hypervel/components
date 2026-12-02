@@ -25,10 +25,12 @@ use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionMethod;
 use ReflectionProperty;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
+use Swoole\Coroutine\Channel;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Input\ArgvInput;
@@ -37,6 +39,8 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\ConsoleOutput;
 use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
+
+use function Hypervel\Coroutine\parallel;
 
 class KernelTest extends TestCase
 {
@@ -321,6 +325,49 @@ PHP);
         $this->assertSame($replacement, $kernel->getArtisan());
         $this->assertSame($replacement, $this->app->make(ConsoleApplicationContract::class));
         $this->assertSame($replacement, $reboundApplication);
+    }
+
+    #[TestWith([false], 'two direct callers')]
+    #[TestWith([true], 'direct caller during contract resolution with a rebinding listener')]
+    public function testConcurrentFirstCallsShareOneReadyArtisan(bool $throughContainer): void
+    {
+        $kernel = $this->app->make(KernelContract::class);
+        $entered = new Channel(1);
+        $waiterEntered = new Channel(1);
+        $release = new Channel(1);
+        $starts = 0;
+
+        $pause = static function () use ($entered, $release) {
+            $entered->push(true);
+            self::assertTrue($release->pop(2));
+        };
+
+        if ($throughContainer) {
+            $this->app->rebinding(ConsoleApplicationContract::class, static function () {});
+            $kernel->setArtisan(null);
+            $this->app->beforeResolving(KernelContract::class, $pause);
+        }
+        ConsoleApplication::starting(static function () use (&$starts, $throughContainer, $pause) {
+            if (++$starts === 1 && ! $throughContainer) {
+                $pause();
+            }
+        });
+
+        [$owner, $waiter] = parallel([
+            fn () => $throughContainer ? $this->app->make(ConsoleApplicationContract::class) : $kernel->getArtisan(),
+            static function () use ($kernel, $entered, $waiterEntered) {
+                self::assertTrue($entered->pop(2));
+                $waiterEntered->push(true);
+                return $kernel->getArtisan();
+            },
+            static function () use ($waiterEntered, $release) {
+                self::assertTrue($waiterEntered->pop(2));
+                $release->push(true);
+            },
+        ]);
+
+        $this->assertSame(1, $starts);
+        $this->assertSame($owner, $waiter);
     }
 
     public function testClearingArtisanPreservesTheBindingAndLazilyBuildsAFreshApplication(): void

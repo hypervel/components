@@ -9,6 +9,7 @@ use Hypervel\Console\Application as Artisan;
 use Hypervel\Console\Commands\ScheduleListCommand;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Container\Container;
+use Hypervel\Contracts\Console\Application as ConsoleApplication;
 use Hypervel\Contracts\Console\Kernel as ConsoleKernel;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Application;
@@ -18,8 +19,12 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Facade;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionProperty;
 use RuntimeException;
+use Swoole\Coroutine\Channel;
+
+use function Hypervel\Coroutine\parallel;
 
 class WithScheduleTest extends TestCase
 {
@@ -101,6 +106,60 @@ class WithScheduleTest extends TestCase
         $this->assertCount($registered, $schedule->events());
     }
 
+    #[TestWith([false], 'kernel and console contract')]
+    #[TestWith([true], 'separate Artisan instances sharing one schedule')]
+    public function testConcurrentArtisanStartupCannotPublishAFailedSchedule(bool $direct): void
+    {
+        $kernel = $this->app->make(ConsoleKernel::class);
+        $this->app->make(Schedule::class);
+        $entered = new Channel(1);
+        $waiterEntered = new Channel(1);
+        $release = new Channel(1);
+        $failure = new RuntimeException('Schedule configuration failed.');
+        (new ApplicationBuilder($this->app))->withSchedule(static function (Schedule $schedule) use ($direct, $kernel, $entered, $release, $failure) {
+            $schedule->command('about');
+            if (! $direct) {
+                $kernel->getArtisan();
+            }
+            $entered->push(true);
+            self::assertTrue($release->pop(2));
+            throw $failure;
+        });
+
+        $start = function (bool $throughContainer) use ($direct, $kernel): ?RuntimeException {
+            try {
+                if ($direct) {
+                    new Artisan($this->app, $this->app->make('events'), $this->app->version());
+                } elseif ($throughContainer) {
+                    $this->app->make(ConsoleApplication::class);
+                } else {
+                    $kernel->getArtisan();
+                }
+
+                return null;
+            } catch (RuntimeException $exception) {
+                return $exception;
+            }
+        };
+
+        [$owner, $waiter] = parallel([
+            fn () => $start(false),
+            static function () use ($entered, $waiterEntered, $start) {
+                self::assertTrue($entered->pop(2));
+                $waiterEntered->push(true);
+                return $start(true);
+            },
+            static function () use ($waiterEntered, $release) {
+                self::assertTrue($waiterEntered->pop(2));
+                $release->push(true);
+            },
+        ]);
+
+        $this->assertSame($failure, $owner);
+        $this->assertSame($failure, $waiter);
+        $this->assertThrows(fn () => $kernel->getArtisan(), RuntimeException::class);
+    }
+
     public function testScheduleIsRegisteredOnceInEachClonedApplication(): void
     {
         $this->app->make(ConsoleKernel::class)->all();
@@ -111,13 +170,14 @@ class WithScheduleTest extends TestCase
         $this->app->forgetInstance(Schedule::class);
 
         foreach (range(1, 3) as $request) {
-            $events = $this->inClonedApplication(function (Application $app): int {
+            $events = $this->inClonedApplication(function (Application $app): array {
                 $app->make(ConsoleKernel::class)->all();
 
-                return count($app->make(Schedule::class)->events());
+                return $app->make(Schedule::class)->events();
             });
 
-            $this->assertSame($expected, $events, "Request #{$request} should see the schedule exactly once.");
+            $this->assertCount($expected, $events, "Request #{$request} should see the schedule exactly once.");
+            $this->assertSame(['test:inspire', 'schedule:clear-cache'], array_map(fn ($event) => Str::afterLast($event->command, ' '), $events));
         }
     }
 

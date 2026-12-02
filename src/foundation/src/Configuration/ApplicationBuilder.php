@@ -7,9 +7,12 @@ namespace Hypervel\Foundation\Configuration;
 use Closure;
 use Hypervel\Console\Application as Artisan;
 use Hypervel\Console\Scheduling\Schedule;
+use Hypervel\Container\Container;
+use Hypervel\Container\SharedResolution;
 use Hypervel\Contracts\Console\Kernel as ConsoleKernel;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Http\Kernel as HttpKernel;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Bootstrap\RegisterProviders;
 use Hypervel\Foundation\Exceptions\Handler;
@@ -335,36 +338,53 @@ class ApplicationBuilder
     public function withSchedule(callable $callback): static
     {
         $scheduled = new WeakMap;
-        // Rebuilding Artisan only needs one resolution listener per application.
-        $registered = new WeakMap;
+        $started = new WeakMap;
 
         $apply = static function (Schedule $schedule) use ($callback, $scheduled): void {
-            if (isset($scheduled[$schedule])) {
-                if (! $scheduled[$schedule]) {
-                    throw new RuntimeException('A previous callback failed while configuring this schedule.');
+            $state = $scheduled[$schedule] ?? null;
+            if ($state === true) {
+                return;
+            }
+            if ($state === false) {
+                throw new RuntimeException('A previous callback failed while configuring this schedule.');
+            }
+
+            if ($state instanceof SharedResolution) {
+                if ($state->ownerId !== Coroutine::id()) {
+                    $state->await(Schedule::class);
                 }
 
                 return;
             }
 
-            $scheduled[$schedule] = true;
-
+            $resolution = $scheduled[$schedule] = new SharedResolution(Coroutine::id());
             try {
                 $callback($schedule);
             } catch (Throwable $exception) {
                 $scheduled[$schedule] = false;
+                $resolution->fail($exception);
                 throw $exception;
             }
+
+            $scheduled[$schedule] = true;
+            $resolution->complete(null);
         };
 
-        Artisan::starting(static function (Artisan $artisan) use ($apply, $registered): void {
-            $app = $artisan->getHypervel();
+        $listener = static function (Schedule $schedule, Container $app) use ($apply, $started): void {
+            if (isset($started[$app])) {
+                $apply($schedule);
+            }
+        };
+        $this->app->afterResolving(Schedule::class, $listener);
 
-            if (! isset($registered[$app])) {
-                $app->afterResolving(Schedule::class, $apply);
-                $registered[$app] = true;
+        Artisan::starting(static function (Artisan $artisan) use ($apply, $listener, $started): void {
+            $app = $artisan->getHypervel();
+            if (! $app instanceof Container || ! $app->hasAfterResolving(Schedule::class, $listener)) {
+                return;
             }
 
+            // A clone inherits the listener, but must load its own console routes first.
+            $started[$app] = true;
             if ($app->resolved(Schedule::class)) {
                 $apply($app->make(Schedule::class));
             }

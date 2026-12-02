@@ -12,6 +12,8 @@ use Hypervel\Console\Application as ConsoleApplication;
 use Hypervel\Console\Events\CommandFinished;
 use Hypervel\Console\Events\CommandStarting;
 use Hypervel\Console\Scheduling\Schedule;
+use Hypervel\Container\Container;
+use Hypervel\Container\SharedResolution;
 use Hypervel\Contracts\Console\Application as ApplicationContract;
 use Hypervel\Contracts\Console\Kernel as KernelContract;
 use Hypervel\Contracts\Debug\ExceptionHandler;
@@ -56,6 +58,8 @@ class Kernel implements KernelContract
     protected ?EventDispatcher $symfonyDispatcher = null;
 
     protected ?ApplicationContract $artisan = null;
+
+    private ?SharedResolution $artisanResolution = null;
 
     /**
      * The Artisan commands provided by the application.
@@ -555,23 +559,73 @@ class Kernel implements KernelContract
      */
     public function getArtisan(): ApplicationContract
     {
-        if (isset($this->artisan)) {
+        if ($this->artisanResolution !== null) {
+            if ($this->artisanResolution->ownerId !== Coroutine::id()) {
+                return $this->artisanResolution->await(ApplicationContract::class);
+            }
+
+            return $this->artisan ?? $this->resolveArtisan();
+        }
+
+        if ($this->artisan !== null) {
             return $this->artisan;
         }
 
-        $this->bootstrap();
+        $resolution = new SharedResolution(Coroutine::id());
+        $build = function () use ($resolution): ApplicationContract {
+            $this->artisanResolution = $resolution;
+            try {
+                return $this->artisan ?? $this->resolveArtisan();
+            } finally {
+                if ($this->artisanResolution === $resolution) {
+                    $this->artisanResolution = null;
+                }
+            }
+        };
 
-        $artisan = (new ConsoleApplication($this->app, $this->events, $this->app->version()))
-            ->resolveCommands([...$this->kernelCommands, ...$this->commands])
-            ->setContainerCommandLoader();
-
-        if ($this->symfonyDispatcher instanceof EventDispatcher) {
-            $artisan->setDispatcher($this->symfonyDispatcher);
+        try {
+            $artisan = $this->app instanceof Container
+                ? $this->app->withSharedResolution(ApplicationContract::class, $resolution, $build)
+                : $build();
+        } catch (Throwable $exception) {
+            $resolution->fail($exception);
+            throw $exception;
         }
 
-        $this->setArtisan($artisan);
-
+        $resolution->complete($artisan);
         return $artisan;
+    }
+
+    /**
+     * Bootstrap the kernel and publish the console application.
+     */
+    private function resolveArtisan(): ApplicationContract
+    {
+        try {
+            $this->bootstrap();
+
+            // A provider can open Artisan while the kernel is bootstrapping.
+            if ($this->artisan !== null) {
+                return $this->artisan;
+            }
+
+            $artisan = (new ConsoleApplication($this->app, $this->events, $this->app->version()))
+                ->resolveCommands([...$this->kernelCommands, ...$this->commands])
+                ->setContainerCommandLoader();
+
+            if ($this->symfonyDispatcher instanceof EventDispatcher) {
+                $artisan->setDispatcher($this->symfonyDispatcher);
+            }
+
+            $this->setArtisan($artisan);
+            return $artisan;
+        } catch (Throwable $exception) {
+            // A re-entrant startup may already have published a console on this kernel.
+            if ($this->artisan !== null) {
+                $this->setArtisan(null);
+            }
+            throw $exception;
+        }
     }
 
     /**
