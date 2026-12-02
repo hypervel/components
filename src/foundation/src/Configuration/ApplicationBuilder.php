@@ -23,6 +23,7 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Broadcast;
 use Hypervel\Support\Facades\Route;
+use WeakMap;
 
 class ApplicationBuilder
 {
@@ -306,11 +307,11 @@ class ApplicationBuilder
             $commands = [$this->app->path('Console/Commands')];
         }
 
-        $this->app->afterResolving(ConsoleKernel::class, function ($kernel) use ($commands) {
+        $this->app->afterResolving(ConsoleKernel::class, static function (ConsoleKernel $kernel, Application $app) use ($commands): void {
             [$commands, $paths] = (new Collection($commands))->partition(fn ($command) => class_exists($command));
             [$routes, $paths] = $paths->partition(fn ($path) => is_file($path));
 
-            $this->app->booted(static function () use ($kernel, $commands, $paths, $routes) {
+            $app->booted(static function () use ($kernel, $commands, $paths, $routes): void {
                 $kernel->addCommands($commands->all());
                 $kernel->addCommandPaths($paths->all());
                 $kernel->addCommandRoutePaths($routes->all());
@@ -331,11 +332,25 @@ class ApplicationBuilder
     #[BootOnly]
     public function withSchedule(callable $callback): static
     {
-        Artisan::starting(function () use ($callback) {
-            $this->app->afterResolving(Schedule::class, fn ($schedule) => $callback($schedule));
+        $scheduled = new WeakMap;
+        // Rebuilding Artisan before the schedule is resolved only needs one listener per application.
+        $registered = new WeakMap;
 
-            if ($this->app->resolved(Schedule::class)) {
-                $callback($this->app->make(Schedule::class));
+        $apply = static function (Schedule $schedule) use ($callback, $scheduled): void {
+            if (! isset($scheduled[$schedule])) {
+                $scheduled[$schedule] = true;
+                $callback($schedule);
+            }
+        };
+
+        Artisan::starting(static function (Artisan $artisan) use ($apply, $registered): void {
+            $app = $artisan->getHypervel();
+
+            if ($app->resolved(Schedule::class)) {
+                $apply($app->make(Schedule::class));
+            } elseif (! isset($registered[$app])) {
+                $app->afterResolving(Schedule::class, $apply);
+                $registered[$app] = true;
             }
         });
 
