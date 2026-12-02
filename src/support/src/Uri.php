@@ -46,7 +46,27 @@ class Uri implements Htmlable, JsonSerializable, Responsable, BaseStringable
      */
     public function __construct(string|BaseStringable|UriInterface $uri = '')
     {
-        $this->uri = $uri instanceof UriInterface ? $uri : LeagueUri::new((string) $uri);
+        $this->uri = $uri instanceof UriInterface ? $uri : LeagueUri::new(static::normalizeAuthorityBackslashes((string) $uri));
+    }
+
+    /**
+     * Convert backslashes delimiting the URI authority into forward slashes, as browsers do.
+     */
+    protected static function normalizeAuthorityBackslashes(string $uri): string
+    {
+        if (! str_contains($uri, '\\')) {
+            return $uri;
+        }
+
+        return preg_replace_callback(
+            '/^((?:https?|wss?|ftp):)([\/\\\]+)([^\/\\\?#]*)(\\\?)/i',
+            static fn (array $matches): string => $matches[1]
+                . (str_contains($matches[2], '\\') ? '//' : $matches[2])
+                . $matches[3]
+                . ($matches[4] === '' ? '' : '/'),
+            $uri,
+            1,
+        );
     }
 
     /**
