@@ -448,7 +448,6 @@ class QueryBuilderTest extends DatabaseTestCase
         $this->assertSame(1, DB::table('posts')->whereDate('created_at', new CarbonImmutable('2018-01-02'))->count());
     }
 
-    #[DefineEnvironment('defineEnvironmentWouldThrowsPDOException')]
     public function testWhereDateWithInvalidOperator(): void
     {
         $sql = DB::table('posts')->whereDate('created_at', '? OR 1=1', '2018-01-02');
@@ -457,12 +456,16 @@ class QueryBuilderTest extends DatabaseTestCase
             [
                 'column' => 'created_at',
                 'type' => 'Date',
+                'operator' => '=',
                 'value' => '? OR 1=1',
                 'boolean' => 'and',
             ],
         ], $sql->wheres);
 
-        $this->assertSame(0, $sql->count());
+        // Unlike Laravel, the query is compared instead of run: MySQL 8.0.16+ rejects the
+        // malformed date once emulated prepares inline it, where native prepares match no rows.
+        $this->assertSame(DB::table('posts')->whereDate('created_at', '=', '? OR 1=1')->toSql(), $sql->toSql());
+        $this->assertSame(['? OR 1=1'], $sql->getBindings());
     }
 
     public function testOrWhereDate(): void
@@ -471,7 +474,6 @@ class QueryBuilderTest extends DatabaseTestCase
         $this->assertSame(2, DB::table('posts')->where('id', 1)->orWhereDate('created_at', new CarbonImmutable('2018-01-02'))->count());
     }
 
-    #[DefineEnvironment('defineEnvironmentWouldThrowsPDOException')]
     public function testOrWhereDateWithInvalidOperator(): void
     {
         $sql = DB::table('posts')->where('id', 1)->orWhereDate('created_at', '? OR 1=1', '2018-01-02');
@@ -486,12 +488,14 @@ class QueryBuilderTest extends DatabaseTestCase
             [
                 'column' => 'created_at',
                 'type' => 'Date',
+                'operator' => '=',
                 'value' => '? OR 1=1',
                 'boolean' => 'or',
             ],
         ], $sql->wheres);
 
-        $this->assertSame(1, $sql->count());
+        $this->assertSame(DB::table('posts')->where('id', 1)->orWhereDate('created_at', '=', '? OR 1=1')->toSql(), $sql->toSql());
+        $this->assertSame([1, '? OR 1=1'], $sql->getBindings());
     }
 
     public function testWhereDay(): void

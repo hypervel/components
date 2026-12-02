@@ -861,6 +861,8 @@ Custom non-PDO drivers that relied on generic exception messages for recovery mu
 
 MySQL and MariaDB connection configs must specify `strict` or `modes`; they cannot inherit the server's SQL mode implicitly. See [SQL mode configuration](/docs/{{version}}/database#mysql-and-mariadb-sql-modes).
 
+MySQL, MariaDB, and PostgreSQL connections emulate prepared statements unless `emulate_prepares` is `false`, and MySQL and MariaDB reject several statements in one call. Review code that depends on server-side prepares, `DB::unprepared` calls that send several statements, and unvalidated date strings in MySQL 8 queries; see [emulated prepares](/docs/{{version}}/database#emulated-prepares) and [unprepared statements](/docs/{{version}}/database#running-an-unprepared-statement).
+
 For schema dumps and loads over TLS, use MySQL command-line tools version 5.7.11 or later. When using MariaDB tools, enable certificate verification and configure a trusted CA; TLS with verification disabled is rejected. See [schema dump TLS connections](/docs/{{version}}/migrations#schema-dump-tls).
 
 SQLite JSON-path updates replace assigned objects and retain JSON null. Review any reliance on Laravel's object merging or null-key deletion when [updating JSON columns](/docs/{{version}}/queries#updating-json-columns).

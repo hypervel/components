@@ -30,6 +30,7 @@ class DatabaseMySqlConnectionTest extends MySqlTestCase
         parent::defineEnvironment($app);
 
         $config = $app->make('config');
+        $config->set('database.connections.mysql.emulate_prepares', true);
         $config->set('database.connections.mysql_no_backslash_escapes', array_replace(
             $config->array('database.connections.mysql'),
             ['modes' => ['NO_BACKSLASH_ESCAPES']],

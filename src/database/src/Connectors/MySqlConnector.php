@@ -6,9 +6,26 @@ namespace Hypervel\Database\Connectors;
 
 use InvalidArgumentException;
 use PDO;
+use Pdo\Mysql;
 
 class MySqlConnector extends Connector implements ConnectorInterface
 {
+    /**
+     * The default PDO connection options.
+     *
+     * Unlike Laravel, prepares are emulated: a prepared query is run once and discarded,
+     * so a server-side prepare only adds a round trip. Emulation would also let one prepared
+     * query carry several statements, so that is turned off as well.
+     */
+    protected array $options = [
+        PDO::ATTR_CASE => PDO::CASE_NATURAL,
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_ORACLE_NULLS => PDO::NULL_NATURAL,
+        PDO::ATTR_STRINGIFY_FETCHES => false,
+        PDO::ATTR_EMULATE_PREPARES => true,
+        Mysql::ATTR_MULTI_STATEMENTS => false,
+    ];
+
     /**
      * Establish a database connection.
      */
@@ -79,7 +96,7 @@ class MySqlConnector extends Connector implements ConnectorInterface
      */
     protected function getSocketDsn(array $config): string
     {
-        return "mysql:unix_socket={$config['unix_socket']};dbname={$config['database']}";
+        return "mysql:unix_socket={$config['unix_socket']};dbname={$config['database']}" . $this->getCharsetDsn($config);
     }
 
     /**
@@ -87,9 +104,20 @@ class MySqlConnector extends Connector implements ConnectorInterface
      */
     protected function getHostDsn(array $config): string
     {
-        return isset($config['port'])
+        return (isset($config['port'])
             ? "mysql:host={$config['host']};port={$config['port']};dbname={$config['database']}"
-            : "mysql:host={$config['host']};dbname={$config['database']}";
+            : "mysql:host={$config['host']};dbname={$config['database']}") . $this->getCharsetDsn($config);
+    }
+
+    /**
+     * Get the DSN segment that tells the client library the connection's character set.
+     *
+     * With emulated prepares the client escapes bound strings itself, and it only knows
+     * a character set given here: one set later with SET NAMES is known to the server alone.
+     */
+    protected function getCharsetDsn(array $config): string
+    {
+        return isset($config['charset']) ? ";charset={$config['charset']}" : '';
     }
 
     /**
