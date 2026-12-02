@@ -56,10 +56,14 @@ class OnceableTest extends TestCase
             return $captured;
         };
 
-        $first = $this->createOnceable($callback);
+        $trace = debug_backtrace(DEBUG_BACKTRACE_PROVIDE_OBJECT, 2);
+        $first = Onceable::tryFromTrace($trace, $callback);
+        $this->assertNotNull($first);
         $this->assertSame($object, $captured);
         $captured = new OnceHashStub('second');
-        $this->assertNotSame($first->hash, $this->createOnceable($callback)->hash);
+        $second = Onceable::tryFromTrace($trace, $callback);
+        $this->assertNotNull($second);
+        $this->assertNotSame($first->hash, $second->hash);
         $this->assertSame($captured, $callback());
     }
 
