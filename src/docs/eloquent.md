@@ -12,12 +12,14 @@
     - [Refreshing Attributes After Writes](#refreshing-attributes-after-writes)
     - [Configuring Eloquent Strictness](#configuring-eloquent-strictness)
 - [Retrieving Models](#retrieving-models)
-    - [Read Projections](#read-projections)
     - [Collections](#collections)
     - [Chunking Results](#chunking-results)
     - [Chunking Using Lazy Collections](#chunking-using-lazy-collections)
     - [Cursors](#cursors)
     - [Advanced Subqueries](#advanced-subqueries)
+- [Read Projections](#read-projections)
+    - [Projecting Relationships](#projecting-relationships)
+    - [Paginating and Iterating Projections](#paginating-and-iterating-projections)
 - [Retrieving Single Models / Aggregates](#retrieving-single-models)
     - [Retrieving or Creating Models](#retrieving-or-creating-models)
     - [Retrieving Aggregates](#retrieving-aggregates)
@@ -599,56 +601,6 @@ DB::transaction(function () use ($flight) {
 });
 ```
 
-<a name="read-projections"></a>
-### Read Projections
-
-When a read endpoint only needs a few database columns, you may call `project` on its Eloquent query. Specify the fields the endpoint may return and, optionally, the fields from each relationship:
-
-```php
-$posts = Post::query()
-    ->where('published', true)
-    ->orderByDesc('id')
-    ->project(['id', 'title'], ['author' => ['id', 'name']])
-    ->paginate(50);
-```
-
-Use `get()` for a support collection of arrays, `first()` for one array or `null`, or `paginate()` for a length-aware paginator of arrays. Query scopes and SQL constraints on the declared relationships apply. Matching columns such as `author_id` are selected automatically unless the query already has an explicit select. In that case include any required matching columns in the select. A missing related row is returned as `null`.
-
-The field list defines the output, including which fields may be exposed. Projections read raw database values and bypass model hydration, retrieval events, casts, accessors, appends and model visibility settings. Queries that register Eloquent `afterQuery` callbacks require hydrated results and cannot be projected. List only columns that the caller may see. To format a value, key a closure by its column name:
-
-```php
-$amounts = Invoice::query()->project([
-    'id',
-    'amount_cents' => static fn ($value) => (int) $value,
-])->get()->all();
-```
-
-You can nest a relationship inside its parent's field list. Eloquent loads each relationship in a batch, honoring its SQL constraints, ordering and scopes. A missing singular relation produces `null`; a plural relation with no matches produces an empty array. On a many-to-many relation, declare fields under `pivot` (or the name supplied to `as()`) to include those pivot values:
-
-```php
-$authors = Author::query()->project(['name'], [
-    'posts' => [
-        'title',
-        'tags' => ['name', 'pivot' => ['position']],
-    ],
-])->get();
-```
-
-A `morphTo` may use a common field list or a different list for each target model. Use `MorphProjection` to name the allowed model classes; other types return `null`. Eloquent resolves morph map aliases and loads each allowed type separately:
-
-```php
-use Hypervel\Database\Eloquent\MorphProjection;
-
-$feed = Activity::query()->project(['id'], [
-    'subject' => new MorphProjection([
-        Post::class => ['title', 'author' => ['name']],
-        Photo::class => ['url'],
-    ]),
-])->get();
-```
-
-Each execution reads fresh data. A shared `belongsTo` target is formatted once for the batch. Matching and output use database values; model defaults such as `withDefault()` do not synthesize projected rows.
-
 <a name="collections"></a>
 ### Collections
 
@@ -808,6 +760,84 @@ return Destination::orderByDesc(
         ->orderByDesc('arrived_at')
         ->limit(1)
 )->get();
+```
+
+<a name="read-projections"></a>
+## Read Projections
+
+When a read endpoint only needs a few database columns, you may call `project` on its Eloquent query. Specify the fields the endpoint may return and, optionally, the fields from each relationship:
+
+```php
+$posts = Post::query()
+    ->where('published', true)
+    ->orderByDesc('id')
+    ->project(['id', 'title'], ['author' => ['id', 'name']])
+    ->paginate(50);
+```
+
+Use `get()` for a support collection of arrays, `first()` for one array or `null`, or `firstOrFail()` and `sole()` for the usual missing or non-unique result exceptions. Use `paginate()`, `simplePaginate()`, or `cursorPaginate()` for pages of arrays. Query scopes and SQL constraints on the declared relationships apply. Matching columns such as `author_id` are selected automatically unless the query already has an explicit select. In that case include any required matching columns in the select. A missing related row is returned as `null`.
+
+The field list defines the output, including which fields may be exposed. Projections read raw database values and bypass model hydration, retrieval events, casts, accessors, appends and model visibility settings. Queries that register Eloquent `afterQuery` callbacks require hydrated results and cannot be projected. List only columns that the caller may see. To format a value, key a closure by its column name:
+
+```php
+$amounts = Invoice::query()->project([
+    'id',
+    'amount_cents' => static fn ($value) => (int) $value,
+])->get()->all();
+```
+
+<a name="projecting-relationships"></a>
+### Projecting Relationships
+
+You can nest a relationship inside its parent's field list. Eloquent loads each relationship in a batch, honoring its SQL constraints, ordering and scopes. A missing singular relation produces `null`; a plural relation with no matches produces an empty array. On a many-to-many relation, declare fields under `pivot` (or the name supplied to `as()`) to include those pivot values:
+
+```php
+$authors = Author::query()->project(['name'], [
+    'posts' => [
+        'title',
+        'tags' => ['name', 'pivot' => ['position']],
+    ],
+])->get();
+```
+
+A `morphTo` may use a common field list or a different list for each target model. Use `MorphProjection` to name the allowed model classes; other types return `null`. Eloquent resolves morph map aliases and loads each allowed type separately:
+
+```php
+use Hypervel\Database\Eloquent\MorphProjection;
+
+$feed = Activity::query()->project(['id'], [
+    'subject' => new MorphProjection([
+        Post::class => ['title', 'author' => ['name']],
+        Photo::class => ['url'],
+    ]),
+])->get();
+```
+
+Each execution reads fresh data. A shared `belongsTo` target is formatted once for the batch. Output keys use the names in the projection. Matching and output use database values; model defaults such as `withDefault()` do not synthesize projected rows. Custom relation subclasses may depend on model-level eager-loading or matching hooks. Projecting one raises an exception naming the relationship and class.
+
+<a name="paginating-and-iterating-projections"></a>
+### Paginating and Iterating Projections
+
+For large reads, use `chunk()`, `chunkById()`, `chunkByIdDesc()`, `lazy()`, `lazyById()`, or `lazyByIdDesc()`. Related rows are loaded separately for each batch. Keyset traversal and cursor pagination use the original ordered database values, so you may omit or format them in the output. An explicit select must include any required paging keys or aliases. For cursor pagination, order by a named column or a selected expression alias and use a unique ordering.
+
+For example, you may send a batch of public fields to an exporter without including the traversal key in each record:
+
+```php
+Invoice::query()
+    ->where('status', 'paid')
+    ->project(['number', 'amount_cents'], ['customer' => ['name']])
+    ->chunkById(500, function ($invoices) use ($exporter) {
+        $exporter->write($invoices->all());
+    });
+```
+
+A cursor may also advance by a column you have omitted from the response:
+
+```php
+$page = Flight::query()
+    ->orderBy('id')
+    ->project(['number', 'destination'])
+    ->cursorPaginate(50);
 ```
 
 <a name="retrieving-single-models"></a>
