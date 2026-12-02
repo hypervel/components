@@ -1583,6 +1583,21 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertSame('stub.column', $model->qualifyColumn('column'));
     }
 
+    public function testEmptyFillsStillApplyTheModelsFillableFilter(): void
+    {
+        $model = new class extends Model {
+            protected array $fillable = ['name'];
+
+            protected function fillableFromArray(array $attributes): array
+            {
+                return parent::fillableFromArray($attributes + ['name' => 'default']);
+            }
+        };
+
+        $model->fill(['name' => 'changed']);
+        $this->assertSame('default', $model->fill([])->name);
+    }
+
     public function testForceFillMethodFillsGuardedAttributes(): void
     {
         $model = (new SaveStub)->forceFill(['id' => 21]);

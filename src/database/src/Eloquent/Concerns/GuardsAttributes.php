@@ -398,8 +398,8 @@ trait GuardsAttributes
      */
     protected function fillableFromArray(array $attributes): array
     {
-        if (count($this->getFillable()) > 0 && ! static::isUnguarded()) {
-            return array_intersect_key($attributes, array_flip($this->getFillable()));
+        if ($attributes !== [] && ($fillable = $this->getFillable()) !== [] && ! static::isUnguarded()) {
+            return array_intersect_key($attributes, array_flip($fillable));
         }
 
         return $attributes;
