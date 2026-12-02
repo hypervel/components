@@ -7,9 +7,12 @@ namespace Hypervel\Database\Eloquent\Relations\Concerns;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\Relations\BelongsToMany;
+use Hypervel\Database\Eloquent\Relations\MorphToMany;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Support\Collection as BaseCollection;
+use ReflectionMethod;
 use Throwable;
 
 use function Hypervel\Support\enum_value;
@@ -105,8 +108,7 @@ trait InteractsWithPivotTable
         // First we need to attach any of the associated models that are not currently
         // in this joining table. We'll spin through the given IDs, checking to see
         // if they exist in the array of current ones, and if not we will insert.
-        $current = $this->getCurrentlyAttachedPivots()
-            ->pluck($this->relatedPivotKey)->all();
+        $current = $this->getCurrentlyAttachedPivotKeys();
 
         // Next, we will take the differences of the currents and given IDs and detach
         // all of the entities that exist in the "current" array but are not in the
@@ -212,11 +214,22 @@ trait InteractsWithPivotTable
     {
         $changes = ['attached' => [], 'updated' => []];
 
+        $existing = [];
+        if (count($records) > 1) {
+            foreach ($current as $key) {
+                if (is_int($key) || is_string($key)) {
+                    $existing[$key] = true;
+                }
+            }
+        }
+
         foreach ($records as $id => $attributes) {
             // If the ID is not in the list of existing pivot IDs, we will insert a new pivot
             // record, otherwise, we will just update this existing record on this joining
             // table, so that the developers will easily update these records pain free.
-            if (! in_array($id, $current)) {
+            // Exact keys cover ordinary resyncs. Keep loose matching for keys such as '01'
+            // and custom pivot casts that cannot be represented as PHP array keys.
+            if (! isset($existing[$id]) && ! in_array($id, $current)) {
                 $this->attach($id, $attributes, $touch);
 
                 $changes['attached'][] = $this->castKey($id);
@@ -491,6 +504,25 @@ trait InteractsWithPivotTable
     {
         return $this->getCurrentlyAttachedPivotsForIds($ids)
             ->reduce(fn (int $carry, Model $record): int => $carry + $record->delete(), 0);
+    }
+
+    /**
+     * Get the attached keys for syncing, preserving custom pivot hydration and key accessors.
+     *
+     * @return array<int, mixed>
+     */
+    private function getCurrentlyAttachedPivotKeys(): array
+    {
+        // Custom relations can override pivot queries or hydration. BelongsToMany also
+        // lets the related model construct its own pivot without an explicit using().
+        if ($this->using === null
+            && in_array($this::class, [BelongsToMany::class, MorphToMany::class], true)
+            && ($this instanceof MorphToMany || (new ReflectionMethod($this->related, 'newPivot'))->class === Model::class)
+            && ! in_array($this->relatedPivotKey, [$this->parent->getCreatedAtColumn(), $this->parent->getUpdatedAtColumn(), Pivot::CREATED_AT, Pivot::UPDATED_AT], true)) {
+            return $this->newPivotQuery()->pluck($this->relatedPivotKey)->all();
+        }
+
+        return $this->getCurrentlyAttachedPivots()->pluck($this->relatedPivotKey)->all();
     }
 
     /**

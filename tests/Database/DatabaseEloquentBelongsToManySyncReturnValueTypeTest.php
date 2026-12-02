@@ -7,8 +7,10 @@ namespace Hypervel\Tests\Database\DatabaseEloquentBelongsToManySyncReturnValueTy
 use Hypervel\Database\Capsule\Manager as DB;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\Eloquent\Model as Eloquent;
+use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Schema\Builder;
 use Hypervel\Tests\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class DatabaseEloquentBelongsToManySyncReturnValueTypeTest extends TestCase
 {
@@ -101,6 +103,46 @@ class DatabaseEloquentBelongsToManySyncReturnValueTypeTest extends TestCase
         });
     }
 
+    public function testSyncSelectsOnlyKeysForOrdinaryPivots(): void
+    {
+        $this->seedData();
+        $relation = User::firstOrFail()->articles();
+        $relation->attach('1');
+
+        $connection = DB::connection();
+        $connection->enableQueryLog();
+
+        $this->assertSame(['attached' => [], 'detached' => [], 'updated' => []], $relation->sync(['1']));
+        $this->assertSame(['select "article_id" from "article_user" where "article_user"."user_id" = ?'], array_column($connection->getQueryLog(), 'query'));
+    }
+
+    public function testSyncWithoutDetachingRetainsLooseKeyMatching(): void
+    {
+        $this->seedData();
+        Article::create(['id' => '01', 'title' => 'Another numeric key']);
+        $relation = User::firstOrFail()->articles();
+        $relation->attach('01');
+
+        $changes = $relation->syncWithoutDetaching(['1', '7b7306ae-5a02-46fa-a84c-9538f45c7dd4']);
+
+        $this->assertSame(['7b7306ae-5a02-46fa-a84c-9538f45c7dd4'], $changes['attached']);
+        $this->assertSame(2, $relation->count());
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testSyncUsesTheKeyAccessorOfACustomPivot(bool $modelProvidesPivot): void
+    {
+        $this->seedData();
+        $user = User::firstOrFail();
+        $user->articles()->attach('1');
+        $relation = $modelProvidesPivot
+            ? $user->belongsToMany(ArticleWithCustomPivot::class, 'article_user', 'user_id', 'article_id', relation: 'articles')
+            : $user->articles()->using(VisibleArticlePivot::class);
+
+        $this->assertSame(['attached' => [], 'detached' => [], 'updated' => []], $relation->sync(['1-hidden']));
+    }
+
     public function testSyncWithPivotDefaultsReturnValueType(): void
     {
         $this->seedData();
@@ -161,4 +203,26 @@ class Article extends Eloquent
     public bool $timestamps = false;
 
     protected array $fillable = ['id', 'title'];
+}
+
+class VisibleArticlePivot extends Pivot
+{
+    /**
+     * Qualify the article identifier by its visibility.
+     */
+    public function getArticleIdAttribute(string $value): string
+    {
+        return $value . ($this->visible ? '-visible' : '-hidden');
+    }
+}
+
+class ArticleWithCustomPivot extends Article
+{
+    /**
+     * Create the article's pivot even when the relation does not specify a pivot class.
+     */
+    public function newPivot(Eloquent $parent, array $attributes, string $table, bool $exists, ?string $using = null): Eloquent
+    {
+        return parent::newPivot($parent, $attributes, $table, $exists, $using ?? VisibleArticlePivot::class);
+    }
 }
