@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Database\DatabaseConcernsPreventsCircularRecursionTest;
 
 use Hypervel\Database\Eloquent\Concerns\PreventsCircularRecursion;
+use Hypervel\Database\Eloquent\Model;
 use Hypervel\Tests\TestCase;
+use UnexpectedValueException;
 
 class DatabaseConcernsPreventsCircularRecursionTest extends TestCase
 {
@@ -176,6 +178,67 @@ class DatabaseConcernsPreventsCircularRecursionTest extends TestCase
         $this->assertEquals(3, $instance->instanceStack);
         $this->assertEquals(3, $second->instanceStack);
         $this->assertEquals(3, $third->instanceStack);
+    }
+
+    public function testModelSerializationClearsItsGuardAfterAnException(): void
+    {
+        $model = new class extends Model {
+            public bool $throw = true;
+
+            public function relationsToArray(): array
+            {
+                if ($this->throw) {
+                    throw new UnexpectedValueException('relation failed');
+                }
+
+                return parent::relationsToArray();
+            }
+        };
+
+        $model->setRawAttributes(['id' => 123]);
+        $model->setRelation('self', $model);
+
+        try {
+            $model->toArray();
+            $this->fail('Expected the relation to throw.');
+        } catch (UnexpectedValueException $exception) {
+            $this->assertSame('relation failed', $exception->getMessage());
+        }
+
+        $model->throw = false;
+        $this->assertSame(['id' => 123, 'self' => ['id' => 123]], $model->toArray());
+    }
+
+    public function testModelSerializationRetainsCustomRecursionGuards(): void
+    {
+        $model = new class extends Model {
+            protected function withoutRecursion(callable $callback, mixed $default = null): mixed
+            {
+                return ['custom' => $callback()];
+            }
+        };
+
+        $model->setRawAttributes(['id' => 123]);
+        $this->assertSame(['custom' => ['id' => 123]], $model->toArray());
+    }
+
+    public function testModelSerializationRetainsCustomRecursionStackStorage(): void
+    {
+        $model = new class extends Model {
+            public int $writes = 0;
+
+            protected static function setRecursiveCallValue(object $object, string $hash, mixed $value): mixed
+            {
+                ++$object->writes;
+
+                return parent::setRecursiveCallValue($object, $hash, $value);
+            }
+        };
+
+        $model->setRawAttributes(['id' => 123]);
+        $model->setRelation('again', $model);
+        $this->assertSame(['id' => 123, 'again' => ['id' => 123]], $model->toArray());
+        $this->assertSame(2, $model->writes);
     }
 
     public function testEvaluatedCodeRunsWithoutARecursionCacheEntry(): void

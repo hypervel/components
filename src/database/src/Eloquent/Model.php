@@ -45,6 +45,7 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Attributes\TestsOnly;
+use Hypervel\Support\ClassMetadataCache;
 use Hypervel\Support\Collection as BaseCollection;
 use Hypervel\Support\Str;
 use Hypervel\Support\StrCache;
@@ -2301,10 +2302,42 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function toArray(): array
     {
-        return $this->withoutRecursion(
-            fn () => array_merge($this->attributesToArray(), $this->relationsToArray()),
-            fn () => $this->attributesToArray(),
-        );
+        $serialize = fn () => array_merge($this->attributesToArray(), $this->relationsToArray());
+        $attributes = $this->attributesToArray(...);
+
+        if (! $this->usesStandardSerializationGuard()) {
+            return $this->withoutRecursion($serialize, $attributes);
+        }
+
+        $cache = static::getRecursionCache();
+
+        if (isset($cache[$this])) {
+            return $this->withoutRecursionForKey(__METHOD__, $serialize, $attributes);
+        }
+
+        // The built-in serializer has one fixed call site. Most models enter with
+        // an empty stack, so register the fallback directly in the current coroutine.
+        $cache[$this] = [__METHOD__ => $attributes];
+
+        try {
+            return $serialize();
+        } finally {
+            static::clearRecursiveCallValue($this, __METHOD__);
+        }
+    }
+
+    /**
+     * Determine whether the first serialization call may enter the default recursion stack directly.
+     */
+    private function usesStandardSerializationGuard(): bool
+    {
+        foreach (['withoutRecursion', 'getRecursiveCallStack', 'setRecursiveCallValue', 'clearRecursiveCallValue', 'getRecursionCache'] as $method) {
+            if (ClassMetadataCache::reflectMethod($this, $method)->class !== self::class) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
