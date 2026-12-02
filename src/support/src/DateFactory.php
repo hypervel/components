@@ -224,6 +224,14 @@ class DateFactory
     }
 
     /**
+     * Determine whether dates are created with the default class and no custom handler.
+     */
+    public static function usesDefault(): bool
+    {
+        return static::$dateClass === null && static::$callable === null && static::$factory === null;
+    }
+
+    /**
      * Execute the given callable on each date creation.
      *
      * The callable persists in a static property for the worker lifetime

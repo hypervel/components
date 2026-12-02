@@ -158,6 +158,23 @@ class DateFacadeTest extends TestCase
         $this->assertSame(CarbonImmutable::class, Date::now()::class);
     }
 
+    public function testUsesDefaultReportsEveryCustomDateHandler(): void
+    {
+        $this->assertTrue(DateFactory::usesDefault());
+
+        DateFactory::useClass(DateFacadeCustomCarbon::class);
+        $this->assertFalse(DateFactory::usesDefault());
+
+        DateFactory::useCallable(fn (CarbonInterface $date) => $date);
+        $this->assertFalse(DateFactory::usesDefault());
+
+        DateFactory::useFactory(new FactoryImmutable);
+        $this->assertFalse(DateFactory::usesDefault());
+
+        DateFactory::useDefault();
+        $this->assertTrue(DateFactory::usesDefault());
+    }
+
     #[DataProvider('invalidClassHandlerProvider')]
     public function testUseAndUseClassRejectInvalidClassHandlers(string $dateClass): void
     {
