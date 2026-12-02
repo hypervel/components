@@ -144,14 +144,6 @@ Once you have retrieved a cursor paginator instance, you may [display the pagina
 > [!WARNING]
 > Your query must contain an "order by" clause in order to take advantage of cursor pagination. In addition, the columns that the query are ordered by must belong to the table you are paginating.
 
-If a transformation hides or formats a column used for cursor pagination, call `preserveCursors()` before transforming the page. The previous and next links will use the original database values:
-
-```php
-$users = User::orderBy('id')->cursorPaginate(50)
-    ->preserveCursors()
-    ->through(fn (User $user) => ['name' => $user->name]);
-```
-
 <a name="cursor-vs-offset-pagination"></a>
 #### Cursor vs. Offset Pagination
 

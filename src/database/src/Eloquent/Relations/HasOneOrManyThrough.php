@@ -175,22 +175,12 @@ abstract class HasOneOrManyThrough extends Relation
 
     public function addEagerConstraints(array $models): void
     {
-        $this->addEagerConstraintsForKeys($this->getKeys($models, $this->localKey));
-    }
-
-    /**
-     * Constrain an eager read using the distinct keys from its parent rows.
-     *
-     * @internal
-     */
-    public function addEagerConstraintsForKeys(array $keys): void
-    {
         $whereIn = $this->whereInMethod($this->farParent, $this->localKey);
 
         $this->whereInEager(
             $whereIn,
             $this->getQualifiedFirstKeyName(),
-            $keys,
+            $this->getKeys($models, $this->localKey),
             $this->getRelationQuery(),
         );
     }

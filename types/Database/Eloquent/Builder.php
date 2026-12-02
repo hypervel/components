@@ -25,13 +25,6 @@ function test(
     QueryBuilder $queryBuilder,
     Expression $expression
 ): void {
-    $projection = $query->project(['id'], ['posts' => ['id']]);
-    assertType('Hypervel\Database\Eloquent\ReadProjection<Hypervel\Types\Builder\User>', $projection);
-    assertType('Hypervel\Support\Collection<int, array<string, mixed>>', $projection->get());
-    assertType('array<string, mixed>|null', $projection->first());
-    assertType('array<string, mixed>', $projection->firstOrFail());
-    assertType('Hypervel\Support\LazyCollection<int, array<string, mixed>>', $projection->lazyById());
-
     assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Types\Builder\User>', $query->where('id', 1));
     assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Types\Builder\User>', $query->orWhere('name', 'John'));
     assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Types\Builder\User>', $query->whereNot('status', 'active'));
@@ -96,6 +89,7 @@ function test(
     assertType('Hypervel\Types\Builder\User', $query->firstOrFail());
     assertType('Hypervel\Types\Builder\User', $query->findSole(1));
     assertType('Hypervel\Types\Builder\User', $query->sole());
+    assertType('Hypervel\Support\LazyCollection<int, Hypervel\Types\Builder\User>', $query->cursor());
     assertType('Hypervel\Support\LazyCollection<int, Hypervel\Types\Builder\User>', $query->cursor());
     assertType('Hypervel\Support\LazyCollection<int, Hypervel\Types\Builder\User>', $query->lazy());
     assertType('Hypervel\Support\LazyCollection<int, Hypervel\Types\Builder\User>', $query->lazyById());

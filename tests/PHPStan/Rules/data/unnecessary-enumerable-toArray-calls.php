@@ -67,10 +67,3 @@ class ToArrayOverridingCollection extends Collection
         return ['count' => $this->count()];
     }
 }
-
-/** @param \Hypervel\Database\Eloquent\Builder<Model> $query */
-function projectionConversion(\Hypervel\Database\Eloquent\Builder $query): void
-{
-    $query->get(['id'])->toArray();
-    $query->project(['id'])->get()->toArray();
-}

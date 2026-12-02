@@ -56,9 +56,9 @@ abstract class MorphOneOrMany extends HasOneOrMany
         }
     }
 
-    public function addEagerConstraintsForKeys(array $keys): void
+    public function addEagerConstraints(array $models): void
     {
-        parent::addEagerConstraintsForKeys($keys);
+        parent::addEagerConstraints($models);
 
         $this->getRelationQuery()->where($this->morphType, $this->morphClass);
     }

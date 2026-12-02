@@ -32,7 +32,6 @@ use Hypervel\Support\LazyCollection;
 use Hypervel\Support\Str;
 use Hypervel\Support\Traits\ForwardsCalls;
 use InvalidArgumentException;
-use LogicException;
 use ReflectionClass;
 use ReflectionException;
 use ReflectionMethod;
@@ -949,40 +948,6 @@ class Builder implements BuilderContract
         return $this->applyAfterQueryCallbacks(
             $builder->getModel()->newCollection($models)
         );
-    }
-
-    /**
-     * Read explicit fields and relationships as arrays of database values.
-     *
-     * A field keyed by column name can supply a formatter for the raw value.
-     *
-     * @param array<array-key, array|Closure|MorphProjection|string> $fields
-     * @param array<string, array|MorphProjection> $relations
-     * @return ReadProjection<TModel>
-     */
-    public function project(array $fields, array $relations = []): ReadProjection
-    {
-        return new ReadProjection(clone $this, $fields, $relations);
-    }
-
-    /**
-     * Apply SQL scopes and verify the scoped query can return unhydrated rows.
-     *
-     * @internal
-     */
-    public function applyScopesForProjection(bool $ordered = false): static
-    {
-        $builder = $this->applyScopes();
-
-        if ($builder->afterQueryCallbacks !== []) {
-            throw new LogicException('Read projections cannot run Eloquent afterQuery callbacks on unhydrated rows.');
-        }
-
-        if ($ordered) {
-            $builder->enforceOrderBy();
-        }
-
-        return $builder;
     }
 
     /**
