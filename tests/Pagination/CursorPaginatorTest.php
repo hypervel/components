@@ -42,6 +42,21 @@ class CursorPaginatorTest extends TestCase
         $this->assertEquals($pageInfo, $p->toArray());
     }
 
+    public function testPreservingCursorsRetainsLinksAfterTransformingTheSlice(): void
+    {
+        $paginator = new CursorPaginator([['id' => 3], ['id' => 4], ['id' => 5]], 2, new Cursor(['id' => 2]), [
+            'parameters' => ['id'],
+        ]);
+        $next = $paginator->nextPageUrl();
+        $previous = $paginator->previousPageUrl();
+
+        $paginator->preserveCursors()->through(fn ($item) => ['label' => 'row-' . $item['id']]);
+
+        $this->assertSame([['label' => 'row-3'], ['label' => 'row-4']], $paginator->items());
+        $this->assertSame($next, $paginator->nextPageUrl());
+        $this->assertSame($previous, $paginator->previousPageUrl());
+    }
+
     public function testPaginatorRemovesTrailingSlashes(): void
     {
         $p = new CursorPaginator(

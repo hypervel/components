@@ -58,6 +58,9 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
      */
     protected Collection $items;
 
+    /** @var null|array{?Cursor, ?Cursor} */
+    private ?array $pageCursors = null;
+
     /**
      * The number of items to be shown per page.
      */
@@ -158,6 +161,10 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
      */
     public function previousCursor(): ?Cursor
     {
+        if ($this->pageCursors !== null) {
+            return $this->pageCursors[0];
+        }
+
         if (is_null($this->cursor)
             || ($this->cursor->pointsToPreviousItems() && ! $this->hasMore)) {
             return null;
@@ -175,6 +182,10 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
      */
     public function nextCursor(): ?Cursor
     {
+        if ($this->pageCursors !== null) {
+            return $this->pageCursors[1];
+        }
+
         if ((is_null($this->cursor) && ! $this->hasMore)
             || (! is_null($this->cursor) && $this->cursor->pointsToNextItems() && ! $this->hasMore)) {
             return null;
@@ -570,6 +581,18 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
     public function getCollection(): Collection
     {
         return $this->items;
+    }
+
+    /**
+     * Retain the query's page boundaries before transforming or hiding its ordered values.
+     *
+     * @return $this
+     */
+    public function preserveCursors(): static
+    {
+        $this->pageCursors ??= [$this->previousCursor(), $this->nextCursor()];
+
+        return $this;
     }
 
     /**
