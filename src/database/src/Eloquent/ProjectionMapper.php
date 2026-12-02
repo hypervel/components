@@ -274,12 +274,12 @@ final class ProjectionMapper
         }
 
         $rows = $query->get();
-        $values = $child->mapRows($rows, $relations)->all();
+        $values = $relations === [] ? [] : $child->mapRows($rows, $relations)->all();
         $result = [];
         foreach ($rows as $index => $row) {
             $record = (array) $row;
             $key = self::column($record, $alias);
-            $value = $values[$index];
+            $value = $values[$index] ?? self::mapFields($record, $child->fields);
             if ($pivot !== []) {
                 $attributes = [];
                 foreach ($aliases as $field => $pivotAlias) {
