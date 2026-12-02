@@ -308,12 +308,19 @@ final class ProjectionMapper
         $result = [];
         foreach ($fields as $key => $field) {
             if (is_int($key) && is_string($field)) {
-                $result[$field] = null;
+                $name = $field;
+                $formatter = null;
             } elseif (is_string($key) && $field instanceof Closure) {
-                $result[$key] = $field;
+                $name = $key;
+                $formatter = $field;
             } else {
                 throw new InvalidArgumentException('Use column names or closures keyed by column name in a read projection.');
             }
+            if ($name === '*' || str_ends_with($name, '.*')) {
+                throw new InvalidArgumentException('Read projections require explicit column names instead of wildcards.');
+            }
+
+            $result[$name] = $formatter;
         }
 
         return $result;

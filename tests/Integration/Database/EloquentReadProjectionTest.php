@@ -122,6 +122,18 @@ class EloquentReadProjectionTest extends DatabaseTestCase
         $this->assertCount(3, DB::getQueryLog());
     }
 
+    public function testAnExplicitSelectDoesNotProveModelSerializationCanBeReplaced(): void
+    {
+        $query = Post::query()->select('id', 'author_code')->whereKey(1);
+        $projection = $query->project(['id', 'author_code']);
+        $this->assertSame($query->get()->toArray(), $projection->get()->all());
+
+        Post::retrieved(static fn (Post $post) => $post->makeHidden('author_code'));
+
+        $this->assertSame([['id' => 1]], $query->get()->toArray());
+        $this->assertSame([['id' => 1, 'author_code' => 'a']], $projection->get()->all());
+    }
+
     public function testParentScopeCanConstrainTheProjectedRelation(): void
     {
         $query = Post::query()->withGlobalScope('author visibility', fn (Builder $builder) => $builder
@@ -150,6 +162,8 @@ class EloquentReadProjectionTest extends DatabaseTestCase
     {
         return [
             'empty projection' => [[], []],
+            'wildcard' => [['*'], []],
+            'qualified wildcard' => [['posts.*'], []],
             'unnamed formatter' => [[static fn ($value) => $value], []],
             'field and relation share an output name' => [['author'], ['author' => ['name']]],
         ];
