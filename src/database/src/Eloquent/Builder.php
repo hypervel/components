@@ -483,6 +483,12 @@ class Builder implements BuilderContract
         $instance = $this->newModelInstance();
         $preventsLazyLoading = count($items) > 1 && Model::preventsLazyLoading();
 
+        // Unlike Laravel, rows are copied from one new model where that is safe, so the
+        // constructor and trait initializers run once per result instead of once per row.
+        if (count($items) > 1 && ($models = $instance->newManyFromBuilder($items, $preventsLazyLoading)) !== null) {
+            return $instance->newCollection($models);
+        }
+
         return $instance->newCollection(array_map(function ($item) use ($instance, $preventsLazyLoading) {
             $model = $instance->newFromBuilder($item);
 
@@ -1922,6 +1928,7 @@ class Builder implements BuilderContract
                 [$key, $value] = $this->parseNameAndAttributeSelectionConstraint($value);
             }
 
+            // Laravel pairs a relation's first constraint with an empty closure that then runs on every load.
             $name = $prefix . $key;
             $constraints = [$value];
 

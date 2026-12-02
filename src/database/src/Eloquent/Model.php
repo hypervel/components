@@ -45,7 +45,6 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Attributes\TestsOnly;
-use Hypervel\Support\ClassMetadataCache;
 use Hypervel\Support\Collection as BaseCollection;
 use Hypervel\Support\Str;
 use Hypervel\Support\StrCache;
@@ -57,6 +56,7 @@ use LogicException;
 use ReflectionClass;
 use ReflectionMethod;
 use ReflectionProperty;
+use ReflectionReference;
 use RuntimeException;
 use Stringable;
 use Throwable;
@@ -320,6 +320,20 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * @var array<class-string, array<class-string, false|object>>
      */
     protected static array $classAttributes = [];
+
+    /**
+     * Whether each class can create stored models by copying a new instance.
+     *
+     * @var array<class-string, bool>
+     */
+    protected static array $clonesNewInstances = [];
+
+    /**
+     * Whether each class guards recursion with the framework's own methods.
+     *
+     * @var array<class-string, bool>
+     */
+    protected static array $defaultRecursionGuards = [];
 
     /**
      * Cache of whether class attributes override inherited properties.
@@ -2302,13 +2316,43 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function toArray(): array
     {
-        $serialize = fn () => array_merge($this->attributesToArray(), $this->relationsToArray());
-        $attributes = $this->attributesToArray(...);
+        if (! (static::$defaultRecursionGuards[static::class] ??= static::inheritsModelMethods([
+            'withoutRecursion', 'getRecursionCache', 'getRecursiveCallStack', 'setRecursiveCallValue', 'clearRecursiveCallValue',
+        ]))) {
+            return $this->withoutRecursion(
+                fn () => array_merge($this->attributesToArray(), $this->relationsToArray()),
+                fn () => $this->attributesToArray(),
+            );
+        }
 
-        // The serializer has one fixed call site, so skip the backtrace lookup unless a subclass customizes withoutRecursion().
-        return ClassMetadataCache::reflectMethod($this, 'withoutRecursion')->class === self::class
-            ? $this->withoutRecursionForKey(__METHOD__, $serialize, $attributes)
-            : $this->withoutRecursion($serialize, $attributes);
+        // The serializer has one fixed call site, so its guard entry is written
+        // straight to the coroutine's recursion cache instead of through a backtrace.
+        $cache = static::getRecursionCache();
+        $stack = $cache[$this] ?? [];
+
+        if (array_key_exists(__METHOD__, $stack)) {
+            // This model is already being serialized, so the nested call gets its attributes alone.
+            return is_callable($stack[__METHOD__])
+                ? static::setRecursiveCallValue($this, __METHOD__, $stack[__METHOD__]())
+                : $stack[__METHOD__];
+        }
+
+        $stack[__METHOD__] = $this->attributesToArray(...);
+        $cache[$this] = $stack;
+
+        try {
+            return array_merge($this->attributesToArray(), $this->relationsToArray());
+        } finally {
+            // Another guard on this model may have stored its value meanwhile, so only this entry is removed.
+            $stack = $cache[$this] ?? [];
+            unset($stack[__METHOD__]);
+
+            if ($stack === []) {
+                unset($cache[$this]);
+            } else {
+                $cache[$this] = $stack;
+            }
+        }
     }
 
     /**
@@ -2520,6 +2564,64 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     }
 
     /**
+     * Create models for stored records by copying one new instance, or return null when each needs its own construction.
+     *
+     * @param array<int, array<string, mixed>|object> $records
+     * @return null|array<int, static>
+     */
+    public function newManyFromBuilder(array $records, bool $preventsLazyLoading = false): ?array
+    {
+        if (! (static::$clonesNewInstances[static::class] ??= static::inheritsModelMethods(['__construct', 'newInstance', 'newFromBuilder'])
+            && ! method_exists(static::class, '__clone'))) {
+            return null;
+        }
+
+        $prototype = $this->newInstance([], true);
+
+        // Copies would share any object, resource or PHP reference the new instance holds, so such models are built one by one.
+        if (! static::holdsOnlyValues((array) $prototype)) {
+            return null;
+        }
+
+        $connection = $this->getConnectionName();
+        $models = [];
+
+        // Only construction is replaced by the copy. Each row then goes through the same steps as newFromBuilder().
+        foreach ($records as $key => $record) {
+            $model = clone $prototype;
+
+            $model->setRawAttributes((array) $record, true);
+
+            $model->setConnection($connection);
+
+            $model->fireModelEvent('retrieved', false);
+
+            if ($preventsLazyLoading) {
+                $model->preventsLazyLoading = true;
+            }
+
+            $models[$key] = $model;
+        }
+
+        return $models;
+    }
+
+    /**
+     * Determine whether an array holds only scalars, nulls and arrays of them, none by reference.
+     */
+    protected static function holdsOnlyValues(array $values): bool
+    {
+        foreach ($values as $key => $value) {
+            if (ReflectionReference::fromArrayElement($values, $key) !== null
+                || (is_array($value) ? ! static::holdsOnlyValues($value) : ($value !== null && ! is_scalar($value)))) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Determine whether this model uses the framework's normal connection resolution.
      */
     protected function usesDefaultConnectionResolution(): bool
@@ -2602,6 +2704,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     {
         $class ??= static::class;
 
+        // Nested by class, unlike Laravel's joined string key, so a lookup builds no string.
+        // False marks a class without the attribute.
         $instance = static::$classAttributes[$class][$attributeClass] ?? null;
 
         if ($instance === null) {
@@ -3095,6 +3199,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$traitInitializers = [];
         static::$globalScopes = [];
         static::$resolvesDefaultConnections = [];
+        static::$clonesNewInstances = [];
+        static::$defaultRecursionGuards = [];
         static::$classAttributes = [];
         static::$classAttributeOverrides = [];
         static::$classPropertyDeclarers = [];
@@ -3122,6 +3228,10 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$getAttributeMutatorCache = [];
         static::$setAttributeMutatorCache = [];
         static::$attributeMethodNames = [];
+        static::$defaultAttributeReads = [];
+        static::$directAttributes = [];
+        static::$defaultCastSerialization = [];
+        static::$defaultDateSerialization = [];
         static::$casterCache = [];
         static::$castTypeCache = [];
         static::$encrypter = null;

@@ -241,6 +241,30 @@ class DatabaseConcernsPreventsCircularRecursionTest extends TestCase
         $this->assertSame(2, $model->writes);
     }
 
+    public function testModelSerializationKeepsAnotherGuardsResolvedDefault(): void
+    {
+        $model = new class extends Model {
+            public int $defaults = 0;
+
+            protected array $appends = ['walked'];
+
+            public function walk(): mixed
+            {
+                return $this->withoutRecursion(
+                    fn () => [$this->toArray(), $this->walk(), $this->walk()],
+                    fn () => ++$this->defaults,
+                );
+            }
+
+            public function getWalkedAttribute(): mixed
+            {
+                return $this->walk();
+            }
+        };
+
+        $this->assertSame([['walked' => 1], 1, 1], $model->walk());
+    }
+
     public function testEvaluatedCodeRunsWithoutARecursionCacheEntry(): void
     {
         // Mocking libraries call this from generated code, which has no stable source location for a recursion key.

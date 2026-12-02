@@ -29,28 +29,20 @@ trait PreventsCircularRecursion
             return call_user_func($callback);
         }
 
-        return $this->withoutRecursionForKey($onceable->hash, $callback, $default);
-    }
-
-    /**
-     * Guard a callback whose identity is already known on this object.
-     */
-    private function withoutRecursionForKey(string $hash, callable $callback, mixed $default): mixed
-    {
         $stack = static::getRecursiveCallStack($this);
 
-        if (array_key_exists($hash, $stack)) {
-            return is_callable($stack[$hash])
-                ? static::setRecursiveCallValue($this, $hash, call_user_func($stack[$hash]))
-                : $stack[$hash];
+        if (array_key_exists($onceable->hash, $stack)) {
+            return is_callable($stack[$onceable->hash])
+                ? static::setRecursiveCallValue($this, $onceable->hash, call_user_func($stack[$onceable->hash]))
+                : $stack[$onceable->hash];
         }
 
         try {
-            static::setRecursiveCallValue($this, $hash, $default);
+            static::setRecursiveCallValue($this, $onceable->hash, $default);
 
             return $callback();
         } finally {
-            static::clearRecursiveCallValue($this, $hash);
+            static::clearRecursiveCallValue($this, $onceable->hash);
         }
     }
 

@@ -1987,6 +1987,28 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertSame([], $model->getDirty());
     }
 
+    public function testReplacingACastWritesBackItsCachedObjectFirst(): void
+    {
+        $model = (new ModelStub)->mergeCasts(['settings' => AsArrayObject::class]);
+        $model->setRawAttributes(['settings' => '{"theme":"light"}'], true);
+        $model->settings['theme'] = 'dark';
+
+        $model->mergeCasts(['settings' => 'string']);
+
+        $this->assertSame('{"theme":"dark"}', $model->settings);
+    }
+
+    public function testRedeclaringACastKeepsItsCachedObject(): void
+    {
+        $model = (new ModelStub)->mergeCasts(['settings' => AsArrayObject::class]);
+        $model->setRawAttributes(['settings' => '{"theme":"light"}'], true);
+        $settings = $model->settings;
+
+        $model->mergeCasts(['settings' => AsArrayObject::class, 'name' => 'string']);
+
+        $this->assertSame($settings, $model->settings);
+    }
+
     public function testCasterWritesToOtherAttributesSurviveAssignmentAndWriteback(): void
     {
         $model = (new ModelStub)->mergeCasts(['settings' => AuditedSettingsCast::class]);
