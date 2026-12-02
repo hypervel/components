@@ -24,6 +24,7 @@ class NoUnnecessaryEnumerableToArrayCallsRuleTest extends RuleTestCase
             [$message, 33],
             [$message, 34],
             [$message, 36],
+            [$message, 75],
         ]);
     }
 }
