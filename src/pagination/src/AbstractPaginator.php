@@ -169,6 +169,7 @@ abstract class AbstractPaginator implements CanBeEscapedWhenCastToString, Htmlab
      */
     public function getUrlRange(int $start, int $end): array
     {
+        // A plain loop instead of Laravel's collection pipeline, since every paginated response builds these.
         $urls = [];
         foreach (range($start, $end) as $page) {
             $urls[$page] = $this->url($page);

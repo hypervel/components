@@ -826,6 +826,7 @@ class Arr
             return array_map($callback, $array);
         }
 
+        // A list already has the keys array_combine() would assign.
         return array_is_list($array) ? $items : array_combine($keys, $items);
     }
 

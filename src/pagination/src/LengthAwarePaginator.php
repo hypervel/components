@@ -105,6 +105,7 @@ class LengthAwarePaginator extends AbstractPaginator implements Arrayable, Array
      */
     public function linkCollection(): Collection
     {
+        // Plain loops instead of Laravel's nested collections, since every paginated response builds these.
         $groups = [];
         foreach ($this->elements() as $item) {
             if (! is_array($item)) {
