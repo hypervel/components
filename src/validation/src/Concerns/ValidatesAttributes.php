@@ -39,6 +39,7 @@ use Hypervel\Validation\ValidationData;
 use Hypervel\Validation\ValidationRuleParser;
 use Hypervel\Validation\Validator;
 use InvalidArgumentException;
+use ReflectionMethod;
 use Stringable;
 use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -798,12 +799,12 @@ trait ValidatesAttributes
      */
     public function validateDimensions(string $attribute, mixed $value, mixed $parameters): bool
     {
-        if ($this->isValidFileInstance($value) && in_array($value->getMimeType(), ['image/svg+xml', 'image/svg'])) {
-            return true;
-        }
-
         if (! $this->isValidFileInstance($value)) {
             return false;
+        }
+
+        if (in_array($value->getMimeType(), ['image/svg+xml', 'image/svg'], true)) {
+            return $this->allowsSvgForDimensions($attribute);
         }
 
         $dimensions = method_exists($value, 'dimensions')
@@ -826,6 +827,25 @@ trait ValidatesAttributes
             || $this->failsMinRatioCheck($parameters, $width, $height)
             || $this->failsMaxRatioCheck($parameters, $width, $height)
         );
+    }
+
+    /**
+     * Determine if another rule explicitly allows SVG files for this attribute.
+     */
+    protected function allowsSvgForDimensions(string $attribute): bool
+    {
+        if (in_array('allow_svg', $this->getRule($attribute, 'Image')[1] ?? [], true)) {
+            return true;
+        }
+
+        $mimes = array_map(fn ($mime) => strtolower((string) $mime), $this->getRule($attribute, 'Mimes')[1] ?? []);
+        if (in_array('svg', $mimes, true)) {
+            return true;
+        }
+
+        $mimetypes = array_map(fn ($mimetype) => strtolower((string) $mimetype), $this->getRule($attribute, 'Mimetypes')[1] ?? []);
+
+        return array_intersect(['image/svg+xml', 'image/svg'], $mimetypes) !== [];
     }
 
     /**
@@ -2392,20 +2412,47 @@ trait ValidatesAttributes
      */
     public function validateNotIn(string $attribute, mixed $value, mixed $parameters): bool
     {
-        if (is_array($value) && $this->hasRule($attribute, 'Array')) {
-            // Negating the whole in check would allow a forbidden item beside an allowed one.
-            [$lookup, $hasNull] = Membership::lookup($parameters);
-
-            foreach ($value as $element) {
-                if (Membership::contains($lookup, $hasNull, $element)) {
-                    return false;
-                }
-            }
-
-            return true;
+        if (is_array($value) && count($value) > 1 && count($parameters) > 1
+            && (static::class === Validator::class
+                || (new ReflectionMethod($this, 'valueMatchesAnyParameter'))->getDeclaringClass()->getName() === Validator::class)
+        ) {
+            return ! Membership::matchesExclusion(Membership::exclusionLookup($parameters), $value);
         }
 
-        return ! $this->validateIn($attribute, $value, $parameters);
+        foreach (is_array($value) ? $value : [$value] as $element) {
+            if ($this->valueMatchesAnyParameter($element, $parameters)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Determine if the given value equals any parameter as a string or as a number.
+     */
+    protected function valueMatchesAnyParameter(mixed $value, array $parameters): bool
+    {
+        if ($value === null) {
+            return in_array(null, $parameters, true);
+        }
+        if (! is_scalar($value) && ! $value instanceof Stringable) {
+            return false;
+        }
+
+        $value = Membership::normalize($value);
+        foreach ($parameters as $parameter) {
+            if (! is_scalar($parameter) && ! $parameter instanceof Stringable) {
+                continue;
+            }
+
+            $parameter = Membership::normalize($parameter);
+            if ($value === $parameter || (is_numeric($value) && is_numeric($parameter) && $value == $parameter)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
