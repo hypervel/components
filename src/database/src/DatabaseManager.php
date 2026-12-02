@@ -545,10 +545,10 @@ class DatabaseManager implements ConnectionResolverInterface
     public function getDefaultConnection(): ?string
     {
         /** @var null|string $defaultConnection */
-        $defaultConnection = $this->configValue('database.default');
+        $defaultConnection = CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY)
+            ?? $this->configValue('database.default');
 
-        return CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY)
-            ?? $defaultConnection;
+        return $defaultConnection;
     }
 
     /**
@@ -643,7 +643,10 @@ class DatabaseManager implements ConnectionResolverInterface
         /** @var ConfigRepository|Fluent $config */
         $config = $this->app->make('config');
 
-        return $config[$key] ?? $default;
+        // Read before applying the default: `$config[$key] ?? $default` looks the key up twice.
+        $value = $config[$key];
+
+        return $value ?? $default;
     }
 
     /**

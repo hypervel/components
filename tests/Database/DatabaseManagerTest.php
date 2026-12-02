@@ -48,6 +48,16 @@ class DatabaseManagerTest extends TestCase
         ]);
     }
 
+    public function testDefaultConnectionIsNullWhenNoneIsConfigured(): void
+    {
+        $container = new Container;
+        $container->instance('config', new Repository([]));
+
+        $manager = new DatabaseManager($container, Double::for(ConnectionFactory::class)->strict());
+
+        $this->assertNull($manager->getDefaultConnection());
+    }
+
     public function testSetDefaultConnectionAcceptsEnums(): void
     {
         $container = new Container;
