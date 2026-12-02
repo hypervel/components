@@ -8,6 +8,7 @@ use Hypervel\Database\Capsule\Manager as DB;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\Eloquent\Model as Eloquent;
 use Hypervel\Database\Eloquent\Relations\Pivot;
+use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\Schema\Builder;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -135,12 +136,26 @@ class DatabaseEloquentBelongsToManySyncReturnValueTypeTest extends TestCase
     {
         $this->seedData();
         $user = User::firstOrFail();
-        $user->articles()->attach('1');
+        $user->articles()->attach('1', ['visible' => true]);
         $relation = $modelProvidesPivot
             ? $user->belongsToMany(ArticleWithCustomPivot::class, 'article_user', 'user_id', 'article_id', relation: 'articles')
             : $user->articles()->using(VisibleArticlePivot::class);
 
-        $this->assertSame(['attached' => [], 'detached' => [], 'updated' => []], $relation->sync(['1-hidden']));
+        $this->assertSame(['attached' => [], 'detached' => [], 'updated' => []], $relation->sync(['1-visible']));
+    }
+
+    public function testSyncMatchesTimestampPivotKeysAfterDateCasting(): void
+    {
+        $this->schema()->create('user_snapshots', static function (Blueprint $table): void {
+            $table->integer('user_id');
+            $table->dateTime('created_at', 6);
+        });
+
+        $user = new User(['id' => 1]);
+        $relation = $user->belongsToMany(Article::class, 'user_snapshots', 'user_id', 'created_at', relation: 'snapshots');
+        $relation->attach('2025-01-01 00:00:00.000000');
+
+        $this->assertSame(['attached' => [], 'detached' => [], 'updated' => []], $relation->sync(['2025-01-01 00:00:00']));
     }
 
     public function testSyncWithPivotDefaultsReturnValueType(): void
@@ -212,7 +227,7 @@ class VisibleArticlePivot extends Pivot
      */
     public function getArticleIdAttribute(string $value): string
     {
-        return $value . ($this->visible ? '-visible' : '-hidden');
+        return $value . ($this->getAttribute('visible') ? '-visible' : '-hidden');
     }
 }
 

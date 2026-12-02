@@ -515,10 +515,14 @@ trait InteractsWithPivotTable
     {
         // Custom relations can override pivot queries or hydration. BelongsToMany also
         // lets the related model construct its own pivot without an explicit using().
+        // Pivot hydration converts timestamp columns, so timestamp keys must be read through the pivot model.
         if ($this->using === null
             && in_array($this::class, [BelongsToMany::class, MorphToMany::class], true)
             && ($this instanceof MorphToMany || (new ReflectionMethod($this->related, 'newPivot'))->class === Model::class)
-            && ! in_array($this->relatedPivotKey, [$this->parent->getCreatedAtColumn(), $this->parent->getUpdatedAtColumn(), Pivot::CREATED_AT, Pivot::UPDATED_AT], true)) {
+            && ! in_array($this->relatedPivotKey, [
+                Pivot::CREATED_AT, Pivot::UPDATED_AT,
+                $this->parent->getCreatedAtColumn(), $this->parent->getUpdatedAtColumn(),
+            ], true)) {
             return $this->newPivotQuery()->pluck($this->relatedPivotKey)->all();
         }
 
