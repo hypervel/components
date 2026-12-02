@@ -1957,11 +1957,14 @@ class Builder implements BuilderContract
                 [$key, $value] = $this->parseNameAndAttributeSelectionConstraint($value);
             }
 
-            $preparedRelationships[$prefix . $key] = $this->combineConstraints([
-                $value,
-                $preparedRelationships[$prefix . $key] ?? static function () {
-                },
-            ]);
+            $name = $prefix . $key;
+            $constraints = [$value];
+
+            if (isset($preparedRelationships[$name])) {
+                $constraints[] = $preparedRelationships[$name];
+            }
+
+            $preparedRelationships[$name] = $this->combineConstraints($constraints);
         }
 
         return $preparedRelationships;

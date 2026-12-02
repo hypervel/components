@@ -1043,6 +1043,24 @@ class DatabaseEloquentBuilderTest extends TestCase
         }
     }
 
+    public function testEagerLoadCombinesNestedSelectionsWithAnExplicitConstraint(): void
+    {
+        $model = new ModelSelfRelatedStub;
+        $this->mockConnectionForModel($model, 'SQLite');
+        $query = $model->newQuery();
+        $query->with([
+            'parentFoo:id' => ['parentFoo'],
+            'parentFoo' => static function (Builder $query): void {
+                $query->where('active', true);
+            },
+        ]);
+
+        $related = $model->newQuery();
+        $this->assertSame($related, $query->getEagerLoads()['parentFoo']($related));
+        $this->assertSame(['id'], $related->getQuery()->columns);
+        $this->assertSame('active', $related->getQuery()->wheres[0]['column']);
+    }
+
     public function testEagerLoadParsingSetsProperRelationships(): void
     {
         $builder = $this->getBuilder();
