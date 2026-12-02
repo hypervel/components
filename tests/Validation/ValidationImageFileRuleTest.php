@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Validation;
 
+use Closure;
+use Hypervel\Contracts\Validation\ParameterizedRule;
+use Hypervel\Contracts\Validation\ValidationRule;
 use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Arr;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Translation\ArrayLoader;
 use Hypervel\Translation\Translator;
 use Hypervel\Validation\Rule;
+use Hypervel\Validation\Rules\Concerns\FormatsParameters;
 use Hypervel\Validation\Rules\File;
 use Hypervel\Validation\Rules\ImageFile;
 use Hypervel\Validation\Validator;
@@ -158,6 +162,10 @@ class ValidationImageFileRuleTest extends TestCase
             $svg,
         );
 
+        $this->passes(['image:allow_svg', (new File)->rules(Rule::dimensions()->maxWidth(1))], $svg);
+        $this->passes([File::image(allowSvg: true), Rule::dimensions()->maxWidth(1)], $svg);
+        $this->passes([Rule::dimensions()->maxWidth(1), File::types(['svg'])], $svg);
+
         $this->passes(
             File::types(['svg'])->rules(Rule::dimensions()->maxWidth(1)->maxHeight(1)),
             $svg,
@@ -168,6 +176,84 @@ class ValidationImageFileRuleTest extends TestCase
             $svg,
             ['validation.mimes', 'validation.dimensions'],
         );
+    }
+
+    public function testDimensionsRecognizesFileRulePresetsWithoutRunningCustomValidation(): void
+    {
+        $svg = new UploadedFile(__DIR__ . '/Fixtures/image.svg', 'image.svg', 'image/svg+xml', null, true);
+        $dimensions = Rule::dimensions()->maxWidth(1);
+
+        $preset = new class(true) extends ImageFile {};
+        $this->passes([$dimensions, $preset], $svg);
+
+        $custom = new class(true) extends ImageFile {
+            public int $builds = 0;
+
+            protected function buildValidationRules(): array
+            {
+                ++$this->builds;
+                return parent::buildValidationRules();
+            }
+        };
+
+        $this->fails(['bail', $dimensions, $custom], $svg, ['validation.dimensions']);
+        $this->assertSame(0, $custom->builds);
+    }
+
+    public function testFileRuleInspectionLeavesPropertyHooksAndCustomValidationAlone(): void
+    {
+        $contextual = new class extends File {
+            protected array $allowedMimetypes {
+                get => $this->data['types'];
+            }
+        };
+        $custom = new class extends File implements ValidationRule {
+            public function validate(string $attribute, mixed $value, Closure $fail): void
+            {
+                $fail('This upload is unavailable.');
+            }
+        };
+
+        $rules = [$contextual, $custom];
+        $this->assertSame($rules, iterator_to_array(File::expandRules($rules), false));
+    }
+
+    public function testDimensionsReadsTheCapturedSvgDeclaration(): void
+    {
+        $rule = new class implements ParameterizedRule {
+            use FormatsParameters;
+
+            public int $exports = 0;
+
+            public function toArray(): array
+            {
+                ++$this->exports;
+                return ['mimes', 'svg'];
+            }
+        };
+        $svg = new UploadedFile(__DIR__ . '/Fixtures/image.svg', 'image.svg', 'image/svg+xml', null, true);
+        $this->passes([Rule::dimensions()->maxWidth(1), $rule], $svg);
+        $this->assertSame(1, $rule->exports);
+
+        $this->passes([Rule::dimensions()->maxWidth(1), (new File)->rules([$rule])], $svg);
+        $this->assertSame(2, $rule->exports);
+    }
+
+    public function testNestedDimensionsReadsOnlyTheMatchingAttributesFileRules(): void
+    {
+        $svg = new UploadedFile(__DIR__ . '/Fixtures/image.svg', 'image.svg', 'image/svg+xml', null, true);
+        $calls = 0;
+        $optional = Rule::requiredIf(static function () use (&$calls): bool {
+            ++$calls;
+            return false;
+        });
+        $validator = new Validator($this->app->make('translator'), ['uploads' => [$svg], 'other' => $svg], [
+            'uploads.*' => [(new File)->rules(Rule::dimensions()->maxWidth(1)), (new File)->rules([$optional, 'image:allow_svg'])],
+            'other' => [File::default()->extensions(['svg']), Rule::dimensions()->maxWidth(1)],
+        ]);
+
+        $this->assertSame(['other' => ['validation.dimensions']], $validator->errors()->toArray());
+        $this->assertSame(1, $calls);
     }
 
     protected function fails($rule, $values, $messages)

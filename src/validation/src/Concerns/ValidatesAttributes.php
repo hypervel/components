@@ -34,6 +34,7 @@ use Hypervel\Validation\FakeDnsGetRecordWrapper;
 use Hypervel\Validation\Membership;
 use Hypervel\Validation\PresenceQuery;
 use Hypervel\Validation\Rules\Exists;
+use Hypervel\Validation\Rules\File as FileRule;
 use Hypervel\Validation\Rules\Unique;
 use Hypervel\Validation\ValidationData;
 use Hypervel\Validation\ValidationRuleParser;
@@ -834,18 +835,27 @@ trait ValidatesAttributes
      */
     protected function allowsSvgForDimensions(string $attribute): bool
     {
-        if (in_array('allow_svg', $this->getRule($attribute, 'Image')[1] ?? [], true)) {
-            return true;
+        for ($validator = $this; $validator !== null; $validator = $validator->parentValidator) {
+            foreach (FileRule::expandRules($validator->rules[$attribute] ?? []) as $rule) {
+                if (! is_string($rule) && ! (is_array($rule) && is_string($rule[0] ?? null))
+                    && ! ValidationRuleParser::ruleUsesParameterizedDeclaration($rule)) {
+                    continue;
+                }
+
+                [$name, $parameters] = $validator->parseRuleDeclaration($rule);
+
+                if (match ($name) {
+                    'Image' => in_array('allow_svg', $parameters, true),
+                    'Mimes' => array_any($parameters, static fn ($type) => is_string($type) && strtolower($type) === 'svg'),
+                    'Mimetypes' => array_any($parameters, static fn ($type) => is_string($type) && in_array(strtolower($type), ['image/svg+xml', 'image/svg'], true)),
+                    default => false,
+                }) {
+                    return true;
+                }
+            }
         }
 
-        $mimes = array_map(fn ($mime) => strtolower((string) $mime), $this->getRule($attribute, 'Mimes')[1] ?? []);
-        if (in_array('svg', $mimes, true)) {
-            return true;
-        }
-
-        $mimetypes = array_map(fn ($mimetype) => strtolower((string) $mimetype), $this->getRule($attribute, 'Mimetypes')[1] ?? []);
-
-        return array_intersect(['image/svg+xml', 'image/svg'], $mimetypes) !== [];
+        return false;
     }
 
     /**

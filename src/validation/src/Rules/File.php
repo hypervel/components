@@ -7,16 +7,19 @@ namespace Hypervel\Validation\Rules;
 use Hypervel\Contracts\Container\Transient;
 use Hypervel\Contracts\Validation\DataAwareRule;
 use Hypervel\Contracts\Validation\Rule;
+use Hypervel\Contracts\Validation\ValidationRule;
 use Hypervel\Contracts\Validation\Validator as ValidatorContract;
 use Hypervel\Contracts\Validation\ValidatorAwareRule;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
-use Hypervel\Support\Facades\Validator;
+use Hypervel\Support\Facades\Validator as ValidatorFacade;
 use Hypervel\Support\Str;
 use Hypervel\Support\Traits\Conditionable;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Validation\Rules\Concerns\ClonesCustomRules;
+use Hypervel\Validation\Validator;
 use InvalidArgumentException;
+use ReflectionClass;
 use Stringable;
 
 // @phpstan-ignore class.implementsDeprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.)
@@ -266,15 +269,65 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
     {
         $this->messages = [];
 
-        $validator = Validator::make(
+        $validator = ValidatorFacade::make(
             $this->data,
             [$attribute => $this->buildValidationRules()],
             $this->validator->customMessages, // @phpstan-ignore property.notFound (public property of the framework Validator)
             $this->validator->customAttributes // @phpstan-ignore property.notFound (public property of the framework Validator)
         );
 
+        if ($validator instanceof Validator && $this->validator instanceof Validator) {
+            $validator->setParentValidator($this->validator);
+        }
+
         if ($validator->fails()) {
             return $this->fail($validator->messages()->all());
+        }
+
+        return true;
+    }
+
+    /**
+     * Include the declarations of built-in file rules when inspecting sibling rules.
+     *
+     * @internal
+     */
+    public static function expandRules(array $rules): iterable
+    {
+        foreach ($rules as $rule) {
+            if ($rule instanceof self && $rule->usesBuiltInValidation()) {
+                yield from self::expandRules($rule->buildValidationRules());
+            } else {
+                yield $rule;
+            }
+        }
+    }
+
+    /**
+     * Determine whether sibling rules can inspect this preset before validation supplies its data.
+     */
+    private function usesBuiltInValidation(): bool
+    {
+        if ($this::class === self::class || $this::class === ImageFile::class) {
+            return true;
+        }
+
+        if ($this instanceof ValidationRule) {
+            return false;
+        }
+
+        $class = new ReflectionClass($this);
+
+        foreach (['passes', 'buildValidationRules', 'buildMimetypes', 'setData', 'setValidator'] as $method) {
+            if ($class->getMethod($method)->getDeclaringClass()->getName() !== self::class) {
+                return false;
+            }
+        }
+
+        foreach ($class->getProperties() as $property) {
+            if ($property->hasHooks() && property_exists(self::class, $property->getName())) {
+                return false;
+            }
         }
 
         return true;
