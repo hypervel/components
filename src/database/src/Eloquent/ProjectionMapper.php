@@ -215,7 +215,7 @@ final class ProjectionMapper
             $output[$index][$name] = null;
             $type = self::column($record, $typeColumn);
             $key = self::column($record, $foreignKey);
-            if ($type !== null && $key !== null) {
+            if ($type !== null && $type !== '' && $key !== null) {
                 $types[$type][$key][] = $index;
             }
         }

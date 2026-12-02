@@ -359,6 +359,17 @@ class EloquentReadProjectionTest extends DatabaseTestCase
         $this->assertSame(['id' => 1], $query->project(['id'], ['subject' => ['id']])->first()['subject']);
     }
 
+    public function testEmptyMorphDiscriminatorMatchesHydratedReads(): void
+    {
+        DB::table('activities')->insert(['id' => 1, 'subject_id' => '1', 'subject_type' => '']);
+        $query = Activity::query()->whereKey(1);
+
+        $this->assertNull((clone $query)->with('subject')->firstOrFail()->subject);
+        DB::enableQueryLog();
+        $this->assertSame(['subject' => null], $query->project([], ['subject' => ['id']])->first());
+        $this->assertCount(1, DB::getQueryLog());
+    }
+
     public function testMorphOneManyAndPivotRelationsKeepTheTypePredicate(): void
     {
         Relation::morphMap(['post' => Post::class, 'label' => Label::class]);
