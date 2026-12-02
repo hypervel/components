@@ -9,10 +9,14 @@ use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Eloquent\Relations\HasMany;
 use Hypervel\Database\Eloquent\Relations\HasManyThrough;
+use Hypervel\Database\Eloquent\Relations\HasOne;
 use Hypervel\Database\Eloquent\Relations\HasOneOrMany;
 use Hypervel\Database\Eloquent\Relations\HasOneOrManyThrough;
+use Hypervel\Database\Eloquent\Relations\HasOneThrough;
 use Hypervel\Database\Eloquent\Relations\MorphMany;
+use Hypervel\Database\Eloquent\Relations\MorphOne;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
+use Hypervel\Database\Eloquent\Relations\MorphToMany;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
@@ -69,36 +73,54 @@ final class ProjectionMapper
     /**
      * Resolve both the parent query and its eager-load constraints after applying scopes.
      *
-     * @return array{QueryBuilder, list<string>, array<string, array{ProjectableRelation, string, null|Closure}>}
+     * @return array{QueryBuilder, list<string>, array<string, array{ProjectableRelation, string, null|Closure}>, Builder}
      */
-    public function prepare(Builder $builder): array
+    public function prepare(Builder $builder, bool $ordered = false): array
     {
-        $builder = $builder->applyScopesForProjection();
+        $builder = $builder->applyScopesForProjection($ordered);
+        $relations = $this->relationsFor($builder);
         $columns = $this->fields;
+
+        foreach ($relations as [$relation, $parentKey]) {
+            $columns[$parentKey] = null;
+            if ($relation instanceof MorphTo) {
+                $columns[$relation->getMorphType()] = null;
+            }
+        }
+
+        return [$builder->getQuery(), $builder->qualifyColumns(array_keys($columns)), $relations, $builder];
+    }
+
+    /**
+     * Resolve fresh relation queries for a batch so key predicates do not accumulate across chunks.
+     *
+     * @return array<string, array{ProjectableRelation, string, null|Closure}>
+     */
+    public function relationsFor(Builder $builder): array
+    {
         $relations = [];
 
         foreach (array_keys($this->relatedFields) as $name) {
             $relation = $builder->getRelation($name);
 
-            $parentKey = match (true) {
-                $relation instanceof BelongsTo => $relation->getForeignKeyName(),
-                $relation instanceof BelongsToMany => $relation->getParentKeyName(),
-                $relation instanceof HasOneOrMany, $relation instanceof HasOneOrManyThrough => $relation->getLocalKeyName(),
-                default => throw new InvalidArgumentException("Unsupported read projection relationship [{$name}]."),
+            // Custom eager-loading and matching hooks can depend on hydrated models.
+            $parentKey = match ($relation::class) {
+                BelongsTo::class, MorphTo::class => $relation->getForeignKeyName(),
+                BelongsToMany::class, MorphToMany::class => $relation->getParentKeyName(),
+                HasOne::class, HasMany::class, HasOneThrough::class, HasManyThrough::class,
+                MorphOne::class, MorphMany::class => $relation->getLocalKeyName(),
+                default => throw new InvalidArgumentException(sprintf('Read projection relationship [%s] uses unsupported relation class [%s].', $name, $relation::class)),
             };
             if ($relation instanceof BelongsTo && ! $relation instanceof MorphTo && $relation->getOwnerKeyName() === null) {
                 throw new InvalidArgumentException("Projection relationship [{$name}] requires an owner key.");
             }
-            $columns[$parentKey] = null;
-            if ($relation instanceof MorphTo) {
-                $columns[$relation->getMorphType()] = null;
-            } elseif ($this->relatedFields[$name] instanceof MorphProjection) {
+            if (! $relation instanceof MorphTo && $this->relatedFields[$name] instanceof MorphProjection) {
                 throw new InvalidArgumentException("Type-specific fields require a morph-to relationship [{$name}].");
             }
             $relations[$name] = [$relation, $parentKey, $builder->getEagerLoads()[$name] ?? null];
         }
 
-        return [$builder->getQuery(), $builder->qualifyColumns(array_keys($columns)), $relations];
+        return $relations;
     }
 
     /**

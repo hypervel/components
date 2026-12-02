@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Database\EloquentReadProjectionTest;
 
+use Hypervel\Database\Eloquent\Attributes\Scope;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Database\Eloquent\MorphProjection;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
@@ -18,6 +20,7 @@ use Hypervel\Database\Eloquent\Relations\MorphOne;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Database\Eloquent\Relations\MorphToMany;
 use Hypervel\Database\Eloquent\Relations\Relation;
+use Hypervel\Database\MultipleRecordsFoundException;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
@@ -178,6 +181,111 @@ class EloquentReadProjectionTest extends DatabaseTestCase
         $query->project(['id'], ['author' => ['code']])->first();
     }
 
+    public function testCursorUsesTheDatabaseBoundaryWhenFormattingOrOmittingOrderedFields(): void
+    {
+        $query = Post::query()->orderBy('id')->project(['id' => static fn ($id) => "post-{$id}"], ['author' => ['name']]);
+        $first = $query->cursorPaginate(2);
+        $this->assertSame(['post-1', 'post-2'], array_column($first->items(), 'id'));
+        $this->assertSame(2, $first->nextCursor()->parameter('id'));
+        $second = $query->cursorPaginate(2, cursor: $first->nextCursor()->encode());
+        $this->assertSame(['post-3', 'post-4'], array_column($second->items(), 'id'));
+        $this->assertSame($first->items(), $query->cursorPaginate(2, cursor: $second->previousCursor())->items());
+
+        $hiddenKey = Post::query()->project(['author_code']);
+        $next = $hiddenKey->cursorPaginate(2)->nextCursor();
+        $this->assertSame([['author_code' => 'b'], ['author_code' => null]], $hiddenKey->cursorPaginate(2, cursor: $next)->items());
+    }
+
+    public function testPaginationRespectsScopedOrderAliasesAndSimplePagesDoNotCount(): void
+    {
+        $query = Post::query()->select('id as ordinal', 'author_code')->orderByDesc('ordinal')
+            ->project(['author_code']);
+        $first = $query->cursorPaginate(2);
+        $this->assertSame(4, $first->nextCursor()->parameter('ordinal'));
+        $this->assertSame([['author_code' => 'b'], ['author_code' => 'a']], $query->cursorPaginate(2, cursor: $first->nextCursor())->items());
+
+        DB::enableQueryLog();
+        $simple = $query->simplePaginate(3, page: 2);
+        $this->assertSame([['author_code' => 'a'], ['author_code' => 'a']], $simple->items());
+        $this->assertFalse($simple->hasMorePages());
+        $this->assertCount(1, DB::getQueryLog());
+        $page = $query->paginate(static fn (int $total) => $total > 5 ? 3 : null, total: 5);
+        $this->assertSame(5, $page->total());
+        $this->assertSame((new Post)->getPerPage(), $page->perPage());
+        $this->assertCount(2, DB::getQueryLog());
+    }
+
+    public function testCursorRejectsUnaddressableRawOrderExpressions(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('named order columns');
+        Post::query()->orderByRaw('id desc')->project(['id'])->cursorPaginate(1);
+    }
+
+    public function testChunkingAndLazyIterationUseFreshRelationsAndRawKeys(): void
+    {
+        $projection = Post::query()->project(['id' => static fn ($id) => "p{$id}"], ['author' => ['name']]);
+        foreach (['chunk', 'chunkById', 'chunkByIdDesc'] as $method) {
+            $pages = [];
+            $result = $projection->{$method}(2, function ($rows, $page) use (&$pages) {
+                $pages[] = $rows->all();
+
+                return $page < 2;
+            });
+            $expected = $method === 'chunkByIdDesc' ? [['p5', 'p4'], ['p3', 'p2']] : [['p1', 'p2'], ['p3', 'p4']];
+            $this->assertFalse($result);
+            $this->assertSame($expected, array_map(fn ($rows) => array_column($rows, 'id'), $pages));
+            $this->assertSame($method === 'chunkByIdDesc' ? ['name' => 'Ada'] : null, $pages[1][1]['author']);
+        }
+        $expected = $projection->get()->all();
+        $this->assertSame($expected, $projection->lazy(2)->all());
+        $this->assertSame($expected, $projection->lazyById(2)->all());
+        $this->assertSame(array_reverse($expected), $projection->lazyByIdDesc(2)->all());
+        $this->assertSame(['c', null, 'b', 'a', 'a'], Post::query()->project(['author_code'])->lazyByIdDesc(1)->pluck('author_code')->all());
+    }
+
+    public function testSingleResultTerminalsPreserveEloquentExceptions(): void
+    {
+        $this->assertSame(['id' => 1], Post::whereKey(1)->project(['id'])->sole());
+        $this->assertSame(['id' => 1], Post::whereKey(1)->project(['id'])->firstOrFail());
+        try {
+            Post::whereKey(99)->project(['id'])->firstOrFail();
+            $this->fail('Expected a missing model.');
+        } catch (ModelNotFoundException $exception) {
+            $this->assertSame(Post::class, $exception->getModel());
+        }
+
+        $this->expectException(MultipleRecordsFoundException::class);
+        Post::query()->project(['id'])->sole();
+    }
+
+    public function testNamedScopesAndSqlComputedAttributesWorkBeforeProjecting(): void
+    {
+        $row = Author::query()->named('Ada')->withCount('posts')->project(['name', 'posts_count'])->firstOrFail();
+
+        $this->assertSame(['name' => 'Ada', 'posts_count' => 2], $row);
+    }
+
+    public function testCustomRelationClassesFailBeforeAnyRowsAreRead(): void
+    {
+        DB::enableQueryLog();
+        try {
+            Author::query()->project(['name'], ['customPosts' => ['id']])->get();
+            $this->fail('Expected an unsupported relation exception.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringContainsString('customPosts', $exception->getMessage());
+            $this->assertStringContainsString(CustomPosts::class, $exception->getMessage());
+        }
+        $this->assertCount(0, DB::getQueryLog());
+    }
+
+    public function testTypeSpecificFieldsRequireAPolymorphicTarget(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('morph-to relationship [author]');
+        Post::query()->project(['id'], ['author' => new MorphProjection([Author::class => ['name']])])->get();
+    }
+
     public function testNestedManyOneAndPerParentLimitsRespectScopesAndKeepOrder(): void
     {
         $query = Author::query()->where('code', '!=', 'b')->orderBy('code')
@@ -316,6 +424,17 @@ class Author extends Model
         return $this->hasMany(Post::class, 'author_code', 'code');
     }
 
+    #[Scope]
+    protected function named(Builder $query, string $name): void
+    {
+        $query->where('name', $name);
+    }
+
+    public function customPosts(): HasMany
+    {
+        return new CustomPosts(Post::query(), $this, 'posts.author_code', 'code');
+    }
+
     public function latestPost(): HasOne
     {
         return $this->hasOne(Post::class, 'author_code', 'code')->latestOfMany();
@@ -350,4 +469,13 @@ class Activity extends Model
 
 class Comment extends Model
 {
+}
+
+class CustomPosts extends HasMany
+{
+    public function addEagerConstraints(array $models): void
+    {
+        parent::addEagerConstraints($models);
+        $this->whereKey(1);
+    }
 }

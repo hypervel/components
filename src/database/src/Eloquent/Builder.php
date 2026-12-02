@@ -956,7 +956,7 @@ class Builder implements BuilderContract
      *
      * A field keyed by column name can supply a formatter for the raw value.
      *
-     * @param array<array-key, Closure|string> $fields
+     * @param array<array-key, array|Closure|MorphProjection|string> $fields
      * @param array<string, array|MorphProjection> $relations
      * @return ReadProjection<TModel>
      */
@@ -970,12 +970,16 @@ class Builder implements BuilderContract
      *
      * @internal
      */
-    public function applyScopesForProjection(): static
+    public function applyScopesForProjection(bool $ordered = false): static
     {
         $builder = $this->applyScopes();
 
         if ($builder->afterQueryCallbacks !== []) {
             throw new LogicException('Read projections cannot run Eloquent afterQuery callbacks on unhydrated rows.');
+        }
+
+        if ($ordered) {
+            $builder->enforceOrderBy();
         }
 
         return $builder;
