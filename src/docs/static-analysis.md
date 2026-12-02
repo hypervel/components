@@ -70,6 +70,7 @@
     - [Starting Queries](#starting-queries)
     - [Schema Dumps](#schema-dumps)
     - [Migration Column Types](#migration-column-types)
+    - [Schema Modifiers](#schema-modifiers)
     - [Dispatching Jobs and Events](#dispatching-jobs-and-events)
     - [Dispatching Jobs in Transactions](#dispatching-jobs-in-transactions)
     - [Models in Queued Jobs](#models-in-queued-jobs)
@@ -241,7 +242,7 @@ PHPStan boots your application to discover its services, authentication guards, 
 
 A service resolved using `app(Repository::class)` has the type of its container binding. Helpers such as `response()` and `url()` also return their bound implementations, so those classes' methods and registered macros are available. A value typed as an interface exposes only that interface's methods, even when the bound class has additional methods or macros. Use the concrete type when your code requires them.
 
-Declare parameter and return types on macro closures and register them during application boot so PHPStan can check their calls. A class's `@method` tag takes precedence over a macro's signature. Macros registered later, such as in a controller action, are not discovered.
+Register macros during application boot and declare their closures' parameter types so PHPStan can check their calls. When a macro closure has no return type, PHPStan can infer it from the closure's body. A class's `@method` tag takes precedence over a macro's signature. Macros registered later, such as in a controller action, are not discovered.
 
 Calls forwarded to a manager's configured default driver use the return type of its `create...Driver()` method or `extend()` callback, unless the manager declares the method or a `@mixin` for its drivers. Declare these return types so PHPStan can check the calls without creating the driver.
 
@@ -256,7 +257,7 @@ PHPStan reuses cached results for unchanged code. Changes to the environment, se
 
 Use typed request helpers such as `$request->string()`, `integer()` and `boolean()` when you need a specific type. Values read by key using `query()`, `post()` or `cookie()` may be strings, numbers, booleans, arrays or `Stringable` objects. Input arrays may also have integer keys, such as those from a JSON list body.
 
-The `now()` and `today()` helpers and the `Date` facade return `CarbonInterface`, even when you configure a specific date class. Use a conversion method such as `toImmutable()` when you need a more specific type.
+The `now()` and `today()` helpers and the `Date` facade return `Carbon\CarbonImmutable` when creating dates, including when the application configures an immutable subclass.
 
 Model factories retain their model types: `User::factory()->create()` returns a `User`, while `User::factory(3)->create()` returns a collection. The `createMany`, `createManyQuietly` and `makeMany` methods reset the factory's count. If you reuse that factory, assign these methods' results before passing them to another call so PHPStan can track the reset. Factories with their own `@template` declarations keep their generic types and may return either a model or a collection.
 
@@ -850,6 +851,7 @@ The following sections explain the diagnostics and their remedies. Use this tabl
 | [Starting Queries](#starting-queries) | `hypervel.noImplicitQueryBuilderCall` |
 | [Schema Dumps](#schema-dumps) | `hypervel.schemaDump` |
 | [Migration Column Types](#migration-column-types) | `hypervel.migrationColumnType` |
+| [Schema Modifiers](#schema-modifiers) | `method.notFound` |
 | [Dispatching Jobs and Events](#dispatching-jobs-and-events) | `new.noConstructor`, `argument.type` and the other argument identifiers |
 | [Dispatching Jobs in Transactions](#dispatching-jobs-in-transactions) | `hypervel.dispatchInTransactionAfterCommit` |
 | [Models in Queued Jobs](#models-in-queued-jobs) | `hypervel.jobSerializesModels` |
@@ -1019,7 +1021,7 @@ $deadline = $deadline->addDays(7);
 
 Discarding the result of a Carbon modifier or setter, such as `setTime`, `timezone` or `year(2026)`, is reported. Methods such as `dayOfYear()` read a value when called without an argument and are reported only when they set one, as in `dayOfYear(100)`.
 
-For a `CarbonImmutable`, the diagnostic says the date is unchanged. For a `CarbonInterface`, including the result of `now()`, it says the change may be lost because the date could be mutable or immutable. Mutable `Carbon` dates change in place and are not reported. You may disable the check using the `checkDiscardedDates` parameter.
+For a `CarbonImmutable`, including the result of `now()`, the diagnostic says the date is unchanged. For a `CarbonInterface` supplied by a caller, it says the change may be lost because the date could be mutable or immutable. Mutable `Carbon` dates change in place and are not reported. You may disable the check using the `checkDiscardedDates` parameter.
 
 <a name="translations"></a>
 ### Translations
@@ -1374,7 +1376,7 @@ Direct reads and writes of request-specific properties are reported. Use pairs s
 <a name="swoole-tables"></a>
 ### Swoole Tables
 
-Create shared Swoole tables from a `Hypervel\Core\Events\BeforeServerStart` listener, before the server starts its workers. Creating a table directly in a service provider's `register` or `boot` method is reported because those methods also run in queue workers and console commands that never use the table.
+Create shared Swoole tables from a [`Hypervel\Core\Events\BeforeServerStart`](/docs/{{version}}/server#startup-and-fork-events) listener, before the server starts its workers. Creating a table directly in a service provider's `register` or `boot` method is reported because those methods also run in queue workers and console commands that never use the table.
 
 The check does not inspect closures, such as singleton factories. Resolve table-creating factories from a `BeforeServerStart` listener too; wrapping construction in a factory does not help if a provider immediately resolves it. You may disable the check using the `checkSwooleTables` parameter.
 
@@ -1474,7 +1476,7 @@ The analysis reports a legacy `scopePopular` method, naming the attributed scope
 
 A scope declaring no return type, `void`, `null` or a builder remains chainable. Other return types are preserved; for example, `Builder|int` returns either the calling query or an integer.
 
-When the model already has a method with the scope's name, such as a notification's `read` method beside its `scopeRead` scope, the legacy scope is the only way to keep the scope's name, so it is not reported. A scope defined in a reusable trait should also keep its legacy name, since a model's own method with the same name would silently replace an attributed scope; ignore it with a reason. Likewise, ignore a public scope or accessor that other code calls directly as part of a public API. You may disable these checks using the `noLegacyModelScopes` and `checkModelMethodVisibility` parameters.
+The analysis skips the rename suggestion when the scope name cannot be declared as a PHP method or the model already has a method with that name, such as a notification's `read` method beside its `scopeRead` scope. It also skips scopes declared in traits, since a model using the trait may have a relationship or method with the same name. If other code calls a public scope or accessor directly, keep its public API and ignore the suggestion with a reason. You may disable these checks using the `noLegacyModelScopes` and `checkModelMethodVisibility` parameters.
 
 <a name="model-configuration"></a>
 ### Model Configuration
@@ -1494,9 +1496,11 @@ class Flight extends Model
 }
 ```
 
-The check recommends attributes for model settings such as the table, connection, keys, timestamps, mass assignment and serialization. It also identifies declarations that repeat an inherited or default value. Existing properties remain supported. Settings assigned directly by the constructor or through setters such as `setTable` are not reported; assignments inside helper methods or trait initializers are not detected.
+The check recommends attributes for model settings such as the table, connection, keys, timestamps, mass assignment and serialization. It also identifies declarations that repeat an inherited or default value. Existing properties remain supported. The check skips final properties, properties with hooks, and declarations needed to preserve visibility or satisfy an interface. Settings assigned directly by the constructor or through setters such as `setTable` are not reported; assignments inside helper methods or trait initializers are not detected.
 
 Review subclasses before converting a model. Attributes and properties have different inheritance behavior: a child's `Hidden` attribute replaces the parent's `Hidden` attribute, but adds to a parent's `$hidden` property. An inherited `WithoutTimestamps` attribute also overrides a child's `$timestamps = true` property.
+
+When a parent model sets `$primaryKey`, `$keyType`, `$timestamps` or `$dateFormat` to a value other than Eloquent's default, the child keeps that value even if its `Table` attribute specifies another. The `incrementing` argument can override the parent's `$incrementing` property unless the model uses `#[WithoutIncrementing]`. For example, on a subclass of Passport's `RefreshToken`, `#[Table(keyType: 'int', incrementing: true)]` enables incrementing but keeps the parent's `string` key type. To use integer keys on that subclass, declare `protected string $keyType = 'int';`.
 
 Keep properties when consumers rely on this behavior, especially on models that applications extend, and ignore the diagnostic with a reason. You may disable the check using `noLegacyModelProperties`.
 
@@ -1612,6 +1616,18 @@ Use `text` for opaque values that are only read back whole. Prefer a string colu
 
 The `checkMigrationColumnTypes` parameter enables reports for `json`, `enum` and `set` columns. It is disabled by default, since existing migrations should not be edited.
 
+<a name="schema-modifiers"></a>
+### Schema Modifiers
+
+A misspelled modifier on a column, index or foreign key definition is reported as an undefined method. These definitions accept any method as an attribute, but the schema grammars ignore attributes they do not know, so the modifier would silently do nothing:
+
+```php
+// Call to an undefined method Hypervel\Database\Schema\ColumnDefinition::nulable().
+$table->string('nickname')->nulable();
+```
+
+Declared modifiers and registered macros are not reported. These reports start at rule level 2. Setting PHPStan's `reportMagicMethods` parameter to `false` disables them, along with its other reports of undefined magic methods.
+
 <a name="dispatching-jobs-and-events"></a>
 ### Dispatching Jobs and Events
 
@@ -1710,7 +1726,7 @@ class ProcessPodcast implements ShouldQueue
 
 The check recommends attributes for public queue settings, including the connection, queue, delay, retries and timeouts, wherever that class supports the attribute. It also identifies declarations that can be removed without changing the setting. Settings declared by a trait may be moved to an attribute on that trait unless their value depends on the consuming class. Existing properties remain supported.
 
-Computed settings, `false` flags, and settings assigned directly by the constructor or through `Queueable` setters are not reported. A `false` flag can disable an inherited attribute. Assignments inside other constructor-called methods are not detected.
+The check skips final properties, properties with hooks, and declarations needed to preserve visibility or satisfy an interface. It also skips computed settings, `false` flags, and settings assigned directly by the constructor or through `Queueable` setters. A `false` flag can disable an inherited attribute. Assignments inside other constructor-called methods are not detected.
 
 Review inheritance and other callers before converting a property. A subclass's non-null public property overrides an inherited attribute, while its own attribute replaces the parent's entire attribute; for example, `#[DebounceFor(10)]` does not inherit a parent's `maxWait`. Keep a property that other code reads or assigns if no parent provides it, and ignore the diagnostic with a reason. You may disable this check using `noLegacyQueueProperties`.
 
@@ -1728,9 +1744,9 @@ $request->validate([
 
 The check covers rules passed to validation helpers and methods, form requests, data objects, conditional rules and prompts. Concatenated and interpolated strings are checked too. Run `phpstan analyse --fix` to convert unambiguous strings to arrays; rules with empty segments or surrounding whitespace require a manual change.
 
-A string holding a `regex` or `not_regex` rule is reported without a fix, because the validator also splits the pattern at its own `|`. Give the regex its own array element, where the validator keeps it whole. Data rules differ: a data rule string that starts with a regex rule is kept whole, so it is not reported.
+When a pipe-separated string contains a `regex` or `not_regex` rule, PHPStan reports it without an automatic fix. Give the regex its own array element so the validator keeps any `|` inside the pattern.
 
-Rule arrays built in variables, helpers or closures are not followed. Constants and conditional values inside a directly supplied array are checked. You may disable the rule using `noPipeSeparatedValidationRules`.
+An explicit rule list treats each string as one rule, so PHPStan skips pipes inside its elements. Rule arrays built in variables, helpers or closures are not followed. Constants and conditional values inside a directly supplied array are checked. You may disable the rule using `noPipeSeparatedValidationRules`.
 
 <a name="deprecations"></a>
 ### Deprecations

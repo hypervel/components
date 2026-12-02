@@ -5,16 +5,22 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Ai\Feature\Providers\OpenAiCompatible;
 
 use GuzzleHttp\Promise\PromiseInterface;
+use GuzzleHttp\Psr7\FnStream;
+use GuzzleHttp\Psr7\Utils;
 use Hypervel\Ai\Contracts\Agent;
 use Hypervel\Ai\Contracts\HasProviderOptions;
 use Hypervel\Ai\Enums\Lab;
+use Hypervel\Ai\Events\StepFailed;
 use Hypervel\Ai\Exceptions\StreamErrorException;
 use Hypervel\Ai\Promptable;
+use Hypervel\Ai\Responses\Data\TextUsage;
 use Hypervel\Ai\Streaming\Events\Error;
 use Hypervel\Ai\Streaming\Events\ToolCall as ToolCallEvent;
+use Hypervel\Ai\Streaming\Events\ToolInputError;
 use Hypervel\Ai\Streaming\Events\ToolResult as ToolResultEvent;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Http\Client\Request;
+use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\Fixtures\Agents\AttributeAgent;
 use Hypervel\Tests\Ai\Fixtures\Agents\AttributeToolChoiceAgent;
@@ -25,8 +31,12 @@ use Hypervel\Tests\Ai\Fixtures\Agents\ToolChoiceAgent;
 use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 
 use function Hypervel\Ai\agent;
+use function Hypervel\Tests\Ai\Fixtures\toolInputEvents;
+
+require_once __DIR__ . '/../../../Fixtures/helpers.php';
 
 class OpenAiCompatibleTest extends TestCase
 {
@@ -287,29 +297,42 @@ class OpenAiCompatibleTest extends TestCase
         $this->assertSame(10, $response->usage->reasoningTokens);
     }
 
-    public function testStreamingRejectsPrematureEof(): void
+    public function testReadFailurePreservesContinuousUsageAndTheTransportException(): void
     {
-        Http::fake(['*' => Http::response('data: ' . json_encode([
-            'choices' => [['index' => 0, 'delta' => ['content' => 'Partial'], 'finish_reason' => null]],
-        ]) . "\n\n")]);
+        Event::fake([StepFailed::class]);
+        $source = Utils::streamFor('data: ' . json_encode([
+            'choices' => [['index' => 0, 'delta' => ['content' => 'Partial']]],
+            'usage' => ['prompt_tokens' => 10, 'completion_tokens' => 2],
+        ]) . "\n\n");
+        $timeout = new RuntimeException('Read timed out');
+        $body = FnStream::decorate($source, [
+            'eof' => static fn (): bool => false,
+            'read' => static fn (int $length): string => $source->eof() ? throw $timeout : $source->read($length),
+        ]);
+        Http::fake(['*' => Http::response($body)]);
 
-        $error = null;
-
+        $caught = null;
         try {
             agent()->stream('Hello', provider: 'openai-compatible')->each(fn (): true => true);
-        } catch (StreamErrorException $exception) {
-            $error = $exception->error;
+        } catch (RuntimeException $exception) {
+            $caught = $exception;
         }
 
-        $this->assertInstanceOf(Error::class, $error);
-        $this->assertSame('incomplete_stream', $error->type);
+        $this->assertSame($timeout, $caught);
+        Event::assertDispatched(StepFailed::class, fn (StepFailed $event): bool => $event->exception === $timeout && $event->usage == new TextUsage(10, 2));
     }
 
-    public function testStreamingPreservesNumericErrorCodes(): void
+    #[DataProvider('failedStreams')]
+    public function testStreamingFailureKeepsReportedUsage(?array $errorFrame, string $type, string $message): void
     {
-        Http::fake(['*' => Http::response('data: ' . json_encode([
-            'error' => ['code' => 500, 'message' => 'Generation failed'],
-        ]) . "\n\n")]);
+        $stream = 'data: ' . json_encode([
+            'choices' => [['index' => 0, 'delta' => ['content' => 'Partial'], 'finish_reason' => null]],
+            'usage' => ['prompt_tokens' => 10, 'completion_tokens' => 2],
+        ]) . "\n\n";
+        if ($errorFrame !== null) {
+            $stream .= 'data: ' . json_encode($errorFrame) . "\n\n";
+        }
+        Http::fake(['*' => Http::response($stream)]);
 
         $error = null;
 
@@ -320,8 +343,20 @@ class OpenAiCompatibleTest extends TestCase
         }
 
         $this->assertInstanceOf(Error::class, $error);
-        $this->assertSame('500', $error->type);
-        $this->assertSame('Generation failed', $error->message);
+        $this->assertSame($type, $error->type);
+        $this->assertSame($message, $error->message);
+        $this->assertEquals(new TextUsage(10, 2), $error->usage);
+    }
+
+    /**
+     * Provide error and premature EOF endings for a partially consumed response.
+     */
+    public static function failedStreams(): array
+    {
+        return [
+            'premature EOF' => [null, 'incomplete_stream', 'The provider stream ended before the response was complete.'],
+            'numeric error code' => [['error' => ['code' => 500, 'message' => 'Generation failed']], '500', 'Generation failed'],
+        ];
     }
 
     public function testStreamingOmitsStreamOptionsByDefault(): void
@@ -545,16 +580,55 @@ class OpenAiCompatibleTest extends TestCase
         $this->assertSame([['call_1', ['min' => 1]], ['call_2', []]], $toolCalls);
     }
 
-    public function testStreamingDiscardsToolCallsCutOffByTheLengthLimit(): void
+    public function testStreamingEmitsTheToolInputAsItArrivesBeforeTheToolCall(): void
+    {
+        Http::fakeSequence()
+            ->pushResponse($this->fakeOpenAiCompatibleToolCallStream([
+                [$this->fakeOpenAiCompatibleToolCall('call_123', '')],
+                [['function' => ['arguments' => '{"sta']]],
+                [['function' => ['arguments' => 'rt":1}']]],
+            ], 'tool_calls'))
+            ->pushResponse($this->fakeOpenAiCompatibleStream());
+
+        $events = (new MultiStepToolAgent)->stream('Generate', provider: 'openai-compatible');
+
+        $this->assertSame([
+            ['start', 'call_123', 'FixedNumberGenerator'],
+            ['delta', 'call_123', '{"sta'],
+            ['delta', 'call_123', 'rt":1}'],
+            ['call', 'call_123', ['start' => 1]],
+        ], toolInputEvents($events));
+    }
+
+    public function testStreamingEmitsNoToolInputForACallWhoseIdArrivesAfterItStarts(): void
+    {
+        Http::fakeSequence()
+            ->pushResponse($this->fakeOpenAiCompatibleToolCallStream([
+                [['index' => 0, 'function' => ['name' => 'FixedNumberGenerator', 'arguments' => '{"sta']]],
+                [['index' => 0, 'id' => 'call_123', 'function' => ['arguments' => 'rt":1}']]],
+            ], 'tool_calls'))
+            ->pushResponse($this->fakeOpenAiCompatibleStream());
+
+        $events = toolInputEvents((new MultiStepToolAgent)->stream('Generate', provider: 'openai-compatible'));
+
+        $this->assertSame(['call'], array_column($events, 0));
+        $this->assertSame(['start' => 1], $events[0][2]);
+    }
+
+    public function testStreamingFailsToolCallsCutOffByTheLengthLimitInsteadOfRunningThem(): void
     {
         Http::fake(['*' => $this->fakeOpenAiCompatibleToolCallStream([
             [['index' => 0] + $this->fakeOpenAiCompatibleToolCall('call_123', '{"min":')],
         ], 'length')]);
 
         $events = collect((new MultiStepToolAgent)->stream('Generate', provider: 'openai-compatible'));
+        $errors = $events->whereInstanceOf(ToolInputError::class)->values();
 
         $this->assertEmpty($events->filter(fn ($event): bool => $event instanceof ToolCallEvent));
         $this->assertEmpty($events->filter(fn ($event): bool => $event instanceof ToolResultEvent));
+        $this->assertCount(1, $errors);
+        $this->assertSame('call_123', $errors[0]->toolId);
+        $this->assertSame('{"min":', $errors[0]->input);
     }
 
     /**

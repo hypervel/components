@@ -8,6 +8,7 @@ use Hypervel\Auth\Access\Gate;
 use Hypervel\Auth\Console\ClearResetsCommand;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\ModelCacheStoreValidator;
+use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Auth\Access\Gate as GateContract;
 use Hypervel\Contracts\Auth\Authenticatable as AuthenticatableContract;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
@@ -51,6 +52,26 @@ class AuthServiceProvider extends ServiceProvider
         ConfigRepository $config,
         GateContract $gate,
     ): void {
+        $this->callAfterResolving(Schedule::class, static function (Schedule $schedule) use ($config): void {
+            $scheduled = [];
+
+            foreach ($config->array('auth.passwords') as $name => $broker) {
+                if (! $config->boolean("auth.passwords.{$name}.pruning.enabled", false) || $config->string("auth.passwords.{$name}.driver") !== 'database') {
+                    continue;
+                }
+
+                $expression = $config->string("auth.passwords.{$name}.pruning.schedule");
+                $connection = ($broker['connection'] ?? '') === '' ? $config->string('database.default') : $broker['connection'];
+
+                // Brokers sharing a token table need only one sweep per schedule.
+                if (! isset($scheduled[$connection][$broker['table']][$expression])) {
+                    $schedule->command('auth:clear-resets', [$name])->cron($expression)
+                        ->onOneServer()->withoutOverlapping()->runInBackground();
+                    $scheduled[$connection][$broker['table']][$expression] = true;
+                }
+            }
+        });
+
         $this->registerQueryBuilderMacros($gate);
 
         // boot() runs after every provider has registered the cache binding.
@@ -77,7 +98,7 @@ class AuthServiceProvider extends ServiceProvider
             return;
         }
 
-        // Worker configuration is reloaded during BeforeWorkerStart.
+        // Swoole cache tables are available after the server forks.
         $events = $this->app->make('events');
         $events->listen(AfterWorkerStart::class, function (AfterWorkerStart $event): void {
             $this->validateCachedEloquentProviders(

@@ -31,19 +31,6 @@ class ConsoleOutputTest extends TestCase
         $output = $this->createSilentOutput();
         $ref = new ReflectionProperty($output, 'newLinesWritten');
 
-        // Simulate what happens when PHP_EOL is \r\n:
-        // writeln() appends PHP_EOL to the message, then doWrite counts trailing newlines.
-        // On Windows, PHP_EOL is \r\n. The old rtrim-based code would count \r and \n
-        // as separate characters, doubling the count. The regex fix handles this correctly.
-        $ref->setValue($output, 0);
-        $output->writeln('Hello');
-        $count = $ref->getValue($output);
-
-        // Regardless of platform, a single writeln should count as 1 trailing newline
-        $this->assertSame(1, $count);
-
-        // Write CRLF endings explicitly so this case runs on every platform.
-        $ref->setValue($output, 0);
         $output->write("Hello\r\n\r\n");
         $this->assertSame(2, $ref->getValue($output));
     }

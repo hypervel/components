@@ -392,21 +392,38 @@ trait HasRelationships
     }
 
     /**
+     * Report a missing morph type unless a known null foreign key already rules out a target.
+     *
+     * @internal
+     */
+    public function ensureMorphTypeIsLoaded(string $type, string $foreignKey): void
+    {
+        if (! array_key_exists($type, $this->attributes)
+            && (! array_key_exists($foreignKey, $this->attributes) || $this->attributes[$foreignKey] !== null)) {
+            $this->throwMissingAttributeExceptionIfApplicable($type);
+        }
+    }
+
+    /**
      * Define a polymorphic, inverse one-to-one or many relationship.
      *
      * @return MorphTo<Model, $this>
      */
     protected function morphEagerTo(string $name, string $type, string $id, ?string $ownerKey): MorphTo
     {
+        $query = $this->newQuery()->setEagerLoads([]);
+        $make = fn () => $this->newMorphTo($query, $this, $id, $ownerKey, $type, $name);
+
+        if (Relation::shouldAddConstraints()) {
+            // The query is on this model's table until eager loading supplies a target type.
+            $query->whereRaw('0 = 1');
+            $relation = Relation::noConstraintsForRelation($make);
+        } else {
+            $relation = $make();
+        }
+
         // @phpstan-ignore return.type (MorphTo<Model, $this> vs MorphTo<static, $this> - template covariance)
-        return $this->newMorphTo(
-            $this->newQuery()->setEagerLoads([]),
-            $this,
-            $id,
-            $ownerKey,
-            $type,
-            $name
-        );
+        return $relation->asEagerLoadingPlaceholder();
     }
 
     /**

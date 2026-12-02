@@ -16,10 +16,11 @@ use Hypervel\View\Component;
 use Hypervel\View\ComponentAttributeBag;
 use Hypervel\View\DynamicComponent;
 use Hypervel\View\RawTemplate;
+use Hypervel\View\ViewException;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Override;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Symfony\Component\Finder\Finder;
 use Symfony\Component\Finder\SplFileInfo;
@@ -333,6 +334,31 @@ class BladeTest extends TestCase
         );
     }
 
+    public function testDynamicComponentNamesAreNotCompiledAsBlade(): void
+    {
+        $cases = [
+            ['<x-dynamic-component :component="$payload" />', 'mail::a{{ 7191 * 2 }}'],
+            ['<x-dynamic-component component="link" href="#"><x-slot :name="$payload">inner</x-slot></x-dynamic-component>', 'h"><?php echo 7191 * 2; ?>'],
+            ['<x-dynamic-component component="link" :attributes="new \Hypervel\View\ComponentAttributeBag([\'href\' => \'#\', $payload => 1])" />', "y'])?><?=7191*2?><?php if(0):?>"],
+            ['<x-dynamic-component :component="$payload" />', "link\n"],
+            ['<x-dynamic-component component="link" href="#"><x-slot :name="$payload">inner</x-slot></x-dynamic-component>', "title\n"],
+            ['<x-dynamic-component component="link" :attributes="new \Hypervel\View\ComponentAttributeBag([\'href\' => \'#\', $payload => 1])" />', "data\n"],
+        ];
+
+        foreach ($cases as [$template, $payload]) {
+            ob_start();
+
+            try {
+                Blade::render($template, ['payload' => $payload]);
+                $this->fail('Expected the invalid name to be rejected.');
+            } catch (ViewException $e) {
+                $this->assertInstanceOf(InvalidArgumentException::class, $e->getPrevious());
+            } finally {
+                $this->assertStringNotContainsString('14382', ob_get_clean());
+            }
+        }
+    }
+
     public function testNoNamePassedToSlotUsesDefaultName(): void
     {
         $content = Blade::render('<x-link href="#"><x-slot>default slot</x-slot></x-link>');
@@ -384,7 +410,6 @@ class BladeTest extends TestCase
         $compiler->received('compile')->with($path)->times(1);
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testViewCacheCommandCompilesNamespacedViewsAtThePathTheyRenderFrom(): void
     {
         View::addNamespace('components', join_paths(__DIR__, 'Fixtures', 'templates', 'components', '..', 'components'));

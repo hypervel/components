@@ -8,7 +8,6 @@
         data() {
             return {
                 ready: false,
-                loadingNewEntries: false,
                 hasNewEntries: false,
                 page: 1,
                 perPage: 50,
@@ -213,13 +212,7 @@
                 <tbody>
                     <tr v-if="hasNewEntries && !this.$root.autoLoadsNewEntries" key="newEntries">
                         <td colspan="100" class="text-center card-bg-secondary py-1">
-                            <small
-                                ><a href="#" v-on:click.prevent="loadNewEntries" v-if="!loadingNewEntries"
-                                    >Load New Entries</a
-                                ></small
-                            >
-
-                            <small v-if="loadingNewEntries">Loading...</small>
+                            <small><a href="#" @click.prevent="loadNewEntries">Load New Entries</a></small>
                         </td>
                     </tr>
 

@@ -426,7 +426,7 @@ class ServerFactory
      */
     protected function defaultEntry(): ServerEntry
     {
-        if (KeyStore::from($this->config->string('passport.key_store')) === KeyStore::Files) {
+        if ($this->config->enum('passport.key_store', KeyStore::class) === KeyStore::Files) {
             return $this->defaultEntry ??= $this->makeEntry(new ServerSettings(
                 $this->fileKeys(),
                 issuer: ($issuer = $this->config->nullableString('passport.issuer')) === '' ? null : $issuer,

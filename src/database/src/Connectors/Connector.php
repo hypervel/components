@@ -100,6 +100,11 @@ class Connector
     {
         $options = $config['options'] ?? [];
 
+        // The named setting gives way to the same PDO option set explicitly.
+        if (isset($config['emulate_prepares'])) {
+            $options += [PDO::ATTR_EMULATE_PREPARES => $config['emulate_prepares']];
+        }
+
         return array_diff_key($this->options, $options) + $options;
     }
 

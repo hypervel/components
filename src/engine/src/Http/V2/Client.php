@@ -155,6 +155,7 @@ class Client implements ClientInterface
             $response->headers ?? [],
             $response->data,
             $response->pipeline,
+            $response->statusCode === SWOOLE_HTTP_CLIENT_ESTATUS_SERVER_RESET ? $response->errCode : null,
         );
     }
 

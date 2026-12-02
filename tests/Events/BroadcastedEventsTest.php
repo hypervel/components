@@ -106,6 +106,17 @@ class BroadcastedEventsTest extends TestCase
         $d->dispatch($event);
     }
 
+    public function testBroadcastableFirstPayloadOfAStringEventIsBroadcastWithNoListeners(): void
+    {
+        $container = Double::for(Container::class, override: true)->strict();
+        $d = new Dispatcher($container->instance());
+        $broadcast = Double::for(BroadcastFactory::class)->strict();
+        $broadcast->expects('queue');
+        $container->expects('make')->with(BroadcastFactory::class)->returns($broadcast);
+
+        $this->assertSame([], $d->dispatch('foo', [new BroadcastEvent]));
+    }
+
     public function testBroadcastWithCustomConnectionName(): void
     {
         $container = Double::for(Container::class, override: true)->strict();

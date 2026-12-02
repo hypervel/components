@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Console\Scheduling;
 
 use Hypervel\Console\Scheduling\Schedule;
+use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Sleep;
@@ -56,7 +57,8 @@ class ScheduleInterruptCommandTest extends TestCase
 
     public function testLaterScheduleRunsPreserveEarlierInterruptionsAfterMoreThanAMinute(): void
     {
-        $schedule = $this->app->make(Schedule::class);
+        $schedule = $this->app->make(Kernel::class)->resolveConsoleSchedule();
+        $this->app->instance(Schedule::class, $schedule);
         $earlierStart = CarbonImmutable::now()->startOfMinute();
         CarbonImmutable::setTestNow($earlierStart->addSecond());
 

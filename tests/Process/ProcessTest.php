@@ -30,7 +30,6 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use OutOfBoundsException;
 use PHPUnit\Framework\AssertionFailedError;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionProperty;
 use RuntimeException;
@@ -49,7 +48,7 @@ class ProcessTest extends TestCase
     public function testSuccessfulProcess(): void
     {
         $factory = new Factory;
-        $result = $factory->path(__DIR__)->run($this->ls());
+        $result = $factory->path(__DIR__)->run('ls');
 
         $this->assertInstanceOf(ProcessResult::class, $result);
         $this->assertTrue($result->successful());
@@ -68,8 +67,8 @@ class ProcessTest extends TestCase
 
         $pool = $factory->pool(function (Pool $pool): array {
             return [
-                $pool->path(__DIR__)->command($this->ls()),
-                $pool->path(__DIR__)->command($this->ls()),
+                $pool->path(__DIR__)->command('ls'),
+                $pool->path(__DIR__)->command('ls'),
             ];
         });
 
@@ -184,7 +183,7 @@ class ProcessTest extends TestCase
 
         $pool = $factory->pool(function ($pool) {
             return [
-                $pool->path(__DIR__)->command($this->ls()),
+                $pool->path(__DIR__)->command('ls'),
                 $pool->path(__DIR__)->command('cat test'),
             ];
         });
@@ -203,8 +202,8 @@ class ProcessTest extends TestCase
 
         $pool = $factory->pool(function ($pool) {
             return [
-                $pool->path(__DIR__)->command($this->ls()),
-                $pool->path(__DIR__)->command($this->ls()),
+                $pool->path(__DIR__)->command('ls'),
+                $pool->path(__DIR__)->command('ls'),
             ];
         })->start();
 
@@ -431,8 +430,8 @@ class ProcessTest extends TestCase
 
         $pool = $factory->pool(function (Pool $pool): array {
             return [
-                $pool->path(__DIR__)->command($this->ls()),
-                $pool->path(__DIR__)->command($this->ls()),
+                $pool->path(__DIR__)->command('ls'),
+                $pool->path(__DIR__)->command('ls'),
             ];
         })->start(function (string $type, string $buffer, int|string $key) use (&$output): void {
             $output[$key][$type][] = $buffer;
@@ -454,8 +453,8 @@ class ProcessTest extends TestCase
 
         $pool = $factory->pool(function (Pool $pool): array {
             return [
-                $pool->as('first')->path(__DIR__)->command($this->ls()),
-                $pool->as('second')->path(__DIR__)->command($this->ls()),
+                $pool->as('first')->path(__DIR__)->command('ls'),
+                $pool->as('second')->path(__DIR__)->command('ls'),
             ];
         })->start();
 
@@ -476,8 +475,8 @@ class ProcessTest extends TestCase
 
         $results = $factory->pool(function (Pool $pool): array {
             return [
-                $pool->as('first')->path(__DIR__)->command($this->ls()),
-                $pool->as('second')->path(__DIR__)->command($this->ls()),
+                $pool->as('first')->path(__DIR__)->command('ls'),
+                $pool->as('second')->path(__DIR__)->command('ls'),
             ];
         })->wait();
 
@@ -496,8 +495,8 @@ class ProcessTest extends TestCase
 
         $pool = $factory->pool(function (Pool $pool): array {
             return [
-                $pool->as('first')->path(__DIR__)->command($this->ls()),
-                $pool->as('second')->path(__DIR__)->command($this->ls()),
+                $pool->as('first')->path(__DIR__)->command('ls'),
+                $pool->as('second')->path(__DIR__)->command('ls'),
             ];
         })->wait();
 
@@ -514,7 +513,7 @@ class ProcessTest extends TestCase
 
         $output = [];
 
-        $process = $factory->path(__DIR__)->start($this->ls(), function (string $type, string $buffer) use (&$output): void {
+        $process = $factory->path(__DIR__)->start('ls', function (string $type, string $buffer) use (&$output): void {
             $output[] = $buffer;
         });
 
@@ -529,7 +528,7 @@ class ProcessTest extends TestCase
 
         $output = [];
 
-        $process = $factory->path(__DIR__)->start($this->ls());
+        $process = $factory->path(__DIR__)->start('ls');
 
         $process->wait(function (string $type, string $buffer) use (&$output): void {
             $output[] = $buffer;
@@ -538,7 +537,6 @@ class ProcessTest extends TestCase
         $this->assertStringContainsString('ProcessTest.php', implode('', $output));
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testSynchronousOutputCallbackFailureStopsTheExactProcess(): void
     {
         $factory = new Factory;
@@ -572,7 +570,6 @@ class ProcessTest extends TestCase
         $this->assertSame(1, $callbackInvocations);
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testInvokedProcessWaitCallbackFailureStopsTheExactProcess(): void
     {
         $factory = new Factory;
@@ -608,7 +605,6 @@ class ProcessTest extends TestCase
         $this->assertFalse($invokedProcessWasRunning);
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testRealInvokedProcessWaitUntilWithoutCallbackWaitsForCompletion(): void
     {
         $process = (new Factory)->start("printf 'done\\n'");
@@ -630,7 +626,6 @@ class ProcessTest extends TestCase
         $this->assertSame('Running: echo hello', $process->summary());
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testRealInvokedProcessCanBeStoppedThroughContract(): void
     {
         $factory = new Factory;
@@ -1114,7 +1109,7 @@ class ProcessTest extends TestCase
             'cat *' => 'cat command',
         ]);
 
-        $result = $factory->path(__DIR__)->run($this->ls());
+        $result = $factory->path(__DIR__)->run('ls');
         $this->assertStringContainsString('ProcessTest.php', $result->output());
     }
 
@@ -1163,7 +1158,7 @@ class ProcessTest extends TestCase
 
         $factory->fake(fn () => $factory->result(exitCode: 1));
 
-        $result = $factory->path(__DIR__)->run($this->ls());
+        $result = $factory->path(__DIR__)->run('ls');
         $result->throw();
     }
 
@@ -1175,7 +1170,7 @@ class ProcessTest extends TestCase
 
         $factory->fake(fn () => $factory->result(exitCode: 1));
 
-        $result = $factory->path(__DIR__)->run($this->ls());
+        $result = $factory->path(__DIR__)->run('ls');
         $result->throwIf(true);
     }
 
@@ -1185,11 +1180,10 @@ class ProcessTest extends TestCase
 
         $factory->fake(fn () => $factory->result(exitCode: 1));
 
-        $result = $factory->path(__DIR__)->run($this->ls());
+        $result = $factory->path(__DIR__)->run('ls');
         $this->assertSame($result, $result->throwIf(false));
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testRealProcessesCanHaveErrorOutput(): void
     {
         $factory = new Factory;
@@ -1200,7 +1194,6 @@ class ProcessTest extends TestCase
         $this->assertSame("Hello World\n", $result->errorOutput());
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testQuietProcessesReturnEmptyOutput(): void
     {
         $factory = new Factory;
@@ -1214,7 +1207,6 @@ class ProcessTest extends TestCase
         $this->assertFalse($result->seeInErrorOutput('Hello World'));
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testQuietProcessesCanThrow(): void
     {
         $factory = new Factory;
@@ -1239,7 +1231,6 @@ class ProcessTest extends TestCase
         }
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testQuietProcessesInPoolsCanThrow(): void
     {
         $this->expectException(ProcessFailedException::class);
@@ -1273,7 +1264,6 @@ class ProcessTest extends TestCase
         $result->throw();
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testRealProcessesCanThrowWithoutOutput(): void
     {
         $this->expectException(ProcessFailedException::class);
@@ -1313,7 +1303,6 @@ class ProcessTest extends TestCase
         $result->throw();
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testRealProcessesCanThrowWithErrorOutput(): void
     {
         $this->expectException(ProcessFailedException::class);
@@ -1357,7 +1346,6 @@ class ProcessTest extends TestCase
         $result->throw();
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testRealProcessesCanThrowWithOutput(): void
     {
         $this->expectException(ProcessFailedException::class);
@@ -1379,7 +1367,6 @@ class ProcessTest extends TestCase
         $result->throw();
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testRealProcessesCanTimeout(): void
     {
         if (! env('RUN_BLOCKING_TESTS', false)) {
@@ -1397,7 +1384,6 @@ class ProcessTest extends TestCase
         $result->throw();
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testATimeoutCanBeSetWithACarbonInterval(): void
     {
         if (! env('RUN_BLOCKING_TESTS', false)) {
@@ -1416,7 +1402,6 @@ class ProcessTest extends TestCase
         $result->throw();
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testASubSecondTimeoutCanBeSetWithACarbonInterval(): void
     {
         if (! env('RUN_BLOCKING_TESTS', false)) {
@@ -1434,7 +1419,6 @@ class ProcessTest extends TestCase
         }
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testASubSecondIdleTimeoutCanBeSetWithACarbonInterval(): void
     {
         if (! env('RUN_BLOCKING_TESTS', false)) {
@@ -1452,7 +1436,6 @@ class ProcessTest extends TestCase
         }
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testGeneralTimeoutsThrowTheBaseException(): void
     {
         if (! env('RUN_BLOCKING_TESTS', false)) {
@@ -1471,7 +1454,6 @@ class ProcessTest extends TestCase
         }
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testIdleTimeoutsThrowTheIdleException(): void
     {
         if (! env('RUN_BLOCKING_TESTS', false)) {
@@ -1489,7 +1471,6 @@ class ProcessTest extends TestCase
         }
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testIdleTimeoutsAreStillCaughtByTheBaseException(): void
     {
         if (! env('RUN_BLOCKING_TESTS', false)) {
@@ -1502,7 +1483,6 @@ class ProcessTest extends TestCase
         $factory->timeout(10)->idleTimeout(1)->path(__DIR__)->run('sleep 5;');
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testTimedOutProcessesStillExposeTheirResult(): void
     {
         if (! env('RUN_BLOCKING_TESTS', false)) {
@@ -1520,7 +1500,6 @@ class ProcessTest extends TestCase
         }
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testRealProcessesCanThrowIfTrue(): void
     {
         $this->expectException(ProcessFailedException::class);
@@ -1531,7 +1510,6 @@ class ProcessTest extends TestCase
         $result->throwIf(true);
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testRealProcessesDoesntThrowIfFalse(): void
     {
         $factory = new Factory;
@@ -1540,7 +1518,6 @@ class ProcessTest extends TestCase
         $this->assertSame($result, $result->throwIf(false));
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testRealProcessesCanUseStandardInput(): void
     {
         $factory = new Factory;
@@ -1549,7 +1526,6 @@ class ProcessTest extends TestCase
         $this->assertSame('foobar', $result->output());
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testRealProcessesPreserveZeroStandardInput(): void
     {
         $result = (new Factory)->input('0')->run('cat');
@@ -1557,7 +1533,6 @@ class ProcessTest extends TestCase
         $this->assertSame('0', $result->output());
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testChildStandardInputReadAllowsOtherCoroutinesToRun(): void
     {
         // Swoole's hooked proc_open gives the child socket-backed standard input.
@@ -1591,7 +1566,6 @@ class ProcessTest extends TestCase
         }
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testProcessPipe(): void
     {
         $factory = new Factory;
@@ -1607,7 +1581,6 @@ class ProcessTest extends TestCase
         $this->assertSame("foo\n", $pipe->output());
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testProcessPipeFailed(): void
     {
         $factory = new Factory;
@@ -1623,7 +1596,6 @@ class ProcessTest extends TestCase
         $this->assertTrue($pipe->failed());
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testProcessSimplePipe(): void
     {
         $factory = new Factory;
@@ -1639,7 +1611,6 @@ class ProcessTest extends TestCase
         $this->assertSame("foo\n", $pipe->output());
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testProcessSimplePipeFailed(): void
     {
         $factory = new Factory;
@@ -2370,11 +2341,6 @@ class ProcessTest extends TestCase
         }
 
         gc_collect_cycles();
-    }
-
-    protected function ls(): string
-    {
-        return windows_os() ? 'dir' : 'ls';
     }
 }
 

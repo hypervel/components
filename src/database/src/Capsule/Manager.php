@@ -60,9 +60,7 @@ class Manager
      */
     protected function setupDefaultConfiguration(): void
     {
-        $configuration = $this->container->make('config');
-
-        $configuration['database.default'] = 'default';
+        $this->container->make('config')->set('database.default', 'default');
     }
 
     /**
@@ -121,11 +119,11 @@ class Manager
     public function addConnection(array $config, string $name = 'default'): void
     {
         $configuration = $this->container->make('config');
-        $connections = $configuration['database.connections'] ?? [];
+        $connections = $configuration->array('database.connections', []);
 
         $connections[$name] = $config;
 
-        $configuration['database.connections'] = $connections;
+        $configuration->set('database.connections', $connections);
     }
 
     /**

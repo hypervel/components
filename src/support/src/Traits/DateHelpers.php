@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Support\Traits;
 
+use Carbon\OverflowMode;
+use DateTimeImmutable;
 use InvalidArgumentException;
 use Symfony\Component\Uid\TimeBasedUidInterface;
 use Symfony\Component\Uid\Ulid;
@@ -13,6 +15,47 @@ trait DateHelpers
 {
     use Conditionable;
     use Dumpable;
+
+    /**
+     * Create a date from a specific format.
+     */
+    public static function rawCreateFromFormat(string $format, string $time, mixed $timezone = null): ?static
+    {
+        // SQL timestamps need none of Carbon's format rewrites. Test clocks can change the input timezone.
+        if (static::class === self::class && $timezone === null
+            && ($format === 'Y-m-d H:i:s' || $format === 'Y-m-d H:i:s.u')
+            && ! static::hasTestNow()) {
+            $date = DateTimeImmutable::createFromFormat($format, $time);
+
+            if ($date !== false) {
+                static::$lastErrors = DateTimeImmutable::getLastErrors();
+
+                // Carbon's clone hook initializes the object identity of dates created by PHP.
+                return clone static::createFromInterface($date);
+            }
+        }
+
+        return parent::rawCreateFromFormat($format, $time, $timezone);
+    }
+
+    /**
+     * Format the date as an ISO 8601 timestamp with microseconds.
+     */
+    public function toISOString(bool $keepOffset = false): ?string
+    {
+        // Carbon uses a fixed UTC format for ordinary JSON dates. Subclasses may customize its ISO tokens.
+        if (static::class === self::class && ! $keepOffset) {
+            $year = (int) $this->rawFormat('Y');
+
+            if ($year >= 1 && $year <= 9999) {
+                $date = $this->getOffset() === 0 ? $this : $this->avoidMutation()->utc();
+
+                return $date->rawFormat('Y-m-d\TH:i:s.u\Z');
+            }
+        }
+
+        return parent::toISOString($keepOffset);
+    }
 
     /**
      * Create a date instance from a given time-based UUID or ULID.
@@ -38,29 +81,28 @@ trait DateHelpers
     public function plus(
         int $years = 0,
         int $months = 0,
-        int $weeks = 0,
-        int $days = 0,
-        int $hours = 0,
-        int $minutes = 0,
-        int $seconds = 0,
-        int $microseconds = 0,
-        ?bool $overflow = null
+        int|float $weeks = 0,
+        int|float $days = 0,
+        int|float $hours = 0,
+        int|float $minutes = 0,
+        int|float $seconds = 0,
+        int|float $microseconds = 0,
+        OverflowMode|bool|null $overflow = null,
+        ?int $anchorDay = null,
     ): static {
         $date = $this;
 
-        // Zero-unit operations also clone immutable dates.
-        if ($years !== 0) {
-            $date = $date->add('years', $years, $overflow);
+        // Keep Laravel's real methods with Carbon's full signature. Skip zero calendar units to avoid
+        // copying an immutable date, unless an anchor needs Carbon's overflow validation.
+        if ($years !== 0 || $anchorDay !== null) {
+            $date = $date->add('years', $years, $overflow, $anchorDay);
         }
 
         if ($months !== 0) {
-            $date = $date->add('months', $months, $overflow);
+            $date = $date->add('months', $months, $overflow, $anchorDay);
         }
 
-        return $date->add("
-            {$weeks} weeks {$days} days
-            {$hours} hours {$minutes} minutes {$seconds} seconds {$microseconds} microseconds
-        ");
+        return $date->add(self::formatInterval(compact('weeks', 'days', 'hours', 'minutes', 'seconds', 'microseconds')));
     }
 
     /**
@@ -69,27 +111,47 @@ trait DateHelpers
     public function minus(
         int $years = 0,
         int $months = 0,
-        int $weeks = 0,
-        int $days = 0,
-        int $hours = 0,
-        int $minutes = 0,
-        int $seconds = 0,
-        int $microseconds = 0,
-        ?bool $overflow = null
+        int|float $weeks = 0,
+        int|float $days = 0,
+        int|float $hours = 0,
+        int|float $minutes = 0,
+        int|float $seconds = 0,
+        int|float $microseconds = 0,
+        OverflowMode|bool|null $overflow = null,
+        ?int $anchorDay = null,
     ): static {
         $date = $this;
 
-        if ($years !== 0) {
-            $date = $date->sub('years', $years, $overflow);
+        if ($years !== 0 || $anchorDay !== null) {
+            $date = $date->sub('years', $years, $overflow, $anchorDay);
         }
 
         if ($months !== 0) {
-            $date = $date->sub('months', $months, $overflow);
+            $date = $date->sub('months', $months, $overflow, $anchorDay);
         }
 
-        return $date->sub("
-            {$weeks} weeks {$days} days
-            {$hours} hours {$minutes} minutes {$seconds} seconds {$microseconds} microseconds
-        ");
+        return $date->sub(self::formatInterval(compact('weeks', 'days', 'hours', 'minutes', 'seconds', 'microseconds')));
+    }
+
+    /**
+     * Format numeric units for Carbon's decimal-only interval parser.
+     *
+     * @param array<string, float|int> $units
+     */
+    private static function formatInterval(array $units): string
+    {
+        $parts = [];
+
+        foreach ($units as $unit => $value) {
+            $number = (string) $value;
+
+            if (is_float($value) && str_contains($number, 'E')) {
+                $number = number_format($value, abs($value) < 1 ? 14 : 0, '.', '');
+            }
+
+            $parts[] = "{$number} {$unit}";
+        }
+
+        return implode(' ', $parts);
     }
 }

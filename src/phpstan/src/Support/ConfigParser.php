@@ -57,6 +57,7 @@ use function basename;
 use function count;
 use function explode;
 use function glob;
+use function Hypervel\Filesystem\glob_quote;
 use function implode;
 use function in_array;
 use function is_int;
@@ -67,7 +68,6 @@ use function strlen;
 use function strnatcmp;
 use function substr;
 
-use const DIRECTORY_SEPARATOR;
 use const SORT_NATURAL;
 
 /**
@@ -1218,7 +1218,7 @@ class ConfigParser
                 }
 
                 $relativePath = substr($files->getSubPathname(), 0, -strlen('.php'));
-                $configKey = str_replace(['/', DIRECTORY_SEPARATOR], '.', $relativePath);
+                $configKey = str_replace('/', '.', $relativePath);
 
                 // The first config directory that has a file for a key wins
                 $configFiles[$configKey] ??= $this->fileHelper->normalizePath($file->getPathname());
@@ -1237,7 +1237,7 @@ class ConfigParser
         $this->configFiles = $configFiles;
 
         if ($this->configSourceResolver->shouldMergeFrameworkConfiguration()) {
-            foreach (glob(LoadConfiguration::frameworkConfigPath() . '/*.php') ?: [] as $file) {
+            foreach (glob(glob_quote(LoadConfiguration::frameworkConfigPath()) . '/*.php') ?: [] as $file) {
                 $this->frameworkConfigFiles[basename($file, '.php')] = $this->fileHelper->normalizePath($file);
             }
         }

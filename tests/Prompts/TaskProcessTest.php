@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Prompts;
 
+use Hypervel\Prompts\Output\BufferedConsoleOutput;
 use Hypervel\Prompts\Prompt;
 use Hypervel\Prompts\Support\Logger;
 use Hypervel\Prompts\Task;
@@ -12,6 +13,9 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use ReflectionProperty;
 use RuntimeException;
+
+use function Hypervel\Coroutine\run;
+use function Hypervel\Prompts\task;
 
 class TaskProcessTest extends TestCase
 {
@@ -33,6 +37,44 @@ class TaskProcessTest extends TestCase
             TaskInterruptedWaitFixture::class => TaskRenderer::class,
         ]);
         Prompt::theme('task-process-test');
+    }
+
+    public function testProcessSettlementPrintsCompletionLineOnlyAfterSuccess(): void
+    {
+        Prompt::fake();
+        $originalAsync = pcntl_async_signals();
+        $originalHandler = pcntl_signal_get_handler(SIGINT);
+
+        try {
+            (new Task(label: 'Failed Task', keepSummary: true))->applyMessage('reset', "\x00");
+            (new Task(label: 'Succeeded Task', keepSummary: true))->applyMessage('reset', "\x01");
+        } finally {
+            pcntl_async_signals($originalAsync);
+            pcntl_signal(SIGINT, $originalHandler);
+        }
+
+        Prompt::assertStrippedOutputDoesntContain('✔ Failed Task');
+        Prompt::assertStrippedOutputContains('✔ Succeeded Task');
+    }
+
+    public function testCoroutineTaskPreservesThePreviousSignalHandler(): void
+    {
+        Prompt::fake();
+
+        $originalSignalHandler = pcntl_signal_get_handler(SIGINT);
+        $signalHandler = fn (): null => null;
+        pcntl_signal(SIGINT, $signalHandler);
+
+        try {
+            run(static fn () => task(
+                label: 'Running...',
+                callback: fn (Logger $logger): null => null,
+            ));
+
+            $this->assertSame($signalHandler, pcntl_signal_get_handler(SIGINT));
+        } finally {
+            pcntl_signal(SIGINT, $originalSignalHandler);
+        }
     }
 
     #[RunInSeparateProcess]
@@ -188,6 +230,18 @@ class TaskProcessTest extends TestCase
         pcntl_async_signals(false);
         pcntl_signal(SIGINT, $previousHandler);
 
+        // Ending the failed renderer's synchronized update fails too.
+        Prompt::setOutput(new class(decorated: true) extends BufferedConsoleOutput {
+            protected function doWrite(string $message, bool $newline): void
+            {
+                if ($message === "\e[?2026l") {
+                    throw new RuntimeException('unable to end the synchronized update');
+                }
+
+                parent::doWrite($message, $newline);
+            }
+        });
+
         $task = new TaskChildFailureFixture(label: 'Running');
 
         try {
@@ -246,6 +300,7 @@ class TaskProcessTest extends TestCase
             $this->assertSame('The prompt renderer process failed.', $exception->getMessage());
         }
 
+        $this->assertStringContainsString("\e[?2026l", Prompt::content());
         $this->assertTrue($callbackRan);
         $this->assertNotNull($task->forkedPid);
         $this->assertSame(-1, pcntl_waitpid($task->forkedPid, $status, WNOHANG));
@@ -356,6 +411,7 @@ class TaskProcessTest extends TestCase
 
         unset($task);
 
+        $this->assertStringContainsString("\e[?2026l", Prompt::content());
         $this->assertSame(-1, pcntl_waitpid($pid, $status, WNOHANG));
         $this->assertSame($previousHandler, pcntl_signal_get_handler(SIGINT));
         $this->assertFalse(pcntl_async_signals());

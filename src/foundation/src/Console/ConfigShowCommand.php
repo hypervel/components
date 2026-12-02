@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Console;
 
+use BackedEnum;
 use Hypervel\Config\Repository;
 use Hypervel\Console\Command;
 use Hypervel\Support\Arr;
+use JsonSerializable;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Output\OutputInterface;
+use UnitEnum;
 
 #[AsCommand(name: 'config:show')]
 class ConfigShowCommand extends Command
@@ -47,7 +50,7 @@ class ConfigShowCommand extends Command
         if ($this->option('json')) {
             $this->output->writeln(
                 // @phpstan-ignore hypervel.untypedConfigRead (The command displays an arbitrary user-selected configuration value.)
-                json_encode($this->config->get($config), JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR),
+                json_encode($this->jsonValue($this->config->get($config)), JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR),
                 OutputInterface::OUTPUT_RAW,
             );
 
@@ -59,6 +62,20 @@ class ConfigShowCommand extends Command
         $this->newLine();
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Represent unit enum settings by their case names in JSON output.
+     */
+    protected function jsonValue(mixed $value): mixed
+    {
+        if (is_array($value)) {
+            return array_map($this->jsonValue(...), $value);
+        }
+
+        return $value instanceof UnitEnum && ! $value instanceof BackedEnum && ! $value instanceof JsonSerializable
+            ? $value->name
+            : $value;
     }
 
     /**
@@ -122,6 +139,7 @@ class ConfigShowCommand extends Command
             is_null($value) => '<fg=#ef8414;options=bold>null</>',
             is_numeric($value) => "<fg=#ef8414;options=bold>{$value}</>",
             is_array($value) => '[]',
+            $value instanceof UnitEnum => $value::class . '::' . $value->name,
             is_object($value) => get_class($value),
             is_string($value) => $value,
             default => print_r($value, true),

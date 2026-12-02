@@ -1,0 +1,270 @@
+{
+    "openapi": "3.1.0",
+    "info": {"title": "Generated wire fixture", "version": "1"},
+    "servers": [{"url": "https://api.example.test"}],
+    "security": [{"apiKey": [], "provider": ["read:items"]}],
+    "paths": {
+        "/raw": {
+            "get": {"operationId": "readRaw", "responses": {
+                "200": {"description": "Raw", "content": {"*/*": {}, "application/*": {}, "application/json": {}}}
+            }}
+        },
+        "/status/exact": {
+            "get": {"operationId": "readExactStatus", "responses": {
+                "200": {"$ref": "#/components/responses/Names"},
+                "default": {"$ref": "#/components/responses/Names"}
+            }}
+        },
+        "/status/ranges": {
+            "get": {"operationId": "readRangeStatus", "responses": {
+                "200": {"$ref": "#/components/responses/Names"},
+                "2XX": {"$ref": "#/components/responses/Names"},
+                "default": {"$ref": "#/components/responses/Names"}
+            }}
+        },
+        "/status/holes": {
+            "get": {
+                "operationId": "listStatusHoles",
+                "parameters": [
+                    {"name": "offset", "in": "query", "schema": {"type": "integer"}},
+                    {"name": "limit", "in": "query", "schema": {"type": "integer"}}
+                ],
+                "responses": {
+                    "200": {"$ref": "#/components/responses/Names"},
+                    "201": {"description": "Excluded"},
+                    "2XX": {"$ref": "#/components/responses/Names"},
+                    "default": {"$ref": "#/components/responses/Names"}
+                }
+            }
+        },
+        "/enum-tags": {
+            "post": {
+                "operationId": "submitEnumTags",
+                "requestBody": {"content": {"application/json": {"schema": {
+                    "type": "object", "properties": {
+                        "strings": {"$ref": "#/components/schemas/StringChoice"},
+                        "integers": {"$ref": "#/components/schemas/IntegerChoice"}
+                    }, "additionalProperties": false
+                }}}},
+                "responses": {"204": {"description": "Submitted"}}
+            }
+        },
+        "/pages": {
+            "get": {
+                "operationId": "listPages",
+                "parameters": [{"name": "page", "in": "query", "schema": {"type": "integer"}}],
+                "responses": {"200": {"$ref": "#/components/responses/Names"}, "204": {"description": "No items"}}
+            }
+        },
+        "/offsets": {
+            "get": {
+                "operationId": "listOffsets",
+                "parameters": [
+                    {"name": "offset", "in": "query", "schema": {"type": "integer"}},
+                    {"name": "limit", "in": "query", "schema": {"type": "integer"}}
+                ],
+                "responses": {"200": {"$ref": "#/components/responses/Names"}}
+            }
+        },
+        "/links": {
+            "get": {"operationId": "listLinks", "responses": {"200": {"$ref": "#/components/responses/Names"}, "204": {"description": "No items"}}}
+        },
+        "/next": {
+            "get": {"operationId": "listNext", "responses": {"200": {"$ref": "#/components/responses/Names"}}}
+        },
+        "/relations": {
+            "get": {"operationId": "listRelations", "responses": {"200": {
+                "description": "Names with continuation links", "content": {"application/json": {"schema": {
+                    "type": "object", "properties": {
+                        "items": {"type": "array", "items": {"type": "string"}},
+                        "links": {"type": "array", "items": {"type": "object", "properties": {
+                            "rel": {"type": "string"}, "href": {"type": "string"}
+                        }}}
+                    }
+                }}}
+            }}}
+        },
+        "/numbered": {
+            "post": {
+                "operationId": "listNumbered",
+                "parameters": [{"name": "page", "in": "query", "schema": {"type": "integer"}}],
+                "responses": {"200": {"$ref": "#/paths/~1relations/get/responses/200"}}
+            }
+        },
+        "/events": {
+            "get": {
+                "operationId": "watchNodes",
+                "responses": {"200": {"description": "Node records", "content": {"application/x-ndjson": {"schema": {"$ref": "#/components/schemas/Node"}}}}}
+            }
+        },
+        "/nodes": {
+            "get": {
+                "operationId": "listNodes",
+                "parameters": [{"name": "cursor", "in": "query", "content": {"application/json": {"schema": {"type": ["string", "integer", "boolean", "null"]}}}}],
+                "responses": {"200": {"description": "Nodes", "content": {"application/json": {"schema": {
+                    "type": "object",
+                    "properties": {
+                        "items": {"type": "array", "items": {"$ref": "#/components/schemas/Node"}},
+                        "next": {"type": ["string", "integer", "boolean", "null"]}
+                    }
+                }}}}}
+            }
+        },
+        "/upload": {
+            "post": {
+                "operationId": "upload",
+                "requestBody": {"content": {"multipart/form-data": {
+                    "schema": {"$ref": "#/components/schemas/Upload"},
+                    "encoding": {"files": {"headers": {"X-Checksum": {"required": true, "schema": {"type": "string"}}}}}
+                }}},
+                "responses": {"204": {"description": "Uploaded."}}
+            }
+        },
+        "/submit": {
+            "post": {
+                "operationId": "submit",
+                "requestBody": {"content": {"application/x-www-form-urlencoded": {"schema": {"$ref": "#/components/schemas/Upload"}}}},
+                "responses": {"204": {"description": "Submitted."}}
+            }
+        },
+        "/payload/{id}": {
+            "post": {
+                "operationId": "createPayload",
+                "parameters": [
+                    {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+                    {"name": "tags", "in": "query", "schema": {"type": "array", "items": {"type": "string"}}},
+                    {"name": "X-Client", "in": "header", "schema": {"type": "string"}},
+                    {"name": "preference", "in": "cookie", "schema": {"type": "string"}}
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Payload"}}}
+                },
+                "responses": {
+                    "200": {
+                        "description": "The saved payload.",
+                        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Payload"}}}
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "responses": {
+            "Names": {
+                "description": "Names",
+                "headers": {
+                    "X-Page": {"schema": {"type": "integer"}},
+                    "X-Pages": {"schema": {"type": "integer"}},
+                    "X-Total": {"schema": {"type": "integer"}},
+                    "X-Next": {"schema": {"type": "string"}},
+                    "X-Last": {"schema": {"type": "string"}}
+                },
+                "content": {
+                    "application/json": {"schema": {"type": "array", "items": {"type": "string"}}},
+                    "application/json;stream=watch": {"schema": {"type": "string"}}
+                }
+            }
+        },
+        "securitySchemes": {
+            "apiKey": {"type": "apiKey", "in": "header", "name": "X-Api-Key"},
+            "provider": {
+                "type": "oauth2",
+                "flows": {
+                    "authorizationCode": {
+                        "authorizationUrl": "/oauth/authorize", "tokenUrl": "/oauth/token",
+                        "refreshUrl": "/oauth/refresh", "scopes": {"read:items": "Read items."}
+                    },
+                    "clientCredentials": {"tokenUrl": "/oauth/token", "scopes": {"read:items": "Read items."}}
+                }
+            }
+        },
+        "schemas": {
+            "StringChoice": {
+                "type": "object", "required": ["kind"],
+                "properties": {"kind": {"type": "string"}},
+                "oneOf": [{"$ref": "#/components/schemas/StringFirst"}, {"$ref": "#/components/schemas/StringSecond"}],
+                "discriminator": {"propertyName": "kind", "mapping": {"a": "StringFirst", "b": "StringFirst", "c": "StringSecond"}}
+            },
+            "StringFirst": {"type": "object", "properties": {"kind": {"enum": ["a", "b"]}}},
+            "StringSecond": {"type": "object", "properties": {"kind": {"enum": ["b", "c"]}}},
+            "IntegerChoice": {
+                "type": "object", "required": ["kind"],
+                "properties": {"kind": {"type": "integer"}},
+                "oneOf": [{"$ref": "#/components/schemas/IntegerFirst"}, {"$ref": "#/components/schemas/IntegerSecond"}],
+                "discriminator": {"propertyName": "kind", "mapping": {"1": "IntegerFirst", "2": "IntegerSecond"}}
+            },
+            "IntegerFirst": {"type": "object", "properties": {"kind": {"enum": [1]}}},
+            "IntegerSecond": {"type": "object", "properties": {"kind": {"enum": [1, 2]}}},
+            "Upload": {
+                "type": "object",
+                "properties": {
+                    "files": {"type": ["array", "null"], "items": {"type": "string", "contentEncoding": "base64"}},
+                    "metadata": {"$ref": "#/components/schemas/Node"},
+                    "priority": {"$ref": "#/components/schemas/Priority"},
+                    "tags": {"type": "array", "items": {"type": "string"}}
+                },
+                "additionalProperties": {"type": "integer"}
+            },
+            "Payload": {
+                "type": "object",
+                "required": ["id", "created_at", "children", "by.name", "choice"],
+                "properties": {
+                    "id": {"$ref": "#/components/schemas/Identifier"},
+                    "created_at": {"type": "string", "format": "date-time", "description": "Creation time in UTC\"."},
+                    "expires_at": {"oneOf": [
+                        {"type": "string", "format": "date"},
+                        {"$ref": "#/components/schemas/ExpirationReset"},
+                        {"type": "null"}
+                    ]},
+                    "children": {"type": "array", "items": {"$ref": "#/components/schemas/Node"}},
+                    "by.name": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/Node"}, "description": "Children grouped by \"name\"."},
+                    "choice": {"$ref": "#/components/schemas/Choice"},
+                    "state": {"$ref": "#/components/schemas/State"},
+                    "priority": {"$ref": "#/components/schemas/Priority"},
+                    "note": {"type": ["string", "null"]},
+                    "a/b~": {"type": "string"},
+                    "coordinates": {
+                        "type": "array",
+                        "prefixItems": [{"type": "integer"}, {"type": "number"}],
+                        "items": false
+                    },
+                    "scalar": {"anyOf": [{"type": "integer"}, {"type": "string"}]},
+                    "dates_by_name": {"oneOf": [
+                        {"type": "string"},
+                        {"type": "object", "additionalProperties": {"type": "string", "format": "date"}},
+                        {"type": "null"}
+                    ]},
+                    "template": {"type": ["string", "object"], "oneOf": [{"type": "string"}, {"$ref": "#/components/schemas/Node"}]},
+                    "nullable_template": {"oneOf": [{"type": "string"}, {"$ref": "#/components/schemas/Node"}]},
+                    "extra": {},
+                    "revision": {"type": "integer", "readOnly": true},
+                    "secret": {"type": "string", "format": "password", "writeOnly": true}
+                },
+                "additionalProperties": {"type": "boolean"}
+            },
+            "Identifier": {"type": "string"},
+            "State": {"type": "string", "enum": ["ready", "pending"]},
+            "Priority": {"type": "integer", "enum": [1, 2]},
+            "ExpirationReset": {"type": "integer", "enum": [0]},
+            "Node": {
+                "type": ["object", "null"],
+                "required": ["name"],
+                "properties": {
+                    "name": {"type": "string"},
+                    "next": {"$ref": "#/components/schemas/Node"}
+                },
+                "additionalProperties": false
+            },
+            "Choice": {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {"kind": {"type": "string"}},
+                "oneOf": [{"$ref": "#/components/schemas/First"}, {"$ref": "#/components/schemas/Second"}],
+                "discriminator": {"propertyName": "kind"}
+            },
+            "First": {"type": "object", "properties": {"first": {"type": "string"}}},
+            "Second": {"type": "object", "properties": {"second": {"type": "integer"}}}
+        }
+    }
+}

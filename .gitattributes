@@ -8,3 +8,8 @@
 
 *.stub linguist-language=php
 *.neon.dist linguist-language=neon
+
+# Preserve upstream parser fixtures, including malformed bytes, line endings and whitespace.
+tests/Yaml/Fixtures/Conformance/** -text -whitespace
+tests/Yaml/Fixtures/Json/** -text -whitespace
+tests/Yaml/Fixtures/Workflows/** -text -whitespace

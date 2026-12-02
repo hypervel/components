@@ -95,6 +95,25 @@ class RestrictedCallRuleTest extends RuleTestCase
         ];
     }
 
+    public function testWritesAndRestrictedCallsAreReportedAtTheirTraitStatements(): void
+    {
+        $directory = dirname(__DIR__, 2) . '/Fixtures/Rules/';
+        $trait = $directory . 'ChecksJobState.php';
+        $jobs = $directory . 'TraitJobs.php';
+        $locations = [];
+
+        foreach ($this->gatherAnalyserErrors([$jobs, $trait]) as $error) {
+            $this->assertSame($jobs, $error->getFilePath());
+            $this->assertSame($trait, $error->getTraitFilePath());
+            $locations[$error->getIdentifier()][] = $error->getLine();
+        }
+
+        $this->assertEquals([
+            'hypervel.staticStateMutation' => [15, 15],
+            'hypervel.restrictedCall' => [16, 16],
+        ], $locations);
+    }
+
     public function testRule(): void
     {
         $registry = Registry::class;

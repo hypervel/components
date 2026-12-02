@@ -10,12 +10,24 @@ use Hypervel\Queue\Console\PruneBatchesCommand;
 use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
 
 class PruneBatchesCommandTest extends TestCase
 {
     use VerifiesDoubles;
+
+    #[TestWith(['queue:prune-batches --cancelled=typo', 'cancelled'])]
+    #[TestWith(['queue:prune-batches --hours', 'hours'])]
+    public function testInvalidRetentionFailsBeforePruning(string $command, string $option): void
+    {
+        $repository = Double::for(DatabaseBatchRepository::class)->strict();
+        $repository->expects('prune')->never();
+        $this->app->instance(BatchRepository::class, $repository);
+
+        $this->artisan($command)->expectsOutputToContain("The --{$option} option must be a non-negative integer.")->assertFailed();
+    }
 
     public function testAllowPruningAllUnfinishedBatches(): void
     {

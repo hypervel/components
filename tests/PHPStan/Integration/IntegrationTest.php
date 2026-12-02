@@ -196,14 +196,15 @@ class IntegrationTest extends PHPStanTestCase
             ],
         ];
 
-        // Hypervel: User's public email() accessor reads as mixed; date attributes read as CarbonInterface; SQLite
+        // Hypervel: User's public email() accessor reads as mixed; date attributes read as CarbonImmutable; SQLite
         // has no unsigned columns; AsEnumCollection also stores the enum's backing values; mutable dates are reported.
         yield [
             __DIR__ . '/data/model-properties.php',
             [
                 31 => ['Carbon\Carbon::now() creates a mutable date.'],
+                69 => ['Function testDateCast() never returns Carbon\Carbon so it can be removed from the return type.'],
                 71 => ['Expected type string, actual: mixed'],
-                74 => ['Function testDateCast() should return Carbon\Carbon|null but returns Carbon\CarbonInterface|null.'],
+                74 => ['Function testDateCast() should return Carbon\Carbon|null but returns Carbon\CarbonImmutable|null.'],
                 87 => ['Carbon\Carbon::now() creates a mutable date.'],
                 100 => ['Property App\User::$decimal (float|int|numeric-string) does not accept \'foo\'.'],
                 101 => ['Property App\User::$decimal (float|int|numeric-string) does not accept array{}.'],
@@ -602,6 +603,25 @@ class IntegrationTest extends PHPStanTestCase
             [
                 45 => ['Call to an undefined static method App\User::addUpdatedAtColumn().'],
                 46 => ['Call to an undefined method App\User::addUpdatedAtColumn().'],
+            ],
+        ];
+
+        // Hypervel: a dynamic where reads one value by position for each column it names, and a dynamic with*()
+        // reads one value by position.
+        yield [
+            __DIR__ . '/data/dynamic-method-arguments.php',
+            [
+                13 => ['Method Hypervel\Database\Query\Builder<int,stdClass,string>::whereName() invoked with 0 parameters, 1 required.'],
+                14 => ['Method Hypervel\Database\Query\Builder<int,stdClass,string>::whereNameAndEmail() invoked with 1 parameter, 2 required.'],
+                15 => ['Method Hypervel\Database\Query\Builder<int,stdClass,string>::whereName() invoked with 2 parameters, 1 required.'],
+                16 => ['Unknown parameter $value in call to method Hypervel\Database\Query\Builder<int,stdClass,string>::whereNameAndEmail().'],
+                19 => ['Method Hypervel\Database\Eloquent\Builder<App\User>::whereNameOrEmail() invoked with 1 parameter, 2 required.'],
+                20 => ['Static method App\User::whereEmail() invoked with 0 parameters, 1 required.'],
+                23 => ['Method Hypervel\Mail\Mailable::withFoo() invoked with 0 parameters, 1 required.'],
+                24 => [
+                    'Missing parameter $ (mixed) in call to method Hypervel\Mail\Mailable::withFoo().',
+                    'Unknown parameter $value in call to method Hypervel\Mail\Mailable::withFoo().',
+                ],
             ],
         ];
 

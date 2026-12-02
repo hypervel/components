@@ -777,6 +777,7 @@ class SupportStrTest extends TestCase
         $this->assertTrue(Str::is('FOO', 'foo', true));
         $this->assertTrue(Str::is('*FOO*', 'foo/bar/baz', true));
         $this->assertTrue(Str::is('foo/*', 'FOO/bar', true));
+        $this->assertTrue(Str::is('Σ', 'ς', true));
 
         // Accepts array of patterns
         $this->assertTrue(Str::is(['a*', 'b*'], 'a/'));

@@ -7,6 +7,8 @@ Documentation: https://hypervel.org/docs/cache
 
 ## Differences From Laravel
 
+Hypervel schedules expired database entries and stale Redis tag references for cleanup according to `cache.pruning`. Move manual prune schedules into that configuration.
+
 Laravel's APC / APCu, DynamoDB, and Memcached cache stores are not provided. Use the `swoole` store for local shared-memory caching. See the [cache porting guide](https://hypervel.org/docs/porting-from-laravel#cache).
 
 `cache:clear` clears the AOP proxy cache instead of Laravel's real-time facade cache. Use explicit facade classes; real-time facades are not supported.
@@ -20,6 +22,8 @@ Hypervel also provides a `worker-array` cache store for deliberate worker-lifeti
 `CacheManager::getSerializableClasses()` is omitted. Configure the shared [serializable class policy](https://hypervel.org/docs/cache#serializable-cached-objects) with `cache.serializable_classes` or provider contributions.
 
 `Cache::memo()` stores its per-request memoized repository directly in coroutine context instead of Laravel's scoped container binding. Coroutine teardown provides the request reset boundary in Hypervel without dynamic container bindings.
+
+Redis cache operations, locks, and funnels throw a `LogicException` when their Redis connection is queuing a pipeline or transaction. In Laravel, their commands can join the caller's queue, where reads, results, and lock acquisition are wrong while queued writes still run. Make those cache calls outside the callback. See the [Redis cache documentation](https://hypervel.org/docs/cache#redis).
 
 Hypervel exposes refreshable locks through the `Hypervel\Contracts\Cache\RefreshableLock` capability interface and adds `getRemainingLifetime()` for drivers that can inspect TTLs. Laravel exposes `refresh()` directly on supported lock implementations without a typed capability contract.
 

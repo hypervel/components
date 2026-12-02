@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Fortify\Http\Responses;
 
+use Hypervel\Auth\AuthenticationRedirects;
 use Hypervel\Contracts\Config\Repository as Config;
 use Hypervel\Fortify\Contracts\PasswordResetResponse as PasswordResetResponseContract;
 use Hypervel\Fortify\Fortify;
@@ -26,10 +27,15 @@ class PasswordResetResponse implements PasswordResetResponseContract
      */
     public function toResponse(Request $request): Response
     {
-        $views = app(Config::class)->boolean('fortify.views');
+        if ($request->wantsJson()) {
+            return new JsonResponse(['message' => trans($this->status)], 200);
+        }
 
-        return $request->wantsJson()
-            ? new JsonResponse(['message' => trans($this->status)], 200)
-            : redirect(Fortify::redirects('password-reset', $views ? route('login') : null, $request))->with('status', trans($this->status));
+        $login = app(Config::class)->boolean('fortify.views')
+            ? static fn (): ?string => AuthenticationRedirects::guestDestination($request)
+            : null;
+
+        return redirect(Fortify::redirects('password-reset', $login, $request))
+            ->with('status', trans($this->status));
     }
 }

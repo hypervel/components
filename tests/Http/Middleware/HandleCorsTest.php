@@ -327,8 +327,6 @@ class HandleCorsTest extends TestCase
 
     public function testPathsWrittenAsAbsoluteUrlsStillMatch(): void
     {
-        // The full URL is only rebuilt for patterns that could match one, so a
-        // CORS path written as an absolute URL still has to be honored.
         $response = $this->dispatchPreflight('admin/ping', [
             'Origin' => 'http://localhost',
             'Access-Control-Request-Method' => 'POST',

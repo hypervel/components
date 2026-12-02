@@ -73,6 +73,24 @@ class NoMissingTranslationsRuleTest extends RuleTestCase
         ];
     }
 
+    public function testMissingTranslationPointsToTheTraitThatLooksItUp(): void
+    {
+        $directory = dirname(__DIR__) . '/Fixtures/Rules/';
+        $trait = $directory . 'ChecksJobState.php';
+        $jobs = $directory . 'TraitJobs.php';
+        $lines = [];
+
+        foreach ($this->gatherAnalyserErrors([$jobs, $trait]) as $error) {
+            if ($error->getMessage() === 'Translation "lang.missing_from_job_trait" has not been found.') {
+                $this->assertSame($jobs, $error->getFilePath());
+                $this->assertSame($trait, $error->getTraitFilePath());
+                $lines[] = $error->getLine();
+            }
+        }
+
+        $this->assertSame([17, 17], $lines);
+    }
+
     public function testRule(): void
     {
         // Only keys whose group exists are reported, so the fixture application has a

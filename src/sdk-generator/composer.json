@@ -1,0 +1,63 @@
+{
+    "name": "hypervel/sdk-generator",
+    "description": "Generate Hypervel Saloon SDKs from OpenAPI descriptions.",
+    "license": "MIT",
+    "type": "library",
+    "keywords": [
+        "php",
+        "sdk",
+        "openapi",
+        "hypervel"
+    ],
+    "authors": [
+        {
+            "name": "Albert Chen",
+            "email": "albert@hypervel.org"
+        },
+        {
+            "name": "Raj Siva-Rajah",
+            "homepage": "https://github.com/binaryfire"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/hypervel/components/issues",
+        "source": "https://github.com/hypervel/components"
+    },
+    "require": {
+        "php": "^8.4",
+        "guzzlehttp/psr7": "^3.1",
+        "hypervel/contracts": "^0.4",
+        "hypervel/data": "^0.4",
+        "hypervel/filesystem": "^0.4",
+        "hypervel/guzzle": "^8.6.0.1",
+        "hypervel/saloon": "^0.4",
+        "hypervel/support": "^0.4",
+        "hypervel/yaml": "^0.4",
+        "nette/php-generator": "^4.2.2",
+        "nikic/php-parser": "^5.7",
+        "psr/http-message": "^2.0",
+        "sebastian/diff": "^9.0",
+        "symfony/console": "^8.1.10",
+        "symfony/http-foundation": "^8.1.11"
+    },
+    "require-dev": {
+        "hypervel/testbench": "^0.4",
+        "hypervel/testing": "^0.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "Hypervel\\SdkGenerator\\": "src/"
+        }
+    },
+    "bin": [
+        "bin/hypervel-sdk"
+    ],
+    "config": {
+        "sort-packages": true
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-main": "0.4-dev"
+        }
+    }
+}

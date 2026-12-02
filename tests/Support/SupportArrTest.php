@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Support;
 
+use ArrayAccess;
 use ArrayIterator;
 use ArrayObject;
 use DateTime;
@@ -815,6 +816,14 @@ class SupportArrTest extends TestCase
         $this->assertSame('bar', Arr::get(['' => ['' => 'bar']], '.'));
     }
 
+    public function testGetHonorsSubclassExistsOnNestedSegments(): void
+    {
+        $array = ['user' => ['name' => 'Taylor']];
+
+        $this->assertSame('Taylor', Arr::get($array, 'user.name'));
+        $this->assertNull(SupportArrTestNameHidingArr::get($array, 'user.name'));
+    }
+
     public function testItGetsAString(): void
     {
         $test_array = ['string' => 'foo bar', 'integer' => 1234];
@@ -1314,6 +1323,14 @@ class SupportArrTest extends TestCase
             return $key . '-' . $value;
         });
         $this->assertSame([], $mapped);
+    }
+
+    public function testMapPreservesSequentialAndSparseIntegerKeys(): void
+    {
+        $callback = static fn (string $value, int $key): string => $key . $value;
+
+        $this->assertSame(['0a', '1b'], Arr::map(['a', 'b'], $callback));
+        $this->assertSame([1 => '1a', 3 => '3b'], Arr::map([1 => 'a', 3 => 'b'], $callback));
     }
 
     public function testMapNullValues(): void
@@ -2217,5 +2234,13 @@ class SupportArrTest extends TestCase
         $result = Arr::partition($array, fn (string $value) => str_contains($value, 'J'));
 
         $this->assertEquals([[0 => 'John', 1 => 'Jane'], [2 => 'Greg']], $result);
+    }
+}
+
+class SupportArrTestNameHidingArr extends Arr
+{
+    public static function exists(ArrayAccess|array $array, string|int|float|null $key): bool
+    {
+        return $key !== 'name' && parent::exists($array, $key);
     }
 }

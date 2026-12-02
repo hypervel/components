@@ -14,12 +14,16 @@ class PostgresConnector extends Connector implements ConnectorInterface
 
     /**
      * The default PDO connection options.
+     *
+     * Unlike Laravel, prepares are emulated: a prepared query is run once and discarded,
+     * so a server-side prepare only adds a round trip.
      */
     protected array $options = [
         PDO::ATTR_CASE => PDO::CASE_NATURAL,
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_ORACLE_NULLS => PDO::NULL_NATURAL,
         PDO::ATTR_STRINGIFY_FETCHES => false,
+        PDO::ATTR_EMULATE_PREPARES => true,
     ];
 
     /**

@@ -36,7 +36,9 @@ jobs:
         run: COMPOSER_MEMORY_LIMIT=-1 composer install --prefer-dist -n -o
 
       - name: Check code style
-        run: PHP_CS_FIXER_IGNORE_ENV=1 vendor/bin/php-cs-fixer fix --dry-run --diff
+        run: |
+          echo 'memory_limit=256M' > "$PHP_INI_DIR/conf.d/99-code-style.ini"
+          PHP_CS_FIXER_IGNORE_ENV=1 vendor/bin/php-cs-fixer fix --dry-run --diff
 
       - name: Check skeleton configuration
         run: composer check:skeleton-config
@@ -56,6 +58,10 @@ jobs:
     container:
       image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-swoole-nightly
 
+    services:
+      mailpit:
+        image: axllent/mailpit:v1.34.0
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v7.0.1
@@ -69,6 +75,8 @@ jobs:
         run: COMPOSER_MEMORY_LIMIT=-1 composer install --prefer-dist -n -o
 
       - name: Run framework test suite
+        env:
+          MAILPIT_HOST: mailpit
         run: vendor/bin/paratest -c phpunit.xml.dist
 
       - name: Run Permission suite with the database cache store

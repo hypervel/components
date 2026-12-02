@@ -6,6 +6,7 @@ namespace Hypervel\Inertia\Ssr;
 
 use Closure;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Foundation\Http\Middleware\Concerns\ExcludesPaths;
 use Hypervel\Http\Client\ConnectionException;
 use Hypervel\Http\Client\HttpClientException;
@@ -172,11 +173,11 @@ class HttpGateway implements ConfiguresSsrRequests, DisablesSsr, ExcludesSsrPath
         $request = Http::connection(self::CONNECTION);
         $configurator = $this->state()->ssrRequestConfigurator;
 
-        if ($configurator === null) {
-            return $request;
+        if ($configurator !== null) {
+            $request = $configurator($request) ?? $request;
         }
 
-        return $configurator($request) ?? $request;
+        return $request->withTelescopeTags([TelescopeTag::InertiaSsr]);
     }
 
     /**

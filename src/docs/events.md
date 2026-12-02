@@ -850,9 +850,19 @@ public function retryUntil(): DateTimeInterface
 }
 ```
 
-For a fixed window from when the listener is dispatched to the queue, you may use the [RetryFor attribute](/docs/{{version}}/queues#time-based-attempts) instead, such as `#[RetryFor(minutes: 5)]`.
-
 If both a retry window and `tries` are defined, Hypervel gives precedence to the retry window.
+
+Alternatively, you may define a relative retry window using the `RetryFor` attribute on your listener class:
+
+```php
+use Hypervel\Queue\Attributes\RetryFor;
+
+#[RetryFor(minutes: 5)]
+class SendShipmentNotification implements ShouldQueue
+{
+    // ...
+}
+```
 
 <a name="specifying-queued-listener-backoff"></a>
 #### Specifying Queued Listener Backoff
@@ -1090,7 +1100,7 @@ Event::defer(function () {
 });
 ```
 
-All events triggered within the closure will be dispatched after the closure is executed. This ensures that event listeners have access to all related records that were created during the deferred execution. If an exception occurs within the closure, the deferred events will not be dispatched.
+All events triggered within the closure, except those that opt out as described below, will be dispatched after the closure is executed. This ensures that event listeners have access to all related records that were created during the deferred execution. If an exception occurs within the closure, the deferred events will not be dispatched.
 
 To defer only specific events, pass an array of events as the second argument to the `defer` method:
 
@@ -1104,6 +1114,8 @@ Event::defer(function () {
     $user->posts()->create(['title' => 'My first post!']);
 }, ['eloquent.created: '.User::class]);
 ```
+
+Events that implement the `Hypervel\Contracts\Events\ShouldNotBeDeferred` interface are not deferred, even when you list them explicitly. They are dispatched normally instead. The database `ConnectionEstablished` event and the connection pool's `ConnectionReleasing` event implement this interface, so listeners that set up or clean up a connection run while the current borrower still owns it, even if the closure later throws.
 
 <a name="event-subscribers"></a>
 ## Event Subscribers
@@ -1223,36 +1235,7 @@ When testing code that dispatches events, you may wish to instruct Hypervel to n
 
 Using the `Event` facade's `fake` method, you may prevent listeners from executing, execute the code under test, and then assert which events were dispatched by your application using the `assertDispatched`, `assertNotDispatched`, and `assertNothingDispatched` methods:
 
-```php tab=Pest
-<?php
-
-use App\Events\OrderFailedToShip;
-use App\Events\OrderShipped;
-use Hypervel\Support\Facades\Event;
-
-test('orders can be shipped', function () {
-    Event::fake();
-
-    // Perform order shipping...
-
-    // Assert that an event was dispatched...
-    Event::assertDispatched(OrderShipped::class);
-
-    // Assert an event was dispatched twice...
-    Event::assertDispatched(OrderShipped::class, 2);
-
-    // Assert an event was dispatched once...
-    Event::assertDispatchedOnce(OrderShipped::class);
-
-    // Assert an event was not dispatched...
-    Event::assertNotDispatched(OrderFailedToShip::class);
-
-    // Assert that no events were dispatched...
-    Event::assertNothingDispatched();
-});
-```
-
-```php tab=PHPUnit
+```php
 <?php
 
 namespace Tests\Feature;
@@ -1324,24 +1307,7 @@ Event::assertListening(
 
 If you only want to fake event listeners for a specific set of events, you may pass them to the `fake` or `fakeFor` method:
 
-```php tab=Pest
-test('orders can be processed', function () {
-    Event::fake([
-        OrderCreated::class,
-    ]);
-
-    $order = Order::factory()->create();
-
-    Event::assertDispatched(OrderCreated::class);
-
-    // Other events are dispatched as normal...
-    $order->update([
-        // ...
-    ]);
-});
-```
-
-```php tab=PHPUnit
+```php
 /**
  * Test order process.
  */
@@ -1375,30 +1341,7 @@ Event::fake()->except([
 
 If you only want to fake event listeners for a portion of your test, you may use the `fakeFor` method:
 
-```php tab=Pest
-<?php
-
-use App\Events\OrderCreated;
-use App\Models\Order;
-use Hypervel\Support\Facades\Event;
-
-test('orders can be processed', function () {
-    $order = Event::fakeFor(function () {
-        $order = Order::factory()->create();
-
-        Event::assertDispatched(OrderCreated::class);
-
-        return $order;
-    });
-
-    // Events are dispatched as normal and observers will run...
-    $order->update([
-        // ...
-    ]);
-});
-```
-
-```php tab=PHPUnit
+```php
 <?php
 
 namespace Tests\Feature;

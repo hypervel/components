@@ -8,6 +8,7 @@ use DateTimeZone;
 use Hypervel\Console\Command;
 use Hypervel\Console\Commands\ScheduleListCommand;
 use Hypervel\Console\Scheduling\Schedule;
+use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Artisan;
@@ -28,7 +29,7 @@ class ScheduleListCommandTest extends TestCase
         CarbonImmutable::setTestNow('2023-01-01');
         ScheduleListCommand::resolveTerminalWidthUsing(fn () => 80);
 
-        $this->schedule = $this->app->make(Schedule::class);
+        $this->schedule = $this->app->instance(Schedule::class, $this->app->make(Kernel::class)->resolveConsoleSchedule());
     }
 
     public function testDisplayEmptySchedule(): void

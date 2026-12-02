@@ -17,8 +17,10 @@ use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PDO;
+use Pdo\Mysql;
 use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\TestWith;
 use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Process\Process;
@@ -48,6 +50,7 @@ class DatabaseConnectorTest extends TestCase
         ]);
     }
 
+    #[RequiresPhpExtension('pdo_mysql')]
     #[DataProvider('mySqlConnectProvider')]
     public function testMySqlConnectCallsCreateConnectionWithProperArguments(string $dsn, array $config): void
     {
@@ -65,24 +68,87 @@ class DatabaseConnectorTest extends TestCase
     public static function mySqlConnectProvider()
     {
         return [
-            ['mysql:host=foo;dbname=bar', ['host' => 'foo', 'database' => 'bar', 'collation' => 'utf8_unicode_ci', 'charset' => 'utf8', 'modes' => []]],
-            ['mysql:host=foo;port=111;dbname=bar', ['host' => 'foo', 'database' => 'bar', 'port' => 111, 'collation' => 'utf8_unicode_ci', 'charset' => 'utf8', 'modes' => []]],
-            ['mysql:unix_socket=baz;dbname=bar', ['host' => 'foo', 'database' => 'bar', 'port' => 111, 'unix_socket' => 'baz', 'collation' => 'utf8_unicode_ci', 'charset' => 'utf8', 'modes' => []]],
+            ['mysql:host=foo;dbname=bar;charset=utf8', ['host' => 'foo', 'database' => 'bar', 'collation' => 'utf8_unicode_ci', 'charset' => 'utf8', 'modes' => []]],
+            ['mysql:host=foo;port=111;dbname=bar;charset=utf8', ['host' => 'foo', 'database' => 'bar', 'port' => 111, 'collation' => 'utf8_unicode_ci', 'charset' => 'utf8', 'modes' => []]],
+            ['mysql:unix_socket=baz;dbname=bar;charset=utf8', ['host' => 'foo', 'database' => 'bar', 'port' => 111, 'unix_socket' => 'baz', 'collation' => 'utf8_unicode_ci', 'charset' => 'utf8', 'modes' => []]],
         ];
     }
 
-    public function testConnectTimeoutUsesCeilingUnlessThePdoOptionIsExplicit(): void
+    #[RequiresPhpExtension('pdo_mysql')]
+    public function testMySqlDsnOmitsTheCharsetWhenNoneIsConfigured(): void
     {
-        foreach ([new MySqlConnector, new MariaDbConnector, new PostgresConnector] as $connector) {
-            $this->assertSame(2, $connector->getOptions([
-                'connect_timeout' => 1.25,
-            ])[PDO::ATTR_TIMEOUT]);
+        $connector = $this->getMockBuilder(MySqlConnector::class)->onlyMethods(['createConnection'])->getMock();
+        $connection = Double::for(PDO::class)->strict();
+        $config = ['host' => 'foo', 'database' => 'bar', 'use_db_after_connecting' => false, 'modes' => []];
+        $connector->expects($this->once())->method('createConnection')->with('mysql:host=foo;dbname=bar', $config)->willReturn($connection);
+        $connection->expects('exec')->with("SET SESSION sql_mode='';")->returns(0);
 
-            $this->assertSame(7, $connector->getOptions([
-                'connect_timeout' => 1.25,
-                'options' => [PDO::ATTR_TIMEOUT => 7],
-            ])[PDO::ATTR_TIMEOUT]);
+        $this->assertSame($connection, $connector->connect($config));
+    }
+
+    public function testTheEmulatePreparesSettingAppliesUnlessThePdoOptionIsExplicit(): void
+    {
+        $connector = new Connector;
+
+        $this->assertFalse($connector->getOptions([])[PDO::ATTR_EMULATE_PREPARES]);
+        $this->assertTrue($connector->getOptions(['emulate_prepares' => true])[PDO::ATTR_EMULATE_PREPARES]);
+        $this->assertFalse($connector->getOptions([
+            'emulate_prepares' => true,
+            'options' => [PDO::ATTR_EMULATE_PREPARES => false],
+        ])[PDO::ATTR_EMULATE_PREPARES]);
+        $this->assertTrue($connector->getOptions([
+            'emulate_prepares' => false,
+            'options' => [PDO::ATTR_EMULATE_PREPARES => true],
+        ])[PDO::ATTR_EMULATE_PREPARES]);
+
+        $connector->setDefaultOptions([PDO::ATTR_EMULATE_PREPARES => true]);
+
+        $this->assertTrue($connector->getOptions([])[PDO::ATTR_EMULATE_PREPARES]);
+        $this->assertFalse($connector->getOptions(['emulate_prepares' => false])[PDO::ATTR_EMULATE_PREPARES]);
+    }
+
+    public function testPostgresEmulatesPreparesByDefault(): void
+    {
+        $this->assertTrue((new PostgresConnector)->getOptions([])[PDO::ATTR_EMULATE_PREPARES]);
+    }
+
+    #[RequiresPhpExtension('pdo_mysql')]
+    public function testMySqlAndMariaDbEmulatePreparesAndRejectMultipleStatementsByDefault(): void
+    {
+        foreach ([new MySqlConnector, new MariaDbConnector] as $connector) {
+            $this->assertTrue($connector->getOptions([])[PDO::ATTR_EMULATE_PREPARES]);
+            $this->assertFalse($connector->getOptions([])[Mysql::ATTR_MULTI_STATEMENTS]);
+            $this->assertTrue($connector->getOptions([
+                'options' => [Mysql::ATTR_MULTI_STATEMENTS => true],
+            ])[Mysql::ATTR_MULTI_STATEMENTS]);
         }
+    }
+
+    public function testPostgresConnectTimeoutUsesCeilingUnlessThePdoOptionIsExplicit(): void
+    {
+        $this->assertConnectTimeoutUsesCeilingUnlessThePdoOptionIsExplicit(new PostgresConnector);
+    }
+
+    #[RequiresPhpExtension('pdo_mysql')]
+    public function testMySqlAndMariaDbConnectTimeoutsUseCeilingUnlessThePdoOptionIsExplicit(): void
+    {
+        $this->assertConnectTimeoutUsesCeilingUnlessThePdoOptionIsExplicit(new MySqlConnector);
+        $this->assertConnectTimeoutUsesCeilingUnlessThePdoOptionIsExplicit(new MariaDbConnector);
+    }
+
+    /**
+     * Assert that a connector rounds the connect timeout up and yields to an explicit PDO timeout.
+     */
+    protected function assertConnectTimeoutUsesCeilingUnlessThePdoOptionIsExplicit(Connector $connector): void
+    {
+        $this->assertSame(2, $connector->getOptions([
+            'connect_timeout' => 1.25,
+        ])[PDO::ATTR_TIMEOUT]);
+
+        $this->assertSame(7, $connector->getOptions([
+            'connect_timeout' => 1.25,
+            'options' => [PDO::ATTR_TIMEOUT => 7],
+        ])[PDO::ATTR_TIMEOUT]);
     }
 
     #[TestWith(['pgsql'])]
@@ -132,6 +198,7 @@ class DatabaseConnectorTest extends TestCase
         return json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR);
     }
 
+    #[RequiresPhpExtension('pdo_mysql')]
     public function testMySqlEscapesBackticksInTheSelectedDatabaseName(): void
     {
         $config = ['host' => 'foo', 'database' => 'app`tenant', 'modes' => []];
@@ -144,9 +211,10 @@ class DatabaseConnectorTest extends TestCase
         $this->assertSame($connection, $connector->connect($config));
     }
 
+    #[RequiresPhpExtension('pdo_mysql')]
     public function testMySqlConnectCallsCreateConnectionWithIsolationLevel(): void
     {
-        $dsn = 'mysql:host=foo;dbname=bar';
+        $dsn = 'mysql:host=foo;dbname=bar;charset=utf8';
         $config = ['host' => 'foo', 'database' => 'bar', 'collation' => 'utf8_unicode_ci', 'charset' => 'utf8', 'isolation_level' => 'REPEATABLE READ', 'modes' => []];
 
         $connector = $this->getMockBuilder(MySqlConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
@@ -161,6 +229,7 @@ class DatabaseConnectorTest extends TestCase
         $this->assertSame($result, $connection);
     }
 
+    #[RequiresPhpExtension('pdo_mysql')]
     public function testMySqlLockTimeoutIsCombinedWithConnectionSettings(): void
     {
         $config = [
@@ -181,6 +250,7 @@ class DatabaseConnectorTest extends TestCase
         $this->assertSame($connection, $connector->connect($config));
     }
 
+    #[RequiresPhpExtension('pdo_mysql')]
     public function testMySqlRejectsInvalidLockTimeout(): void
     {
         $config = ['host' => 'foo', 'database' => '', 'lock_timeout' => 0];
@@ -193,6 +263,7 @@ class DatabaseConnectorTest extends TestCase
         $connector->connect($config);
     }
 
+    #[RequiresPhpExtension('pdo_mysql')]
     public function testMySqlAndMariaDbRequireAnExplicitSqlModeConfiguration(): void
     {
         foreach ([MySqlConnector::class => 'MySQL', MariaDbConnector::class => 'MariaDB'] as $connectorClass => $driver) {

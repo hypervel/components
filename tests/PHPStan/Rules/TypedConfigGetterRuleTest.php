@@ -22,10 +22,10 @@ class TypedConfigGetterRuleTest extends RuleTestCase
 
     public function testApplication(): void
     {
-        $error = static fn (string $key, string $description, string $getter, int $line): array => [
+        $error = static fn (string $key, string $description, string $getter, int $line, string $argumentTip = ''): array => [
             sprintf('Config key %s always holds %s, so read it with %s().', $key, $description, $getter),
             $line,
-            sprintf("Use config()->%1\$s(), Config::%1\$s() or the repository's %1\$s(). Without a default, the key must exist. If the key may be omitted, pass its documented fallback. If omission means null, use a nullable getter with an explicit null.", $getter),
+            sprintf("Use config()->%1\$s(), Config::%1\$s() or the repository's %1\$s(). Without a default, the key must exist. If the key may be omitted, pass its documented fallback. If omission means null, use a nullable getter with an explicit null.", $getter) . $argumentTip,
         ];
 
         // The analyzer tests boot a Testbench package application.
@@ -40,6 +40,7 @@ class TypedConfigGetterRuleTest extends RuleTestCase
                 $error("'typed.hosts'", 'an array', 'array', 19),
                 $error("'typed.label'|'typed.name'", 'a string', 'string', 20),
                 $error("'typed.optional_label'", 'a string or null', 'nullableString', 31),
+                $error("'typed.mode'", 'Hypervel\Cache\TagMode', 'enum', 34, ' Pass Hypervel\Cache\TagMode::class as the second argument.'),
             ]);
         } finally {
             self::setPackageApplication($packageApplication);

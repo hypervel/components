@@ -8,6 +8,7 @@ use Closure;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\StreamDecoratorTrait;
 use GuzzleHttp\Psr7\Utils;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Engine\Channel;
 use Hypervel\Http\Client\ConnectionException;
@@ -478,7 +479,8 @@ class HttpTransportTest extends TestCase
 
     public function testMapsAConnectionFailureToAClientException(): void
     {
-        Http::fake(function (Request $request): PromiseInterface {
+        Http::fake(function (Request $request, array $options): PromiseInterface {
+            $this->assertSame([TelescopeTag::Mcp], $options['telescope_tags']);
             if (($request['method'] ?? null) === 'initialize') {
                 return Http::response(['jsonrpc' => '2.0', 'id' => 1, 'result' => []], headers: ['MCP-Session-Id' => 'failed-session']);
             }

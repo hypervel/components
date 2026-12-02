@@ -55,10 +55,7 @@ trait ResolvesDumpSource
             }
 
             foreach (self::$adjustableTraces as $name => $key) {
-                if (str_ends_with(
-                    $traceFile['file'],
-                    str_replace('/', DIRECTORY_SEPARATOR, $name)
-                )) {
+                if (str_ends_with($traceFile['file'], $name)) {
                     $sourceKey = $traceKey + $key;
                     break;
                 }
@@ -108,7 +105,7 @@ trait ResolvesDumpSource
         // Frames contain resolved paths, and the compiler may create a symlinked directory after boot.
         $directory = realpath($this->compiledViewPath) ?: $this->compiledViewPath;
 
-        return str_starts_with($file, rtrim($directory, '/\\') . DIRECTORY_SEPARATOR);
+        return str_starts_with($file, rtrim($directory, '/') . DIRECTORY_SEPARATOR);
     }
 
     /**

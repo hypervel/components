@@ -8,7 +8,7 @@ Documentation: https://hypervel.org/docs/fortify
 - Fortify follows Hypervel's current default guard selected by `Auth::shouldUse()` or `auth.defaults.guard`, with optional `fortify.guard` route-group selection for built-in routes.
 - Fortify uses the password reset broker declared by the selected guard's `passwords` key instead of using a separate Fortify broker setting.
 - Fortify integrates with the standalone `hypervel/passkeys` package and keeps passkeys polymorphic across authenticatable model classes.
-- Fortify supports boot-time request-aware redirect callbacks for dynamic post-login destinations, such as for custom domains, multi-guard apps, or multi-tenant apps.
+- Fortify uses the shared signed-in destination in place of `fortify.home`. Individual actions may override it with a configured path or a request-aware `Fortify::redirectUsing()` callback.
 - Fortify throttles two-factor challenge submissions by default.
 - Fortify scopes login throttling per guard (`guard|username|ip`), so a lockout in one actor silo never blocks logins in another.
 - Fortify password confirmation follows the current guard: guard-scoped session key, optional per-guard `password_timeout`, and the confirmed-password status endpoint uses the same resolution. This also unifies Laravel's mismatched 900/10800 fallback defaults.

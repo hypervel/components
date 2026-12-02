@@ -30,7 +30,7 @@ class InstallCommand extends Command
      */
     public function handle(): void
     {
-        $keyStore = KeyStore::from(config()->string('passport.key_store'));
+        $keyStore = config()->enum('passport.key_store', KeyStore::class);
 
         if ($keyStore === KeyStore::Files) {
             $this->createKeys();

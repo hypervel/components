@@ -24,8 +24,6 @@ class ExcludesPathsTest extends TestCase
 
     public function testExcludesAbsoluteUrlPatterns(): void
     {
-        // The full URL is only rebuilt for patterns that could match one, so a
-        // pattern written as an absolute URL still has to work.
         $excluder = new ExcludesPathsTestExcluder(['http://example.com/admin/*']);
 
         $this->assertTrue($excluder->check(Request::create('http://example.com/admin/users')));

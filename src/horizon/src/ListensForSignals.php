@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Horizon;
 
-use RuntimeException;
+use Hypervel\Coroutine\SignalRegistry;
 
 trait ListensForSignals
 {
@@ -25,27 +25,24 @@ trait ListensForSignals
      */
     protected function listenForSignals(): void
     {
-        pcntl_async_signals(true);
+        app(SignalRegistry::class)->register($this, self::HANDLED_SIGNALS, function (int $signal): void {
+            $action = [
+                SIGTERM => 'terminate',
+                SIGUSR1 => 'restart',
+                SIGUSR2 => 'pause',
+                SIGCONT => 'continue',
+            ][$signal];
 
-        pcntl_signal(SIGTERM, function () {
-            $this->pendingSignals['terminate'] = 'terminate';
+            $this->pendingSignals[$action] = $action;
         });
+    }
 
-        pcntl_signal(SIGUSR1, function () {
-            $this->pendingSignals['restart'] = 'restart';
-        });
-
-        pcntl_signal(SIGUSR2, function () {
-            $this->pendingSignals['pause'] = 'pause';
-        });
-
-        pcntl_signal(SIGCONT, function () {
-            $this->pendingSignals['continue'] = 'continue';
-        });
-
-        if (! pcntl_sigprocmask(SIG_UNBLOCK, self::HANDLED_SIGNALS)) {
-            throw new RuntimeException('Unable to unblock Horizon process signals.');
-        }
+    /**
+     * Release this process's signal handlers when monitoring ends.
+     */
+    protected function stopListeningForSignals(): void
+    {
+        app(SignalRegistry::class)->unregister($this);
     }
 
     /**

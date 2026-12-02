@@ -24,6 +24,8 @@
     },
     "require": {
         "php": "^8.4",
+        "ext-pcntl": "*",
+        "ext-posix": "*",
         "hypervel/attributes": "^0.4",
         "hypervel/bus": "^0.4",
         "hypervel/cache": "^0.4",
@@ -41,7 +43,7 @@
         "hypervel/events": "^0.4",
         "hypervel/filesystem": "^0.4",
         "hypervel/foundation": "^0.4",
-        "hypervel/guzzle-promises": "^3.1",
+        "hypervel/guzzle-promises": "^3.2",
         "hypervel/log": "^0.4",
         "hypervel/object-pool": "^0.4",
         "hypervel/pipeline": "^0.4",
@@ -58,9 +60,7 @@
     "suggest": {
         "ext-filter": "Required to use the SQS queue worker.",
         "ext-mbstring": "Required to use the database failed job providers.",
-        "ext-pcntl": "Required to use all features of the queue worker.",
         "ext-pdo": "Required to use the database queue worker.",
-        "ext-posix": "Required to use all features of the queue worker.",
         "aws/aws-sdk-php": "Required to use the SQS queue driver (^3.322.9).",
         "pda/pheanstalk": "Required to use the Beanstalk queue driver (^8.0.2)."
     },

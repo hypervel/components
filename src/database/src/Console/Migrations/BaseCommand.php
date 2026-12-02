@@ -6,6 +6,7 @@ namespace Hypervel\Database\Console\Migrations;
 
 use Hypervel\Console\Command;
 use Hypervel\Database\Connection;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Database\SQLiteDatabaseDoesNotExistException;
 use Hypervel\Support\Collection;
@@ -13,6 +14,8 @@ use Hypervel\Support\Str;
 use PDOException;
 use RuntimeException;
 use Throwable;
+
+use function Hypervel\Filesystem\glob_quote_prefix;
 
 abstract class BaseCommand extends Command
 {
@@ -32,17 +35,37 @@ abstract class BaseCommand extends Command
         // use the path relative to the root of the installation folder so our database
         // migrations may be run for any customized path from within the application.
         if ($this->input->hasOption('path') && $this->option('path')) {
-            return (new Collection($this->option('path')))->map(function ($path) {
-                return ! $this->usingRealPath()
-                    ? $this->hypervel->basePath() . '/' . $path
-                    : $path;
+            return (new Collection($this->option('path')))->flatMap(function ($path) {
+                if ($this->usingRealPath()) {
+                    return [$path];
+                }
+
+                $base = $this->hypervel->basePath();
+
+                return $this->resolveMigrationPath($base . '/' . $path, $base);
             })->all();
         }
 
         return array_merge(
             $this->migrator->paths(),
-            [$this->getMigrationPath()]
+            $this->resolveMigrationPath($this->getMigrationPath(), $this->hypervel->databasePath(), $this->hypervel->basePath())
         );
+    }
+
+    /**
+     * Expand a directory pattern when its application root needs quoting.
+     *
+     * @return string[]
+     */
+    private function resolveMigrationPath(string $path, string ...$roots): array
+    {
+        $pattern = glob_quote_prefix($path, ...$roots);
+
+        if ($pattern === $path || str_ends_with($path, '.php') || is_dir($path)) {
+            return [$path];
+        }
+
+        return glob($pattern, GLOB_ONLYDIR) ?: [];
     }
 
     /**
@@ -59,6 +82,26 @@ abstract class BaseCommand extends Command
     protected function getMigrationPath(): string
     {
         return $this->hypervel->databasePath() . DIRECTORY_SEPARATOR . 'migrations';
+    }
+
+    /**
+     * Get the default path to the stored schema for the given migration connection.
+     */
+    protected function defaultSchemaPath(?string $database): string
+    {
+        $name = Migrator::resolveMigrationConnectionName($database);
+
+        // A booted application always resolves a migration connection name.
+        assert($name !== null);
+
+        // Use the name schema:dump writes, even when a migration resolver returns a differently named connection.
+        $connection = ConnectionName::parse($name)->base;
+
+        if (file_exists($path = database_path('schema/' . $connection . '-schema.dump'))) {
+            return $path;
+        }
+
+        return database_path('schema/' . $connection . '-schema.sql');
     }
 
     /**

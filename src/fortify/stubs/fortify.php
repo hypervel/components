@@ -55,15 +55,13 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Home Path and Redirects
+    | Redirects
     |--------------------------------------------------------------------------
     |
     | Fortify uses these destinations after successful authentication actions.
-    | Null feature redirects fall back to the home path.
+    | Leave a destination unset to use the default for that action.
     |
     */
-
-    'home' => '/home',
 
     'redirects' => [
         'login' => null,

@@ -150,28 +150,15 @@ You may add this middleware to the `middleware` option in your application's `co
 <a name="data-pruning"></a>
 ### Data Pruning
 
-Without pruning, the `telescope_entries` table can accumulate records very quickly. To mitigate this, you should [schedule](/docs/{{version}}/scheduling) the `telescope:prune` Artisan command to run daily:
+When Telescope is enabled and its storage driver provides a `PrunableRepository`, it schedules `telescope:prune` daily at 01:13 and keeps the last 24 hours of entries. In `config/telescope.php`, use `pruning.hours` to change retention and `pruning.keep_exceptions` to retain exceptions. Change `pruning.schedule` to choose another time, or set `pruning.enabled` to `false` to turn off automatic pruning.
 
-```php
-use Hypervel\Support\Facades\Schedule;
+> [!WARNING]
+> Without regular cleanup, the Telescope entries table can grow quickly.
 
-Schedule::command('telescope:prune')->daily();
-```
+You may also run the command manually:
 
-By default, all entries older than 24 hours will be pruned. You may use the `hours` option when calling the command to determine how long to retain Telescope data. For example, the following command will delete all records created over 48 hours ago:
-
-```php
-use Hypervel\Support\Facades\Schedule;
-
-Schedule::command('telescope:prune --hours=48')->daily();
-```
-
-You may also use the `keep-exceptions` option to retain exception entries while pruning other stale entries:
-
-```php
-use Hypervel\Support\Facades\Schedule;
-
-Schedule::command('telescope:prune --keep-exceptions')->daily();
+```shell
+php artisan telescope:prune --hours=48 --keep-exceptions
 ```
 
 <a name="dashboard-authorization"></a>
@@ -458,6 +445,26 @@ The gate watcher records the data and result of [gate and policy](/docs/{{versio
 ### HTTP Client Watcher
 
 The HTTP client watcher records outgoing [HTTP client requests](/docs/{{version}}/http-client) made by your application, including requests from third-party SDKs that use Guzzle.
+
+Each entry is tagged with the destination host. You can also filter by the framework feature that sent the request:
+
+| Tag | Outgoing requests |
+| --- | --- |
+| `ai` | AI provider calls and remote file downloads by the AI SDK |
+| `api-client` | Requests made through Hypervel's API Client |
+| `broadcasting` | Pusher and Reverb broadcast API calls |
+| `image` | Remote images fetched by `Image::fromUrl()` |
+| `inertia-ssr` | Inertia server-side rendering, health checks, and shutdown |
+| `mcp` | MCP client HTTP requests, including OAuth discovery and authorization server requests |
+| `passport` | Remote OAuth documents fetched by Passport |
+| `reverb-webhook` | Webhooks delivered by Reverb |
+| `saloon` | Requests sent by Saloon connectors |
+| `schedule-ping` | HTTP pings before or after scheduled tasks |
+| `scout` | Scout search service requests, also tagged with `algolia`, `meilisearch`, `turbopuffer`, or `typesense` |
+| `slack-notification` | Slack notifications sent through the Slack API or an incoming webhook |
+| `socialite` | Socialite provider requests, including token exchanges and user profiles |
+
+When you supply your own Guzzle client for Socialite, Slack webhooks, or scheduler pings, its configured tags apply in place of the automatic source tag.
 
 You may exclude individual outgoing requests from being recorded or attach custom Telescope tags using the HTTP client's [Telescope recording methods](/docs/{{version}}/http-client#telescope-recording).
 

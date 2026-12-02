@@ -112,16 +112,18 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
      */
     public static function default(): static
     {
-        if (static::$defaultCallback === null) {
+        $file = static::$defaultCallback;
+
+        if (is_callable($file)) {
+            $file = $file();
+        }
+
+        if ($file === null) {
             return new static;
         }
 
-        $file = is_callable(static::$defaultCallback)
-            ? call_user_func(static::$defaultCallback)
-            : static::$defaultCallback;
-
         if (! $file instanceof static) {
-            throw new InvalidArgumentException('The default callback must return an instance of ' . static::class . '.');
+            throw new InvalidArgumentException('The default callback must return an instance of ' . static::class . ' or null.');
         }
 
         return clone $file;

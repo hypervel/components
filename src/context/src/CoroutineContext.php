@@ -146,17 +146,9 @@ class CoroutineContext
      */
     public static function override(UnitEnum|string $id, Closure $closure, ?int $coroutineId = null): mixed
     {
-        $value = null;
+        $value = $closure(self::get($id, null, $coroutineId));
 
-        if (self::has($id, $coroutineId)) {
-            $value = self::get($id, null, $coroutineId);
-        }
-
-        $value = $closure($value);
-
-        self::set($id, $value, $coroutineId);
-
-        return $value;
+        return self::set($id, $value, $coroutineId);
     }
 
     /**
@@ -168,11 +160,7 @@ class CoroutineContext
      */
     public static function getOrSet(UnitEnum|string $id, mixed $value, ?int $coroutineId = null): mixed
     {
-        if (! self::has($id, $coroutineId)) {
-            return self::set($id, value($value), $coroutineId);
-        }
-
-        return self::get($id, null, $coroutineId);
+        return self::get($id, null, $coroutineId) ?? self::set($id, value($value), $coroutineId);
     }
 
     /**

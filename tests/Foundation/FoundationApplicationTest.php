@@ -723,6 +723,18 @@ class FoundationApplicationTest extends TestCase
         }
     }
 
+    public function testEnvCachePathStartingWithABackslashIsRelativeToTheBasePath(): void
+    {
+        $app = new Application('/base/path');
+        $_SERVER['APP_CONFIG_CACHE'] = '\relative/path/config.php';
+
+        try {
+            $this->assertSame('/base/path/\relative/path/config.php', $app->getCachedConfigPath());
+        } finally {
+            unset($_SERVER['APP_CONFIG_CACHE']);
+        }
+    }
+
     public function testEnvPathsAreUsedAndMadeAbsoluteForCachePathsWhenSpecifiedAsRelativeWithEmptyBasePath(): void
     {
         $app = new Application('');

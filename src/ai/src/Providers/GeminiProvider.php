@@ -15,6 +15,7 @@ use Hypervel\Ai\Contracts\Providers\ImageProvider;
 use Hypervel\Ai\Contracts\Providers\StoreProvider;
 use Hypervel\Ai\Contracts\Providers\SupportsCodeExecution;
 use Hypervel\Ai\Contracts\Providers\SupportsFileSearch;
+use Hypervel\Ai\Contracts\Providers\SupportsStoreFileListing;
 use Hypervel\Ai\Contracts\Providers\SupportsWebFetch;
 use Hypervel\Ai\Contracts\Providers\SupportsWebSearch;
 use Hypervel\Ai\Contracts\Providers\TextProvider;
@@ -47,7 +48,7 @@ use Hypervel\Ai\Providers\Tools\WebSearch;
 use Hypervel\Support\Collection;
 use InvalidArgumentException;
 
-class GeminiProvider extends Provider implements AudioProvider, ClassificationProvider, EmbeddingProvider, FileProvider, ImageProvider, StoreProvider, SupportsCodeExecution, SupportsFileSearch, SupportsWebFetch, SupportsWebSearch, TextProvider, TranscriptionProvider
+class GeminiProvider extends Provider implements AudioProvider, ClassificationProvider, EmbeddingProvider, FileProvider, ImageProvider, StoreProvider, SupportsStoreFileListing, SupportsCodeExecution, SupportsFileSearch, SupportsWebFetch, SupportsWebSearch, TextProvider, TranscriptionProvider
 {
     use Classifies;
     use GeneratesAudio;
@@ -144,7 +145,7 @@ class GeminiProvider extends Provider implements AudioProvider, ClassificationPr
      */
     public function defaultTextModel(): string
     {
-        return $this->config['models']['text']['default'] ?? 'gemini-3.8-flash';
+        return $this->config['models']['text']['default'] ?? 'gemini-4-hydrogen';
     }
 
     /**
@@ -160,7 +161,7 @@ class GeminiProvider extends Provider implements AudioProvider, ClassificationPr
      */
     public function smartestTextModel(): string
     {
-        return $this->config['models']['text']['smartest'] ?? 'gemini-3.8-flash';
+        return $this->config['models']['text']['smartest'] ?? 'gemini-4-carbon';
     }
 
     /**

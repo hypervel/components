@@ -503,6 +503,7 @@ class UrlGenerator implements UrlGeneratorContract
      *
      * @throws RouteNotFoundException
      * @throws InvalidArgumentException
+     * @throws UrlGenerationException
      */
     public function route(BackedEnum|string $name, mixed $parameters = [], bool $absolute = true): string
     {

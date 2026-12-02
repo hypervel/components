@@ -95,7 +95,9 @@ class PostgresConnection extends PdoConnection
                 ? $this->readConnectionConfig
                 : $this->config;
 
-        return (bool) ($config['options'][PDO::ATTR_EMULATE_PREPARES] ?? false);
+        // The PDO option, then the named setting, then the framework's default. A connector that changes
+        // the mode only through its own default options cannot be seen from here.
+        return (bool) ($config['options'][PDO::ATTR_EMULATE_PREPARES] ?? $config['emulate_prepares'] ?? true);
     }
 
     /**
@@ -104,20 +106,6 @@ class PostgresConnection extends PdoConnection
     protected function isUniqueConstraintError(Exception $exception): bool
     {
         return $exception->getCode() === '23505';
-    }
-
-    /**
-     * Determine if the given database exception was caused by an invalid or out of range value.
-     */
-    protected function isDataTypeError(Exception $exception): bool
-    {
-        return in_array($exception->getCode(), [
-            '22001', // string_data_right_truncation
-            '22003', // numeric_value_out_of_range
-            '22007', // invalid_datetime_format
-            '22008', // datetime_field_overflow
-            '22P02', // invalid_text_representation
-        ], true);
     }
 
     /**

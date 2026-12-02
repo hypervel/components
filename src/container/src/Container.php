@@ -1244,10 +1244,14 @@ class Container implements ContainerContract
         $transientResolution = $transient && ! $this->isExplicitlyShared($abstract);
 
         // For scoped bindings, check coroutine-local Context instead of process-global $instances.
+        // Every scoped slot is written after its abstract is recorded as scoped, so an unrecorded
+        // instance cannot have one; skipping isScoped() spares keys such as 'config', which match
+        // a class alias, its class and attribute lookups.
         if ($applyImplicitLifetime
             && ! $transientResolution
-            && $this->isScoped($abstract)
             && ! $needsContextualBuild
+            && (isset($this->scopedInstances[$abstract]) || ! isset($this->instances[$abstract]))
+            && $this->isScoped($abstract)
         ) {
             $instance = CoroutineContext::get($this->contextKey('scoped.' . $abstract));
 

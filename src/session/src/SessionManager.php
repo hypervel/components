@@ -281,6 +281,17 @@ class SessionManager extends Manager
     }
 
     /**
+     * Determine whether the scheduler collects expired sessions for the configured driver.
+     *
+     * @internal
+     */
+    public static function usesScheduledGarbageCollection(array $config): bool
+    {
+        return in_array($config['driver'] ?? null, ['database', 'file', 'native'], true)
+            && $config['garbage_collection']['enabled'];
+    }
+
+    /**
      * Get the default session driver name.
      */
     public function getDefaultDriver(): string

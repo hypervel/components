@@ -10,6 +10,7 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Fortify\Features;
 use Hypervel\Fortify\FortifyServiceProvider;
 use Hypervel\Passkeys\PasskeysServiceProvider;
+use Hypervel\Support\Facades\Auth;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\TestCase as TestbenchTestCase;
 use Hypervel\Tests\Fortify\Fixtures\Admin;
@@ -55,8 +56,9 @@ abstract class TestCase extends TestbenchTestCase
                 'table' => 'admin_password_reset_tokens',
             ],
             'database.default' => 'testing',
-            'fortify.home' => '/home',
         ]);
+
+        Auth::redirectUsersTo('/home');
     }
 
     /**

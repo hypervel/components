@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Integration\Console\Scheduling\ScheduleTestCommandTest;
 use Hypervel\Console\Command;
 use Hypervel\Console\Commands\ScheduleTestCommand;
 use Hypervel\Console\Scheduling\Schedule;
+use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Artisan;
 use Hypervel\Testbench\TestCase;
@@ -21,7 +22,7 @@ class ScheduleTestCommandTest extends TestCase
 
         CarbonImmutable::setTestNow(now()->startOfYear());
 
-        $this->schedule = $this->app->make(Schedule::class);
+        $this->schedule = $this->app->instance(Schedule::class, $this->app->make(Kernel::class)->resolveConsoleSchedule());
 
         Artisan::registerCommand(new BarCommandStub);
     }

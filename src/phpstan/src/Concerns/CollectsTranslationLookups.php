@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\PHPStan\Concerns;
 
+use Hypervel\PHPStan\Rules\CollectedRuleError;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\ConstFetch;
@@ -20,7 +21,7 @@ use function array_map;
  *
  * @internal
  *
- * @phpstan-type TranslationLookup array{key: string, line: int, locales: list<null|string>, fallback: bool, choice: bool}
+ * @phpstan-type TranslationLookup array{key: string, line: int, locales: list<null|string>, fallback: bool, choice: bool, traitLocation?: array{file: string, description: string}}
  */
 trait CollectsTranslationLookups
 {
@@ -60,6 +61,7 @@ trait CollectsTranslationLookups
             'locales' => $locales,
             'fallback' => $fallback,
             'choice' => $choice,
+            ...CollectedRuleError::traitLocation($scope),
         ];
     }
 

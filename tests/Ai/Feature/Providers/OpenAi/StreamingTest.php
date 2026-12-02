@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Ai\Feature\Providers\OpenAi;
 
 use Hypervel\Ai\Exceptions\StreamErrorException;
 use Hypervel\Ai\Responses\Data\FinishReason;
+use Hypervel\Ai\Responses\Data\TextUsage;
 use Hypervel\Ai\Streaming\Events\Citation as CitationEvent;
 use Hypervel\Ai\Streaming\Events\Error;
 use Hypervel\Ai\Streaming\Events\ProviderToolEvent;
@@ -24,6 +25,10 @@ use Hypervel\Tests\Ai\Fixtures\Agents\ProviderOptionsWithToolsAgent;
 use Hypervel\Tests\Ai\Fixtures\OpenAiHelpers;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+
+use function Hypervel\Tests\Ai\Fixtures\toolInputEvents;
+
+require_once __DIR__ . '/../../../Fixtures/helpers.php';
 
 class StreamingTest extends TestCase
 {
@@ -169,6 +174,95 @@ class StreamingTest extends TestCase
         $this->assertSame(15, $streamEnd->usage->outputTokens);
     }
 
+    public function testStreamingEmitsTheToolInputAsItArrivesBeforeTheToolCall(): void
+    {
+        Http::fake([
+            'api.openai.com/*' => Http::sequence([
+                Http::response(
+                    body: $this->ssePayload([
+                        $this->responseCreated(),
+                        $this->outputItemAdded('fc_1', 'call_1', 'FixedNumberGenerator'),
+                        $this->functionCallArgumentsDelta('fc_1', ''),
+                        // A fragment event without a delta is skipped rather than ending the stream...
+                        ['type' => 'response.function_call_arguments.delta', 'item_id' => 'fc_1', 'output_index' => 0],
+                        $this->functionCallArgumentsDelta('fc_1', '{"sta'),
+                        $this->functionCallArgumentsDelta('fc_1', 'rt":1}'),
+                        $this->functionCallArgumentsDone('fc_1', '{"start":1}'),
+                        $this->responseCompleted(10, 5, output: [
+                            [
+                                'type' => 'function_call',
+                                'status' => 'completed',
+                                'id' => 'fc_1',
+                                'call_id' => 'call_1',
+                                'name' => 'FixedNumberGenerator',
+                                'arguments' => '{"start":1}',
+                            ],
+                        ]),
+                    ]),
+                    status: 200,
+                    headers: ['Content-Type' => 'text/event-stream'],
+                ),
+                Http::response(
+                    body: $this->ssePayload([
+                        [
+                            'type' => 'response.created',
+                            'response' => ['id' => 'resp_2', 'model' => 'gpt-5.4', 'status' => 'in_progress', 'output' => []],
+                        ],
+                        $this->outputTextDelta('The number is 72019'),
+                        $this->outputTextDone('The number is 72019'),
+                        $this->responseCompleted(20, 10),
+                    ]),
+                    status: 200,
+                    headers: ['Content-Type' => 'text/event-stream'],
+                ),
+            ]),
+        ]);
+
+        $events = $this->collectStreamEvents(agent: new ProviderOptionsWithToolsAgent);
+
+        $this->assertSame([
+            ['start', 'fc_1', 'FixedNumberGenerator'],
+            ['delta', 'fc_1', '{"sta'],
+            ['delta', 'fc_1', 'rt":1}'],
+            ['call', 'fc_1', ['start' => 1]],
+        ], toolInputEvents($events));
+    }
+
+    public function testStreamingFailsAToolCallTheOutputLimitCutOffInsteadOfCallingIt(): void
+    {
+        Http::fake([
+            'api.openai.com/*' => Http::response(
+                body: $this->ssePayload([
+                    $this->responseCreated(),
+                    $this->outputItemAdded('fc_1', 'call_1', 'FixedNumberGenerator'),
+                    $this->functionCallArgumentsDelta('fc_1', '{"sta'),
+                    $this->responseIncomplete('max_output_tokens', 10, 5, output: [
+                        ['type' => 'reasoning', 'id' => 'rs_1', 'summary' => [['type' => 'summary_text', 'text' => 'Let me check']]],
+                        ['type' => 'function_call', 'status' => 'incomplete', 'id' => 'fc_1', 'call_id' => 'call_1', 'name' => 'FixedNumberGenerator', 'arguments' => '{"sta'],
+                    ]),
+                ]),
+                status: 200,
+                headers: ['Content-Type' => 'text/event-stream'],
+            ),
+        ]);
+
+        $events = $this->collectStreamEvents(agent: new ProviderOptionsWithToolsAgent);
+
+        $this->assertSame([
+            ['start', 'fc_1', 'FixedNumberGenerator'],
+            ['delta', 'fc_1', '{"sta'],
+            ['error', 'fc_1', '{"sta'],
+        ], toolInputEvents($events));
+
+        $streamEnd = collect($events)->last();
+
+        $this->assertInstanceOf(StreamEnd::class, $streamEnd);
+        $this->assertSame([], $streamEnd->steps[0]->toolCalls);
+        $this->assertSame([], $streamEnd->steps[0]->replayBlocks);
+
+        Http::assertSentCount(1);
+    }
+
     #[DataProvider('reasoningEventTypes')]
     public function testStreamingHandlesReasoningEvents(string $eventType): void
     {
@@ -245,32 +339,54 @@ class StreamingTest extends TestCase
         ];
     }
 
-    public function testFailedResponseStopsTheStreamWithItsProviderError(): void
+    public function testStreamingFailedResponseKeepsItsUsage(): void
     {
-        Http::fake([
-            'api.openai.com/*' => Http::response(
-                body: $this->ssePayload([
-                    $this->responseCreated(),
-                    $this->outputTextDelta('Partial'),
-                    ['type' => 'response.failed', 'response' => [
-                        'id' => 'resp_1', 'status' => 'failed',
-                        'error' => ['code' => 'server_error', 'message' => 'Generation failed'],
-                    ]],
-                ]),
-                headers: ['Content-Type' => 'text/event-stream'],
-            ),
+        $error = $this->failedResponseError([
+            $this->responseCreated(),
+            $this->outputTextDelta('Partial'),
+        ], [
+            'input_tokens' => 42, 'output_tokens' => 7,
+            'input_tokens_details' => ['cached_tokens' => 0],
+            'output_tokens_details' => ['reasoning_tokens' => 0],
         ]);
-        $error = null;
+
+        $this->assertSame('server_error', $error->type);
+        $this->assertEquals(new TextUsage(42, 7, 0, null, 0), $error->usage);
+    }
+
+    public function testStreamingFailedResponseWithoutUsageReportsNone(): void
+    {
+        $error = $this->failedResponseError([$this->responseCreated()], null);
+
+        $this->assertSame('Server overloaded', $error->message);
+        $this->assertNull($error->usage);
+    }
+
+    /**
+     * Return the error from a stream ending with a failed response.
+     */
+    private function failedResponseError(array $chunks, ?array $usage): Error
+    {
+        $chunks[] = ['type' => 'response.failed', 'response' => [
+            'id' => 'resp_1',
+            'status' => 'failed',
+            'error' => ['code' => 'server_error', 'message' => 'Server overloaded'],
+            'usage' => $usage,
+        ]];
+
+        Http::fake(['api.openai.com/*' => Http::response(
+            body: $this->ssePayload($chunks),
+            headers: ['Content-Type' => 'text/event-stream'],
+        )]);
 
         try {
             $this->collectStreamEvents();
+            $this->fail('Expected the stream to fail.');
         } catch (StreamErrorException $exception) {
-            $error = $exception->error;
-        }
+            $this->assertInstanceOf(Error::class, $exception->error);
 
-        $this->assertInstanceOf(Error::class, $error);
-        $this->assertSame('server_error', $error->type);
-        $this->assertSame('Generation failed', $error->message);
+            return $exception->error;
+        }
     }
 
     public function testStreamingWithoutATerminalResponseThrows(): void

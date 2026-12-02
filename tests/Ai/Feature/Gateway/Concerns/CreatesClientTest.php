@@ -10,6 +10,7 @@ use Hypervel\Ai\Gateway\Concerns\CreatesClient;
 use Hypervel\Ai\Gateway\OpenAi\Concerns\CreatesOpenAiClient;
 use Hypervel\Ai\Providers\Provider as BaseProvider;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Http\Client\PendingRequest;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
@@ -95,6 +96,7 @@ class CreatesClientTest extends TestCase
             $this->assertSame('Bearer ' . $key, $options['headers']['Authorization']);
             $this->assertSame($key, $options['headers']['X-Request']);
             $this->assertSame($index + 1, $options['timeout']);
+            $this->assertSame([TelescopeTag::Ai], $options['telescope_tags']);
             $this->assertSame(7, $options['connect_timeout']);
         }
 

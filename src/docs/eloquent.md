@@ -155,6 +155,7 @@ class Flight extends Model
 }
 ```
 
+A child's `Table` attribute replaces its parent's entire `Table` attribute. For example, if the parent specifies `#[Table('flights')]`, repeat the name in `#[Table('flights', timestamps: false)]` or use `#[WithoutTimestamps]` to keep the inherited table name.
 
 <a name="primary-keys"></a>
 ### Primary Keys
@@ -788,6 +789,27 @@ $flight = Flight::where('legs', '>', 3)->firstOr(function () {
 });
 ```
 
+<a name="retrieving-single-column-values"></a>
+#### Retrieving Single Column Values
+
+If you don't need an entire model, you may retrieve the value of a single column from the first model matching the query using the `value` method. If no matching model is found, `null` is returned:
+
+```php
+$name = Flight::where('active', 1)->value('name');
+```
+
+The `valueOrFail` method behaves like `value`; however, if no result is found, a `Hypervel\Database\Eloquent\ModelNotFoundException` will be thrown:
+
+```php
+$name = Flight::where('active', 1)->valueOrFail('name');
+```
+
+The `soleValue` method retrieves the column's value only if exactly one model matches the query. If no result is found, a `Hypervel\Database\Eloquent\ModelNotFoundException` will be thrown. If more than one model matches, a `Hypervel\Database\MultipleRecordsFoundException` will be thrown:
+
+```php
+$name = Flight::where('number', 'FR 900')->soleValue('name');
+```
+
 <a name="not-found-exceptions"></a>
 #### Not Found Exceptions
 
@@ -1211,6 +1233,8 @@ class Flight extends Model
 }
 ```
 
+To restore the default guard on a subclass of an unguarded model, declare `#[Guarded(['*'])]` on the child. If the guard depends on runtime settings, override `getGuarded()`. The model constructor fills the supplied attributes, so changing the guard after `parent::__construct()` is too late for those values.
+
 <a name="mass-assignment-exceptions"></a>
 #### Mass Assignment Exceptions
 
@@ -1285,7 +1309,7 @@ If you are utilizing [soft deleting models](#soft-deleting), you may permanently
 Flight::forceDestroy(1);
 ```
 
-> [!WARNING]
+> [!NOTE]
 > The `destroy` method loads each model individually and calls the `delete` method so that the `deleting` and `deleted` events are properly dispatched for each model.
 
 <a name="deleting-models-using-queries"></a>
@@ -1524,6 +1548,8 @@ class Flight extends Model
     }
 }
 ```
+
+If your SQLite table was created with `WITHOUT ROWID`, call `identifiedBy()` on the `prunable()` query with a unique, non-null column. Use the same method for a joined pruning query on MySQL or MariaDB when the model has no primary key.
 
 <a name="replicating-models"></a>
 ## Replicating Models
@@ -2049,6 +2075,33 @@ static::created(queueable(function (User $user) {
     // ...
 }));
 ```
+
+In a model trait, use `#[Boot]` to register listeners once per model class and `#[Initialize]` to set up each model instance. Both hooks keep working if you rename the trait.
+
+```php
+use Hypervel\Database\Eloquent\Attributes\Boot;
+use Hypervel\Database\Eloquent\Attributes\Initialize;
+use Hypervel\Database\Eloquent\Model;
+
+trait ExpiresAfterThirtyDays
+{
+    #[Boot]
+    protected static function setDefaultExpiration(): void
+    {
+        static::creating(function (Model $model): void {
+            $model->expires_at ??= now()->addDays(30);
+        });
+    }
+
+    #[Initialize]
+    protected function castExpiration(): void
+    {
+        $this->mergeCasts(['expires_at' => 'datetime']);
+    }
+}
+```
+
+Use protected or public hooks so subclasses inherit them. If you override an attributed hook, repeat the attribute on the override. For hooks that models are expected to override or wrap by name, Eloquent also recognizes `boot{Trait}` and `initialize{Trait}`, such as `bootSoftDeletes`.
 
 > [!WARNING]
 > Model event listeners and observers are registered on the worker-wide event dispatcher in Hypervel. Register them while your application or model boots, not from request-specific code.

@@ -13,6 +13,7 @@ use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Promise\RejectedPromise;
 use GuzzleHttp\TransferStats;
 use Hypervel\Ai\AiManager;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Http\Client\ConnectionException;
 use Hypervel\Http\Client\Factory;
@@ -45,7 +46,9 @@ class BedrockHttpHandler
     public function __invoke(RequestInterface $request, array $options = []): PromiseInterface
     {
         try {
-            $pending = $this->http->createPendingRequest()->connection($this->connection);
+            $pending = $this->http->createPendingRequest()
+                ->connection($this->connection)
+                ->withTelescopeTags([TelescopeTag::Ai]);
             $receiver = $options['http_stats_receiver'] ?? null;
             $onStats = $options['on_stats'] ?? $pending->getOptions()['on_stats'] ?? null;
             unset($options['http_stats_receiver'], $options['on_stats']);

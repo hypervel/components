@@ -240,11 +240,7 @@ class RouteListCommand extends Command
             return null;
         }
 
-        return str_replace(
-            '\\',
-            '/',
-            Str::replaceStart(base_path() . DIRECTORY_SEPARATOR, '', $path)
-        ) . ':' . $reflection->getStartLine();
+        return Str::replaceStart(base_path() . DIRECTORY_SEPARATOR, '', $path) . ':' . $reflection->getStartLine();
     }
 
     /**

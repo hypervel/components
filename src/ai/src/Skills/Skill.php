@@ -29,7 +29,7 @@ class Skill
      */
     public static function fromDirectory(string $directory): ?self
     {
-        $directory = rtrim($directory, '/\\');
+        $directory = rtrim($directory, '/');
 
         if (! is_file($file = $directory . '/SKILL.md')) {
             return null;

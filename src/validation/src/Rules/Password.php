@@ -148,16 +148,18 @@ class Password implements DataAwareRule, ImplicitRule, IteratorAggregate, Rule, 
      */
     public static function default(): static
     {
-        if (static::$defaultCallback === null) {
+        $password = static::$defaultCallback;
+
+        if (is_callable($password)) {
+            $password = $password();
+        }
+
+        if ($password === null) {
             return static::min(8);
         }
 
-        $password = is_callable(static::$defaultCallback)
-            ? call_user_func(static::$defaultCallback)
-            : static::$defaultCallback;
-
         if (! $password instanceof static) {
-            throw new InvalidArgumentException('The default callback must return an instance of ' . static::class . '.');
+            throw new InvalidArgumentException('The default callback must return an instance of ' . static::class . ' or null.');
         }
 
         return clone $password;

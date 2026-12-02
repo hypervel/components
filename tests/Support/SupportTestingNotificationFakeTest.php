@@ -305,6 +305,29 @@ class SupportTestingNotificationFakeTest extends TestCase
         $this->fake->assertNotSentTo($user, NotificationWithFalsyShouldSendStub::class);
     }
 
+    public function testAssertSentToWhenNotifiableHasShouldSendWhenViaIsString(): void
+    {
+        $user = new LocalizedUserStub;
+
+        $this->fake->send($user, new NotificationWithShouldSendAndStringViaStub);
+
+        $this->fake->assertSentTo($user, NotificationWithShouldSendAndStringViaStub::class);
+    }
+
+    public function testEmptyStringChannelDoesNotRecordANotification(): void
+    {
+        $notification = new class extends NotificationWithShouldSendAndStringViaStub {
+            public function via(mixed $notifiable): string
+            {
+                return '';
+            }
+        };
+
+        $this->fake->send($this->user, $notification);
+
+        $this->fake->assertNotSentTo($this->user, $notification::class);
+    }
+
     public function testAssertItCanSerializeAndRestoreNotifications(): void
     {
         $this->fake->serializeAndRestore();
@@ -313,6 +336,19 @@ class SupportTestingNotificationFakeTest extends TestCase
         $this->fake->assertSentTo($this->user, NotificationWithSerialization::class, function (NotificationWithSerialization $notification): bool {
             return $notification->value === 'hello-serialized-unserialized';
         });
+    }
+
+    public function testConditionableTraitMethods(): void
+    {
+        $this->assertNull($this->fake->locale);
+
+        $this->fake->when(true, fn (NotificationFake $fake) => $fake->locale('en_US'));
+
+        $this->assertSame('en_US', $this->fake->locale);
+
+        $this->fake->unless(false, fn (NotificationFake $fake) => $fake->locale('en_AU'));
+
+        $this->assertSame('en_AU', $this->fake->locale);
     }
 }
 
@@ -332,6 +368,25 @@ class NotificationWithFalsyShouldSendStub extends Notification
     public function shouldSend(mixed $notifiable, string $channel): bool
     {
         return false;
+    }
+}
+
+class NotificationWithShouldSendAndStringViaStub extends Notification
+{
+    /**
+     * Get the notification channels.
+     */
+    public function via(mixed $notifiable): string
+    {
+        return 'mail';
+    }
+
+    /**
+     * Determine whether to send the notification.
+     */
+    public function shouldSend(mixed $notifiable, string $channel): bool
+    {
+        return true;
     }
 }
 

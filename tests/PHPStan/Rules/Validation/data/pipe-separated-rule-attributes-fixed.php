@@ -17,7 +17,7 @@ class AttributedData extends Data
         public string $name,
         #[Rule('required', ['max:5', 'min:1'])]
         public string $code,
-        #[Rule([['required', 'string']])]
+        #[Rule(['in:draft|published'])]
         public string $title,
         #[Rule('regex:/^(a|b)$/')]
         public string $pattern,

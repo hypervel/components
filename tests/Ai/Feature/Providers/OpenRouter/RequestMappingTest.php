@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Ai\Feature\Providers\OpenRouter;
 
+use Hypervel\Ai\Files\Document;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Http\Client\Request;
 use Hypervel\Support\Facades\Http;
@@ -243,6 +244,15 @@ class RequestMappingTest extends TestCase
             && $request->hasHeader('X-OpenRouter-Title', 'My App'));
     }
 
+    public function testRequestSendsAnthropicStrictToolsBetaHeader(): void
+    {
+        Http::fake(['*' => fakeOpenRouterResponse('Hello')]);
+
+        agent()->prompt('Hello', provider: 'openrouter');
+
+        Http::assertSent(fn (Request $request): bool => $request->hasHeader('x-anthropic-beta', 'structured-outputs-2025-11-13'));
+    }
+
     public function testResponseTextIsCorrectlyParsed(): void
     {
         Http::fake(['*' => fakeOpenRouterResponse('Hypervel is great')]);
@@ -407,5 +417,19 @@ class RequestMappingTest extends TestCase
         $response = agent()->prompt('Hi', provider: 'openrouter');
 
         $this->assertCount(0, $response->meta->citations);
+    }
+
+    public function testRequestBodyDoesNotEscapeForwardSlashes(): void
+    {
+        Http::fake(['*' => fakeOpenRouterResponse('Hello')]);
+
+        agent()->prompt('Read this', attachments: [
+            Document::fromString('%PDF-1.7', 'application/pdf'),
+        ], provider: 'openrouter');
+
+        Http::assertSent(function (Request $request): bool {
+            return str_contains($request->body(), 'data:application/pdf;base64,')
+                && ! str_contains($request->body(), '\/');
+        });
     }
 }

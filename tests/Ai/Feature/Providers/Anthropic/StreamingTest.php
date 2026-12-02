@@ -5,12 +5,18 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Ai\Feature\Providers\Anthropic;
 
 use Closure;
+use GuzzleHttp\Psr7\FnStream;
+use GuzzleHttp\Psr7\Utils;
+use Hypervel\Ai\Ai;
 use Hypervel\Ai\Attributes\MaxSteps;
+use Hypervel\Ai\Events\StepFailed;
 use Hypervel\Ai\Exceptions\StreamErrorException;
+use Hypervel\Ai\Gateway\StepContext;
 use Hypervel\Ai\Gateway\StepResult;
 use Hypervel\Ai\Messages\UserMessage;
 use Hypervel\Ai\PendingStep;
 use Hypervel\Ai\Responses\Data\FinishReason;
+use Hypervel\Ai\Responses\Data\TextUsage;
 use Hypervel\Ai\Streaming\Events\Citation as CitationEvent;
 use Hypervel\Ai\Streaming\Events\Error;
 use Hypervel\Ai\Streaming\Events\ProviderToolEvent;
@@ -24,13 +30,20 @@ use Hypervel\Ai\Streaming\Events\TextEnd;
 use Hypervel\Ai\Streaming\Events\TextStart;
 use Hypervel\Ai\Streaming\Events\ToolCall as ToolCallEvent;
 use Hypervel\Ai\Streaming\Events\ToolResult as ToolResultEvent;
+use Hypervel\JsonSchema\JsonSchema;
+use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\Fixtures\Agents\ProviderOptionsWithToolsAgent;
 use Hypervel\Tests\Ai\Fixtures\AnthropicHelpers;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 use stdClass;
+
+use function Hypervel\Tests\Ai\Fixtures\toolInputEvents;
+
+require_once __DIR__ . '/../../../Fixtures/helpers.php';
 
 class StreamingTest extends TestCase
 {
@@ -186,6 +199,192 @@ class StreamingTest extends TestCase
         $this->assertSame('FixedNumberGenerator', $toolCallEvents[0]->toolCall->name);
         $this->assertSame('toolu_1', $toolCallEvents[0]->toolCall->id);
         $this->assertSame('The number is 72019', TextDelta::combine($events));
+    }
+
+    public function testStreamingEmitsTheToolInputAsItArrivesBeforeTheToolCall(): void
+    {
+        Http::fake([
+            'api.anthropic.com/*' => Http::sequence([
+                Http::response(
+                    body: $this->ssePayload([
+                        $this->messageStart(),
+                        $this->contentBlockStart(0, ['type' => 'tool_use', 'id' => 'toolu_1', 'name' => 'FixedNumberGenerator', 'input' => '']),
+                        // Anthropic opens a tool input with an empty fragment, which carries no delta...
+                        $this->contentBlockDelta(0, ['type' => 'input_json_delta', 'partial_json' => '']),
+                        $this->contentBlockDelta(0, ['type' => 'input_json_delta', 'partial_json' => '{"sta']),
+                        $this->contentBlockDelta(0, ['type' => 'input_json_delta', 'partial_json' => 'rt":1}']),
+                        $this->contentBlockStop(0),
+                        $this->messageDelta('tool_use', 5),
+                    ]),
+                    status: 200,
+                    headers: ['Content-Type' => 'text/event-stream'],
+                ),
+                Http::response(
+                    body: $this->ssePayload([
+                        $this->messageStart(),
+                        $this->contentBlockStart(0, ['type' => 'text', 'text' => '']),
+                        $this->contentBlockDelta(0, ['type' => 'text_delta', 'text' => 'The number is 72019']),
+                        $this->contentBlockStop(0),
+                        $this->messageDelta('end_turn', 10),
+                    ]),
+                    status: 200,
+                    headers: ['Content-Type' => 'text/event-stream'],
+                ),
+            ]),
+        ]);
+
+        $events = $this->collectStreamEvents(agent: new ProviderOptionsWithToolsAgent);
+
+        $this->assertSame([
+            ['start', 'toolu_1', 'FixedNumberGenerator'],
+            ['delta', 'toolu_1', '{"sta'],
+            ['delta', 'toolu_1', 'rt":1}'],
+            ['call', 'toolu_1', ['start' => 1]],
+        ], toolInputEvents($events));
+    }
+
+    public function testStreamingFailsAToolCallTheLengthLimitCutOffInsteadOfCallingIt(): void
+    {
+        Http::fake([
+            'api.anthropic.com/*' => Http::response(
+                body: $this->ssePayload([
+                    $this->messageStart(),
+                    $this->contentBlockStart(0, ['type' => 'thinking', 'thinking' => '']),
+                    $this->contentBlockDelta(0, ['type' => 'thinking_delta', 'thinking' => 'Let me check']),
+                    $this->contentBlockDelta(0, ['type' => 'signature_delta', 'signature' => 'sig_1']),
+                    $this->contentBlockStop(0),
+                    $this->contentBlockStart(1, ['type' => 'tool_use', 'id' => 'toolu_1', 'name' => 'FixedNumberGenerator', 'input' => '']),
+                    $this->contentBlockDelta(1, ['type' => 'input_json_delta', 'partial_json' => '{"sta']),
+                    $this->contentBlockStop(1),
+                    $this->messageDelta('max_tokens', 5),
+                ]),
+                status: 200,
+                headers: ['Content-Type' => 'text/event-stream'],
+            ),
+        ]);
+
+        $events = $this->collectStreamEvents(agent: new ProviderOptionsWithToolsAgent);
+
+        $this->assertSame([
+            ['start', 'toolu_1', 'FixedNumberGenerator'],
+            ['delta', 'toolu_1', '{"sta'],
+            ['error', 'toolu_1', '{"sta'],
+        ], toolInputEvents($events));
+
+        $streamEnd = collect($events)->last();
+
+        $this->assertInstanceOf(StreamEnd::class, $streamEnd);
+        $this->assertSame([], $streamEnd->steps[0]->toolCalls);
+        $this->assertSame([], $streamEnd->steps[0]->replayBlocks);
+    }
+
+    public function testStreamingFailsMalformedToolInputOnToolUseStopAndPreservesThinkingForValidCalls(): void
+    {
+        Http::fake([
+            'api.anthropic.com/*' => Http::sequence([
+                Http::response(
+                    body: $this->ssePayload([
+                        $this->messageStart(),
+                        $this->contentBlockStart(0, ['type' => 'thinking', 'thinking' => '']),
+                        $this->contentBlockDelta(0, ['type' => 'thinking_delta', 'thinking' => 'Planning']),
+                        $this->contentBlockDelta(0, ['type' => 'signature_delta', 'signature' => 'sig_valid']),
+                        $this->contentBlockStop(0),
+                        $this->contentBlockStart(1, ['type' => 'tool_use', 'id' => 'toolu_valid', 'name' => 'FixedNumberGenerator', 'input' => '']),
+                        $this->contentBlockDelta(1, ['type' => 'input_json_delta', 'partial_json' => '{}']),
+                        $this->contentBlockStop(1),
+                        $this->contentBlockStart(2, ['type' => 'tool_use', 'id' => 'toolu_invalid', 'name' => 'FixedNumberGenerator', 'input' => '']),
+                        $this->contentBlockDelta(2, ['type' => 'input_json_delta', 'partial_json' => '{"start":']),
+                        $this->contentBlockStop(2),
+                        $this->messageDelta('tool_use', 5),
+                    ]),
+                    status: 200,
+                    headers: ['Content-Type' => 'text/event-stream'],
+                ),
+                Http::response(
+                    body: $this->ssePayload([
+                        $this->messageStart(),
+                        $this->contentBlockStart(0, ['type' => 'text', 'text' => '']),
+                        $this->contentBlockDelta(0, ['type' => 'text_delta', 'text' => 'Done']),
+                        $this->contentBlockStop(0),
+                        $this->messageDelta('end_turn', 5),
+                    ]),
+                    status: 200,
+                    headers: ['Content-Type' => 'text/event-stream'],
+                ),
+            ]),
+        ]);
+
+        $events = $this->collectStreamEvents(agent: new ProviderOptionsWithToolsAgent);
+
+        $this->assertSame([
+            ['start', 'toolu_valid', 'FixedNumberGenerator'],
+            ['delta', 'toolu_valid', '{}'],
+            ['call', 'toolu_valid', []],
+            ['start', 'toolu_invalid', 'FixedNumberGenerator'],
+            ['delta', 'toolu_invalid', '{"start":'],
+            ['error', 'toolu_invalid', '{"start":'],
+        ], toolInputEvents($events));
+
+        $toolResultIds = array_values(array_map(
+            fn (ToolResultEvent $event): string => $event->toolResult->id,
+            array_filter($events, fn ($event): bool => $event instanceof ToolResultEvent),
+        ));
+
+        $this->assertSame(['toolu_valid'], $toolResultIds);
+
+        $followUpAssistant = json_decode(Http::recorded()[1][0]->body(), true)['messages'][1]['content'];
+
+        $this->assertSame([
+            ['type' => 'thinking', 'thinking' => 'Planning', 'signature' => 'sig_valid'],
+            ['type' => 'tool_use', 'id' => 'toolu_valid', 'name' => 'FixedNumberGenerator', 'input' => []],
+        ], $followUpAssistant);
+    }
+
+    public function testStreamingKeepsSyntheticStructuredOutputToolInternal(): void
+    {
+        config(['ai.providers.anthropic' => [
+            ...config('ai.providers.anthropic'),
+            'use_native_structured_output' => false,
+        ]]);
+
+        Http::fake([
+            'api.anthropic.com/*' => Http::response(
+                body: $this->ssePayload([
+                    $this->messageStart(),
+                    $this->contentBlockStart(0, ['type' => 'tool_use', 'id' => 'toolu_structured', 'name' => 'output_structured_data', 'input' => '']),
+                    $this->contentBlockDelta(0, ['type' => 'input_json_delta', 'partial_json' => '{"answer":42}']),
+                    $this->contentBlockStop(0),
+                    $this->messageDelta('tool_use', 5),
+                ]),
+                status: 200,
+                headers: ['Content-Type' => 'text/event-stream'],
+            ),
+        ]);
+
+        $provider = Ai::textProvider('anthropic');
+        $stream = $provider->textGateway()->generateStreamStep(
+            'inv-1',
+            $provider,
+            $provider->defaultTextModel(),
+            null,
+            [new UserMessage('Answer')],
+            [],
+            ['answer' => JsonSchema::integer()],
+            null,
+            null,
+            new StepContext,
+        );
+
+        $events = iterator_to_array($stream, false);
+        $step = $stream->getReturn();
+
+        Http::assertSent(fn ($request): bool => $request->data()['tools'][0]['name'] === 'output_structured_data'
+            && ! array_key_exists('eager_input_streaming', $request->data()['tools'][0]));
+
+        $this->assertSame([], toolInputEvents($events));
+        $this->assertSame(['answer' => 42], $step->structured);
+        $this->assertSame([], $step->toolCalls);
+        $this->assertSame([], $step->replayBlocks);
     }
 
     #[TestWith([false])]
@@ -662,27 +861,97 @@ class StreamingTest extends TestCase
 
     public function testStreamingErrorEventStopsStream(): void
     {
-        Http::fake([
-            'api.anthropic.com/*' => Http::response(
-                body: $this->ssePayload([
-                    ['type' => 'error', 'error' => ['type' => 'overloaded_error', 'message' => 'Server overloaded']],
-                ]),
-                status: 200,
-                headers: ['Content-Type' => 'text/event-stream'],
-            ),
+        $error = $this->overloadedErrorAfter([]);
+
+        $this->assertSame('overloaded_error', $error->type);
+        $this->assertSame('Server overloaded', $error->message);
+    }
+
+    public function testStreamingErrorKeepsTheUsageReportedBeforeIt(): void
+    {
+        Event::fake([StepFailed::class]);
+
+        $error = $this->overloadedErrorAfter([
+            $this->messageStart(),
+            $this->contentBlockStart(0, ['type' => 'text', 'text' => '']),
+            $this->contentBlockDelta(0, ['type' => 'text_delta', 'text' => 'Partial']),
         ]);
 
-        $error = null;
+        $this->assertEquals(new TextUsage(10, 0), $error->usage);
+        $this->assertSame([
+            'input_tokens' => 10,
+            'output_tokens' => 0,
+            'cache_read_input_tokens' => null,
+            'cache_write_input_tokens' => null,
+            'reasoning_tokens' => null,
+        ], $error->toArray()['usage']);
+        Event::assertDispatched(StepFailed::class, fn (StepFailed $event): bool => $event->usage === $error->usage);
+    }
+
+    public function testStreamingErrorAfterAMessageDeltaKeepsItsCumulativeUsage(): void
+    {
+        $delta = $this->messageDelta('end_turn', 12);
+        $delta['usage']['input_tokens'] = null;
+
+        $error = $this->overloadedErrorAfter([
+            $this->messageStart(),
+            $this->contentBlockStart(0, ['type' => 'text', 'text' => '']),
+            $this->contentBlockDelta(0, ['type' => 'text_delta', 'text' => 'Partial']),
+            $delta,
+        ]);
+
+        $this->assertEquals(new TextUsage(10, 12), $error->usage);
+    }
+
+    public function testReadFailureKeepsTheReportedUsageAndOriginalException(): void
+    {
+        Event::fake([StepFailed::class]);
+        $source = Utils::streamFor($this->ssePayload([$this->messageStart()]));
+        $timeout = new RuntimeException('Read timed out');
+        $body = FnStream::decorate($source, [
+            'eof' => static fn (): bool => false,
+            'read' => static fn (int $length): string => $source->eof() ? throw $timeout : $source->read($length),
+        ]);
+        Http::fake(['api.anthropic.com/*' => Http::response($body, headers: ['Content-Type' => 'text/event-stream'])]);
+
+        $caught = null;
+        try {
+            $this->collectStreamEvents();
+        } catch (RuntimeException $exception) {
+            $caught = $exception;
+        }
+
+        $this->assertSame($timeout, $caught);
+        Event::assertDispatched(StepFailed::class, fn (StepFailed $event): bool => $event->exception === $timeout && $event->usage == new TextUsage(10, 0));
+    }
+
+    public function testStreamingErrorBeforeAnyUsageReportsNone(): void
+    {
+        Event::fake([StepFailed::class]);
+
+        $this->assertNull($this->overloadedErrorAfter([])->usage);
+        Event::assertDispatched(StepFailed::class, fn (StepFailed $event): bool => $event->usage === null);
+    }
+
+    /**
+     * Return the provider error that terminates the supplied stream.
+     */
+    private function overloadedErrorAfter(array $chunks): Error
+    {
+        $chunks[] = ['type' => 'error', 'error' => ['type' => 'overloaded_error', 'message' => 'Server overloaded']];
+        Http::fake(['api.anthropic.com/*' => Http::response(
+            body: $this->ssePayload($chunks),
+            headers: ['Content-Type' => 'text/event-stream'],
+        )]);
 
         try {
             $this->collectStreamEvents();
+            $this->fail('Expected the stream to fail.');
         } catch (StreamErrorException $exception) {
-            $error = $exception->error;
-        }
+            $this->assertInstanceOf(Error::class, $exception->error);
 
-        $this->assertInstanceOf(Error::class, $error);
-        $this->assertSame('overloaded_error', $error->type);
-        $this->assertSame('Server overloaded', $error->message);
+            return $exception->error;
+        }
     }
 
     public function testStreamEndingBeforeTheCompletionEventThrows(): void
@@ -696,10 +965,13 @@ class StreamingTest extends TestCase
             headers: ['Content-Type' => 'text/event-stream'],
         )]);
 
-        $this->expectException(StreamErrorException::class);
-        $this->expectExceptionMessage('The provider stream ended before the response was complete.');
-
-        $this->collectStreamEvents();
+        try {
+            $this->collectStreamEvents();
+            $this->fail('Expected an incomplete stream.');
+        } catch (StreamErrorException $exception) {
+            $this->assertSame('The provider stream ended before the response was complete.', $exception->getMessage());
+            $this->assertEquals(new TextUsage(10, 0), $exception->error?->usage);
+        }
     }
 
     public function testStreamingCapturesInputTokensFromMessageStart(): void

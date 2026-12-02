@@ -31,7 +31,8 @@ class RedisCancellation
             return $exception;
         }
 
-        // phpredis keeps a thrown cancellation as the cause; a non-throwing one leaves only the socket error.
+        // phpredis may close the failed stream before throwing, clearing the socket error.
+        // Without a cancellation cause or that error, preserve the original Redis exception.
         if (($exception instanceof RedisException || $exception instanceof RedisClusterException)
             && (Coroutine::causedByCancellation($exception)
                 || (EngineCoroutine::isCanceled() && swoole_last_error() === SOCKET_ECANCELED))

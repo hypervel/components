@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Migration;
 
+use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Testing\ParallelTesting;
 
 #[WithConfig('database.default', 'sqlite')]
 #[WithConfig('database.connections.sqlite.database', ':memory:')]
@@ -28,6 +30,36 @@ class StatusCommandTest extends TestCase
             ->expectsOutputToContain('Skipped')
             ->doesntExpectOutputToContain('Pending')
             ->assertSuccessful();
+    }
+
+    public function testMigrationDiscoveryKeepsTheApplicationRootLiteral(): void
+    {
+        $base = $this->app->basePath();
+        $database = $this->app->databasePath();
+        $root = ParallelTesting::tempDir('MigrationStatusPaths');
+        $project = $root . '/project [a]';
+        $migration = '2024_01_01_000000_create_airlines_table.php';
+        $files = new Filesystem;
+        $files->deleteDirectory($root);
+
+        try {
+            mkdir($project . '/modules/flight', recursive: true);
+            mkdir($root . '/project a/database/migrations', recursive: true);
+            copy(__DIR__ . '/Fixtures/status/' . $migration, $project . '/modules/flight/' . $migration);
+            copy(__DIR__ . '/Fixtures/status/' . $migration, $root . '/project a/database/migrations/' . $migration);
+
+            $this->app->setBasePath($project)->useDatabasePath($project . '/database');
+            $this->artisan('migrate:status')->expectsOutputToContain('No migrations found')->assertSuccessful();
+
+            foreach (['modules/*', 'modules/flight/' . $migration] as $path) {
+                $this->artisan('migrate:status', ['--path' => [$path]])
+                    ->expectsOutputToContain('2024_01_01_000000_create_airlines_table')
+                    ->assertSuccessful();
+            }
+        } finally {
+            $this->app->setBasePath($base)->useDatabasePath($database);
+            $files->deleteDirectory($root);
+        }
     }
 
     public function testSkippedMigrationsAreNotConsideredPending(): void

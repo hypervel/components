@@ -54,7 +54,7 @@ class BroadcastOrderResource extends JsonResource
 }
 
 /**
- * @implements Arrayable<string, mixed>
+ * @implements Arrayable<array{id: int, total: int}>
  */
 class BroadcastOrderSummary implements Arrayable
 {

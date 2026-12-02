@@ -11,8 +11,10 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Database\Events\ModelsPruned;
 use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Testbench\Attributes\RequiresDatabase;
 use LogicException;
 
 class EloquentMassPrunableTest extends DatabaseTestCase
@@ -94,6 +96,76 @@ class EloquentMassPrunableTest extends DatabaseTestCase
         Event::assertDispatchedTimes(ModelsPruned::class, 3);
         $this->assertEquals(0, MassPrunableSoftDeleteTestModel::count());
         $this->assertEquals(2000, MassPrunableSoftDeleteTestModel::withTrashed()->count());
+    }
+
+    public function testJoinedForceDeletesKeepBothSidesOfAnOrWithinTheBatch(): void
+    {
+        $table = 'mass_prunable_soft_delete_test_models';
+        if ($this->driver === 'sqlite') {
+            Schema::drop($table);
+            DB::statement("create table {$table} (id integer primary key, name text, deleted_at datetime) without rowid");
+        }
+
+        foreach (['old', 'old', 'stale', 'keep'] as $index => $name) {
+            DB::table($table)->insert(['id' => $index + 1, 'name' => $name, 'deleted_at' => now()]);
+        }
+        MassPrunableTestModel::insert([['id' => 1], ['id' => 2], ['id' => 3], ['id' => 4]]);
+
+        $model = (new class extends MassPrunableSoftDeleteTestModel {
+            public function prunable(): Builder
+            {
+                return $this->newQuery()->identifiedBy('id')
+                    ->join('mass_prunable_test_models as owners', 'owners.id', '=', $this->qualifyColumn('id'))
+                    ->where($this->qualifyColumn('name'), 'old')
+                    ->orWhere($this->qualifyColumn('name'), 'stale')
+                    ->orderByDesc($this->qualifyColumn('id'))->limit(1);
+            }
+        })->setTable($table);
+
+        Event::fake([ModelsPruned::class]);
+        $this->assertSame(3, $model->pruneAll());
+        Event::assertDispatchedTimes(ModelsPruned::class, 3);
+        $this->assertSame(['keep'], DB::table($table)->pluck('name')->all());
+    }
+
+    public function testJoinedGlobalScopeIsAppliedToEachBatch(): void
+    {
+        MassPrunableTestModel::insert([
+            ['id' => 1, 'pruned' => true],
+            ['id' => 2, 'pruned' => true],
+            ['id' => 3, 'pruned' => false],
+            ['id' => 4, 'pruned' => true],
+        ]);
+        MassPrunableSoftDeleteTestModel::insert([['id' => 1], ['id' => 2], ['id' => 3]]);
+
+        $model = (new class extends MassPrunableTestModel {
+            public function prunable(): Builder
+            {
+                return $this->newQuery()->where($this->qualifyColumn('pruned'), true)->limit(1)
+                    ->withGlobalScope('owners', fn (Builder $query) => $query->join('mass_prunable_soft_delete_test_models as owners', 'owners.id', '=', $this->qualifyColumn('id')));
+            }
+        })->setTable('mass_prunable_test_models');
+
+        Event::fake([ModelsPruned::class]);
+        $this->assertSame(2, $model->pruneAll());
+        Event::assertDispatchedTimes(ModelsPruned::class, 2);
+        $this->assertEquals([3, 4], MassPrunableTestModel::orderBy('id')->pluck('id')->all());
+    }
+
+    #[RequiresDatabase(['mysql', 'mariadb'])]
+    public function testJoinedPruningRequiresAnIdentifierForAKeylessModel(): void
+    {
+        $model = (new class extends MassPrunableTestModel {
+            public function prunable(): Builder
+            {
+                return $this->newQuery()->join('mass_prunable_soft_delete_test_models as owners', 'owners.id', '=', $this->qualifyColumn('id'));
+            }
+        })->setTable('mass_prunable_test_models')->setKeyName(null);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('Call identifiedBy() in prunable()');
+
+        $model->pruneAll();
     }
 
     public function testPrunesActiveAndSoftDeletedRecords(): void

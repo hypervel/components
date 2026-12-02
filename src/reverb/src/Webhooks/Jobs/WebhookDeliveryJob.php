@@ -6,6 +6,7 @@ namespace Hypervel\Reverb\Webhooks\Jobs;
 
 use Hypervel\Bus\Queueable;
 use Hypervel\Contracts\Queue\ShouldQueue;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Foundation\Bus\Dispatchable;
 use Hypervel\Http\Client\RequestException;
 use Hypervel\Queue\InteractsWithQueue;
@@ -79,6 +80,7 @@ class WebhookDeliveryJob implements ShouldQueue
         // A followed 301, 302 or 303 turns the POST into a body-less GET, so the
         // webhook counts as delivered only when the endpoint itself returns 2xx.
         $response = Http::timeout($this->httpTimeout)
+            ->withTelescopeTags([TelescopeTag::ReverbWebhook])
             ->withoutRedirecting()
             ->withHeaders(array_merge(
                 $safeHeaders,

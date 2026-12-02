@@ -6,6 +6,8 @@ namespace Hypervel\Tests\Foundation\Console;
 
 use Hypervel\Foundation\Console\ConfigShowCommand;
 use Hypervel\Support\Facades\Artisan;
+use Hypervel\Tests\Support\Fixtures\TestEnum;
+use Hypervel\Tests\Support\Fixtures\TestIntegerBackedEnum;
 use JsonException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
@@ -47,6 +49,7 @@ class ConfigShowCommandTest extends \Hypervel\Testbench\TestCase
             'empty_array' => [],
             'assoc_array' => ['foo' => 'bar'],
             'class' => new stdClass,
+            'mode' => TestEnum::A,
         ]);
 
         $this->artisan(ConfigShowCommand::class, ['config' => 'test'])
@@ -60,7 +63,8 @@ class ConfigShowCommandTest extends \Hypervel\Testbench\TestCase
             ->expectsOutput('  array ⇁ 0 .... Hypervel\Foundation\Console\ConfigShowCommand  ')
             ->expectsOutput('  empty_array ............................................. []  ')
             ->expectsOutput('  assoc_array ⇁ foo ...................................... bar  ')
-            ->expectsOutput('  class ............................................. stdClass  ');
+            ->expectsOutput('  class ............................................. stdClass  ')
+            ->expectsOutputToContain(TestEnum::class . '::A');
     }
 
     public function testDisplayNestedConfigItems(): void
@@ -116,6 +120,14 @@ class ConfigShowCommandTest extends \Hypervel\Testbench\TestCase
             'null' => [null],
             'empty array' => [[]],
         ];
+    }
+
+    public function testShowsUnitNamesAndBackingValuesInJson(): void
+    {
+        config(['app.modes' => ['nested' => [TestEnum::A, TestIntegerBackedEnum::Zero]]]);
+
+        $this->assertSame(0, Artisan::call('config:show', ['config' => 'app.modes', '--json' => true]));
+        $this->assertSame(['nested' => ['A', 0]], json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR));
     }
 
     public function testJsonFailsForMissingConfiguration(): void

@@ -29,10 +29,16 @@ class PruneFailedJobsCommand extends Command
      */
     public function handle(): ?int
     {
+        $hours = filter_var($this->option('hours'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+
+        if ($hours === false) {
+            $this->fail('The --hours option must be a non-negative integer.');
+        }
+
         $failer = $this->hypervel->make(FailedJobProviderInterface::class);
 
         if ($failer instanceof PrunableFailedJobProvider) {
-            $count = $failer->prune(CarbonImmutable::now()->subHours((int) $this->option('hours')));
+            $count = $failer->prune(CarbonImmutable::now()->subHours($hours));
         } else {
             $this->components->error('The [' . class_basename($failer) . '] failed job storage driver does not support pruning.');
 

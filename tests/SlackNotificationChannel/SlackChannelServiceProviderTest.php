@@ -6,6 +6,7 @@ namespace Hypervel\Tests\SlackNotificationChannel;
 
 use GuzzleHttp\Client as HttpClient;
 use Hypervel\Config\Repository;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Foundation\Application;
 use Hypervel\Http\Client\Factory;
 use Hypervel\Notifications\ChannelManager;
@@ -56,6 +57,7 @@ class SlackChannelServiceProviderTest extends TestCase
 
         $client = (fn (): HttpClient => $this->http)->call($app->make(SlackWebhookChannel::class));
 
+        $this->assertSame([TelescopeTag::SlackNotification], $client->getConfig('telescope_tags'));
         $this->assertSame(10, $client->getConfig('connect_timeout'));
         $this->assertSame(30, $client->getConfig('timeout'));
     }

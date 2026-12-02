@@ -20,6 +20,17 @@ class WithScheduleTest extends TestCase
         ScheduleListCommand::resolveTerminalWidthUsing(fn () => 80);
     }
 
+    protected function defineEnvironment(ApplicationContract $app): void
+    {
+        $app->make('config')->set([
+            'auth.passwords.users.pruning.enabled' => false,
+            'cache.pruning.database.enabled' => false,
+            'rate-limiter.pruning.enabled' => false,
+            'session.garbage_collection.enabled' => false,
+            'queue.batching.pruning.enabled' => false,
+        ]);
+    }
+
     protected function resolveApplication(): ApplicationContract
     {
         return Application::configure(static::applicationBasePath())

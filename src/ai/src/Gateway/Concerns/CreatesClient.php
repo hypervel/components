@@ -6,6 +6,7 @@ namespace Hypervel\Ai\Gateway\Concerns;
 
 use Hypervel\Ai\AiManager;
 use Hypervel\Ai\Contracts\Providers\Provider;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Http\Client\PendingRequest;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Http;
@@ -32,6 +33,7 @@ trait CreatesClient
             ->all();
 
         return Http::baseUrl($baseUrl)
+            ->withTelescopeTags([TelescopeTag::Ai])
             ->withHeaders($headers)
             ->when($timeout !== null, fn (PendingRequest $client): PendingRequest => $client->timeout($timeout))
             ->when($throw, fn (PendingRequest $client): PendingRequest => $client->throw());

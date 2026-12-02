@@ -3,6 +3,8 @@
 namespace Helpers;
 
 use App\User;
+use Carbon\CarbonImmutable;
+use Hypervel\Support\Facades\Date;
 use Exception;
 use Hypervel\Contracts\Routing\ResponseFactory;
 use Hypervel\PHPStan\ApplicationResolver;
@@ -42,7 +44,9 @@ function test(?int $value = 0, int|\Closure $intOrClosure = 0, int|\Closure $int
     assertType('Hypervel\Contracts\Auth\Authenticatable|false', auth()->loginUsingId(1));
     assertType('null', auth()->login(new User()));
 
-    // REMOVED: now() and today() assertions; their CarbonInterface return types come from source, and date-extension.php covers the omitted extension.
+    assertType(CarbonImmutable::class, now());
+    assertType(CarbonImmutable::class, today());
+    assertType(CarbonImmutable::class, Date::parse('2030-01-01'));
 
     assertType('Hypervel\Http\RedirectResponse', redirect('/'));
     assertType('Hypervel\Routing\Redirector', redirect());
@@ -176,15 +180,14 @@ function test(?int $value = 0, int|\Closure $intOrClosure = 0, int|\Closure $int
     assertType('array<string, mixed>', transform(User::sole(), fn (User $user) => $user->getAttributes()));
 
     // falls back to default if provided
-    // Hypervel: optional() is an Optional object, which is never blank, so a value that may be null shows the default.
-    assertType('1', transform(optional(), fn () => 1, 'default'));
+    assertType("1|'default'", transform(optional(), fn () => 1, 'default'));
     assertType("1|'default'", transform(User::first(), fn () => 1, 'default'));
     // default as callable
-    assertType('1', transform(optional(), fn () => 1, fn () => 'string'));
+    assertType("1|'string'", transform(optional(), fn () => 1, fn () => 'string'));
     assertType("1|'string'", transform(User::first(), fn () => 1, fn () => 'string'));
 
     // non empty values
-    assertType('1', transform('filled', fn () => 1));
+    assertType('1|null', transform('filled', fn () => 1));
     assertType('1', transform(['filled'], fn () => 1));
     assertType('1', transform(new User(), fn () => 1));
 
@@ -257,7 +260,7 @@ function testHypervelArguments(array $closures, array $arguments): void
  */
 function testBoundHelpers(ResponseFactory $factory, ?string $path, ?string $message, array $arguments, array $strings): void
 {
-    assertType('string', response()->caps('foo'));
+    assertType('uppercase-string', response()->caps('foo'));
     // A contract value does not gain the macros of its current binding.
     assertType('*ERROR*', $factory->caps('foo'));
 

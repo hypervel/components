@@ -4,15 +4,23 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Log;
 
+use Closure;
+use DateTimeImmutable;
 use ErrorException;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Engine\Channel;
+use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Log\Handlers\RotatingFileHandler;
 use Hypervel\Log\Handlers\StreamHandler;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use Monolog\Formatter\LineFormatter;
+use Monolog\Level;
 use Monolog\Logger;
+use Monolog\LogRecord;
+use Swoole\Coroutine\CanceledException;
+use Throwable;
 use UnexpectedValueException;
 
 use function Hypervel\Coroutine\parallel;
@@ -52,9 +60,14 @@ class StreamHandlerTest extends TestCase
 
     public function testYieldingOpenDoesNotCaptureASiblingCoroutineWarning(): void
     {
-        LogStreamWrapper::$entered = new Channel(1);
-        LogStreamWrapper::$release = new Channel(1);
-        LogStreamWrapper::$failOpenAfterYield = true;
+        $entered = new Channel(1);
+        $release = new Channel(1);
+        LogStreamWrapper::$opening = static function () use ($entered, $release): bool {
+            $entered->push(true);
+            $release->pop();
+
+            return false;
+        };
 
         $warnings = [];
         $exceptionMessage = null;
@@ -75,10 +88,10 @@ class StreamHandlerTest extends TestCase
                         $exceptionMessage = $exception->getMessage();
                     }
                 },
-                function (): void {
-                    LogStreamWrapper::$entered->pop();
+                function () use ($entered, $release): void {
+                    $entered->pop();
                     trigger_error('warning from sibling coroutine', E_USER_WARNING);
-                    LogStreamWrapper::$release->push(true);
+                    $release->push(true);
                 },
             ]);
         } finally {
@@ -88,6 +101,40 @@ class StreamHandlerTest extends TestCase
         $this->assertContains([E_USER_WARNING, 'warning from sibling coroutine'], $warnings);
         $this->assertStringContainsString(self::STREAM_SCHEME . '://failing', $exceptionMessage);
         $this->assertStringNotContainsString('warning from sibling coroutine', $exceptionMessage);
+    }
+
+    public function testStreamOpenPropagatesCleanupWarningsDuringCancellation(): void
+    {
+        $blocked = new Channel(1);
+        $result = new Channel(1);
+        LogStreamWrapper::$opening = static function () use ($blocked): bool {
+            try {
+                return $blocked->pop();
+            } finally {
+                trigger_error('Stream cleanup failed', E_USER_WARNING);
+            }
+        };
+        set_error_handler(static function (int $level, string $message): never {
+            throw new ErrorException($message, 0, $level);
+        });
+
+        try {
+            $writer = Coroutine::create(static function () use ($result): void {
+                try {
+                    (new Logger('test', [new StreamHandler(self::STREAM_SCHEME . '://cancelled')]))->info('message');
+                } catch (Throwable $exception) {
+                    $result->push($exception);
+                }
+            });
+
+            $this->assertTrue(EngineCoroutine::cancelById($writer, throwException: true));
+            $exception = $result->pop(1);
+            $this->assertInstanceOf(ErrorException::class, $exception);
+            $this->assertSame('Stream cleanup failed', $exception->getMessage());
+            $this->assertInstanceOf(CanceledException::class, $exception->getPrevious());
+        } finally {
+            restore_error_handler();
+        }
     }
 
     public function testOpenFailureIsNormalizedWithReturningAndThrowingErrorHandlers(): void
@@ -275,9 +322,12 @@ class StreamHandlerTest extends TestCase
         }
     }
 
-    public function testRotatingHandlerWritesThroughTheSafeStreamBoundary(): void
+    public function testRotatingHandlerWritesAndPrunesLogsInTheConfiguredDirectory(): void
     {
-        $handler = new RotatingFileHandler($this->directory . '/app.log', 1);
+        $directory = $this->directory . '/logs [app]\daily';
+        mkdir($directory);
+        touch($directory . '/app-2000-01-01.log');
+        $handler = new RotatingFileHandler($directory . '/app.log', 1);
 
         try {
             (new Logger('test', [$handler]))->info('rotating message');
@@ -285,10 +335,69 @@ class StreamHandlerTest extends TestCase
             $handler->close();
         }
 
-        $files = glob($this->directory . '/app-*.log');
-        $this->assertIsArray($files);
+        $files = (new Filesystem)->files($directory);
         $this->assertCount(1, $files);
-        $this->assertStringContainsString('rotating message', (string) file_get_contents($files[0]));
+        $this->assertStringContainsString('rotating message', $files[0]->getContents());
+    }
+
+    public function testNestedLogRotationPrunesEmptyDirectoriesAndSkipsSymlinkedDirectories(): void
+    {
+        $logs = $this->directory . '/logs';
+        mkdir($logs . '/2000/01', 0777, true);
+        touch($logs . '/2000/01/01-app.log');
+        mkdir($this->directory . '/elsewhere/01', 0777, true);
+        $outsideLog = $this->directory . '/elsewhere/01/01-app.log';
+        touch($outsideLog);
+        symlink($this->directory . '/elsewhere', $logs . '/1999');
+
+        $handler = new RotatingFileHandler($logs . '/app.log', 1, dateFormat: 'Y/m/d', filenameFormat: '{date}-{filename}');
+        (new Logger('test', [$handler]))->info('rotating message');
+
+        $this->assertDirectoryDoesNotExist($logs . '/2000');
+        $this->assertFileExists($outsideLog);
+    }
+
+    public function testUnreadableNestedLogDirectoryDoesNotInterruptLogging(): void
+    {
+        mkdir($this->directory . '/2000');
+        $root = self::STREAM_SCHEME . '://logs';
+        $directory = $this->directory;
+        LogStreamWrapper::$openDirectory = static fn (string $path) => rtrim($path, '/') === $root ? opendir($directory) : false;
+
+        $handler = new RotatingFileHandler($root . '/app.log', 1, dateFormat: 'Y/m/d', filenameFormat: '{date}-{filename}');
+        $handler->handle(new LogRecord(new DateTimeImmutable('+1 year'), 'test', Level::Info, 'rotating message'));
+
+        $this->assertStringContainsString('rotating message', LogStreamWrapper::$written);
+    }
+
+    public function testNestedLogRotationPropagatesCancellationDuringDirectoryDiscovery(): void
+    {
+        mkdir($this->directory . '/2000');
+        $entered = new Channel(1);
+        $blocked = new Channel(1);
+        $result = new Channel(1);
+        $root = self::STREAM_SCHEME . '://logs';
+        LogStreamWrapper::$openDirectory = function (string $path) use ($root, $entered, $blocked) {
+            if (rtrim($path, '/') === $root . '/2000') {
+                $entered->push(true);
+                $blocked->pop();
+            }
+
+            return opendir($this->directory . substr(rtrim($path, '/'), strlen($root)));
+        };
+        $handler = new RotatingFileHandler($root . '/app.log', 1, dateFormat: 'Y/m/d', filenameFormat: '{date}-{filename}');
+        $writer = Coroutine::create(static function () use ($handler, $result): void {
+            try {
+                $handler->handle(new LogRecord(new DateTimeImmutable('+1 year'), 'test', Level::Info, 'rotate'));
+                $result->push(null);
+            } catch (Throwable $exception) {
+                $result->push($exception);
+            }
+        });
+
+        $this->assertTrue($entered->pop(1));
+        $this->assertTrue(EngineCoroutine::cancelById($writer, throwException: true));
+        $this->assertInstanceOf(CanceledException::class, $result->pop(1));
     }
 
     private function captureOpenFailureMessage(string $message): string
@@ -307,11 +416,11 @@ class StreamHandlerTest extends TestCase
 
 class LogStreamWrapper
 {
-    public static ?Channel $entered = null;
+    /** @var null|Closure():bool */
+    public static ?Closure $opening = null;
 
-    public static ?Channel $release = null;
-
-    public static bool $failOpenAfterYield = false;
+    /** @var null|Closure(string):(false|resource) */
+    public static ?Closure $openDirectory = null;
 
     public static bool $failOpen = false;
 
@@ -338,11 +447,13 @@ class LogStreamWrapper
 
     public mixed $context;
 
+    /** @var false|resource */
+    private mixed $directory;
+
     public static function reset(): void
     {
-        self::$entered = null;
-        self::$release = null;
-        self::$failOpenAfterYield = false;
+        self::$opening = null;
+        self::$openDirectory = null;
         self::$failOpen = false;
         self::$failFirstWrite = false;
         self::$maximumWriteLength = null;
@@ -355,6 +466,32 @@ class LogStreamWrapper
         self::$lockOperations = [];
     }
 
+    public function dir_opendir(string $path, int $options): bool
+    {
+        $this->directory = (self::$openDirectory)($path);
+
+        return is_resource($this->directory);
+    }
+
+    public function dir_readdir(): string|false
+    {
+        return readdir($this->directory);
+    }
+
+    public function dir_rewinddir(): bool
+    {
+        rewinddir($this->directory);
+
+        return true;
+    }
+
+    public function dir_closedir(): bool
+    {
+        closedir($this->directory);
+
+        return true;
+    }
+
     public function stream_open(string $path, string $mode, int $options, ?string &$openedPath): bool
     {
         ++self::$openCount;
@@ -363,11 +500,8 @@ class LogStreamWrapper
             return false;
         }
 
-        if (self::$failOpenAfterYield) {
-            self::$entered?->push(true);
-            self::$release?->pop();
-
-            return false;
+        if (self::$opening !== null) {
+            return (self::$opening)();
         }
 
         return true;
@@ -447,7 +581,7 @@ class LogStreamWrapper
         return [
             'dev' => 0,
             'ino' => self::$inode,
-            'mode' => 0100666,
+            'mode' => self::$openDirectory === null ? 0100666 : 0040755,
             'nlink' => 1,
             'uid' => 0,
             'gid' => 0,

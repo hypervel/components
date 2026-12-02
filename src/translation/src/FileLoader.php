@@ -7,7 +7,6 @@ namespace Hypervel\Translation;
 use Hypervel\Contracts\Translation\Loader;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Attributes\BootOnly;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 use RuntimeException;
@@ -88,16 +87,15 @@ class FileLoader implements Loader
      */
     protected function loadNamespaceOverrides(array $lines, string $locale, string $group, string $namespace): array
     {
-        return (new Collection($this->paths))
-            ->reduce(function ($output, $path) use ($locale, $group, $namespace) {
-                $file = "{$path}/vendor/{$namespace}/{$locale}/{$group}.php";
+        foreach ($this->paths as $path) {
+            $file = "{$path}/vendor/{$namespace}/{$locale}/{$group}.php";
 
-                if ($this->files->exists($file)) {
-                    $output = array_replace_recursive($output, $this->files->getRequire($file));
-                }
+            if ($this->files->exists($file)) {
+                $lines = array_replace_recursive($lines, $this->files->getRequire($file));
+            }
+        }
 
-                return $output;
-            }, $lines);
+        return $lines;
     }
 
     /**
@@ -105,14 +103,15 @@ class FileLoader implements Loader
      */
     protected function loadPaths(array $paths, string $locale, string $group): array
     {
-        return (new Collection($paths))
-            ->reduce(function ($output, $path) use ($locale, $group) {
-                if ($this->files->exists($full = "{$path}/{$locale}/{$group}.php")) {
-                    $output = array_replace_recursive($output, $this->files->getRequire($full));
-                }
+        $output = [];
 
-                return $output;
-            }, []);
+        foreach ($paths as $path) {
+            if ($this->files->exists($full = "{$path}/{$locale}/{$group}.php")) {
+                $output = array_replace_recursive($output, $this->files->getRequire($full));
+            }
+        }
+
+        return $output;
     }
 
     /**
@@ -122,28 +121,29 @@ class FileLoader implements Loader
      */
     protected function loadJsonPaths(string $locale): array
     {
-        return (new Collection(array_merge($this->jsonPaths, $this->paths)))
-            ->reduce(function ($output, $path) use ($locale) {
-                if ($this->files->exists($full = "{$path}/{$locale}.json")) {
-                    $decoded = json_decode($this->files->get($full), true);
+        $output = [];
 
-                    if (! is_array($decoded)) {
-                        throw new RuntimeException("Translation file [{$full}] contains an invalid JSON structure.");
-                    }
+        foreach (array_merge($this->jsonPaths, $this->paths) as $path) {
+            if ($this->files->exists($full = "{$path}/{$locale}.json")) {
+                $decoded = json_decode($this->files->get($full), true);
 
-                    foreach ($decoded as $key => $value) {
-                        if ($value !== null && ! is_string($value) && ! is_array($value)) {
-                            throw new RuntimeException(
-                                "Translation file [{$full}] contains an invalid value for key [{$key}]. Translation values must be strings or arrays."
-                            );
-                        }
-                    }
-
-                    $output = array_replace($output, $decoded);
+                if (! is_array($decoded)) {
+                    throw new RuntimeException("Translation file [{$full}] contains an invalid JSON structure.");
                 }
 
-                return $output;
-            }, []);
+                foreach ($decoded as $key => $value) {
+                    if ($value !== null && ! is_string($value) && ! is_array($value)) {
+                        throw new RuntimeException(
+                            "Translation file [{$full}] contains an invalid value for key [{$key}]. Translation values must be strings or arrays."
+                        );
+                    }
+                }
+
+                $output = array_replace($output, $decoded);
+            }
+        }
+
+        return $output;
     }
 
     /**

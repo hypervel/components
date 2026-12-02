@@ -14,9 +14,11 @@ use Hypervel\Contracts\Queue\ShouldBeUnique;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Foundation\Bus\Dispatchable;
 use Hypervel\Queue\Connectors\ConnectorInterface;
+use Hypervel\Queue\Events\UniqueJobSkipped;
 use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Queue\NullQueue;
 use Hypervel\Support\Facades\Bus;
+use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Queue;
 use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
@@ -54,6 +56,20 @@ class UniqueJobSchedulingTest extends TestCase
         Queue::assertPushed(UniqueTestJob::class, 1);
     }
 
+    public function testUniqueJobSkippedEventIsDispatchedWhenUniqueJobIsSkipped(): void
+    {
+        Queue::fake();
+        Event::fake([UniqueJobSkipped::class]);
+
+        $this->dispatchJobs(
+            UniqueTestJob::class,
+            UniqueTestJob::class
+        );
+
+        Queue::assertPushed(UniqueTestJob::class, 1);
+        Event::assertDispatchedTimes(UniqueJobSkipped::class, 1);
+    }
+
     public function testUniqueLockIsReleasedWhenPushingToTheQueueFails(): void
     {
         Queue::extend('failing', fn () => new class implements ConnectorInterface {
@@ -76,7 +92,7 @@ class UniqueJobSchedulingTest extends TestCase
 
         config()->set('queue.connections.failing', ['driver' => 'failing']);
 
-        $event = $this->app->make(Schedule::class)->job(UniqueTestJob::class, null, 'failing')->name('')->everyMinute();
+        $event = (new Schedule)->job(UniqueTestJob::class, null, 'failing')->name('')->everyMinute();
         $caught = null;
 
         try {
@@ -152,7 +168,7 @@ class UniqueJobSchedulingTest extends TestCase
 
     private function dispatchJobs(string ...$jobs): void
     {
-        $scheduler = $this->app->make(Schedule::class);
+        $scheduler = new Schedule;
         foreach ($jobs as $job) {
             $scheduler->job($job)->name('')->everyMinute();
         }
@@ -164,7 +180,7 @@ class UniqueJobSchedulingTest extends TestCase
 
     private function scheduleUniqueJobs(int $count): Schedule
     {
-        $schedule = $this->app->make(Schedule::class);
+        $schedule = new Schedule;
 
         for ($index = 0; $index < $count; ++$index) {
             $schedule->job(UniqueTestJob::class)->name('')->everyMinute();

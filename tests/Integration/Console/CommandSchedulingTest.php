@@ -14,6 +14,7 @@ use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Console\Scheduling\SchedulingMutex;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Cache\Factory;
+use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Artisan;
 use Hypervel\Testbench\TestCase;
@@ -48,6 +49,7 @@ class CommandSchedulingTest extends TestCase
 
         $container->instance(EventMutex::class, new CacheEventMutex($cache));
         $container->instance(SchedulingMutex::class, new CacheSchedulingMutex($cache));
+        $this->app->instance(Schedule::class, $this->app->make(Kernel::class)->resolveConsoleSchedule());
 
         Artisan::registerCommand(new CommandSchedulingTestCommand);
     }

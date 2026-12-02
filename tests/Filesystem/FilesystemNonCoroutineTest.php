@@ -6,7 +6,6 @@ namespace Hypervel\Tests\Filesystem;
 
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Tests\TestCase;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use Symfony\Component\Process\Process;
 
 /**
@@ -38,7 +37,6 @@ class FilesystemNonCoroutineTest extends TestCase
         parent::tearDown();
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testSharedGet(): void
     {
         $content = str_repeat('123456', 1000000);

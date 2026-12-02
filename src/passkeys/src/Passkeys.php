@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Passkeys;
 
 use Closure;
+use Hypervel\Auth\AuthenticationRedirects;
 use Hypervel\Container\Container;
 use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Auth\Factory as AuthFactory;
@@ -236,7 +237,7 @@ class Passkeys
             }
         }
 
-        return self::config()->string('passkeys.redirect', '/');
+        return AuthenticationRedirects::userDestination($request);
     }
 
     /**

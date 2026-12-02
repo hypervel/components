@@ -239,6 +239,8 @@ class Post extends Model
 
 Common model properties to audit include `$connection`, `$table`, `$primaryKey`, `$keyType`, `$incrementing`, `$perPage`, `$fillable`, `$guarded`, `$casts`, and `$timestamps`.
 
+If a route-bound model uses a string primary key, declare its [key type](/docs/{{version}}/eloquent#primary-keys). Hypervel checks integer route keys even when auto-incrementing is disabled.
+
 Artisan command properties require the same review:
 
 ```php
@@ -354,6 +356,8 @@ Laravel's `DeferrableProvider` interface is not useful in Hypervel's long-runnin
 ## Coroutine Safety
 
 Coroutine safety is the most important part of a Laravel-to-Hypervel port. In Hypervel, multiple requests or jobs may run concurrently inside the same worker process. Any mutable state on a singleton, static property, manager, or service provider can be observed by another coroutine if it is not isolated correctly.
+
+Process-wide PCNTL calls such as `pcntl_signal()`, `pcntl_sigprocmask()`, and `pcntl_alarm()` conflict with Swoole's coroutine runtime. Use [command signal traps](/docs/{{version}}/artisan#signal-handling) in Artisan commands and set timeouts on the operations a job waits for.
 
 <a name="request-specific-state"></a>
 ### Request-Specific State
@@ -502,7 +506,7 @@ When porting Laravel configuration, pay particular attention to these current di
 
 - Hypervel password broker records explicitly declare their `database` or `cache` driver.
 - Replace Laravel 6-style `mail.driver` and top-level mail transport settings with `mail.default` and named `mail.mailers` entries. See the [mail configuration guide](/docs/{{version}}/mail#configuration).
-- Hypervel's shipped background, deferred, Beanstalkd, SQS, Redis, and failover queues dispatch after commit by default; sync and database do not. A copied Laravel queue config restores Laravel's before-commit behavior. Beanstalkd records also require `port`. See the [queue guide](/docs/{{version}}/queues).
+- Hypervel's shipped background, deferred, Beanstalkd, SQS, Redis, and failover queues dispatch after commit by default; sync and database do not. A copied Laravel queue config restores Laravel's before-commit behavior and needs Hypervel's `batching.pruning` settings. Beanstalkd records also require `port`. See the [queue guide](/docs/{{version}}/queues).
 - Laravel silently sends SQS FIFO jobs immediately when they request a positive per-message delay. Hypervel rejects that dispatch. Remove the delay or use a queue transport that supports delayed jobs.
 - The scheduling cache store is configured through `cache.schedule_store` and `SCHEDULE_CACHE_STORE`. Laravel's older `SCHEDULE_CACHE_DRIVER` name is not supported.
 - Hypervel Socialite's X OAuth 2 driver reads `services.x`. Rename Laravel's legacy `services.x-oauth-2` configuration key when porting an application.
@@ -534,6 +538,10 @@ Review inline `@phpstan-ignore` comments in ported code. Remove ignores for Octa
 
 <a name="scheduling"></a>
 ### Scheduling
+
+Hypervel schedules [database and file session garbage collection](/docs/{{version}}/session#garbage-collection) by default. If you do not run the scheduler, or cannot run it on each server that stores local session files, disable `session.garbage_collection.enabled` to keep the request lottery.
+
+Check `php artisan schedule:list` before porting maintenance entries from `routes/console.php`. Look for `cache:prune-stale-tags`, `auth:clear-resets`, `queue:prune-batches`, `passport:purge`, `sanctum:prune-expired`, `telescope:prune`, `horizon:snapshot` and `session:garbage-collect`. Hypervel also schedules its own `cache:prune-db-expired` and `rate-limiter:prune` commands. Move custom timing and retention into the package config and remove the duplicate entry. Otherwise both schedules run, and the shorter retention deletes data first.
 
 Add `--once` to cron entries that invoke `schedule:run`, or run `schedule:run` as a supervised process. For local development, use `schedule:run` in place of Laravel's `schedule:work`. See the [scheduling documentation](/docs/{{version}}/scheduling#running-the-scheduler).
 
@@ -569,13 +577,13 @@ PHP's native request functions act on the worker process, not the request being 
 
 Agent and stream-event `broadcast` calls send immediately by default; pass `now: false` where you relied on queued delivery. See [broadcasting](/docs/{{version}}/ai-sdk#broadcasting).
 
-Agent broadcasts also batch adjacent text/reasoning deltas by default. Each batch retains the first delta's ID and timestamp; the response's original events remain unchanged. Clients that depend on individual provider chunks, match broadcasts one-for-one against response events, or order their own broadcasts against those deltas should set `ai.broadcasting.batching.enabled` to `false` or adapt to [batched delivery](/docs/{{version}}/ai-sdk#broadcast-batching).
+Agent broadcasts also batch adjacent text, reasoning, and tool input deltas by default. Each batch retains the first delta's ID and timestamp; the response's original events remain unchanged. Clients that depend on individual provider chunks, match broadcasts one-for-one against response events, or order their own broadcasts against those deltas should set `ai.broadcasting.batching.enabled` to `false` or adapt to [batched delivery](/docs/{{version}}/ai-sdk#broadcast-batching).
 
 Agent overrides of `Promptable::getProvidersAndModels()` must return an ordered list of provider/model pairs, such as `[['openai', 'gpt-4o']]`, instead of `['openai' => 'gpt-4o']`. The provider may also be a `Provider` object, preserving its credentials. Failover lists retain repeated entries as separate attempts. See [failover](/docs/{{version}}/ai-sdk#failover).
 
 Remote attachments share the HTTP client's destination checks instead of `UntrustedUrl`'s protected `validate`, `resolve`, and `isBlocked` helpers and hostname-blocklist constants. Adapt subclasses that override them. URLs with embedded credentials are rejected; fetch authenticated files explicitly before attaching them. The default `ai.remote_files.max_size` is 32 MiB (`32 * 1024` kilobytes) instead of Laravel's 100 MB; raise it if your downloads are larger. See [remote attachments](/docs/{{version}}/ai-sdk#remote-attachments).
 
-Tools that throw to tell the model why they failed only pass that message along when `app.debug` is enabled; in production the model receives a generic failure such as `The tool call failed.` Return the explanation as the tool's result instead. See [validating tool arguments](/docs/{{version}}/ai-sdk#validating-tool-arguments).
+Tools that throw to tell the model why they failed only pass that message along when `app.debug` is enabled; in production the model receives a generic failure such as `The tool call failed.` Return the explanation as the tool's result instead. See [handling tool failures](/docs/{{version}}/ai-sdk#handling-tool-failures).
 
 Skill definitions in `resources/skills` are cached across requests. If your application changes them at runtime, use a closure or an uncached directory, or set `ai.skills.cached_paths` to `[]`. See [skills](/docs/{{version}}/ai-sdk#skills).
 
@@ -596,7 +604,7 @@ MCP's anonymous client registrations receive explicit scope allowances from `pas
 
 OAuth clients check resolved destinations before sending, including when HTTP responses are faked. Explicitly allow private DNS destinations and substitute DNS for invented test hostnames; see [OAuth destinations](/docs/{{version}}/mcp#oauth-destinations) and [OAuth tests](/docs/{{version}}/mcp#testing-oauth). The Inspector also keeps HTTPS verification enabled; configure `NODE_EXTRA_CA_CERTS` for locally issued certificates.
 
-If an OAuth client relies on Laravel's implicit `mcp:use` scope and the remote server does not advertise it, configure `withOAuth(scope: 'mcp:use')` explicitly. Hypervel otherwise uses the remote server's advertised scopes; see [OAuth scopes](/docs/{{version}}/mcp#client-oauth-scopes).
+If an OAuth client relies on Laravel's implicit `mcp:use` fallback when no scope is challenged, configured, or advertised, configure `withOAuth(scope: 'mcp:use')` explicitly. Hypervel otherwise omits the `scope` parameter; see [OAuth scopes](/docs/{{version}}/mcp#client-oauth-scopes).
 
 Use `redirect()->signedRoute()` when forwarding `resource_metadata` or `scope` to an MCP client's connect route. Unsigned hints are rejected to prevent credential disclosure through substituted discovery metadata; see [authorization challenges](/docs/{{version}}/mcp#client-oauth-scopes).
 
@@ -644,6 +652,8 @@ Replace references to Laravel's deprecated `VerifyCsrfToken` and `ValidateCsrfTo
 <a name="fortify"></a>
 ### Fortify
 
+Replace `fortify.home` and `passkeys.redirect` with `Auth::redirectUsersTo()` for the shared signed-in destination. See [authentication redirects](/docs/{{version}}/authentication#redirecting-authenticated-users).
+
 User models that use Fortify's `TwoFactorAuthenticatable` trait must also implement `Hypervel\Fortify\Contracts\TwoFactorAuthenticationUser`, or two-factor challenges will fail. See [two-factor authentication](/docs/{{version}}/fortify#two-factor-authentication).
 
 Fortify ignores Laravel's `fortify.passwords` setting. Declare the password reset broker with the guard's `passwords` key in `config/auth.php` instead. See [password resets](/docs/{{version}}/fortify#password-resets). Laravel's deprecated `Laravel\Fortify\Rules\Password` rule is not available; use `Hypervel\Validation\Rules\Password`.
@@ -676,7 +686,7 @@ Missing authentication for a confidential client returns `invalid_client` with H
 
 Import Laravel data into Hypervel's schema using its migrations, rather than adding only selected columns to the Laravel tables. Client authentication, registration and credential storage require Hypervel's full schema. Set `third_party` to `true` for externally registered clients so `firstParty()` does not classify them as trusted merely because they have no owner. See [installation](/docs/{{version}}/passport#installation) and [consent](/docs/{{version}}/passport#approving-the-request).
 
-Restart the server and other long-running processes after changing file or environment signing keys. `server:reload` is not sufficient. See [signing-key rotation](/docs/{{version}}/passport#rotating-signing-keys).
+Restart the server and other long-running processes after changing file or environment signing keys. See [signing-key rotation](/docs/{{version}}/passport#rotating-signing-keys).
 
 Custom guards, controllers, middleware and cookie-factory subclasses must match Hypervel's constructor and protected method signatures. In particular, guards read `RequestContext` instead of accepting `setRequest()`, `CreateFreshApiToken` passes its guard explicitly, and server-building methods live on `ServerFactory`. Consult the package's [API differences](https://github.com/hypervel/passport#differences-from-laravel) and [Passport documentation](/docs/{{version}}/passport) when porting extensions.
 
@@ -721,6 +731,8 @@ Google users' raw data does not include Laravel's deprecated `id`, `verified_ema
 
 When porting schemas that place sibling assertions beside a local `$ref` or use nullable composition, make overlapping assertions identical. Hypervel rejects conflicts instead of silently replacing referenced constraints. See the [JSON Schema documentation](/docs/{{version}}/json-schema#reconstructing-schemas).
 
+`JsonSchema::rules()` throws for validation keywords it cannot convert, such as `$ref`, `oneOf`, and `const`, instead of ignoring them, and rejects whitespace-only strings for optional properties. Check schemas passed to it, such as tool input schemas. A `uri` format validates RFC 3986 URIs instead of using the `url` rule, so it rejects raw non-ASCII characters, and custom messages for it use the `uri` key instead of `url`. See [deriving rules from JSON schemas](/docs/{{version}}/validation#deriving-rules-from-json-schemas).
+
 <a name="validation"></a>
 ### Validation
 
@@ -753,6 +765,7 @@ In `config/data.php`, the `casts`, `transformers`, `normalizers`, and `rule_infe
 Review these behavior differences in ported code:
 
 - `Resource` authorizes and validates request input, like `Data` and `Dto`.
+- In rule arrays, write `['required', 'string']` for two rules. The validator reads `['required|string']` as one rule named `required|string`. Wrap a bare regex containing `|` in an array. See [validation attributes](/docs/{{version}}/data-objects#validation-attributes).
 - A named factory that receives a request and returns the finished object must validate the request itself.
 - When `from()` receives several payloads, the combined input is validated once, and a later explicit `null` replaces an earlier value.
 - Responses use the `200` status code for `POST` requests. Set `201` in `withResponse()` instead of overriding `calculateResponseStatus()`.
@@ -791,7 +804,7 @@ Hypervel's date factory, `now()` and `today()` helpers, ordinary Eloquent date c
 $expiresAt = $expiresAt->addMinutes(5);
 ```
 
-Review concrete `Hypervel\Support\Carbon` type declarations that receive factory-created values. Use `Carbon\CarbonInterface` at boundaries that may receive mutable or immutable dates, or `CarbonImmutable` when immutability is required. An application that deliberately requires mutable dates may configure the date factory during application boot. See the [date and time documentation](/docs/{{version}}/helpers#dates).
+Review concrete `Hypervel\Support\Carbon` type declarations that receive factory-created values. Use `Carbon\CarbonInterface` at boundaries that may receive mutable or immutable dates, or `CarbonImmutable` when immutability is required. Use `toMutable()` for an integration that needs a mutable date. Remove boot-time calls such as `Date::use(\Carbon\Carbon::class)` that select a mutable class. You can also remove a Laravel starter kit's `Date::use(\Carbon\CarbonImmutable::class)` override to use Hypervel's default class and its additional methods. Keep per-request formatting local with `$date->locale($locale)`, since Carbon's global locale is shared across requests. See the [date and time documentation](/docs/{{version}}/helpers#dates).
 
 The framework binds `date` to `DateFactory`, so a `Date` facade subclass that overrides `DEFAULT_FACADE` no longer supplies the factory in a booted application. Bind `date` to your factory in a service provider instead.
 
@@ -848,6 +861,8 @@ Custom non-PDO drivers that relied on generic exception messages for recovery mu
 
 MySQL and MariaDB connection configs must specify `strict` or `modes`; they cannot inherit the server's SQL mode implicitly. See [SQL mode configuration](/docs/{{version}}/database#mysql-and-mariadb-sql-modes).
 
+MySQL, MariaDB, and PostgreSQL connections emulate prepared statements unless `emulate_prepares` is `false`, and MySQL and MariaDB reject several statements in one call. Review code that depends on server-side prepares, `DB::unprepared` calls that send several statements, and unvalidated date strings in MySQL 8 queries; see [emulated prepares](/docs/{{version}}/database#emulated-prepares) and [unprepared statements](/docs/{{version}}/database#running-an-unprepared-statement).
+
 For schema dumps and loads over TLS, use MySQL command-line tools version 5.7.11 or later. When using MariaDB tools, enable certificate verification and configure a trusted CA; TLS with verification disabled is rejected. See [schema dump TLS connections](/docs/{{version}}/migrations#schema-dump-tls).
 
 SQLite JSON-path updates replace assigned objects and retain JSON null. Review any reliance on Laravel's object merging or null-key deletion when [updating JSON columns](/docs/{{version}}/queries#updating-json-columns).
@@ -866,11 +881,15 @@ Database connections are persistent, pooled worker resources. Define every conne
 
 To use a custom query grammar on every connection, register a connection subclass with `Connection::resolverFor()` that overrides `getDefaultQueryGrammar()`. On connections that support early release, `setQueryGrammar()` changes only the current coroutine's connection, and `ConnectionEstablished` runs only when a new database session opens, so neither applies a grammar to every caller. See [extending database connections](/docs/{{version}}/database#extending-database-connections).
 
+`Event::defer()` dispatches `ConnectionEstablished` immediately instead of after its closure, so listeners that configure the connection run before the deferred code uses it, even if the closure throws. Review listeners that relied on running after the closure. See [deferring events](/docs/{{version}}/events#deferring-events).
+
 Framework operations release idle database sessions at the boundaries listed in [releasing and pinning connections](/docs/{{version}}/database#releasing-and-pinning-connections). Wrap code that depends on the same session across those boundaries, such as temporary tables, session locks or retained raw PDOs, in `DB::withPinnedSession()`. Active transactions remain pinned automatically.
 
 Do not manually commit or roll back the transaction owned by a `DB::transaction()` closure; Hypervel throws when that closure returns. Let `transaction()` manage completion, or use the [manual transaction API](/docs/{{version}}/database#manually-using-transactions) separately. Balanced nested transactions remain supported.
 
 If your extension inspects transaction records or registers callbacks directly with `DatabaseTransactionsManager`, use the resolved connection's `getNameWithReadWriteType()` instead of `getName()`. Base, `::read`, and `::write` connections can have independent transactions. Always resolve the connection before reading its name; aliases for a shared in-memory SQLite connection resolve to the same session. Ordinary `afterCommit()` and `afterRollBack()` calls already use the correct connection.
+
+`DB::whenQueryingForLongerThan()` and `DB::whenTransactionRunsLongerThan()` register worker-wide monitors and may only be called while the application boots. Move request-time calls to the connection, such as `DB::connection()->whenTransactionRunsLongerThan(...)`. See [monitoring long-running transactions](/docs/{{version}}/database#monitoring-long-running-transactions).
 
 Custom `ConnectionResolverInterface` implementations must return a `Connection` from `connection()`, not any `ConnectionInterface`. In tests, mock `Connection` for the connections a mocked resolver, database manager or `DB::shouldReceive('connection')` returns.
 
@@ -892,7 +911,7 @@ Model casts are not applied to direct query builder operations or Eloquent key h
 
 Eloquent `updateOrInsert` and `updateFrom` honor global scopes, including soft deletes. Review calls that rely on matching rows excluded by those scopes. Both methods return their write result, so do not chain another query onto them. Eloquent `updateFrom` also maintains `updated_at`, like `update`; supply that column explicitly if it must stay unchanged. See [mass updates](/docs/{{version}}/eloquent#mass-updates).
 
-Hypervel's `migrate:fresh` command discovers the connection declared by each migration and resets every resolved target before rebuilding the schema. Keep each migration's connection stable, and split manual cross-connection schema work into separate migrations with explicit connection declarations. See [drop all tables and migrate](/docs/{{version}}/migrations#drop-all-tables-migrate) for details.
+Hypervel's `migrate:fresh` command discovers the connection declared by each migration and resets every resolved target before rebuilding the schema; with `--schema-only` it resets only the selected connection. Keep each migration's connection stable, and split manual cross-connection schema work into separate migrations with explicit connection declarations. See [drop all tables and migrate](/docs/{{version}}/migrations#drop-all-tables-migrate) for details.
 
 <a name="redis"></a>
 ### Redis
@@ -932,7 +951,7 @@ Laravel's Memcached, APC / APCu, DynamoDB, and generic cache-backed session conf
 
 Queue connections include `database`, `redis`, `sqs`, `beanstalkd`, `failover`, `sync`, `background`, `deferred`, and `null`. The `background` and `deferred` drivers run work inside the current worker process and are not durable external queues.
 
-Remove assignments to `Worker::$flushStickyConnections`: daemon jobs already have independent [sticky routing state](/docs/{{version}}/database#the-sticky-option). If a job must read from the writer regardless of its own writes, use an explicit `::write` connection. The worker constructor also omits Laravel's `$resetScope` callback; move custom per-job setup or cleanup into [job events](/docs/{{version}}/queues#job-events), or [job middleware](/docs/{{version}}/queues#job-middleware) for specific jobs, instead of a worker-wide reset.
+Remove assignments to `Worker::$flushStickyConnections`: daemon jobs already have independent [sticky routing state](/docs/{{version}}/database#the-sticky-option). If a job must read from the writer regardless of its own writes, use an explicit `::write` connection. The worker constructor also omits Laravel's `$resetScope` callback; move custom per-job setup or cleanup into [job events](/docs/{{version}}/queues#job-events), or [job middleware](/docs/{{version}}/queues#job-middleware) for specific jobs, instead of a worker-wide reset. If you track memory usage per job, account for `JobAttempted::$memoryUsage` measuring PHP's peak allocated memory across jobs in the same worker.
 
 Hypervel stores job batches in a relational database. Laravel's DynamoDB batch repository and DynamoDB failed-job provider are not available. Supported failed-job drivers are `database`, `database-uuids`, `file`, and `null`. See the [queue documentation](/docs/{{version}}/queues) for connection and worker configuration.
 
@@ -942,7 +961,7 @@ When dispatching batched jobs to a queue such as Redis or SQS inside a transacti
 
 Custom queue drivers whose job classes implement `Hypervel\Contracts\Queue\Job` directly must also implement `Hypervel\Contracts\Queue\JobLifecycleCallbacks` to run jobs that use `CountCrashesAsExceptions`; extending `Hypervel\Queue\Jobs\Job` provides it. See [counting worker crashes](/docs/{{version}}/queues#counting-worker-crashes) for the callback requirements.
 
-Timeouts unwind yielding job code with `Swoole\Coroutine\CanceledException`, starting its `catch` and `finally` blocks. Use `finally` for cleanup and rethrow cancellation from broad `catch (Exception)` or `catch (Throwable)` handlers. The worker gives canceled code a bounded wait; if the job is still unwinding when that wait ends, it terminates without waiting for cleanup or running the job's failure handling. `Worker::$killOnTimeout = false` instead waits for the job to unwind while other jobs continue. Failure callbacks receive `TimeoutExceededException`. See [worker timeouts](/docs/{{version}}/queues#worker-timeouts) for recovery behavior and limits.
+Timeouts unwind yielding job code with `Swoole\Coroutine\CanceledException`, starting its `catch` and `finally` blocks. Use `finally` for cleanup and rethrow cancellation from broad `catch (Exception)` or `catch (Throwable)` handlers. The worker gives canceled code a bounded wait; if the job is still unwinding when that wait ends, it terminates without waiting for cleanup or running the job's failure handling. `Worker::$killOnTimeout = false` instead waits for the job to unwind while other jobs continue. Failure callbacks receive `TimeoutExceededException`. Laravel can interrupt a PHP loop with a process alarm. In Hypervel, a job that never yields blocks timeout checks for the entire worker. See [worker timeouts](/docs/{{version}}/queues#worker-timeouts).
 
 If you extend Horizon's `RedisQueue`, do not rely on `push()` calling your `pushRaw()` override. Override the protected `preparePayloadForPush()` method to prepare normal pushes, or `handlePayloadPushed()` to run code after Redis accepts the job. Direct calls to `pushRaw()` remain supported.
 
@@ -952,6 +971,8 @@ When a Laravel package offers optional support for an unsupported driver, remove
 ## Testing Ports
 
 Tests are part of the port. When porting Laravel package functionality, port the relevant Laravel tests and adjust them to Hypervel's namespaces, stricter types, and coroutine-aware test lifecycle.
+
+Convert Pest tests to PHPUnit classes using the application or package test case described below. Use `make:test` in place of `make:test --pest`. If you customized the Pest stubs, update your PHPUnit stubs to generate the equivalent test methods.
 
 Laravel tests often rely on loose PHPDoc types or mocks that return values too broad for Hypervel's native type declarations. Fix the source type or test mock so it matches the real runtime behavior. Do not weaken the test just to make it pass.
 
@@ -1039,7 +1060,7 @@ Do not replace the Hypervel skeleton's `composer.json`, `bootstrap/app.php`, `co
 
 Use Hypervel's migrations for framework tables such as jobs, job batches, sessions, and cache. Bring over migrations for your application's own tables and reapply any customizations to framework tables on top of Hypervel's schema. If you're keeping an existing database, preserve its migration history and keep the skeleton's migrations only for framework tables the database doesn't have yet, since the others would try to create tables that already exist. Then write new migrations for the changes needed to bring its existing framework tables in line with Hypervel's schema. Once those migrations have run, [dump the database schema](/docs/{{version}}/migrations#squashing-migrations) with its migration records. Fresh databases then start from the dump, since no remaining migration creates the framework tables the database already had.
 
-Hypervel runs its Swoole HTTP server using `php artisan serve` and does not use `public/index.php` as its HTTP entry point. Review the [deployment documentation](/docs/{{version}}/deployment) before adapting web server or process-monitor configuration.
+Hypervel runs its Swoole HTTP server using `php artisan serve` and does not use `public/index.php` as its HTTP entry point. If your deployment uses `octane:reload`, switch to a graceful server restart to load the new release. Review the [server](/docs/{{version}}/server) and [deployment](/docs/{{version}}/deployment) documentation before adapting web server or process-monitor configuration.
 
 Build production releases with `composer install --no-dev --classmap-authoritative` instead of `--optimize-autoloader`; Doctor fails production checks without an authoritative class map. See [Autoloader Optimization](/docs/{{version}}/deployment#autoloader-optimization).
 

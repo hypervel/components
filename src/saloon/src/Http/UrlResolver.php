@@ -79,14 +79,14 @@ final class UrlResolver
      * Merge repository values into the URI query.
      *
      * @param array<array-key, mixed> $parameters
+     * @param array<array-key, mixed> $fallbacks connector keys that yield to existing encoded pairs
      */
-    public static function withQuery(UriInterface $uri, array $parameters): UriInterface
+    public static function withQuery(UriInterface $uri, array $parameters, array $fallbacks = []): UriInterface
     {
         if ($parameters === []) {
             return $uri;
         }
 
-        $parameters = StructuredDataNormalizer::forUrlEncoding($parameters);
         $keys = array_map(static fn (int|string $key): string => (string) $key, array_keys($parameters));
         $pairs = $uri->getQuery() === '' ? [] : explode('&', $uri->getQuery());
         $retained = [];
@@ -99,16 +99,30 @@ final class UrlResolver
             $encodedName = explode('=', $pair, 2)[0];
             $name = urldecode($encodedName);
 
+            $replaced = false;
+
             foreach ($keys as $key) {
-                if ($name === $key || str_starts_with($name, $key . '[')) {
+                if ($name !== $key && ! str_starts_with($name, $key . '[')) {
+                    continue;
+                }
+
+                if ($fallbacks === []) {
                     continue 2;
+                }
+
+                if (array_key_exists($key, $fallbacks)) {
+                    unset($parameters[$key]);
+                } else {
+                    $replaced = true;
                 }
             }
 
-            $retained[] = $pair;
+            if (! $replaced) {
+                $retained[] = $pair;
+            }
         }
 
-        $query = http_build_query($parameters, '', '&', PHP_QUERY_RFC3986);
+        $query = http_build_query(StructuredDataNormalizer::forUrlEncoding($parameters), '', '&', PHP_QUERY_RFC3986);
 
         if ($query !== '') {
             $retained[] = $query;

@@ -32,7 +32,7 @@ class KeysCommand extends Command
      */
     public function handle(): int
     {
-        if (KeyStore::from(config()->string('passport.key_store')) === KeyStore::Database) {
+        if (config()->enum('passport.key_store', KeyStore::class) === KeyStore::Database) {
             if (app(SigningKeyRepository::class)->create((int) $this->option('length')) === null) {
                 $this->components->error('Signing keys already exist. Use passport:keys:rotate to rotate them.');
 
@@ -64,7 +64,7 @@ class KeysCommand extends Command
         $this->components->info('Encryption keys generated successfully.');
         $this->components->warn(
             'Restart the server and every other long-running application process, including queue workers and custom server processes, '
-            . 'before issuing tokens with the new key pair. The [php artisan server:reload] command only replaces server workers and is not sufficient.'
+            . 'before issuing tokens with the new key pair.'
         );
 
         return Command::SUCCESS;

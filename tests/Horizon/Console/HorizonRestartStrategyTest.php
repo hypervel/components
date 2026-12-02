@@ -15,6 +15,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Process\Process;
@@ -114,6 +115,44 @@ PHP,
             'stderr' => [7, "broken configuration\n", 'Horizon failed to start with exit code [7]. broken configuration'],
             'empty stderr' => [9, '', 'Horizon failed to start with exit code [9].'],
         ];
+    }
+
+    #[TestWith([true], 'stop during startup')]
+    #[TestWith([false], 'stop during restart')]
+    public function testShutdownPreventsAnotherChildFromStarting(bool $duringStartup): void
+    {
+        $process = Double::for(Process::class)->strict();
+        $process->allows('stop')->with(0.0);
+        $strategy = new class($this->app, new NullOutput, process: $process) extends HorizonRestartStrategy {
+            public function __construct(ApplicationContract $app, NullOutput $output, private Process $process)
+            {
+                parent::__construct($app, $output);
+            }
+
+            protected function createProcess(): Process
+            {
+                return $this->process;
+            }
+        };
+        $process->expects('start')->resolves(static function () use ($strategy, $duringStartup): void {
+            if ($duringStartup) {
+                $strategy->stop();
+            }
+        });
+        $process->expects('isRunning')->returns(true);
+        $process->expects('stop')->with()->resolves(static function () use ($strategy): int {
+            $strategy->stop();
+
+            return 0;
+        });
+
+        if (! $duringStartup) {
+            $process->expects('isTerminated')->returns(false);
+        }
+
+        $strategy->start();
+        $strategy->restart();
+        $strategy->restart();
     }
 
     #[RunInSeparateProcess]

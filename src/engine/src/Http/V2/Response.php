@@ -17,6 +17,7 @@ class Response implements ResponseInterface
         protected array $headers,
         protected ?string $body,
         protected bool $pipeline,
+        protected ?int $resetCode = null,
     ) {
     }
 
@@ -34,6 +35,14 @@ class Response implements ResponseInterface
     public function getStatusCode(): int
     {
         return $this->statusCode;
+    }
+
+    /**
+     * Get the HTTP/2 error code when the peer resets the stream.
+     */
+    public function getResetCode(): ?int
+    {
+        return $this->resetCode;
     }
 
     /**

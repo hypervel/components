@@ -10,6 +10,7 @@ use Hypervel\Support\Str;
 use Hypervel\Testbench\Foundation\Console\Actions\DeleteFiles;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function Hypervel\Filesystem\glob_quote;
 use function Hypervel\Filesystem\join_paths;
 
 #[AsCommand(name: 'package:drop-sqlite-db', description: 'Drop sqlite database file')]
@@ -39,7 +40,7 @@ class DropSqliteDbCommand extends Command
             pretending: $pretending,
         ))->handle(
             match ($this->option('all')) {
-                true => [...$filesystem->glob(join_paths($databasePath, '*.sqlite'))],
+                true => [...$filesystem->glob(glob_quote($databasePath) . '/*.sqlite')],
                 default => [join_paths($databasePath, $this->databaseName())],
             }
         );

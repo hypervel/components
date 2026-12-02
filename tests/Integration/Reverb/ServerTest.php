@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Reverb;
 
+use Hypervel\Support\Facades\Broadcast;
+use Hypervel\Testbench\Foundation\Application as TestbenchApplication;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Swoole\Coroutine\Http\Client;
 
@@ -192,6 +194,11 @@ class ServerTest extends ReverbIntegrationTestCase
         $this->assertSame('pusher:error', $data['event']);
         $this->assertStringContainsString('4009', $data['data']);
 
+        $result = $this->signedServerRequest('channels/private-test-channel?info=subscription_count');
+        $this->assertSame(200, $result['status']);
+        $body = json_decode($result['body'], associative: true);
+        $this->assertFalse($body['occupied']);
+
         $this->disconnect($client);
     }
 
@@ -295,30 +302,107 @@ class ServerTest extends ReverbIntegrationTestCase
         $this->disconnect($client);
     }
 
+    public function testLimitsTheNumberOfChannelsAConnectionCanSubscribeTo(): void
+    {
+        // App 2 (654321) has max_channels_per_connection=3
+        ['client' => $client, 'socketId' => $socketId] = $this->connect('reverb-key-2');
+
+        try {
+            for ($i = 0; $i < 3; ++$i) {
+                $response = $this->subscribe($client, $socketId, "test-channel-{$i}");
+                $this->assertStringContainsString('subscription_succeeded', $response);
+            }
+
+            $response = $this->subscribe($client, $socketId, 'test-channel-3');
+            $this->assertSame(
+                '{"event":"pusher:subscription_error","data":"{\"type\":\"LimitReached\",\"error\":\"Connection is over channel quota\",\"status\":4300}","channel":"test-channel-3"}',
+                $response,
+            );
+
+            $result = $this->signedServerRequest('channels/test-channel-3?info=subscription_count', '654321', 'reverb-key-2', 'reverb-secret-2');
+            $this->assertSame(200, $result['status']);
+            $body = json_decode($result['body'], associative: true);
+            $this->assertFalse($body['occupied']);
+
+            $response = $this->subscribe($client, $socketId, 'test-channel-0');
+            $this->assertStringContainsString('subscription_succeeded', $response);
+
+            $client->push(json_encode([
+                'event' => 'pusher:unsubscribe',
+                'data' => ['channel' => 'test-channel-0'],
+            ]));
+
+            $response = $this->subscribe($client, $socketId, 'test-channel-3');
+            $this->assertStringContainsString('subscription_succeeded', $response);
+        } finally {
+            $this->disconnect($client);
+            usleep(100_000);
+        }
+    }
+
+    public function testLimitsTheLengthOfChannelNames(): void
+    {
+        ['client' => $client, 'socketId' => $socketId] = $this->connect();
+
+        try {
+            $validName = str_repeat('a', 164);
+            $this->assertStringContainsString('subscription_succeeded', $this->subscribe($client, $socketId, $validName));
+
+            $tooLongName = str_repeat('b', 165);
+            $this->assertSame(
+                '{"event":"pusher:subscription_error","data":"{\"type\":\"InvalidChannelName\",\"error\":\"Channel name is too long\",\"status\":4300}","channel":"' . $tooLongName . '"}',
+                $this->subscribe($client, $socketId, $tooLongName),
+            );
+
+            $result = $this->signedServerRequest("channels/{$tooLongName}?info=subscription_count");
+            $this->assertSame(200, $result['status']);
+            $body = json_decode($result['body'], associative: true);
+            $this->assertFalse($body['occupied']);
+        } finally {
+            $this->disconnect($client);
+        }
+    }
+
     // ── Broadcasting ───────────────────────────────────────────────────
 
-    public function testCanReceiveABroadcastFromTheServer(): void
+    public function testCanReceiveAMessageBroadcastFromTheServer(): void
     {
-        ['client' => $clientOne, 'socketId' => $socketIdOne] = $this->connect();
-        $this->subscribe($clientOne, $socketIdOne, 'test-channel');
+        $app = TestbenchApplication::create();
+        $clients = [];
 
-        ['client' => $clientTwo, 'socketId' => $socketIdTwo] = $this->connect();
-        $this->subscribe($clientTwo, $socketIdTwo, 'test-channel');
+        try {
+            config(['broadcasting.connections.reverb' => [
+                'driver' => 'reverb',
+                'app_id' => $this->appId,
+                'key' => $this->appKey,
+                'secret' => $this->appSecret,
+                'options' => ['host' => $this->getServerHost(), 'port' => $this->getServerPort(), 'scheme' => 'http'],
+            ]]);
 
-        $this->triggerEvent('test-channel', 'App\Events\TestEvent', ['foo' => 'bar']);
+            for ($i = 0; $i < 3; ++$i) {
+                ['client' => $client, 'socketId' => $socketId] = $this->connect();
+                $clients[] = $client;
+                $this->subscribe($client, $socketId, 'test-channel');
+            }
 
-        $msgOne = $this->recv($clientOne);
-        $msgTwo = $this->recv($clientTwo);
+            Broadcast::on('test-channel')->via('reverb')->as('OrderShipped')->with(['order_id' => 42])->sendNow();
 
-        $this->assertNotNull($msgOne);
-        $this->assertNotNull($msgTwo);
-
-        $dataOne = json_decode($msgOne, associative: true);
-        $this->assertSame('App\Events\TestEvent', $dataOne['event']);
-        $this->assertSame('test-channel', $dataOne['channel']);
-
-        $this->disconnect($clientOne);
-        $this->disconnect($clientTwo);
+            foreach ($clients as $client) {
+                $frame = $this->recv($client);
+                $this->assertNotNull($frame);
+                $this->assertSame([
+                    'event' => 'OrderShipped',
+                    'data' => '{"order_id":42}',
+                    'channel' => 'test-channel',
+                ], $this->decodeEventMessage($frame));
+            }
+        } finally {
+            foreach ($clients as $client) {
+                $this->disconnect($client);
+            }
+            $app->terminate();
+            $app->flush();
+        }
     }
 
     public function testCanHandleAnEventOnPresenceChannel(): void

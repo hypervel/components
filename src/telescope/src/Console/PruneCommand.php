@@ -27,6 +27,12 @@ class PruneCommand extends Command
      */
     public function handle(PrunableRepository $repository): void
     {
-        $this->info($repository->prune(CarbonImmutable::now()->subHours((int) $this->option('hours')), $this->option('keep-exceptions')) . ' entries pruned.');
+        $hours = filter_var($this->option('hours'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+
+        if ($hours === false) {
+            $this->fail('The --hours option must be a non-negative integer.');
+        }
+
+        $this->info($repository->prune(CarbonImmutable::now()->subHours($hours), $this->option('keep-exceptions')) . ' entries pruned.');
     }
 }

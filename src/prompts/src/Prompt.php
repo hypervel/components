@@ -16,6 +16,7 @@ use RuntimeException;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
+use WeakMap;
 
 abstract class Prompt
 {
@@ -121,6 +122,13 @@ abstract class Prompt
     protected static ?Closure $revertUsing = null;
 
     /**
+     * The transforms of form steps whose answers have not been replaced by a cancel handler.
+     *
+     * @var null|WeakMap<Closure, true>
+     */
+    private static ?WeakMap $answeringTransforms = null;
+
+    /**
      * The output instance.
      */
     protected static ?OutputInterface $output = null;
@@ -169,7 +177,6 @@ abstract class Prompt
                 return $this->default();
             }
 
-            $this->checkEnvironment();
             $this->terminalStateRestored = false;
 
             try {
@@ -197,6 +204,10 @@ abstract class Prompt
                 if ($continue === false || $key === Key::CTRL_C) {
                     if ($key === Key::CTRL_C) {
                         if (isset(static::$cancelUsing)) {
+                            if ($this->transform !== null) {
+                                self::$answeringTransforms?->offsetUnset($this->transform);
+                            }
+
                             return Result::from((static::$cancelUsing)());
                         }
                         static::terminal()->exit();
@@ -296,6 +307,44 @@ abstract class Prompt
     }
 
     /**
+     * Restore the caller's prompt configuration after the callback returns or throws.
+     *
+     * @template TResult
+     * @param Closure(): TResult $callback
+     * @return TResult
+     */
+    public static function withSavedConfiguration(Closure $callback): mixed
+    {
+        if (! Coroutine::inCoroutine()) {
+            $previous = [self::$output, self::$interactive, self::$validateUsing, self::$shouldFallback, self::$fallbacks];
+
+            try {
+                return $callback();
+            } finally {
+                [self::$output, self::$interactive, self::$validateUsing, self::$shouldFallback, self::$fallbacks] = $previous;
+            }
+        }
+
+        // An absent override must keep inheriting the CLI configuration after a nested command.
+        $previous = [];
+        foreach ([self::OUTPUT_CONTEXT_KEY, self::INTERACTIVE_CONTEXT_KEY, self::VALIDATE_USING_CONTEXT_KEY, self::SHOULD_FALLBACK_CONTEXT_KEY, self::FALLBACKS_CONTEXT_KEY] as $key) {
+            $previous[$key] = CoroutineContext::get($key);
+        }
+
+        try {
+            return $callback();
+        } finally {
+            foreach ($previous as $key => $value) {
+                if ($value === null) {
+                    CoroutineContext::forget($key);
+                } else {
+                    CoroutineContext::set($key, $value);
+                }
+            }
+        }
+    }
+
+    /**
      * Get the current output instance.
      */
     protected static function output(): OutputInterface
@@ -330,6 +379,26 @@ abstract class Prompt
     {
         return static::output()->isDecorated()
             && static::terminal()->isOutputTty(static::output());
+    }
+
+    /**
+     * Begin a synchronized update, so the terminal draws the redrawn frame at once.
+     */
+    protected function beginSynchronizedUpdate(): void
+    {
+        if (static::canControlTerminal()) {
+            static::writeDirectly("\e[?2026h");
+        }
+    }
+
+    /**
+     * End a synchronized update.
+     */
+    protected function endSynchronizedUpdate(): void
+    {
+        if (static::canControlTerminal()) {
+            static::writeDirectly("\e[?2026l");
+        }
     }
 
     /**
@@ -420,6 +489,31 @@ abstract class Prompt
     }
 
     /**
+     * Track whether a cancel handler replaces the answer of a form step with the given transform.
+     *
+     * @internal
+     */
+    public static function trackCancellation(Closure $transform): void
+    {
+        self::$answeringTransforms ??= new WeakMap;
+        self::$answeringTransforms[$transform] = true;
+    }
+
+    /**
+     * Stop tracking the given transform, returning whether a cancel handler replaced its answer.
+     *
+     * @internal
+     */
+    public static function forgetCancellation(Closure $transform): bool
+    {
+        $canceled = ! isset(self::$answeringTransforms[$transform]);
+
+        self::$answeringTransforms?->offsetUnset($transform);
+
+        return $canceled;
+    }
+
+    /**
      * Render the prompt.
      */
     protected function render(): void
@@ -445,10 +539,23 @@ abstract class Prompt
         $previousFrameHeight = count(explode(PHP_EOL, $this->prevFrame));
         $renderableLines = array_slice(explode(PHP_EOL, $frame), abs(min(0, $terminalHeight - $previousFrameHeight)));
 
-        $this->moveCursorToColumn(1);
-        $this->moveCursorUp(min($terminalHeight, $previousFrameHeight) - 1);
-        $this->eraseDown();
-        $this->writeFrame(implode(PHP_EOL, $renderableLines));
+        try {
+            $this->beginSynchronizedUpdate();
+            $this->moveCursorToColumn(1);
+            $this->moveCursorUp(min($terminalHeight, $previousFrameHeight) - 1);
+            $this->eraseDown();
+            $this->writeFrame(implode(PHP_EOL, $renderableLines));
+            $this->endSynchronizedUpdate();
+        } catch (Throwable $exception) {
+            // The terminal would otherwise keep buffering output after a failed redraw, including a failed closing write.
+            try {
+                $this->endSynchronizedUpdate();
+            } catch (Throwable $cleanupFailure) {
+                throw Coroutine::preferCancellation($exception, $cleanupFailure);
+            }
+
+            throw $exception;
+        }
 
         $this->prevFrame = $frame;
     }
@@ -460,6 +567,13 @@ abstract class Prompt
     {
         $output = static::output();
 
+        if (method_exists($output, 'capturePromptFrame')) {
+            // Capture an undecorated copy so prompt assertions match with or without --ansi.
+            $formatter = clone $output->getFormatter();
+            $formatter->setDecorated(false);
+            $output->capturePromptFrame($formatter->format($frame) ?? '');
+        }
+
         if ($output->isDecorated()) {
             $output->write($frame);
 
@@ -467,9 +581,9 @@ abstract class Prompt
         }
 
         // Formatting restores escaped backslashes that may terminate control sequences.
-        $frame = Utils::stripTerminalControls($output->getFormatter()->format($frame));
+        $frame = $output->getFormatter()->format($frame) ?? '';
 
-        $output->write($frame, false, OutputInterface::OUTPUT_RAW);
+        $output->write(Utils::stripTerminalControls($frame), false, OutputInterface::OUTPUT_RAW);
     }
 
     /**
@@ -602,16 +716,6 @@ abstract class Prompt
     }
 
     /**
-     * Check whether the environment can support the prompt.
-     */
-    private function checkEnvironment(): void
-    {
-        if (PHP_OS_FAMILY === 'Windows') {
-            throw new RuntimeException('Prompts is not currently supported on Windows. Please use WSL or configure a fallback.');
-        }
-    }
-
-    /**
      * Flush all static state.
      */
     public static function flushState(): void
@@ -619,6 +723,7 @@ abstract class Prompt
         static::$cancelUsing = null;
         static::$validateUsing = null;
         static::$revertUsing = null;
+        self::$answeringTransforms = null;
         static::$output = null;
         static::$terminal = null;
 

@@ -9,6 +9,7 @@ use GuzzleHttp\Psr7\FnStream;
 use GuzzleHttp\Psr7\Uri;
 use GuzzleHttp\Psr7\UriResolver;
 use GuzzleHttp\Psr7\Utils;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Http\Client\Destinations\DestinationResolutionException;
 use Hypervel\Http\Client\Destinations\DisallowedDestinationException;
@@ -87,7 +88,7 @@ class UntrustedUrl
                 ]);
             }
 
-            $request = Http::withoutRedirecting()->withOptions($options);
+            $request = Http::withoutRedirecting()->withTelescopeTags([TelescopeTag::Ai])->withOptions($options);
 
             if (! $trusted) {
                 try {

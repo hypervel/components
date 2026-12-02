@@ -12,6 +12,8 @@ use Symfony\Component\Console\Attribute\AsCommand;
 #[AsCommand(name: 'horizon:snapshot')]
 class SnapshotCommand extends Command
 {
+    public const string DEFAULT_SCHEDULE = '*/5 * * * *';
+
     /**
      * The name and signature of the console command.
      */

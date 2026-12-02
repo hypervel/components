@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Inertia;
 use GuzzleHttp\Promise\PromiseInterface;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Http\Client\ConnectionException;
 use Hypervel\Http\Client\PendingRequest;
 use Hypervel\Http\Client\Request as ClientRequest;
@@ -952,6 +953,7 @@ class HttpGatewayTest extends TestCase
         $request = $this->captureSsrRequest();
 
         $this->assertSame(HttpGateway::CONNECTION, $request->getConnection());
+        $this->assertSame([TelescopeTag::InertiaSsr], $request->getOptions()['telescope_tags']);
         $this->assertSame(1.5, $request->getOptions()['connect_timeout']);
         $this->assertSame(7.5, $request->getOptions()['timeout']);
     }

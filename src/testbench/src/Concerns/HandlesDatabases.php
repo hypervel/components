@@ -6,8 +6,13 @@ namespace Hypervel\Testbench\Concerns;
 
 use Closure;
 use Hypervel\Config\Repository;
+use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\Events\DatabaseRefreshed;
 use Hypervel\Database\SQLiteDatabase;
+use Hypervel\Foundation\Testing\DatabaseMigrations;
+use Hypervel\Foundation\Testing\DatabaseTransactions;
+use Hypervel\Foundation\Testing\DatabaseTruncation;
+use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Testbench\Attributes\DefineDatabase;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testbench\Attributes\WithMigration;
@@ -31,10 +36,28 @@ trait HandlesDatabases
     {
         $app = hypervel_or_fail($this->app);
 
-        TestingFeature::run(
-            testCase: $this,
-            attribute: fn () => $this->parseTestMethodAttributes($app, RequiresDatabase::class),
-        );
+        $prepareDatabase = TestingFeature::once($this->ensureParallelDatabaseExists(...));
+        // Dispatch directly so matching requirements can prepare the worker database before checking its version.
+        foreach ($this->resolvePhpUnitAttributes()->get(RequiresDatabase::class, []) as $requirement) {
+            $requirement->handle(
+                $app,
+                fn ($method, $parameters) => $this->{$method}(...$parameters),
+                function (ConnectionInterface $connection) use ($prepareDatabase): void {
+                    if ($this->usesParallelDatabase($connection)) {
+                        $prepareDatabase();
+                    }
+                },
+            );
+        }
+
+        // Migration hooks may query before the database traits run.
+        $uses = static::cachedUsesForTestCase();
+        if (isset($uses[RefreshDatabase::class])
+            || isset($uses[DatabaseMigrations::class])
+            || isset($uses[DatabaseTruncation::class])
+            || isset($uses[DatabaseTransactions::class])) {
+            $prepareDatabase();
+        }
 
         $app->make('events')->listen(DatabaseRefreshed::class, function () {
             $this->defineDatabaseMigrationsAfterDatabaseRefreshed();

@@ -121,6 +121,19 @@ final class StreamState
             throw new LogicException('The completed gRPC stream cannot accept another response event.');
         }
 
+        if (($resetCode = $response->getResetCode()) !== null) {
+            $this->decoder = null;
+            $this->metadata ??= Metadata::make();
+            $this->trailers = Metadata::make();
+            $this->status = $resetCode === SWOOLE_HTTP2_ERROR_CANCEL && $this->deadline->expired()
+                ? new Status(StatusCode::DeadlineExceeded, 'The gRPC deadline was exceeded.')
+                : StatusCodec::fromResetCode($resetCode);
+            $this->onAbandon = null;
+            $this->signalWaiters();
+
+            return;
+        }
+
         $headers = $response->getHeaders();
         $endStream = $response->isEndStream();
         $initialEvent = $this->initialEvent;
@@ -552,7 +565,7 @@ final class StreamState
                     continue;
                 }
 
-                if (! $waiter->pop($remainingSeconds ?? -1) && $waiter->isCanceled()) {
+                if (! $waiter->pop($remainingSeconds ?? -1) && $waiter->wasCanceled()) {
                     throw new CanceledException('Waiting for a gRPC response was canceled.');
                 }
             } finally {

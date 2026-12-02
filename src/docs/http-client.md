@@ -768,9 +768,9 @@ $response = Http::withTelescopeTags([BillingTag::Billing, BillingTag::Stripe])
     ->get('http://example.com');
 ```
 
-Enum cases are normalized to strings before storage — backed enums use their `->value`, unit enums use their `->name`.
+Tags from global options, the selected connection, and the request accumulate. Calling `withTelescopeTags()` again adds to the list. Enum cases are normalized to strings before storage — backed enums use their `->value`, unit enums use their `->name`.
 
-These methods are safe to call regardless of Telescope's state. They simply set Guzzle option keys that the Telescope watcher reads when present; if Telescope is disabled or not installed, the keys are ignored and the request runs as normal with no overhead.
+These methods only set options that the Telescope watcher reads, so they are safe to call when Telescope is disabled or not installed.
 
 <a name="opentelemetry-tracing"></a>
 ### OpenTelemetry Tracing
@@ -1052,7 +1052,9 @@ $response = Http::connection('github')
     ->get('/user');
 ```
 
-Option precedence is deterministic and does not depend on chaining order: factory global options are the lowest layer, followed by the registered connection preset, an optional per-call connection override, and finally fluent request options. Options with named keys, such as `headers`, are merged key by key. Nested lists, such as a header's values, and other list options, such as `auth` credentials, replace the lower layer's list as a whole. Top-level payload lists, such as multipart parts or a JSON list, combine the entries from every layer. An empty array leaves an option with named keys, such as `curl`, unchanged, but replaces a list, so `'auth' => []` removes earlier credentials. Passing an empty per-call array intentionally clears the registered request preset. The connection's handler settings remain unchanged:
+Global options apply first, followed by the selected connection's options, fluent request options, and any options passed to `send()`. Options with named keys, such as `headers`, merge key by key. Top-level payload lists, such as multipart parts or a JSON list, and Telescope tags accumulate across layers. An empty array adds nothing to these lists or to an option with named keys, such as `curl`. Other lists replace the earlier list in full, including a header's values or `auth` credentials, so `'auth' => []` removes earlier credentials.
+
+An options array passed to `connection()` replaces the registered request preset for that request. Pass an empty array to clear the preset while keeping the connection's handler settings:
 
 ```php
 // Uses the registered GitHub preset...

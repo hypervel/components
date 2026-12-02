@@ -1835,6 +1835,7 @@ class ContainerTest extends TestCase
         $instanceContainer->instance(ContainerExecutionScopedConsumer::class, $instance);
 
         $this->assertSame($instance, $instanceContainer->make(ContainerExecutionScopedConsumer::class));
+        $this->assertTrue($instanceContainer->resolvedScoped(ContainerExecutionScopedConsumer::class));
 
         $attributedContainer = new Container;
 

@@ -98,6 +98,13 @@ return [
                 'default' => null,
                 'description' => 'The name of the store you would like to prune tags from',
             ],
+            [
+                'name' => 'additional-stores',
+                'mode' => 'optional',
+                'isArray' => true,
+                'default' => [],
+                'description' => 'Additional stores to prune in order',
+            ],
         ],
     ],
     \Hypervel\Concurrency\Console\InvokeSerializedClosureCommand::class => [
@@ -425,6 +432,17 @@ return [
                 'description' => 'The path to a schema dump file',
             ],
             [
+                'name' => 'schema-only',
+                'shortcut' => null,
+                'negatable' => false,
+                'valueRequired' => false,
+                'valueOptional' => false,
+                'isArray' => false,
+                'acceptValue' => false,
+                'default' => false,
+                'description' => 'Only load the schema dump without running any migrations',
+            ],
+            [
                 'name' => 'seed',
                 'shortcut' => null,
                 'negatable' => false,
@@ -477,7 +495,7 @@ return [
     ],
     \Hypervel\Database\Console\Migrations\MigrateCommand::class => [
         'name' => 'migrate',
-        'dispatcherOptionOffset' => 10,
+        'dispatcherOptionOffset' => 11,
         'options' => [
             [
                 'name' => 'database',
@@ -533,6 +551,17 @@ return [
                 'acceptValue' => true,
                 'default' => null,
                 'description' => 'The path to a schema dump file',
+            ],
+            [
+                'name' => 'schema-only',
+                'shortcut' => null,
+                'negatable' => false,
+                'valueRequired' => false,
+                'valueOptional' => false,
+                'isArray' => false,
+                'acceptValue' => false,
+                'default' => false,
+                'description' => 'Only load the schema dump without running any migrations',
             ],
             [
                 'name' => 'pretend',
@@ -3252,17 +3281,6 @@ return [
                 'acceptValue' => false,
                 'default' => false,
                 'description' => 'Create a unit test',
-            ],
-            [
-                'name' => 'pest',
-                'shortcut' => null,
-                'negatable' => false,
-                'valueRequired' => false,
-                'valueOptional' => false,
-                'isArray' => false,
-                'acceptValue' => false,
-                'default' => false,
-                'description' => 'Create a Pest test',
             ],
             [
                 'name' => 'phpunit',

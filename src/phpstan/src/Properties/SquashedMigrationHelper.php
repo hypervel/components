@@ -182,7 +182,7 @@ class SquashedMigrationHelper
         }
 
         if (empty($this->schemaPaths)) {
-            $this->schemaPaths = [database_path('schema')];
+            return [database_path('schema')];
         }
 
         return DirectoryResolver::resolve($this->schemaPaths, $this->fileHelper);

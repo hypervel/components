@@ -9,6 +9,7 @@ use Error;
 use Exception;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Events\ShouldDispatchAfterCommit;
+use Hypervel\Contracts\Events\ShouldNotBeDeferred;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Coroutine\Exceptions\ChildCancellationException;
 use Hypervel\Database\DatabaseTransactionsManager;
@@ -78,6 +79,22 @@ class EventsDispatcherTest extends TestCase
 
         $this->assertSame('callback_result', $result);
         $this->assertSame('bar', $_SERVER['__event.test']);
+    }
+
+    public function testDeferredEventReachesAListenerRegisteredBeforeReplay(): void
+    {
+        $d = new Dispatcher;
+        $received = [];
+
+        $d->defer(function () use ($d, &$received) {
+            $this->assertNull($d->dispatch('foo', ['bar']));
+
+            $d->listen('foo', function ($foo) use (&$received) {
+                $received[] = $foo;
+            });
+        });
+
+        $this->assertSame(['bar'], $received);
     }
 
     public function testDeferMultipleEvents(): void
@@ -200,6 +217,37 @@ class EventsDispatcherTest extends TestCase
         $this->assertSame(['ImmediateTestEvent', 'DeferTestEvent'], $_SERVER['__event.test']);
     }
 
+    public function testDeferDispatchesEventsThatShouldNotBeDeferredImmediately(): void
+    {
+        $_SERVER['__event.test'] = [];
+        $d = new Dispatcher;
+
+        $d->listen(DeferTestEvent::class, function () {
+            $_SERVER['__event.test'][] = 'DeferTestEvent';
+        });
+
+        $d->listen(NotDeferredTestEvent::class, function () {
+            $_SERVER['__event.test'][] = 'NotDeferredTestEvent';
+        });
+
+        $d->defer(function () use ($d) {
+            $d->dispatch(new DeferTestEvent);
+            $d->dispatch(new NotDeferredTestEvent);
+
+            $this->assertSame(['NotDeferredTestEvent'], $_SERVER['__event.test']);
+        });
+
+        $this->assertSame(['NotDeferredTestEvent', 'DeferTestEvent'], $_SERVER['__event.test']);
+
+        $_SERVER['__event.test'] = [];
+
+        $d->defer(function () use ($d) {
+            $d->dispatch(new NotDeferredTestEvent);
+
+            $this->assertSame(['NotDeferredTestEvent'], $_SERVER['__event.test']);
+        }, [NotDeferredTestEvent::class]);
+    }
+
     public function testHaltingEventExecution(): void
     {
         unset($_SERVER['__event.test']);
@@ -225,6 +273,18 @@ class EventsDispatcherTest extends TestCase
 
         $response = $d->dispatch('foo', [], true);
         $this->assertNull($response);
+    }
+
+    public function testListenersSuppliedByASubclassRunWhenNoneAreRegistered(): void
+    {
+        $d = new class extends Dispatcher {
+            public function getListeners(string $eventName): array
+            {
+                return [fn () => 'supplied'];
+            }
+        };
+
+        $this->assertSame(['supplied'], $d->dispatch('foo'));
     }
 
     public function testReturningFalseStopsPropagation(): void
@@ -1770,6 +1830,10 @@ class DeferTestEvent
 }
 
 class ImmediateTestEvent
+{
+}
+
+class NotDeferredTestEvent implements ShouldNotBeDeferred
 {
 }
 

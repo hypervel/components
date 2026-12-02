@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Collection;
 use InvalidArgumentException;
+use UnitEnum;
 
 interface Repository
 {
@@ -112,6 +113,30 @@ interface Repository
      * @throws InvalidArgumentException
      */
     public function nullableArray(string $key, mixed $default = null): ?array;
+
+    /**
+     * Get the specified enum configuration value.
+     *
+     * @template TEnum of UnitEnum
+     * @param class-string<TEnum> $enumClass
+     * @param null|(Closure():(null|TEnum))|TEnum $default
+     * @return TEnum
+     * @throws InvalidArgumentException
+     */
+    public function enum(string $key, string $enumClass, mixed $default = null): UnitEnum;
+
+    /**
+     * Get the specified nullable enum configuration value.
+     *
+     * Without a default the key must be present, even if its value is null.
+     *
+     * @template TEnum of UnitEnum
+     * @param class-string<TEnum> $enumClass
+     * @param null|(Closure():(null|TEnum))|TEnum $default
+     * @return null|TEnum
+     * @throws InvalidArgumentException
+     */
+    public function nullableEnum(string $key, string $enumClass, mixed $default = null): ?UnitEnum;
 
     /**
      * Get the specified configuration value as a Collection.

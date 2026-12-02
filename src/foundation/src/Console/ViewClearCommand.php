@@ -13,6 +13,8 @@ use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Throwable;
 
+use function Hypervel\Filesystem\glob_quote;
+
 #[AsCommand(name: 'view:clear')]
 class ViewClearCommand extends Command
 {
@@ -48,7 +50,7 @@ class ViewClearCommand extends Command
             throw new RuntimeException('View path not found.');
         }
 
-        $views = $this->files->glob("{$path}/*");
+        $views = $this->files->glob(glob_quote($path) . '/*');
 
         if ($views === false) {
             throw new RuntimeException("Unable to enumerate compiled views in [{$path}].");

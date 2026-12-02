@@ -81,7 +81,7 @@ class BacktraceHelper
         $compiledDirectory = config()->string('view.compiled');
         $compiledDirectory = realpath($compiledDirectory) ?: $compiledDirectory;
 
-        if (! str_starts_with($absoluteFilePath, rtrim($compiledDirectory, '/\\') . DIRECTORY_SEPARATOR)) {
+        if (! str_starts_with($absoluteFilePath, rtrim($compiledDirectory, '/') . DIRECTORY_SEPARATOR)) {
             return null;
         }
 

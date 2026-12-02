@@ -496,7 +496,7 @@ class UpdateSearchIndex implements ShouldQueue, ShouldBeUnique
 
 In the example above, the `UpdateSearchIndex` job is unique. So, the job will not be dispatched if another instance of the job is already on the queue and has not finished processing.
 
-When a unique job dispatched through its static `dispatch` method is not queued because its lock is already held, Hypervel dispatches the `Hypervel\Queue\Events\UniqueJobSkipped` event if an active listener is registered. The event's `job` property contains the job that was skipped.
+When a unique job dispatched through its static `dispatch` method or by the [scheduler](/docs/{{version}}/scheduling#scheduling-queued-jobs) is not queued because its lock is already held, Hypervel dispatches the `Hypervel\Queue\Events\UniqueJobSkipped` event if an active listener is registered. The event's `job` property contains the job that was skipped.
 
 In certain cases, you may want to define a specific "key" that makes the job unique or you may want to specify a timeout beyond which the job no longer stays unique. To accomplish this, you may use the `UniqueFor` attribute and define a `uniqueId` method on your job class:
 
@@ -1924,7 +1924,9 @@ public function retryUntil(): DateTimeInterface
 }
 ```
 
-When the window is a fixed length of time from when the job is dispatched, you may use the `RetryFor` attribute instead. Its first argument is in seconds, and `minutes` and `hours` may be passed by name. A `retryUntil` method or property takes precedence over the attribute:
+If both a retry window and `tries` are defined, Hypervel gives precedence to the retry window.
+
+Alternatively, you may define a relative retry window using the `RetryFor` attribute on your job class:
 
 ```php
 <?php
@@ -1932,16 +1934,26 @@ When the window is a fixed length of time from when the job is dispatched, you m
 namespace App\Jobs;
 
 use Hypervel\Contracts\Queue\ShouldQueue;
+use Hypervel\Foundation\Queue\Queueable;
 use Hypervel\Queue\Attributes\RetryFor;
 
-#[RetryFor(minutes: 10)]
+#[RetryFor(hours: 1)]
 class ProcessPodcast implements ShouldQueue
 {
-    // ...
+    use Queueable;
 }
 ```
 
-If both a retry window and `tries` are defined, Hypervel gives precedence to the retry window.
+The first argument specifies the duration in seconds, or you may pass named `minutes` and `hours` arguments:
+
+```php
+#[RetryFor(90)]
+#[RetryFor(minutes: 10)]
+#[RetryFor(hours: 4)]
+#[RetryFor(hours: 1, minutes: 30)]
+```
+
+If a `retryUntil` method or property is defined on the job class, it takes precedence over the `RetryFor` attribute.
 
 > [!NOTE]
 > You may also define a `Tries` or `RetryFor` attribute or a `retryUntil` method on your [queued event listeners](/docs/{{version}}/events#queued-event-listeners), [queued notifications](/docs/{{version}}/notifications#queueing-notifications) and queued mailables.
@@ -2060,7 +2072,7 @@ php artisan queue:work --timeout=30
 
 If the job exceeds its maximum attempts by continually timing out, it will be marked as failed.
 
-Hypervel checks for timed out jobs using a coroutine timer. With PCNTL enabled, the worker can also recover when PHP code blocks that timer. See [worker timeouts](#worker-timeouts) for cancellation and recovery behavior. You may configure how often the worker checks running jobs using the `--monitor-interval` option:
+Hypervel checks for timed out jobs using a coroutine timer. See [worker timeouts](#worker-timeouts) for cancellation and recovery behavior. You may configure how often the worker checks running jobs using the `--monitor-interval` option:
 
 ```shell
 php artisan queue:work --monitor-interval=1
@@ -2086,7 +2098,7 @@ class ProcessPodcast implements ShouldQueue
 Sometimes, IO blocking processes such as sockets or outgoing HTTP connections may not respect your specified timeout. Therefore, when using these features, you should always attempt to specify a timeout using their APIs as well. For example, when using [Guzzle](https://docs.guzzlephp.org), you should always specify a connection and request timeout value.
 
 > [!WARNING]
-> A job's "timeout" value should always be less than its ["retry after"](#job-expiration) value, allowing time for detection and cleanup. Otherwise, the job may be re-attempted before it has actually finished executing or timed out. The `--timeout` option has no effect when the `queue:work` command is invoked with the `--once` option. The [PCNTL](https://www.php.net/manual/en/book.pcntl.php) PHP extension enables graceful process signals and timeout recovery when PHP code blocks the event loop.
+> A job's "timeout" value should always be less than its ["retry after"](#job-expiration) value, allowing time for detection and cleanup. Otherwise, the job may be re-attempted before it has actually finished executing or timed out. The `--timeout` option has no effect when the `queue:work` command is invoked with the `--once` option.
 
 <a name="failing-on-timeout"></a>
 #### Failing on Timeout
@@ -2339,10 +2351,42 @@ $this->release(10);
 $this->release(now()->plus(seconds: 10));
 ```
 
-If the job defines a [backoff](#dealing-with-failed-jobs), the `releaseUsingBackoff` method releases it with the delay for the current attempt, just as the worker would after an exception. Once the attempts outnumber the configured delays, the last delay is used. A job without a backoff is released for immediate processing:
+If your job defines a [backoff](#dealing-with-failed-jobs), you may use the `releaseUsingBackoff` method to release the job using the delay that its backoff specifies for the current attempt. When the backoff is an array and the job has been attempted more times than the array has values, the last value is used. If the job does not define a backoff, it is released for immediate processing:
 
 ```php
-$this->releaseUsingBackoff();
+use App\Models\Payment;
+use Hypervel\Contracts\Queue\ShouldQueue;
+use Hypervel\Foundation\Queue\Queueable;
+use Hypervel\Queue\Attributes\Backoff;
+use Hypervel\Queue\Attributes\Tries;
+
+#[Tries(4)]
+#[Backoff([10, 30, 60])]
+class CheckPaymentStatus implements ShouldQueue
+{
+    use Queueable;
+
+    /**
+     * Create a new job instance.
+     */
+    public function __construct(
+        public Payment $payment,
+    ) {}
+
+    /**
+     * Execute the job.
+     */
+    public function handle(): void
+    {
+        if ($this->payment->isPending()) {
+            $this->releaseUsingBackoff();
+
+            return;
+        }
+
+        // ...
+    }
+}
 ```
 
 After releasing a job, return from its handler. If a worker-processed job throws after release, the worker reports the exception but does not fail or release that attempt again. Exceptions thrown after release do not count toward `maxExceptions`. The next delivery checks the job's attempt limit as usual.
@@ -2477,6 +2521,8 @@ class ImportCsv implements ShouldQueue
     }
 }
 ```
+
+If a batchable job customizes how it is serialized or restored, such as by defining a `__serialize` or `__unserialize` method, it should keep the `batchId` and `batchPositionId` properties from the `Batchable` trait, along with any chain and routing properties the job uses, such as `chained`, `connection`, and `queue`. Hypervel relies on this state to count each job in a [chain](#chains-and-batches) once, even when the queue delivers the job more than once.
 
 <a name="dispatching-batches"></a>
 ### Dispatching Batches
@@ -2790,37 +2836,20 @@ php artisan queue:retry-batch 32dbc76c-4f82-4749-b610-a639fe0099b5
 <a name="pruning-batches"></a>
 ### Pruning Batches
 
-You should [schedule](/docs/{{version}}/scheduling) the `queue:prune-batches` Artisan command to run daily. It removes old batches and their results whether you store results in the database or Redis:
+The scheduler runs `queue:prune-batches` daily at 02:23 to remove finished batches and their results after 24 hours. In `config/queue.php`, change `batching.pruning.hours` to keep results longer or `batching.pruning.schedule` to choose a different time. If you disable `batching.pruning.enabled` and use Redis batch results, arrange to run the command yourself. It also drains pending result deletions and reconciles batch completions.
 
-```php
-use Hypervel\Support\Facades\Schedule;
+> [!WARNING]
+> Without regular cleanup, finished batches and their results accumulate even after all their jobs have run.
 
-Schedule::command('queue:prune-batches')->daily();
+You can run the command manually with a different retention period:
+
+```shell
+php artisan queue:prune-batches --hours=48
 ```
 
-By default, all finished batches that are more than 24 hours old will be pruned. You may use the `hours` option when calling the command to determine how long to retain batch data. For example, the following command will delete all batches that finished over 48 hours ago:
+Batches that allow failures finish once every job has run, so they are pruned along with other finished batches. If jobs are cleared before they run, their batch may remain unfinished.
 
-```php
-use Hypervel\Support\Facades\Schedule;
-
-Schedule::command('queue:prune-batches --hours=48')->daily();
-```
-
-Sometimes, your `job_batches` table may accumulate batch records for batches that never finished, such as batches whose jobs were cleared from the queue before they could run. Batches that [allow failures](#allowing-failures) finish once every job has run, so they are pruned along with other finished batches. You may instruct the `queue:prune-batches` command to prune these unfinished batch records using the `unfinished` option:
-
-```php
-use Hypervel\Support\Facades\Schedule;
-
-Schedule::command('queue:prune-batches --hours=48 --unfinished=72')->daily();
-```
-
-Likewise, your `job_batches` table may also accumulate batch records for cancelled batches. You may instruct the `queue:prune-batches` command to prune these cancelled batch records using the `cancelled` option:
-
-```php
-use Hypervel\Support\Facades\Schedule;
-
-Schedule::command('queue:prune-batches --hours=48 --cancelled=72')->daily();
-```
+The automatic schedule only prunes finished batches. With database batches, you may also pass `--unfinished=72` or `--cancelled=72` to remove unfinished or cancelled batches older than 72 hours. Choose these options according to your application's retry policy.
 
 <a name="storing-batch-results-in-redis"></a>
 ### Storing Batch Results in Redis
@@ -3157,7 +3186,7 @@ By default, a timeout stops the worker process, including its other running jobs
 
 Use `finally` for cleanup and rethrow cancellation if caught. `CanceledException` extends `Exception`, so a broad `catch (Exception)` also catches it. If job code catches cancellation and completes, releases, or fails the attempt during cleanup, the worker preserves that outcome. If the coroutine remains active after the wait, the worker terminates without running failure handling concurrently with it. A remaining reservation becomes available again normally, but `FailOnTimeout`, ordinary exception counting, and failure callbacks cannot run on that path.
 
-When PHP code blocks the event loop, the PCNTL alarm suspends the blocking coroutine so the timeout monitor can run failure handling before terminating the worker. Recovery, including the job's `failed` method, has `max(1, monitorInterval) + 1` seconds to finish (two seconds by default). A second alarm terminates the process when that deadline expires, even if recovery blocks again. Native calls that block signal handling cannot be interrupted this way. Other jobs interrupted by process termination recover through their queue reservations.
+A job that blocks the event loop also blocks timeout checks and every other job in that worker. While blocked, the worker cannot act on stop signals, `--max-time`, `--max-jobs`, or `queue:restart`. If a job never yields or finishes, the worker needs an external restart. Deployments that need automatic recovery should use a health check that detects a lack of progress.
 
 To cancel only the timed-out job and keep the worker running, set the following property during application boot:
 
@@ -3167,7 +3196,7 @@ use Hypervel\Queue\Worker;
 Worker::$killOnTimeout = false;
 ```
 
-In this mode, the job also receives `Swoole\Coroutine\CanceledException`. Once its code unwinds, the worker handles the timeout using the job's normal retry, backoff, and failure settings, including `FailOnTimeout`, and reports a `Hypervel\Queue\TimeoutExceededException`. Other jobs continue running. Once job execution finishes, the worker's failure handling and completion listeners finish without further timeout cancellation. A job that swallows cancellation and continues running keeps its concurrency slot. This mode does not use the PCNTL recovery alarm: cancellation requires the job to yield, so CPU-bound code cannot be interrupted by the coroutine timer.
+In this mode, the job also receives `Swoole\Coroutine\CanceledException`. Once its code unwinds, the worker handles the timeout using the job's normal retry, backoff, and failure settings, including `FailOnTimeout`, and reports a `Hypervel\Queue\TimeoutExceededException`. Other jobs continue running. Once job execution finishes, the worker's failure handling and completion listeners finish without further timeout cancellation. A job that swallows cancellation and continues running keeps its concurrency slot.
 
 > [!WARNING]
 > Keep `--timeout` comfortably shorter than `retry_after`, with room for the monitor interval, cancellation, and failure cleanup. A timeout is not a guarantee that cleanup or process termination finishes before the reservation expires. Jobs may be delivered again after a worker stops, so make jobs safe to retry and set timeouts on external calls as well.
@@ -3596,6 +3625,8 @@ class ProcessPodcast implements ShouldQueue
 <a name="pruning-failed-jobs"></a>
 ### Pruning Failed Jobs
 
+Scheduled failed-job pruning is disabled by default so failures remain available to retry. To enable it, set `failed.pruning.enabled` to `true` in `config/queue.php`. The task runs daily at 04:29 and keeps 24 hours of failures. Use `failed.pruning.schedule` and `failed.pruning.hours` to change those values. For local file storage, run the scheduler on each node holding failed jobs and leave `Schedule::alwaysOnOneServer()` off.
+
 You may prune the records in your application's `failed_jobs` table by invoking the `queue:prune-failed` Artisan command:
 
 ```shell
@@ -3783,48 +3814,7 @@ When testing code that dispatches jobs, you may wish to instruct Hypervel to not
 
 You may use the `Queue` facade's `fake` method to prevent queued jobs from actually being pushed to the queue. After calling the `Queue` facade's `fake` method, you may then assert that the application attempted to push jobs to the queue:
 
-```php tab=Pest
-<?php
-
-use App\Jobs\AnotherJob;
-use App\Jobs\ShipOrder;
-use Hypervel\Support\Facades\Queue;
-
-test('orders can be shipped', function () {
-    Queue::fake();
-
-    // Perform order shipping...
-
-    // Assert that no jobs were pushed...
-    Queue::assertNothingPushed();
-
-    // Assert a job was pushed to a given queue...
-    Queue::assertPushedOn('queue-name', ShipOrder::class);
-
-    // Assert a job was pushed
-    Queue::assertPushed(ShipOrder::class);
-
-    // Assert a job was pushed exactly once...
-    Queue::assertPushedOnce(ShipOrder::class);
-
-    // Assert a job was pushed twice...
-    Queue::assertPushedTimes(ShipOrder::class, 2);
-
-    // Assert a job was not pushed...
-    Queue::assertNotPushed(AnotherJob::class);
-
-    // Assert that a closure was pushed to the queue...
-    Queue::assertClosurePushed();
-
-    // Assert that a closure was not pushed...
-    Queue::assertClosureNotPushed();
-
-    // Assert the total number of jobs that were pushed...
-    Queue::assertCount(3);
-});
-```
-
-```php tab=PHPUnit
+```php
 <?php
 
 namespace Tests\Feature;
@@ -3918,20 +3908,7 @@ When faking only selected jobs with `Bus::fake([...])`, you may call `Bus::witho
 
 If you only need to fake specific jobs while allowing your other jobs to execute normally, you may pass the class names of the jobs that should be faked to the `fake` method:
 
-```php tab=Pest
-test('orders can be shipped', function () {
-    Queue::fake([
-        ShipOrder::class,
-    ]);
-
-    // Perform order shipping...
-
-    // Assert a job was pushed twice...
-    Queue::assertPushedTimes(ShipOrder::class, 2);
-});
-```
-
-```php tab=PHPUnit
+```php
 public function test_orders_can_be_shipped(): void
 {
     Queue::fake([
@@ -4215,7 +4192,7 @@ Queue::whenJobRunsLongerThan(1000, function (Job $job, float $duration) {
 });
 ```
 
-You may listen for `JobAttempted` to inspect an attempt's `connectionName`, `job`, `exception` and `duration`. The event is dispatched in the job's coroutine. If coroutine cancellation stops the attempt, including a job killed by its timeout, `canceled` is `true` and `successful()` returns `false`; normal completion steps and deferred callbacks are skipped. The event cannot be dispatched if the coroutine remains blocked until the worker exits.
+You may listen for `JobAttempted` to inspect an attempt's `connectionName`, `job`, `exception`, `duration`, and `memoryUsage`. Queue workers report PHP's peak allocated memory in megabytes for the worker process. Earlier and concurrent jobs can contribute to that peak. Synchronous jobs leave `memoryUsage` as `null`. The event is dispatched in the job's coroutine. If coroutine cancellation stops the attempt, including a job killed by its timeout, `canceled` is `true` and `successful()` returns `false`; normal completion steps and deferred callbacks are skipped. The event cannot be dispatched if the coroutine remains blocked until the worker exits.
 
 Hypervel dispatches a `JobQueueing` event immediately before a job is sent to its queue and a `JobQueued` event after the queue accepts it. If the enqueue attempt throws an exception, a `JobQueueingFailed` event is dispatched with the original exception instead. Its `sendAttempted` property is `false` when the attempt failed before the job was handed to the queue backend.
 
@@ -4265,7 +4242,7 @@ When an interrupting signal is delivered to running jobs, Hypervel dispatches a 
 
 Queue workers also dispatch a `WorkerStopping` event before they stop. You may register a listener using `Queue::stopping` in the `boot` method of a service provider. Its `connectionName` and `queue` properties identify the worker, while `terminatesImmediately` is `true` when the process will be terminated as soon as the listeners return. In that case, listeners should not start cleanup that must finish after the listener returns.
 
-When a job times out, the worker normally ends its own process with `SIGKILL`, so a process supervisor sees the signal rather than an exit status. If you need to control how the worker terminates, you may register a callback using `Hypervel\Queue\Worker::killUsing` in a service provider's `boot` method. The callback receives the worker's exit status after the `WorkerStopping` event is dispatched. If the callback returns, the worker is terminated as usual. Exceptions from stopping listeners or the callback are reported and do not prevent termination. During [blocked-loop recovery](#worker-timeouts), emergency termination can occur before stopping listeners or the callback finish.
+When a job times out, the worker normally ends its own process with `SIGKILL`, so a process supervisor sees the signal. When the worker is the main process in a container (PID 1), it exits with the worker's exit status instead. If you need to control how the worker terminates, you may register a callback using `Hypervel\Queue\Worker::killUsing` in a service provider's `boot` method. The callback receives the worker's exit status after the `WorkerStopping` event is dispatched. If the callback returns, the worker is terminated as usual. Exceptions from stopping listeners or the callback are reported and do not prevent termination.
 
 <a name="credits"></a>
 ## Credits

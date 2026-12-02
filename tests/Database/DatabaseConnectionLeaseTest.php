@@ -62,7 +62,6 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use LogicException;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
@@ -546,7 +545,6 @@ class DatabaseConnectionLeaseTest extends TestCase
         $this->assertSame(1, $this->pool()->getIdleCount());
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testAnotherCoroutineCanQueryDuringGracefulProcessShutdown(): void
     {
         $ready = new Channel(1);

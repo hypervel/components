@@ -177,6 +177,11 @@ class Builder implements BuilderContract
     public ?array $orders = null;
 
     /**
+     * The unique column identifying target rows in a limited or joined write.
+     */
+    public ?string $writeKey = null;
+
+    /**
      * The maximum number of records to return.
      */
     public ?int $limit = null;
@@ -1573,11 +1578,12 @@ class Builder implements BuilderContract
             $values = $this->resolveDatePeriodBounds($values);
         }
 
-        $values = is_array($values) ? $values : iterator_to_array($values, false);
+        // Keep only the two bounds the grammar compiles, so a raw bound never shifts the bindings that follow it.
+        $values = array_slice(Arr::flatten($values), 0, 2);
 
         $this->wheres[] = ['type' => $type, 'column' => $column, 'values' => $values, 'boolean' => $boolean, 'not' => $not];
 
-        $this->addBinding(array_slice($this->cleanBindings(Arr::flatten($values)), 0, 2), 'where');
+        $this->addBinding($this->cleanBindings($values), 'where');
 
         return $this;
     }
@@ -2734,11 +2740,12 @@ class Builder implements BuilderContract
             $values = $this->resolveDatePeriodBounds($values);
         }
 
-        $values = is_array($values) ? $values : iterator_to_array($values, false);
+        // Keep only the two bounds the grammar compiles, so a raw bound never shifts the bindings that follow it.
+        $values = array_slice(Arr::flatten($values), 0, 2);
 
         $this->havings[] = ['type' => $type, 'column' => $column, 'values' => $values, 'boolean' => $boolean, 'not' => $not];
 
-        $this->addBinding(array_slice($this->cleanBindings(Arr::flatten($values)), 0, 2), 'having');
+        $this->addBinding($this->cleanBindings($values), 'having');
 
         return $this;
     }
@@ -3271,8 +3278,8 @@ class Builder implements BuilderContract
      */
     public function lock(string|bool $value = true): static
     {
-        if ($this->skipLocked && is_string($value)) {
-            throw new InvalidArgumentException('Skip locked requires lockForUpdate() or sharedLock().');
+        if ($this->skipLocked && is_string($value) && $value !== $this->grammar->getNoKeyUpdateLock()) {
+            throw new InvalidArgumentException('Skip locked requires lockForUpdate(), lockForNoKeyUpdate() or sharedLock().');
         }
 
         $this->lock = $value;
@@ -3292,6 +3299,16 @@ class Builder implements BuilderContract
     }
 
     /**
+     * Lock the selected rows in the table for updating, without blocking foreign key checks on PostgreSQL.
+     *
+     * @return $this
+     */
+    public function lockForNoKeyUpdate(): static
+    {
+        return $this->lock($this->grammar->getNoKeyUpdateLock());
+    }
+
+    /**
      * Share lock the selected rows in the table.
      *
      * @return $this
@@ -3308,8 +3325,8 @@ class Builder implements BuilderContract
      */
     public function skipLocked(): static
     {
-        if (! is_bool($this->lock)) {
-            throw new InvalidArgumentException('Skip locked requires lockForUpdate() or sharedLock().');
+        if (! is_bool($this->lock) && $this->lock !== $this->grammar->getNoKeyUpdateLock()) {
+            throw new InvalidArgumentException('Skip locked requires lockForUpdate(), lockForNoKeyUpdate() or sharedLock().');
         }
 
         $this->skipLocked = true;
@@ -5470,6 +5487,19 @@ class Builder implements BuilderContract
     public function getGrammar(): Grammar
     {
         return $this->grammar;
+    }
+
+    /**
+     * Set the unique, non-null column that identifies rows for limited or joined SQLite writes.
+     * Joined mass pruning on MySQL and MariaDB also uses this column in place of the model's primary key.
+     *
+     * @return $this
+     */
+    public function identifiedBy(string $column): static
+    {
+        $this->writeKey = $column;
+
+        return $this;
     }
 
     /**

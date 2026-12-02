@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Fortify;
 
 use Hypervel\Auth\Events\Verified;
+use Hypervel\Fortify\Fortify;
 use Hypervel\Foundation\Http\FormRequest;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Support\Facades\Event;
@@ -47,6 +48,8 @@ class VerifyEmailControllerTest extends TestCase
             ]
         );
 
+        Fortify::redirectUsing('email-verification', fn () => $this->fail('The intended URL already exists.'));
+
         $response = $this->actingAs($user)
             ->withSession(['url.intended' => 'http://foo.com/bar'])
             ->get($url);
@@ -77,6 +80,9 @@ class VerifyEmailControllerTest extends TestCase
 
         $response->assertStatus(302);
         Event::assertNotDispatched(Verified::class);
+
+        config()->set('fortify.redirects.email-verification', '/account?tag=one&tag=two&verified=0#email');
+        $this->actingAs($user)->get($url)->assertRedirect('/account?tag=one&tag=two&verified=1#email');
     }
 
     public function testEmailIsNotVerifiedIfIdDoesNotMatch(): void

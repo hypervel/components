@@ -42,8 +42,14 @@
     - [Rendering Apps From Tools](#rendering-apps-from-tools)
     - [App Tool Visibility](#app-tool-visibility)
     - [App Configuration](#app-configuration)
+- [Skills](#skills)
+    - [Creating Skills](#creating-skills)
+    - [Registering Skills](#registering-skills)
+    - [Custom Skill URIs](#custom-skill-uris)
+    - [Conditional Skill Registration](#conditional-skill-registration)
 - [Metadata](#metadata)
 - [Icons](#icons)
+- [Client Capabilities](#client-capabilities)
 - [Authentication](#authentication)
     - [OAuth 2.1](#oauth)
     - [Sanctum](#sanctum)
@@ -830,6 +836,14 @@ class CurrentWeatherTool extends Tool
 ```
 
 When using web-based servers, streaming responses automatically open an SSE (Server-Sent Events) stream. Notifications are sent as they are yielded; other responses are collected into the final result.
+
+To emit standard MCP progress notifications (`notifications/progress`), yield `Response::progress` from your generator. You may provide the current progress value along with optional `total` and `message` arguments:
+
+```php
+yield Response::progress($index + 1, total: count($locations), message: "Checking {$location}...");
+```
+
+The server automatically attaches the request's `_meta.progressToken` to each progress notification. If the client did not include a `progressToken` with the request, progress notifications are omitted.
 
 For the `2026-07-28` protocol, disconnecting the HTTP client cancels stream production. Put resource cleanup in `finally` blocks and allow coroutine cancellation to propagate. Older protocol versions finish producing the response after a disconnect. See [stream cancellation](/docs/{{version}}/responses#canceling-disconnected-streams) for the HTTP server's cancellation behavior and limitations.
 
@@ -1722,6 +1736,107 @@ public function appMeta(): AppMeta
 
 For the complete protocol reference, including the full client-side API and schema details, see the official [MCP Apps documentation](https://modelcontextprotocol.io/extensions/apps/overview).
 
+<a name="skills"></a>
+## Skills
+
+Hypervel MCP supports serving [Agent Skills](https://agentskills.io/specification) through the [MCP Skills extension](https://skills.extensions.modelcontextprotocol.io/specification/beta/skills) (`io.modelcontextprotocol/skills`). Clients discover skills via `skills/list` and `skills/get` and read their files through `resources/read`. Registering skills automatically advertises the extension and the `resources` capability. Only each skill's `SKILL.md` appears in `resources/list`.
+
+<a name="creating-skills"></a>
+### Creating Skills
+
+To generate a skill class and starter `SKILL.md` file, run the `make:mcp-skill` Artisan command:
+
+```shell
+php artisan make:mcp-skill ReleaseChecklist
+```
+
+This creates `app/Mcp/Skills/ReleaseChecklist.php` and `resources/skills/release-checklist/SKILL.md`. Each `SKILL.md` must begin with a YAML frontmatter block whose `name` matches the directory name (lowercase letters, digits, and hyphens, up to 64 characters) and includes a `description` (up to 1,024 characters):
+
+```markdown
+---
+name: release-checklist
+description: Prepare a release using the bundled checklist.
+---
+
+# Release Checklist
+
+Read [the checklist](references/checklist.md) before preparing a release.
+```
+
+Dotfiles, dot directories, and symbolic links are skipped, and each skill is limited to 512 files and 16 MiB in total.
+
+<a name="registering-skills"></a>
+### Registering Skills
+
+Register skill classes, `Skill` instances, or directory paths (absolute or relative to `resources/`) in your server's `$skills` property:
+
+```php
+<?php
+
+namespace App\Mcp\Servers;
+
+use App\Mcp\Skills\ReleaseChecklist;
+use Hypervel\Mcp\Server;
+use Hypervel\Mcp\Server\Skill;
+
+class OperationsServer extends Server
+{
+    /**
+     * The skills registered with this MCP server.
+     *
+     * @var array<int, class-string<Skill>|Skill|string>
+     */
+    protected array $skills = [
+        ReleaseChecklist::class,
+        'skills/house-style',
+    ];
+}
+```
+
+Invalid or duplicate skills are reported and skipped so they do not affect other skills or resources on the server.
+
+<a name="custom-skill-uris"></a>
+### Custom Skill URIs
+
+By default, a skill's URI is `skill://{name}/SKILL.md`. You may customize the URI using the `#[Uri]` attribute on a `Skill` class, provided it ends with `/{name}/SKILL.md`:
+
+```php
+use Hypervel\Mcp\Server\Attributes\Uri;
+use Hypervel\Mcp\Server\Skill;
+
+#[Uri('skill://team/release-checklist/SKILL.md')]
+class TeamReleaseChecklist extends Skill
+{
+    public function path(): string
+    {
+        return 'skills/release-checklist';
+    }
+}
+```
+
+<a name="conditional-skill-registration"></a>
+### Conditional Skill Registration
+
+Like tools, prompts, and resources, a `Skill` class may define a `shouldRegister` method. The container resolves its dependencies at request time. Returning `false` hides the skill from all skill and resource endpoints:
+
+```php
+use Hypervel\Contracts\Config\Repository;
+use Hypervel\Mcp\Server\Skill;
+
+class HouseStyle extends Skill
+{
+    public function path(): string
+    {
+        return 'skills/house-style';
+    }
+
+    public function shouldRegister(Repository $config): bool
+    {
+        return $config->boolean('mcp.skills.house_style', true);
+    }
+}
+```
+
 <a name="metadata"></a>
 ## Metadata
 
@@ -1828,6 +1943,30 @@ Icons defined via the attribute and the `icons` method are combined automaticall
 
 </div>
 
+<a name="client-capabilities"></a>
+## Client Capabilities
+
+Inside any tool, prompt, or resource handler, you may use the `clientSupports` method on the `Hypervel\Mcp\Request` instance to inspect the capabilities declared in the current request's metadata. The following handler uses dot notation to check for `sampling.tools`.
+
+```php
+use Hypervel\Mcp\Request;
+use Hypervel\Mcp\Response;
+
+/**
+ * Handle the tool request.
+ */
+public function handle(Request $request): Response
+{
+    if ($request->clientSupports('sampling.tools')) {
+        // ...
+    }
+
+    return Response::text('Done.');
+}
+```
+
+Capability objects declared as arrays (including empty objects such as `['sampling' => ['tools' => []]]`) evaluate to `true`. Boolean capability flags are returned as declared, so `['roots' => ['listChanged' => true]]` returns `true` for `roots.listChanged` while `['sampling' => ['enabled' => false]]` returns `false` for `sampling.enabled`. If a legacy client declares a capability only during initialization, `clientSupports` returns `false` for that capability on later requests.
+
 <a name="authentication"></a>
 ## Authentication
 
@@ -1879,6 +2018,17 @@ Mcp::web('/mcp/weather', WeatherExample::class)
         CheckTokenAudience::using(config()->string('services.weather_mcp.resource')),
         CheckToken::using('mcp:use'),
     ]);
+```
+
+If your application serves protected-resource metadata from an external or custom URL, you may override the `resource_metadata` URL advertised in `WWW-Authenticate` challenges in the `boot` method of your `AppServiceProvider`. Return a URL string to override the default, or `null` to fall back to the named protected-resource metadata route:
+
+```php
+use Hypervel\Http\Request;
+use Hypervel\Mcp\Server\Middleware\AddWwwAuthenticateHeader;
+
+AddWwwAuthenticateHeader::resolveResourceMetadataUrlUsing(
+    fn (Request $request): ?string => config()->nullableString('services.mcp.metadata_url')
+);
 ```
 
 <a name="new-passport-installation"></a>
@@ -2148,7 +2298,12 @@ use Hypervel\Support\Facades\Auth;
 Mcp::oAuthRoutesFor('projects', function (string $client, TokenSet $token): RedirectResponse {
     Auth::user()->update([
         'projects_token' => $token->accessToken,
+        'projects_refresh_token' => $token->refreshToken,
+        'projects_token_expires_at' => $token->expiresAt,
         'projects_scope' => $token->scope,
+        'projects_client_id' => $token->clientId,
+        'projects_client_secret' => $token->clientSecret,
+        'projects_token_auth_method' => $token->tokenEndpointAuthMethod?->value,
     ]);
 
     return redirect('/chat');
@@ -2176,7 +2331,28 @@ public function tools(): iterable
 }
 ```
 
-Store tokens using [encrypted casts](/docs/{{version}}/eloquent-mutators#encrypted-casting) and hide them from model serialization. If the service issues expiring tokens, also persist the refresh token and expiry information from the `TokenSet` and handle renewal before making tool calls. For queued agents, resolve credentials from an explicitly provided user instead of `Auth::user()`.
+Store tokens using [encrypted casts](/docs/{{version}}/eloquent-mutators#encrypted-casting) and hide them from model serialization. If the service issues expiring tokens, persist the refresh token, expiry time, and—for dynamically registered or metadata-document clients—the `clientId`, `clientSecret`, and `tokenEndpointAuthMethod` from the `TokenSet`, then renew the token before making tool calls:
+
+```php
+use Hypervel\Mcp\Client\OAuth\Enums\TokenEndpointAuthMethod;
+use Hypervel\Mcp\Facades\Mcp;
+
+$refreshed = Mcp::client('projects')->oAuthClient()->refreshCredentials(
+    refreshToken: $user->projects_refresh_token,
+    clientId: $user->projects_client_id,
+    clientSecret: $user->projects_client_secret,
+    authMethod: TokenEndpointAuthMethod::tryFrom((string) $user->projects_token_auth_method),
+);
+
+$user->update([
+    'projects_token' => $refreshed->accessToken,
+    'projects_refresh_token' => $refreshed->refreshToken,
+    'projects_token_expires_at' => $refreshed->expiresAt,
+    'projects_token_auth_method' => $refreshed->tokenEndpointAuthMethod?->value,
+]);
+```
+
+For queued agents, resolve credentials from an explicitly provided user instead of `Auth::user()`.
 
 > [!NOTE]
 > `Mcp::oAuthRoutesFor` connects your users to an external service. In contrast, `Mcp::oauthRoutes` allows external AI clients to authenticate to your own MCP servers using Passport. You do not need Passport or `Mcp::oauthRoutes` for the account-linking flow above.
@@ -2211,15 +2387,15 @@ If you set a custom `redirectUri` through `withOAuth`, also include it in `clien
 <a name="client-oauth-scopes"></a>
 #### OAuth Scopes and Authorization Challenges
 
-Hypervel uses the scopes requested by the server's authorization challenge. When there is no challenge scope, it uses the `scope` configured through `withOAuth`, or the scopes advertised in the server's protected resource metadata. If none are available, it omits the scope parameter. To request a particular scope, pass it explicitly:
+Hypervel uses the scopes requested by the server's authorization challenge. When there is no challenge scope, it uses the `scope` configured through `withOAuth`, or the scopes advertised in the server's protected resource metadata. If none are available, it omits the scope parameter. When requesting authorization with no configured `scope` and a non-empty scope list, Hypervel also appends `offline_access` if the authorization server advertises it in `scopes_supported`. To request a particular scope, pass it explicitly:
 
 ```php
 $client = Client::web('https://mcp.example.com/mcp')->withOAuth(scope: 'mcp:use');
 ```
 
-Token refreshes use the configured or challenged scope without adding advertised scopes. When neither is supplied, the authorization server preserves the original grant. `TokenSet::$scope` contains the scope returned by the server, or the requested scope when the server leaves it unchanged and omits it from the response.
+Token refreshes send only the configured `scope` without adding advertised scopes or `offline_access`. When no scope is configured, the parameter is omitted so the authorization server preserves the original grant. `TokenSet::$scope` contains the scope returned by the server, or the requested scope when the server leaves it unchanged and omits it from the response.
 
-When a server requires authorization, the client throws `AuthorizationRequiredException`. Pass its challenge parameters to the named client's connect route using a signed URL. The signature prevents visitors from replacing discovery hints and directing your application's credentials to another authorization server. If the user already has a token, include its stored scopes so authorizing another operation preserves the permissions previously granted:
+When a server requires authorization, the client throws `AuthorizationRequiredException`. Pass its challenge parameters to the named client's connect route using a signed URL. The signature prevents visitors from replacing discovery hints and directing your application's credentials to another authorization server. Hypervel automatically remembers scopes requested earlier in the current session when stepping up to a challenged scope; if the user already has a stored token from an earlier session, include its stored scopes so reauthorization preserves the permissions previously granted:
 
 ```php
 use Hypervel\Mcp\Client\Exceptions\AuthorizationRequiredException;
@@ -2437,20 +2613,7 @@ You may write unit tests for your MCP servers, tools, resources, and prompts.
 
 To get started, create a new test case and invoke the desired primitive on the server that registers it. For example, to test a tool on the `WeatherServer`:
 
-```php tab=Pest
-test('tool', function (): void {
-    $response = WeatherServer::tool(CurrentWeatherTool::class, [
-        'location' => 'New York City',
-        'units' => 'fahrenheit',
-    ]);
-
-    $response
-        ->assertOk()
-        ->assertSee('The current weather in New York City is 72°F and sunny.');
-});
-```
-
-```php tab=PHPUnit
+```php
 public function testTool(): void
 {
     $response = WeatherServer::tool(CurrentWeatherTool::class, [
@@ -2475,6 +2638,14 @@ You may also act as an authenticated user by chaining the `actingAs` method befo
 
 ```php
 $response = WeatherServer::actingAs($user)->tool(...);
+```
+
+To simulate a client that advertises specific [client capabilities](#client-capabilities), chain `withClientCapabilities` before invoking a tool, prompt, resource, or completion. By default, the test client declares no capabilities:
+
+```php
+$response = WeatherServer::withClientCapabilities([
+    'sampling' => ['tools' => []],
+])->tool(CurrentWeatherTool::class);
 ```
 
 Once you receive the response, you may use various assertion methods to verify the content and status of the response.
@@ -2548,6 +2719,13 @@ $response->assertHasErrors([
 ]);
 ```
 
+To assert that a JSON-RPC error response carries a specific error code and, optionally, error `data`, use the `assertErrorCode` method:
+
+```php
+$response->assertErrorCode(-32602);
+$response->assertErrorCode(-32021, ['requiredCapabilities' => ['sampling' => []]]);
+```
+
 You may assert that a response does not contain an error using the `assertHasNoErrors` method:
 
 ```php
@@ -2576,6 +2754,14 @@ $response->assertSentNotification('processing/progress', [
 ]);
 
 $response->assertNotificationCount(5);
+```
+
+For streaming tools that yield `Response::progress`, you may assert the emitted progress notifications using `assertSentProgress`:
+
+```php
+$response
+    ->assertSentProgress(1, total: 2, message: 'Checking Paris...')
+    ->assertSentProgress(2, total: 2, message: 'Checking London...');
 ```
 
 Finally, if you wish to inspect the raw response content, you may use the `dd` or `dump` methods to output the response for debugging purposes:

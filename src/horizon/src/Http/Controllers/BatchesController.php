@@ -12,9 +12,12 @@ use Hypervel\Horizon\Jobs\RetryFailedJob;
 use Hypervel\Http\Request;
 use Hypervel\Support\Facades\Config;
 use Hypervel\Support\Facades\DB;
+use ReflectionMethod;
 
 class BatchesController extends Controller
 {
+    private const int PER_PAGE = 50;
+
     /**
      * Create a new controller instance.
      *
@@ -32,15 +35,27 @@ class BatchesController extends Controller
     public function index(Request $request): array
     {
         try {
-            $batches = $request->filled('query')
-                ? $this->searchBatches($request)
-                : $this->batches->get(50, $request->query('before_id'));
+            if ($request->filled('query')) {
+                return $this->searchBatches($request);
+            }
+
+            $before = $request->query('before_id');
+            if ($this->inheritsDatabaseMethod('get')) {
+                [$batches, $next] = $this->batches->getPage(self::PER_PAGE, $before);
+            } else {
+                $batches = $this->batches->get(self::PER_PAGE + 1, $before);
+                $hasMore = count($batches) > self::PER_PAGE;
+                $batches = array_slice($batches, 0, self::PER_PAGE);
+                $next = $hasMore ? $batches[array_key_last($batches)]->id : null;
+            }
         } catch (QueryException $e) {
             $batches = [];
+            $next = null;
         }
 
         return [
             'batches' => $batches,
+            'next_before_id' => $next,
         ];
     }
 
@@ -64,18 +79,40 @@ class BatchesController extends Controller
                     ->orWhereRaw("lower(id) like lower(?) escape '!'", [$pattern]);
             })
             ->orderByDesc('id')
-            ->limit(50)
+            ->limit(self::PER_PAGE + 1)
             ->when($beforeId !== null && $beforeId !== '', fn ($q) => $q->where('id', '<', $beforeId))
             ->pluck('id');
 
-        if ($this->batches instanceof DatabaseBatchRepository) {
-            return $this->batches->findMany($ids->all());
+        // Advance past the candidates we examined even if find() hides the last one.
+        $hasMore = $ids->count() > self::PER_PAGE;
+        $ids = $ids->take(self::PER_PAGE);
+
+        // A repository that customizes find() keeps deciding which batches a search may return.
+        if ($this->inheritsDatabaseMethod('find')) {
+            $batches = $this->batches->findMany($ids->all());
+        } else {
+            // Load progress here so a batch deleted before the response is serialized is left out.
+            $batches = $ids->map(fn ($id) => $this->batches->find($id)?->loadMissingJobCounts())
+                ->filter()
+                ->values()
+                ->all();
         }
 
-        return $ids->map(fn ($id) => $this->batches->find($id))
-            ->filter()
-            ->values()
-            ->all();
+        return [
+            'batches' => $batches,
+            'next_before_id' => $hasMore ? $ids->last() : null,
+        ];
+    }
+
+    /**
+     * Determine whether the repository uses the database implementation of a lookup.
+     *
+     * @phpstan-assert-if-true =DatabaseBatchRepository $this->batches
+     */
+    private function inheritsDatabaseMethod(string $method): bool
+    {
+        return $this->batches instanceof DatabaseBatchRepository
+            && (new ReflectionMethod($this->batches, $method))->getDeclaringClass()->getName() === DatabaseBatchRepository::class;
     }
 
     /**

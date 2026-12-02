@@ -115,11 +115,32 @@ class PasswordBrokerManager implements FactoryContract
                 $expire * 60,
                 $throttle,
                 $config['connection'] ?? null,
+                $this->cleanupAgeFor($config),
             ),
             default => throw new InvalidArgumentException(
                 "Password resetter driver [{$config['driver']}] is not defined."
             ),
         };
+    }
+
+    /**
+     * Get the cleanup age in seconds for the broker's token table.
+     *
+     * Match by table name because a broker without a fixed connection uses the current
+     * coroutine's default connection and can share another broker's token rows.
+     */
+    protected function cleanupAgeFor(array $broker): int
+    {
+        $config = $this->app->make('config');
+        $minutes = $broker['expire'] ?? self::DEFAULT_EXPIRE_MINUTES;
+
+        foreach ($config->array('auth.passwords') as $other) {
+            if (($other['driver'] ?? null) === 'database' && $other['table'] === $broker['table']) {
+                $minutes = max($minutes, $other['expire'] ?? self::DEFAULT_EXPIRE_MINUTES);
+            }
+        }
+
+        return $minutes * 60;
     }
 
     /**

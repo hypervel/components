@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Horizon;
 
+use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
@@ -23,10 +24,20 @@ class HorizonServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        $config = $this->app->make('config');
+
         Route::middlewareGroup('horizon', [
             SentinelMiddleware::class . ':horizon',
-            ...$this->app->make('config')->array('horizon.middleware'),
+            ...$config->array('horizon.middleware'),
         ]);
+
+        $this->callAfterResolving(Schedule::class, static function (Schedule $schedule) use ($config): void {
+            if ($config->boolean('horizon.metrics.snapshots.enabled', true)) {
+                $schedule->command('horizon:snapshot')
+                    ->cron($config->string('horizon.metrics.snapshots.schedule', Console\SnapshotCommand::DEFAULT_SCHEDULE))
+                    ->runInBackground();
+            }
+        });
 
         $this->normalizeConfig();
         $this->registerEvents();

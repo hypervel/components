@@ -217,6 +217,9 @@ To install Ably support manually, you should install the Ably PHP SDK using the 
 composer require ably/pubsub-server
 ```
 
+> [!NOTE]
+> If your Ably configuration includes the `environment` or `restHost` options, you should replace them with the `endpoint` option, as these options are ignored by version 2 of `ably/pubsub-server`. For more information, please consult Ably's [upgrade guide](https://github.com/ably/ably-pubsub-php/blob/main/UPDATING.md).
+
 Next, you should configure your Ably credentials in the `config/broadcasting.php` configuration file. An example Ably configuration is already included in this file, allowing you to quickly specify your key. Typically, this value should be set via the `ABLY_KEY` [environment variable](/docs/{{version}}/configuration#environment-configuration):
 
 ```ini
@@ -1911,7 +1914,7 @@ window.Pusher = Pusher;
 <a name="model-broadcasting"></a>
 ## Model Broadcasting
 
-> [!WARNING]
+> [!NOTE]
 > Before reading the following documentation about model broadcasting, we recommend you become familiar with the general concepts of Hypervel's model broadcasting services as well as how to manually create and listen to broadcast events.
 
 It is common to broadcast events when your application's [Eloquent models](/docs/{{version}}/eloquent) are created, updated, or deleted. Of course, this can easily be accomplished by manually [defining custom events for Eloquent model state changes](/docs/{{version}}/eloquent#events) and marking those events with the `ShouldBroadcast` interface.

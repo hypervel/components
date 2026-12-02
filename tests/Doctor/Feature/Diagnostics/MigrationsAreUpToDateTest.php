@@ -66,6 +66,22 @@ class MigrationsAreUpToDateTest extends TestCase
         }
     }
 
+    public function testDoesNotReportMigrationsFromALookalikeDatabaseDirectory(): void
+    {
+        $root = ParallelTesting::tempDir('DoctorMigrationPaths');
+        File::deleteDirectory($root);
+
+        try {
+            File::ensureDirectoryExists($root . '/database a/migrations');
+            touch($root . '/database a/migrations/2024_01_01_000000_other_project.php');
+            $this->app->useDatabasePath($root . '/database [a]');
+
+            $this->assertSame('The application does not have migration files.', (new MigrationsAreUpToDate)->check()->summary);
+        } finally {
+            File::deleteDirectory($root);
+        }
+    }
+
     public function testOffersToCreateTheMigrationRepositoryLocally(): void
     {
         $this->app->instance('migrator', new class {

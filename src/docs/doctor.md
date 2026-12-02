@@ -62,7 +62,7 @@ First-party fixes cover deterministic local repairs such as creating a missing `
 
 Environment-file checks use the file selected by your application. A missing environment file is skipped in production, where deployment variables may be supplied externally. Doctor does not untrack files from Git or replace conflicting storage links automatically.
 
-Run repairs as maintenance operations without concurrent application traffic. Repairs may change deployment files, run migrations, or update process-wide configuration. After changing deployment settings, run `php artisan server:reload` or restart the server so running workers use the new settings.
+Run repairs as maintenance operations without concurrent application traffic. Repairs may change deployment files, run migrations, or update process-wide configuration. After changing deployment settings, restart the server so its workers use the new settings.
 
 > [!NOTE]
 > Fixes are only available with the CLI and agent [output formats](#output-formats). With agent output, `--fix` applies every available deterministic fix and reports the outcomes in the payload's `fixes` array. Doctor rejects `--fix` with the JSON and GitHub report formats so machine-readable reports never mutate the application.
@@ -193,7 +193,7 @@ The `pass` and `warn` methods build results from the diagnostic's named messages
 
 Doctor ships with a focused suite of diagnostics that cover common configuration, environment, dependency, database, queue, and storage problems. The default suite includes:
 
-- **Environment** — the selected environment file, `APP_KEY`, PHP version constraints, and required and recommended PHP extensions.
+- **Environment** — the selected environment file, `APP_KEY`, PHP version constraints, required and recommended PHP extensions, and [CLI OPcache in production](/docs/{{version}}/deployment#php-configuration).
 - **Composer** — installed dependencies, optimized autoload validation, an [authoritative class map in production](/docs/{{version}}/deployment#autoloader-optimization), lock-file consistency, and local repairs for eligible dependency problems.
 - **Configuration** — configuration files can be loaded and cached, configuration values required by the active drivers are set, and bootstrap cache files are reported when their presence does not match the current environment.
 - **Database** — the default connection is reachable, including its selectable read and write records. Explicit `::read` or `::write` defaults check that role. Doctor also checks the selected SQLite database file and can apply pending migrations automatically in local environments.

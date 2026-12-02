@@ -11,7 +11,6 @@ use Hypervel\Tests\Console\Fixtures\ComponentsFactory;
 use Hypervel\Tests\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 
@@ -103,7 +102,6 @@ class DeleteDirectoriesTest extends TestCase
     }
 
     #[Test]
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function itDeletesLiveAndBrokenLinksWithoutTouchingTheirTargets(): void
     {
         $filesystem = new Filesystem;

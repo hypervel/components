@@ -482,13 +482,7 @@ return $user->createToken(
 )->plainTextToken;
 ```
 
-If you have configured a token expiration time for your application, you may also wish to [schedule a task](/docs/{{version}}/scheduling) to prune your application's expired tokens. Thankfully, Sanctum includes a `sanctum:prune-expired` Artisan command that you may use to accomplish this. For example, you may configure a scheduled task to delete all expired token database records that have been expired for at least 24 hours:
-
-```php
-use Hypervel\Support\Facades\Schedule;
-
-Schedule::command('sanctum:prune-expired --hours=24')->daily();
-```
+Sanctum schedules `sanctum:prune-expired` daily at 01:37. It removes tokens that have been expired for 24 hours, including tokens with an individual `expires_at` even if you have no global expiry. In `config/sanctum.php`, use `pruning.hours` to change the retention period, `pruning.schedule` to change the time, or `pruning.enabled` to disable the task. You may also run `php artisan sanctum:prune-expired --hours=24` manually.
 
 <a name="spa-authentication"></a>
 ## SPA Authentication
@@ -765,23 +759,7 @@ Event::listen(function (TokenAuthenticated $event): void {
 
 While testing, the `Sanctum::actingAs` method may be used to authenticate a user and specify which abilities should be granted to their token:
 
-```php tab=Pest
-use App\Models\User;
-use Hypervel\Sanctum\Sanctum;
-
-test('task list can be retrieved', function () {
-    Sanctum::actingAs(
-        User::factory()->create(),
-        ['view-tasks']
-    );
-
-    $response = $this->get('/api/task');
-
-    $response->assertOk();
-});
-```
-
-```php tab=PHPUnit
+```php
 use App\Models\User;
 use Hypervel\Sanctum\Sanctum;
 

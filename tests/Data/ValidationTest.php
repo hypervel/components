@@ -2527,6 +2527,39 @@ class ValidationTest extends TestCase
             ]);
     }
 
+    public function testRuleSetsPreserveLiteralPipesAndStructuredParameters(): void
+    {
+        $dataClass = new class extends Data {
+            #[ValidationRule('regex:/^[A-Z]+$/|max:3')]
+            public string $code;
+
+            #[ValidationRule([['in', 'a|b', 'c']])]
+            public string $choice;
+
+            #[ValidationRule([['RequiredIf', 'code', 'XYZ']])]
+            public string $note;
+
+            public string $label;
+
+            /**
+             * Get the validation rules.
+             */
+            public static function rules(): array
+            {
+                return ['label' => ['in:x|y']];
+            }
+        };
+
+        $valid = ['code' => 'ABC', 'choice' => 'a|b', 'label' => 'x|y'];
+
+        DataValidationAsserter::for($dataClass)
+            ->assertOk($valid)
+            ->assertErrors([...$valid, 'code' => 'ABCD'])
+            ->assertErrors([...$valid, 'code' => 'XYZ'])
+            ->assertErrors([...$valid, 'choice' => 'a'])
+            ->assertErrors([...$valid, 'label' => 'x']);
+    }
+
     public function testCanHandleAStringAsWrongPayload(): void
     {
         DataValidationAsserter::for(NestedData::class)

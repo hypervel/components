@@ -4,15 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Database\MariaDb;
 
+use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Database\Query\JoinClause;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
-#[RequiresOperatingSystem('Linux|Darwin')]
 #[RequiresPhpExtension('pdo_mysql')]
 class DatabaseMariaDbConnectionTest extends MariaDbTestCase
 {
@@ -23,6 +22,13 @@ class DatabaseMariaDbConnectionTest extends MariaDbTestCase
     public const string JSON_COL = 'json_col';
 
     public const float FLOAT_VAL = 0.2;
+
+    protected function defineEnvironment(ApplicationContract $app): void
+    {
+        parent::defineEnvironment($app);
+
+        $app->make('config')->set('database.connections.mariadb.emulate_prepares', true);
+    }
 
     protected function afterRefreshingDatabase(): void
     {

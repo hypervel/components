@@ -7,6 +7,7 @@ Documentation: https://hypervel.org/docs/sanctum
 
 ## Differences From Laravel
 
+- Sanctum schedules expired token pruning automatically. Move the retention period from a manual `sanctum:prune-expired` schedule into `sanctum.pruning.hours`.
 - Hypervel only supports the `id|token` format returned by `createToken()`. Laravel's legacy plain-token lookup is omitted because Hypervel's token cache and invalidation paths are keyed by token ID.
 - Hypervel includes optional token and tokenable lookup caching for Swoole workers. Missing token IDs are cached as `null` for the configured TTL. Missing tokenable models are not cached because their visibility may depend on the current query context.
 - When caching is enabled, the selected personal-access-token model, configured Sanctum guard provider models, and stock Eloquent graph containers are added to the cache class policy automatically. Applications declare custom-provider morph targets, nested relations, custom containers, and other application-owned objects with `Cache::allowSerializableClassesUsing()` during provider boot.

@@ -87,7 +87,7 @@ Use `array` for request-local test and scratch data. Use `worker-array` only whe
 <a name="serializable-cached-objects"></a>
 ### Serializable Cached Objects
 
-Hypervel applies one global class policy to PHP-serialized cache values. By default, `serializable_classes` is `false`, so PHP may instantiate only classes contributed by framework, package, and application providers. Auth and Sanctum contribute their configured root models and Hypervel contributes the standard Eloquent collection and pivot classes they use.
+Hypervel applies one global class policy to PHP-serialized cache values. By default, `serializable_classes` is `false`, so PHP may instantiate only classes contributed by framework, package, and application providers. When their caching is enabled, Auth and Sanctum contribute their configured root models and the standard Eloquent collection and pivot classes they use.
 
 Set this option to an array to add application-owned classes, or to `null` / `true` to allow every class:
 
@@ -97,7 +97,7 @@ Set this option to an array to add application-owned classes, or to `null` / `tr
 ],
 ```
 
-You should generally list only the application-owned classes your cached values require. Allowing every class permits any class named in a cached value to be instantiated when the value is read.
+You should generally list only the application-owned classes your cached values require. Allowing every class permits any class named in a cached value to be instantiated when the value is read. Even with an allowlist, only trusted code should be able to write to your cache.
 
 Packages and applications may contribute classes lazily from a service provider's `boot` method. Contributions are combined with the configured array in registration order, and duplicates are removed:
 
@@ -149,6 +149,8 @@ php artisan make:cache-table
 php artisan migrate
 ```
 
+The scheduler removes expired database cache entries at 11 minutes past each hour. Configure `pruning.database.schedule` or disable the task with `pruning.database.enabled` in `config/cache.php`. By default, it prunes database stores backing your default cache, including stack and failover layers. To prune specific stores instead, list their names in `pruning.database.stores`. You can also run `php artisan cache:prune-db-expired` manually or pass one or more store names.
+
 <a name="redis"></a>
 #### Redis
 
@@ -174,6 +176,8 @@ You may run the `cache:redis-doctor` command to verify your Redis cache configur
 ```shell
 php artisan cache:redis-doctor
 ```
+
+Cache operations, locks, and funnels need replies from Redis as they run, so they cannot use a Redis connection while it is queuing a pipeline or transaction. Calling them inside a `pipeline` or `transaction` callback on the connection they use throws a `LogicException`, so make those calls before or after the pipeline.
 
 <a name="storage"></a>
 #### Storage
@@ -840,7 +844,7 @@ php artisan cache:prune-stale-tags
 php artisan cache:prune-stale-tags redis
 ```
 
-You may schedule this command to run periodically based on how often tagged cache entries are written and expired by your application.
+The scheduler prunes Redis tag indexes daily at 03:43 when Redis backs the default cache, including its stack or failover layers. In `config/cache.php`, set `pruning.stale_tags.schedule` to change the time or `pruning.stale_tags.enabled` to `false` to disable the task. To select specific stores instead, set `pruning.stale_tags.stores` to their names. Multiple stores are pruned in order, just as when you pass them to the command.
 
 <a name="atomic-locks"></a>
 ## Atomic Locks
@@ -1216,8 +1220,8 @@ Hypervel includes several Artisan commands for working with cache stores:
 | `cache:clear [store] --tags=tag-a,tag-b` | Flush tagged cache entries for a store that supports tags. |
 | `cache:clear [store] --locks` | Flush cache locks for a store that supports lock flushing. |
 | `cache:forget {key} [store]` | Forget a single cache key. |
-| `cache:prune-db-expired [store]` | Prune expired rows from a database cache store. |
-| `cache:prune-stale-tags [store]` | Prune stale Redis tag index entries. |
+| `cache:prune-db-expired [store...]` | Prune expired rows from a database cache store. |
+| `cache:prune-stale-tags [store...]` | Prune stale Redis tag index entries. |
 | `cache:redis-doctor [--store=]` | Run diagnostic checks against a Redis cache store. |
 | `cache:redis-benchmark [--store=]` | Benchmark Redis cache scenarios, including tag modes, bulk operations, and reads. |
 | `make:cache-table` | Create the `cache` and `cache_locks` table migrations. |

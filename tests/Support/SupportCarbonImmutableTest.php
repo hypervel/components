@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Support;
 
 use Carbon\CarbonImmutable as BaseCarbonImmutable;
+use Carbon\Exceptions\ImmutableException;
+use Carbon\Exceptions\InvalidFormatException;
+use Carbon\OverflowMode;
 use DateTimeInterface;
 use Hypervel\Support\Carbon;
 use Hypervel\Support\CarbonImmutable;
@@ -16,6 +19,55 @@ use Symfony\Component\VarDumper\VarDumper;
 
 class SupportCarbonImmutableTest extends TestCase
 {
+    public function testSqlTimestampParsingPreservesWarningsAndMicroseconds(): void
+    {
+        foreach ([CarbonImmutable::class, Carbon::class] as $class) {
+            $format = 'Y-m-d H:i:s.u';
+            $input = '2025-02-29 12:34:56.000007';
+            $expected = BaseCarbonImmutable::createFromFormat($format, $input);
+            $warnings = BaseCarbonImmutable::getLastErrors();
+
+            $date = $class::createFromFormat($format, $input);
+
+            $this->assertInstanceOf($class, $date);
+            $this->assertSame($expected->format('Y-m-d H:i:s.u e'), $date->format('Y-m-d H:i:s.u e'));
+            $this->assertSame($warnings, $class::getLastErrors());
+            $class::createFromFormat('Y-m-d H:i:s', '2025-03-01 12:34:56');
+            $this->assertFalse($class::getLastErrors());
+        }
+    }
+
+    public function testSqlTimestampParsingConsultsTheConfiguredTestClock(): void
+    {
+        $calls = 0;
+        $now = new CarbonImmutable('2026-01-01');
+        $clock = static function () use (&$calls, $now): CarbonImmutable {
+            ++$calls;
+            return $now;
+        };
+
+        CarbonImmutable::withTestNow($clock, static fn () => CarbonImmutable::createFromFormat('Y-m-d H:i:s', '2026-01-02 12:34:56'));
+
+        $this->assertSame(1, $calls);
+    }
+
+    public function testSqlTimestampParsingRetainsCarbonPropertyBehavior(): void
+    {
+        $mutable = Carbon::createFromFormat('Y-m-d H:i:s', '2026-01-02 12:34:56');
+        $mutable->year = 2027;
+        $this->assertSame('2027-01-02', $mutable->toDateString());
+
+        $immutable = CarbonImmutable::createFromFormat('Y-m-d H:i:s', '2026-01-02 12:34:56');
+        $this->expectException(ImmutableException::class);
+        $immutable->year = 2027;
+    }
+
+    public function testMalformedSqlTimestampUsesCarbonsParseError(): void
+    {
+        $this->expectException(InvalidFormatException::class);
+        CarbonImmutable::createFromFormat('Y-m-d H:i:s', 'not a timestamp');
+    }
+
     public function testConstructionAndSerializationRetainHypervelClass(): void
     {
         $date = CarbonImmutable::parse('2026-07-22 12:34:56.123456', 'Pacific/Auckland');
@@ -28,6 +80,48 @@ class SupportCarbonImmutableTest extends TestCase
         $this->assertSame(CarbonImmutable::class, $deserialized::class);
         $this->assertSame('2026-07-22T12:34:56.123456+12:00', $date->format('Y-m-d\TH:i:s.uP'));
         $this->assertSame('2026-07-22T00:34:56.123456Z', $date->jsonSerialize());
+    }
+
+    #[DataProvider('isoDateProvider')]
+    public function testIsoSerializationMatchesCarbon(string $input, string $timezone): void
+    {
+        $expected = new BaseCarbonImmutable($input, $timezone);
+
+        foreach ([new CarbonImmutable($input, $timezone), new Carbon($input, $timezone)] as $date) {
+            $this->assertSame($expected->toJSON(), $date->toJSON());
+            $this->assertSame($expected->toISOString(true), $date->toISOString(true));
+            $this->assertSame($expected->format('Y-m-d H:i:s.u e'), $date->format('Y-m-d H:i:s.u e'));
+        }
+    }
+
+    /**
+     * Provide dates whose UTC conversion, validity or year representation differs.
+     */
+    public static function isoDateProvider(): array
+    {
+        return [
+            'UTC' => ['2026-01-01 00:00:00.000000', 'UTC'],
+            'offset crosses midnight' => ['2026-07-01 23:59:59.123456', 'America/New_York'],
+            'year zero' => ['0000-01-01', 'UTC'],
+            'negative year' => ['-0001-01-01', 'UTC'],
+            'expanded year' => ['+10000-01-01', 'UTC'],
+            'UTC crosses into expanded year' => ['9999-12-31 23:59:59', '-04:00'],
+        ];
+    }
+
+    public function testIsoFormattingPreservesSubclassTokensWhenSerializingDates(): void
+    {
+        $date = new class('2026-07-22 12:34:56.123456', 'Pacific/Auckland') extends CarbonImmutable {
+            /**
+             * Customize the four-digit year token.
+             */
+            public static function getIsoUnits(): array
+            {
+                return ['YYYY' => static fn (): string => 'custom'] + parent::getIsoUnits();
+            }
+        };
+
+        $this->assertSame('custom-07-22T00:34:56.123456Z', $date->toJSON());
     }
 
     public function testConditionableBehaviorRetainsImmutability(): void
@@ -138,6 +232,29 @@ class SupportCarbonImmutableTest extends TestCase
             'add year' => ['plus', 'years', '2024-02-29', '2025-02-28', '2025-03-01'],
             'subtract year' => ['minus', 'years', '2024-02-29', '2023-02-28', '2023-03-01'],
         ];
+    }
+
+    public function testPlusAndMinusSupportFractionalUnitsAndAnchorDays(): void
+    {
+        $date = CarbonImmutable::parse('2026-02-28 10:00:00');
+
+        $this->assertSame('2026-03-31 11:30:00', $date->plus(months: 1, hours: 1.5, overflow: OverflowMode::AnchorDay, anchorDay: 31)->toDateTimeString());
+        $this->assertSame('2026-01-31 08:30:00', $date->minus(months: 1, hours: 1.5, anchorDay: 31)->toDateTimeString());
+    }
+
+    public function testSmallFractionalUnitsCanBeCombinedWithCalendarDays(): void
+    {
+        $date = CarbonImmutable::parse('2026-03-07 12:00', 'America/New_York');
+
+        $this->assertSame('2026-03-08 11:59:59.964001-04:00', $date->plus(days: 1, hours: -1e-5, seconds: 1e-6)->format('Y-m-d H:i:s.uP'));
+        $this->assertSame('2026-03-06 12:00:00.035999-05:00', $date->minus(days: 1, hours: -1e-5, seconds: 1e-6)->format('Y-m-d H:i:s.uP'));
+    }
+
+    public function testAnAnchorRejectsIncompatibleOverflowEvenWithoutCalendarUnits(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        CarbonImmutable::now()->plus(hours: 1, overflow: false, anchorDay: 31);
     }
 
     public function testPlusAppliesYearsBeforeMonths(): void

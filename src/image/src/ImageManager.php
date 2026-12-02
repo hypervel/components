@@ -7,6 +7,7 @@ namespace Hypervel\Image;
 use Hypervel\Contracts\Filesystem\Factory as FilesystemFactory;
 use Hypervel\Contracts\Image\Driver;
 use Hypervel\Contracts\Image\Transformation;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Http\Client\Factory as HttpFactory;
 use Hypervel\Http\UploadedFile;
@@ -103,7 +104,9 @@ class ImageManager extends Manager
     public function fromUrl(string $url): Image
     {
         return new Image(
-            fn (): string => $this->container->make(HttpFactory::class)->get($url)->throw()->body(),
+            fn (): string => $this->container->make(HttpFactory::class)
+                ->withTelescopeTags([TelescopeTag::Image])
+                ->get($url)->throw()->body(),
         );
     }
 

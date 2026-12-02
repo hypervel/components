@@ -24,7 +24,6 @@ use Hypervel\Data\Attributes\Validation\Rule;
 use Hypervel\Data\Attributes\Validation\Unique;
 use Hypervel\Data\Exceptions\CannotBuildValidationRule;
 use Hypervel\Data\Exceptions\CouldNotCreateValidationRule;
-use Hypervel\Support\Arr;
 use Hypervel\Validation\ConditionalRules;
 use Hypervel\Validation\Rules\ArrayKeys as ArrayKeysRule;
 use Hypervel\Validation\Rules\Contains as ContainsRule;
@@ -84,7 +83,13 @@ class RuleNormalizer
         }
 
         if ($rule instanceof Rule) {
-            return $this->execute($rule->get());
+            $rules = [];
+
+            foreach ($rule->get() as $declaration) {
+                array_push($rules, ...$this->execute($declaration));
+            }
+
+            return $rules;
         }
 
         if ($rule instanceof ValidationRule) {
@@ -112,37 +117,36 @@ class RuleNormalizer
     }
 
     /**
-     * Normalize every rule in an array.
+     * Normalize each individual rule in an explicit list.
      *
      * @return list<ValidationRule>
      */
     protected function resolveArrayRule(array $rules): array
     {
-        return Arr::flatten(array_map(
-            fn (mixed $rule): array => $this->execute($rule),
-            $rules
-        ));
+        $normalized = [];
+
+        // Unlike Spatie, keep list entries whole so nested arrays retain their rule parameters.
+        foreach ($rules as $rule) {
+            if (is_string($rule)) {
+                $normalized[] = $this->resolveRule($rule);
+            } elseif (is_array($rule)) {
+                $normalized[] = new Rule([$rule]);
+            } else {
+                array_push($normalized, ...$this->execute($rule));
+            }
+        }
+
+        return $normalized;
     }
 
     /**
-     * Normalize a rule string, keeping any rule no attribute can hold as written.
+     * Normalize a string containing a set of rules.
      *
      * @return list<ValidationRule>
      */
     protected function resolveStringRule(string $rule): array
     {
-        $rules = [];
-
-        // A regex may contain |, so a string starting with one is a single rule; other strings split like Laravel's.
-        // The names match Laravel's ValidationRuleParser::ruleIsRegex().
-        $subRules = in_array(strtolower(explode(':', $rule, 2)[0]), ['regex', 'not_regex', 'notregex'], true)
-            ? [$rule]
-            : explode('|', $rule);
-        foreach ($subRules as $subRule) {
-            $rules[] = $this->resolveRule($subRule);
-        }
-
-        return $rules;
+        return array_map($this->resolveRule(...), explode('|', $rule));
     }
 
     /**
@@ -153,7 +157,7 @@ class RuleNormalizer
         try {
             return $this->ruleFactory->create($rule);
         } catch (CouldNotCreateValidationRule|CannotBuildValidationRule|TypeError|ValueError) {
-            return new Rule($rule);
+            return new Rule(is_string($rule) ? [$rule] : $rule);
         }
     }
 }

@@ -14,7 +14,6 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JsonException;
 use PharData;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use RuntimeException;
 use SplFileInfo;
@@ -97,7 +96,6 @@ class FilesystemTest extends TestCase
         $this->assertStringEqualsFile($tempFile, 'Hello World');
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testReplaceUsesOrdinaryFilePermissionsByDefault(): void
     {
         $path = $this->tempDir . '/ordinary.txt';
@@ -117,7 +115,6 @@ class FilesystemTest extends TestCase
         }
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testReplaceWritesContentsBeforeApplyingARestrictiveMode(): void
     {
         $path = $this->tempDir . '/read-only.txt';
@@ -145,7 +142,6 @@ class FilesystemTest extends TestCase
         $this->assertSame($before, $this->temporaryFilesWithPrefix($prefix));
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testReplaceRejectsAnUnwritableTargetDirectoryAndRemovesTheFallbackTempFile(): void
     {
         $directory = $this->tempDir . '/unwritable';
@@ -210,7 +206,6 @@ class FilesystemTest extends TestCase
         }
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testReplaceWhenUnixSymlinkExists(): void
     {
         $tempFile = $this->tempDir . '/file.txt';
@@ -258,11 +253,9 @@ class FilesystemTest extends TestCase
         $files = new Filesystem;
         $files->chmod($this->tempDir . '/file.txt', 0755);
         $filePermission = substr(sprintf('%o', fileperms($this->tempDir . '/file.txt')), -4);
-        $expectedPermissions = DIRECTORY_SEPARATOR === '\\' ? '0666' : '0755';
-        $this->assertEquals($expectedPermissions, $filePermission);
+        $this->assertSame('0755', $filePermission);
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testSetChmodAcceptsZeroMode(): void
     {
         $path = $this->tempDir . '/zero-mode.txt';
@@ -283,8 +276,7 @@ class FilesystemTest extends TestCase
 
         $files = new Filesystem;
         $filePermission = $files->chmod($this->tempDir . '/file.txt');
-        $expectedPermissions = DIRECTORY_SEPARATOR === '\\' ? '0666' : '0755';
-        $this->assertEquals($expectedPermissions, $filePermission);
+        $this->assertSame('0755', $filePermission);
     }
 
     public function testGetChmodReturnsFalseWhenPermissionsCannotBeRead(): void
@@ -441,7 +433,6 @@ class FilesystemTest extends TestCase
         $this->assertFileDoesNotExist($this->tempDir . '/foo/file.txt');
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testDeleteDirectoryRemovesLinkWithoutDeletingTargetContents(): void
     {
         $target = $this->tempDir . '/target';
@@ -456,7 +447,6 @@ class FilesystemTest extends TestCase
         $this->assertFileExists($target . '/file.txt');
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testDeleteDirectoryRemovesBrokenLink(): void
     {
         $link = $this->tempDir . '/broken-link';
@@ -529,7 +519,6 @@ class FilesystemTest extends TestCase
         $this->assertSame(['/root/first', '/root/second'], $filesystem->deleted);
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testDeleteDirectoriesDoesNotTraverseLinkedChildren(): void
     {
         $parent = $this->tempDir . '/parent';
@@ -559,7 +548,6 @@ class FilesystemTest extends TestCase
         $this->assertFileDoesNotExist($this->tempDir . '/baz/file.txt');
     }
 
-    #[RequiresOperatingSystem('Linux|Darwin')]
     public function testCleanDirectoryEmptiesLinkedDirectory(): void
     {
         $target = $this->tempDir . '/clean-target';
@@ -785,6 +773,23 @@ class FilesystemTest extends TestCase
         $this->assertFileDoesNotExist($this->tempDir . '/foo.txt');
     }
 
+    public function testLinkUsesTheExactDestinationWhenSymlinkIsDisabled(): void
+    {
+        mkdir($this->tempDir . '/existing');
+
+        $script = <<<'PHP'
+require $argv[1];
+$files = new Hypervel\Filesystem\Filesystem;
+echo json_encode([$files->link('-target', 'link'), $files->link('source', 'existing')]);
+PHP;
+        $process = new Process([PHP_BINARY, '-d', 'disable_functions=symlink', '-r', $script, dirname(__DIR__, 2) . '/vendor/autoload.php'], $this->tempDir);
+        $process->mustRun();
+
+        $this->assertSame('[true,false]', $process->getOutput());
+        $this->assertSame('-target', readlink($this->tempDir . '/link'));
+        $this->assertSame(['.', '..'], scandir($this->tempDir . '/existing'));
+    }
+
     public function testRelativeLinkThrowsWhenLinkCreationFails(): void
     {
         $filesystem = new StubLinkFilesystem(false);
@@ -795,7 +800,7 @@ class FilesystemTest extends TestCase
         $filesystem->relativeLink('/root/target.txt', '/root/link.txt');
     }
 
-    public function testRelativeLinkAcceptsTheWindowsNullResult(): void
+    public function testRelativeLinkAcceptsANullResultFromAnOverride(): void
     {
         $this->expectNotToPerformAssertions();
 
@@ -902,17 +907,14 @@ class FilesystemTest extends TestCase
     {
         file_put_contents($this->tempDir . '/foo.txt', 'foo');
         $files = new Filesystem;
-        // chmod is noneffective on Windows
-        if (DIRECTORY_SEPARATOR === '\\') {
-            $this->assertTrue($files->isReadable($this->tempDir . '/foo.txt'));
-        } elseif (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
             $this->markTestSkipped('Permission checks are unreliable when running as root.');
-        } else {
-            @chmod($this->tempDir . '/foo.txt', 0000);
-            $this->assertFalse($files->isReadable($this->tempDir . '/foo.txt'));
-            @chmod($this->tempDir . '/foo.txt', 0777);
-            $this->assertTrue($files->isReadable($this->tempDir . '/foo.txt'));
         }
+
+        chmod($this->tempDir . '/foo.txt', 0000);
+        $this->assertFalse($files->isReadable($this->tempDir . '/foo.txt'));
+        chmod($this->tempDir . '/foo.txt', 0777);
+        $this->assertTrue($files->isReadable($this->tempDir . '/foo.txt'));
         $this->assertFalse($files->isReadable($this->tempDir . '/doesnotexist.txt'));
     }
 

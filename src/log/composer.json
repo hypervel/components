@@ -36,7 +36,7 @@
         "hypervel/macroable": "^0.4",
         "hypervel/queue": "^0.4",
         "hypervel/support": "^0.4",
-        "monolog/monolog": "^3.10",
+        "monolog/monolog": "^3.13",
         "psr/log": "^3.0"
     },
     "autoload": {

@@ -6,6 +6,9 @@ namespace Hypervel\Foundation\Testing\Concerns;
 
 use Hypervel\Contracts\Config\Repository as ConfigContract;
 use Hypervel\Database\ConfigurationUrlParser;
+use Hypervel\Database\Connection;
+use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\QueryException;
 use Hypervel\Database\SQLiteDatabase;
 use Hypervel\Support\Env;
@@ -21,8 +24,8 @@ use InvalidArgumentException;
  *    connection's database name to {database}_test_{token} before
  *    defineEnvironment() runs, so custom connections derived from the
  *    default connection inherit the correct database name.
- * 2. Database creation (before Testbench database requirements and in database
- *    traits): ensures the per-worker database exists, creating it on demand.
+ * 2. Database creation: Testbench and the database testing traits create
+ *    the worker database when a test needs it.
  *
  * In-memory SQLite databases are skipped — each worker process gets its
  * own memory space naturally.
@@ -87,12 +90,83 @@ trait InteractsWithParallelDatabase
     }
 
     /**
+     * Determine whether a test connection targets the default worker database.
+     */
+    protected function usesParallelDatabase(ConnectionInterface $connection): bool
+    {
+        /** @var ConfigContract $config */
+        $config = $this->app->make('config');
+        $default = $config->nullableString('database.default', null);
+
+        if ($default === null) {
+            return false;
+        }
+
+        if ($connection->getName() === $default) {
+            return true;
+        }
+
+        $configuration = $config->nullableArray("database.connections.{$default}", null);
+
+        if (($configuration['driver'] ?? null) !== $connection->getDriverName()
+            || ($configuration['database'] ?? null) !== $connection->getDatabaseName()) {
+            return false;
+        }
+
+        if ($connection->getDriverName() === 'sqlite') {
+            return true;
+        }
+
+        $role = $connection->getConfig(Connection::READ_WRITE_TYPE_CONFIG_KEY) ?? ConnectionName::WRITE;
+        $endpoints = $configuration[$role] ?? [];
+        $address = $this->parallelDatabaseAddress($connection->getConfig());
+
+        foreach (isset($endpoints[0]) ? $endpoints : [$endpoints] as $endpoint) {
+            if ($this->parallelDatabaseAddress(array_replace($configuration, $endpoint)) === $address) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Get the configured server address without opening a database connection.
+     *
+     * @param array<string, mixed> $configuration
+     */
+    private function parallelDatabaseAddress(array $configuration): array
+    {
+        $mysql = in_array($configuration['driver'], ['mysql', 'mariadb'], true);
+        if ($mysql && ! empty($configuration['unix_socket'])) {
+            return ['socket' => $configuration['unix_socket']];
+        }
+
+        // The connection factory shuffles hosts. PDO MySQL defaults to port 3306,
+        // while libpq can take its port from the environment.
+        $hosts = (array) ($configuration['host'] ?? []);
+        sort($hosts, SORT_STRING);
+
+        $port = $configuration['port'] ?? ($mysql ? 3306 : null);
+        $database = $configuration['database'];
+        if ($configuration['driver'] === 'pgsql') {
+            $port = $configuration['connect_via_port'] ?? $port;
+            $database = $configuration['connect_via_database'] ?? $database;
+        }
+
+        return [
+            'host' => $hosts,
+            'port' => (string) $port,
+            'database' => $database,
+        ];
+    }
+
+    /**
      * Ensure the per-worker database exists, creating it if needed.
      *
-     * Called before Testbench database requirements and from database testing
-     * traits (RefreshDatabase, DatabaseMigrations, DatabaseTruncation,
-     * DatabaseTransactions) after the app is booted and connections are available.
-     * The config has already been rewritten by configureParallelDatabaseName().
+     * Testbench calls this after a requirement matches the driver of a connection
+     * that uses the worker database, before it checks the server version. Database
+     * testing traits also call it after the app boots.
      *
      * No-op when not running in parallel or when using in-memory SQLite.
      */

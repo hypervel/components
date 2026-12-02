@@ -18,7 +18,6 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
-use ValueError;
 
 class DataConfigTest extends TestCase
 {
@@ -111,7 +110,8 @@ class DataConfigTest extends TestCase
 
     public function testInvalidValidationStrategyFailsFast(): void
     {
-        $this->expectException(ValueError::class);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Configuration value for key [data.validation_strategy]');
 
         $this->makeConfig(['validation_strategy' => 'sometimes']);
     }

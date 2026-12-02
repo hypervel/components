@@ -16,6 +16,7 @@ use Hypervel\Mcp\Server\Content\StructuredContentText;
 use Hypervel\Mcp\Server\Content\Text;
 use Hypervel\Mcp\Server\Contracts\Content;
 use Hypervel\Mcp\Server\Resource as McpResource;
+use Hypervel\Support\Arr;
 use Hypervel\Support\Facades\Storage;
 use Hypervel\Support\Traits\Conditionable;
 use Hypervel\Support\Traits\Macroable;
@@ -49,6 +50,18 @@ class Response
     }
 
     /**
+     * Create a progress notification response.
+     */
+    public static function progress(int|float $progress, int|float|null $total = null, ?string $message = null): static
+    {
+        return static::notification('notifications/progress', Arr::whereNotNull([
+            'progress' => $progress,
+            'total' => $total,
+            'message' => $message,
+        ]));
+    }
+
+    /**
      * Create a text response.
      */
     public static function text(string $text): static
@@ -61,7 +74,7 @@ class Response
      */
     public static function html(string $path): static
     {
-        $path = str_starts_with($path, '/') || preg_match('/^[a-zA-Z]:[\\\\\/]/', $path) ? $path : resource_path($path);
+        $path = str_starts_with($path, '/') ? $path : resource_path($path);
 
         if (! file_exists($path)) {
             throw new InvalidArgumentException("File not found at path [{$path}].");

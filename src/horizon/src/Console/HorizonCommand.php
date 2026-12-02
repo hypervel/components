@@ -44,14 +44,13 @@ class HorizonCommand extends Command
 
         $this->components->info('Horizon started successfully.');
 
-        pcntl_async_signals(true);
-
-        pcntl_signal(SIGINT, function () use ($master) {
+        $this->trap(SIGINT, function () use ($master) {
             $this->output->writeln('');
 
             $this->components->info('Shutting down.');
 
-            $master->terminate();
+            // The trap runs in another coroutine. Let the monitor loop shut down so it cannot recreate the master record.
+            $master->requestTermination();
         });
 
         return $master->monitor();

@@ -26,6 +26,7 @@ use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function Hypervel\Filesystem\glob_quote;
 use function Hypervel\Filesystem\join_paths;
 
 abstract class TestCommandBase extends Command
@@ -114,7 +115,7 @@ abstract class TestCommandBase extends Command
                     $this->output->write($line);
                 });
             } catch (ProcessSignaledException $processSignaledException) {
-                if (extension_loaded('pcntl') && $processSignaledException->getSignal() !== SIGINT) {
+                if ($processSignaledException->getSignal() !== SIGINT) {
                     throw $processSignaledException;
                 }
             }
@@ -124,7 +125,7 @@ abstract class TestCommandBase extends Command
             }
 
             if ($exitCode === self::SUCCESS && $this->option('coverage')) {
-                if (! $this->usingPest() && $parallel) {
+                if ($parallel) {
                     $this->newLine();
                 }
 
@@ -179,25 +180,15 @@ abstract class TestCommandBase extends Command
      */
     protected function binary(): array
     {
-        if ($this->usingPest()) {
-            $command = $this->option('parallel')
-                ? [$this->basePath('vendor', 'pestphp', 'pest', 'bin', 'pest'), '--parallel']
-                : [$this->basePath('vendor', 'pestphp', 'pest', 'bin', 'pest')];
-        } else {
-            $command = $this->option('parallel')
-                ? [$this->basePath('vendor', 'brianium', 'paratest', 'bin', 'paratest')]
-                : [$this->basePath('vendor', 'phpunit', 'phpunit', 'phpunit')];
-        }
+        $runner = $this->option('parallel')
+            ? $this->basePath('vendor', 'brianium', 'paratest', 'bin', 'paratest')
+            : $this->basePath('vendor', 'phpunit', 'phpunit', 'phpunit');
 
-        if (PHP_SAPI === 'phpdbg') {
-            return array_merge([PHP_BINARY, '-qrr'], $command);
-        }
-
-        return array_merge([PHP_BINARY], $command);
+        return PHP_SAPI === 'phpdbg' ? [PHP_BINARY, '-qrr', $runner] : [PHP_BINARY, $runner];
     }
 
     /**
-     * Get the common arguments of PHPUnit and Pest.
+     * Get the common arguments for PHPUnit and ParaTest.
      *
      * @return array<int, string>
      */
@@ -219,14 +210,6 @@ abstract class TestCommandBase extends Command
         }
 
         return $arguments;
-    }
-
-    /**
-     * Determine if Pest is being used.
-     */
-    protected function usingPest(): bool
-    {
-        return function_exists('\Pest\version');
     }
 
     /**
@@ -616,7 +599,7 @@ abstract class TestCommandBase extends Command
 
         $tests = [];
 
-        foreach (glob($directory . DIRECTORY_SEPARATOR . 'profile-*.json') ?: [] as $path) {
+        foreach (glob(glob_quote($directory) . DIRECTORY_SEPARATOR . 'profile-*.json') ?: [] as $path) {
             /** @var array<int, array{name: string, duration: float}> $workerTests */
             $workerTests = json_decode((string) file_get_contents($path), associative: true, flags: JSON_THROW_ON_ERROR);
             $tests = array_merge($tests, $workerTests);
@@ -651,7 +634,7 @@ abstract class TestCommandBase extends Command
             return;
         }
 
-        foreach (glob($profileDirectory . DIRECTORY_SEPARATOR . '*') ?: [] as $path) {
+        foreach (glob(glob_quote($profileDirectory) . DIRECTORY_SEPARATOR . '*') ?: [] as $path) {
             if (is_file($path)) {
                 unlink($path);
             }

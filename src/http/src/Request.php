@@ -82,6 +82,13 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     protected float $startedAtTimestamp;
 
     /**
+     * The raw query string and its normalized form, from the last normalization.
+     *
+     * @var null|array{0: mixed, 1: null|string}
+     */
+    protected ?array $normalizedQueryString = null;
+
+    /**
      * The decoded JSON content for the request.
      */
     protected ?InputBag $json = null;
@@ -629,7 +636,7 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     {
         return strcasecmp($this->server->get('HTTP_X_MOZ') ?? '', 'prefetch') === 0
             || strcasecmp($this->headers->get('Purpose') ?? '', 'prefetch') === 0
-            || strcasecmp($this->headers->get('Sec-Purpose') ?? '', 'prefetch') === 0;
+            || strcasecmp(trim(explode(';', $this->headers->get('Sec-Purpose') ?? '', 2)[0]), 'prefetch') === 0;
     }
 
     /**
@@ -685,6 +692,22 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
         }
 
         return $trustedPrefix . $this->getBaseUrlReal();
+    }
+
+    /**
+     * Get the normalized query string.
+     */
+    #[Override]
+    public function getQueryString(): ?string
+    {
+        $raw = $this->server->get('QUERY_STRING');
+
+        // Building a full URL normalizes the query string more than once, so the result is kept for its raw value.
+        if ($this->normalizedQueryString === null || $this->normalizedQueryString[0] !== $raw) {
+            $this->normalizedQueryString = [$raw, parent::getQueryString()];
+        }
+
+        return $this->normalizedQueryString[1];
     }
 
     /**

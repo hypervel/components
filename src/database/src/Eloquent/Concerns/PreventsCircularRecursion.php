@@ -21,7 +21,7 @@ trait PreventsCircularRecursion
      */
     protected function withoutRecursion(callable $callback, mixed $default = null): mixed
     {
-        $trace = debug_backtrace(DEBUG_BACKTRACE_PROVIDE_OBJECT, 2);
+        $trace = debug_backtrace(DEBUG_BACKTRACE_PROVIDE_OBJECT | DEBUG_BACKTRACE_IGNORE_ARGS, 2);
 
         $onceable = Onceable::tryFromTrace($trace, $callback);
 
@@ -40,7 +40,7 @@ trait PreventsCircularRecursion
         try {
             static::setRecursiveCallValue($this, $onceable->hash, $default);
 
-            return call_user_func($onceable->callable);
+            return $callback();
         } finally {
             static::clearRecursiveCallValue($this, $onceable->hash);
         }
@@ -53,8 +53,8 @@ trait PreventsCircularRecursion
     {
         if ($stack = Arr::except(static::getRecursiveCallStack($object), $hash)) {
             static::getRecursionCache()->offsetSet($object, $stack);
-        } elseif (static::getRecursionCache()->offsetExists($object)) {
-            static::getRecursionCache()->offsetUnset($object);
+        } else {
+            unset(static::getRecursionCache()[$object]);
         }
     }
 
@@ -65,9 +65,7 @@ trait PreventsCircularRecursion
      */
     protected static function getRecursiveCallStack(object $object): array
     {
-        return static::getRecursionCache()->offsetExists($object)
-            ? static::getRecursionCache()->offsetGet($object)
-            : [];
+        return static::getRecursionCache()[$object] ?? [];
     }
 
     /**
@@ -77,7 +75,8 @@ trait PreventsCircularRecursion
      */
     protected static function getRecursionCache(): WeakMap
     {
-        return CoroutineContext::getOrSet(self::RECURSION_CACHE_CONTEXT_KEY, fn () => new WeakMap);
+        return CoroutineContext::get(self::RECURSION_CACHE_CONTEXT_KEY)
+            ?? CoroutineContext::set(self::RECURSION_CACHE_CONTEXT_KEY, new WeakMap);
     }
 
     /**
@@ -85,10 +84,9 @@ trait PreventsCircularRecursion
      */
     protected static function setRecursiveCallValue(object $object, string $hash, mixed $value): mixed
     {
-        static::getRecursionCache()->offsetSet(
-            $object,
-            tap(static::getRecursiveCallStack($object), fn (array &$stack) => $stack[$hash] = $value),
-        );
+        $stack = static::getRecursiveCallStack($object);
+        $stack[$hash] = $value;
+        static::getRecursionCache()[$object] = $stack;
 
         return static::getRecursiveCallStack($object)[$hash];
     }

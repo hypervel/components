@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Foundation\Configuration;
 
 use Hypervel\Auth\AuthenticationException;
-use Hypervel\Auth\Middleware\Authenticate;
-use Hypervel\Auth\Middleware\RedirectIfAuthenticated;
+use Hypervel\Auth\AuthenticationRedirects;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Cookie\Middleware\EncryptCookies;
 use Hypervel\Encryption\Encrypter;
@@ -22,7 +21,6 @@ use Hypervel\Http\Middleware\TrustHosts;
 use Hypervel\Http\Middleware\TrustProxies;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Router;
-use Hypervel\Session\Middleware\AuthenticateSession;
 use Hypervel\Session\Middleware\StartSession;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
@@ -204,20 +202,25 @@ class MiddlewareTest extends TestCase
         $middleware = new class($app) extends TrustHosts {
             protected function allSubdomainsOfApplicationUrl(): ?string
             {
-                return '^(.+\.)?laravel\.test$';
+                return '^(.+\.)?hypervel\.test$';
+            }
+
+            protected function applicationUrlWithoutSubdomains(): ?string
+            {
+                return '^hypervel\.test$';
             }
         };
 
-        $this->assertEquals(['^(.+\.)?laravel\.test$'], $middleware->hosts());
+        $this->assertEquals(['^(.+\.)?hypervel\.test$'], $middleware->hosts());
 
         $configuration->trustHosts();
-        $this->assertEquals(['^(.+\.)?laravel\.test$'], $middleware->hosts());
+        $this->assertEquals(['^(.+\.)?hypervel\.test$'], $middleware->hosts());
 
         $configuration->trustHosts(at: ['my.test']);
-        $this->assertEquals(['my.test', '^(.+\.)?laravel\.test$'], $middleware->hosts());
+        $this->assertEquals(['my.test', '^(.+\.)?hypervel\.test$'], $middleware->hosts());
 
         $configuration->trustHosts(at: static fn () => ['my.test']);
-        $this->assertEquals(['my.test', '^(.+\.)?laravel\.test$'], $middleware->hosts());
+        $this->assertEquals(['my.test', '^(.+\.)?hypervel\.test$'], $middleware->hosts());
 
         $configuration->trustHosts(at: ['my.test'], subdomains: false);
         $this->assertEquals(['my.test'], $middleware->hosts());
@@ -226,16 +229,22 @@ class MiddlewareTest extends TestCase
         $this->assertEquals(['my.test'], $middleware->hosts());
 
         $configuration->trustHosts(at: []);
-        $this->assertEquals(['^(.+\.)?laravel\.test$'], $middleware->hosts());
+        $this->assertEquals(['^(.+\.)?hypervel\.test$'], $middleware->hosts());
 
         $configuration->trustHosts(at: static fn () => []);
-        $this->assertEquals(['^(.+\.)?laravel\.test$'], $middleware->hosts());
+        $this->assertEquals(['^(.+\.)?hypervel\.test$'], $middleware->hosts());
 
         $configuration->trustHosts(at: [], subdomains: false);
         $this->assertSame([], $middleware->hosts());
 
         $configuration->trustHosts(at: static fn () => [], subdomains: false);
         $this->assertSame([], $middleware->hosts());
+
+        $configuration->trustHosts(subdomains: false);
+        $this->assertEquals(['^hypervel\.test$'], $middleware->hosts());
+
+        $configuration->trustHosts();
+        $this->assertEquals(['^(.+\.)?hypervel\.test$'], $middleware->hosts());
     }
 
     public function testEncryptCookies(): void
@@ -270,35 +279,17 @@ class MiddlewareTest extends TestCase
         $middleware->redirectGuestsTo(static fn (): string => '/login');
         $middleware->redirectUsersTo('/dashboard');
 
-        $authenticateCallback = (new ReflectionClass(Authenticate::class))
-            ->getProperty('redirectToCallback')->getValue();
-        $sessionCallback = (new ReflectionClass(AuthenticateSession::class))
-            ->getProperty('redirectToCallback')->getValue();
-        $exceptionCallback = (new ReflectionClass(AuthenticationException::class))
-            ->getProperty('redirectToCallback')->getValue();
-        $usersCallback = (new ReflectionClass(RedirectIfAuthenticated::class))
-            ->getProperty('redirectToCallback')->getValue();
+        $request = Request::create('/login');
 
-        $this->assertSame('/login', $authenticateCallback(null));
-        $this->assertSame('/login', $sessionCallback(null));
-        $this->assertSame('/login', $exceptionCallback(null));
-        $this->assertSame('/dashboard', $usersCallback(null));
-
-        $reflection = new ReflectionClass(RedirectIfAuthenticated::class);
-        $method = $reflection->getMethod('redirectTo');
-
-        $this->assertSame('/dashboard', $method->invoke(new RedirectIfAuthenticated, Request::create('/login')));
+        $this->assertSame('/login', (new AuthenticationException)->redirectTo($request));
+        $this->assertSame('/dashboard', AuthenticationRedirects::userDestination($request));
     }
 
-    public function testRedirectGuestsToNullRegistersNullCallback(): void
+    public function testRedirectGuestsToNullDisablesGuestRedirects(): void
     {
         (new Middleware)->redirectGuestsTo(null);
 
-        $callback = (new ReflectionClass(Authenticate::class))
-            ->getProperty('redirectToCallback')->getValue();
-
-        $this->assertNotNull($callback);
-        $this->assertNull($callback(null));
+        $this->assertNull((new AuthenticationException)->redirectTo(Request::create('/')));
     }
 
     public function testPreventRequestsDuringMaintenance(): void

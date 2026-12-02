@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Integration\Console\Scheduling;
 use Carbon\CarbonInterface;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\Schedule as ScheduleClass;
+use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Schedule;
@@ -17,6 +18,13 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 class ScheduleGroupTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->app->instance(ScheduleClass::class, $this->app->make(Kernel::class)->resolveConsoleSchedule());
+    }
+
     public function testGroupCanSetScheduleCronExpression(): void
     {
         $schedule = new ScheduleClass;

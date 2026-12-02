@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Passport;
 
 use GuzzleHttp\Psr7\Utils;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Http\Client\ConnectionException;
 use Hypervel\Http\Client\Destinations\DisallowedDestinationException;
 use Hypervel\Http\Client\RequestException;
@@ -22,7 +23,13 @@ class RemoteDocumentFetcherTest extends TestCase
     public function testFetchesJsonAndClosesTheResponseBody(): void
     {
         $body = Utils::streamFor('{"keys":[]}');
-        Http::fake(['https://keys.example/jwks' => Http::response($body)]);
+        Http::fake([
+            'https://keys.example/jwks' => function ($request, array $options) use ($body) {
+                $this->assertSame([TelescopeTag::Passport], $options['telescope_tags']);
+
+                return Http::response($body);
+            },
+        ]);
 
         $this->assertSame(['keys' => []], $this->app->make(RemoteDocumentFetcher::class)->fetch('https://keys.example/jwks'));
         $this->assertFalse($body->isReadable());

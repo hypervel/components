@@ -230,13 +230,7 @@ If you are using the `database` driver, password reset tokens that have expired 
 php artisan auth:clear-resets
 ```
 
-If you would like to automate this process, consider adding the command to your application's [scheduler](/docs/{{version}}/scheduling):
-
-```php
-use Hypervel\Support\Facades\Schedule;
-
-Schedule::command('auth:clear-resets')->everyFifteenMinutes();
-```
+The shipped `users` database broker schedules cleanup at minutes 04, 19, 34 and 49 of each hour. To change the timing, edit `passwords.users.pruning.schedule` in `config/auth.php`. Set `pruning.enabled` to `false` to disable it, or add a `pruning` section to another database broker to enable cleanup for that broker. Brokers using the same table name keep token rows through the longest expiry among them, even on different connections. Each broker still checks its own expiry when a token is used.
 
 <a name="password-customization"></a>
 ## Customization

@@ -6,6 +6,7 @@ namespace Hypervel\Queue;
 
 use Aws\Credentials\Credentials;
 use Hypervel\Cache\CacheManager;
+use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Database\ModelIdentifier;
@@ -98,6 +99,23 @@ class QueueServiceProvider extends ServiceProvider
      */
     public function boot(CacheManager $cache, ConfigRepository $config): void
     {
+        $this->callAfterResolving(Schedule::class, static function (Schedule $schedule) use ($config): void {
+            if ($config->boolean('queue.batching.pruning.enabled')) {
+                $schedule->command('queue:prune-batches', ['--hours' => $config->integer('queue.batching.pruning.hours')])
+                    ->cron($config->string('queue.batching.pruning.schedule'))->onOneServer()->withoutOverlapping()->runInBackground();
+            }
+
+            if ($config->boolean('queue.failed.pruning.enabled', false)) {
+                $event = $schedule->command('queue:prune-failed', ['--hours' => $config->integer('queue.failed.pruning.hours')])
+                    ->cron($config->string('queue.failed.pruning.schedule'))->runInBackground();
+
+                // Each node prunes its own file under the failed-job provider's file lock.
+                if ($config->nullableString('queue.failed.driver') !== 'file') {
+                    $event->onOneServer()->withoutOverlapping();
+                }
+            }
+        });
+
         // Cached SQS credentials are stored as AWS SDK credential objects.
         $cache->allowSerializableClassesUsing(function () use ($config): array {
             foreach ($config->array('queue.connections') as $connection) {

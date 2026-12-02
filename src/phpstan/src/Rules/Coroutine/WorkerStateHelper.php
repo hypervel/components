@@ -13,6 +13,7 @@ use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Foundation\Http\FormRequest;
 use Hypervel\PHPStan\Concerns\HasContainer;
+use Hypervel\PHPStan\Rules\CollectedRuleError;
 use Hypervel\PHPStan\Support\RuntimeInputs;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
@@ -63,7 +64,7 @@ use function strtolower;
  * Collects the boot-independent facts of the checks that judge code by the request, job or operation
  * it runs in, and builds the shared model the rules apply the booted lifetimes with.
  *
- * @phpstan-type FunctionFacts array{class: null|string, method: null|string, closure: bool, context: null|string, position: int}
+ * @phpstan-type FunctionFacts array{class: null|string, method: null|string, closure: bool, context: null|string, position: int, traitLocation?: array{file: string, description: string}}
  * @phpstan-type ConfigWrite array{type: 'config', line: int, abstracts: null|list<string>, parameter: null|string, property: null|array{string, string}, function: FunctionFacts}
  * @phpstan-type RouteAction array{type: 'action', start: int, end: int, nested: list<array{int, int}>, configParameters: array<string, string>}
  * @phpstan-type HelperCall array{type: 'call', class: string, method: string, callee: string}
@@ -210,6 +211,7 @@ class WorkerStateHelper
             'closure' => $closure,
             'context' => $context,
             'position' => $node->getStartFilePos(),
+            ...CollectedRuleError::traitLocation($scope),
         ];
     }
 

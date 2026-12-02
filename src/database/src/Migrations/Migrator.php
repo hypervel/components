@@ -38,6 +38,8 @@ use ReflectionClass;
 use Throwable;
 use WeakReference;
 
+use function Hypervel\Filesystem\glob_quote;
+
 class Migrator
 {
     protected const string STATE_CONTEXT_KEY_PREFIX = '__database.migrator.';
@@ -633,7 +635,13 @@ class Migrator
     public function getMigrationFiles(array|string $paths): array
     {
         return (new Collection($paths))
-            ->flatMap(fn ($path) => str_ends_with($path, '.php') ? [$path] : $this->files->glob($path . '/*_*.php'))
+            ->flatMap(function (string $path) {
+                if (str_ends_with($path, '.php')) {
+                    return [$path];
+                }
+
+                return $this->files->glob((is_dir($path) ? glob_quote($path) : $path) . '/*_*.php');
+            })
             ->filter()
             ->values()
             ->keyBy(fn ($file) => $this->getMigrationName($file))
@@ -865,7 +873,9 @@ class Migrator
      * Set a connection resolver callback.
      *
      * The callback persists in a static property for the worker lifetime
-     * and runs on every migration's connection resolution.
+     * and runs on every migration's connection resolution. It must return a
+     * connection to the same database, such as another endpoint, because the
+     * migration repository and migrate:fresh's wipe use the named connection.
      *
      * @param Closure(Resolver, ?string): Connection $callback
      */

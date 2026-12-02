@@ -8,6 +8,7 @@ use Closure;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\DroppingStream;
 use GuzzleHttp\Psr7\Utils;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Http\Client\Destinations\DisallowedDestinationException;
 use Hypervel\Http\Client\Destinations\ResolvedDestination;
 use Hypervel\Http\Client\PendingRequest;
@@ -28,6 +29,7 @@ trait InteractsWithOAuthEndpoints
         $maxResponseSize = $this->maxOAuthResponseSize;
 
         return Http::acceptJson()
+            ->withTelescopeTags([TelescopeTag::Mcp])
             ->timeout(5)
             ->connectTimeout(2)
             ->withOptions(['allow_redirects' => false])
@@ -42,8 +44,8 @@ trait InteractsWithOAuthEndpoints
             });
     }
 
-    // oAuthCurlOptions() is intentionally omitted: the transport owns HTTP/HTTPS restrictions
-    // and rejects raw protocol/size options. The capped sink also bounds bodies without a declared length.
+    // oAuthTransportOptions() is intentionally omitted: Guzzle already restricts schemes to HTTP/HTTPS,
+    // and the capped sink aborts oversized bodies including those without a declared length.
 
     /**
      * Validate and pin an OAuth endpoint within the prepared request's limits.

@@ -81,6 +81,13 @@ interface Validator extends MessageProvider
     public function setRules(array $rules): static;
 
     /**
+     * Append new validation rules to the validator.
+     *
+     * @return $this
+     */
+    public function appendRules(array $rules): static;
+
+    /**
      * Retain the selected rules from the graph prepared for the current data.
      *
      * Retention applies only to the current prepared graph. Calling setData()

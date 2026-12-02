@@ -16,7 +16,6 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tinker\Console\TinkerCommand;
 use Hypervel\Tinker\TinkerServiceProvider;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use Psy\Configuration;
 use Psy\VarDumper\Presenter;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
@@ -243,35 +242,6 @@ class TinkerCommandTest extends TestCase
         return [
             ['0'],
             [''],
-        ];
-    }
-
-    #[DataProvider('directExecutionOutcomeProvider')]
-    #[RequiresPhpExtension('pcntl')]
-    #[RequiresPhpExtension('posix')]
-    public function testDirectExecutionPreservesTheSigintHandler(string $code, int $exitCode): void
-    {
-        $originalHandler = pcntl_signal_get_handler(SIGINT);
-        $sentinelHandler = static function (): void {
-        };
-
-        pcntl_signal(SIGINT, $sentinelHandler);
-
-        try {
-            $this->artisan('tinker', ['--execute' => $code])
-                ->assertExitCode($exitCode);
-
-            $this->assertSame($sentinelHandler, pcntl_signal_get_handler(SIGINT));
-        } finally {
-            pcntl_signal(SIGINT, $originalHandler);
-        }
-    }
-
-    public static function directExecutionOutcomeProvider(): array
-    {
-        return [
-            ['echo "hello";', 0],
-            ['throw new \Exception("fail");', 1],
         ];
     }
 

@@ -35,7 +35,7 @@ abstract class Compiler
         // cannot collide with external views, including relative file paths.
         $identity = $this->basePath === ''
             ? $path
-            : Str::replaceStart(rtrim($this->basePath, '/\\') . DIRECTORY_SEPARATOR, "\0", $path);
+            : Str::replaceStart(rtrim($this->basePath, '/') . DIRECTORY_SEPARATOR, "\0", $path);
 
         return $this->cachePath . '/' . hash('xxh128', 'v3' . $identity) . '.' . $this->compiledExtension;
     }

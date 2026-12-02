@@ -16,6 +16,6 @@ class TwoFactorLoginResponse implements TwoFactorLoginResponseContract
     {
         return $request->wantsJson()
             ? new JsonResponse('', 204)
-            : redirect()->intended(Fortify::redirects('login', request: $request));
+            : redirect()->intended(static fn (): string => Fortify::redirects('login', request: $request));
     }
 }

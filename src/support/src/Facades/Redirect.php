@@ -14,7 +14,7 @@ namespace Hypervel\Support\Facades;
  * @method static \Hypervel\Routing\UrlGenerator getUrlGenerator()
  * @method static \Hypervel\Http\RedirectResponse guest(string $path, int $status = 302, array $headers = [], bool|null $secure = null)
  * @method static bool hasMacro(string $name)
- * @method static \Hypervel\Http\RedirectResponse intended(string $default = '/', int $status = 302, array $headers = [], bool|null $secure = null)
+ * @method static \Hypervel\Http\RedirectResponse intended(\Closure|string $default = '/', int $status = 302, array $headers = [], bool|null $secure = null)
  * @method static void macro(string $name, callable|object $macro)
  * @method static void mixin(object $mixin, bool $replace = true)
  * @method static \Hypervel\Http\RedirectResponse refresh(int $status = 302, array $headers = [])

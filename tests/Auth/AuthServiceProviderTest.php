@@ -9,6 +9,7 @@ use Hypervel\Auth\AuthServiceProvider;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\ModelCacheStoreValidator;
 use Hypervel\Config\Repository as ConfigRepository;
+use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Auth\Access\Gate as GateContract;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Config\Repository as ConfigRepositoryContract;
@@ -188,6 +189,8 @@ class AuthServiceProviderTest extends TestCase
         $events->expects('listen')
             ->with(AfterWorkerStart::class, Argument::capture($listener));
         $application = Double::for(Application::class, override: true)->strict();
+        $application->expects('afterResolving')->with(Schedule::class, Argument::type(Closure::class));
+        $application->expects('resolved')->with(Schedule::class)->returns(false);
         $application->expects('make')
             ->with(CacheManager::class)
             ->returns($workerManager);
@@ -395,6 +398,8 @@ class AuthServiceProviderTest extends TestCase
     private function consoleApplication(): OverriddenDouble
     {
         $application = Double::for(Application::class, override: true)->strict();
+        $application->expects('afterResolving')->with(Schedule::class, Argument::type(Closure::class));
+        $application->expects('resolved')->with(Schedule::class)->returns(false);
         $application->expects('runningInConsole')->returns(true);
 
         return $application;

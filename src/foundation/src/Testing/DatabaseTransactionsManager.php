@@ -67,6 +67,17 @@ class DatabaseTransactionsManager extends BaseManager
     }
 
     /**
+     * Get the test wrapper enclosing the current transaction on a connection.
+     */
+    public function wrappingTransactionFor(string $connection): ?DatabaseTransactionRecord
+    {
+        return $this->getPendingTransactions()->first(
+            fn (DatabaseTransactionRecord $transaction): bool => $transaction->connection === $connection
+                && in_array($transaction, $this->wrappingTransactions, true)
+        );
+    }
+
+    /**
      * Get the transactions that are applicable to callbacks.
      *
      * Only actual wrapper records are excluded: pooled child sessions can have

@@ -11,6 +11,8 @@ use Hypervel\Support\ClassMetadataCache;
 use InvalidArgumentException;
 use Throwable;
 
+use function Hypervel\Filesystem\glob_quote;
+
 class ProxyManager
 {
     private const string FINGERPRINT_HEADER = '// Hypervel AOP fingerprint: ';
@@ -119,7 +121,7 @@ class ProxyManager
      */
     protected function getProxyFilePath(string $className): string
     {
-        return rtrim($this->getProxyDir(), '/\\')
+        return rtrim($this->getProxyDir(), '/')
             . DIRECTORY_SEPARATOR
             . rawurlencode($className)
             . (isset($this->replacements[$className]) ? '.replacement' : '')
@@ -255,7 +257,7 @@ class ProxyManager
     {
         $sources = [];
 
-        foreach (glob(__DIR__ . '/*.php') as $path) {
+        foreach (glob(glob_quote(__DIR__) . '/*.php') as $path) {
             $sources[basename($path)] = $this->filesystem->get($path);
         }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Mcp\Client\Transport;
 
 use Closure;
+use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Http\Client\ConnectionException;
 use Hypervel\Http\Client\LineReader;
@@ -422,7 +423,9 @@ class HttpTransport implements Transport, UsesProtocol, IsolatesExchanges
      */
     protected function request(array $headers = []): PendingRequest
     {
-        return Http::withHeaders($this->headers($headers))->withoutRedirecting();
+        return Http::withHeaders($this->headers($headers))
+            ->withTelescopeTags([TelescopeTag::Mcp])
+            ->withoutRedirecting();
     }
 
     /**

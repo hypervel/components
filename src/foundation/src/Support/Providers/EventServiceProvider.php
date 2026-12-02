@@ -13,6 +13,8 @@ use Hypervel\Support\Facades\Event;
 use Hypervel\Support\LazyCollection;
 use Hypervel\Support\ServiceProvider;
 
+use function Hypervel\Filesystem\glob_quote_prefix;
+
 class EventServiceProvider extends ServiceProvider
 {
     /**
@@ -132,10 +134,10 @@ class EventServiceProvider extends ServiceProvider
     {
         return (new LazyCollection($this->discoverEventsWithin()))
             ->flatMap(function ($directory) {
-                return glob($directory, GLOB_ONLYDIR);
-            })
-            ->reject(function ($directory) {
-                return ! is_dir($directory);
+                return is_dir($directory) ? [$directory] : glob(
+                    glob_quote_prefix($directory, $this->app->path(), $this->app->basePath()),
+                    GLOB_ONLYDIR
+                );
             })
             ->pipe(fn ($directories) => DiscoverEvents::within(
                 $directories->all(),

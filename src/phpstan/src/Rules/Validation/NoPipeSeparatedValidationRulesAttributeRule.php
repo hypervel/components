@@ -63,7 +63,7 @@ class NoPipeSeparatedValidationRulesAttributeRule implements Rule
         $errors = [];
 
         foreach ($this->helper->getArgumentValues($node->args, $attribute->getConstructor()->getVariants(), 'rules', $scope) as $value) {
-            $errors = [...$errors, ...$this->helper->check($value, ValidationRuleHelper::DATA_SET, $scope)];
+            $errors = [...$errors, ...$this->helper->check($value, ValidationRuleHelper::SET, $scope)];
         }
 
         return $errors;

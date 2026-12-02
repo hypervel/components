@@ -666,7 +666,7 @@ class MercureBroadcasterTest extends TestCase
     }
 
     #[TestWith(['https://localhost/.well-known/mercure', '__host-mercure', 'Path=/'])]
-    #[TestWith(['https://hub.localhost/', '__Host-mercure', 'no Domain'])]
+    #[TestWith(['https://hub.localhost/', '__host-mercure', 'no Domain'])]
     #[TestWith(['http://localhost/.well-known/mercure', '__secure-mercure', 'HTTPS'])]
     public function testAuthRejectsInvalidPrefixedCookieAttributes(string $publicUrl, string $cookieName, string $message): void
     {

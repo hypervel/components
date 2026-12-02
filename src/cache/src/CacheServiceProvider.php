@@ -13,6 +13,7 @@ use Hypervel\Cache\Listeners\CreateSwooleTable;
 use Hypervel\Cache\Listeners\RegisterSwooleMaintenanceTimers;
 use Hypervel\Cache\Redis\Console\BenchmarkCommand;
 use Hypervel\Cache\Redis\Console\DoctorCommand;
+use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Core\Events\AfterWorkerStart;
 use Hypervel\Core\Events\BeforeServerStart;
 use Hypervel\ServerProcess\Events\BeforeProcessHandle;
@@ -45,6 +46,31 @@ class CacheServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        $config = $this->app->make('config');
+
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule) use ($config): void {
+            $tasks = [
+                'database' => ['database', 'cache:prune-db-expired'],
+                'stale_tags' => ['redis', 'cache:prune-stale-tags'],
+            ];
+
+            foreach ($tasks as $task => [$driver, $command]) {
+                $key = "cache.pruning.{$task}";
+
+                if (! $config->boolean("{$key}.enabled")) {
+                    continue;
+                }
+
+                $stores = $config->nullableArray("{$key}.stores")
+                    ?? $this->app->make('cache')->getDefaultStoreNamesForDriver($driver);
+
+                if ($stores !== []) {
+                    $schedule->command($command, array_values(array_unique($stores)))
+                        ->cron($config->string("{$key}.schedule"))->onOneServer()->withoutOverlapping()->runInBackground();
+                }
+            }
+        });
+
         $events = $this->app->make('events');
 
         $events->listen(BeforeServerStart::class, function (BeforeServerStart $event): void {
@@ -65,7 +91,6 @@ class CacheServiceProvider extends ServiceProvider
             return;
         }
 
-        // Workers finalize after configuration reload; custom processes inherit the master's configuration.
         $events->listen([AfterWorkerStart::class, BeforeProcessHandle::class], function (): void {
             $this->app->make(CacheManager::class)->finalizeSerializableClasses();
         });

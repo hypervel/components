@@ -12,6 +12,7 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Testing\ParallelTesting;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
@@ -255,6 +256,27 @@ class DatabaseMigratorIntegrationTest extends TestCase
         ];
 
         $this->assertEquals($expected, $migrationsFilesFullPaths);
+    }
+
+    public function testMigrationDiscoveryDistinguishesLiteralDirectoriesFromPatterns(): void
+    {
+        $root = ParallelTesting::tempDir('migration-glob');
+        $filesystem = new Filesystem;
+        $literal = $root . '/project [a]';
+        $other = $root . '/project a';
+        $filename = '2026_01_01_000000_example.php';
+
+        try {
+            foreach ([$literal, $other] as $directory) {
+                $filesystem->ensureDirectoryExists($directory);
+                touch($directory . '/' . $filename);
+            }
+
+            $this->assertSame([$literal . '/' . $filename], array_values($this->migrator->getMigrationFiles($literal)));
+            $this->assertSame([$other . '/' . $filename], array_values($this->migrator->getMigrationFiles($root . '/project ?')));
+        } finally {
+            $filesystem->deleteDirectory($root);
+        }
     }
 
     public function testConnectionPriorToMigrationIsNotChangedAfterMigration(): void

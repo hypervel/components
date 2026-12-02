@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Telescope;
 
+use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Events\Dispatcher;
@@ -33,6 +34,21 @@ class TelescopeServiceProvider extends ServiceProvider
         if (! config()->boolean('telescope.enabled')) {
             return;
         }
+
+        $config = $this->app->make('config');
+
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule) use ($config): void {
+            if ($config->boolean('telescope.pruning.enabled') && $this->app->bound(PrunableRepository::class)) {
+                $options = ['--hours' => $config->integer('telescope.pruning.hours')];
+
+                if ($config->boolean('telescope.pruning.keep_exceptions')) {
+                    $options[] = '--keep-exceptions';
+                }
+
+                $schedule->command('telescope:prune', $options)
+                    ->cron($config->string('telescope.pruning.schedule'))->onOneServer()->withoutOverlapping()->runInBackground();
+            }
+        });
 
         Route::middlewareGroup('telescope', [
             SentinelMiddleware::class . ':telescope',

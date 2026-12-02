@@ -77,6 +77,18 @@ class ConfigTest extends TestCase
         $this->assertSame(['max' => 3, 'strict' => true], $request->options()['allow_redirects']);
     }
 
+    public function testTagsAccumulateWhileTlsKeyOptionsAreReplacedTogether(): void
+    {
+        $request = (new ConfigRequest)
+            ->withOptions(['ssl_key' => ['old.pem', 'password']])
+            ->withTelescopeTags(['billing', 'invoices'])
+            ->withOptions(['ssl_key' => ['new.pem']])
+            ->withTelescopeTags(['github']);
+
+        $this->assertSame(['new.pem'], $request->options()['ssl_key']);
+        $this->assertSame(['billing', 'invoices', 'github'], $request->options()['telescope_tags']);
+    }
+
     public function testMaxRedirectsPreservesArraySettings(): void
     {
         $request = $this->request()

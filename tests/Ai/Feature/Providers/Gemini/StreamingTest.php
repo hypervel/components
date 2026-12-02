@@ -11,6 +11,7 @@ use Hypervel\Ai\Gateway\StepResult;
 use Hypervel\Ai\Messages\UserMessage;
 use Hypervel\Ai\PendingStep;
 use Hypervel\Ai\Responses\Data\FinishReason;
+use Hypervel\Ai\Responses\Data\TextUsage;
 use Hypervel\Ai\Streaming\Events\Citation as CitationEvent;
 use Hypervel\Ai\Streaming\Events\Error;
 use Hypervel\Ai\Streaming\Events\ProviderToolEvent;
@@ -35,6 +36,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 use function Hypervel\Ai\agent;
 use function Hypervel\Tests\Ai\Fixtures\sentRequest;
+use function Hypervel\Tests\Ai\Fixtures\toolInputEvents;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';
 
@@ -264,6 +266,58 @@ class StreamingTest extends TestCase
         $this->assertSame(['seed' => 7], $toolCall->toolCall->arguments);
     }
 
+    public function testStreamingEmitsTheToolInputAsItArrivesBeforeTheToolCall(): void
+    {
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::sequence()
+                ->push(...$this->geminiStream([
+                    $this->stepStart(0, ['type' => 'function_call', 'id' => 'call_1', 'name' => 'FixedNumberGenerator']),
+                    $this->argumentsDelta(0, '{"see'),
+                    $this->argumentsDelta(0, 'd": 7}'),
+                    $this->stepStop(0),
+                    $this->interactionCompleted([], 'requires_action'),
+                ]))
+                ->push(...$this->geminiStream([
+                    $this->stepDelta(0, 'text', 'Done'),
+                    $this->interactionCompleted(),
+                ])),
+        ]);
+
+        $events = $this->collectStreamEvents(agent: new ProviderOptionsWithToolsAgent);
+
+        $this->assertSame([
+            ['start', 'call_1', 'FixedNumberGenerator'],
+            ['delta', 'call_1', '{"see'],
+            ['delta', 'call_1', 'd": 7}'],
+            ['call', 'call_1', ['seed' => 7]],
+        ], toolInputEvents($events));
+    }
+
+    public function testStreamingFailsAToolCallTheLengthLimitCutOffInsteadOfCallingIt(): void
+    {
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => $this->geminiStreamResponse([
+                $this->stepStart(0, ['type' => 'function_call', 'id' => 'call_1', 'name' => 'FixedNumberGenerator']),
+                $this->argumentsDelta(0, '{"see'),
+                $this->interactionCompleted([], 'incomplete'),
+            ]),
+        ]);
+
+        $events = $this->collectStreamEvents(agent: new ProviderOptionsWithToolsAgent);
+
+        $this->assertSame([
+            ['start', 'call_1', 'FixedNumberGenerator'],
+            ['delta', 'call_1', '{"see'],
+            ['error', 'call_1', '{"see'],
+        ], toolInputEvents($events));
+
+        $streamEnd = collect($events)->last();
+
+        $this->assertInstanceOf(StreamEnd::class, $streamEnd);
+        $this->assertSame([], $streamEnd->steps[0]->toolCalls);
+        $this->assertSame([], $streamEnd->steps[0]->replayBlocks);
+    }
+
     public function testStreamedArgumentDeltasAreReplayedToGeminiAsAnObject(): void
     {
         Http::fake([
@@ -446,11 +500,11 @@ class StreamingTest extends TestCase
     }
 
     #[DataProvider('failedInteractions')]
-    public function testFailedTerminalInteractionPreservesTheError(string $status, array $errors, string $type, string $message): void
+    public function testFailedTerminalInteractionPreservesTheError(string $status, array $errors, string $type, string $message, ?array $usage = null): void
     {
         Http::fake(['*' => $this->geminiStreamResponse([
             $this->stepDelta(0, 'text', 'Partial'),
-            ['event_type' => 'interaction.completed', 'interaction' => ['status' => $status, 'errors' => $errors]],
+            ['event_type' => 'interaction.completed', 'interaction' => ['status' => $status, 'errors' => $errors, 'usage' => $usage]],
         ])]);
 
         $error = null;
@@ -464,6 +518,7 @@ class StreamingTest extends TestCase
         $this->assertInstanceOf(Error::class, $error);
         $this->assertSame($type, $error->type);
         $this->assertSame($message, $error->message);
+        $this->assertEquals($usage === null ? null : new TextUsage(10, 2), $error->usage);
     }
 
     /**
@@ -472,7 +527,7 @@ class StreamingTest extends TestCase
     public static function failedInteractions(): array
     {
         return [
-            'failed' => ['failed', [['code' => 'overloaded', 'message' => 'Server overloaded']], 'overloaded', 'Server overloaded'],
+            'failed' => ['failed', [['code' => 'overloaded', 'message' => 'Server overloaded']], 'overloaded', 'Server overloaded', ['total_input_tokens' => 10, 'total_output_tokens' => 2]],
             'cancelled' => ['cancelled', [], 'cancelled', 'The Gemini interaction did not complete.'],
         ];
     }
