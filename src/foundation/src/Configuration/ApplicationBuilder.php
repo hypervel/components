@@ -23,6 +23,8 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Broadcast;
 use Hypervel\Support\Facades\Route;
+use RuntimeException;
+use Throwable;
 use WeakMap;
 
 class ApplicationBuilder
@@ -333,24 +335,38 @@ class ApplicationBuilder
     public function withSchedule(callable $callback): static
     {
         $scheduled = new WeakMap;
-        // Rebuilding Artisan before the schedule is resolved only needs one listener per application.
+        // Rebuilding Artisan only needs one resolution listener per application.
         $registered = new WeakMap;
 
         $apply = static function (Schedule $schedule) use ($callback, $scheduled): void {
-            if (! isset($scheduled[$schedule])) {
-                $scheduled[$schedule] = true;
+            if (isset($scheduled[$schedule])) {
+                if (! $scheduled[$schedule]) {
+                    throw new RuntimeException('A previous callback failed while configuring this schedule.');
+                }
+
+                return;
+            }
+
+            $scheduled[$schedule] = true;
+
+            try {
                 $callback($schedule);
+            } catch (Throwable $exception) {
+                $scheduled[$schedule] = false;
+                throw $exception;
             }
         };
 
         Artisan::starting(static function (Artisan $artisan) use ($apply, $registered): void {
             $app = $artisan->getHypervel();
 
-            if ($app->resolved(Schedule::class)) {
-                $apply($app->make(Schedule::class));
-            } elseif (! isset($registered[$app])) {
+            if (! isset($registered[$app])) {
                 $app->afterResolving(Schedule::class, $apply);
                 $registered[$app] = true;
+            }
+
+            if ($app->resolved(Schedule::class)) {
+                $apply($app->make(Schedule::class));
             }
         });
 

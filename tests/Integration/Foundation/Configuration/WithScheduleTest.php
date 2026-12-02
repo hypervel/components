@@ -5,17 +5,21 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Foundation\Configuration;
 
 use Closure;
+use Hypervel\Console\Application as Artisan;
 use Hypervel\Console\Commands\ScheduleListCommand;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Console\Kernel as ConsoleKernel;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Application;
+use Hypervel\Foundation\Configuration\ApplicationBuilder;
+use Hypervel\Foundation\Providers\FoundationServiceProvider;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Facade;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\TestCase;
 use ReflectionProperty;
+use RuntimeException;
 
 class WithScheduleTest extends TestCase
 {
@@ -66,6 +70,35 @@ class WithScheduleTest extends TestCase
         );
 
         $this->assertSame(['test:inspire', 'schedule:clear-cache'], $commands);
+    }
+
+    public function testReplacingAnAlreadyResolvedScheduleAppliesTheCallback(): void
+    {
+        $this->app->make(Schedule::class);
+        $this->app->make(ConsoleKernel::class)->all();
+
+        (new FoundationServiceProvider($this->app))->registerConsoleSchedule();
+
+        $commands = array_map(fn ($event) => Str::afterLast($event->command, ' '), $this->app->make(Schedule::class)->events());
+        $this->assertContains('schedule:clear-cache', $commands);
+    }
+
+    public function testArtisanCannotRestartWithAPartiallyConfiguredSchedule(): void
+    {
+        $failure = new RuntimeException('Schedule configuration failed.');
+        (new ApplicationBuilder($this->app))->withSchedule(static function (Schedule $schedule) use ($failure) {
+            $schedule->command('about');
+            throw $failure;
+        });
+        $schedule = $this->app->make(Schedule::class);
+        $events = $this->app->make('events');
+
+        $start = fn () => new Artisan($this->app, $events, $this->app->version());
+        $this->assertThrows($start, static fn (RuntimeException $exception) => $exception === $failure);
+
+        $registered = count($schedule->events());
+        $this->assertThrows($start, RuntimeException::class, 'A previous callback failed');
+        $this->assertCount($registered, $schedule->events());
     }
 
     public function testScheduleIsRegisteredOnceInEachClonedApplication(): void
