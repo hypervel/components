@@ -504,6 +504,12 @@ class Str
                 return true;
             }
 
+            // Unlike Laravel, a pattern without a wildcard skips the regex: it can only match the value checked above.
+            // Case-insensitive matching keeps the regex, since PCRE case folding can match where lowercasing does not.
+            if (! $ignoreCase && ! str_contains($pattern, '*')) {
+                continue;
+            }
+
             $pattern = preg_quote($pattern, '#');
 
             // Asterisks are translated into zero-or-more regular expression wildcards
