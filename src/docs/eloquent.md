@@ -765,7 +765,12 @@ return Destination::orderByDesc(
 <a name="read-projections"></a>
 ## Read Projections
 
-When a read endpoint only needs a few database columns, you may call `project` on its Eloquent query. Specify the fields the endpoint may return and, optionally, the fields from each relationship:
+Use `project()` when a read endpoint needs raw database values and defines its own output. Specify the fields to return from the parent row and any related rows.
+
+> [!WARNING]
+> **A projection returns an explicitly selected column even if the model hides it with `$hidden` or excludes it from `$visible`.** This applies to related rows too. If clients request fields or includes, validate them against the fields and relationships the caller is allowed to see.
+>
+> Projections build arrays directly from database rows. They bypass model casts, accessors, `$appends` and `retrieved` observers. For example, a date column normally cast to Carbon retains its database driver value unless you supply a projection formatter. Use a normal Eloquent read when the endpoint relies on model serialization or observer behavior.
 
 ```php
 $posts = Post::query()
@@ -792,7 +797,7 @@ If you only need the post's fields, omit `relations` and use `->project(['id', '
 
 Use `get()` for a support collection of arrays, `first()` for one array or `null`, or `firstOrFail()` and `sole()` for the usual missing or non-unique result exceptions. Use `paginate()`, `simplePaginate()`, or `cursorPaginate()` for pages of arrays. Query scopes and SQL constraints on the declared relationships apply. Matching columns such as `author_id` are selected automatically unless the query already has an explicit select. In that case include any required matching columns in the select. A missing related row is returned as `null`.
 
-The field list defines the output, including which fields may be exposed. Projections read raw database values and bypass model hydration, retrieval events, casts, accessors, appends and model visibility settings. Queries that register Eloquent `afterQuery` callbacks require hydrated results and cannot be projected. List only columns that the caller may see. When converting an existing endpoint, check model serialization and any registered retrieval observers before replacing its model reads. If clients choose fields or includes through request parameters, validate their choices against the fields and relationships your endpoint allows for that caller. Keep formatters and relationship definitions in application code. To format a value, key a closure by its column name:
+Queries that register Eloquent `afterQuery` callbacks require hydrated results and cannot be projected. To format a projected value, supply a closure in application code keyed by its column name.
 
 ```php
 $amounts = Invoice::query()->project([
