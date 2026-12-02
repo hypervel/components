@@ -771,9 +771,24 @@ When a read endpoint only needs a few database columns, you may call `project` o
 $posts = Post::query()
     ->where('published', true)
     ->orderByDesc('id')
-    ->project(['id', 'title'], ['author' => ['id', 'name']])
+    ->project(
+        fields: ['id', 'title'],
+        relations: ['author' => ['id', 'name']],
+    )
     ->paginate(50);
 ```
+
+Here, `fields` lists the columns from each post. The `relations` argument pairs the `author` relationship with the columns to return from its author. Each item on the page has this shape:
+
+```php
+[
+    'id' => 7,
+    'title' => 'Hello',
+    'author' => ['id' => 2, 'name' => 'Ada'],
+]
+```
+
+If you only need the post's fields, omit `relations` and use `->project(['id', 'title'])`.
 
 Use `get()` for a support collection of arrays, `first()` for one array or `null`, or `firstOrFail()` and `sole()` for the usual missing or non-unique result exceptions. Use `paginate()`, `simplePaginate()`, or `cursorPaginate()` for pages of arrays. Query scopes and SQL constraints on the declared relationships apply. Matching columns such as `author_id` are selected automatically unless the query already has an explicit select. In that case include any required matching columns in the select. A missing related row is returned as `null`.
 
