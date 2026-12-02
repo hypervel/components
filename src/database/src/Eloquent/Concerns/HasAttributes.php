@@ -838,27 +838,22 @@ trait HasAttributes
     protected function ensureCastsAreStringValues(array $casts): array
     {
         foreach ($casts as $attribute => $cast) {
-            $casts[$attribute] = match (true) {
-                is_object($cast) => value(function () use ($cast, $attribute) {
-                    if ($cast instanceof Stringable) {
-                        return (string) $cast;
-                    }
-
+            if (is_array($cast)) {
+                if (count($cast) === 1) {
+                    $casts[$attribute] = $cast[0];
+                } else {
+                    $type = array_shift($cast);
+                    $casts[$attribute] = $type . ':' . implode(',', $cast);
+                }
+            } elseif (is_object($cast)) {
+                if (! $cast instanceof Stringable) {
                     throw new InvalidArgumentException(
                         "The cast object for the {$attribute} attribute must implement Stringable."
                     );
-                }),
-                is_array($cast) => value(function () use ($cast) {
-                    if (count($cast) === 1) {
-                        return $cast[0];
-                    }
+                }
 
-                    [$cast, $arguments] = [array_shift($cast), $cast];
-
-                    return $cast . ':' . implode(',', $arguments);
-                }),
-                default => $cast,
-            };
+                $casts[$attribute] = (string) $cast;
+            }
         }
 
         return $casts;
