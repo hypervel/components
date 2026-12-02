@@ -33,6 +33,7 @@ use Hypervel\Database\Eloquent\Attributes\UseEloquentBuilder;
 use Hypervel\Database\Eloquent\Attributes\WithoutIncrementing;
 use Hypervel\Database\Eloquent\Attributes\WithoutTimestamps;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
+use Hypervel\Database\Eloquent\Concerns\HasUniqueStringIds;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Eloquent\Relations\Concerns\AsPivot;
 use Hypervel\Database\Eloquent\Relations\HasManyThrough;
@@ -623,6 +624,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$booting = [];
         static::$booted = [];
         static::$bootedCallbacks = [];
+        static::$clonesNewInstances = [];
         static::$classAttributes = [];
         static::$classAttributeOverrides = [];
         static::$classPropertyDeclarers = [];
@@ -2571,8 +2573,9 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function newManyFromBuilder(array $records, bool $preventsLazyLoading = false): ?array
     {
-        if (! (static::$clonesNewInstances[static::class] ??= static::inheritsModelMethods(['__construct', 'newInstance', 'newFromBuilder'])
-            && ! method_exists(static::class, '__clone'))) {
+        // Custom constructors and initializers run on each instance. For models we can copy,
+        // construction-time calls such as setTable() and fill() run once per result.
+        if (! (static::$clonesNewInstances[static::class] ??= static::canCloneNewInstances())) {
             return null;
         }
 
@@ -2604,6 +2607,40 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         }
 
         return $models;
+    }
+
+    /**
+     * Determine whether constructing the model runs only the framework's per-instance setup.
+     */
+    protected static function canCloneNewInstances(): bool
+    {
+        if (method_exists(static::class, '__clone') || ! static::inheritsModelMethods([
+            '__construct', 'newInstance', 'newFromBuilder', 'initializeTraits', 'initializeModelAttributes',
+        ])) {
+            return false;
+        }
+
+        foreach (static::$traitInitializers[static::class] as $name) {
+            $method = new ReflectionMethod(static::class, $name);
+
+            if ($method->class === self::class) {
+                continue;
+            }
+
+            // These optional traits only configure the deleted-at cast or unique-ID flag.
+            // An imported trait method reports the model as its class, even when unchanged.
+            $trait = match ($name) {
+                'initializeSoftDeletes' => SoftDeletes::class,
+                'initializeHasUniqueStringIds' => HasUniqueStringIds::class,
+                default => null,
+            };
+
+            if ($trait === null || $method->getFileName() !== (new ReflectionClass($trait))->getFileName()) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

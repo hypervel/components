@@ -6,7 +6,9 @@ namespace Hypervel\Tests\Database\Eloquent\ModelHydrationTest;
 
 use Hypervel\Database\Eloquent\Attributes\Initialize;
 use Hypervel\Database\Eloquent\Collection;
+use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Events\Dispatcher;
 use Hypervel\Tests\Database\Concerns\InteractsWithInMemoryConnection;
 use Hypervel\Tests\TestCase;
@@ -24,7 +26,6 @@ class ModelHydrationTest extends TestCase
 
         $this->useInMemoryConnection();
 
-        Post::$initializations = 0;
         ConstructedPost::$constructions = 0;
     }
 
@@ -49,15 +50,27 @@ class ModelHydrationTest extends TestCase
         $this->assertSame('second', $second->title);
     }
 
-    public function testInitializersRunOncePerResultInsteadOfOncePerRow(): void
+    public function testCustomInitializersRunOnEachHydratedInstance(): void
     {
-        Post::hydrate($this->rows(2));
-        $forTwoRows = Post::$initializations;
+        foreach (InitializedPost::hydrate($this->rows(2)) as $post) {
+            $this->assertSame(spl_object_id($post), $post->initializedId);
+        }
+    }
 
-        Post::$initializations = 0;
-        Post::hydrate($this->rows(5));
+    public function testStandardSoftDeleteAndUuidInitializersAllowCopying(): void
+    {
+        $posts = (new SoftDeletingUuidPost)->newManyFromBuilder($this->rows(2));
 
-        $this->assertSame($forTwoRows, Post::$initializations);
+        $this->assertNotNull($posts);
+        $this->assertTrue($posts[0]->usesUniqueIds());
+        $this->assertSame('datetime', $posts[0]->getCasts()['deleted_at']);
+    }
+
+    public function testOverriddenSoftDeleteInitializerRunsOnEachHydratedInstance(): void
+    {
+        foreach (CustomSoftDeletingPost::hydrate($this->rows(2)) as $post) {
+            $this->assertSame(spl_object_id($post), $post->initializedId);
+        }
     }
 
     public function testRetrievedFiresForEveryRow(): void
@@ -181,15 +194,40 @@ class ModelHydrationTest extends TestCase
 
 class Post extends Model
 {
-    public static int $initializations = 0;
+}
+
+class InitializedPost extends Model
+{
+    public int $initializedId;
 
     /**
-     * Count each constructed model.
+     * Record which instance was initialized.
      */
     #[Initialize]
-    protected function countInitialization(): void
+    protected function recordIdentity(): void
     {
-        ++static::$initializations;
+        $this->initializedId = spl_object_id($this);
+    }
+}
+
+class SoftDeletingUuidPost extends Model
+{
+    use SoftDeletes;
+    use HasUuids;
+}
+
+class CustomSoftDeletingPost extends SoftDeletingUuidPost
+{
+    public int $initializedId;
+
+    /**
+     * Record which instance received its soft-delete configuration.
+     */
+    public function initializeSoftDeletes(): void
+    {
+        parent::initializeSoftDeletes();
+
+        $this->initializedId = spl_object_id($this);
     }
 }
 
@@ -215,10 +253,11 @@ class ObjectHoldingPost extends Model
     /**
      * Give each constructed model its own state object.
      */
-    #[Initialize]
-    protected function createState(): void
+    public function setTable(string $table): static
     {
         $this->state = new stdClass;
+
+        return parent::setTable($table);
     }
 }
 
@@ -229,10 +268,11 @@ class PrivateObjectPost extends Model
     /**
      * Give each constructed model its own state object.
      */
-    #[Initialize]
-    protected function createState(): void
+    public function setTable(string $table): static
     {
         $this->state = new stdClass;
+
+        return parent::setTable($table);
     }
 
     /**
@@ -251,10 +291,11 @@ class ReferenceHoldingPost extends Model
     /**
      * Keep a second name for the model's attributes.
      */
-    #[Initialize]
-    protected function aliasAttributes(): void
+    public function setTable(string $table): static
     {
         $this->row = &$this->attributes;
+
+        return parent::setTable($table);
     }
 }
 

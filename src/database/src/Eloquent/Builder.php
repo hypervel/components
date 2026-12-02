@@ -483,8 +483,8 @@ class Builder implements BuilderContract
         $instance = $this->newModelInstance();
         $preventsLazyLoading = count($items) > 1 && Model::preventsLazyLoading();
 
-        // Unlike Laravel, rows are copied from one new model where that is safe, so the
-        // constructor and trait initializers run once per result instead of once per row.
+        // Unlike Laravel, we copy ordinary models from one prototype. Models with custom per-instance setup
+        // go through newFromBuilder() for every row.
         if (count($items) > 1 && ($models = $instance->newManyFromBuilder($items, $preventsLazyLoading)) !== null) {
             return $instance->newCollection($models);
         }
