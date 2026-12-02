@@ -501,8 +501,16 @@ class Arr
             return value($default);
         }
 
+        // Unlike Laravel, the base class checks plain array segments directly. A subclass keeps
+        // its accessible() and exists() overrides.
+        $native = static::class === self::class;
+
         foreach (explode('.', (string) $key) as $segment) {
-            if (static::accessible($array) && static::exists($array, $segment)) {
+            $exists = $native && is_array($array)
+                ? array_key_exists($segment, $array)
+                : static::accessible($array) && static::exists($array, $segment);
+
+            if ($exists) {
                 $array = $array[$segment];
             } else {
                 return value($default);

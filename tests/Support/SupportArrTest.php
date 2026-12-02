@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Support;
 
+use ArrayAccess;
 use ArrayIterator;
 use ArrayObject;
 use DateTime;
@@ -813,6 +814,14 @@ class SupportArrTest extends TestCase
         // Test array has a null key
         $this->assertSame('bar', Arr::get(['' => 'bar'], ''));
         $this->assertSame('bar', Arr::get(['' => ['' => 'bar']], '.'));
+    }
+
+    public function testGetHonorsSubclassExistsOnNestedSegments(): void
+    {
+        $array = ['user' => ['name' => 'Taylor']];
+
+        $this->assertSame('Taylor', Arr::get($array, 'user.name'));
+        $this->assertNull(SupportArrTestNameHidingArr::get($array, 'user.name'));
     }
 
     public function testItGetsAString(): void
@@ -2225,5 +2234,13 @@ class SupportArrTest extends TestCase
         $result = Arr::partition($array, fn (string $value) => str_contains($value, 'J'));
 
         $this->assertEquals([[0 => 'John', 1 => 'Jane'], [2 => 'Greg']], $result);
+    }
+}
+
+class SupportArrTestNameHidingArr extends Arr
+{
+    public static function exists(ArrayAccess|array $array, string|int|float|null $key): bool
+    {
+        return $key !== 'name' && parent::exists($array, $key);
     }
 }
