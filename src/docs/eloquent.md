@@ -770,7 +770,7 @@ Use `project()` when a read endpoint needs raw database values and defines its o
 > [!WARNING]
 > **A projection returns an explicitly selected column even if the model hides it with `$hidden` or excludes it from `$visible`.** This applies to related rows too. If clients request fields or includes, validate them against the fields and relationships the caller is allowed to see.
 >
-> Projections build arrays directly from database rows. They bypass model casts, accessors, `$appends` and `retrieved` observers. For example, a date column normally cast to Carbon retains its database driver value unless you supply a projection formatter. Use a normal Eloquent read when the endpoint relies on model serialization or observer behavior.
+> Projections build arrays directly from database rows. They bypass model casts, accessors, `$appends` and `retrieved` observers. For example, a date column normally cast to Carbon comes back as the raw value supplied by the database driver. Use a normal Eloquent read when the endpoint relies on model serialization or observer behavior.
 
 ```php
 $posts = Post::query()
@@ -797,7 +797,7 @@ If you only need the post's fields, omit `relations` and use `->project(['id', '
 
 Use `get()` for a support collection of arrays, `first()` for one array or `null`, or `firstOrFail()` and `sole()` for the usual missing or non-unique result exceptions. Use `paginate()`, `simplePaginate()`, or `cursorPaginate()` for pages of arrays. Query scopes and SQL constraints on the declared relationships apply. Matching columns such as `author_id` are selected automatically unless the query already has an explicit select. In that case include any required matching columns in the select. A missing related row is returned as `null`.
 
-Queries that register Eloquent `afterQuery` callbacks require hydrated results and cannot be projected. To format a projected value, supply a closure in application code keyed by its column name.
+Queries that register Eloquent `afterQuery` callbacks require hydrated results and cannot be projected. To convert a field yourself, put a closure next to its name in the field list. The closure receives the raw value, and its return value goes into the output array.
 
 ```php
 $amounts = Invoice::query()->project([
