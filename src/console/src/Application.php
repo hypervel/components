@@ -57,8 +57,6 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
      */
     protected static array $bootstrappers = [];
 
-    private int $bootstrappedCount = 0;
-
     /**
      * A map of command names to classes.
      *
@@ -212,21 +210,6 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
         foreach (static::$bootstrappers as $bootstrapper) {
             $bootstrapper($this);
         }
-        $this->bootstrappedCount = count(static::$bootstrappers);
-    }
-
-    /**
-     * Run startup hooks registered since this console last bootstrapped.
-     *
-     * @internal
-     */
-    public function runPendingBootstrappers(): void
-    {
-        $pending = array_slice(static::$bootstrappers, $this->bootstrappedCount);
-        foreach ($pending as $bootstrapper) {
-            $bootstrapper($this);
-        }
-        $this->bootstrappedCount = count(static::$bootstrappers);
     }
 
     /**
@@ -504,7 +487,8 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
                     $this->commandMap[$alias] = $command;
                 }
 
-                // Refresh the loader so it sees the new commandMap entries.
+                // Refresh lazy lookups. Symfony still owns commands it has loaded
+                // and caches each one under both its name and its aliases.
                 if ($this->commandLoaderSet) {
                     $this->setContainerCommandLoader();
                 }

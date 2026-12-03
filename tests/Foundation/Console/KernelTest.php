@@ -14,26 +14,21 @@ use Hypervel\Contracts\Console\Application as ConsoleApplicationContract;
 use Hypervel\Contracts\Console\Kernel as KernelContract;
 use Hypervel\Contracts\Debug\ExceptionHandler as ExceptionHandlerContract;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
-use Hypervel\Contracts\Http\Kernel as HttpKernelContract;
-use Hypervel\Coroutine\Coroutine;
 use Hypervel\Events\Dispatcher;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Bootstrap\BootProviders;
 use Hypervel\Foundation\Console\Kernel;
 use Hypervel\Foundation\Events\Terminating;
-use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
-use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionMethod;
 use ReflectionProperty;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
-use Swoole\Coroutine\Channel;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Input\ArgvInput;
@@ -42,8 +37,6 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\ConsoleOutput;
 use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
-
-use function Hypervel\Coroutine\parallel;
 
 class KernelTest extends TestCase
 {
@@ -198,9 +191,7 @@ class KernelTest extends TestCase
         $this->assertSame('scheduling', $this->app->make(CacheSchedulingMutex::class)->store);
     }
 
-    #[TestWith([false], 'before console startup')]
-    #[TestWith([true], 'after console startup')]
-    public function testLoadIgnoresTestFiles(bool $alreadyStarted): void
+    public function testLoadIgnoresTestFiles(): void
     {
         $files = new Filesystem;
         $directory = $this->app->path('Console/Commands/Discovery');
@@ -261,9 +252,6 @@ PHP);
             $loader->register();
 
             $kernel = new Kernel($this->app, $this->app->make('events'));
-            if ($alreadyStarted) {
-                $kernel->getArtisan();
-            }
             $kernel->addCommandPaths([$directory]);
 
             $commands = collect($kernel->getArtisan()->all())
@@ -276,150 +264,6 @@ PHP);
         } finally {
             $loader->unregister();
             $files->deleteDirectory($directory);
-        }
-    }
-
-    public function testConsoleOpenedDuringBootReceivesConfiguredAndProviderCommands(): void
-    {
-        $app = Application::configure(static::applicationBasePath())
-            ->withCommands([KernelTestLazyCommand::class])->create();
-        $app->register(new class($app) extends ServiceProvider {
-            public function boot(): void
-            {
-                $this->commands([KernelTestCommand::class]);
-            }
-        });
-        $kernel = $app->make(KernelContract::class);
-        $early = null;
-        $hooks = [];
-        ConsoleApplication::starting(static function () use (&$hooks): void {
-            $hooks[] = 'initial';
-            ConsoleApplication::starting(static function () use (&$hooks): void {
-                $hooks[] = 'after initial';
-            });
-        });
-        $app->booting(static function () use ($kernel, &$early): void {
-            $early = $kernel->getArtisan();
-        });
-        $app->booted(static function () use (&$hooks): void {
-            ConsoleApplication::starting(static function () use (&$hooks): void {
-                $hooks[] = 'late';
-                ConsoleApplication::starting(static function () use (&$hooks): void {
-                    $hooks[] = 'next console';
-                });
-            });
-        });
-
-        $console = $kernel->getArtisan();
-
-        $this->assertSame($early, $console);
-        $this->assertSame(['initial', 'late'], $hooks);
-        $this->assertTrue($console->has('kernel-test-command'));
-        $this->assertTrue($console->has('kernel-test-lazy-command'));
-
-        $kernel->setArtisan(null);
-        $kernel->getArtisan();
-        $this->assertSame(['initial', 'late', 'initial', 'after initial', 'late', 'next console'], $hooks);
-    }
-
-    #[TestWith([true, true], 'container reads an early console')]
-    #[TestWith([true, false], 'kernel reads an early console')]
-    #[TestWith([false, true], 'container builds the first console after boot')]
-    public function testConsoleWaitsForHttpBoot(bool $openEarly, bool $throughContainer): void
-    {
-        $app = Application::configure(static::applicationBasePath())
-            ->withCommands([KernelTestCommand::class])->create();
-        $kernel = $app->make(KernelContract::class);
-        $booting = new Channel(1);
-        $requesting = new Channel(1);
-        $release = new Channel(1);
-        $constructedBy = null;
-        ConsoleApplication::starting(static function () use (&$constructedBy): void {
-            $constructedBy = Coroutine::id();
-        });
-        $app->booting(static function () use ($openEarly, $kernel, $booting, $release): void {
-            if ($openEarly) {
-                $kernel->getArtisan();
-            }
-            $booting->push(true);
-            self::assertTrue($release->pop(2));
-        });
-
-        [$httpOwner, $consoleCaller] = parallel([
-            static function () use ($app): int {
-                $app->make(HttpKernelContract::class)->bootstrap();
-                return Coroutine::id();
-            },
-            static function () use ($app, $kernel, $throughContainer, $booting, $requesting): int {
-                self::assertTrue($booting->pop(2));
-                $requesting->push(true);
-                $console = $throughContainer ? $app->make(ConsoleApplicationContract::class) : $kernel->getArtisan();
-                self::assertTrue($console->has('kernel-test-command'));
-                return Coroutine::id();
-            },
-            static function () use ($requesting, $release): void {
-                self::assertTrue($requesting->pop(2));
-                usleep(1000);
-                $release->push(true);
-            },
-        ]);
-
-        $this->assertSame($openEarly ? $httpOwner : $consoleCaller, $constructedBy);
-    }
-
-    public function testAllDoesNotLoadCommandsDuringAFailingHttpBootstrap(): void
-    {
-        $app = Application::configure(static::applicationBasePath())->create();
-        $kernel = new class($app, $app->make('events')) extends Kernel {
-            public bool $loaded = false;
-
-            protected function commands(): void
-            {
-                $this->loaded = true;
-            }
-        };
-        $entered = new Channel(1);
-        $failure = new RuntimeException('Boot failed.');
-        $app->booting(static function () use ($entered, $failure): void {
-            $entered->push(true);
-            usleep(5000);
-            throw $failure;
-        });
-        $expected = static fn (RuntimeException $exception) => $exception === $failure;
-
-        parallel([
-            fn () => $this->assertThrows(fn () => $app->make(HttpKernelContract::class)->bootstrap(), $expected),
-            function () use ($entered, $kernel, $expected): void {
-                $this->assertTrue($entered->pop(2));
-                $this->assertThrows(fn () => $kernel->all(), $expected);
-            },
-        ]);
-
-        $this->assertFalse($kernel->loaded);
-    }
-
-    #[TestWith([false], 'replace the kernel console')]
-    #[TestWith([true], 'replace the container instance')]
-    public function testStartupFailurePreservesAnExplicitConsoleReplacement(bool $throughContainer): void
-    {
-        $app = Application::configure(static::applicationBasePath())->create();
-        $kernel = $app->make(KernelContract::class);
-        $replacement = new ConsoleApplication($app, $app->make('events'), $app->version());
-        $failure = new RuntimeException('Provider failed.');
-        $app->booting(static fn () => $kernel->getArtisan());
-        $app->booted(static function () use ($app, $kernel, $replacement, $failure, $throughContainer): void {
-            if ($throughContainer) {
-                $app->instance(ConsoleApplicationContract::class, $replacement);
-            } else {
-                $kernel->setArtisan($replacement);
-            }
-            throw $failure;
-        });
-
-        $this->assertThrows(fn () => $kernel->getArtisan(), static fn (RuntimeException $exception) => $exception === $failure);
-        $this->assertSame($replacement, $app->make(ConsoleApplicationContract::class));
-        if (! $throughContainer) {
-            $this->assertSame($replacement, $kernel->getArtisan());
         }
     }
 
@@ -461,42 +305,6 @@ PHP);
         $this->assertSame([__DIR__ . '/Commands', 'schedule'], $kernel->calls);
     }
 
-    public function testConcurrentCommandDiscoveryRunsOnceAndLeavesTheBootedHttpKernelAvailable(): void
-    {
-        $kernel = new class($this->app, $this->app->make('events')) extends Kernel {
-            public int $loads = 0;
-
-            public Channel $loading;
-
-            public Channel $release;
-
-            protected function commands(): void
-            {
-                if (++$this->loads === 1) {
-                    $this->loading->push(true);
-                    KernelTest::assertTrue($this->release->pop(2));
-                    $this->registerCommand(new KernelTestCommand);
-                }
-            }
-        };
-        $kernel->loading = new Channel(1);
-        $kernel->release = new Channel(1);
-        $http = $this->app->make(HttpKernelContract::class);
-
-        parallel([
-            $kernel->bootstrap(...),
-            $kernel->bootstrap(...),
-            static function () use ($kernel, $http): void {
-                self::assertTrue($kernel->loading->pop(2));
-                $http->bootstrap();
-                $kernel->release->push(true);
-            },
-        ]);
-
-        $this->assertSame(1, $kernel->loads);
-        $this->assertInstanceOf(KernelTestCommand::class, $kernel->findCommand('kernel-test-command'));
-    }
-
     public function testSetArtisanSynchronizesTheKernelAndContainerBeforeReboundCallbacks(): void
     {
         $kernel = $this->app->make(KernelContract::class);
@@ -513,49 +321,6 @@ PHP);
         $this->assertSame($replacement, $kernel->getArtisan());
         $this->assertSame($replacement, $this->app->make(ConsoleApplicationContract::class));
         $this->assertSame($replacement, $reboundApplication);
-    }
-
-    #[TestWith([false], 'two direct callers')]
-    #[TestWith([true], 'direct caller during contract resolution with a rebinding listener')]
-    public function testConcurrentFirstCallsShareOneReadyArtisan(bool $throughContainer): void
-    {
-        $kernel = $this->app->make(KernelContract::class);
-        $entered = new Channel(1);
-        $waiterEntered = new Channel(1);
-        $release = new Channel(1);
-        $starts = 0;
-
-        $pause = static function () use ($entered, $release) {
-            $entered->push(true);
-            self::assertTrue($release->pop(2));
-        };
-
-        if ($throughContainer) {
-            $this->app->rebinding(ConsoleApplicationContract::class, static function () {});
-            $kernel->setArtisan(null);
-            $this->app->beforeResolving(KernelContract::class, $pause);
-        }
-        ConsoleApplication::starting(static function () use (&$starts, $throughContainer, $pause) {
-            if (++$starts === 1 && ! $throughContainer) {
-                $pause();
-            }
-        });
-
-        [$owner, $waiter] = parallel([
-            fn () => $throughContainer ? $this->app->make(ConsoleApplicationContract::class) : $kernel->getArtisan(),
-            static function () use ($kernel, $entered, $waiterEntered) {
-                self::assertTrue($entered->pop(2));
-                $waiterEntered->push(true);
-                return $kernel->getArtisan();
-            },
-            static function () use ($waiterEntered, $release) {
-                self::assertTrue($waiterEntered->pop(2));
-                $release->push(true);
-            },
-        ]);
-
-        $this->assertSame(1, $starts);
-        $this->assertSame($owner, $waiter);
     }
 
     public function testClearingArtisanPreservesTheBindingAndLazilyBuildsAFreshApplication(): void

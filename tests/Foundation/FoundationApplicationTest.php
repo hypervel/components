@@ -13,12 +13,10 @@ use Hypervel\Contracts\Translation\Translator as TranslatorContract;
 use Hypervel\Events\Dispatcher as EventDispatcher;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Application;
-use Hypervel\Foundation\Bootstrap\BootProviders;
 use Hypervel\Foundation\Bootstrap\LoadConfiguration;
 use Hypervel\Foundation\Bootstrap\LoadEnvironmentVariables;
 use Hypervel\Foundation\Bootstrap\RegisterFacades;
 use Hypervel\Foundation\Events\LocaleUpdated;
-use Hypervel\Foundation\Http\Kernel as HttpKernel;
 use Hypervel\Foundation\PackageManifest;
 use Hypervel\Log\LogManager;
 use Hypervel\Support\Facades\Log;
@@ -33,12 +31,9 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
-use Swoole\Coroutine\Channel;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
-
-use function Hypervel\Coroutine\parallel;
 
 class FoundationApplicationTest extends TestCase
 {
@@ -536,49 +531,6 @@ class FoundationApplicationTest extends TestCase
         $application->booted($closure3);
 
         $this->assertEquals(5, $counter);
-    }
-
-    #[TestWith(['bootstrapper'])]
-    #[TestWith(['bootstrapper', true], 'HTTP kernel joins an in-progress bootstrap')]
-    #[TestWith(['booting'])]
-    #[TestWith(['booted'])]
-    public function testConcurrentBootWaitsForCallbacksAndBootsOnce(string $phase, bool $throughHttpKernel = false): void
-    {
-        $app = new Application;
-        $entered = new Channel(1);
-        $boots = 0;
-        $finished = false;
-        $pause = static function () use ($entered): void {
-            $entered->push(true);
-            usleep(5000);
-        };
-        if ($phase === 'bootstrapper') {
-            $app->beforeBootstrapping(BootProviders::class, $pause);
-        } else {
-            $app->{$phase}($pause);
-        }
-        $app->booted(static function () use (&$boots): void {
-            ++$boots;
-        });
-        $app->afterBootstrapping(BootProviders::class, static function () use (&$finished): void {
-            $finished = true;
-        });
-
-        [, $ready] = parallel([
-            fn () => $app->bootstrapWith([BootProviders::class]),
-            static function () use ($app, $entered, &$finished, $throughHttpKernel): bool {
-                self::assertTrue($entered->pop(2));
-                if ($throughHttpKernel) {
-                    $app->make(HttpKernel::class)->bootstrap();
-                } else {
-                    $app->boot();
-                }
-                return $finished;
-            },
-        ]);
-
-        $this->assertTrue($ready);
-        $this->assertSame(1, $boots);
     }
 
     public function testBootResolvesTheBoundHttpKernelBeforeBootingCallbacks(): void

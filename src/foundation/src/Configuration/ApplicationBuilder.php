@@ -8,11 +8,9 @@ use Closure;
 use Hypervel\Console\Application as Artisan;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Container\Container;
-use Hypervel\Container\SharedResolution;
 use Hypervel\Contracts\Console\Kernel as ConsoleKernel;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Http\Kernel as HttpKernel;
-use Hypervel\Coroutine\Coroutine;
 use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Bootstrap\RegisterProviders;
 use Hypervel\Foundation\Exceptions\Handler;
@@ -349,45 +347,33 @@ class ApplicationBuilder
                 throw new RuntimeException('A previous callback failed while configuring this schedule.');
             }
 
-            if ($state instanceof SharedResolution) {
-                if ($state->ownerId !== Coroutine::id()) {
-                    $state->await(Schedule::class);
-                }
-
-                return;
-            }
-
-            $resolution = $scheduled[$schedule] = new SharedResolution(Coroutine::id());
+            // Mark before calling user code so repeated or overlapping Artisan starts
+            // skip this callback, even while it is still adding events.
+            $scheduled[$schedule] = true;
             try {
                 $callback($schedule);
             } catch (Throwable $exception) {
                 $scheduled[$schedule] = false;
-                $resolution->fail($exception);
                 throw $exception;
             }
-
-            $scheduled[$schedule] = true;
-            $resolution->complete(null);
         };
 
         $listener = static function (Schedule $schedule, Container $app) use ($apply, $started): void {
+            // A clone inherits this listener before it loads its own console routes.
             if (isset($started[$app])) {
                 $apply($schedule);
             }
         };
-        $this->app->trackAfterResolvingListener($listener);
 
-        $activate = static function (Application $app) use ($started, $apply): void {
-            // A clone inherits the listener, but must load its own console routes first.
-            $started[$app] = true;
+        Artisan::starting(static function (Artisan $artisan) use ($apply, $listener, $started): void {
+            $app = $artisan->getHypervel();
+            if (! isset($started[$app])) {
+                $started[$app] = true;
+                $app->afterResolving(Schedule::class, $listener);
+            }
+
             if ($app->resolved(Schedule::class)) {
                 $apply($app->make(Schedule::class));
-            }
-        };
-        Artisan::starting(static function (Artisan $artisan) use ($listener, $activate): void {
-            $app = $artisan->getHypervel();
-            if ($app instanceof Application) {
-                $app->attachAfterResolvingListener(Schedule::class, $listener, $activate);
             }
         });
 

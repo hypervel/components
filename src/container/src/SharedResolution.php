@@ -37,7 +37,6 @@ class SharedResolution
 
     public function __construct(
         public readonly int $ownerId,
-        public readonly bool $sharesResult = true,
     ) {
     }
 
@@ -73,21 +72,20 @@ class SharedResolution
      *
      * @throws BindingResolutionException
      * @throws CanceledException
+     * @throws CircularDependencyException
      * @throws Throwable
      */
-    public function await(?string $abstract = null): mixed
+    public function await(string $abstract): mixed
     {
         if (! $this->settled) {
             $waiter = Coroutine::id();
             if ($this->ownerId <= 0 || $waiter <= 0) {
-                throw new BindingResolutionException('Cannot wait for shared work when its owner or waiter is outside a coroutine.');
+                throw new BindingResolutionException('Cannot wait for shared container resolution when its owner or waiter is outside a coroutine.');
             }
 
             if ($this->wouldDeadlock($waiter)) {
-                $exception = new CircularDependencyException('Circular dependency detected while waiting for shared work.');
-                if ($abstract !== null) {
-                    $exception->addDefinitionName($abstract);
-                }
+                $exception = new CircularDependencyException;
+                $exception->addDefinitionName($abstract);
                 throw $exception;
             }
 

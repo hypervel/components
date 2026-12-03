@@ -1212,19 +1212,14 @@ class Container implements ContainerContract
         // The owner may publish its provisional instance before resolving callbacks
         // finish so same-coroutine callbacks can re-resolve it. Other coroutines must
         // wait for the complete resolution instead of observing that partial state.
-        while ($applyImplicitLifetime
+        if ($applyImplicitLifetime
             && ! $needsContextualBuild
             && $this->sharedResolutions !== []
             && isset($this->sharedResolutions[$abstract])
             && $this->sharedResolutions[$abstract]->ownerId !== SwooleCoroutine::getCid()
             && (! $transient || $this->isExplicitlyShared($abstract))
         ) {
-            $active = $this->sharedResolutions[$abstract];
-            $value = $this->awaitSharedResolution($abstract, $active);
-            if ($active->sharesResult) {
-                return $value;
-            }
-            // A reservation without a result leaves construction to the caller.
+            return $this->awaitSharedResolution($abstract, $this->sharedResolutions[$abstract]);
         }
 
         // Check auto-singletons before deriving scope so warmed ordinary services
@@ -1313,7 +1308,7 @@ class Container implements ContainerContract
                 $concrete = $this->getConcrete($abstract);
             }
 
-            if (! $transientResolution && ! isset($this->sharedResolutions[$abstract]) && $this->shouldCoordinateSharedResolution(
+            if (! $transientResolution && $this->shouldCoordinateSharedResolution(
                 $abstract,
                 $concrete,
                 $needsContextualBuild,
@@ -1391,9 +1386,7 @@ class Container implements ContainerContract
             }
 
             if ($sharedResolution !== null) {
-                if (($this->sharedResolutions[$abstract] ?? null) === $sharedResolution) {
-                    unset($this->sharedResolutions[$abstract]);
-                }
+                unset($this->sharedResolutions[$abstract]);
                 $sharedResolution->complete($object);
             }
 
@@ -1408,7 +1401,11 @@ class Container implements ContainerContract
                     CoroutineContext::forget($contextKey);
                 }
             } elseif ($publishedCache === 'instance') {
-                $this->discardProvisionalInstance($abstract, $publishedValue);
+                if (array_key_exists($abstract, $this->instances)
+                    && $this->instances[$abstract] === $publishedValue
+                ) {
+                    unset($this->instances[$abstract]);
+                }
             } elseif ($publishedCache === 'auto-singleton') {
                 if (array_key_exists($abstract, $this->autoSingletons)
                     && $this->autoSingletons[$abstract] === $publishedValue
@@ -1418,9 +1415,7 @@ class Container implements ContainerContract
             }
 
             if ($sharedResolution !== null) {
-                if (($this->sharedResolutions[$abstract] ?? null) === $sharedResolution) {
-                    unset($this->sharedResolutions[$abstract]);
-                }
+                unset($this->sharedResolutions[$abstract]);
                 $sharedResolution->fail($e);
             }
 
@@ -1466,70 +1461,6 @@ class Container implements ContainerContract
             && class_exists($concrete)
             && ! is_a($concrete, SelfBuilding::class, true)
             && ! is_a($concrete, Transient::class, true);
-    }
-
-    /**
-     * Let container callers join a shared service being constructed by its owner.
-     *
-     * @internal
-     */
-    public function withSharedResolution(string $abstract, SharedResolution $resolution, Closure $build): mixed
-    {
-        $abstract = $this->getAlias($abstract);
-
-        while (isset($this->sharedResolutions[$abstract])) {
-            $active = $this->sharedResolutions[$abstract];
-            if ($active->ownerId === $resolution->ownerId) {
-                return $build();
-            }
-
-            $this->awaitSharedResolution($abstract, $active);
-        }
-
-        $this->sharedResolutions[$abstract] = $resolution;
-
-        try {
-            return $build();
-        } finally {
-            if (($this->sharedResolutions[$abstract] ?? null) === $resolution) {
-                unset($this->sharedResolutions[$abstract]);
-            }
-        }
-    }
-
-    /**
-     * Finish work that must precede resolution of a service in other coroutines.
-     *
-     * @internal
-     */
-    public function withResolutionBarrier(string $abstract, Closure $callback): void
-    {
-        $resolution = new SharedResolution(SwooleCoroutine::getCid(), sharesResult: false);
-        try {
-            $this->withSharedResolution($abstract, $resolution, $callback);
-        } catch (Throwable $exception) {
-            $resolution->fail($exception);
-            throw $exception;
-        }
-
-        $resolution->complete(null);
-    }
-
-    /**
-     * Wait for any other coroutine still publishing this service.
-     *
-     * @internal
-     */
-    public function awaitIfResolving(string $abstract): void
-    {
-        if ($this->sharedResolutions === []) {
-            return;
-        }
-
-        $abstract = $this->getAlias($abstract);
-        while (isset($this->sharedResolutions[$abstract]) && $this->sharedResolutions[$abstract]->ownerId !== SwooleCoroutine::getCid()) {
-            $this->awaitSharedResolution($abstract, $this->sharedResolutions[$abstract]);
-        }
     }
 
     /**
@@ -2474,18 +2405,6 @@ class Container implements ContainerContract
     public function forgetInstance(string $abstract): void
     {
         $this->forgetCachedInstances($this->getAlias($abstract));
-    }
-
-    /**
-     * Discard the instance published under this key if it has not been replaced.
-     *
-     * @internal
-     */
-    public function discardProvisionalInstance(string $abstract, mixed $instance): void
-    {
-        if (array_key_exists($abstract, $this->instances) && $this->instances[$abstract] === $instance) {
-            unset($this->instances[$abstract]);
-        }
     }
 
     /**

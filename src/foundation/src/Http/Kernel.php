@@ -13,7 +13,6 @@ use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Http\Kernel as KernelContract;
 use Hypervel\Coroutine\Coroutine;
-use Hypervel\Foundation\Application as FoundationApplication;
 use Hypervel\Foundation\Events\Terminating;
 use Hypervel\Foundation\Http\Events\RequestHandled;
 use Hypervel\Http\Request;
@@ -227,10 +226,6 @@ class Kernel implements KernelContract
      */
     public function bootstrap(): void
     {
-        if ($this->app instanceof FoundationApplication) {
-            $this->app->awaitBootstrap();
-        }
-
         if (! $this->app->hasBeenBootstrapped()) {
             $this->app->bootstrapWith($this->bootstrappers());
         }
