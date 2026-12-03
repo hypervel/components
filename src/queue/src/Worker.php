@@ -807,14 +807,14 @@ class Worker
      */
     private function handleReportingFailure(Throwable $exception, Throwable $reportingFailure): void
     {
-        // A failed logger can rethrow the error we were already handling.
-        if ($reportingFailure !== $exception && FrameworkCoroutine::causedByCancellation($reportingFailure)) {
-            throw $reportingFailure;
-        }
-
         try {
             error_log((string) $exception . ($reportingFailure === $exception ? '' : PHP_EOL . (string) $reportingFailure));
         } catch (Throwable) {
+        }
+
+        // A failed logger can rethrow the error we were already handling.
+        if ($reportingFailure !== $exception && FrameworkCoroutine::causedByCancellation($reportingFailure)) {
+            throw $reportingFailure;
         }
     }
 

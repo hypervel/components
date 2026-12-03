@@ -919,7 +919,7 @@ class QueueWorkerTest extends TestCase
                     JobAttempted::class,
                     static fn (JobAttempted $event): bool => $event->canceled && $event->exception instanceof TimeoutExceededException,
                 );
-                $this->assertFileDoesNotExist($errorLog);
+                $this->assertStringContainsString('Job cleanup failed.', file_get_contents($errorLog));
 
                 return;
             }
