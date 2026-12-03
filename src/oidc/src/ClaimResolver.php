@@ -80,7 +80,13 @@ class ClaimResolver
                 // JSON text preserves object/list identity through session and model array casts.
                 foreach (['value', 'values'] as $name) {
                     if (array_key_exists($name, $options)) {
-                        $qualifiers[$name . '_json'] = json_encode($options[$name], JSON_THROW_ON_ERROR);
+                        $json = json_encode($options[$name]);
+
+                        if ($json === false) {
+                            throw OAuthServerException::invalidRequest('claims', 'A claim qualifier contains a number outside the supported range.');
+                        }
+
+                        $qualifiers[$name . '_json'] = $json;
                     }
                 }
 

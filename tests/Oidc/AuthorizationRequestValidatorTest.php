@@ -60,6 +60,7 @@ class AuthorizationRequestValidatorTest extends TestCase
     #[TestWith([['max_age' => '99999999999999999999999999'], 'invalid_request'])]
     #[TestWith([['nonce' => ['array']], 'invalid_request'])]
     #[TestWith([['claims' => '{"id_token":{"acr":{"values":[false]}}}'], 'invalid_request'])]
+    #[TestWith([['claims' => '{"userinfo":{"updated_at":{"value":1e400}}}'], 'invalid_request'])]
     #[TestWith([['request' => 'signed.request.object'], 'request_not_supported'])]
     #[TestWith([['claims' => '{"userinfo":{"email":null}}', 'resource' => ['https://api.example']], 'invalid_target'])]
     public function testInvalidIdentityParametersReturnProtocolErrors(array $parameters, string $error): void
