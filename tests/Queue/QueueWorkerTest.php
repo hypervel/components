@@ -2164,6 +2164,44 @@ class QueueWorkerTest extends TestCase
         $this->events->assertDispatchedOnce(JobExceptionOccurred::class);
     }
 
+    public function testJobExceptionsCanBeReportedUsingCustomCallback(): void
+    {
+        $exception = new RuntimeException;
+        $job = new WorkerFakeJob(static fn () => throw $exception);
+        $reported = [];
+        Worker::reportUsing(static function (Throwable $exception, Job $job) use (&$reported): void {
+            $reported[] = [$exception, $job];
+        });
+
+        try {
+            $this->getWorker('default', ['queue' => [$job]])->runNextJob('default', 'queue', $this->workerOptions());
+            $this->assertSame([[$exception, $job]], $reported);
+            $this->exceptionHandler->assertNothingReported();
+        } finally {
+            Worker::reportUsing(null);
+        }
+    }
+
+    public function testFailedCustomReporterDoesNotReportAnInvalidPayloadTwice(): void
+    {
+        $log = $this->captureErrorLog();
+        $exception = new InvalidPayloadException('Invalid queue payload.', '{invalid');
+        $job = new WorkerInvalidPayloadJob($exception);
+        $reported = [];
+        Worker::$reportJobExceptions = false;
+        Worker::reportUsing(static function (Throwable $exception, Job $job) use (&$reported): never {
+            $reported[] = [$exception, $job];
+            throw new RuntimeException('Custom reporter failed.');
+        });
+
+        $this->getWorker('default', ['queue' => [$job]])->runNextJob('default', 'queue', $this->workerOptions());
+
+        $this->assertSame([[$exception, $job]], $reported);
+        $this->assertTrue($job->hasFailed());
+        $this->assertStringContainsString('Custom reporter failed.', file_get_contents($log));
+        $this->exceptionHandler->assertNothingReported();
+    }
+
     public function testJobIsNotReleasedIfItHasExceededMaxAttempts(): void
     {
         $e = new RuntimeException;
@@ -2889,6 +2927,7 @@ class QueueWorkerTest extends TestCase
         Worker::$restartable = false;
         Worker::$pausable = false;
         Worker::killUsing(static fn (): never => throw new RuntimeException('Stale kill callback.'));
+        Worker::reportUsing(static fn (): never => throw new RuntimeException('Stale report callback.'));
 
         Worker::flushState();
 
@@ -2900,7 +2939,7 @@ class QueueWorkerTest extends TestCase
         $this->assertTrue(Worker::$pausable);
 
         $worker = $this->getWorker('default', [
-            'default' => [$defaultJob = new WorkerFakeJob],
+            'default' => [$defaultJob = new WorkerFakeJob(static fn () => throw new RuntimeException('Job failed.'))],
             'custom' => [$customJob = new WorkerFakeJob],
         ]);
         $worker->setName('myworker');
@@ -2909,6 +2948,7 @@ class QueueWorkerTest extends TestCase
 
         $this->assertTrue($defaultJob->fired);
         $this->assertFalse($customJob->fired);
+        $this->exceptionHandler->assertReported(RuntimeException::class);
 
         $this->expectException(WorkerKilledException::class);
 
