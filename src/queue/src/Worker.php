@@ -563,6 +563,10 @@ class Worker
         }
     }
 
+    // Laravel's registerTimeoutHandler() and resetTimeoutHandler() are intentionally
+    // omitted. New Swoole versions reject process-wide signal setup inside coroutines,
+    // so a coroutine timer checks deadlines instead.
+
     /**
      * Monitor the jobs for timeout.
      */
@@ -696,7 +700,7 @@ class Worker
     }
 
     /**
-     * Handle a timed-out job whose execution has ended or is frozen.
+     * Handle a timed-out job whose execution has ended.
      */
     protected function handleTimeoutJob(JobContract $job, WorkerOptions $options, ?JobProcessingMarker $processingMarker = null): void
     {
