@@ -16,6 +16,7 @@ use function Hypervel\Support\enum_value;
  * @method static void flushState()
  * @method static \Symfony\Component\HttpFoundation\Cookie forever(UnitEnum|string $name, string $value, string|null $path = null, string|null $domain = null, bool|null $secure = null, bool $httpOnly = true, bool $raw = false, string|null $sameSite = null)
  * @method static \Symfony\Component\HttpFoundation\Cookie forget(UnitEnum|string $name, string|null $path = null, string|null $domain = null)
+ * @method static string|null getDecrypted(string $name)
  * @method static array<int, \Symfony\Component\HttpFoundation\Cookie> getQueuedCookies()
  * @method static bool hasMacro(string $name)
  * @method static bool hasQueued(UnitEnum|string $key, string|null $path = null)

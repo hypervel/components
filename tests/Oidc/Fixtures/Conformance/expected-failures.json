@@ -1,0 +1,146 @@
+[
+    {
+        "test-name": "oidcc-rp-initiated-logout",
+        "variant": {"client_auth_type": "client_secret_basic", "response_mode": "default"},
+        "configuration-filename": "/workbench/config.json",
+        "current-block": "Second authorization: Verify authorization endpoint response",
+        "condition": "CheckForUnexpectedParametersInErrorResponseFromAuthorizationEndpoint",
+        "expected-result": "warning",
+        "comment": "Passport retains League's diagnostic hint when prompt=none confirms that logout ended the login."
+    },
+    {
+        "test-name": "oidcc-rp-initiated-logout-no-state",
+        "variant": {"client_auth_type": "client_secret_basic", "response_mode": "default"},
+        "configuration-filename": "/workbench/config.json",
+        "current-block": "Second authorization: Verify authorization endpoint response",
+        "condition": "CheckForUnexpectedParametersInErrorResponseFromAuthorizationEndpoint",
+        "expected-result": "warning",
+        "comment": "Passport retains League's diagnostic hint when prompt=none confirms that logout ended the login."
+    },
+    {
+        "test-name": "oidcc-backchannel-rp-initiated-logout",
+        "variant": {"client_auth_type": "client_secret_basic", "response_mode": "default"},
+        "configuration-filename": "/workbench/config.json",
+        "current-block": "Second authorization: Verify authorization endpoint response",
+        "condition": "CheckForUnexpectedParametersInErrorResponseFromAuthorizationEndpoint",
+        "expected-result": "warning",
+        "comment": "Passport retains League's diagnostic hint when prompt=none confirms that logout ended the login."
+    },
+    {
+        "test-name": "oidcc-response-type-missing",
+        "variant": {"response_type": "code", "client_auth_type": "client_secret_basic"},
+        "configuration-filename": "/workbench/config.json",
+        "current-block": "Verify authorization endpoint response",
+        "condition": "CheckForUnexpectedParametersInErrorResponseFromAuthorizationEndpoint",
+        "expected-result": "warning",
+        "comment": "Passport retains League's diagnostic hint extension in OAuth errors."
+    },
+    {
+        "test-name": "oidcc-prompt-none-not-logged-in",
+        "variant": {"response_type": "code", "client_auth_type": "client_secret_basic"},
+        "configuration-filename": "/workbench/config.json",
+        "current-block": "Verify authorization endpoint response",
+        "condition": "CheckForUnexpectedParametersInErrorResponseFromAuthorizationEndpoint",
+        "expected-result": "warning",
+        "comment": "Passport retains League's diagnostic hint extension in OAuth errors."
+    },
+    {
+        "test-name": "oidcc-userinfo-post-body",
+        "variant": {"response_type": "code", "client_auth_type": "client_secret_basic"},
+        "configuration-filename": "/workbench/config.json",
+        "current-block": "",
+        "condition": "UserInfoEndpointWithAccessTokenInBodyNotSupported",
+        "expected-result": "warning",
+        "comment": "RFC 6750 section 2.2 makes body-token transport optional. UserInfo accepts Authorization headers on GET and POST."
+    },
+    {
+        "test-name": "oidcc-request-uri-unsigned-supported-correctly-or-rejected-as-unsupported",
+        "variant": {"response_type": "code", "response_mode": "form_post", "client_auth_type": "client_secret_basic"},
+        "configuration-filename": "/workbench/config.json",
+        "current-block": "Verify authorization endpoint response",
+        "condition": "CheckCallbackHttpMethodIsPost",
+        "expected-result": "failure",
+        "comment": "@TODO Remove the Form Post request-object exceptions after https://gitlab.com/openid/conformance-suite/-/issues/2042 is fixed. response_mode exists only inside the unsupported object; its error correctly uses query."
+    },
+    {
+        "test-name": "oidcc-request-uri-unsigned-supported-correctly-or-rejected-as-unsupported",
+        "variant": {"response_type": "code", "response_mode": "form_post", "client_auth_type": "client_secret_basic"},
+        "configuration-filename": "/workbench/config.json",
+        "current-block": "Verify authorization endpoint response",
+        "condition": "CheckCallbackContentTypeIsFormUrlEncoded",
+        "expected-result": "failure",
+        "comment": "Issue #2042: the correct query response has no form body."
+    },
+    {
+        "test-name": "oidcc-request-uri-unsigned-supported-correctly-or-rejected-as-unsupported",
+        "variant": {"response_type": "code", "response_mode": "form_post", "client_auth_type": "client_secret_basic"},
+        "configuration-filename": "/workbench/config.json",
+        "current-block": "Verify authorization endpoint response",
+        "condition": "RejectErrorInUrlQuery",
+        "expected-result": "failure",
+        "comment": "Issue #2042: request_uri_not_supported correctly uses the default query response mode."
+    },
+    {
+        "test-name": "oidcc-request-uri-unsigned-supported-correctly-or-rejected-as-unsupported",
+        "variant": {"response_type": "code", "response_mode": "form_post", "client_auth_type": "client_secret_basic"},
+        "configuration-filename": "/workbench/config.json",
+        "current-block": "Verify authorization endpoint response",
+        "condition": "ValidateIssIfPresentInAuthorizationResponse",
+        "expected-result": "failure",
+        "comment": "Issue #2042: the suite reads the absent form body instead of the query containing the issuer and unsupported-feature error."
+    },
+    {
+        "test-name": "oidcc-request-uri-unsigned-supported-correctly-or-rejected-as-unsupported",
+        "variant": {"response_type": "code", "response_mode": "form_post", "client_auth_type": "client_secret_basic"},
+        "configuration-filename": "/workbench/config.json",
+        "current-block": "Verify authorization endpoint response",
+        "condition": "CheckDiscEndpointRequestUriParameterSupported",
+        "expected-result": "warning",
+        "comment": "Issue #2042: the missed query error prevents the intended optional-feature skip. Discovery correctly reports false."
+    },
+    {
+        "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
+        "variant": {"response_type": "code", "response_mode": "form_post", "client_auth_type": "client_secret_basic"},
+        "configuration-filename": "/workbench/config.json",
+        "current-block": "Verify authorization endpoint response",
+        "condition": "CheckCallbackHttpMethodIsPost",
+        "expected-result": "failure",
+        "comment": "@TODO Remove the Form Post request-object exceptions after https://gitlab.com/openid/conformance-suite/-/issues/2042 is fixed. response_mode exists only inside the unsupported object; its error correctly uses query."
+    },
+    {
+        "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
+        "variant": {"response_type": "code", "response_mode": "form_post", "client_auth_type": "client_secret_basic"},
+        "configuration-filename": "/workbench/config.json",
+        "current-block": "Verify authorization endpoint response",
+        "condition": "CheckCallbackContentTypeIsFormUrlEncoded",
+        "expected-result": "failure",
+        "comment": "Issue #2042: the correct query response has no form body."
+    },
+    {
+        "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
+        "variant": {"response_type": "code", "response_mode": "form_post", "client_auth_type": "client_secret_basic"},
+        "configuration-filename": "/workbench/config.json",
+        "current-block": "Verify authorization endpoint response",
+        "condition": "RejectErrorInUrlQuery",
+        "expected-result": "failure",
+        "comment": "Issue #2042: request_not_supported correctly uses the default query response mode."
+    },
+    {
+        "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
+        "variant": {"response_type": "code", "response_mode": "form_post", "client_auth_type": "client_secret_basic"},
+        "configuration-filename": "/workbench/config.json",
+        "current-block": "Verify authorization endpoint response",
+        "condition": "ValidateIssIfPresentInAuthorizationResponse",
+        "expected-result": "failure",
+        "comment": "Issue #2042: the suite reads the absent form body instead of the query containing the issuer and unsupported-feature error."
+    },
+    {
+        "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
+        "variant": {"response_type": "code", "response_mode": "form_post", "client_auth_type": "client_secret_basic"},
+        "configuration-filename": "/workbench/config.json",
+        "current-block": "Verify authorization endpoint response",
+        "condition": "CheckDiscEndpointRequestParameterSupported",
+        "expected-result": "warning",
+        "comment": "Issue #2042: the missed query error prevents the intended optional-feature skip. Discovery correctly reports false."
+    }
+]

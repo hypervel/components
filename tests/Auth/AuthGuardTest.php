@@ -963,6 +963,29 @@ class AuthGuardTest extends TestCase
         $this->assertSame($user, $guard->user());
     }
 
+    public function testPasswordConfirmationBelongsToTheCurrentUserAndGuard(): void
+    {
+        $session = new Store('test', new ArraySessionHandler(10));
+        $app = new Container;
+        $app->instance('request', Request::create('/'));
+        $guard = new SessionGuard('web', Double::for(UserProvider::class)->strict(), $session, $app);
+        $guard->setCookieJar(new CookieJar);
+        $user = new GenericUser(['id' => 42, 'password' => null, 'remember_token' => null]);
+        $guard->login($user);
+        $session->put('auth.password_confirmed_at_web', 123);
+        $session->put('auth.password_confirmed_at_staff', 456);
+
+        $guard->login($user);
+        $this->assertSame(123, $session->get('auth.password_confirmed_at_web'));
+        $guard->login(new GenericUser(['id' => 43, 'password' => null, 'remember_token' => null]));
+        $this->assertNull($session->get('auth.password_confirmed_at_web'));
+
+        $session->put('auth.password_confirmed_at_web', 789);
+        $guard->logoutCurrentDevice();
+        $this->assertNull($session->get('auth.password_confirmed_at_web'));
+        $this->assertSame(456, $session->get('auth.password_confirmed_at_staff'));
+    }
+
     public function testLoggedInUserSurvivesIndependentSessionRotation(): void
     {
         [$session, $provider, $request, $cookie, $timebox, $app] = $this->getMocks();
@@ -1296,6 +1319,7 @@ class AuthGuardTest extends TestCase
     {
         $session = Double::for(Session::class)->strict();
         $session->allows('isStarted')->returns(true);
+        $session->allows('has')->with('auth.password_confirmed_at_default')->returns(false);
         $session->allows('getId')->returns('test-session-id');
 
         $app = new Container;
