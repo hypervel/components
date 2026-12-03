@@ -19,6 +19,7 @@ use Hypervel\Support\Once;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\Concerns\WithHypervelMigrations;
 use Hypervel\Tests\Passport\Fixtures\UserFactory;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class StatelessClientTest extends PassportTestCase
 {
@@ -118,19 +119,23 @@ class StatelessClientTest extends PassportTestCase
 
         $this->authorize($clientId, UserFactory::new()->create());
 
-        Passport::client()->newQuery()->sole()->forceFill(['revoked' => true])->save();
-
-        $outer = json_decode(base64_decode(strtr(substr($clientId, strlen(ClientRepository::STATELESS_PREFIX)), '-_', '+/')), true);
+        $stored = Passport::client()->newQuery()->sole();
+        $prefix = ClientRepository::STATELESS_PREFIX;
+        $payload = substr($clientId, strlen($prefix));
+        $outer = json_decode(base64_decode(strtr($payload, '-_', '+/')), true);
 
         $variants = [
             $clientId . '==',
-            substr($clientId, 0, 10) . '.' . substr($clientId, 10),
+            $prefix . substr($payload, 0, 10) . '.' . substr($payload, 10),
             ClientRepository::STATELESS_PREFIX . rtrim(strtr(base64_encode(json_encode($outer, JSON_PRETTY_PRINT)), '+/', '-_'), '='),
         ];
 
         foreach ($variants as $variant) {
-            Once::flush();
+            $this->assertSame($stored->getKey(), $this->clients()->findActive($variant)?->getKey());
+        }
 
+        $stored->revoke();
+        foreach ($variants as $variant) {
             $this->assertNull($this->clients()->findActive($variant));
         }
 
@@ -176,21 +181,24 @@ class StatelessClientTest extends PassportTestCase
         $this->assertSame(1, Passport::client()->newQuery()->count());
     }
 
-    public function testDeletedClientCannotBeUsed(): void
+    public function testDeletingAClientEndsItsPendingAndRememberedApprovals(): void
     {
         $clientId = $this->clients()->createStatelessAuthorizationCodeGrantClient('Example', [self::REDIRECT]);
         $user = UserFactory::new()->create();
 
         $this->authorize($clientId, $user);
 
-        Passport::client()->newQuery()->delete();
+        $client = Passport::client()->newQuery()->sole();
+        $pending = $this->get('/oauth/authorize?' . $this->authorizeQuery($clientId) . '&prompt=consent')
+            ->assertOk()->json('authToken');
+        $client->delete();
 
-        Once::flush();
-        $this->get('/oauth/authorize?' . $this->authorizeQuery($clientId))
-            ->assertStatus(401)
-            ->assertJsonPath('error', 'invalid_client');
-
-        $this->assertSame(0, Passport::client()->newQuery()->count());
+        $this->authorize($clientId, $user);
+        $replacement = Passport::client()->newQuery()->sole();
+        $this->assertNotSame($client->getKey(), $replacement->getKey());
+        $this->assertSame($client->registration_id, $replacement->registration_id);
+        $this->post('/oauth/authorize/consent', ['auth_token' => $pending])
+            ->assertUnauthorized()->assertJsonPath('error', 'invalid_client');
     }
 
     public function testDeletedClientWithActiveTokensIsNotRestored(): void
@@ -201,24 +209,23 @@ class StatelessClientTest extends PassportTestCase
         [$code, $verifier] = $this->authorize($clientId, $user);
 
         Once::flush();
-        $this->post('/oauth/token', [
+        $tokens = $this->post('/oauth/token', [
             'grant_type' => 'authorization_code',
             'client_id' => $clientId,
             'redirect_uri' => self::REDIRECT,
             'code' => $code,
             'code_verifier' => $verifier,
-        ])->assertOk();
+        ])->assertOk()->json();
 
-        Passport::client()->newQuery()->delete();
+        Passport::client()->newQuery()->sole()->delete();
         Passport::authCode()->newQuery()->delete();
+        $this->authorize($clientId, $user);
 
-        Once::flush();
-        $this->actingAs($user, 'web');
-        $this->get('/oauth/authorize?' . $this->authorizeQuery($clientId))
-            ->assertStatus(401)
-            ->assertJsonPath('error', 'invalid_client');
-
-        $this->assertSame(0, Passport::client()->newQuery()->count());
+        $this->post('/oauth/token', [
+            'grant_type' => 'refresh_token',
+            'client_id' => $clientId,
+            'refresh_token' => $tokens['refresh_token'],
+        ])->assertBadRequest()->assertJsonPath('error', 'invalid_grant');
     }
 
     public function testInvalidIdentifiersAreRejected(): void
@@ -287,37 +294,32 @@ class StatelessClientTest extends PassportTestCase
 
         $authToken = $this->get('/oauth/authorize?' . $this->authorizeQuery($clientId))->assertOk()->json('authToken');
 
-        // Another approval stores the client after this request has resolved it as unsaved...
-        $unsaved = $this->clients()->find($clientId);
-        $this->assertFalse($unsaved->exists);
+        $winner = (string) Str::uuid7();
+        $inserted = false;
+        Passport::authenticateClientsUsing(static function (Client $client) use ($winner, &$inserted): bool {
+            if (! $inserted && ! $client->exists) {
+                // Model another approval committing after this request's registration lookup.
+                DB::table($client->getTable())->insert([...$client->getAttributes(), 'id' => $winner]);
+                $inserted = true;
+            }
 
-        DB::table($unsaved->getTable())->insert([
-            'id' => $unsaved->getKey(),
-            'name' => 'Example',
-            'secret' => null,
-            'provider' => null,
-            'redirect_uris' => json_encode([self::REDIRECT]),
-            'grant_types' => json_encode(['authorization_code', 'refresh_token']),
-            'revoked' => false,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+            return true;
+        });
 
         $this->post('/oauth/authorize/consent', ['auth_token' => $authToken])->assertRedirect();
 
-        $this->assertTrue($unsaved->exists);
-        $this->assertSame(1, Passport::client()->newQuery()->count());
-        $this->assertSame($unsaved->getKey(), Passport::authCode()->newQuery()->sole()->client_id);
+        $this->assertSame($winner, Passport::client()->newQuery()->sole()->getKey());
+        $this->assertSame($winner, Passport::authCode()->newQuery()->sole()->client_id);
     }
 
-    public function testRedirectRemovedDuringClientCreationReturnsALocalError(): void
+    #[TestWith([['redirect_uris' => ['https://client.example.com/new-callback']]])]
+    #[TestWith([['revoked' => true]])]
+    public function testClientMadeIneligibleDuringCreationReturnsALocalError(array $changes): void
     {
         $identifier = $this->clients()->createStatelessAuthorizationCodeGrantClient('Example', [self::REDIRECT]);
         $this->actingAs(UserFactory::new()->create(), 'web');
         $authToken = $this->get('/oauth/authorize?' . $this->authorizeQuery($identifier))->assertOk()->json('authToken');
-        Client::creating(static function (Client $client): void {
-            $client->redirect_uris = ['https://client.example.com/new-callback'];
-        });
+        Client::creating(static fn (Client $client) => $client->forceFill($changes));
 
         $this->post('/oauth/authorize/consent', ['auth_token' => $authToken])
             ->assertUnauthorized()->assertHeaderMissing('Location')->assertJsonPath('error', 'access_denied');

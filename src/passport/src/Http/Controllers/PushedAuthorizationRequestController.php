@@ -66,7 +66,7 @@ class PushedAuthorizationRequestController
                 'client_id' => $identifier,
             ];
             $authorization = $this->authorizations->validateAuthorizationRequest($psrRequest->withQueryParams($parameters), pushed: true);
-            if (ClientEntity::modelIdentifier($authorization->getClient()) !== $client->getKey()) {
+            if (! ClientEntity::matchesModel($authorization->getClient(), $client)) {
                 throw LeagueException::invalidClient($psrRequest);
             }
 

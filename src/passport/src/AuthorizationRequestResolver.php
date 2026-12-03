@@ -6,7 +6,6 @@ namespace Hypervel\Passport;
 
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Http\Exceptions\HttpResponseException;
-use Hypervel\Passport\Bridge\Client as ClientEntity;
 use Hypervel\Passport\Exceptions\ClientAuthorizationException;
 use Hypervel\Passport\Http\Responses\AuthorizationResponse;
 use League\OAuth2\Server\Exception\OAuthServerException;
@@ -167,7 +166,9 @@ class AuthorizationRequestResolver
             $id = $parameters['client_id'];
             if ($this->clients->isStatelessIdentifier($id) || $this->clients->isResolvableIdentifier($id)) {
                 $client = $this->clients->findActive($id);
-                if ($client === null || (isset($pending['client_id']) && $pending['client_id'] !== $client->getKey())) {
+                if ($client === null
+                    || (isset($pending['registration_id']) && $pending['registration_id'] !== $client->registration_id)
+                    || (isset($pending['client_id']) && (! $client->exists || $pending['client_id'] !== $client->getKey()))) {
                     throw OAuthServerException::invalidClient($request);
                 }
                 if (! (new RedirectUriValidator($client->redirect_uris))->validateRedirectUri($pending['redirect_uri'])) {
@@ -176,7 +177,7 @@ class AuthorizationRequestResolver
             }
 
             $authorization = $this->validateAuthorizationRequest($request, $pending['scopes'], $pending['pushed']);
-            if (isset($pending['client_id']) && ClientEntity::modelIdentifier($authorization->getClient()) !== $pending['client_id']) {
+            if (isset($pending['client_id']) && $authorization->getClient()->getIdentifier() !== $pending['client_id']) {
                 throw OAuthServerException::invalidClient($request);
             }
         } catch (OAuthServerException $exception) {
