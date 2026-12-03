@@ -23,7 +23,7 @@ The fixture user supplies deterministic standard profile claims and implements e
 
 ## Start the suite and workbench
 
-Build the server, reverse proxy and Python runner from the same pinned suite revision. Use the following commands with an empty suite checkout directory.
+The setup script uses `curl` and `jq` to look up the latest published OpenID Foundation release. It pulls the official server and nginx images for that tag and checks out the matching Python runner. The release tag is printed in the run log. Start with an empty suite checkout directory.
 
 ```sh
 export OIDC_CONFORMANCE_SUITE="$(mktemp -d /tmp/oidc-conformance-suite.XXXXXX)"
@@ -52,7 +52,7 @@ The browser configuration signs in, confirms fresh authentication, approves cons
 
 ### Dynamic-profile compatibility
 
-Passport requires the issuer as the sole `private_key_jwt` audience, following the security correction in [draft-ietf-oauth-rfc7523bis §4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-rfc7523bis-11#section-4). The pinned suite's Dynamic profile instead signs assertions for the token endpoint. Those exchanges are rejected, so their later checks do not run. This prevents completing that Dynamic certification profile; it is not an expected passing result.
+Passport requires the issuer as the sole `private_key_jwt` audience, following the security correction in [draft-ietf-oauth-rfc7523bis §4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-rfc7523bis-11#section-4). The suite's Dynamic profile instead signs assertions for the token endpoint. Those exchanges are rejected, so their later checks do not run. This prevents completing that Dynamic certification profile; it is not an expected passing result.
 
 Use the noncertification `oidcc-test-plan` (Comprehensive) to exercise authentication-independent Dynamic modules with explicit `client_secret_basic`, `dynamic_client` and `code` variants. Its `oidcc-ensure-client-assertion-with-iss-aud-succeeds` module uses the issuer audience and can run with `private_key_jwt`. The workbench uses its existing database cache for assertion replay protection. The JWKS-URI registration and RP key-rotation modules require private-key authentication and remain blocked by the suite's audience choice; framework tests cover key fetching and refresh, but do not replace those conformance results. Do not weaken Passport's audience policy or hide these interrupted modules in the expectation files.
 

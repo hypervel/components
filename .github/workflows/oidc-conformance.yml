@@ -52,7 +52,7 @@ jobs:
             --resolve "host.docker.internal:9443:$host" \
             https://host.docker.internal:9443/.well-known/openid-configuration -o /dev/null
 
-      - name: Start the pinned OpenID Foundation suite
+      - name: Start the latest OpenID Foundation release
         run: |
           "$OIDC_WORKBENCH_FIXTURE/start-suite.sh"
           curl --fail --silent --show-error --cacert "$OIDC_WORKBENCH_STATE/suite-ca.crt" \
