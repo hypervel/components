@@ -42,7 +42,8 @@ class DomainParserServiceProviderTest extends TestCase
         string $hostname,
         string $suffix,
     ): void {
-        // @TODO Remove this skip once PHP Domain Parser resolves absolute names in both PSL section lookups.
+        // @TODO Re-enable these cases once the installed PHP Domain Parser includes this fix:
+        // https://github.com/jeremykendall/php-domain-parser/pull/374
         $this->markTestSkipped('PHP Domain Parser 6.4.1 rejects the trailing root dot in ICANN and private lookups.');
 
         $parser = $this->app->make(DomainParser::class);
