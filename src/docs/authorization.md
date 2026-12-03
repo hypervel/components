@@ -1072,6 +1072,8 @@ When writing Blade templates, you may wish to display a portion of the page only
 These directives are convenient shortcuts for writing `@if` and `@unless` statements. The `@can` and `@cannot` statements above are equivalent to the following statements:
 
 ```blade
+@use('Hypervel\Support\Facades\Auth')
+
 @if (Auth::user()->can('update', $post))
     <!-- The current user can update the post... -->
 @endif
