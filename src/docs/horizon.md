@@ -231,7 +231,7 @@ Setting `tries` or `$tries` to 0 allows unlimited attempts, which is ideal when 
 <a name="job-timeout"></a>
 ### Job Timeout
 
-Similarly, you can set a `timeout` value at the supervisor level, which specifies how many seconds a worker process can run a job before it's forcefully terminated. Once terminated, the job will either be retried or marked as failed, depending on your queue configuration:
+Similarly, you can set a `timeout` value at the supervisor level, which specifies how many seconds a job may run before its worker marks it as timed out. By default, the worker then stops. The job will either be retried or marked as failed, depending on your queue configuration:
 
 ```php
 'environments' => [
@@ -243,6 +243,8 @@ Similarly, you can set a `timeout` value at the supervisor level, which specifie
     ],
 ],
 ```
+
+Workers check for timed out jobs while their event loop is responsive, so a job that never yields is not interrupted when its timeout elapses. For more information, consult the [worker timeout documentation](/docs/{{version}}/queues#worker-timeouts).
 
 > [!WARNING]
 > When using the `auto` balancing strategy, Horizon will consider in-progress workers as "hanging" and force-kill them after the Horizon timeout during scale down. Always ensure the Horizon timeout is greater than any job-level timeout, otherwise jobs may be terminated mid-execution. In addition, the `timeout` value should always be at least a few seconds shorter than the `retry_after` value defined in your `config/queue.php` configuration file. Otherwise, your jobs may be processed twice.
