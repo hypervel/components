@@ -456,11 +456,10 @@ trait InteractsWithData
      * Retrieve data from the instance as an enum.
      *
      * @template TEnum of BackedEnum
-     * @template TDefault of TEnum|null
      *
      * @param class-string<TEnum> $enumClass
-     * @param (Closure(): TDefault)|TDefault $default
-     * @return TDefault|TEnum
+     * @param null|(Closure(): (null|TEnum))|TEnum $default
+     * @return ($default is (Closure(): TEnum)|TEnum ? TEnum : null|TEnum)
      */
     public function enum(string $key, string $enumClass, mixed $default = null): mixed
     {

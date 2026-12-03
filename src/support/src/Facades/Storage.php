@@ -91,8 +91,8 @@ use function Hypervel\Support\enum_value;
  * @method static array|string temporaryUploadUrl(string $path, \DateTimeInterface $expiration, array $options = [])
  * @method static string temporaryUrl(string $path, \DateTimeInterface $expiration, array $options = [])
  * @method static string url(string $path)
- * @method static mixed withAdapter(\Closure $callback)
- * @method static mixed withDriver(\Closure $callback)
+ * @method static T withAdapter<TAdapter of \League\Flysystem\FilesystemAdapter, T>((\Closure(TAdapter): T) $callback)
+ * @method static T withDriver<TDriver of \League\Flysystem\FilesystemOperator, T>((\Closure(TDriver): T) $callback)
  * @method static void createDirectory(string $location, array $config = [])
  * @method static int fileSize(string $path)
  * @method static bool has(string $location)
@@ -103,7 +103,7 @@ use function Hypervel\Support\enum_value;
  * @method static \League\Flysystem\FilesystemOperator getOperator()
  * @method static string getPoolName()
  * @method static bool invalidatePool()
- * @method static mixed withClient(\Closure $callback)
+ * @method static T withClient<TClient, T>((\Closure(TClient): T) $callback)
  *
  * @see \Hypervel\Filesystem\FilesystemManager
  */

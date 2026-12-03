@@ -29,7 +29,7 @@ class RedisSupervisorRepository implements SupervisorRepository
      */
     public function names(): array
     {
-        return $this->connection()->zRevRangeByScore(
+        return $this->connection()->ensureNotQueueing()->zRevRangeByScore(
             'supervisors',
             '+inf',
             (string) CarbonImmutable::now()->subSeconds(29)->getTimestamp()

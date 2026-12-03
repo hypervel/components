@@ -1075,7 +1075,7 @@ class RedisSessionHandler implements CanManageUserSessions, SessionHandlerInterf
      */
     protected function withConnection(Closure $callback): mixed
     {
-        $redis = $this->redis->connection($this->connection);
+        $redis = $this->redis->connection($this->connection)->ensureNotQueueing();
         $cluster = $redis->isCluster();
 
         return $redis->withConnection(

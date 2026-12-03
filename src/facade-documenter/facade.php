@@ -28,10 +28,12 @@ use PHPStan\PhpDocParser\Ast\ConstExpr\ConstExprNullNode;
 use PHPStan\PhpDocParser\Ast\ConstExpr\ConstExprStringNode;
 use PHPStan\PhpDocParser\Ast\ConstExpr\ConstExprTrueNode;
 use PHPStan\PhpDocParser\Ast\ConstExpr\ConstFetchNode;
+use PHPStan\PhpDocParser\Ast\Node;
 use PHPStan\PhpDocParser\Ast\PhpDoc\MethodTagValueNode;
 use PHPStan\PhpDocParser\Ast\PhpDoc\MethodTagValueParameterNode;
 use PHPStan\PhpDocParser\Ast\PhpDoc\MixinTagValueNode;
 use PHPStan\PhpDocParser\Ast\PhpDoc\PhpDocNode;
+use PHPStan\PhpDocParser\Ast\PhpDoc\TemplateTagValueNode;
 use PHPStan\PhpDocParser\Ast\Type\ArrayShapeNode;
 use PHPStan\PhpDocParser\Ast\Type\ArrayTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\CallableTypeNode;
@@ -51,6 +53,7 @@ use PHPStan\PhpDocParser\Parser\PhpDocParser;
 use PHPStan\PhpDocParser\Parser\TokenIterator;
 use PHPStan\PhpDocParser\Parser\TypeParser;
 use PHPStan\PhpDocParser\ParserConfig;
+use PHPStan\PhpDocParser\Printer\Printer;
 
 const STRING_REFINEMENT_TYPES = [
     'non-empty-string',
@@ -161,7 +164,7 @@ collect($argv)
                     return "{$parameter['type']} {$rest}{$parameter['name']}{$default}";
                 });
 
-                $method = " * @method static {$method['returns']} {$method['name']}({$parameters->join(', ')})";
+                $method = " * @method static {$method['returns']} {$method['name']}{$method['templates']}({$parameters->join(', ')})";
             }
 
             return shortenImportedGlobalTypes($method, $globalClassImports);
@@ -367,6 +370,12 @@ function resolveDocMethods($class)
         ->map(function ($tag) use ($context) {
             /** @var MethodTagValueNode $method */
             $method = $tag->value;
+            if ($method->templateTypes !== []) {
+                $qualified = qualifyFacadeDocNode($context, $method, array_column($method->templateTypes, null, 'name'));
+                if ($qualified instanceof MethodTagValueNode) {
+                    return $qualified;
+                }
+            }
 
             return new MethodTagValueNode(
                 $method->isStatic,
@@ -384,7 +393,7 @@ function resolveDocMethods($class)
                     $parameter->defaultValue,
                 ))->toArray(),
                 $method->description,
-                $method->templateTypes,
+                [],
             );
         });
 }
@@ -393,10 +402,11 @@ function resolveDocMethods($class)
  * Resolve the parameters type from the @param docblocks.
  *
  * @param ReflectionMethodDecorator $method
- * @param ReflectionParameter $parameter
+ * @param DynamicParameter|ReflectionParameter $parameter
+ * @param array<string, TemplateTagValueNode> $templates
  * @return null|string
  */
-function resolveDocParamType($method, $parameter)
+function resolveDocParamType($method, $parameter, array &$templates)
 {
     $docblock = parseDocblock($method->getDocComment());
 
@@ -418,19 +428,21 @@ function resolveDocParamType($method, $parameter)
         return resolveDocParamType(
             new ReflectionMethodDecorator($prototype, $method->sourceClass()),
             $parameter,
+            $templates,
         );
     }
 
-    return resolveDocblockTypes($method, $paramTypeNode->type);
+    return resolveFacadeSignatureType($method, $paramTypeNode->type, $templates);
 }
 
 /**
  * Resolve the return type from the @return docblock.
  *
  * @param ReflectionMethodDecorator $method
+ * @param array<string, TemplateTagValueNode> $templates
  * @return null|string
  */
-function resolveReturnDocType($method)
+function resolveReturnDocType($method, array &$templates)
 {
     $docblock = parseDocblock($method->getDocComment());
 
@@ -442,7 +454,7 @@ function resolveReturnDocType($method)
         return null;
     }
 
-    return resolveDocblockTypes($method, $returnTypeNode->type);
+    return resolveFacadeSignatureType($method, $returnTypeNode->type, $templates);
 }
 
 /**
@@ -477,6 +489,168 @@ function parseDocblock($docblock)
     return $parsedDocblocks[$input] = $phpDocParser->parse(
         new TokenIterator($lexer->tokenize($input))
     );
+}
+
+/**
+ * Keep method templates in a signature when they link a callback to its caller.
+ *
+ * @param array<string, TemplateTagValueNode> $templates
+ */
+function resolveFacadeSignatureType(ReflectionMethodDecorator $method, TypeNode $type, array &$templates): ?string
+{
+    $doc = parseDocblock($method->getDocComment());
+    $declared = facadeTemplateTags($doc);
+
+    if ($declared === [] || facadeTemplateReferences($doc, $declared, callbacksOnly: true) === []) {
+        return resolveDocblockTypes($method, $type);
+    }
+
+    $node = qualifyFacadeDocNode($method, $type, $declared);
+    if ($node === null) {
+        return resolveDocblockTypes($method, $type);
+    }
+
+    $printer = new Printer;
+    $declarations = [];
+    $pending = facadeTemplateReferences($node, $declared);
+    while ($pending !== []) {
+        $name = array_key_first($pending);
+        unset($pending[$name]);
+        $qualified = qualifyFacadeDocNode($method, $declared[$name], $declared);
+        if (! $qualified instanceof TemplateTagValueNode) {
+            return resolveDocblockTypes($method, $type);
+        }
+        $qualified->description = '';
+        $declarations[$name] = $qualified;
+        $pending += array_diff_key(facadeTemplateReferences($qualified, $declared), $declarations);
+    }
+
+    // Preserve declaration order, including templates referenced by another template's bound.
+    $templates += $declarations;
+    $templates = array_replace(array_intersect_key($declared, $templates), $templates);
+
+    $printed = $printer->print($node);
+
+    return $node instanceof CallableTypeNode ? "({$printed})" : $printed;
+}
+
+/**
+ * Get template tags by name, preferring PHPStan-specific declarations.
+ *
+ * @return array<string, TemplateTagValueNode>
+ */
+function facadeTemplateTags(PhpDocNode $doc): array
+{
+    $templates = [];
+    foreach ($doc->getTags() as $tag) {
+        if ($tag->value instanceof TemplateTagValueNode
+            && (str_starts_with($tag->name, '@phpstan-') || ! isset($templates[$tag->value->name]))) {
+            $templates[$tag->value->name] = $tag->value;
+        }
+    }
+
+    return $templates;
+}
+
+/**
+ * Find the method templates referenced in this type or its callbacks.
+ *
+ * @param array<string, TemplateTagValueNode> $templates
+ * @return array<string, TemplateTagValueNode>
+ */
+function facadeTemplateReferences(Node $node, array $templates, bool $callbacksOnly = false): array
+{
+    if ($node instanceof IdentifierTypeNode) {
+        return ! $callbacksOnly && isset($templates[$node->name]) ? [$node->name => $templates[$node->name]] : [];
+    }
+
+    if ($node instanceof CallableTypeNode) {
+        $callbacksOnly = false;
+        $templates = array_diff_key($templates, array_column($node->templateTypes, null, 'name'));
+    }
+
+    $used = [];
+    foreach (get_object_vars($node) as $name => $property) {
+        if ($name === 'keyName' && $property instanceof IdentifierTypeNode) {
+            continue;
+        }
+
+        foreach (is_array($property) ? $property : [$property] as $child) {
+            if ($child instanceof Node) {
+                $used += facadeTemplateReferences($child, $templates, $callbacksOnly);
+            }
+        }
+    }
+
+    return $used;
+}
+
+/**
+ * Copy a PHPDoc type into the facade namespace without widening its inputs.
+ *
+ * @param array<string, TemplateTagValueNode> $templates
+ */
+function qualifyFacadeDocNode(ReflectionClassDocblockContext|ReflectionMethodDecorator $method, Node $node, array $templates): ?Node
+{
+    if ($node instanceof ThisTypeNode) {
+        return new IdentifierTypeNode('\\' . $method->sourceClass()->getName());
+    }
+
+    if ($node instanceof IdentifierTypeNode) {
+        $name = $node->name;
+        if (isset($templates[$name]) || isBuiltIn($name) || isStringRefinementType($name)
+            || isIntegerRefinementType($name) || isArrayRefinementType($name)
+            || in_array($name, ['class-string', 'key-of', 'value-of', 'int-mask', 'int-mask-of', 'min', 'max'], true)) {
+            return $node;
+        }
+
+        if (resolveTemplateType($method, $name, 1) !== null) {
+            return null;
+        }
+
+        $resolved = resolveDocblockTypes($method, $node);
+        return $resolved === null || $resolved === 'mixed' ? null : new IdentifierTypeNode($resolved);
+    }
+
+    if ($node instanceof CallableTypeNode && $node->templateTypes !== []) {
+        $templates = array_column($node->templateTypes, null, 'name') + $templates;
+    }
+
+    $copy = clone $node;
+    if ($copy instanceof ConstFetchNode && $copy->className !== '') {
+        $className = resolveClassConstantClass($copy->className, $method);
+        if ($className === null) {
+            return null;
+        }
+        $copy->className = '\\' . $className;
+    }
+
+    foreach (get_object_vars($copy) as $name => $property) {
+        // An unquoted shape key is a literal field name, even if a class has the same name.
+        if ($name === 'keyName' && $property instanceof IdentifierTypeNode) {
+            continue;
+        }
+
+        if ($property instanceof Node) {
+            $qualified = qualifyFacadeDocNode($method, $property, $templates);
+            if ($qualified === null) {
+                return null;
+            }
+            $copy->{$name} = $qualified;
+        } elseif (is_array($property)) {
+            foreach ($property as $index => $child) {
+                if ($child instanceof Node) {
+                    $qualified = qualifyFacadeDocNode($method, $child, $templates);
+                    if ($qualified === null) {
+                        return null;
+                    }
+                    $copy->{$name}[$index] = $qualified;
+                }
+            }
+        }
+    }
+
+    return $copy;
 }
 
 /**
@@ -649,7 +823,10 @@ function resolveDocblockTypes($method, $typeNode, int $depth = 1)
         }
 
         if ($typeNode instanceof CallableTypeNode) {
-            return resolveDocblockTypes($method, $typeNode->identifier, $depth + 1);
+            $node = qualifyFacadeDocNode($method, $typeNode, []);
+            return $node === null
+                ? resolveDocblockTypes($method, $typeNode->identifier, $depth + 1)
+                : '(' . (new Printer)->print($node) . ')';
         }
 
         if ($typeNode instanceof ConstTypeNode) {
@@ -790,14 +967,7 @@ function resolveTemplateType($method, string $name, int $depth): ?string
     static $resolving = [];
 
     $docblock = parseDocblock($method->getDocComment());
-    $template = collect([
-        ...$docblock->getTemplateTagValues('@phpstan-template'),
-        ...$docblock->getTemplateTagValues('@phpstan-template-covariant'),
-        ...$docblock->getTemplateTagValues('@phpstan-template-contravariant'),
-        ...$docblock->getTemplateTagValues(),
-        ...$docblock->getTemplateTagValues('@template-covariant'),
-        ...$docblock->getTemplateTagValues('@template-contravariant'),
-    ])->firstWhere('name', $name);
+    $template = facadeTemplateTags($docblock)[$name] ?? null;
 
     if ($template === null) {
         // Trait methods keep the trait's template declarations and imports.
@@ -1070,30 +1240,30 @@ function flattenConditionalBranches(string $if, string $else): string
  */
 function splitTopLevelTypes(string $type, string $separator = '|'): array
 {
+    if (! str_contains($type, $separator)) {
+        return $type === '' ? [] : [$type];
+    }
+
+    static $lexer = new Lexer(new ParserConfig([]));
     $parts = [];
     $buffer = '';
-    $angleDepth = 0;
-    $parenDepth = 0;
+    $depth = 0;
 
-    foreach (str_split($type) as $char) {
-        if ($char === '<') {
-            ++$angleDepth;
-        } elseif ($char === '>') {
-            --$angleDepth;
-        } elseif ($char === '(') {
-            ++$parenDepth;
-        } elseif ($char === ')') {
-            --$parenDepth;
+    foreach ($lexer->tokenize($type) as [$token]) {
+        if (in_array($token, ['<', '(', '{', '['], true)) {
+            ++$depth;
+        } elseif (in_array($token, ['>', ')', '}', ']'], true)) {
+            --$depth;
         }
 
-        if ($char === $separator && $angleDepth === 0 && $parenDepth === 0) {
+        if ($token === $separator && $depth === 0) {
             $parts[] = $buffer;
             $buffer = '';
 
             continue;
         }
 
-        $buffer .= $char;
+        $buffer .= $token;
     }
 
     $parts[] = $buffer;
@@ -1110,8 +1280,10 @@ function splitTopLevelTypes(string $type, string $separator = '|'): array
  * docblock didn't already express nullability. Skips the null-append when the
  * resolved type is "mixed" (which already subsumes null) to avoid redundant
  * "mixed|null" output.
+ *
+ * @param array<string, TemplateTagValueNode> $templates
  */
-function mergeDocblockTypeWithNativeNullability(?string $docblockType, ?string $nativeType): ?string
+function mergeDocblockTypeWithNativeNullability(?string $docblockType, ?string $nativeType, array $templates): ?string
 {
     $resolved = $docblockType ?? $nativeType;
 
@@ -1127,14 +1299,25 @@ function mergeDocblockTypeWithNativeNullability(?string $docblockType, ?string $
     $resolvedMembers = splitTopLevelTypes($resolved);
 
     $nativeIsNullable = in_array('null', $nativeMembers, true);
-    $resolvedHasNull = in_array('null', $resolvedMembers, true);
-    $resolvedHasMixed = in_array('mixed', $resolvedMembers, true);
+    $allowsNull = array_any($resolvedMembers, static function (string $member) use ($templates): bool {
+        if (! isset($templates[$member])) {
+            return $member === 'mixed' || $member === 'null';
+        }
+
+        // A separate null member would keep PHPStan from inferring null as part of the template.
+        $bound = $templates[$member]->bound;
+        return $bound === null || $bound instanceof NullableTypeNode
+            || array_any(
+                $bound instanceof UnionTypeNode ? $bound->types : [$bound],
+                static fn (TypeNode $type) => $type instanceof IdentifierTypeNode && in_array($type->name, ['null', 'mixed'], true)
+            );
+    });
     $resolvedIsConditional = count($resolvedMembers) === 1
-        && str_starts_with($resolved, '(')
+        && str_starts_with($resolved, '($')
         && str_ends_with($resolved, ')');
 
     // Preserved parameter conditionals own nullability within their branches.
-    if ($nativeIsNullable && ! $resolvedHasNull && ! $resolvedHasMixed && ! $resolvedIsConditional) {
+    if ($nativeIsNullable && ! $allowsNull && ! $resolvedIsConditional) {
         $resolvedMembers[] = 'null';
     }
 
@@ -1415,26 +1598,38 @@ function conflictsWithFacade($facade, $method)
  */
 function normaliseDetails($method)
 {
-    return $method instanceof MethodTagValueNode ? $method : [
+    if ($method instanceof MethodTagValueNode) {
+        return $method;
+    }
+
+    $templates = [];
+    $parameters = resolveParameters($method)->map(function ($parameter) use ($method, &$templates) {
+        return [
+            'name' => '$' . $parameter->getName(),
+            'optional' => $parameter->isOptional() && ! $parameter->isVariadic(),
+            'default' => $parameter->isDefaultValueAvailable()
+                ? $parameter->getDefaultValue()
+                : "❌ Unknown default for [{$parameter->getName()}] in [{$parameter->getDeclaringClass()?->getName()}::{$parameter->getDeclaringFunction()->getName()}] ❌",
+            'variadic' => $parameter->isVariadic(),
+            'type' => mergeDocblockTypeWithNativeNullability(
+                resolveDocParamType($method, $parameter, $templates),
+                resolveType($method, $parameter->getType()),
+                $templates,
+            ) ?? 'mixed',
+        ];
+    });
+    $return = mergeDocblockTypeWithNativeNullability(
+        resolveReturnDocType($method, $templates),
+        resolveType($method, $method->getReturnType()),
+        $templates,
+    ) ?? 'void';
+
+    return [
         'name' => $method->getName(),
+        'templates' => $templates === [] ? '' : '<' . implode(', ', array_map((new Printer)->print(...), $templates)) . '>',
         'declaringClass' => $method->getDeclaringClass()->getName(),
-        'parameters' => resolveParameters($method)
-            ->map(fn ($parameter) => [
-                'name' => '$' . $parameter->getName(),
-                'optional' => $parameter->isOptional() && ! $parameter->isVariadic(),
-                'default' => $parameter->isDefaultValueAvailable()
-                    ? $parameter->getDefaultValue()
-                    : "❌ Unknown default for [{$parameter->getName()}] in [{$parameter->getDeclaringClass()?->getName()}::{$parameter->getDeclaringFunction()->getName()}] ❌",
-                'variadic' => $parameter->isVariadic(),
-                'type' => mergeDocblockTypeWithNativeNullability(
-                    resolveDocParamType($method, $parameter),
-                    resolveType($method, $parameter->getType())
-                ) ?? 'mixed',
-            ]),
-        'returns' => mergeDocblockTypeWithNativeNullability(
-            resolveReturnDocType($method),
-            resolveType($method, $method->getReturnType())
-        ) ?? 'void',
+        'parameters' => $parameters,
+        'returns' => $return,
     ];
 }
 

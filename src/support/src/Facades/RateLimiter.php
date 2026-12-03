@@ -22,7 +22,7 @@ use Hypervel\RateLimiter\RateLimiter as RateLimiterManager;
  * @method static mixed macroCall(string $method, array $parameters)
  * @method static void mixin(object $mixin, bool $replace = true)
  * @method static void purge(string|null $name = null)
- * @method static void resolveKeyScopeUsing(null|\Closure $resolver)
+ * @method static void resolveKeyScopeUsing(null|(\Closure(string): ?string) $resolver)
  * @method static \Hypervel\RateLimiter\RateLimiter setApplication(\Hypervel\Contracts\Foundation\Application $app)
  * @method static void setDefaultInstance(string $name)
  * @method static \Hypervel\RateLimiter\Limiter store(\UnitEnum|string|null $name = null)

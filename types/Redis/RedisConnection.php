@@ -16,3 +16,8 @@ assertType("'foo'", $connection->withoutSerializationOrCompression(fn () => 'foo
 $proxy = resolve(RedisProxy::class);
 
 assertType("'foo'", $proxy->withoutSerializationOrCompression(fn () => 'foo'));
+assertType('array<int, mixed>|false', $proxy->transaction(function (Redis $transaction): void {
+    $transaction->set('foo', 'bar');
+}));
+assertType('array<int, mixed>|false', $proxy->transaction(fn (RedisCluster $transaction) => $transaction->incr('foo')));
+assertType('Redis|RedisCluster|false', $proxy->transaction());

@@ -96,7 +96,7 @@ use Hypervel\Support\DateFactory;
  * @method static string translateTimeString(string $timeString, string|null $from = null, string|null $to = null, int $mode = \Carbon\CarbonInterface::TRANSLATE_ALL)
  * @method static string translateWith(\Symfony\Contracts\Translation\TranslatorInterface $translator, string $key, array $parameters = [], mixed $number = null)
  * @method static void use(mixed $handler)
- * @method static void useCallable(callable $callable)
+ * @method static void useCallable((callable(\Hypervel\Support\CarbonImmutable): \Carbon\CarbonImmutable) $callable)
  * @method static void useClass(string $dateClass)
  * @method static void useDefault()
  * @method static void useFactory(\Carbon\Factory $factory)
