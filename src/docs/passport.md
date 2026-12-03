@@ -776,7 +776,7 @@ $clientId = app(ClientRepository::class)->createStatelessAuthorizationCodeGrantC
 );
 ```
 
-An unapproved identifier expires after 30 days. To change that lifetime, call `Passport::statelessClientsExpireIn(new DateInterval('P7D'))` in the `boot` method of a service provider. After approval, Passport uses the stored client and its registered redirect URIs.
+An unapproved identifier expires after 30 days. To change that lifetime, call `Passport::statelessClientsExpireIn(new \DateInterval('P7D'))` in the `boot` method of a service provider. After approval, Passport uses the stored client and its registered redirect URIs.
 
 #### Custom Client Identifiers
 
@@ -796,7 +796,11 @@ Passport::resolveClientsUsing(function (string $id, ?Client $stored): ?Client {
 });
 ```
 
-Returning an existing client uses its registered credentials and grants. An unsaved model registers a public, third-party authorization code client at first approval. Returning `null` keeps the previously stored client if one exists. Passport handles UUIDs and its own stateless identifiers directly.
+Returning an existing client uses its registered credentials and grants. An unsaved model registers a public, third-party authorization code client at first approval. Returning `null` keeps the previously stored client if one exists. Passport handles native client keys and its own stateless identifiers directly.
+
+Each client created at first approval receives a fresh database ID. Deleting it ends access under that registration. If the identifier is still valid, it can register again with fresh consent. To block a registration, call `$client->revoke()` and keep the revoked client.
+
+If you store clients on a separate database connection, a rejected first approval can leave a registered client without any grants. Once stored, a stateless client's registration no longer expires.
 
 <a name="managing-first-party-clients"></a>
 #### First-Party Clients
