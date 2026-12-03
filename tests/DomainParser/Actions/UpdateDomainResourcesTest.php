@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\DomainParser\Actions;
 
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\DomainParser\Actions\ResourceUpdateResult;
 use Hypervel\DomainParser\Actions\UpdateDomainResources;
 use Hypervel\DomainParser\Resources\DomainResource;
+use Hypervel\Engine\Channel;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Filesystem\LockableFile;
 use Hypervel\Http\Client\Factory;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
@@ -15,6 +18,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use LogicException;
 use RuntimeException;
+use Swoole\Coroutine\CanceledException;
 
 class UpdateDomainResourcesTest extends TestCase
 {
@@ -40,6 +44,7 @@ class UpdateDomainResourcesTest extends TestCase
         );
         $this->targetDirectory = $this->temporaryDirectory . '/resources';
 
+        $this->files->deleteDirectory($this->temporaryDirectory);
         $this->files->ensureDirectoryExists($this->temporaryDirectory);
     }
 
@@ -222,6 +227,65 @@ class UpdateDomainResourcesTest extends TestCase
             $this->fixture('tlds-alpha-by-domain.txt'),
             $this->files->get($this->path(DomainResource::TopLevelDomainList)),
         );
+    }
+
+    public function testCanceledDownloadStopsBeforeTheNextRequest(): void
+    {
+        $failure = new RuntimeException('Download interrupted.', previous: new CanceledException);
+        $requests = [];
+        $this->http->fake(static function ($request) use (&$requests, $failure): never {
+            $requests[] = $request->url();
+
+            throw $failure;
+        });
+
+        try {
+            $this->action()->handle($this->targetDirectory);
+            $this->fail('Expected the canceled download to propagate.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $this->assertSame([DomainResource::PublicSuffixList->sourceUrl()], $requests);
+    }
+
+    public function testAnOverlappingWriterChecksTheVersionAfterAcquiringTheLock(): void
+    {
+        $resource = DomainResource::PublicSuffixList;
+        $older = $this->fixture($resource->filename());
+        $newer = $this->pslVersion('2026-07-23_12-00-00_UTC');
+        $downloaded = new Channel(1);
+        $finished = new Channel(1);
+        $this->http->fake([
+            $resource->sourceUrl() => static function () use ($downloaded, $older) {
+                $downloaded->push(true);
+
+                return Factory::response($older);
+            },
+            DomainResource::TopLevelDomainList->sourceUrl() => Factory::response($this->fixture('tlds-alpha-by-domain.txt')),
+        ]);
+
+        $this->files->ensureDirectoryExists($this->targetDirectory);
+        $writer = new LockableFile($this->targetDirectory, 'r');
+
+        try {
+            $writer->getExclusiveLock();
+            Coroutine::create(function () use ($finished): void {
+                $finished->push($this->action()->handle($this->targetDirectory));
+            });
+
+            $this->assertTrue($downloaded->pop(2));
+            $this->assertFalse($finished->pop(0.05));
+            $this->write($resource, $newer);
+        } finally {
+            $writer->close();
+        }
+
+        $results = $finished->pop(2);
+        $this->assertIsArray($results);
+        $this->assertFalse($results[0]->failed());
+        $this->assertFalse($results[0]->changed);
+        $this->assertSame($newer, $this->files->get($this->path($resource)));
     }
 
     /**

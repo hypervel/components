@@ -125,7 +125,9 @@ $parser->ianaDomain('www.example.com');
 
 The `cookieDomain` method requires a registrable domain. The `icannDomain` and
 `privateDomain` methods require the matching Public Suffix List section, while
-`ianaDomain` requires a currently delegated IANA top-level domain.
+`ianaDomain` requires a currently delegated IANA top-level domain. With PHP
+Domain Parser 6.4.1, omit the trailing dot when calling `icannDomain` or
+`privateDomain` with an absolute hostname.
 
 These methods return `Pdp\ResolvedDomainName` instances and throw a
 `Pdp\CannotProcessHost` exception when the input cannot meet the requested

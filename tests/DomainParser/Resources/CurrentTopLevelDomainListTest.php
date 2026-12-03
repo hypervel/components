@@ -19,13 +19,6 @@ class CurrentTopLevelDomainListTest extends TestCase
 {
     use VerifiesDoubles;
 
-    protected function tearDown(): void
-    {
-        DomainResources::flushState();
-
-        parent::tearDown();
-    }
-
     /**
      * Assert every IANA-list method forwards to the current data.
      */
@@ -68,6 +61,8 @@ class CurrentTopLevelDomainListTest extends TestCase
         );
         $bundledDirectory = $temporaryDirectory . '/bundled';
         $storageDirectory = $temporaryDirectory . '/storage';
+
+        $files->deleteDirectory($temporaryDirectory);
 
         try {
             $files->ensureDirectoryExists($bundledDirectory);

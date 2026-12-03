@@ -20,6 +20,7 @@ use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
 use Pdp\PublicSuffixList;
 use Pdp\TopLevelDomainList;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class DomainParserServiceProviderTest extends TestCase
 {
@@ -31,6 +32,26 @@ class DomainParserServiceProviderTest extends TestCase
         return [
             DomainParserServiceProvider::class,
         ];
+    }
+
+    #[TestWith(['icannDomain', 'getICANNDomain', 'www.example.com.', 'com'])]
+    #[TestWith(['privateDomain', 'getPrivateDomain', 'shop.blogspot.com.', 'blogspot.com'])]
+    public function testStrictSectionLookupPreservesAbsoluteDomains(
+        string $parserMethod,
+        string $listMethod,
+        string $hostname,
+        string $suffix,
+    ): void {
+        // @TODO Remove this skip once PHP Domain Parser resolves absolute names in both PSL section lookups.
+        $this->markTestSkipped('PHP Domain Parser 6.4.1 rejects the trailing root dot in ICANN and private lookups.');
+
+        $parser = $this->app->make(DomainParser::class);
+        $list = $this->app->make(PublicSuffixList::class);
+
+        foreach ([$list->{$listMethod}($hostname), $parser->{$parserMethod}($hostname)] as $resolved) {
+            $this->assertSame($hostname, $resolved->toString());
+            $this->assertSame($suffix, $resolved->suffix()->toString());
+        }
     }
 
     /**

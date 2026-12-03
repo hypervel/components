@@ -176,14 +176,10 @@ class DomainParser
      */
     public function isDomainName(Stringable|string $domain): bool
     {
-        if ((string) $domain === '') {
-            return false;
-        }
-
         try {
-            $value = $this->domain($domain)->withoutRootLabel()->value();
+            $value = $this->domain($domain)->toAscii()->withoutRootLabel()->toString();
 
-            return $value !== null && $value !== '';
+            return $value !== '' && strlen($value) <= 253;
         } catch (CannotProcessHost) {
             return false;
         }

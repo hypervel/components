@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\DomainParser\Resources;
 
 use Hypervel\Contracts\Debug\ExceptionHandler;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Filesystem\Filesystem;
 use InvalidArgumentException;
 use Pdp\Rules as PublicSuffixRules;
@@ -314,6 +315,10 @@ class DomainResources
         string $identity,
         Throwable $exception,
     ): void {
+        if (Coroutine::causedByCancellation($exception)) {
+            throw $exception;
+        }
+
         $this->rejectedFiles[$resource->name] = $identity;
 
         $this->exceptions->report(new RuntimeException(

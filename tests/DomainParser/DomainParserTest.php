@@ -270,6 +270,13 @@ class DomainParserTest extends TestCase
      */
     public static function domainNameProvider(): iterable
     {
+        $prefix = str_repeat(str_repeat('a', 63) . '.', 3);
+        $maximum = $prefix . str_repeat('b', 61);
+        yield 'maximum length' => [$maximum, true];
+        yield 'maximum length with root' => [$maximum . '.', true];
+        yield 'over maximum length' => [$maximum . 'b', false];
+        yield 'over maximum length with root' => [$maximum . 'b.', false];
+        yield 'unicode name within the ASCII byte limit' => [implode('.', array_fill(0, 4, str_repeat('é', 34))), true];
         yield 'normal domain' => ['example.com', true];
         yield 'single label' => ['localhost', true];
         yield 'absolute domain' => ['example.com.', true];

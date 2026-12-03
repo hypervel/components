@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\DomainParser\Actions;
 
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\DomainParser\Resources\DomainResource;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Filesystem\LockableFile;
 use Hypervel\Http\Client\Factory;
 use Hypervel\Http\Client\Response;
 use Throwable;
@@ -35,6 +37,10 @@ class UpdateDomainResources
         try {
             $this->files->ensureDirectoryExists($targetDirectory);
         } catch (Throwable $exception) {
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
+            }
+
             return array_map(
                 fn (DomainResource $resource) => new ResourceUpdateResult(
                     resource: $resource,
@@ -65,48 +71,64 @@ class UpdateDomainResources
             $contents = $this->download($resource);
             $resource->parse($contents);
             $candidateVersion = $resource->version($contents);
-            $target = rtrim($targetDirectory, DIRECTORY_SEPARATOR)
-                . DIRECTORY_SEPARATOR
-                . $resource->filename();
-
-            if ($this->files->missing($target)) {
-                $this->files->replace(
-                    $target,
-                    $contents,
-                    self::RESOURCE_FILE_MODE,
-                );
-
-                return new ResourceUpdateResult($resource, true);
-            }
-
-            $existing = $this->files->get($target);
-
-            if ($existing === $contents) {
-                return new ResourceUpdateResult($resource, false);
-            }
+            $directory = new LockableFile($targetDirectory, 'r');
 
             try {
-                $resource->parse($existing);
-                $existingVersion = $resource->version($existing);
-            } catch (Throwable) {
-                $this->files->replace(
-                    $target,
-                    $contents,
-                    self::RESOURCE_FILE_MODE,
-                );
+                // The directory stays in place when a writer replaces either list.
+                $directory->getExclusiveLock(true);
 
-                return new ResourceUpdateResult($resource, true);
+                return $this->publish($resource, $targetDirectory, $contents, $candidateVersion);
+            } finally {
+                $directory->close();
+            }
+        } catch (Throwable $exception) {
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
             }
 
-            if ($resource->isNewer($existingVersion, $candidateVersion)) {
-                return new ResourceUpdateResult($resource, false);
-            }
+            return new ResourceUpdateResult(
+                resource: $resource,
+                changed: false,
+                exception: $exception,
+            );
+        }
+    }
 
-            if ($existingVersion === $candidateVersion) {
-                throw new UnexpectedValueException(
-                    'The downloaded ' . $resource->displayName()
-                    . " differs from the existing resource at version {$candidateVersion}.",
-                );
+    /**
+     * Compare the candidate with the installed list while holding the directory lock.
+     */
+    protected function publish(
+        DomainResource $resource,
+        string $targetDirectory,
+        string $contents,
+        string $candidateVersion,
+    ): ResourceUpdateResult {
+        $target = rtrim($targetDirectory, DIRECTORY_SEPARATOR)
+            . DIRECTORY_SEPARATOR
+            . $resource->filename();
+
+        if ($this->files->missing($target)) {
+            $this->files->replace(
+                $target,
+                $contents,
+                self::RESOURCE_FILE_MODE,
+            );
+
+            return new ResourceUpdateResult($resource, true);
+        }
+
+        $existing = $this->files->get($target);
+
+        if ($existing === $contents) {
+            return new ResourceUpdateResult($resource, false);
+        }
+
+        try {
+            $resource->parse($existing);
+            $existingVersion = $resource->version($existing);
+        } catch (Throwable $exception) {
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
             }
 
             $this->files->replace(
@@ -116,13 +138,26 @@ class UpdateDomainResources
             );
 
             return new ResourceUpdateResult($resource, true);
-        } catch (Throwable $exception) {
-            return new ResourceUpdateResult(
-                resource: $resource,
-                changed: false,
-                exception: $exception,
+        }
+
+        if ($resource->isNewer($existingVersion, $candidateVersion)) {
+            return new ResourceUpdateResult($resource, false);
+        }
+
+        if ($existingVersion === $candidateVersion) {
+            throw new UnexpectedValueException(
+                'The downloaded ' . $resource->displayName()
+                . " differs from the existing resource at version {$candidateVersion}.",
             );
         }
+
+        $this->files->replace(
+            $target,
+            $contents,
+            self::RESOURCE_FILE_MODE,
+        );
+
+        return new ResourceUpdateResult($resource, true);
     }
 
     /**

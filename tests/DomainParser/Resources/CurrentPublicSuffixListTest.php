@@ -19,13 +19,6 @@ class CurrentPublicSuffixListTest extends TestCase
 {
     use VerifiesDoubles;
 
-    protected function tearDown(): void
-    {
-        DomainResources::flushState();
-
-        parent::tearDown();
-    }
-
     /**
      * Assert every Public Suffix List method forwards to the current rules.
      */
@@ -68,6 +61,8 @@ class CurrentPublicSuffixListTest extends TestCase
         );
         $bundledDirectory = $temporaryDirectory . '/bundled';
         $storageDirectory = $temporaryDirectory . '/storage';
+
+        $files->deleteDirectory($temporaryDirectory);
 
         try {
             $files->ensureDirectoryExists($bundledDirectory);

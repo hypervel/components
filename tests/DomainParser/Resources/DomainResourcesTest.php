@@ -18,6 +18,7 @@ use JMac\Testing\Matching\Argument;
 use Pdp\Rules;
 use Pdp\TopLevelDomains;
 use RuntimeException;
+use Swoole\Coroutine\CanceledException;
 use UnexpectedValueException;
 
 class DomainResourcesTest extends TestCase
@@ -38,8 +39,6 @@ class DomainResourcesTest extends TestCase
     {
         parent::setUp();
 
-        DomainResources::flushState();
-
         $this->files = new Filesystem;
         $this->exceptions = Double::for(ExceptionHandler::class)->strict();
         $this->temporaryDirectory = ParallelTesting::tempDir(
@@ -48,6 +47,7 @@ class DomainResourcesTest extends TestCase
         $this->bundledDirectory = $this->temporaryDirectory . '/bundled';
         $this->storageDirectory = $this->temporaryDirectory . '/storage';
 
+        $this->files->deleteDirectory($this->temporaryDirectory);
         $this->files->ensureDirectoryExists($this->bundledDirectory);
         $this->writeBundled(
             DomainResource::PublicSuffixList,
@@ -61,7 +61,6 @@ class DomainResourcesTest extends TestCase
 
     protected function tearDown(): void
     {
-        DomainResources::flushState();
         $this->files->deleteDirectory($this->temporaryDirectory);
 
         parent::tearDown();
@@ -98,6 +97,36 @@ class DomainResourcesTest extends TestCase
         $rules = $this->resources()->publicSuffixList();
 
         $this->assertTrue($rules->resolve('example.net')->suffix()->isKnown());
+    }
+
+    public function testCanceledReadLeavesTheDownloadedFileEligibleForTheNextLoad(): void
+    {
+        $resource = DomainResource::PublicSuffixList;
+        $contents = $this->psl('2026-07-23_12-00-00_UTC', "net\n");
+        $this->writeStorage($resource, $contents);
+        $failure = new RuntimeException('Read interrupted.', previous: new CanceledException);
+        $files = Double::for(Filesystem::class)->strict();
+        $files->expects('get')->with($this->bundledPath($resource))->returns($this->fixture($resource->filename()));
+        $attempts = 0;
+        $files->expects('get')->with($this->storagePath($resource))->times(2)
+            ->resolves(static function () use (&$attempts, $failure, $contents): string {
+                if (++$attempts === 1) {
+                    throw $failure;
+                }
+
+                return $contents;
+            });
+
+        $resources = new DomainResources($files, $this->exceptions, $this->bundledDirectory, $this->storageDirectory, 0);
+
+        try {
+            $resources->publicSuffixList();
+            $this->fail('Expected the canceled read to propagate.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception, $exception->getMessage());
+        }
+
+        $this->assertTrue($resources->publicSuffixList()->resolve('example.net')->suffix()->isKnown());
     }
 
     /**

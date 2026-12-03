@@ -30,11 +30,12 @@
         "hypervel/console": "^0.4",
         "hypervel/container": "^0.4",
         "hypervel/contracts": "^0.4",
+        "hypervel/coroutine": "^0.4",
         "hypervel/filesystem": "^0.4",
         "hypervel/http": "^0.4",
         "hypervel/support": "^0.4",
         "jeremykendall/php-domain-parser": "^6.4.1",
-        "symfony/console": "^8.1"
+        "symfony/console": "^8.1.10"
     },
     "require-dev": {
         "hypervel/testbench": "^0.4",
