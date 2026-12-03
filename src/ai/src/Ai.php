@@ -82,6 +82,7 @@ use Hypervel\Support\Facades\Facade;
  * @method static \Hypervel\Ai\Providers\OllamaProvider createOllamaDriver(array $config)
  * @method static \Hypervel\Ai\Providers\OpenAiCompatibleProvider createOpenaiCompatibleDriver(array $config)
  * @method static \Hypervel\Ai\Providers\OpenAiProvider createOpenaiDriver(array $config)
+ * @method static \Hypervel\Ai\Providers\OpenResponsesProvider createOpenResponsesDriver(array $config)
  * @method static \Hypervel\Ai\Providers\OpenRouterProvider createOpenrouterDriver(array $config)
  * @method static \Hypervel\Ai\Providers\TypeSafeProvider createTypesafeDriver(array $config)
  * @method static \Hypervel\Ai\Providers\VoyageAiProvider createVoyageaiDriver(array $config)
