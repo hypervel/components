@@ -115,6 +115,7 @@
     - [Nested Set](/docs/{{version}}/nested-set)
     - [OpenTelemetry](/docs/{{version}}/opentelemetry)
     - [Passport](/docs/{{version}}/passport)
+    - [OpenID Connect](/docs/{{version}}/oidc)
     - [Pennant](/docs/{{version}}/pennant)
     - [Precognition](/docs/{{version}}/precognition)
     - [Prompts](/docs/{{version}}/prompts)
