@@ -1238,6 +1238,8 @@ Http::fake([
 ]);
 ```
 
+Calling `fake` again adds stubs after the ones already registered. The first stub that matches a URL supplies the response, so faking the same URL again leaves the earlier response in effect. Every matching stub still runs. A [response sequence](#faking-response-sequences) registered for the same URL advances even when an earlier stub supplies the response.
+
 <a name="faking-connection-exceptions"></a>
 #### Faking Exceptions
 
