@@ -42,6 +42,9 @@ class TokenIssuance implements NonCopyableContext, Transient
 
     public ?ClientEntityInterface $client = null;
 
+    /** The identifier presented by the client when it differs from its stored key. */
+    public ?string $publicClientId = null;
+
     public ?Token $accessToken = null;
 
     public ?string $refreshTokenFamilyId = null;

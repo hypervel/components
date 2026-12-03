@@ -33,6 +33,9 @@ trait AuthenticatesClients
             throw OAuthServerException::invalidClient($request);
         }
         $issuance = TokenIssuance::current();
+        if ($issuance !== null) {
+            $issuance->publicClientId = $identifier === $entity->getIdentifier() ? null : $identifier;
+        }
 
         if ($issuance?->isTokenRequest() && ($request->hasHeader('DPoP') || $client->dpop_bound_access_tokens)) {
             $issuance->dpopJkt = app(DpopProofValidator::class)->validate($request);

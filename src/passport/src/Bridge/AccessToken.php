@@ -157,10 +157,12 @@ class AccessToken implements AccessTokenEntityInterface, Transient
 
         /** @var ParsedKey $key */
         $key = $this->jwtConfiguration->signingKey();
+        $clientId = $this->getClient()->getIdentifier();
+        $publicClientId = TokenIssuance::current()?->publicClientId;
 
         $builder = $this->jwtConfiguration->builder()
-            ->permittedFor(...($this->token?->audience ?: [$this->getClient()->getIdentifier()]))
-            ->withClaim('client_id', $this->getClient()->getIdentifier())
+            ->permittedFor(...($this->token?->audience ?: [$clientId]))
+            ->withClaim('client_id', $publicClientId ?? $clientId)
             ->identifiedBy($this->getIdentifier())
             ->issuedAt(new DateTimeImmutable)
             ->canOnlyBeUsedAfter(new DateTimeImmutable)
@@ -168,6 +170,10 @@ class AccessToken implements AccessTokenEntityInterface, Transient
             ->relatedTo($this->getSubjectIdentifier())
             ->withClaim('scopes', $this->getScopes())
             ->withHeader('kid', $key->getKeyId());
+
+        if ($publicClientId !== null) {
+            $builder = $builder->withClaim('passport_client_id', $clientId);
+        }
 
         if (($issuer = app(ServerFactory::class)->settings()->issuer) !== null) {
             $builder = $builder->issuedBy($issuer);
@@ -179,7 +185,7 @@ class AccessToken implements AccessTokenEntityInterface, Transient
 
         if ($callback = Passport::$accessTokenClaimsCallback) {
             foreach ($callback($this->token) as $name => $value) {
-                if (in_array($name, ['iss', 'sub', 'aud', 'exp', 'iat', 'nbf', 'jti', 'scopes', 'client_id', 'cnf'], true)) {
+                if (in_array($name, ['iss', 'sub', 'aud', 'exp', 'iat', 'nbf', 'jti', 'scopes', 'client_id', 'passport_client_id', 'cnf'], true)) {
                     throw new InvalidArgumentException("The access token claim [{$name}] is reserved.");
                 }
 
