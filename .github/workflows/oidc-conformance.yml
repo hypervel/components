@@ -1,0 +1,77 @@
+name: OIDC conformance
+
+on:
+  schedule:
+    - cron: '31 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  conformance:
+    if: github.event_name == 'workflow_dispatch' || github.repository == 'hypervel/components'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Start the OIDC workbench
+        run: |
+          state=$(mktemp -d "$RUNNER_TEMP/oidc-state.XXXXXX")
+          suite=$(mktemp -d "$RUNNER_TEMP/oidc-suite.XXXXXX")
+          fixture="$GITHUB_WORKSPACE/tests/Oidc/Fixtures/Conformance"
+          host=$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')
+          {
+            echo "OIDC_WORKBENCH_STATE=$state"
+            echo "OIDC_CONFORMANCE_SUITE=$suite"
+            echo "OIDC_WORKBENCH_FIXTURE=$fixture"
+            echo "OIDC_WORKBENCH_HOST=$host"
+          } >> "$GITHUB_ENV"
+
+          docker run -d --name oidc-workbench --network host \
+            --user "$(id -u):$(id -g)" --env HOME=/tmp --env COMPOSER_MEMORY_LIMIT=-1 \
+            --env "OIDC_WORKBENCH_STATE=$state" --env "OIDC_WORKBENCH_HOST=$host" \
+            --env "TESTBENCH_WORKING_PATH=$fixture" --add-host localhost.emobix.co.uk:127.0.0.1 \
+            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" -v "$state:$state" \
+            --entrypoint bash ghcr.io/hypervel/components-ci:php8.4-swoole6.3.0-rc2 -ec '
+              composer install --prefer-dist --no-interaction --optimize-autoloader
+              "$TESTBENCH_WORKING_PATH/prepare-state.sh"
+              src/testbench/bin/testbench migrate --force
+              src/testbench/bin/testbench conformance:seed
+              exec src/testbench/bin/testbench serve --host="$OIDC_WORKBENCH_HOST" --port=9443
+            '
+
+          # The suite mounts certificates generated during workbench initialization.
+          curl --fail --silent --show-error --cacert "$state/tls.crt" --noproxy '*' \
+            --retry 60 --retry-all-errors --retry-delay 3 --max-time 5 \
+            --resolve "host.docker.internal:9443:$host" \
+            https://host.docker.internal:9443/.well-known/openid-configuration -o /dev/null
+
+      - name: Start the pinned OpenID Foundation suite
+        run: |
+          "$OIDC_WORKBENCH_FIXTURE/start-suite.sh"
+          curl --fail --silent --show-error --cacert "$OIDC_WORKBENCH_STATE/suite-ca.crt" \
+            --resolve localhost.emobix.co.uk:8443:127.0.0.1 --noproxy '*' \
+            --retry 60 --retry-all-errors --retry-delay 3 --max-time 5 \
+            https://localhost.emobix.co.uk:8443/api/plan/available -o /dev/null
+
+      - name: Run automated conformance profiles
+        run: '"$OIDC_WORKBENCH_FIXTURE/run-profiles.sh"'
+
+      - name: Save conformance reports
+        if: ${{ !cancelled() && env.OIDC_CONFORMANCE_SUITE != '' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: oidc-conformance-reports
+          path: ${{ env.OIDC_CONFORMANCE_SUITE }}/tmp/hypervel-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Show workbench logs on failure
+        if: failure()
+        run: docker logs --tail 100 oidc-workbench
