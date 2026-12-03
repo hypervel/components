@@ -77,7 +77,7 @@ class AuthorizationApprovalTest extends TestCase
             Double::for(ClientSessionRepository::class)->strict(),
         );
         $listener->handle($event);
-        $this->assertSame(['organization_id' => 'organization'], $event->attributes);
+        $this->assertSame(['organization_id' => 'organization', 'oidc' => null], $event->attributes);
     }
 
     public function testChangedIdentityCannotApproveTheOldPresentation(): void

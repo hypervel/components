@@ -36,6 +36,7 @@ class ClientSessionFactory extends Factory
             'browser_id' => bin2hex(random_bytes(32)),
             'sid' => rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='),
             'client_id' => ClientFactory::new(),
+            'audience' => static fn (array $attributes): string => (string) $attributes['client_id'],
             'guard' => 'web',
             'provider' => 'users',
             'user_id' => $this->faker->uuid(),

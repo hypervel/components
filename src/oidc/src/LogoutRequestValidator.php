@@ -33,6 +33,10 @@ class LogoutRequestValidator
         $clientId ??= $hint?->claims()->get('aud')[0] ?? null;
         // Ending existing participation must remain possible after client revocation or membership removal.
         $client = $clientId === null ? null : $this->clients->find($clientId);
+        // A public identifier can now resolve to a different registration from the one that received the hint.
+        if ($hint !== null && $client?->getKey() !== $hint->claims()->get('passport_client_id', $clientId)) {
+            $client = null;
+        }
 
         if ($clientId !== null && $client === null && $hint === null) {
             throw OAuthServerException::invalidRequest('client_id');

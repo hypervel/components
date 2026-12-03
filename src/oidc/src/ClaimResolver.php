@@ -17,7 +17,7 @@ class ClaimResolver
 {
     public const array PROTOCOL_CLAIMS = [
         'iss', 'sub', 'aud', 'exp', 'iat', 'nbf', 'jti', 'auth_time', 'nonce',
-        'acr', 'amr', 'azp', 'at_hash', 'c_hash', 'sid', 'events', 'client_id', 'scopes',
+        'acr', 'amr', 'azp', 'at_hash', 'c_hash', 'sid', 'events', 'client_id', 'passport_client_id', 'scopes',
     ];
 
     /**

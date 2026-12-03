@@ -17,6 +17,7 @@ return new class extends Migration {
             $table->string('browser_id', 64);
             $table->string('sid', 43);
             $table->foreignUuid('client_id');
+            $table->text('audience');
             $table->string('guard');
             $table->string('provider');
             $table->string('user_id');

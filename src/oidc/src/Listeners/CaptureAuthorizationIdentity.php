@@ -6,6 +6,7 @@ namespace Hypervel\Oidc\Listeners;
 
 use Hypervel\Oidc\AuthorizationIdentity;
 use Hypervel\Oidc\ClaimResolver;
+use Hypervel\Passport\Bridge\DeviceCode;
 use Hypervel\Passport\Events\AuthorizationUserResolved;
 use Hypervel\Passport\Scope;
 use League\OAuth2\Server\Entities\DeviceCodeEntityInterface;
@@ -33,9 +34,16 @@ class CaptureAuthorizationIdentity
         }
 
         // Device approval browser fields are not the device client's authorization parameters.
-        $request = $event->authorizationRequest instanceof DeviceCodeEntityInterface
-            ? ['nonce' => null, 'max_age' => null, 'acr_values' => [], 'login_hint' => null, 'hint_sub' => null, 'claims' => []]
-            : $event->request->attributes->get('oidc.authorization');
+        if ($event->authorizationRequest instanceof DeviceCodeEntityInterface) {
+            $request = ['nonce' => null, 'max_age' => null, 'acr_values' => [], 'login_hint' => null, 'hint_sub' => null, 'claims' => []];
+            if ($event->authorizationRequest instanceof DeviceCode) {
+                $request['aud'] = $event->authorizationRequest->model?->getAttribute('oidc')['aud'] ?? null;
+            }
+        } else {
+            $request = $event->request->attributes->get('oidc.authorization');
+            $request['aud'] = $event->parameters['client_id'] ?? null;
+        }
+
         $event->attributes['oidc'] = $this->identities->capture($event->user, $event->provider, $event->guard, $event->client, $request);
         $event->permissions['oidc.claims'] = $this->claims->permissions($this->claims->requested($scopes, $request['claims'], $event->client));
     }

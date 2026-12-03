@@ -60,7 +60,7 @@ class UserInfoController
                 throw new IdentityUnavailableException('The access token has no OpenID identity.');
             }
 
-            if ($identity['iss'] !== $this->servers->settings()->issuer || $identity['aud'] !== (string) $token->client_id) {
+            if ($identity['iss'] !== $this->servers->settings()->issuer || ($identity['client_id'] ?? $identity['aud']) !== (string) $token->client_id) {
                 throw new IdentityUnavailableException('The identity credential no longer belongs to this issuer and client.');
             }
 

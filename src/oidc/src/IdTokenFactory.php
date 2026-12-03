@@ -37,7 +37,7 @@ class IdTokenFactory
     {
         $context = $token->getAttribute('oidc');
 
-        if ($context['iss'] !== $this->servers->settings()->issuer || $context['aud'] !== (string) $client->getKey()) {
+        if ($context['iss'] !== $this->servers->settings()->issuer || ($context['client_id'] ?? $context['aud']) !== (string) $client->getKey()) {
             throw new IdentityUnavailableException('The identity credential no longer belongs to this issuer and client.');
         }
 
@@ -54,6 +54,10 @@ class IdTokenFactory
             ->permittedFor($context['aud'])
             ->issuedAt($now)
             ->expiresAt($now->addSeconds($lifetime));
+
+        if (isset($context['client_id'])) {
+            $builder = $builder->withClaim('passport_client_id', $context['client_id']);
+        }
 
         foreach (['auth_time', 'acr', 'sid'] as $name) {
             if (isset($context[$name])) {

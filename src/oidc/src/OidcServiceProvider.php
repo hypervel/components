@@ -31,6 +31,7 @@ use Hypervel\Oidc\Listeners\RecordPasswordConfirmation;
 use Hypervel\Oidc\Listeners\ValidateAuthorizationRequest;
 use Hypervel\Oidc\Listeners\ValidateClientMetadata;
 use Hypervel\Passport\AuthCode as PassportAuthCode;
+use Hypervel\Passport\Bridge\TokenIssuance;
 use Hypervel\Passport\Client as PassportClient;
 use Hypervel\Passport\DeviceCode as PassportDeviceCode;
 use Hypervel\Passport\Events\AuthorizationApproved;
@@ -92,6 +93,12 @@ class OidcServiceProvider extends ServiceProvider
         $this->app->booted(function (): void {
             $this->registerModels();
             $this->validateModels();
+            Passport::deviceCodeModel()::creating(static function (PassportDeviceCode $code): void {
+                $audience = TokenIssuance::current()?->publicClientId;
+                if ($audience !== null && in_array('openid', $code->scopes, true)) {
+                    $code->setAttribute('oidc', ['aud' => $audience]);
+                }
+            });
             Passport::inheritGrantAttributes(array_values(array_unique([...Passport::$inheritedGrantAttributes, 'oidc'])));
             Passport::tokensCan(array_replace([
                 'openid' => 'Sign you in',

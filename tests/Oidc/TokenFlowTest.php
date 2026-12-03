@@ -8,6 +8,7 @@ use Hypervel\Oidc\ClientSession;
 use Hypervel\Passport\Bridge\ParsedKey;
 use Hypervel\Passport\Bridge\RsaSigner;
 use Hypervel\Passport\Client;
+use Hypervel\Passport\ClientRepository;
 use Hypervel\Passport\Database\Factories\ClientFactory;
 use Hypervel\Passport\Events\AuthorizationApproved;
 use Hypervel\Passport\Http\RequestParameters;
@@ -50,16 +51,19 @@ class TokenFlowTest extends FeatureTestCase
     public function testCodeAndDeviceGrantsIssueIdentityAndPreserveItAcrossOfflineRefresh(bool $device): void
     {
         $client = $device ? ClientFactory::new()->asDeviceCodeClient()->create() : ClientFactory::new()->create();
+        $clientId = 'https://app.example/client.json';
+        Passport::resolveClientsUsing(static fn (string $id) => $id === $clientId ? $client : null);
         $user = User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused']);
         $this->actingAs($user, 'web');
-        $exchange = $this->approve($client, $device);
+        $exchange = $this->approve($client, $device, $clientId);
         $this->assertSame($device ? 0 : 1, ClientSession::count());
         $response = $this->post('/oauth/token', $exchange)->assertOk()->json();
         $parser = new Parser(new JoseEncoder);
         $identity = $parser->parse($response['id_token']);
         $this->assertTrue((new RsaSigner)->verify($identity->signature()->hash(), $identity->payload(), ParsedKey::fromPublicKey(SigningKey::get()->getPublicKey())));
         $this->assertSame('https://issuer.example', $identity->claims()->get('iss'));
-        $this->assertSame([$client->id], $identity->claims()->get('aud'));
+        $this->assertSame([$clientId], $identity->claims()->get('aud'));
+        $this->assertSame($clientId, $parser->parse($response['access_token'])->claims()->get('client_id'));
         $this->assertSame($user->getOidcSubject('users'), $identity->claims()->get('sub'));
         $this->assertSame($device ? null : 'exact nonce ', $identity->claims()->get('nonce'));
         $this->assertSame(! $device, $identity->claims()->has('sid'));
@@ -80,6 +84,8 @@ class TokenFlowTest extends FeatureTestCase
             'client_secret' => $client->plainSecret, 'refresh_token' => $response['refresh_token'],
         ])->assertOk()->json();
         $refreshedIdentity = $parser->parse($refreshed['id_token']);
+        $this->assertSame([$clientId], $refreshedIdentity->claims()->get('aud'));
+        $this->assertSame($client->id, $parser->parse($refreshed['access_token'])->claims()->get('client_id'));
         $this->assertSame($identity->claims()->get('sub'), $refreshedIdentity->claims()->get('sub'));
         $this->assertFalse($refreshedIdentity->claims()->has('nonce'));
         $this->assertSame(0, ClientSession::count());
@@ -88,6 +94,38 @@ class TokenFlowTest extends FeatureTestCase
         $user->delete();
         $this->withToken($refreshed['access_token'])->getJson('/oidc/userinfo')
             ->assertUnauthorized()->assertJsonPath('error', 'invalid_token');
+    }
+
+    public function testDeviceApprovalWithoutOpenidIssuesOrdinaryOAuthCredentials(): void
+    {
+        $client = ClientFactory::new()->asDeviceCodeClient()->create();
+        $clientId = 'https://app.example/device.json';
+        Passport::resolveClientsUsing(static fn (string $id) => $id === $clientId ? $client : null);
+        $this->actingAs(User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused']), 'web');
+        $credentials = ['client_id' => $clientId, 'client_secret' => $client->plainSecret];
+
+        $code = $this->post('/oauth/device/code', [...$credentials, 'scope' => 'openid offline_access'])->assertOk()->json();
+        $decision = $this->get('/oauth/device/authorize?' . http_build_query(['user_code' => $code['user_code']]))->assertOk()->json('authToken');
+        $this->post('/oauth/device/authorize', ['auth_token' => $decision, 'scopes' => ['offline_access']])->assertRedirect();
+        $response = $this->post('/oauth/token', [...$credentials, 'grant_type' => 'urn:ietf:params:oauth:grant-type:device_code', 'device_code' => $code['device_code']])->assertOk();
+
+        $this->assertArrayHasKey('refresh_token', $response->json());
+        $this->assertArrayNotHasKey('id_token', $response->json());
+        $this->assertNull(Passport::token()->newQuery()->sole()->oidc);
+    }
+
+    public function testFirstApprovalKeepsTheStatelessIdentifierAsTheAudience(): void
+    {
+        $clients = $this->app->make(ClientRepository::class);
+        $identifier = $clients->createStatelessAuthorizationCodeGrantClient('App', ['https://rp.example/callback']);
+        $this->actingAs(User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused']), 'web');
+
+        $exchange = $this->approve($clients->findActive($identifier), false, $identifier);
+        $response = $this->post('/oauth/token', $exchange)->assertOk();
+        $parser = new Parser(new JoseEncoder);
+
+        $this->assertSame([$identifier], $parser->parse($response->json('id_token'))->claims()->get('aud'));
+        $this->assertSame($identifier, ClientSession::query()->sole()->audience);
     }
 
     #[TestWith(['iss', 'https://previous.example'])]
@@ -246,9 +284,9 @@ class TokenFlowTest extends FeatureTestCase
         return $builder->getToken(new RsaSigner, $key)->toString();
     }
 
-    protected function approve(Client $client, bool $device): array
+    protected function approve(Client $client, bool $device, ?string $clientId = null): array
     {
-        $credentials = ['client_id' => $client->id, 'client_secret' => $client->plainSecret];
+        $credentials = ['client_id' => $clientId ?? $client->id, 'client_secret' => $client->plainSecret];
 
         if ($device) {
             $code = $this->post('/oauth/device/code', [...$credentials, 'scope' => 'openid profile offline_access'])->assertOk()->json();
@@ -261,14 +299,17 @@ class TokenFlowTest extends FeatureTestCase
             return [...$credentials, 'grant_type' => 'urn:ietf:params:oauth:grant-type:device_code', 'device_code' => $code['device_code']];
         }
 
+        $verifier = Str::random(64);
         $authToken = $this->get('/oauth/authorize?' . http_build_query([
-            'client_id' => $client->id, 'redirect_uri' => $client->redirect_uris[0],
+            'client_id' => $credentials['client_id'], 'redirect_uri' => $client->redirect_uris[0],
+            'code_challenge_method' => 'S256',
+            'code_challenge' => rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '='),
             'response_type' => 'code', 'scope' => 'openid profile offline_access', 'nonce' => 'exact nonce ',
             'claims' => '{"id_token":{"name":null}}',
         ]))->assertOk()->json('authToken');
         $approval = $this->post('/oauth/authorize/consent', ['auth_token' => $authToken])->assertRedirect();
         parse_str(parse_url($approval->headers->get('Location'), PHP_URL_QUERY), $parameters);
 
-        return [...$credentials, 'grant_type' => 'authorization_code', 'redirect_uri' => $client->redirect_uris[0], 'code' => $parameters['code']];
+        return [...$credentials, 'grant_type' => 'authorization_code', 'redirect_uri' => $client->redirect_uris[0], 'code' => $parameters['code'], 'code_verifier' => $verifier];
     }
 }

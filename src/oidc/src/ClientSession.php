@@ -24,6 +24,7 @@ use Hypervel\Passport\Passport;
  * @property string $user_id
  * @property string $subject
  * @property string $issuer
+ * @property string $audience
  * @property CarbonInterface $expires_at
  * @property null|CarbonInterface $created_at
  * @property null|CarbonInterface $updated_at
