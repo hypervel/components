@@ -21,9 +21,9 @@ use Throwable;
 class SharedResolution
 {
     /**
-     * The owner each blocked coroutine is waiting for, across all containers.
+     * The coroutines waiting for each owner, across all containers.
      *
-     * @var array<int, int>
+     * @var array<int, array<int, true>>
      */
     private static array $waits = [];
 
@@ -37,6 +37,7 @@ class SharedResolution
 
     public function __construct(
         public readonly int $ownerId,
+        public readonly bool $sharesResult = true,
     ) {
     }
 
@@ -90,11 +91,14 @@ class SharedResolution
                 throw $exception;
             }
 
-            self::$waits[$waiter] = $this->ownerId;
+            self::$waits[$this->ownerId][$waiter] = true;
             try {
                 ($this->signal ??= new Channel(1))->pop();
             } finally {
-                unset(self::$waits[$waiter]);
+                unset(self::$waits[$this->ownerId][$waiter]);
+                if (empty(self::$waits[$this->ownerId])) {
+                    unset(self::$waits[$this->ownerId]);
+                }
             }
         }
 
@@ -115,18 +119,26 @@ class SharedResolution
      */
     private function wouldDeadlock(int $waiter): bool
     {
-        // A parent can be waiting for its child outside the container.
-        for ($ancestor = $waiter; $ancestor !== false && $ancestor > 0; $ancestor = SwooleCoroutine::getPcid($ancestor)) {
-            if ($ancestor === $this->ownerId) {
-                return true;
-            }
-        }
+        $pending = [$waiter];
+        $seen = [];
 
-        $owner = $this->ownerId;
-        while (isset(self::$waits[$owner])) {
-            $owner = self::$waits[$owner];
-            if ($owner === $waiter) {
-                return true;
+        while ($pending !== []) {
+            $current = array_pop($pending);
+
+            // A parent can be waiting for its child outside the container.
+            while ($current !== false && $current > 0 && ! isset($seen[$current])) {
+                if ($current === $this->ownerId) {
+                    return true;
+                }
+
+                $seen[$current] = true;
+                foreach (self::$waits[$current] ?? [] as $blocked => $_) {
+                    if (! isset($seen[$blocked])) {
+                        $pending[] = $blocked;
+                    }
+                }
+
+                $current = SwooleCoroutine::getPcid($current);
             }
         }
 

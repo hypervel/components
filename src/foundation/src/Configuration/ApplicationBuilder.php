@@ -375,18 +375,19 @@ class ApplicationBuilder
                 $apply($schedule);
             }
         };
-        $this->app->afterResolving(Schedule::class, $listener);
+        $this->app->trackAfterResolvingListener($listener);
 
-        Artisan::starting(static function (Artisan $artisan) use ($apply, $listener, $started): void {
-            $app = $artisan->getHypervel();
-            if (! $app instanceof Container || ! $app->hasAfterResolving(Schedule::class, $listener)) {
-                return;
-            }
-
+        $activate = static function (Application $app) use ($started, $apply): void {
             // A clone inherits the listener, but must load its own console routes first.
             $started[$app] = true;
             if ($app->resolved(Schedule::class)) {
                 $apply($app->make(Schedule::class));
+            }
+        };
+        Artisan::starting(static function (Artisan $artisan) use ($listener, $activate): void {
+            $app = $artisan->getHypervel();
+            if ($app instanceof Application) {
+                $app->attachAfterResolvingListener(Schedule::class, $listener, $activate);
             }
         });
 

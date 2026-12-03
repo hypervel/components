@@ -8,6 +8,7 @@ use Closure;
 use Composer\Autoload\ClassLoader;
 use Hypervel\Console\Application as ConsoleApplication;
 use Hypervel\Container\Container;
+use Hypervel\Contracts\Console\Application as ConsoleApplicationContract;
 use Hypervel\Contracts\Console\Kernel as ConsoleKernelContract;
 use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Events\Dispatcher as DispatcherContract;
@@ -140,6 +141,8 @@ class Application extends Container implements ApplicationContract, CachesConfig
      */
     protected bool $booted = false;
 
+    private bool $bootInProgress = false;
+
     /**
      * The array of booting callbacks.
      *
@@ -153,6 +156,27 @@ class Application extends Container implements ApplicationContract, CachesConfig
      * @var callable[]
      */
     protected array $bootedCallbacks = [];
+
+    /**
+     * Work waiting for provider boot and all booted callbacks to finish.
+     *
+     * @var null|array<int, Closure(): void>
+     */
+    private ?array $afterBootCallbacks = null;
+
+    /**
+     * Cleanup for instances provisionally published during boot.
+     *
+     * @var null|list<Closure(): void>
+     */
+    private ?array $bootFailureCallbacks = null;
+
+    /**
+     * Resolution listeners configured for this application and inherited by its clones.
+     *
+     * @var array<int, array{listener: Closure, attached: bool}>
+     */
+    private array $ownedResolvingListeners = [];
 
     /**
      * The array of terminating callbacks.
@@ -295,8 +319,8 @@ class Application extends Container implements ApplicationContract, CachesConfig
         // Console application must be bound before service providers because
         // resolving it triggers Kernel::getArtisan() which calls bootstrap().
         $this->singleton(
-            \Hypervel\Contracts\Console\Application::class,
-            fn ($app) => $app->make(\Hypervel\Contracts\Console\Kernel::class)->getArtisan()
+            ConsoleApplicationContract::class,
+            fn ($app) => $app->make(ConsoleKernelContract::class)->getArtisan()
         );
 
         // StdoutLogger is resolved during Kernel bootstrap before service
@@ -337,14 +361,28 @@ class Application extends Container implements ApplicationContract, CachesConfig
      */
     public function bootstrapWith(array $bootstrappers): void
     {
-        $this->hasBeenBootstrapped = true;
+        $this->duringBootstrap(static function (self $app) use ($bootstrappers): void {
+            $app->hasBeenBootstrapped = true;
 
-        foreach ($bootstrappers as $bootstrapper) {
-            $this->make('events')->dispatch('bootstrapping: ' . $bootstrapper, [$this]);
+            foreach ($bootstrappers as $bootstrapper) {
+                $app->make('events')->dispatch('bootstrapping: ' . $bootstrapper, [$app]);
 
-            $this->make($bootstrapper)->bootstrap($this);
+                $app->make($bootstrapper)->bootstrap($app);
 
-            $this->make('events')->dispatch('bootstrapped: ' . $bootstrapper, [$this]);
+                $app->make('events')->dispatch('bootstrapped: ' . $bootstrapper, [$app]);
+            }
+        });
+    }
+
+    /**
+     * Wait for a concurrent startup before the HTTP kernel uses the application.
+     *
+     * @internal
+     */
+    public function awaitBootstrap(): void
+    {
+        if (! $this->booted || $this->bootInProgress) {
+            $this->awaitIfResolving(ConsoleApplicationContract::class);
         }
     }
 
@@ -1191,9 +1229,23 @@ class Application extends Container implements ApplicationContract, CachesConfig
      */
     public function boot(): void
     {
-        if ($this->isBooted()) {
+        if ($this->isBooted() && ! $this->bootInProgress) {
             return;
         }
+
+        $this->duringBootstrap($this->bootProvidersAndCallbacks(...));
+    }
+
+    /**
+     * Boot the providers and finish registrations made during boot.
+     */
+    private function bootProvidersAndCallbacks(): void
+    {
+        if ($this->isBooted() || $this->bootInProgress) {
+            return;
+        }
+
+        $this->bootInProgress = true;
 
         // Constructing the HTTP kernel writes its middleware groups and aliases onto
         // the router, replacing existing entries, so it must happen before providers
@@ -1202,18 +1254,119 @@ class Application extends Container implements ApplicationContract, CachesConfig
             $this->make(HttpKernelContract::class);
         }
 
-        // Once the application has booted we will also fire some "booted" callbacks
-        // for any listeners that need to do work after this initial booting gets
-        // finished. This is useful when ordering the boot-up processes we run.
         $this->fireAppCallbacks($this->bootingCallbacks);
 
         array_walk($this->serviceProviders, function ($p) {
             $this->bootProvider($p);
         });
 
+        // Once the application has booted we will also fire some "booted" callbacks
+        // for any listeners that need to do work after this initial booting gets
+        // finished. This is useful when ordering the boot-up processes we run.
         $this->booted = true;
 
-        $this->fireAppCallbacks($this->bootedCallbacks);
+        // booted() runs callbacks added after this point immediately.
+        $callbacks = $this->bootedCallbacks;
+        $this->fireAppCallbacks($callbacks);
+    }
+
+    /**
+     * Keep an early console provisional until the outermost bootstrap finishes.
+     *
+     * @param Closure(self): void $bootstrap
+     * @internal
+     */
+    public function duringBootstrap(Closure $bootstrap): void
+    {
+        $this->withResolutionBarrier(ConsoleApplicationContract::class, function () use ($bootstrap): void {
+            if ($this->bootFailureCallbacks !== null) {
+                $bootstrap($this);
+                return;
+            }
+
+            $this->afterBootCallbacks = [];
+            $this->bootFailureCallbacks = [];
+            try {
+                $bootstrap($this);
+                $callbacks = $this->afterBootCallbacks;
+                $this->afterBootCallbacks = null;
+                foreach ($callbacks as $callback) {
+                    $callback();
+                }
+            } catch (Throwable $exception) {
+                foreach ($this->bootFailureCallbacks as $rollback) {
+                    $rollback();
+                }
+                throw $exception;
+            } finally {
+                $this->bootInProgress = false;
+                $this->afterBootCallbacks = null;
+                $this->bootFailureCallbacks = null;
+            }
+        });
+    }
+
+    /**
+     * Queue one callback per owner while the application is booting.
+     *
+     * @internal
+     */
+    public function deferDuringBoot(object $owner, Closure $callback): bool
+    {
+        if ($this->afterBootCallbacks === null) {
+            return false;
+        }
+
+        $this->afterBootCallbacks[spl_object_id($owner)] = $callback;
+        return true;
+    }
+
+    /**
+     * Discard provisional state if the current boot fails.
+     *
+     * @internal
+     */
+    public function onBootFailure(Closure $callback): void
+    {
+        if ($this->bootFailureCallbacks !== null) {
+            $this->bootFailureCallbacks[] = $callback;
+        }
+    }
+
+    /**
+     * Track a resolution listener until its owning application is ready to attach it.
+     *
+     * @internal
+     */
+    #[BootOnly]
+    public function trackAfterResolvingListener(Closure $listener): void
+    {
+        $this->ownedResolvingListeners[spl_object_id($listener)] = ['listener' => $listener, 'attached' => false];
+    }
+
+    /**
+     * Attach an owned listener once, after the application's boot callbacks have finished.
+     *
+     * @internal
+     */
+    public function attachAfterResolvingListener(string $abstract, Closure $listener, Closure $onReady): void
+    {
+        $id = spl_object_id($listener);
+        if (($this->ownedResolvingListeners[$id]['listener'] ?? null) !== $listener) {
+            return;
+        }
+
+        $attach = function () use ($abstract, $listener, $onReady, $id): void {
+            if (! $this->ownedResolvingListeners[$id]['attached']) {
+                $this->afterResolving($abstract, $listener);
+                $this->ownedResolvingListeners[$id]['attached'] = true;
+            }
+            $onReady($this);
+        };
+
+        if (! $this->deferDuringBoot($listener, $attach)) {
+            $attach();
+        }
     }
 
     /**
@@ -1602,6 +1755,10 @@ class Application extends Container implements ApplicationContract, CachesConfig
         parent::flush();
 
         $this->loadedProviders = [];
+        $this->bootInProgress = false;
+        $this->afterBootCallbacks = null;
+        $this->bootFailureCallbacks = null;
+        $this->ownedResolvingListeners = [];
         $this->bootedCallbacks = [];
         $this->bootingCallbacks = [];
         $this->reboundCallbacks = [];
@@ -1615,6 +1772,17 @@ class Application extends Container implements ApplicationContract, CachesConfig
         $this->globalBeforeResolvingCallbacks = [];
         $this->globalResolvingCallbacks = [];
         $this->globalAfterResolvingCallbacks = [];
+    }
+
+    /**
+     * Leave the source application's unfinished boot callbacks with their owner.
+     */
+    public function __clone(): void
+    {
+        parent::__clone();
+        $this->bootInProgress = false;
+        $this->afterBootCallbacks = null;
+        $this->bootFailureCallbacks = null;
     }
 
     /**

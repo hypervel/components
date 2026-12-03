@@ -20,6 +20,7 @@ use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application as ContainerContract;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Bootstrap\BootProviders;
 use Hypervel\Foundation\Bus\PendingDispatch;
 use Hypervel\Foundation\Events\Terminating;
@@ -61,6 +62,8 @@ class Kernel implements KernelContract
 
     private ?SharedResolution $artisanResolution = null;
 
+    private ?ConsoleApplication $provisionalArtisan = null;
+
     /**
      * The Artisan commands provided by the application.
      */
@@ -80,6 +83,8 @@ class Kernel implements KernelContract
      * Indicates if the Closure commands have been loaded.
      */
     protected bool $commandsLoaded = false;
+
+    private bool $loadingCommands = false;
 
     /**
      * The commands paths that have been "loaded".
@@ -411,7 +416,9 @@ class Kernel implements KernelContract
         };
 
         foreach ($this->findCommands($paths)->filter($filterCommands) as $file) {
-            $this->kernelCommands[] = $possibleCommands[$file];
+            $command = $possibleCommands[$file];
+            $this->kernelCommands[] = $command;
+            $this->artisan?->resolve($command);
         }
     }
 
@@ -503,11 +510,38 @@ class Kernel implements KernelContract
      */
     public function bootstrap(): void
     {
+        if ($this->app instanceof Container) {
+            if ($this->commandsLoaded && $this->app->hasBeenBootstrapped()) {
+                $this->app->awaitIfResolving(ApplicationContract::class);
+                return;
+            }
+
+            if ($this->app instanceof Application) {
+                $this->app->duringBootstrap($this->bootstrapApplicationAndCommands(...));
+            } else {
+                $this->app->withResolutionBarrier(ApplicationContract::class, $this->bootstrapApplicationAndCommands(...));
+            }
+            return;
+        }
+
+        $this->bootstrapApplicationAndCommands();
+    }
+
+    /**
+     * Bootstrap the application and load its console commands once.
+     */
+    private function bootstrapApplicationAndCommands(): void
+    {
         if (! $this->app->hasBeenBootstrapped()) {
             $this->app->bootstrapWith($this->bootstrappers());
         }
 
-        if (! $this->commandsLoaded) {
+        if ($this->commandsLoaded || $this->loadingCommands) {
+            return;
+        }
+
+        $this->loadingCommands = true;
+        try {
             $this->commands();
 
             if ($this->shouldDiscoverCommands()) {
@@ -515,6 +549,8 @@ class Kernel implements KernelContract
             }
 
             $this->commandsLoaded = true;
+        } finally {
+            $this->loadingCommands = false;
         }
     }
 
@@ -527,7 +563,15 @@ class Kernel implements KernelContract
             $this->load($path);
         }
 
-        foreach ($this->commandRoutePaths as $path) {
+        $this->loadCommandRoutes($this->commandRoutePaths);
+    }
+
+    /**
+     * Load the given console route files.
+     */
+    private function loadCommandRoutes(array $paths): void
+    {
+        foreach ($paths as $path) {
             if (file_exists($path)) {
                 require $path;
             }
@@ -559,6 +603,10 @@ class Kernel implements KernelContract
      */
     public function getArtisan(): ApplicationContract
     {
+        if ($this->app instanceof Container) {
+            $this->app->awaitIfResolving(ApplicationContract::class);
+        }
+
         if ($this->artisanResolution !== null) {
             if ($this->artisanResolution->ownerId !== Coroutine::id()) {
                 return $this->artisanResolution->await(ApplicationContract::class);
@@ -579,6 +627,7 @@ class Kernel implements KernelContract
             } finally {
                 if ($this->artisanResolution === $resolution) {
                     $this->artisanResolution = null;
+                    $this->provisionalArtisan = null;
                 }
             }
         };
@@ -609,6 +658,14 @@ class Kernel implements KernelContract
                 return $this->artisan;
             }
 
+            if ($this->app instanceof Application) {
+                $this->app->deferDuringBoot($this, function (): void {
+                    if ($this->artisan instanceof ConsoleApplication) {
+                        $this->artisan->runPendingBootstrappers();
+                    }
+                });
+            }
+
             $artisan = (new ConsoleApplication($this->app, $this->events, $this->app->version()))
                 ->resolveCommands([...$this->kernelCommands, ...$this->commands])
                 ->setContainerCommandLoader();
@@ -617,14 +674,33 @@ class Kernel implements KernelContract
                 $artisan->setDispatcher($this->symfonyDispatcher);
             }
 
+            if ($this->app instanceof Application) {
+                $this->app->onBootFailure(fn () => $this->discardProvisionalArtisan($artisan));
+            }
+            $this->provisionalArtisan = $artisan;
             $this->setArtisan($artisan);
             return $artisan;
         } catch (Throwable $exception) {
             // A re-entrant startup may already have published a console on this kernel.
-            if ($this->artisan !== null) {
-                $this->setArtisan(null);
+            if ($this->provisionalArtisan !== null) {
+                $this->discardProvisionalArtisan($this->provisionalArtisan);
             }
             throw $exception;
+        }
+    }
+
+    /**
+     * Roll back the console created during a failed startup.
+     */
+    private function discardProvisionalArtisan(ConsoleApplication $artisan): void
+    {
+        if ($this->artisan === $artisan) {
+            if ($this->app instanceof Container) {
+                $this->artisan = null;
+                $this->app->discardProvisionalInstance(ApplicationContract::class, $artisan);
+            } else {
+                $this->setArtisan(null);
+            }
         }
     }
 
@@ -651,11 +727,11 @@ class Kernel implements KernelContract
      */
     public function addCommands(array $commands): static
     {
-        $this->commands = array_values(
-            array_unique(
-                array_merge($this->commands, $commands)
-            )
-        );
+        $added = array_values(array_diff(array_unique($commands), $this->commands));
+        if ($added !== []) {
+            array_push($this->commands, ...$added);
+            $this->artisan?->resolveCommands($added);
+        }
 
         return $this;
     }
@@ -667,7 +743,13 @@ class Kernel implements KernelContract
      */
     public function addCommandPaths(array $paths): static
     {
-        $this->commandPaths = array_values(array_unique(array_merge($this->commandPaths, $paths)));
+        $added = array_values(array_diff(array_unique($paths), $this->commandPaths));
+        array_push($this->commandPaths, ...$added);
+        if ($added !== [] && $this->commandsLoaded && $this->shouldDiscoverCommands()) {
+            foreach ($added as $path) {
+                $this->load($path);
+            }
+        }
 
         return $this;
     }
@@ -679,7 +761,11 @@ class Kernel implements KernelContract
      */
     public function addCommandRoutePaths(array $paths): static
     {
-        $this->commandRoutePaths = array_values(array_unique(array_merge($this->commandRoutePaths, $paths)));
+        $added = array_values(array_diff(array_unique($paths), $this->commandRoutePaths));
+        array_push($this->commandRoutePaths, ...$added);
+        if ($added !== [] && $this->commandsLoaded && $this->shouldDiscoverCommands()) {
+            $this->loadCommandRoutes($added);
+        }
 
         return $this;
     }

@@ -12,6 +12,7 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Console\Application as ConsoleApplication;
 use Hypervel\Contracts\Console\Kernel as ConsoleKernel;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Contracts\Http\Kernel as HttpKernel;
 use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Configuration\ApplicationBuilder;
 use Hypervel\Foundation\Providers\FoundationServiceProvider;
@@ -77,6 +78,38 @@ class WithScheduleTest extends TestCase
         $this->assertSame(['test:inspire', 'schedule:clear-cache'], $commands);
     }
 
+    #[TestWith([false], 'lazy schedule after provider boot')]
+    #[TestWith([true], 'Artisan opens before console routes in a booted callback')]
+    public function testScheduleConfigurationSeesTasksFromProvidersAndConsoleRoutes(bool $early): void
+    {
+        $builder = Application::configure(static::applicationBasePath())
+            ->withSchedule(static function (Schedule $schedule): void {
+                foreach ($schedule->events() as $event) {
+                    $event->description('Configured by application');
+                }
+            });
+        if ($early) {
+            $builder->withCommands([__DIR__ . '/Fixtures/console.php']);
+        }
+        $app = $builder->create();
+        $app->booting(static function (Application $app): void {
+            $app->make('config')->set('queue.batching.pruning.enabled', true);
+        });
+        if ($early) {
+            $app->booted(static fn (Application $app) => $app->make(ConsoleKernel::class)->getArtisan());
+        }
+
+        $app->make(ConsoleKernel::class)->getArtisan();
+        $this->assertSame($early, $app->resolved(Schedule::class));
+
+        $configured = array_filter($app->make(Schedule::class)->events(), static fn ($event) => $event->description === 'Configured by application');
+        $commands = array_map(static fn ($event) => $event->command, $configured);
+        $this->assertTrue(array_any($commands, static fn ($command) => str_contains($command, 'queue:prune-batches')));
+        if ($early) {
+            $this->assertTrue(array_any($commands, static fn ($command) => str_contains($command, 'test:inspire')));
+        }
+    }
+
     public function testReplacingAnAlreadyResolvedScheduleAppliesTheCallback(): void
     {
         $this->app->make(Schedule::class);
@@ -104,6 +137,22 @@ class WithScheduleTest extends TestCase
         $registered = count($schedule->events());
         $this->assertThrows($start, RuntimeException::class, 'A previous callback failed');
         $this->assertCount($registered, $schedule->events());
+    }
+
+    public function testFailedScheduleDuringHttpBootDiscardsTheEarlyConsole(): void
+    {
+        $failure = new RuntimeException('Schedule configuration failed.');
+        $app = Application::configure(static::applicationBasePath())
+            ->withSchedule(static function (Schedule $schedule) use ($failure): void {
+                $schedule->command('about');
+                throw $failure;
+            })->create();
+        $app->booting(static fn (Application $app) => $app->make(ConsoleKernel::class)->getArtisan());
+        $app->booted(static fn (Application $app) => $app->make(Schedule::class));
+
+        $this->assertThrows(fn () => $app->make(HttpKernel::class)->bootstrap(), static fn (RuntimeException $exception) => $exception === $failure);
+        $this->assertThrows(fn () => $app->make(ConsoleKernel::class)->getArtisan(), RuntimeException::class, 'A previous callback failed');
+        $this->assertThrows(fn () => $app->make(ConsoleApplication::class), RuntimeException::class, 'A previous callback failed');
     }
 
     #[TestWith([false], 'kernel and console contract')]

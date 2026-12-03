@@ -764,6 +764,63 @@ class CoroutineSafetyTest extends TestCase
         $this->assertSame($results['first'], $results['second']);
     }
 
+    #[TestWith([true], 'child waits first')]
+    #[TestWith([false], 'other owner waits first')]
+    public function testResolutionCycleThroughAChildIsRejectedInEitherOrder(bool $childFirst): void
+    {
+        $container = new Container;
+        $startChild = new Channel(1);
+        $startPeer = new Channel(1);
+
+        $container->singleton('parent', static function () use ($container, $startChild) {
+            $finished = new Channel(1);
+            $child = Coroutine::create(static function () use ($container, $startChild, $finished): void {
+                $startChild->pop();
+                try {
+                    $result = $container->make('peer');
+                } catch (Throwable $exception) {
+                    $result = $exception;
+                }
+                $finished->push($result);
+            });
+
+            $result = $finished->pop(2);
+            if ($result === false) {
+                SwooleCoroutine::cancel($child, true);
+                self::fail('The child remained blocked during shared resolution.');
+            }
+            if ($result instanceof Throwable) {
+                throw $result;
+            }
+            return $result;
+        });
+        $container->singleton('peer', static function () use ($container, $startPeer) {
+            $startPeer->pop();
+            return $container->make('parent');
+        });
+
+        $resolve = static function (string $service) use ($container) {
+            try {
+                return $container->make($service);
+            } catch (CircularDependencyException $exception) {
+                return $exception;
+            }
+        };
+
+        [$parent, $peer] = parallel([
+            fn () => $resolve('parent'),
+            fn () => $resolve('peer'),
+            static function () use ($childFirst, $startChild, $startPeer): void {
+                foreach ($childFirst ? [$startChild, $startPeer] : [$startPeer, $startChild] as $gate) {
+                    $gate->push(true);
+                }
+            },
+        ]);
+
+        $this->assertInstanceOf(CircularDependencyException::class, $parent);
+        $this->assertSame($parent, $peer);
+    }
+
     #[TestWith([false])]
     #[TestWith([true])]
     public function testCanceledWaiterRemovesCoordinatorEdge(bool $throwException): void
@@ -1025,7 +1082,7 @@ class CoroutineInspectingContainer extends Container
 
     public function waitCount(): int
     {
-        return count((new ReflectionProperty(SharedResolution::class, 'waits'))->getValue());
+        return array_sum(array_map('count', (new ReflectionProperty(SharedResolution::class, 'waits'))->getValue()));
     }
 }
 

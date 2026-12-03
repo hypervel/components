@@ -1212,14 +1212,19 @@ class Container implements ContainerContract
         // The owner may publish its provisional instance before resolving callbacks
         // finish so same-coroutine callbacks can re-resolve it. Other coroutines must
         // wait for the complete resolution instead of observing that partial state.
-        if ($applyImplicitLifetime
+        while ($applyImplicitLifetime
             && ! $needsContextualBuild
             && $this->sharedResolutions !== []
             && isset($this->sharedResolutions[$abstract])
             && $this->sharedResolutions[$abstract]->ownerId !== SwooleCoroutine::getCid()
             && (! $transient || $this->isExplicitlyShared($abstract))
         ) {
-            return $this->awaitSharedResolution($abstract, $this->sharedResolutions[$abstract]);
+            $active = $this->sharedResolutions[$abstract];
+            $value = $this->awaitSharedResolution($abstract, $active);
+            if ($active->sharesResult) {
+                return $value;
+            }
+            // A reservation without a result leaves construction to the caller.
         }
 
         // Check auto-singletons before deriving scope so warmed ordinary services
@@ -1403,11 +1408,7 @@ class Container implements ContainerContract
                     CoroutineContext::forget($contextKey);
                 }
             } elseif ($publishedCache === 'instance') {
-                if (array_key_exists($abstract, $this->instances)
-                    && $this->instances[$abstract] === $publishedValue
-                ) {
-                    unset($this->instances[$abstract]);
-                }
+                $this->discardProvisionalInstance($abstract, $publishedValue);
             } elseif ($publishedCache === 'auto-singleton') {
                 if (array_key_exists($abstract, $this->autoSingletons)
                     && $this->autoSingletons[$abstract] === $publishedValue
@@ -1493,6 +1494,41 @@ class Container implements ContainerContract
             if (($this->sharedResolutions[$abstract] ?? null) === $resolution) {
                 unset($this->sharedResolutions[$abstract]);
             }
+        }
+    }
+
+    /**
+     * Finish work that must precede resolution of a service in other coroutines.
+     *
+     * @internal
+     */
+    public function withResolutionBarrier(string $abstract, Closure $callback): void
+    {
+        $resolution = new SharedResolution(SwooleCoroutine::getCid(), sharesResult: false);
+        try {
+            $this->withSharedResolution($abstract, $resolution, $callback);
+        } catch (Throwable $exception) {
+            $resolution->fail($exception);
+            throw $exception;
+        }
+
+        $resolution->complete(null);
+    }
+
+    /**
+     * Wait for any other coroutine still publishing this service.
+     *
+     * @internal
+     */
+    public function awaitIfResolving(string $abstract): void
+    {
+        if ($this->sharedResolutions === []) {
+            return;
+        }
+
+        $abstract = $this->getAlias($abstract);
+        while (isset($this->sharedResolutions[$abstract]) && $this->sharedResolutions[$abstract]->ownerId !== SwooleCoroutine::getCid()) {
+            $this->awaitSharedResolution($abstract, $this->sharedResolutions[$abstract]);
         }
     }
 
@@ -2233,16 +2269,6 @@ class Container implements ContainerContract
     }
 
     /**
-     * Determine whether the callback is registered for resolutions of the given type.
-     *
-     * @internal
-     */
-    public function hasAfterResolving(string $abstract, Closure $callback): bool
-    {
-        return in_array($callback, $this->afterResolvingCallbacks[$this->getAlias($abstract)] ?? [], true);
-    }
-
-    /**
      * Register a new after resolving attribute callback for all types.
      *
      * The callback persists on the worker-lifetime container and runs after
@@ -2448,6 +2474,18 @@ class Container implements ContainerContract
     public function forgetInstance(string $abstract): void
     {
         $this->forgetCachedInstances($this->getAlias($abstract));
+    }
+
+    /**
+     * Discard the instance published under this key if it has not been replaced.
+     *
+     * @internal
+     */
+    public function discardProvisionalInstance(string $abstract, mixed $instance): void
+    {
+        if (array_key_exists($abstract, $this->instances) && $this->instances[$abstract] === $instance) {
+            unset($this->instances[$abstract]);
+        }
     }
 
     /**
