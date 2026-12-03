@@ -35,7 +35,7 @@ class ExceptionContextIntegration implements IntegrationInterface
             $context = $hint->exception->context();
 
             if (is_array($context)) {
-                $event->setExtra(['exception_context' => $context]);
+                $event->setExtra(array_replace($event->getExtra(), ['exception_context' => $context]));
             }
 
             return $event;
