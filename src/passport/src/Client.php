@@ -14,7 +14,6 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\HasMany;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Passport\Database\Factories\ClientFactory;
-use Hypervel\Support\Str;
 use SensitiveParameter;
 use Symfony\Component\Uid\Uuid;
 
@@ -193,15 +192,7 @@ class Client extends Model
     public function firstParty(): bool
     {
         // Dynamically registered clients have no owner but are not trusted application clients.
-        return $this->owner_id === null && ! ($this->third_party ?? false) && ! $this->stateless();
-    }
-
-    /**
-     * Determine if the client has a name-based UUID from stateless registration.
-     */
-    public function stateless(): bool
-    {
-        return $this->usesUniqueIds() && Str::isUuid($this->getKey(), 5);
+        return $this->owner_id === null && ! ($this->third_party ?? false);
     }
 
     /**
