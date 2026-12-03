@@ -309,6 +309,7 @@ class OpenResponsesTest extends TestCase
         $end = $stream->events->whereInstanceOf(StreamEnd::class)->last();
 
         $this->assertSame('Answer', $stream->text);
+        $this->assertSame('Buffered thought', $stream->reasoning);
         $this->assertSame('Buffered thought', $end->steps->last()->reasoning);
     }
 
@@ -329,6 +330,7 @@ class OpenResponsesTest extends TestCase
 
         foreach ($stream as $event);
 
+        $this->assertSame('Streamed', $stream->reasoning);
         $this->assertSame('Streamed', $stream->events->whereInstanceOf(StreamEnd::class)->last()->steps->last()->reasoning);
     }
 
@@ -547,6 +549,7 @@ class OpenResponsesTest extends TestCase
         return [
             'non-json body' => ['<html>Bad Gateway</html>', 'Open Responses Error: [unknown] Unknown Open Responses error.'],
             'scalar json body' => ['"ok"', 'Open Responses Error: [unknown] Unknown Open Responses error.'],
+            'missing output' => [['detail' => 'Unexpected response'], 'Expected an output array.'],
             'failed status without error' => [openResponsesBody([], ['status' => 'failed', 'error' => null]), 'The response failed without an error message.'],
         ];
     }

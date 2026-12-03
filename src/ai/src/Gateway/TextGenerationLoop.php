@@ -400,6 +400,10 @@ class TextGenerationLoop
                     foreach ($this->eventsFor($invocationId, $provider, $prepared->model, $result) as $event) {
                         yield $event;
                     }
+                } elseif ($result instanceof StepResponse && $reasoningDeltas === [] && filled($result->reasoning)) {
+                    foreach ($this->reasoningEvents($invocationId, $result->reasoning) as $event) {
+                        yield $event;
+                    }
                 }
 
                 if ($result instanceof StepResponse && $result->reasoning === '') {
@@ -624,11 +628,9 @@ class TextGenerationLoop
         yield (new StreamStart($this->generateEventId(), $provider->name(), $model, time()))->withInvocationId($invocationId);
 
         if (filled($response->reasoning)) {
-            $reasoningId = $this->generateEventId();
-
-            yield (new ReasoningStart($this->generateEventId(), $reasoningId, time()))->withInvocationId($invocationId);
-            yield (new ReasoningDelta($this->generateEventId(), $reasoningId, $response->reasoning, time()))->withInvocationId($invocationId);
-            yield (new ReasoningEnd($this->generateEventId(), $reasoningId, time()))->withInvocationId($invocationId);
+            foreach ($this->reasoningEvents($invocationId, $response->reasoning) as $event) {
+                yield $event;
+            }
         }
 
         $messageId = $this->generateEventId();
@@ -646,6 +648,20 @@ class TextGenerationLoop
         foreach ($response->toolCalls as $toolCall) {
             yield (new ToolCallEvent($this->generateEventId(), $toolCall, time()))->withInvocationId($invocationId);
         }
+    }
+
+    /**
+     * Emit reasoning supplied as a completed block.
+     *
+     * @return Generator<int, StreamEvent>
+     */
+    private function reasoningEvents(string $invocationId, string $reasoning): Generator
+    {
+        $reasoningId = $this->generateEventId();
+
+        yield (new ReasoningStart($this->generateEventId(), $reasoningId, time()))->withInvocationId($invocationId);
+        yield (new ReasoningDelta($this->generateEventId(), $reasoningId, $reasoning, time()))->withInvocationId($invocationId);
+        yield (new ReasoningEnd($this->generateEventId(), $reasoningId, time()))->withInvocationId($invocationId);
     }
 
     /**
