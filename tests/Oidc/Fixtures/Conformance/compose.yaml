@@ -1,0 +1,17 @@
+services:
+  nginx:
+    image: hypervel-oidc-conformance-nginx:local
+    build: ./nginx
+    pull_policy: build
+    ports: !override
+      - "127.0.0.1:8443:8443"
+      - "127.0.0.1:8444:8444"
+    volumes:
+      - ${OIDC_WORKBENCH_STATE:?}/suite-ca.crt:/etc/ssl/certs/nginx-selfsigned.crt:ro
+      - ${OIDC_WORKBENCH_STATE:?}/suite-tls.key:/etc/ssl/private/nginx-selfsigned.key:ro
+  server:
+    image: hypervel-oidc-conformance-server:local
+    build: .
+    pull_policy: build
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
