@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Ssh\Command;
 
 use Hypervel\Ssh\Command\CommandBuilder;
 use Hypervel\Ssh\Command\CommandString;
+use Hypervel\Ssh\Command\SudoInput;
 use Hypervel\Ssh\CommandResult;
 use Hypervel\Ssh\Connection;
 use Hypervel\Ssh\Exceptions\SudoAuthenticationException;
@@ -116,11 +117,14 @@ class CommandBuilderTest extends TestCase
             ->run('id', env: ['APP_ENV' => 'testing'], capture: false);
 
         $this->assertTrue($result->successful());
-        $this->assertSame(
-            ["sudo -S -p 'hypervel-sudo-password:' -u 'postgres' -- sh -c 'APP_ENV='\\''testing'\\'' id'"],
-            $connection->commands,
-        );
-        $this->assertSame(["secret\n"], $connection->inputs);
+        $this->assertStringContainsString("sudo -S -p 'hypervel-sudo-password:' -u 'postgres'", $connection->commands[0]);
+        $this->assertStringContainsString('APP_ENV=', $connection->commands[0]);
+        $input = $connection->inputs[0];
+        $this->assertInstanceOf(SudoInput::class, $input);
+        $this->assertSame('', $input->take());
+        $this->assertSame('', $input->filter('hypervel-sudo-', false));
+        $this->assertSame('', $input->filter('password:', false));
+        $this->assertSame("secret\n", $input->take());
         $this->assertSame([true], $connection->ptys);
         $this->assertSame([false], $connection->captures);
     }
@@ -243,7 +247,7 @@ class CommandBuilderTestConnection extends Connection
         OperationContext $context,
         string $command,
         ?callable $output = null,
-        ?string $input = null,
+        SudoInput|string|null $input = null,
         bool $pty = false,
         bool $capture = true,
     ): CommandResult {
@@ -251,6 +255,10 @@ class CommandBuilderTestConnection extends Connection
         $this->inputs[] = $input;
         $this->ptys[] = $pty;
         $this->captures[] = $capture;
+
+        if ($input instanceof SudoInput && $this->result !== null) {
+            $input->filter($this->result->errorOutput(), true);
+        }
 
         return $this->result ?? CommandResult::success(command: $command);
     }

@@ -94,6 +94,8 @@ COMMAND;
 
     protected bool $stopping = false;
 
+    protected ?int $interruptSignal = null;
+
     /**
      * @var list<string>
      */
@@ -187,7 +189,8 @@ COMMAND;
         }
 
         $this->credential = $this->resolveSshCredential();
-        $this->trap([SIGINT, SIGTERM], function (): void {
+        $this->trap([SIGINT, SIGTERM], function (int $signal): void {
+            $this->interruptSignal = $signal;
             $this->stopping = true;
         });
 
@@ -218,13 +221,17 @@ COMMAND;
             $primaryException = Coroutine::preferCancellation($primaryException, $cleanupException);
         }
 
+        try {
+            $this->displayResults();
+        } catch (Throwable $exception) {
+            $primaryException = Coroutine::preferCancellation($primaryException, $exception);
+        }
+
         if ($primaryException !== null) {
             throw $primaryException;
         }
 
-        $this->displayResults();
-
-        return self::SUCCESS;
+        return $this->interruptSignal === null ? self::SUCCESS : 128 + $this->interruptSignal;
     }
 
     /**
@@ -233,6 +240,7 @@ COMMAND;
     protected function prepareSoak(): void
     {
         $this->stopping = false;
+        $this->interruptSignal = null;
         $this->results = [];
         $this->reports = [];
         $this->remoteScratchDirectories = [];
@@ -1067,6 +1075,7 @@ COMMAND;
     {
         $payload = [
             'command' => 'ssh:soak',
+            'interrupted' => $this->interruptSignal !== null,
             'runtime' => [
                 'php' => PHP_VERSION,
                 'swoole' => defined('SWOOLE_VERSION') ? (string) constant('SWOOLE_VERSION') : null,
@@ -1100,6 +1109,10 @@ COMMAND;
             $this->line(json_encode($payload, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
 
             return;
+        }
+
+        if ($this->interruptSignal !== null) {
+            $this->components->warn('Interrupted. These results cover completed operations only.');
         }
 
         $rows = [];

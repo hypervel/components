@@ -111,8 +111,8 @@ class PrivateKey implements JsonSerializable
      */
     public function toOpenSsh(#[SensitiveParameter] ?string $passphrase = null, ?string $comment = null): string
     {
-        $key = $this->toPhpseclib()->withPassword($passphrase ?? false);
-        $options = $comment === null ? [] : ['comment' => $comment];
+        $key = $this->keyForExport($passphrase);
+        $options = ['comment' => $comment ?? $this->comment()];
         $contents = $key->toString('OpenSSH', $options);
 
         if (! is_string($contents)) {
@@ -127,7 +127,7 @@ class PrivateKey implements JsonSerializable
      */
     public function toPkcs8(#[SensitiveParameter] ?string $passphrase = null): string
     {
-        $key = $this->toPhpseclib()->withPassword($passphrase ?? false);
+        $key = $this->keyForExport($passphrase);
         $contents = $key->toString('PKCS8');
 
         if (! is_string($contents)) {
@@ -135,6 +135,20 @@ class PrivateKey implements JsonSerializable
         }
 
         return $contents;
+    }
+
+    /**
+     * Prepare the key for export with the requested passphrase.
+     */
+    protected function keyForExport(#[SensitiveParameter] ?string $passphrase): PhpseclibPrivateKey
+    {
+        // @TODO: Remove this guard once our minimum phpseclib version includes the fix for
+        // https://github.com/phpseclib/phpseclib/security/advisories/GHSA-q56q-6rj9-j952.
+        if ($passphrase === '0') {
+            throw new InvalidPassphraseException('The private key cannot be encrypted with the supplied passphrase.');
+        }
+
+        return $this->toPhpseclib()->withPassword($passphrase ?? false);
     }
 
     /**

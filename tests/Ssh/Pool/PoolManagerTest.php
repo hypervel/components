@@ -12,6 +12,7 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Engine\Channel;
 use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Ssh\Algorithms\Cipher;
+use Hypervel\Ssh\Command\SudoInput;
 use Hypervel\Ssh\CommandResult;
 use Hypervel\Ssh\Concurrency\ConnectionGovernor;
 use Hypervel\Ssh\Concurrency\ConnectionLease;
@@ -1218,7 +1219,7 @@ class PoolManagerTestConnection extends Connection
         OperationContext $context,
         string $command,
         ?callable $output = null,
-        ?string $input = null,
+        SudoInput|string|null $input = null,
         bool $pty = false,
         bool $capture = true,
     ): CommandResult {
@@ -1286,7 +1287,7 @@ class PoolManagerRefreshConnection extends PoolManagerTestConnection
         OperationContext $context,
         string $command,
         ?callable $output = null,
-        ?string $input = null,
+        SudoInput|string|null $input = null,
         bool $pty = false,
         bool $capture = true,
     ): CommandResult {

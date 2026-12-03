@@ -303,7 +303,7 @@ class PendingPool
      */
     protected function connection(SshTarget|string $target): PendingConnection
     {
-        $connection = $this->manager->to($target);
+        $connection = $target instanceof PendingConnection ? clone $target : $this->manager->to($target);
 
         foreach ($this->configurers as $configurer) {
             $configurer($connection);

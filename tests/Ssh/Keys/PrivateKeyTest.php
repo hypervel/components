@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Ssh\Keys;
 
+use Hypervel\Ssh\Keys\Exceptions\InvalidPassphraseException;
 use Hypervel\Ssh\Keys\KeyPair;
 use Hypervel\Ssh\Keys\KeyType;
 use Hypervel\Ssh\Keys\PrivateKey;
 use Hypervel\Tests\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionMethod;
 use ReflectionProperty;
 
@@ -34,7 +36,7 @@ class PrivateKeyTest extends TestCase
     public function testEncryptedOpenSshPrivateKeyRoundTrips(): void
     {
         $pair = KeyPair::generate(KeyType::Ed25519, comment: 'deploy@example');
-        $contents = $pair->privateKey()->toOpenSsh('secret-passphrase', 'deploy@example');
+        $contents = $pair->privateKey()->toOpenSsh('secret-passphrase');
         $privateKey = PrivateKey::fromString($contents, 'secret-passphrase');
         $wrappedKey = (new ReflectionMethod($privateKey, 'toPhpseclib'))->invoke($privateKey);
 
@@ -52,6 +54,20 @@ class PrivateKeyTest extends TestCase
         $privateKey = KeyPair::generate(KeyType::Rsa, bits: 2048)->privateKey();
 
         $this->assertStringStartsWith('-----BEGIN PRIVATE KEY-----', $privateKey->toPkcs8());
+    }
+
+    #[TestWith(['OpenSSH'])]
+    #[TestWith(['PKCS8'])]
+    public function testExportRejectsAnUnsupportedPassphrase(string $format): void
+    {
+        $key = KeyPair::generate(KeyType::Rsa, bits: 2048)->privateKey();
+
+        $this->expectException(InvalidPassphraseException::class);
+
+        match ($format) {
+            'OpenSSH' => $key->toOpenSsh('0'),
+            'PKCS8' => $key->toPkcs8('0'),
+        };
     }
 
     /**

@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Ssh\Command;
 
 use Closure;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Ssh\Command\SudoInput;
 use Hypervel\Ssh\CommandResult;
 use Hypervel\Ssh\Connection;
 use Hypervel\Ssh\Events\ScriptExecuted;
@@ -18,7 +19,9 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
+use Swoole\Coroutine\CanceledException;
 
 class ScriptBuilderTest extends TestCase
 {
@@ -112,17 +115,19 @@ class ScriptBuilderTest extends TestCase
     /**
      * Assert temporary-script cleanup does not replace the execution failure.
      */
-    public function testTemporaryScriptCleanupPreservesExecutionFailure(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testTemporaryScriptCleanupPreservesExecutionFailure(bool $canceled): void
     {
         $executionFailure = new RuntimeException('execution failed');
         $connection = new ScriptBuilderTestConnection(runException: $executionFailure);
-        $connection->sftp->deleteException = new RuntimeException('cleanup failed');
+        $connection->sftp->deleteException = new RuntimeException('cleanup failed', previous: $canceled ? new CanceledException : null);
 
         try {
             $this->session($connection)->script('echo ok')->asTemporaryFile()->run();
             $this->fail('Expected script execution to fail.');
         } catch (RuntimeException $exception) {
-            $this->assertSame($executionFailure, $exception);
+            $this->assertSame($canceled ? $connection->sftp->deleteException : $executionFailure, $exception);
         }
 
         $this->assertCount(1, $connection->sftp->deleted);
@@ -220,7 +225,7 @@ class ScriptBuilderTestConnection extends Connection
         OperationContext $context,
         string $command,
         ?callable $output = null,
-        ?string $input = null,
+        SudoInput|string|null $input = null,
         bool $pty = false,
         bool $capture = true,
     ): CommandResult {

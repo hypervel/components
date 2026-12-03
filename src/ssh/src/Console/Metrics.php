@@ -45,8 +45,8 @@ class Metrics
      */
     public function failed(int $durationNanoseconds, int $bytes = 0): void
     {
-        ++$this->failures;
         $this->recordAttempt($durationNanoseconds, $bytes);
+        ++$this->failures;
     }
 
     /**

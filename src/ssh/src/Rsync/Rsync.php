@@ -189,11 +189,17 @@ class Rsync
                 $pendingProcess->timeout($timeout);
             }
 
-            $invokedProcess = $pendingProcess->start($this->buildCommand($tempKeyPath, $hostKeyOptions));
+            $command = $this->buildCommand($tempKeyPath, $hostKeyOptions);
+            $interval = $lease->hasLeases() ? $this->governor->leaseRefreshInterval() : null;
+            if ($interval !== null) {
+                $lease->ensureRemaining($interval);
+            }
 
-            if ($lease->hasLeases()) {
+            $invokedProcess = $pendingProcess->start($command);
+
+            if ($interval !== null) {
                 $lease->startRefreshing(
-                    $this->governor->leaseRefreshInterval(),
+                    $interval,
                     fn () => $invokedProcess->stop(0),
                 );
             }
@@ -271,6 +277,24 @@ class Rsync
      */
     protected function assertSupportedConnection(): void
     {
+        $host = $this->connection->host();
+        if (str_starts_with($host, '-') || strpbrk($host, '/@') !== false) {
+            throw new SshException('An rsync SSH target must contain a single hostname or IPv6 address.');
+        }
+
+        if (strpbrk($host, ':[]') !== false) {
+            $address = str_starts_with($host, '[') && str_ends_with($host, ']') ? substr($host, 1, -1) : $host;
+            [$ip, $zone] = array_pad(explode('%', $address, 2), 2, null);
+            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) === false
+                || ($zone !== null && ($zone === '' || strpbrk($zone, '[]:') !== false))) {
+                throw new SshException('The rsync SSH target contains an invalid IPv6 address.');
+            }
+        }
+
+        if (strpbrk($this->connection->username() ?? '', ':/[]') !== false) {
+            throw new SshException('The SSH username contains a delimiter in the rsync destination.');
+        }
+
         if ($this->connection->bastions() !== []) {
             throw new SshException('rsync does not support SSH bastions. Use SFTP sync for bastion-routed transfers.');
         }
@@ -309,7 +333,8 @@ class Rsync
         $command[] = '-e';
         $command[] = $this->sshCommand($identityFile, $hostKeyOptions);
         $command[] = '--';
-        $command[] = $this->source;
+        // A colon before the first slash is rsync's remote-host separator.
+        $command[] = str_contains(explode('/', $this->source, 2)[0], ':') ? './' . $this->source : $this->source;
         $command[] = $this->remoteDestination();
 
         return $command;
@@ -418,7 +443,7 @@ class Rsync
             $parts[] = $option;
         }
 
-        return implode(' ', array_map('escapeshellarg', $parts));
+        return implode(' ', array_map(static fn (string $part): string => "'" . str_replace("'", "''", $part) . "'", $parts));
     }
 
     /**
@@ -436,6 +461,9 @@ class Rsync
             ?? $this->config->enum('ssh.host_key.policy', HostKeyPolicy::class);
 
         $knownHostsFile = $this->effectiveKnownHostsFile();
+        if ($knownHostsFile !== null) {
+            $knownHostsFile = '"' . addcslashes($knownHostsFile, '"\\') . '"';
+        }
 
         return match ($policy) {
             HostKeyPolicy::Strict => $knownHostsFile === null
@@ -550,7 +578,9 @@ class Rsync
 
         $prefix = $username !== null && $username !== '' ? "{$username}@{$host}" : $host;
 
-        return "{$prefix}:{$this->destination}";
+        $path = str_starts_with($this->destination, ':') ? './' . $this->destination : $this->destination;
+
+        return "{$prefix}:{$path}";
     }
 
     /**

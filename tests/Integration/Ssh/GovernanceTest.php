@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Integration\Ssh;
 
 use Hypervel\Foundation\Testing\Concerns\InteractsWithRedis;
 use Hypervel\Ssh\Concurrency\ConnectionGovernor;
+use Hypervel\Ssh\Events\SessionConnected;
 use Hypervel\Ssh\Exceptions\ConcurrencyLimitException;
 use Hypervel\Ssh\Exceptions\RateLimitException;
 use Hypervel\Ssh\PendingConnection;
@@ -57,6 +58,30 @@ class GovernanceTest extends TestCase
             ->run('printf released');
 
         $this->assertSame('released', $result->output());
+    }
+
+    public function testShortCommandVerifiesItsSlotAfterAWaitingSessionListener(): void
+    {
+        $group = $this->group('delayed-listener');
+        $target = $this->sshConnection()->withoutHostKeyVerification()->group($group)->timeout(1)->limits(perTarget: 1, perGroup: 0);
+        $replacement = null;
+        $this->app->make('events')->listen(SessionConnected::class, function (SessionConnected $event) use ($target, $group, &$replacement): void {
+            if ($event->target->group !== $group) {
+                return;
+            }
+
+            usleep(3_100_000);
+            $replacement = $this->governor()->acquire($target);
+        });
+
+        try {
+            $target->run('true');
+            $this->fail('Expected checkout to reject the expired lease.');
+        } catch (ConcurrencyLimitException) {
+            $this->assertNotNull($replacement, 'The listener must have acquired the replacement slot.');
+        } finally {
+            $replacement?->release();
+        }
     }
 
     /**
@@ -138,8 +163,14 @@ class GovernanceTest extends TestCase
             usleep(1_200_000);
 
             $reclaimedLease = $this->governor()->acquire($connection);
-            $this->assertTrue($reclaimedLease->hasLeases());
-            $reclaimedLease->release();
+            try {
+                $this->expectException(ConcurrencyLimitException::class);
+                $leakedLease->ensureRemaining(0);
+            } finally {
+                $leakedLease->release();
+                $this->assertTrue($reclaimedLease->refresh());
+                $reclaimedLease->release();
+            }
         } finally {
             $leakedLease->release();
         }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Ssh\Pool;
 
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Ssh\Command\SudoInput;
 use Hypervel\Ssh\CommandResult;
 use Hypervel\Ssh\Concurrency\ConnectionGovernor;
 use Hypervel\Ssh\Concurrency\ConnectionLease;
@@ -587,7 +588,7 @@ class OperationContextTestConnection extends Connection
         OperationContext $context,
         string $command,
         ?callable $output = null,
-        ?string $input = null,
+        SudoInput|string|null $input = null,
         bool $pty = false,
         bool $capture = true,
     ): CommandResult {

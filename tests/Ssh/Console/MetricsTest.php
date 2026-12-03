@@ -134,7 +134,12 @@ class MetricsTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        (new Metrics(1))->record(-1);
+        $metrics = new Metrics(1);
+        try {
+            $metrics->failed(-1);
+        } finally {
+            $this->assertSame(0, $metrics->failures());
+        }
     }
 
     /**

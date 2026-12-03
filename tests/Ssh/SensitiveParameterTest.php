@@ -49,9 +49,8 @@ class SensitiveParameterTest extends TestCase
                 'run' => ['input'],
                 'upload' => ['sudoPassword'],
                 'uploadWithSudo' => ['sudoPassword'],
-                'sudoInstallCommand' => ['sudoPassword'],
                 'runCommand' => ['input'],
-                'writeCommandInput' => ['input'],
+                'readCommandStreams' => ['input'],
             ],
             FakeConnection::class => [
                 'run' => ['input'],

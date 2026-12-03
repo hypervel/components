@@ -7,10 +7,12 @@ namespace Hypervel\Tests\Ssh\Console;
 use ErrorException;
 use Hypervel\Console\Command;
 use Hypervel\Coroutine\Exceptions\ParallelExecutionException;
+use Hypervel\Coroutine\SignalRegistry;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Ssh\Auth\AgentCredential;
 use Hypervel\Ssh\Auth\Credential;
 use Hypervel\Ssh\Console\BenchmarkCommand;
+use Hypervel\Ssh\Events\FileDownloaded;
 use Hypervel\Ssh\Exceptions\SshException;
 use Hypervel\Ssh\PendingConnection;
 use Hypervel\Ssh\Pool\PoolManager;
@@ -185,6 +187,24 @@ class BenchmarkCommandTest extends TestCase
         ]));
     }
 
+    public function testInterruptedCommandReportsPartialResultsAndSignalStatus(): void
+    {
+        $signals = Double::for(SignalRegistry::class)->strict();
+        $signals->expects('register')->resolves(static function (object $owner, array $signals, callable $handler): void {
+            $handler(SIGTERM);
+        });
+        $signals->allows('unregister');
+        $this->app->instance(SignalRegistry::class, $signals);
+        $this->command->renderRealResults = true;
+
+        $status = $this->execute($this->validInput(['--force' => true, '--json' => true]));
+        $payload = json_decode($this->tester()->getDisplay(), true, flags: JSON_THROW_ON_ERROR);
+
+        $this->assertTrue($payload['interrupted']);
+        $this->assertSame(128 + SIGTERM, $status);
+        $this->assertSame(1, $this->command->cleanups);
+    }
+
     /**
      * Assert JSON output contains evidence without hidden password input.
      */
@@ -291,6 +311,31 @@ class BenchmarkCommandTest extends TestCase
         $this->assertSame(1, $results['fanout:off:batches']['failures']);
     }
 
+    public function testUnverifiedDownloadIsCountedAsAFailedTransfer(): void
+    {
+        $manager = $this->app->make(SshManager::class);
+        $manager->fake();
+        $this->app->make('events')->listen(FileDownloaded::class, static function (FileDownloaded $event): void {
+            file_put_contents($event->localPath, 'corrupted download');
+        });
+
+        $command = new BenchmarkCommand($manager, $this->app->make('config'));
+        $command->setHypervel($this->app);
+        $tester = new CommandTester($command);
+
+        try {
+            $tester->execute($this->validInput(['--scenario' => ['transfer'], '--json' => true, '--force' => true]), ['capture_stderr_separately' => true]);
+            $this->fail('Expected payload verification to fail.');
+        } catch (ParallelExecutionException $exception) {
+            $failure = array_values($exception->getThrowables())[0];
+            $this->assertStringContainsString('transfer verification failed', $failure->getMessage());
+        }
+
+        $results = json_decode($tester->getDisplay(), true, flags: JSON_THROW_ON_ERROR)['results'];
+        $this->assertSame(1, $results['transfer:download']['operations']);
+        $this->assertSame(1, $results['transfer:download']['failures']);
+    }
+
     /**
      * Assert tunnel cleanup cannot replace the round-trip failure.
      */
@@ -339,6 +384,7 @@ class BenchmarkCommandTest extends TestCase
             $this->execute($this->validInput(['--force' => true]));
         } finally {
             $this->assertSame(1, $this->command->cleanups);
+            $this->assertSame(1, $this->command->resultDisplays);
         }
     }
 

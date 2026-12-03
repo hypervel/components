@@ -196,6 +196,16 @@ class Terminal
      */
     protected function captureExitStatus(array $metadata): void
     {
+        if (! ($metadata['eof'] ?? false)) {
+            return;
+        }
+
+        if (is_string($metadata['exit_signal'] ?? null) && $metadata['exit_signal'] !== '') {
+            $this->exitStatus = null;
+
+            return;
+        }
+
         if (isset($metadata['exit_status']) && is_int($metadata['exit_status'])) {
             $this->exitStatus = $metadata['exit_status'];
         }

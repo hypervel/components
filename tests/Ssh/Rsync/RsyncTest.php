@@ -97,7 +97,7 @@ class RsyncTest extends TestCase
             '.git',
             '--secluded-args',
             '-e',
-            "'ssh' '-p' '2222' '-o' 'BatchMode=yes' '-o' 'ConnectTimeout=10' '-o' 'StrictHostKeyChecking=accept-new' '-o' 'UserKnownHostsFile=/tmp/hypervel-rsync-known-hosts'",
+            "'ssh' '-p' '2222' '-o' 'BatchMode=yes' '-o' 'ConnectTimeout=10' '-o' 'StrictHostKeyChecking=accept-new' '-o' 'UserKnownHostsFile=\"/tmp/hypervel-rsync-known-hosts\"'",
             '--',
             '/local/app/',
             'deploy@node.internal:/srv/app',
@@ -193,6 +193,7 @@ class RsyncTest extends TestCase
 
         $this->app->make(SshManager::class)
             ->to('node.internal')
+            ->verifyFingerprint('old-pin')
             ->acceptNewHostKeys()
             ->rsync('/local/app/', '/srv/app')
             ->command();
@@ -207,13 +208,13 @@ class RsyncTest extends TestCase
         $command = $this->app->make(SshManager::class)
             ->to('node.internal')
             ->rsync('/local/app/', '/srv/app')
-            ->knownHostsFile('/srv/app/ssh/known_hosts')
+            ->knownHostsFile("/srv/app/it's mine/known_hosts")
             ->command();
 
         $transport = $command[array_search('-e', $command, true) + 1];
         $this->assertIsString($transport);
         $this->assertStringContainsString("'StrictHostKeyChecking=yes'", $transport);
-        $this->assertStringContainsString("'UserKnownHostsFile=/srv/app/ssh/known_hosts'", $transport);
+        $this->assertStringContainsString("'UserKnownHostsFile=\"/srv/app/it''s mine/known_hosts\"'", $transport);
     }
 
     /**
@@ -259,6 +260,24 @@ class RsyncTest extends TestCase
             ->verifyHostKeyUsing(fn (): bool => true)
             ->rsync('/local/app/', '/srv/app')
             ->command();
+    }
+
+    #[TestWith(['-invalid'])]
+    #[TestWith(['node/app'])]
+    #[TestWith(['deploy@node'])]
+    #[TestWith(['[node]'])]
+    public function testRsyncRejectsAnAmbiguousHost(string $host): void
+    {
+        $this->expectException(SshException::class);
+
+        $this->app->make(SshManager::class)->to($host)->rsync('/local/app/', '/srv/app')->command();
+    }
+
+    public function testColonPrefixedPathUsesTheSshTransport(): void
+    {
+        $command = $this->app->make(SshManager::class)->to('fe80::1%eth0')->as('deploy')->rsync('log:today', ':data')->command();
+
+        $this->assertSame(['./log:today', 'deploy@[fe80::1%eth0]:./:data'], array_slice($command, -2));
     }
 
     /**
@@ -417,6 +436,7 @@ class RsyncTest extends TestCase
         $governor->expects('acquire')->with(Argument::type(PendingConnection::class), Argument::same($limits))->ordered()->returns($lease);
         $governor->expects('leaseRefreshInterval')->returns(30);
         $lease->expects('hasLeases')->returns(true);
+        $lease->expects('ensureRemaining')->with(30);
         $lease->expects('startRefreshing')
             ->with(30, Argument::type(Closure::class))
             ->resolves(function (int $interval, Closure $onLost): void {
@@ -461,6 +481,7 @@ class RsyncTest extends TestCase
         $governor->expects('acquire')->returns($lease);
         $governor->expects('leaseRefreshInterval')->returns(30);
         $lease->expects('hasLeases')->returns(true);
+        $lease->expects('ensureRemaining')->with(30);
         $lease->expects('startRefreshing')->throws(new RuntimeException('refresh setup failed'));
         $lease->expects('release');
 
@@ -521,6 +542,7 @@ class RsyncTest extends TestCase
         $temporaryKeyPath = null;
         $limits = new GovernanceLimits(perTarget: 1);
         $lease = Double::for(ConnectionLease::class)->strict();
+        $lease->expects('hasLeases')->returns(false);
         $governor = Double::for(ConnectionGovernor::class)->strict();
 
         $governor->expects('resolveLimits')->returns($limits);

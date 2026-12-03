@@ -45,10 +45,10 @@ final class EndpointParser
     /**
      * Format a canonical host and port endpoint.
      */
-    public static function format(string $host, int $port): string
+    public static function format(string $host, int $port, bool $allowEphemeralPort = false): string
     {
         $host = self::validateHost($host);
-        $port = self::validatePort($port);
+        $port = $allowEphemeralPort && $port === 0 ? 0 : self::validatePort($port);
 
         return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) === false
             ? "{$host}:{$port}"

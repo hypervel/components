@@ -22,11 +22,11 @@ class DirectorySync
         $uploaded = [];
         $planner = new DirectorySyncPlanner($this->sftp, $this->bufferSize);
         $plan = $planner->plan($localDirectory, $remoteDirectory, $delete, $checksum);
+        $directory = new RemoteDirectory($this->sftp, $remoteDirectory);
         $uploader = new Uploader($this->sftp, $this->bufferSize);
 
         foreach ($plan->filesToUpload() as $relativePath => $file) {
-            $remotePath = $this->joinRemotePath($remoteDirectory, $relativePath);
-            $this->ensureRemoteDirectory(dirname($remotePath));
+            $remotePath = $directory->file((string) $relativePath, createDirectories: true);
             $uploaded[$relativePath] = $uploader->upload($file->getPathname(), $remotePath);
         }
 
@@ -35,34 +35,5 @@ class DirectorySync
             skipped: $plan->skipped(),
             deleted: $planner->deleteRemoteEntries($plan),
         );
-    }
-
-    /**
-     * Ensure a remote directory exists.
-     */
-    protected function ensureRemoteDirectory(string $remoteDirectory): void
-    {
-        if ($remoteDirectory === '.' || $remoteDirectory === '/') {
-            return;
-        }
-
-        $parts = array_filter(explode('/', trim($remoteDirectory, '/')), fn (string $part): bool => $part !== '');
-        $path = str_starts_with($remoteDirectory, '/') ? '' : '.';
-
-        foreach ($parts as $part) {
-            $path = $path === '' ? "/{$part}" : "{$path}/{$part}";
-
-            if (! $this->sftp->exists($path)) {
-                $this->sftp->makeDirectory($path);
-            }
-        }
-    }
-
-    /**
-     * Join a remote directory and relative path.
-     */
-    protected function joinRemotePath(string $remoteDirectory, string $relativePath): string
-    {
-        return rtrim($remoteDirectory, '/') . '/' . ltrim($relativePath, '/');
     }
 }

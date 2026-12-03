@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Ssh;
 
 use Closure;
+use Hypervel\Ssh\Command\CommandString;
 use Hypervel\Ssh\Command\StreamType;
+use Hypervel\Ssh\Command\SudoInput;
 use Hypervel\Ssh\CommandResult;
 use Hypervel\Ssh\Connection;
 use Hypervel\Ssh\Exceptions\SshException;
@@ -184,11 +186,14 @@ class SessionCaptureConnection extends Connection
         OperationContext $context,
         string $command,
         ?callable $output = null,
-        ?string $input = null,
+        SudoInput|string|null $input = null,
         bool $pty = false,
         bool $capture = true,
     ): CommandResult {
         $this->capture = $capture;
+        if ($input instanceof SudoInput) {
+            $input->filter(CommandString::SUDO_PROMPT, false);
+        }
 
         if ($output !== null) {
             $output(StreamType::Stderr, str_repeat('x', 5000));
@@ -257,7 +262,7 @@ class SessionTestConnection extends Connection
         OperationContext $context,
         string $command,
         ?callable $output = null,
-        ?string $input = null,
+        SudoInput|string|null $input = null,
         bool $pty = false,
         bool $capture = true,
     ): CommandResult {

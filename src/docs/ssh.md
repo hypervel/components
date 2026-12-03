@@ -321,6 +321,8 @@ $ssh->sftp(function ($sftp) use ($contents) {
 });
 ```
 
+Relative SFTP paths start in the SSH user's login directory.
+
 The SFTP handle is closed automatically when the callback finishes, even if the callback throws an exception. Do not return the `$sftp` object from the callback or use it after the callback has finished.
 
 <a name="uploading-and-downloading-files"></a>
@@ -374,7 +376,7 @@ Ssh::to($node)->usingKey($key)
     ->sync('/local/app', '/srv/app', concurrency: 5, delete: true, checksum: true);
 ```
 
-Parallel file transfer uses separate SSH sessions per concurrent branch.
+Parallel file transfer uses separate SSH sessions per concurrent branch. The destination directory may itself be a symbolic link. Directory uploads and syncs do not descend through symbolic links inside that directory.
 
 <a name="rsync"></a>
 ### Rsync
@@ -589,7 +591,7 @@ Command output is not included in event payloads unless `ssh.events.capture_outp
 <a name="faking-ssh"></a>
 ### Faking SSH
 
-Use `Ssh::fake()` to test application code without a server:
+Use `Ssh::fake()` to test application code without an SSH server or Redis:
 
 ```php
 Ssh::fake([
@@ -727,7 +729,7 @@ The command keeps at most 10,000 latency samples for each reporting window while
 <a name="automation-and-cleanup"></a>
 ### Automation and Cleanup
 
-Both commands use unique local and remote temporary directories. When interrupted by `SIGINT` or `SIGTERM`, they stop starting new work, finish the active batch, remove their temporary data, stop local forwards, and close every SSH pool. The command fails when an operation, data verification, session limit, or cleanup check fails.
+Both commands use unique local and remote temporary directories. When interrupted by `SIGINT` or `SIGTERM`, they stop starting new work, finish the active batch, remove their temporary data, stop local forwards, and close every SSH pool. An interrupted run reports its completed measurements, sets `interrupted` in JSON output, and exits with a nonzero status. The command also fails when an operation, data verification, session limit, or cleanup check fails.
 
 Use `--json --force` for automation. JSON is written to stdout and warnings to stderr. The package does not define a universal performance threshold because results depend on the hosts, route, encryption, payload, and machine running the command.
 

@@ -26,6 +26,8 @@ class Doctor
         'ssh2_sftp_rename',
         'ssh2_sftp_rmdir',
         'ssh2_sftp_stat',
+        'ssh2_sftp_lstat',
+        'ssh2_sftp_realpath',
         'ssh2_sftp_unlink',
         'ssh2_shell',
         'ssh2_shell_resize',

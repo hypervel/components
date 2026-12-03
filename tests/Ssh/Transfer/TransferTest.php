@@ -8,6 +8,7 @@ use Closure;
 use ErrorException;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Ssh\Exceptions\SftpException;
+use Hypervel\Ssh\Sftp\FileAttributes;
 use Hypervel\Ssh\Sftp\Sftp;
 use Hypervel\Ssh\Transfer\DirectorySync;
 use Hypervel\Ssh\Transfer\DirectorySyncPlanner;
@@ -18,12 +19,16 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Ssh\Fixtures\ControllableStreamWrapper;
 use Hypervel\Tests\Ssh\Fixtures\FilesystemFunctions;
 use Hypervel\Tests\TestCase;
+use JMac\Testing\Double;
+use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
 class TransferTest extends TestCase
 {
+    use VerifiesDoubles;
+
     protected const STREAM_SCHEME = 'hypervel-transfer-test';
 
     protected string $tempDir;
@@ -374,23 +379,47 @@ class TransferTest extends TestCase
         mkdir($localRoot . '/nested', 0777, true);
         mkdir($remoteRoot . '/app/nested', 0777, true);
 
-        file_put_contents($localRoot . '/current.txt', 'same');
-        file_put_contents($remoteRoot . '/app/current.txt', 'same');
-        touch($remoteRoot . '/app/current.txt', time() + 60);
+        file_put_contents($localRoot . '/123', 'same');
+        file_put_contents($remoteRoot . '/app/123', 'same');
+        touch($remoteRoot . '/app/123', time() + 60);
 
         file_put_contents($localRoot . '/nested/changed.txt', 'new');
         file_put_contents($remoteRoot . '/app/nested/changed.txt', 'old');
-        file_put_contents($remoteRoot . '/app/remove.txt', 'remove');
+        file_put_contents($remoteRoot . '/app/456', 'remove');
         mkdir($remoteRoot . '/app/empty-dir', 0777, true);
 
         $result = (new DirectorySync(new TransferTestSftp($remoteRoot), 2))->sync($localRoot, '/app', delete: true, checksum: true);
 
         $this->assertSame(['nested/changed.txt' => 3], $result->uploaded());
-        $this->assertSame(['current.txt'], $result->skipped());
-        $this->assertSame(['remove.txt', 'empty-dir/'], $result->deleted());
+        $this->assertSame(['123'], $result->skipped());
+        $this->assertSame(['456', 'empty-dir/'], $result->deleted());
         $this->assertSame('new', file_get_contents($remoteRoot . '/app/nested/changed.txt'));
-        $this->assertFileDoesNotExist($remoteRoot . '/app/remove.txt');
+        $this->assertFileDoesNotExist($remoteRoot . '/app/456');
         $this->assertDirectoryDoesNotExist($remoteRoot . '/app/empty-dir');
+    }
+
+    #[TestWith([['mode' => 0100644], 'a size'])]
+    #[TestWith([['mode' => 0100644, 'size' => 0], 'an mtime'])]
+    public function testDirectorySyncRequiresMetadataBeforeSkippingAFile(array $attributes, string $missing): void
+    {
+        touch($this->tempDir . '/data', 0);
+        $sftp = Double::for(Sftp::class)->strict();
+        $sftp->expects('entryAttributes')->with('/data')->returns(new FileAttributes($attributes));
+
+        $this->expectException(SftpException::class);
+        $this->expectExceptionMessage("Remote path [/data] did not include {$missing}.");
+        (new DirectorySyncPlanner($sftp))->plan($this->tempDir, '/');
+    }
+
+    public function testDirectorySyncRejectsADirectoryInPlaceOfALocalFile(): void
+    {
+        mkdir($this->tempDir . '/local');
+        file_put_contents($this->tempDir . '/local/data', '');
+        $remote = $this->tempDir . '/remote';
+        mkdir($remote . '/data', 0777, true);
+
+        $this->expectExceptionMessage('The remote transfer path [/data] is not a regular file.');
+        (new DirectorySync(new TransferTestSftp($remote)))->sync($this->tempDir . '/local', '/');
     }
 
     /**
@@ -576,39 +605,6 @@ class TransferDirectorySyncPlannerHarness extends DirectorySyncPlanner
     }
 }
 
-class TransferHashSftp extends Sftp
-{
-    public function __construct(
-        protected string $readPath,
-    ) {
-        parent::__construct(1);
-    }
-
-    /**
-     * Return the controlled checksum stream.
-     */
-    public function readStream(string $remotePath): mixed
-    {
-        return fopen($this->readPath, 'rb');
-    }
-
-    /**
-     * Report the fake remote file as present.
-     */
-    public function exists(string $remotePath): bool
-    {
-        return true;
-    }
-
-    /**
-     * Return the fake remote file size.
-     */
-    public function size(string $remotePath): int
-    {
-        return strlen(ControllableStreamWrapper::$contents[$this->readPath]);
-    }
-}
-
 class TransferTestSftp extends Sftp
 {
     public ?RuntimeException $deleteFailure = null;
@@ -640,6 +636,13 @@ class TransferTestSftp extends Sftp
         if (! is_dir($this->remoteRoot)) {
             mkdir($this->remoteRoot, 0777, true);
         }
+    }
+
+    public function entryAttributes(string $remotePath): ?FileAttributes
+    {
+        $attributes = @lstat($this->path($remotePath));
+
+        return $attributes === false ? null : new FileAttributes($attributes);
     }
 
     /**
@@ -745,50 +748,9 @@ class TransferTestSftp extends Sftp
         return filemtime($this->path($remotePath)) ?: 0;
     }
 
-    /**
-     * List fake remote files in a directory.
-     */
-    public function files(string $remotePath): array
+    protected function scanDirectory(string $remotePath): array
     {
-        return $this->listPaths($remotePath, directories: false);
-    }
-
-    /**
-     * List fake remote directories in a directory.
-     */
-    public function directories(string $remotePath): array
-    {
-        return $this->listPaths($remotePath, directories: true);
-    }
-
-    /**
-     * List fake remote paths by type.
-     *
-     * @return array<int, string>
-     */
-    protected function listPaths(string $remotePath, bool $directories): array
-    {
-        $paths = scandir($this->path($remotePath));
-
-        if ($paths === false) {
-            return [];
-        }
-
-        $results = [];
-
-        foreach ($paths as $path) {
-            if ($path === '.' || $path === '..') {
-                continue;
-            }
-
-            $fullPath = $this->path(rtrim($remotePath, '/') . '/' . $path);
-
-            if (is_dir($fullPath) === $directories) {
-                $results[] = $path;
-            }
-        }
-
-        return $results;
+        return scandir($this->path($remotePath));
     }
 
     /**

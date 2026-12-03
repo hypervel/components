@@ -88,7 +88,8 @@ class Downloader
             }
 
             try {
-                $permissionsChanged = chmod($temporaryPath, 0666 & ~umask());
+                $mode = file_exists($localPath) ? fileperms($localPath) : 0666 & ~umask();
+                $permissionsChanged = $mode !== false && chmod($temporaryPath, $mode & 0777);
             } catch (ErrorException $exception) {
                 throw new SftpException("Unable to set local file permissions for [{$localPath}].", previous: $exception);
             }

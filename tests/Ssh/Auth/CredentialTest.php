@@ -8,6 +8,7 @@ use Exception;
 use Hypervel\Ssh\Auth\AgentCredential;
 use Hypervel\Ssh\Auth\PasswordCredential;
 use Hypervel\Ssh\Auth\PrivateKeyCredential;
+use Hypervel\Ssh\Keys\Exceptions\InvalidKeyException;
 use Hypervel\Ssh\Keys\KeyPair;
 use Hypervel\Ssh\Keys\KeyType;
 use Hypervel\Tests\TestCase;
@@ -39,6 +40,13 @@ class CredentialTest extends TestCase
 
         $this->assertStringNotContainsString($privateKeyContents, print_r($credential, true));
         $this->assertStringNotContainsString($privateKeyContents, var_export($credential, true));
+    }
+
+    public function testPrivateKeyCredentialRejectsAnUnrelatedPublicKey(): void
+    {
+        $this->expectException(InvalidKeyException::class);
+
+        new PrivateKeyCredential(KeyPair::generate()->privateKey(), KeyPair::generate()->publicKey());
     }
 
     /**

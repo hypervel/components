@@ -85,6 +85,9 @@ class FakeSftp extends Sftp
                     (int) $parameters[2],
                 ),
             ),
+            'ssh2_sftp_lstat' => $this->callFilesystem(
+                fn (): array|false => lstat($this->wrapperPath((string) $parameters[1])),
+            ),
             'ssh2_sftp_stat' => $this->callFilesystem(
                 fn (): array|false => stat($this->wrapperPath((string) $parameters[1])),
             ),

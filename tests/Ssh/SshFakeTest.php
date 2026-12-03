@@ -25,17 +25,15 @@ use Hypervel\Ssh\Exceptions\SftpException;
 use Hypervel\Ssh\Facades\Ssh;
 use Hypervel\Ssh\HostKey\HostKeyFingerprint;
 use Hypervel\Ssh\OperationContext;
+use Hypervel\Ssh\Session;
 use Hypervel\Ssh\Sftp\Sftp;
 use Hypervel\Ssh\SshManager;
 use Hypervel\Support\Facades\ParallelTesting;
-use Hypervel\Testbench\Attributes\WithConfig;
 use InvalidArgumentException;
 use ReflectionClass;
 use RuntimeException;
 use Throwable;
 
-#[WithConfig('ssh.governance.per_target_concurrency', 0)]
-#[WithConfig('ssh.governance.per_group_concurrency', 0)]
 class SshFakeTest extends TestCase
 {
     /**
@@ -47,12 +45,25 @@ class SshFakeTest extends TestCase
             'uptime' => CommandResult::success('up 42 days', command: 'uptime'),
         ]);
 
-        $result = Ssh::to('node.internal')->run('uptime');
+        $result = Ssh::to('node.internal')->group('app')->limits(rate: 1)->run('uptime');
 
         $this->assertSame('up 42 days', $result->output());
         Ssh::assertRan('uptime');
         Ssh::assertRanTimes('uptime', 1);
         Ssh::assertDidntRun('hostname');
+    }
+
+    public function testFakeMatchesTheSudoCommandRenderedByTheBuilder(): void
+    {
+        $fake = Ssh::fake();
+
+        Ssh::to('node')->session(function (Session $session) use ($fake): void {
+            $command = $session->command('id')->sudo('test-password');
+            $fake->fake([$command->toString() => CommandResult::success('matched')]);
+
+            $this->assertSame('matched', $command->run()->output());
+            Ssh::assertRan($command->toString());
+        });
     }
 
     /**
@@ -456,6 +467,19 @@ class SshFakeTest extends TestCase
 
             return true;
         });
+    }
+
+    /**
+     * Assert pooling preserves connection-specific settings without mutating the original.
+     */
+    public function testFanOutPreservesPendingTargets(): void
+    {
+        Ssh::fake();
+        $target = Ssh::to('node-a')->as('deploy')->group('tenant:1');
+        Ssh::pool([$target])->as('worker')->run('uptime');
+
+        Ssh::assertRan(fn ($command): bool => $command->target->group === 'tenant:1' && $command->target->username === 'worker');
+        $this->assertSame('deploy', $target->username());
     }
 
     /**

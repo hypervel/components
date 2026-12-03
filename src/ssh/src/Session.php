@@ -10,11 +10,10 @@ use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Ssh\Command\CommandBuilder;
 use Hypervel\Ssh\Command\CommandString;
 use Hypervel\Ssh\Command\ScriptBuilder;
-use Hypervel\Ssh\Command\StreamType;
 use Hypervel\Ssh\Command\SudoBuilder;
+use Hypervel\Ssh\Command\SudoInput;
 use Hypervel\Ssh\Concurrency\ConnectionLease;
 use Hypervel\Ssh\Exceptions\SshException;
-use Hypervel\Ssh\Exceptions\SudoAuthenticationException;
 use Hypervel\Ssh\Terminal\Terminal;
 use Hypervel\Ssh\Transfer\DirectorySyncResult;
 use Hypervel\Ssh\Transfer\DirectoryUploadResult;
@@ -24,8 +23,6 @@ use Throwable;
 
 class Session
 {
-    protected const SUDO_FAILURE_TAIL_BYTES = 4096;
-
     protected int $ownerCoroutineId;
 
     protected bool $disconnected = false;
@@ -62,31 +59,14 @@ class Session
         $command = CommandString::withEnvironment($command, $env);
 
         if ($sudo || $sudoPassword !== null || $sudoUser !== null) {
+            $input = CommandString::sudoInput($sudoPassword, $input, $command, $sudoUser);
             $command = CommandString::withSudo($command, $sudoPassword, $sudoUser);
-            $input = CommandString::sudoInput($sudoPassword, $input);
-        }
-
-        $sudoFailureOutput = '';
-
-        if ($sudoPassword !== null && ! $capture) {
-            $outputCallback = $output;
-            $output = function (StreamType $stream, string $chunk) use (&$sudoFailureOutput, $outputCallback): void {
-                $sudoFailureOutput = substr($sudoFailureOutput . $chunk, -self::SUDO_FAILURE_TAIL_BYTES);
-
-                if ($outputCallback !== null) {
-                    $outputCallback($stream, $chunk);
-                }
-            };
         }
 
         $result = $this->connection->run($this->context, $command, $output, $input, $tty, $capture);
 
-        if ($sudoPassword !== null
-            && $result->failed()
-            && CommandString::containsSudoAuthenticationFailure($capture
-                ? $result->output() . $result->errorOutput()
-                : $sudoFailureOutput)) {
-            throw new SudoAuthenticationException($result);
+        if ($input instanceof SudoInput) {
+            $input->ensureAuthenticated($result);
         }
 
         return $result;
@@ -193,7 +173,7 @@ class Session
     /**
      * Dispatch a guarded script failure event.
      */
-    public function dispatchScriptFailed(Throwable $exception, float $startedAt): void
+    public function dispatchScriptFailed(#[SensitiveParameter] Throwable $exception, float $startedAt): void
     {
         $this->ensureOperationAllowed();
 

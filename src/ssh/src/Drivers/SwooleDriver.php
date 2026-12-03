@@ -226,7 +226,9 @@ class SwooleDriver implements Driver
             // ext-ssh2 warns before returning false; Swoole confines suppression to this coroutine.
             sendRemoteEof: fn (): bool => @ssh2_send_eof($right),
             exceptionClass: ConnectionException::class,
-            shouldContinue: fn (): bool => $running,
+            shouldContinue: static function () use (&$running): bool {
+                return $running;
+            },
         );
     }
 

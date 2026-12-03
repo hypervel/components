@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Ssh\Command;
 
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Ssh\CommandResult;
 use Hypervel\Ssh\Exceptions\CommandException;
 use Hypervel\Ssh\Session;
@@ -121,24 +122,23 @@ class ScriptBuilder
     {
         $remotePath = $this->temporaryPath();
         return $this->session->sftp(function (Sftp $sftp) use ($remotePath, $output, $capture): CommandResult {
-            $completed = false;
+            $operationException = null;
 
             try {
                 $sftp->put($remotePath, $this->contents(), 0700);
 
-                $result = $this->session->run($this->temporaryCommand($remotePath), $output, capture: $capture);
-                $completed = true;
+                return $this->session->run($this->temporaryCommand($remotePath), $output, capture: $capture);
+            } catch (Throwable $exception) {
+                $operationException = $exception;
 
-                return $result;
+                throw $exception;
             } finally {
                 try {
                     if ($sftp->exists($remotePath)) {
                         $sftp->delete($remotePath);
                     }
                 } catch (Throwable $exception) {
-                    if ($completed) {
-                        throw $exception;
-                    }
+                    throw Coroutine::preferCancellation($operationException, $exception);
                 }
             }
         });

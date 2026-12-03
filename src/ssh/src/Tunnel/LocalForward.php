@@ -8,6 +8,7 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Ssh\Exceptions\SshException;
 use Hypervel\Ssh\PendingConnection;
+use Hypervel\Ssh\Support\EndpointParser;
 use Hypervel\Ssh\Support\StreamBridge;
 use Throwable;
 
@@ -43,7 +44,7 @@ class LocalForward
             return $this;
         }
 
-        $server = stream_socket_server("tcp://{$this->listenHost}:{$this->listenPort}", $errorCode, $errorMessage);
+        $server = stream_socket_server("tcp://{$this->listenAddress()}", $errorCode, $errorMessage);
 
         if (! is_resource($server)) {
             throw new SshException("Unable to start SSH local forward [{$this->listenHost}:{$this->listenPort}]: {$errorMessage} ({$errorCode}).");
@@ -107,12 +108,20 @@ class LocalForward
     public function address(): string
     {
         if (! is_resource($this->server)) {
-            return "{$this->listenHost}:{$this->listenPort}";
+            return $this->listenAddress();
         }
 
         $name = stream_socket_get_name($this->server, false);
 
-        return is_string($name) ? $name : "{$this->listenHost}:{$this->listenPort}";
+        return is_string($name) ? $name : $this->listenAddress();
+    }
+
+    /**
+     * Format the requested listener address.
+     */
+    protected function listenAddress(): string
+    {
+        return EndpointParser::format($this->listenHost, $this->listenPort, allowEphemeralPort: true);
     }
 
     /**

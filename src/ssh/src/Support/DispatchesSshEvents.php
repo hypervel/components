@@ -6,6 +6,7 @@ namespace Hypervel\Ssh\Support;
 
 use Closure;
 use Hypervel\Contracts\Events\Dispatcher;
+use SensitiveParameter;
 
 trait DispatchesSshEvents
 {
@@ -26,7 +27,7 @@ trait DispatchesSshEvents
      *
      * @param Closure(): object $event
      */
-    protected function dispatchIfListening(string $eventClass, Closure $event): void
+    protected function dispatchIfListening(string $eventClass, #[SensitiveParameter] Closure $event): void
     {
         if (! $this->events?->hasListeners($eventClass)) {
             return;

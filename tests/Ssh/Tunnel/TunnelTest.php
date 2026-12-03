@@ -124,6 +124,7 @@ class TunnelTest extends TestCase
             ->forwardLocal('[::1]:15432', '[2001:db8::5]:5432');
 
         $this->assertSame('::1', $forward->listenHost);
+        $this->assertSame('[::1]:15432', $forward->address());
         $this->assertSame(15432, $forward->listenPort);
         $this->assertSame('2001:db8::5', $forward->remoteHost);
         $this->assertSame(5432, $forward->remotePort);

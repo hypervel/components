@@ -28,11 +28,11 @@ class DirectoryUploader
         }
 
         $uploaded = [];
+        $directory = new RemoteDirectory($this->sftp, $remoteDirectory);
         $uploader = new Uploader($this->sftp, $this->bufferSize);
 
         foreach ($this->localFiles($localDirectory) as $relativePath => $file) {
-            $remotePath = $this->joinRemotePath($remoteDirectory, $relativePath);
-            $this->ensureRemoteDirectory(dirname($remotePath));
+            $remotePath = $directory->file((string) $relativePath, createDirectories: true);
 
             $uploaded[$relativePath] = $uploader->upload($file->getPathname(), $remotePath);
         }
@@ -47,7 +47,6 @@ class DirectoryUploader
      */
     protected function localFiles(string $localDirectory): array
     {
-        $root = rtrim(realpath($localDirectory) ?: $localDirectory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
         $iterator = new RecursiveIteratorIterator(
             new RecursiveDirectoryIterator($localDirectory, RecursiveDirectoryIterator::SKIP_DOTS)
         );
@@ -58,40 +57,11 @@ class DirectoryUploader
                 continue;
             }
 
-            $files[str_replace(DIRECTORY_SEPARATOR, '/', substr($file->getPathname(), strlen($root)))] = $file;
+            $files[str_replace(DIRECTORY_SEPARATOR, '/', $iterator->getSubPathname())] = $file;
         }
 
         ksort($files);
 
         return $files;
-    }
-
-    /**
-     * Ensure a remote directory exists.
-     */
-    protected function ensureRemoteDirectory(string $remoteDirectory): void
-    {
-        if ($remoteDirectory === '.' || $remoteDirectory === '/') {
-            return;
-        }
-
-        $parts = array_filter(explode('/', trim($remoteDirectory, '/')), fn (string $part): bool => $part !== '');
-        $path = str_starts_with($remoteDirectory, '/') ? '' : '.';
-
-        foreach ($parts as $part) {
-            $path = $path === '' ? "/{$part}" : "{$path}/{$part}";
-
-            if (! $this->sftp->exists($path)) {
-                $this->sftp->makeDirectory($path);
-            }
-        }
-    }
-
-    /**
-     * Join a remote directory and relative path.
-     */
-    protected function joinRemotePath(string $remoteDirectory, string $relativePath): string
-    {
-        return rtrim($remoteDirectory, '/') . '/' . ltrim($relativePath, '/');
     }
 }

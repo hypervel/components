@@ -38,6 +38,8 @@ class ConnectionLease
      */
     public function __construct(
         protected array $leases,
+        protected ?float $expiresAt = null,
+        protected ?int $ttl = null,
     ) {
     }
 
@@ -127,10 +129,25 @@ class ConnectionLease
     }
 
     /**
+     * Verify ownership if earlier waits used up the time this operation needs.
+     */
+    public function ensureRemaining(int $seconds): void
+    {
+        if ($this->expiresAt !== null && hrtime(true) / 1e9 + ($this->refreshing ? 0 : $seconds) >= $this->expiresAt) {
+            $this->refresh();
+        }
+
+        $this->ensureActive();
+    }
+
+    /**
      * Refresh every held lease.
      */
     public function refresh(?int $seconds = null): bool
     {
+        $ttl = $seconds ?? $this->ttl;
+        $expiresAt = $ttl === null ? null : hrtime(true) / 1e9 + $ttl;
+
         foreach ($this->leases as $lease) {
             if (! $lease instanceof RefreshableLease || ! $lease->refresh($seconds)) {
                 $this->lost = true;
@@ -138,6 +155,8 @@ class ConnectionLease
                 return false;
             }
         }
+
+        $this->expiresAt = $expiresAt;
 
         return true;
     }

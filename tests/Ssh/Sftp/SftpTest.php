@@ -258,7 +258,7 @@ class SftpTest extends TestCase
     public function testWrapperPathUsesNumericResourceId(): void
     {
         $this->assertSame('ssh2.sftp://7/app/current.txt', (new SftpPathHarness)->pathFor('/app/current.txt'));
-        $this->assertSame('ssh2.sftp://7/app/current.txt', (new SftpPathHarness)->pathFor('app/current.txt'));
+        $this->assertSame('ssh2.sftp://7/home/deploy/app/current.txt', (new SftpPathHarness)->pathFor('app/current.txt'));
     }
 
     /**
@@ -371,7 +371,7 @@ class SftpTestHarness extends Sftp
         }
 
         return match ($function) {
-            'ssh2_sftp_stat' => $this->stats[$parameters[1]] ?? false,
+            'ssh2_sftp_stat', 'ssh2_sftp_lstat' => $this->stats[$parameters[1]] ?? false,
             'ssh2_sftp_unlink' => false,
             default => true,
         };
@@ -482,6 +482,11 @@ class SftpPathHarness extends Sftp
     public function __construct()
     {
         parent::__construct(7);
+    }
+
+    protected function callSftp(string $function, mixed ...$parameters): mixed
+    {
+        return '/home/deploy';
     }
 
     /**

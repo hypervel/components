@@ -18,6 +18,7 @@ use Hypervel\Ssh\Concurrency\AsyncOperation;
 use Hypervel\Ssh\Concurrency\ConnectionLease;
 use Hypervel\Ssh\Concurrency\GovernanceLimits;
 use Hypervel\Ssh\Contracts\SshTarget;
+use Hypervel\Ssh\Events\DirectorySynced;
 use Hypervel\Ssh\Exceptions\OperationCancelledException;
 use Hypervel\Ssh\Exceptions\SftpException;
 use Hypervel\Ssh\Exceptions\SshException;
@@ -37,6 +38,7 @@ use Hypervel\Ssh\Transfer\DirectorySyncPlan;
 use Hypervel\Ssh\Transfer\DirectorySyncPlanner;
 use Hypervel\Ssh\Transfer\DirectorySyncResult;
 use Hypervel\Ssh\Transfer\DirectoryUploadResult;
+use Hypervel\Ssh\Transfer\RemoteDirectory;
 use Hypervel\Ssh\Tunnel\LocalForward;
 use Hypervel\Ssh\Tunnel\Tunnel;
 use InvalidArgumentException;
@@ -198,6 +200,7 @@ class PendingConnection implements SshTarget
     public function acceptNewHostKeys(): static
     {
         $this->hostKeyPolicy = HostKeyPolicy::AcceptNew;
+        $this->hostKeyFingerprint = null;
         $this->hostKeyVerifier = null;
 
         return $this;
@@ -349,12 +352,12 @@ class PendingConnection implements SshTarget
         $group = $this->group;
         $hostKeyPolicy = $this->effectiveHostKeyPolicy();
         $governor = $this->manager->governor();
-        $limits ??= $governor->resolveLimits($this);
+        $limits ??= $this->checkoutLimits();
         $usesPool = $this->poolProfile !== null
             && $this->manager->poolManager()->supportsPooling($this);
         $physicalRecipe = $usesPool ? null : $this->physicalRecipe();
-        $lease = $governor->acquire($this, $limits);
         $driver = $this->manager->driver();
+        $lease = $governor->acquire($this, $limits);
         $connection = null;
         $pool = null;
         $pooledConnection = null;
@@ -364,6 +367,7 @@ class PendingConnection implements SshTarget
                 $connection = $driver->connect($physicalRecipe, $context);
                 $this->startLeaseRefresh($lease, $refreshLease, $connection, $operationTimeout);
                 $connection->dispatchSessionConnected($context, $hostKeyPolicy, reused: false);
+                $lease->ensureRemaining($operationTimeout ?? 0);
 
                 return new Session(
                     connection: $connection,
@@ -394,6 +398,7 @@ class PendingConnection implements SshTarget
             [$connection, $reused] = $pooledConnection->checkout($context);
             $this->startLeaseRefresh($lease, $refreshLease, $connection, $operationTimeout);
             $connection->dispatchSessionConnected($context, $hostKeyPolicy, $reused);
+            $lease->ensureRemaining($operationTimeout ?? 0);
 
             return new Session(
                 connection: $connection,
@@ -599,12 +604,13 @@ class PendingConnection implements SshTarget
             );
         }
 
+        $startedAt = hrtime(true);
         $files = $this->localFiles($localDirectory);
         $this->ensureRemoteDirectories($remoteDirectory, array_keys($files));
         $operations = [];
 
         foreach ($files as $relativePath => $localPath) {
-            $remotePath = $this->joinRemotePath($remoteDirectory, $relativePath);
+            $remotePath = $this->joinRemotePath($remoteDirectory, (string) $relativePath);
             $connection = clone $this;
 
             $operations[$relativePath] = fn (): int => $connection->upload($localPath, $remotePath);
@@ -613,7 +619,10 @@ class PendingConnection implements SshTarget
         // Each upload runs in its own coroutine while this caller waits.
         ConnectionResolver::releaseIdleConnections();
 
-        return new DirectoryUploadResult(parallel($operations, $concurrency));
+        $result = new DirectoryUploadResult(parallel($operations, $concurrency));
+        $this->dispatchDirectorySynced($localDirectory, $remoteDirectory, $startedAt, $result->count());
+
+        return $result;
     }
 
     /**
@@ -630,6 +639,7 @@ class PendingConnection implements SshTarget
             );
         }
 
+        $startedAt = hrtime(true);
         $plan = $this->session(function (Session $session) use ($localDirectory, $remoteDirectory, $delete, $checksum): DirectorySyncPlan {
             return $session->sftp(
                 fn (Sftp $sftp): DirectorySyncPlan => (new DirectorySyncPlanner($sftp, $this->manager->transferBufferSize()))
@@ -640,7 +650,7 @@ class PendingConnection implements SshTarget
         $operations = [];
 
         foreach ($plan->filesToUpload() as $relativePath => $localFile) {
-            $remotePath = $this->joinRemotePath($remoteDirectory, $relativePath);
+            $remotePath = $this->joinRemotePath($remoteDirectory, (string) $relativePath);
             $connection = clone $this;
 
             $operations[$relativePath] = fn (): int => $connection->upload($localFile->getPathname(), $remotePath);
@@ -655,6 +665,8 @@ class PendingConnection implements SshTarget
                     ->deleteRemoteEntries($plan),
             );
         });
+
+        $this->dispatchDirectorySynced($localDirectory, $remoteDirectory, $startedAt, count($uploaded), count($plan->skipped()), count($deleted));
 
         return new DirectorySyncResult($uploaded, $plan->skipped(), $deleted);
     }
@@ -710,7 +722,7 @@ class PendingConnection implements SshTarget
     public function terminal(string $term = 'xterm-256color', int $width = 80, int $height = 25, ?array $environment = null): Terminal
     {
         $governor = $this->manager->governor();
-        $limits = $governor->resolveLimits($this);
+        $limits = $this->checkoutLimits();
         $governor->gateRate($this->group, $limits);
         $session = $this->connectForCheckout(rateGateAlreadyApplied: true, refreshLease: true, limits: $limits);
 
@@ -736,7 +748,7 @@ class PendingConnection implements SshTarget
         $host = $this->validateHost($host);
         $port = $this->validatePort($port);
         $governor = $this->manager->governor();
-        $limits = $governor->resolveLimits($this);
+        $limits = $this->checkoutLimits();
         $governor->gateRate($this->group, $limits);
         $session = $this->connectForCheckout(rateGateAlreadyApplied: true, refreshLease: true, limits: $limits);
 
@@ -1191,7 +1203,7 @@ class PendingConnection implements SshTarget
     protected function runOneOffOperation(callable $operation, ?int $timeout = null, bool $refreshLease = false): mixed
     {
         $governor = $this->manager->governor();
-        $limits = $governor->resolveLimits($this);
+        $limits = $this->checkoutLimits();
         $governor->gateRate($this->group, $limits);
 
         $session = $this->connectForCheckout(
@@ -1218,6 +1230,16 @@ class PendingConnection implements SshTarget
     }
 
     /**
+     * Get the limits that apply to external operations.
+     */
+    protected function checkoutLimits(): GovernanceLimits
+    {
+        return $this->manager->driver() instanceof SshFake
+            ? new GovernanceLimits
+            : $this->manager->governor()->resolveLimits($this);
+    }
+
+    /**
      * Start refreshing a held governance lease when the checkout can be long-lived.
      */
     protected function startLeaseRefresh(
@@ -1237,8 +1259,10 @@ class PendingConnection implements SshTarget
         }
 
         // Loss interrupts this checkout; its owner releases the aggregate after stopRefreshing() joins this callback.
+        $interval = $governor->leaseRefreshInterval();
+        $lease->ensureRemaining($interval);
         $lease->startRefreshing(
-            $governor->leaseRefreshInterval(),
+            $interval,
             fn () => $connection->disconnect(),
         );
     }
@@ -1300,6 +1324,28 @@ class PendingConnection implements SshTarget
     }
 
     /**
+     * Notify listeners when all branches of a directory transfer have completed.
+     */
+    protected function dispatchDirectorySynced(string $local, string $remote, int $startedAt, int $uploaded, int $skipped = 0, int $deleted = 0): void
+    {
+        $events = $this->manager->events();
+        if ($events->hasListeners(DirectorySynced::class)) {
+            $context = $this->operationContext();
+            $events->dispatch(new DirectorySynced(
+                $context->operationId,
+                $this->targetIdentity(),
+                $local,
+                $remote,
+                $uploaded,
+                $skipped,
+                $deleted,
+                (hrtime(true) - $startedAt) / 1e6,
+                $context->correlationId,
+            ));
+        }
+    }
+
+    /**
      * Get local files keyed by relative path.
      *
      * @return array<string, string>
@@ -1310,7 +1356,6 @@ class PendingConnection implements SshTarget
             throw new SftpException("Local directory [{$localDirectory}] does not exist.");
         }
 
-        $root = rtrim(realpath($localDirectory) ?: $localDirectory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
         $iterator = new RecursiveIteratorIterator(
             new RecursiveDirectoryIterator($localDirectory, RecursiveDirectoryIterator::SKIP_DOTS)
         );
@@ -1321,7 +1366,7 @@ class PendingConnection implements SshTarget
                 continue;
             }
 
-            $files[str_replace(DIRECTORY_SEPARATOR, '/', substr($file->getPathname(), strlen($root)))] = $file->getPathname();
+            $files[str_replace(DIRECTORY_SEPARATOR, '/', $iterator->getSubPathname())] = $file->getPathname();
         }
 
         ksort($files);
@@ -1336,22 +1381,12 @@ class PendingConnection implements SshTarget
      */
     protected function ensureRemoteDirectories(string $remoteDirectory, array $relativePaths): void
     {
-        $directories = [];
+        $this->session(function (Session $session) use ($remoteDirectory, $relativePaths): void {
+            $session->sftp(function (Sftp $sftp) use ($remoteDirectory, $relativePaths): void {
+                $directory = new RemoteDirectory($sftp, $remoteDirectory);
 
-        foreach ($relativePaths as $relativePath) {
-            $directory = dirname($this->joinRemotePath($remoteDirectory, $relativePath));
-
-            if ($directory !== '.' && $directory !== '/') {
-                $directories[$directory] = $directory;
-            }
-        }
-
-        $this->session(function (Session $session) use ($directories): void {
-            $session->sftp(function (Sftp $sftp) use ($directories): void {
-                foreach ($directories as $directory) {
-                    if (! $sftp->exists($directory)) {
-                        $sftp->makeDirectory($directory, recursive: true);
-                    }
+                foreach ($relativePaths as $relativePath) {
+                    $directory->file((string) $relativePath, createDirectories: true);
                 }
             });
         });

@@ -11,6 +11,7 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Ssh\Command\CommandString;
 use Hypervel\Ssh\Command\StreamType;
+use Hypervel\Ssh\Command\SudoInput;
 use Hypervel\Ssh\Events\CommandExecuted;
 use Hypervel\Ssh\Events\CommandFailed;
 use Hypervel\Ssh\Events\ConnectionReleased;
@@ -29,6 +30,7 @@ use Hypervel\Ssh\Events\TunnelOpened;
 use Hypervel\Ssh\Exceptions\CommandException;
 use Hypervel\Ssh\Exceptions\SftpException;
 use Hypervel\Ssh\Exceptions\SshException;
+use Hypervel\Ssh\Exceptions\SudoAuthenticationException;
 use Hypervel\Ssh\Exceptions\TimeoutException;
 use Hypervel\Ssh\HostKey\HostKeyPolicy;
 use Hypervel\Ssh\Sftp\Sftp;
@@ -186,7 +188,7 @@ class Connection
         string $command,
         ?callable $output = null,
         #[SensitiveParameter]
-        ?string $input = null,
+        SudoInput|string|null $input = null,
         bool $pty = false,
         bool $capture = true,
     ): CommandResult {
@@ -333,11 +335,16 @@ class Connection
                 $temporaryPath,
                 mode: 0600,
             );
+            $command = $this->installCommand($localPath, $temporaryPath, $remotePath, $mode, $owner);
+            $input = CommandString::sudoInput($sudoPassword, null, $command, $sudoUser);
             $result = $this->run(
                 $context,
-                $this->sudoInstallCommand($localPath, $temporaryPath, $remotePath, $mode, $owner, $sudoPassword, $sudoUser),
-                input: CommandString::sudoInput($sudoPassword, null),
+                CommandString::withSudo($command, $sudoPassword, $sudoUser),
+                input: $input,
             );
+            if ($input instanceof SudoInput) {
+                $input->ensureAuthenticated($result);
+            }
             $result->throw();
 
             return $bytes;
@@ -369,15 +376,12 @@ class Connection
     /**
      * Build the sudo install command for a privileged upload.
      */
-    protected function sudoInstallCommand(
+    protected function installCommand(
         string $localPath,
         string $temporaryPath,
         string $remotePath,
         ?int $mode,
         ?string $owner,
-        #[SensitiveParameter]
-        ?string $sudoPassword,
-        ?string $sudoUser,
     ): string {
         $mode = $this->resolveUploadMode($localPath, $mode);
 
@@ -403,7 +407,7 @@ class Connection
         $parts[] = escapeshellarg($temporaryPath);
         $parts[] = escapeshellarg($remotePath);
 
-        return CommandString::withSudo(implode(' ', $parts), $sudoPassword, $sudoUser);
+        return implode(' ', $parts);
     }
 
     /**
@@ -546,12 +550,12 @@ class Connection
     /**
      * Dispatch a guarded script failure event.
      */
-    public function dispatchScriptFailed(OperationContext $context, Throwable $exception, float $startedAt): void
+    public function dispatchScriptFailed(OperationContext $context, #[SensitiveParameter] Throwable $exception, float $startedAt): void
     {
         $this->dispatchIfListening(ScriptFailed::class, fn () => new ScriptFailed(
             operationId: $context->operationId,
             target: $this->targetIdentity(),
-            exception: $exception,
+            exception: $this->exceptionForEvent($exception),
             durationMs: $this->durationMs($startedAt),
             correlationId: $context->correlationId,
         ));
@@ -695,12 +699,13 @@ class Connection
         string $command,
         ?callable $output,
         #[SensitiveParameter]
-        ?string $input,
+        SudoInput|string|null $input,
         bool $pty,
         bool $capture = true,
     ): CommandResult {
         // ext-ssh2 warns before returning false; Swoole confines suppression to this coroutine.
-        $stream = @$this->callSsh2('ssh2_exec', $this->session, $command, $pty ? 'xterm-256color' : null);
+        $invocation = $input instanceof SudoInput ? $input->nativeCommand($pty) : $command;
+        $stream = @$this->callSsh2('ssh2_exec', $this->session, $invocation, $pty ? 'xterm-256color' : null);
         if (! is_resource($stream)) {
             throw new CommandException("The SSH command [{$command}] could not be executed.");
         }
@@ -715,9 +720,7 @@ class Connection
             try {
                 $this->configureChannelStream($stream, $context->readTimeout);
                 $this->configureChannelStream($errorStream, $context->readTimeout);
-                $this->writeCommandInput($stream, $input ?? '');
-
-                [$stdout, $stderr] = $this->readCommandStreams($stream, $errorStream, $output, $context->readTimeout, $capture);
+                [$stdout, $stderr] = $this->readCommandStreams($stream, $errorStream, $output, $context->readTimeout, $capture, $input ?? '', $pty);
 
                 /** @var array<string, mixed> $metadata */
                 $metadata = stream_get_meta_data($stream);
@@ -725,38 +728,16 @@ class Connection
                     ? $metadata['exit_status']
                     : 0;
 
+                if (is_string($metadata['exit_signal'] ?? null) && $metadata['exit_signal'] !== '' && $exitCode === 0) {
+                    $exitCode = 1;
+                }
+
                 return new CommandResult($exitCode, $stdout, $stderr, $command);
             } finally {
                 fclose($errorStream);
             }
         } finally {
             fclose($stream);
-        }
-    }
-
-    /**
-     * Write stdin to a command channel and signal EOF.
-     *
-     * @param resource $stream
-     */
-    protected function writeCommandInput(mixed $stream, #[SensitiveParameter] string $input): void
-    {
-        $written = 0;
-        $length = strlen($input);
-
-        while ($written < $length) {
-            $bytes = fwrite($stream, substr($input, $written));
-
-            if ($bytes === false || $bytes === 0) {
-                throw new CommandException('Unable to write stdin to the SSH command channel.');
-            }
-
-            $written += $bytes;
-        }
-
-        // ext-ssh2 warns before returning false; Swoole confines suppression to this coroutine.
-        if (@$this->callSsh2('ssh2_send_eof', $stream) !== true) {
-            throw new CommandException('Unable to signal EOF to the SSH command channel.');
         }
     }
 
@@ -795,6 +776,9 @@ class Connection
         ?callable $output,
         int $readTimeout,
         bool $capture = true,
+        #[SensitiveParameter]
+        SudoInput|string|null $input = null,
+        bool $pty = false,
     ): array {
         stream_set_blocking($stdoutStream, false);
         stream_set_blocking($stderrStream, false);
@@ -809,15 +793,44 @@ class Connection
             ? $this->monotonicSeconds() + $readTimeout
             : null;
 
+        $data = is_string($input) ? $input : '';
+        $offset = 0;
+        $eofSent = $input === null;
+
         while ($stdoutOpen || $stderrOpen) {
             $progressed = false;
 
+            $written = 0;
+            if (! $eofSent) {
+                if ($offset === strlen($data) && $input instanceof SudoInput) {
+                    $data = $input->take();
+                    $offset = 0;
+                }
+
+                if ($offset < strlen($data)) {
+                    $written = fwrite($stdoutStream, substr($data, $offset, self::READ_CHUNK_BYTES));
+                    if ($written === false) {
+                        throw new CommandException('Unable to write stdin to the SSH command channel.');
+                    }
+                    $offset += $written;
+                }
+
+                if ($offset === strlen($data) && (! $input instanceof SudoInput || $input->finished())) {
+                    if (@$this->callSsh2('ssh2_send_eof', $stdoutStream) !== true) {
+                        throw new CommandException('Unable to signal EOF to the SSH command channel.');
+                    }
+                    $eofSent = true;
+                }
+            }
+
             if ($stdoutOpen) {
                 [$chunk, $stdoutOpen] = $this->readCommandStream($stdoutStream, $stdoutOpen);
+                $progressed = $chunk !== '';
+                if ($input instanceof SudoInput && $pty) {
+                    $chunk = $input->filter($chunk, ! $stdoutOpen);
+                }
 
                 if ($chunk !== '') {
-                    $progressed = true;
-
                     if ($capture) {
                         $stdout .= $chunk;
                     }
@@ -831,10 +844,12 @@ class Connection
 
             if ($stderrOpen) {
                 [$chunk, $stderrOpen] = $this->readCommandStream($stderrStream, $stderrOpen);
+                $progressed = $progressed || $chunk !== '';
+                if ($input instanceof SudoInput && ! $pty) {
+                    $chunk = $input->filter($chunk, ! $stderrOpen);
+                }
 
                 if ($chunk !== '') {
-                    $progressed = true;
-
                     if ($capture) {
                         $stderr .= $chunk;
                     }
@@ -866,6 +881,10 @@ class Connection
 
             if ($remaining !== null && $remaining <= 0) {
                 throw new TimeoutException("The SSH command produced no output for {$readTimeout} seconds.");
+            }
+
+            if ($written > 0) {
+                continue;
             }
 
             Sleep::usleep($remaining === null ? $backoffUs : min($backoffUs, (int) ceil($remaining * 1e6)));
@@ -944,6 +963,7 @@ class Connection
     protected function dispatchCommandFailed(
         OperationContext $context,
         string $command,
+        #[SensitiveParameter]
         Throwable $exception,
         float $startedAt,
     ): void {
@@ -951,10 +971,26 @@ class Connection
             operationId: $context->operationId,
             target: $this->targetIdentity(),
             command: $command,
-            exception: $exception,
+            exception: $this->exceptionForEvent($exception),
             durationMs: $this->durationMs($startedAt),
             correlationId: $context->correlationId,
         ));
+    }
+
+    /**
+     * Keep command output private unless the application opted into capturing it.
+     */
+    protected function exceptionForEvent(#[SensitiveParameter] Throwable $exception): Throwable
+    {
+        if ($this->captureOutputInEvents || ! $exception instanceof CommandException || ($result = $exception->result()) === null) {
+            return $exception;
+        }
+
+        $summary = new CommandResult($result->exitCode(), command: $result->command());
+
+        return $exception instanceof SudoAuthenticationException
+            ? new SudoAuthenticationException($summary)
+            : new CommandException("The SSH command failed with exit code [{$summary->exitCode()}].", $summary);
     }
 
     /**
@@ -964,6 +1000,7 @@ class Connection
         OperationContext $context,
         string $sourcePath,
         string $destinationPath,
+        #[SensitiveParameter]
         Throwable $exception,
         float $startedAt,
     ): void {
@@ -972,7 +1009,7 @@ class Connection
             target: $this->targetIdentity(),
             sourcePath: $sourcePath,
             destinationPath: $destinationPath,
-            exception: $exception,
+            exception: $this->exceptionForEvent($exception),
             durationMs: $this->durationMs($startedAt),
             correlationId: $context->correlationId,
         ));

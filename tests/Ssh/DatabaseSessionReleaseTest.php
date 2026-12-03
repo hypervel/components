@@ -12,6 +12,7 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Pool\DatabasePool;
 use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Engine\Channel;
+use Hypervel\Ssh\Command\SudoInput;
 use Hypervel\Ssh\CommandResult;
 use Hypervel\Ssh\Concurrency\AsyncOperation;
 use Hypervel\Ssh\Connection;
@@ -717,7 +718,7 @@ class SessionObservingSshConnection extends Connection
         OperationContext $context,
         string $command,
         ?callable $output = null,
-        ?string $input = null,
+        SudoInput|string|null $input = null,
         bool $pty = false,
         bool $capture = true,
     ): CommandResult {

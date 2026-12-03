@@ -11,6 +11,8 @@ use SensitiveParameter;
 
 class Sftp
 {
+    protected ?string $homeDirectory = null;
+
     public function __construct(
         protected mixed $resource,
     ) {
@@ -117,6 +119,17 @@ class Sftp
         ConnectionResolver::releaseIdleConnections();
 
         return file_exists($wrapperPath);
+    }
+
+    /**
+     * Read the attributes of a directory entry without following a symbolic link.
+     */
+    public function entryAttributes(string $remotePath): ?FileAttributes
+    {
+        // A missing entry is expected when planning an upload.
+        $attributes = @$this->callSftp('ssh2_sftp_lstat', $this->resource(), $remotePath);
+
+        return is_array($attributes) ? new FileAttributes($attributes) : null;
     }
 
     /**
@@ -236,7 +249,20 @@ class Sftp
      */
     protected function normalizePath(string $remotePath): string
     {
-        return str_starts_with($remotePath, '/') ? $remotePath : '/' . $remotePath;
+        if (str_starts_with($remotePath, '/')) {
+            return $remotePath;
+        }
+
+        if ($this->homeDirectory === null) {
+            $home = $this->callSftp('ssh2_sftp_realpath', $this->resource(), '.');
+            if (! is_string($home) || $home === '') {
+                throw new SftpException('Unable to resolve the remote home directory.');
+            }
+
+            $this->homeDirectory = rtrim($home, '/');
+        }
+
+        return $this->homeDirectory . '/' . $remotePath;
     }
 
     /**
@@ -283,24 +309,36 @@ class Sftp
      */
     protected function listDirectory(string $remotePath, bool $directories): array
     {
-        $paths = $this->scanDirectory($remotePath);
         $results = [];
-
-        foreach ($paths as $path) {
-            if ($path === '.' || $path === '..') {
-                continue;
-            }
-
-            $fullPath = rtrim($remotePath, '/') . '/' . $path;
-            $mode = $this->attributes($fullPath)->mode();
-            $isDirectory = $mode !== null && (($mode & 040000) === 040000);
-
-            if ($directories === $isDirectory) {
+        foreach ($this->entries($remotePath) as $path => $attributes) {
+            if ($directories === $attributes->isDirectory()) {
                 $results[] = $path;
             }
         }
 
         return $results;
+    }
+
+    /**
+     * List directory entries with their attributes, without following symbolic links.
+     *
+     * @return iterable<string, FileAttributes>
+     */
+    public function entries(string $remotePath): iterable
+    {
+        foreach ($this->scanDirectory($remotePath) as $path) {
+            if ($path === '.' || $path === '..') {
+                continue;
+            }
+
+            $fullPath = rtrim($remotePath, '/') . '/' . $path;
+            $attributes = $this->entryAttributes($fullPath);
+            if ($attributes === null || $attributes->mode() === null || ($attributes->mode() & 0170000) === 0) {
+                throw new SftpException("Unable to stat remote path [{$fullPath}].");
+            }
+
+            yield $path => $attributes;
+        }
     }
 
     /**

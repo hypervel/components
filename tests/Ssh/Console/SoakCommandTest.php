@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Ssh\Console;
 use ErrorException;
 use Hypervel\Console\Command;
 use Hypervel\Coroutine\Exceptions\ParallelExecutionException;
+use Hypervel\Coroutine\SignalRegistry;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Ssh\Auth\AgentCredential;
 use Hypervel\Ssh\Auth\Credential;
@@ -274,6 +275,24 @@ class SoakCommandTest extends TestCase
         $this->assertSame(1, $results['commands']['iterations']);
         $this->assertSame(1, $results['transfers']['iterations']);
         $this->assertSame(1, $results['async-cancel']['iterations']);
+    }
+
+    public function testInterruptedCommandReportsPartialResultsAndSignalStatus(): void
+    {
+        $signals = Double::for(SignalRegistry::class)->strict();
+        $signals->expects('register')->resolves(static function (object $owner, array $signals, callable $handler): void {
+            $handler(SIGTERM);
+        });
+        $signals->allows('unregister');
+        $this->app->instance(SignalRegistry::class, $signals);
+        $this->command->renderRealResults = true;
+
+        $status = $this->execute($this->validInput(['--force' => true, '--json' => true]));
+        $payload = json_decode($this->tester()->getDisplay(), true, flags: JSON_THROW_ON_ERROR);
+
+        $this->assertTrue($payload['interrupted']);
+        $this->assertSame(128 + SIGTERM, $status);
+        $this->assertSame(1, $this->command->cleanups);
     }
 
     /**

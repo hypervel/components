@@ -45,6 +45,30 @@ class FileAttributes
     }
 
     /**
+     * Determine whether the entry is a symbolic link.
+     */
+    public function isLink(): bool
+    {
+        return (($this->mode() ?? 0) & 0170000) === 0120000;
+    }
+
+    /**
+     * Determine whether the entry is a directory.
+     */
+    public function isDirectory(): bool
+    {
+        return (($this->mode() ?? 0) & 0170000) === 0040000;
+    }
+
+    /**
+     * Determine whether the entry is a regular file.
+     */
+    public function isFile(): bool
+    {
+        return (($this->mode() ?? 0) & 0170000) === 0100000;
+    }
+
+    /**
      * Convert the attributes to an array.
      *
      * @return array<int|string, mixed>

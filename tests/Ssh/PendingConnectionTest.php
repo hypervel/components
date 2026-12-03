@@ -9,6 +9,7 @@ use Hypervel\Contracts\Limiters\RefreshableLease;
 use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Ssh\Auth\PrivateKeyCredential;
 use Hypervel\Ssh\Command\StreamType;
+use Hypervel\Ssh\Command\SudoInput;
 use Hypervel\Ssh\CommandResult;
 use Hypervel\Ssh\Concurrency\AsyncOperation;
 use Hypervel\Ssh\Concurrency\CancellationRegistry;
@@ -860,7 +861,7 @@ class PendingConnectionTestConnection extends Connection
         OperationContext $context,
         string $command,
         ?callable $output = null,
-        ?string $input = null,
+        SudoInput|string|null $input = null,
         bool $pty = false,
         bool $capture = true,
     ): CommandResult {
@@ -947,7 +948,7 @@ class PendingConnectionFailingCleanupConnection extends PendingConnectionTestCon
         OperationContext $context,
         string $command,
         ?callable $output = null,
-        ?string $input = null,
+        SudoInput|string|null $input = null,
         bool $pty = false,
         bool $capture = true,
     ): CommandResult {
@@ -1025,7 +1026,7 @@ class PendingConnectionOrderingConnection extends PendingConnectionTestConnectio
         OperationContext $context,
         string $command,
         ?callable $output = null,
-        ?string $input = null,
+        SudoInput|string|null $input = null,
         bool $pty = false,
         bool $capture = true,
     ): CommandResult {
@@ -1059,7 +1060,7 @@ class PendingConnectionEventConnection extends Connection
         OperationContext $context,
         string $command,
         ?callable $output,
-        ?string $input,
+        SudoInput|string|null $input,
         bool $pty,
         bool $capture = true,
     ): CommandResult {

@@ -63,26 +63,13 @@ class CommandString
     /**
      * Add a sudo password to stdin.
      */
-    public static function sudoInput(#[SensitiveParameter] ?string $password, #[SensitiveParameter] ?string $input): ?string
+    public static function sudoInput(#[SensitiveParameter] ?string $password, #[SensitiveParameter] ?string $input, string $command, ?string $user): SudoInput|string|null
     {
         if ($password === null) {
             return $input;
         }
 
-        return $password . "\n" . ($input ?? '');
-    }
-
-    /**
-     * Determine if sudo output indicates an authentication failure.
-     */
-    public static function containsSudoAuthenticationFailure(string $output): bool
-    {
-        if (str_contains($output, self::SUDO_PROMPT)) {
-            return true;
-        }
-
-        return str_contains($output, 'incorrect password')
-            || str_contains($output, 'Sorry, try again.');
+        return new SudoInput($password, $input, $command, $user);
     }
 
     /**

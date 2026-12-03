@@ -33,12 +33,24 @@ class ConnectionGovernor
     public function acquire(PendingConnection $connection, ?GovernanceLimits $limits = null): ConnectionLease
     {
         $limits ??= $this->resolveLimits($connection);
+        $names = $this->limitNames($connection, $limits);
+        if ($names === []) {
+            return ConnectionLease::empty();
+        }
+
         $leases = [];
+        $ttl = $this->leaseTtl();
+        $expiresAt = hrtime(true) / 1e9 + $ttl;
 
         try {
-            foreach ($this->limitNames($connection, $limits) as $name => $limit) {
+            foreach ($names as $name => $limit) {
                 $leases[] = $this->acquireLease($name, $limit);
             }
+
+            $aggregate = new ConnectionLease($leases, $expiresAt, $ttl);
+            $aggregate->ensureRemaining(0);
+
+            return $aggregate;
         } catch (Throwable $exception) {
             while (($lease = array_pop($leases)) !== null) {
                 try {
@@ -50,8 +62,6 @@ class ConnectionGovernor
 
             throw $exception;
         }
-
-        return new ConnectionLease($leases);
     }
 
     /**

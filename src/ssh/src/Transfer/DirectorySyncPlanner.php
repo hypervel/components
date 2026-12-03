@@ -32,8 +32,10 @@ class DirectorySyncPlanner
         $filesToUpload = [];
         $skipped = [];
 
+        $directory = new RemoteDirectory($this->sftp, $remoteDirectory);
         foreach ($localFiles as $relativePath => $file) {
-            $remotePath = $this->joinRemotePath($remoteDirectory, $relativePath);
+            $relativePath = (string) $relativePath;
+            $remotePath = $directory->file($relativePath);
 
             if ($this->remoteFileIsCurrent($file, $remotePath, $checksum)) {
                 $skipped[] = $relativePath;
@@ -48,12 +50,24 @@ class DirectorySyncPlanner
             return new DirectorySyncPlan($filesToUpload, $skipped, [], []);
         }
 
-        return new DirectorySyncPlan(
-            $filesToUpload,
-            $skipped,
-            $this->extraneousRemoteFiles($remoteDirectory, array_keys($localFiles)),
-            $this->extraneousRemoteDirectories($localDirectory, $remoteDirectory),
-        );
+        $files = [];
+        $directories = [];
+        if ($this->sftp->exists($remoteDirectory)) {
+            $localDirectories = array_flip($this->localDirectories($localDirectory));
+
+            foreach ($this->walk($remoteDirectory) as $relativePath => $isDirectory) {
+                $remotePath = $this->joinRemotePath($remoteDirectory, $relativePath);
+                if ($isDirectory && ! isset($localDirectories[$relativePath])) {
+                    $directories[$relativePath] = $remotePath;
+                } elseif (! $isDirectory && ! isset($localFiles[$relativePath])) {
+                    $files[$relativePath] = $remotePath;
+                }
+            }
+
+            ksort($files);
+        }
+
+        return new DirectorySyncPlan($filesToUpload, $skipped, $files, $directories);
     }
 
     /**
@@ -67,15 +81,14 @@ class DirectorySyncPlanner
 
         foreach ($plan->filesToDelete() as $relativePath => $remotePath) {
             $this->sftp->delete($remotePath);
-            $deleted[] = $relativePath;
+            $deleted[] = (string) $relativePath;
         }
 
         $directories = $plan->directoriesToDelete();
-        uksort($directories, fn (string $left, string $right): int => substr_count($right, '/') <=> substr_count($left, '/'));
 
         foreach ($directories as $relativePath => $remotePath) {
             $this->sftp->removeDirectory($remotePath);
-            $deleted[] = rtrim($relativePath, '/') . '/';
+            $deleted[] = (string) $relativePath . '/';
         }
 
         return $deleted;
@@ -86,11 +99,18 @@ class DirectorySyncPlanner
      */
     protected function remoteFileIsCurrent(SplFileInfo $localFile, string $remotePath, bool $checksum): bool
     {
-        if (! $this->sftp->exists($remotePath)) {
+        $attributes = $this->sftp->entryAttributes($remotePath);
+        if ($attributes === null) {
             return false;
         }
-
-        if ($this->sftp->size($remotePath) !== $localFile->getSize()) {
+        if ($attributes->isLink()) {
+            throw new SftpException("The remote transfer path [{$remotePath}] is a symbolic link.");
+        }
+        if (! $attributes->isFile()) {
+            throw new SftpException("The remote transfer path [{$remotePath}] is not a regular file.");
+        }
+        $size = $attributes->size() ?? throw new SftpException("Remote path [{$remotePath}] did not include a size.");
+        if ($size !== $localFile->getSize()) {
             return false;
         }
 
@@ -100,46 +120,9 @@ class DirectorySyncPlanner
 
         // SFTP cannot preserve the source mtime, so a same-size remote file is
         // current when it is at least as new.
-        return $this->sftp->lastModified($remotePath) >= $localFile->getMTime();
-    }
+        $lastModified = $attributes->lastModified() ?? throw new SftpException("Remote path [{$remotePath}] did not include an mtime.");
 
-    /**
-     * Get remote files that are absent locally.
-     *
-     * @param array<int, string> $localRelativePaths
-     * @return array<string, string>
-     */
-    protected function extraneousRemoteFiles(string $remoteDirectory, array $localRelativePaths): array
-    {
-        $localSet = array_flip($localRelativePaths);
-        $files = [];
-
-        foreach ($this->remoteFiles($remoteDirectory) as $relativePath => $remotePath) {
-            if (! isset($localSet[$relativePath])) {
-                $files[$relativePath] = $remotePath;
-            }
-        }
-
-        return $files;
-    }
-
-    /**
-     * Get remote directories that are absent locally.
-     *
-     * @return array<string, string>
-     */
-    protected function extraneousRemoteDirectories(string $localDirectory, string $remoteDirectory): array
-    {
-        $localSet = array_flip($this->localDirectories($localDirectory));
-        $directories = [];
-
-        foreach ($this->remoteDirectories($remoteDirectory) as $relativePath => $remotePath) {
-            if (! isset($localSet[$relativePath])) {
-                $directories[$relativePath] = $remotePath;
-            }
-        }
-
-        return $directories;
+        return $lastModified >= $localFile->getMTime();
     }
 
     /**
@@ -149,7 +132,6 @@ class DirectorySyncPlanner
      */
     protected function localFiles(string $localDirectory): array
     {
-        $root = rtrim(realpath($localDirectory) ?: $localDirectory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
         $iterator = new RecursiveIteratorIterator(
             new RecursiveDirectoryIterator($localDirectory, RecursiveDirectoryIterator::SKIP_DOTS)
         );
@@ -160,7 +142,7 @@ class DirectorySyncPlanner
                 continue;
             }
 
-            $files[str_replace(DIRECTORY_SEPARATOR, '/', substr($file->getPathname(), strlen($root)))] = $file;
+            $files[str_replace(DIRECTORY_SEPARATOR, '/', $iterator->getSubPathname())] = $file;
         }
 
         ksort($files);
@@ -175,7 +157,6 @@ class DirectorySyncPlanner
      */
     protected function localDirectories(string $localDirectory): array
     {
-        $root = rtrim(realpath($localDirectory) ?: $localDirectory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
         $iterator = new RecursiveIteratorIterator(
             new RecursiveDirectoryIterator($localDirectory, RecursiveDirectoryIterator::SKIP_DOTS),
             RecursiveIteratorIterator::SELF_FIRST,
@@ -187,7 +168,7 @@ class DirectorySyncPlanner
                 continue;
             }
 
-            $directories[] = str_replace(DIRECTORY_SEPARATOR, '/', substr($file->getPathname(), strlen($root)));
+            $directories[] = str_replace(DIRECTORY_SEPARATOR, '/', $iterator->getSubPathname());
         }
 
         sort($directories);
@@ -196,63 +177,20 @@ class DirectorySyncPlanner
     }
 
     /**
-     * Get remote files keyed by relative path.
+     * Walk the remote tree, yielding directories after their children for deletion.
      *
-     * @return array<string, string>
+     * @return iterable<string, bool>
      */
-    protected function remoteFiles(string $remoteDirectory, string $relativeDirectory = ''): array
+    protected function walk(string $directory, string $prefix = ''): iterable
     {
-        $remotePath = $relativeDirectory === ''
-            ? rtrim($remoteDirectory, '/')
-            : $this->joinRemotePath($remoteDirectory, $relativeDirectory);
+        foreach ($this->sftp->entries($directory) as $name => $attributes) {
+            $relativePath = $prefix . $name;
+            if ($attributes->isDirectory()) {
+                yield from $this->walk($this->joinRemotePath($directory, $name), $relativePath . '/');
+            }
 
-        if (! $this->sftp->exists($remotePath)) {
-            return [];
+            yield $relativePath => $attributes->isDirectory();
         }
-
-        $files = [];
-
-        foreach ($this->sftp->files($remotePath) as $file) {
-            $relativePath = ltrim($relativeDirectory . '/' . $file, '/');
-            $files[$relativePath] = $this->joinRemotePath($remoteDirectory, $relativePath);
-        }
-
-        foreach ($this->sftp->directories($remotePath) as $directory) {
-            $relativePath = ltrim($relativeDirectory . '/' . $directory, '/');
-            $files += $this->remoteFiles($remoteDirectory, $relativePath);
-        }
-
-        ksort($files);
-
-        return $files;
-    }
-
-    /**
-     * Get remote directories keyed by relative path.
-     *
-     * @return array<string, string>
-     */
-    protected function remoteDirectories(string $remoteDirectory, string $relativeDirectory = ''): array
-    {
-        $remotePath = $relativeDirectory === ''
-            ? rtrim($remoteDirectory, '/')
-            : $this->joinRemotePath($remoteDirectory, $relativeDirectory);
-
-        if (! $this->sftp->exists($remotePath)) {
-            return [];
-        }
-
-        $directories = [];
-
-        foreach ($this->sftp->directories($remotePath) as $directory) {
-            $relativePath = ltrim($relativeDirectory . '/' . $directory, '/');
-            $directories[$relativePath] = $this->joinRemotePath($remoteDirectory, $relativePath);
-            $directories += $this->remoteDirectories($remoteDirectory, $relativePath);
-        }
-
-        ksort($directories);
-
-        return $directories;
     }
 
     /**

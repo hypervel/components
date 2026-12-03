@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Ssh\Auth;
 
+use Hypervel\Ssh\Keys\KeyPair;
 use Hypervel\Ssh\Keys\PrivateKey;
 use Hypervel\Ssh\Keys\PublicKey;
 
@@ -13,6 +14,9 @@ class PrivateKeyCredential extends Credential
         protected PrivateKey $privateKey,
         protected ?PublicKey $publicKey = null,
     ) {
+        if ($publicKey !== null) {
+            KeyPair::fromParts($privateKey, $publicKey);
+        }
     }
 
     /**

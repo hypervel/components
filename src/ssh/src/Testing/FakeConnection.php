@@ -6,6 +6,7 @@ namespace Hypervel\Ssh\Testing;
 
 use Closure;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Ssh\Command\SudoInput;
 use Hypervel\Ssh\CommandResult;
 use Hypervel\Ssh\Connection;
 use Hypervel\Ssh\OperationContext;
@@ -42,7 +43,7 @@ class FakeConnection extends Connection
         string $command,
         ?callable $output = null,
         #[SensitiveParameter]
-        ?string $input = null,
+        SudoInput|string|null $input = null,
         bool $pty = false,
         bool $capture = true,
     ): CommandResult {

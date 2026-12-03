@@ -8,16 +8,20 @@ use Closure;
 use ErrorException;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Ssh\Command\CommandString;
 use Hypervel\Ssh\Command\StreamType;
+use Hypervel\Ssh\Command\SudoInput;
 use Hypervel\Ssh\CommandResult;
 use Hypervel\Ssh\Connection;
 use Hypervel\Ssh\Events\CommandExecuted;
 use Hypervel\Ssh\Events\CommandFailed;
+use Hypervel\Ssh\Events\FileTransferFailed;
 use Hypervel\Ssh\Events\FileUploaded;
 use Hypervel\Ssh\Events\TerminalOpened;
 use Hypervel\Ssh\Events\TunnelOpened;
 use Hypervel\Ssh\Exceptions\CommandException;
 use Hypervel\Ssh\Exceptions\SftpException;
+use Hypervel\Ssh\Exceptions\SudoAuthenticationException;
 use Hypervel\Ssh\OperationContext;
 use Hypervel\Ssh\Sftp\Sftp;
 use Hypervel\Ssh\Support\Deadline;
@@ -97,14 +101,21 @@ class ConnectionTest extends TestCase
     {
         $dispatcher = Double::for(Dispatcher::class)->strict();
         $dispatcher->expects('hasListeners')->with(CommandFailed::class)->returns(true);
-        $dispatcher->expects('dispatch')->with(Argument::type(CommandFailed::class));
+        $dispatcher->expects('dispatch')->with(Argument::capture($event));
 
         $connection = new ConnectionHarness(
-            result: CommandResult::failure(exitCode: 2, command: 'false'),
+            result: CommandResult::failure(2, 'private output', 'private errors', 'false'),
             events: $dispatcher,
+            captureOutputInEvents: false,
         );
 
-        $this->assertTrue($connection->run($this->context(), 'false')->failed());
+        $result = $connection->run($this->context(), 'false');
+        $this->assertTrue($result->failed());
+        $this->assertSame('private output', $result->output());
+        $this->assertInstanceOf(CommandFailed::class, $event);
+        $this->assertInstanceOf(CommandException::class, $event->exception);
+        $this->assertSame('', $event->exception->result()?->output());
+        $this->assertSame('', $event->exception->result()?->errorOutput());
     }
 
     /**
@@ -225,7 +236,7 @@ class ConnectionTest extends TestCase
             $stderr = fopen('php://temp', 'r+');
             $this->assertIsResource($stdout);
             $this->assertIsResource($stderr);
-            $connection = new ConnectionCommandHarness($stdout, $stderr, readRealStreams: true);
+            $connection = new ConnectionCommandHarness($stdout, $stderr);
 
             $result = $connection->execute('input');
 
@@ -379,13 +390,50 @@ class ConnectionTest extends TestCase
         $this->assertStringContainsString('/var/tmp/hypervel/hypervel-ssh-upload-', $connection->commands[0]);
         $this->assertStringContainsString('/etc/app.conf', $connection->commands[0]);
         $this->assertStringNotContainsString('secret', $connection->commands[0]);
-        $this->assertSame(["secret\n"], $connection->inputs);
+        $input = $connection->inputs[0];
+        $this->assertInstanceOf(SudoInput::class, $input);
+        $this->assertSame('', $input->take());
+        $input->filter(CommandString::SUDO_PROMPT, false);
+        $this->assertSame("secret\n", $input->take());
         $this->assertSame(1, $sftp->deleteCount);
 
         $temporaryPath = array_key_first($sftp->modes);
         $this->assertIsString($temporaryPath);
         $this->assertSame(0600, $sftp->modes[$temporaryPath]);
         $this->assertSame('', $sftp->contentsAtChmod[$temporaryPath]);
+    }
+
+    public function testFailedPrivilegedUploadKeepsResultAndTraceOutputPrivate(): void
+    {
+        $sentinel = 'private-install-output';
+        $localPath = $this->tempDir . '/config';
+        file_put_contents($localPath, 'config');
+        $failure = new SudoAuthenticationException(CommandResult::failure(1, $sentinel));
+        $events = Double::for(Dispatcher::class)->strict();
+        $events->allows('hasListeners')->with(CommandFailed::class)->returns(false);
+        $events->expects('hasListeners')->with(FileTransferFailed::class)->returns(true);
+        $events->expects('dispatch')->with(Argument::capture($event));
+        $connection = new PrivilegedUploadConnection(new ConnectionTestSftp($this->tempDir . '/remote'), runException: $failure, events: $events);
+
+        $previous = ini_set('zend.exception_ignore_args', '0');
+        try {
+            $connection->upload($this->context(), $localPath, '/config', sudo: true);
+            $this->fail('Expected the install to fail.');
+        } catch (SudoAuthenticationException $exception) {
+            $this->assertSame($failure, $exception);
+            $this->assertSame($sentinel, $exception->result()?->output());
+        } finally {
+            ini_set('zend.exception_ignore_args', $previous);
+        }
+
+        $this->assertInstanceOf(FileTransferFailed::class, $event);
+        $this->assertInstanceOf(SudoAuthenticationException::class, $event->exception);
+        $this->assertSame('', $event->exception->result()?->output());
+        foreach ($event->exception->getTrace() as $frame) {
+            if (str_starts_with($frame['class'] ?? '', 'Hypervel\Ssh\\')) {
+                $this->assertStringNotContainsString($sentinel, print_r($frame['args'] ?? [], true));
+            }
+        }
     }
 
     /**
@@ -769,11 +817,12 @@ class ConnectionHarness extends Connection
         CommandResult $result,
         Dispatcher $events,
         protected array $monotonicTimes = [],
+        bool $captureOutputInEvents = true,
     ) {
         parent::__construct(
             session: true,
             target: new TargetIdentity('node.internal', 22, 'deploy'),
-            captureOutputInEvents: true,
+            captureOutputInEvents: $captureOutputInEvents,
             events: $events,
         );
 
@@ -797,7 +846,7 @@ class ConnectionHarness extends Connection
         OperationContext $context,
         string $command,
         ?callable $output,
-        ?string $input,
+        SudoInput|string|null $input,
         bool $pty,
         bool $capture = true,
     ): CommandResult {
@@ -821,7 +870,7 @@ class ConnectionHealthHarness extends Connection
         OperationContext $context,
         string $command,
         ?callable $output,
-        ?string $input,
+        SudoInput|string|null $input,
         bool $pty,
         bool $capture = true,
     ): CommandResult {
@@ -871,7 +920,6 @@ class ConnectionCommandHarness extends Connection
         protected bool $stderrAvailable = true,
         protected bool $eofResult = true,
         protected bool $captureInputAtEof = false,
-        protected bool $readRealStreams = false,
     ) {
         parent::__construct(session: true);
     }
@@ -920,25 +968,6 @@ class ConnectionCommandHarness extends Connection
         }
 
         throw new RuntimeException("Unexpected SSH2 function [{$function}].");
-    }
-
-    /**
-     * Read controlled command output unless the real stream behavior is under test.
-     *
-     * @param resource $stdoutStream
-     * @param resource $stderrStream
-     * @return array{0: string, 1: string}
-     */
-    protected function readCommandStreams(
-        mixed $stdoutStream,
-        mixed $stderrStream,
-        ?callable $output,
-        int $readTimeout,
-        bool $capture = true,
-    ): array {
-        return $this->readRealStreams
-            ? parent::readCommandStreams($stdoutStream, $stderrStream, $output, $readTimeout, $capture)
-            : ['', ''];
     }
 }
 
@@ -1001,9 +1030,12 @@ class PrivilegedUploadConnection extends TransferEventConnection
         ConnectionTestSftp $sftp,
         string $remoteTemporaryDirectory = '/tmp',
         protected ?RuntimeException $runException = null,
+        ?Dispatcher $events = null,
     ) {
-        $events = Double::for(Dispatcher::class)->strict();
-        $events->allows('hasListeners')->returns(false);
+        if ($events === null) {
+            $events = Double::for(Dispatcher::class)->strict();
+            $events->allows('hasListeners')->returns(false);
+        }
 
         parent::__construct($sftp, $events, $remoteTemporaryDirectory);
     }
@@ -1015,7 +1047,7 @@ class PrivilegedUploadConnection extends TransferEventConnection
         OperationContext $context,
         string $command,
         ?callable $output,
-        ?string $input,
+        SudoInput|string|null $input,
         bool $pty,
         bool $capture = true,
     ): CommandResult {

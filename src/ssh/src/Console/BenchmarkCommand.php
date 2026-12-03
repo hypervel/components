@@ -84,6 +84,8 @@ COMMAND;
 
     protected bool $stopping = false;
 
+    protected ?int $interruptSignal = null;
+
     /**
      * @var list<string>
      */
@@ -160,7 +162,8 @@ COMMAND;
         }
 
         $this->credential = $this->resolveSshCredential();
-        $this->trap([SIGINT, SIGTERM], function (): void {
+        $this->trap([SIGINT, SIGTERM], function (int $signal): void {
+            $this->interruptSignal = $signal;
             $this->stopping = true;
         });
 
@@ -177,8 +180,6 @@ COMMAND;
 
                 $this->runScenario($scenario);
             }
-
-            $this->displayResults();
         } catch (Throwable $exception) {
             $primaryException = $exception;
         }
@@ -189,11 +190,17 @@ COMMAND;
             $primaryException = Coroutine::preferCancellation($primaryException, $cleanupException);
         }
 
+        try {
+            $this->displayResults();
+        } catch (Throwable $exception) {
+            $primaryException = Coroutine::preferCancellation($primaryException, $exception);
+        }
+
         if ($primaryException !== null) {
             throw $primaryException;
         }
 
-        return self::SUCCESS;
+        return $this->interruptSignal === null ? self::SUCCESS : 128 + $this->interruptSignal;
     }
 
     /**
@@ -202,6 +209,7 @@ COMMAND;
     protected function prepareBenchmark(): void
     {
         $this->stopping = false;
+        $this->interruptSignal = null;
         $this->results = [];
         $this->remoteScratchDirectories = [];
         $this->createdRemoteScratchDirectories = [];
@@ -261,26 +269,28 @@ COMMAND;
             $metrics = new Metrics($this->rounds * count($this->sshTargets));
             $startedAt = hrtime(true);
 
-            for ($round = 0; $round < $this->rounds && ! $this->stopping; ++$round) {
-                foreach ($this->sshTargets as $target) {
-                    if ($this->stopping) {
-                        break;
-                    }
+            try {
+                for ($round = 0; $round < $this->rounds && ! $this->stopping; ++$round) {
+                    foreach ($this->sshTargets as $target) {
+                        if ($this->stopping) {
+                            break;
+                        }
 
-                    $operationStartedAt = hrtime(true);
+                        $operationStartedAt = hrtime(true);
 
-                    try {
-                        $bytes = $this->runProbe($this->newSshConnection($target, $this->credential(), $pooled), $capture);
-                        $metrics->record(hrtime(true) - $operationStartedAt, $bytes);
-                    } catch (Throwable $exception) {
-                        $metrics->failed(hrtime(true) - $operationStartedAt);
+                        try {
+                            $bytes = $this->runProbe($this->newSshConnection($target, $this->credential(), $pooled), $capture);
+                            $metrics->record(hrtime(true) - $operationStartedAt, $bytes);
+                        } catch (Throwable $exception) {
+                            $metrics->failed(hrtime(true) - $operationStartedAt);
 
-                        throw $exception;
+                            throw $exception;
+                        }
                     }
                 }
+            } finally {
+                $this->storeResult("{$scenario}:{$captureLabel}", $scenario, $captureLabel, $metrics, $startedAt);
             }
-
-            $this->storeResult("{$scenario}:{$captureLabel}", $scenario, $captureLabel, $metrics, $startedAt);
         }
     }
 
@@ -372,36 +382,32 @@ COMMAND;
         $this->createRemoteScratchDirectories();
 
         for ($warmup = 0; $warmup < $this->warmups && ! $this->stopping; ++$warmup) {
-            $this->runTransferRound($localPayload, measured: false);
+            $this->runTransferRound($localPayload);
         }
 
         $uploadMetrics = new Metrics($this->rounds * count($this->sshTargets));
         $downloadMetrics = new Metrics($this->rounds * count($this->sshTargets));
         $scenarioStartedAt = hrtime(true);
 
-        for ($round = 0; $round < $this->rounds && ! $this->stopping; ++$round) {
-            [$uploads, $downloads] = $this->runTransferRound($localPayload, measured: true);
-            $this->recordBranchMeasurements($uploadMetrics, $uploads);
-            $this->recordBranchMeasurements($downloadMetrics, $downloads);
+        try {
+            for ($round = 0; $round < $this->rounds && ! $this->stopping; ++$round) {
+                $this->runTransferRound($localPayload, $uploadMetrics, $downloadMetrics);
+            }
+        } finally {
+            $this->storeResult('transfer:upload', 'transfer upload', null, $uploadMetrics, $scenarioStartedAt);
+            $this->storeResult('transfer:download', 'transfer download', null, $downloadMetrics, $scenarioStartedAt);
         }
-
-        $this->storeResult('transfer:upload', 'transfer upload', null, $uploadMetrics, $scenarioStartedAt);
-        $this->storeResult('transfer:download', 'transfer download', null, $downloadMetrics, $scenarioStartedAt);
     }
 
     /**
      * Run one parallel transfer round.
-     *
-     * @return array{0: array<int, array{duration: int, bytes: int, failed: bool}>, 1: array<int, array{duration: int, bytes: int, failed: bool}>}
      */
-    protected function runTransferRound(string $localPayload, bool $measured): array
+    protected function runTransferRound(string $localPayload, ?Metrics $uploads = null, ?Metrics $downloads = null): void
     {
-        $uploads = [];
-        $downloads = [];
         $operations = [];
 
         foreach ($this->sshTargets as $key => $target) {
-            $operations[$key] = function () use ($key, $target, $localPayload, $measured, &$uploads, &$downloads): void {
+            $operations[$key] = function () use ($target, $localPayload, $uploads, $downloads): void {
                 $connection = $this->newSshConnection($target, $this->credential(), pooled: true);
                 $remotePath = $this->remoteScratchDirectories[$target['endpoint']] . '/payload-' . bin2hex(random_bytes(8));
                 $localDownload = $this->localScratchDirectory() . '/download-' . bin2hex(random_bytes(8));
@@ -416,28 +422,32 @@ COMMAND;
                     try {
                         $remoteUploadAttempted = true;
                         $bytes = $connection->upload($localPayload, $remotePath);
-                        $uploads[$key] = ['duration' => hrtime(true) - $startedAt, 'bytes' => $bytes, 'failed' => false];
+                        $uploads?->record(hrtime(true) - $startedAt, $bytes);
                     } catch (Throwable $exception) {
-                        $uploads[$key] = ['duration' => hrtime(true) - $startedAt, 'bytes' => 0, 'failed' => true];
+                        $uploads?->failed(hrtime(true) - $startedAt);
 
                         throw $exception;
                     }
 
                     $startedAt = hrtime(true);
+                    $duration = null;
+                    $bytes = 0;
 
                     try {
                         $bytes = $connection->download($remotePath, $localDownload);
-                        $downloads[$key] = ['duration' => hrtime(true) - $startedAt, 'bytes' => $bytes, 'failed' => false];
+                        $duration = hrtime(true) - $startedAt;
+
+                        if (filesize($localDownload) !== $this->payloadBytes
+                            || hash_file('sha256', $localDownload) !== $this->workloadPayload()->sha256()) {
+                            throw new SshException("SSH benchmark transfer verification failed for [{$target['endpoint']}].");
+                        }
                     } catch (Throwable $exception) {
-                        $downloads[$key] = ['duration' => hrtime(true) - $startedAt, 'bytes' => 0, 'failed' => true];
+                        $downloads?->failed($duration ?? hrtime(true) - $startedAt, $bytes);
 
                         throw $exception;
                     }
 
-                    if (filesize($localDownload) !== $this->payloadBytes
-                        || hash_file('sha256', $localDownload) !== $this->workloadPayload()->sha256()) {
-                        throw new SshException("SSH benchmark transfer verification failed for [{$target['endpoint']}].");
-                    }
+                    $downloads?->record($duration, $bytes);
                 } catch (Throwable $exception) {
                     $operationException = $exception;
                 } finally {
@@ -465,16 +475,10 @@ COMMAND;
                 if ($operationException !== null) {
                     throw $operationException;
                 }
-
-                if (! $measured) {
-                    unset($uploads[$key], $downloads[$key]);
-                }
             };
         }
 
         parallel($operations, $this->concurrency);
-
-        return [$uploads, $downloads];
     }
 
     /**
@@ -483,56 +487,44 @@ COMMAND;
     protected function runTunnelScenario(): void
     {
         for ($warmup = 0; $warmup < $this->warmups && ! $this->stopping; ++$warmup) {
-            $this->runTunnelRound(measured: false);
+            $this->runTunnelRound();
         }
 
         $metrics = new Metrics($this->rounds * count($this->sshTargets));
         $scenarioStartedAt = hrtime(true);
 
-        for ($round = 0; $round < $this->rounds && ! $this->stopping; ++$round) {
-            $measurements = $this->runTunnelRound(measured: true);
-            $this->recordBranchMeasurements($metrics, $measurements);
+        try {
+            for ($round = 0; $round < $this->rounds && ! $this->stopping; ++$round) {
+                $this->runTunnelRound($metrics);
+            }
+        } finally {
+            $this->storeResult('tunnel', 'tunnel', null, $metrics, $scenarioStartedAt);
         }
-
-        $this->storeResult('tunnel', 'tunnel', null, $metrics, $scenarioStartedAt);
     }
 
     /**
      * Run one parallel tunnel round.
-     *
-     * @return array<int, array{duration: int, bytes: int, failed: bool}>
      */
-    protected function runTunnelRound(bool $measured): array
+    protected function runTunnelRound(?Metrics $metrics = null): void
     {
-        $measurements = [];
         $operations = [];
 
         foreach ($this->sshTargets as $key => $target) {
-            $operations[$key] = function () use ($key, $target, $measured, &$measurements): void {
+            $operations[$key] = function () use ($target, $metrics): void {
                 $startedAt = hrtime(true);
-                $failed = false;
-
                 try {
                     $this->roundTripTunnel($this->newSshConnection($target, $this->credential(), pooled: true));
                 } catch (Throwable $exception) {
-                    $failed = true;
+                    $metrics?->failed(hrtime(true) - $startedAt);
 
                     throw $exception;
-                } finally {
-                    if ($measured) {
-                        $measurements[$key] = [
-                            'duration' => hrtime(true) - $startedAt,
-                            'bytes' => $failed ? 0 : $this->payloadBytes * 2,
-                            'failed' => $failed,
-                        ];
-                    }
                 }
+
+                $metrics?->record(hrtime(true) - $startedAt, $this->payloadBytes * 2);
             };
         }
 
         parallel($operations, $this->concurrency);
-
-        return $measurements;
     }
 
     /**
@@ -789,6 +781,7 @@ COMMAND;
     {
         $payload = [
             'command' => 'ssh:benchmark',
+            'interrupted' => $this->interruptSignal !== null,
             'runtime' => [
                 'php' => PHP_VERSION,
                 'swoole' => defined('SWOOLE_VERSION') ? (string) constant('SWOOLE_VERSION') : null,
@@ -817,6 +810,10 @@ COMMAND;
             $this->line(json_encode($payload, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
 
             return;
+        }
+
+        if ($this->interruptSignal !== null) {
+            $this->components->warn('Interrupted. These results cover completed operations only.');
         }
 
         $rows = [];
