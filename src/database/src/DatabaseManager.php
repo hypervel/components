@@ -208,7 +208,7 @@ class DatabaseManager implements ConnectionResolverInterface
             );
 
             if ($connectionName->isWrite()) {
-                $connection->useWriteConnectionWhenReading();
+                $connection->useWriteConnectionExclusively();
             }
 
             $this->connections[$connectionName->requested] = $connection;

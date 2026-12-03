@@ -173,7 +173,7 @@ class ConnectionLease implements NonCopyableContext
     {
         if ($this->pooledConnection === null
             || $this->connection->hasPinnedSession()
-            || ($this->connection->hasModifiedRecords() && $this->pool->retainsSessionsAfterWrites())
+            || ($this->connection->hasWritesForSessionRetention() && $this->pool->retainsSessionsAfterWrites())
         ) {
             return;
         }

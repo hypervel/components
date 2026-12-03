@@ -145,9 +145,19 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     protected bool $recordsModified = false;
 
     /**
+     * Earlier writes still own their physical writer while sticky reads are suspended.
+     */
+    private bool $recordsModifiedBeforeReadPdo = false;
+
+    /**
      * Indicates if the connection should use the write connection when reading.
      */
     protected bool $readOnWriteConnection = false;
+
+    /**
+     * Whether this logical connection was resolved with an explicit ::write suffix.
+     */
+    private bool $writeConnectionOnly = false;
 
     /**
      * The configured read / write type for derived single-role connections.
@@ -1307,12 +1317,14 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
         $this->readWriteType = $this->config[self::READ_WRITE_TYPE_CONFIG_KEY] ?? null;
         $this->latestReadWriteTypeRetrieved = null;
         $this->readOnWriteConnection = false;
+        $this->writeConnectionOnly = false;
 
         // Reset pretend mode (defensive - normally reset by finally block)
         $this->pretending = false;
 
         // Reset record modification state
         $this->recordsModified = false;
+        $this->recordsModifiedBeforeReadPdo = false;
 
         // Reset execution errors for the next borrow window.
         $this->errorCount = 0;
@@ -1551,6 +1563,16 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     }
 
     /**
+     * Determine if a write still needs its original writer, including during usingReadPdo().
+     *
+     * @internal
+     */
+    public function hasWritesForSessionRetention(): bool
+    {
+        return $this->recordsModified || $this->recordsModifiedBeforeReadPdo;
+    }
+
+    /**
      * Indicate if any records have been modified.
      */
     public function recordsHaveBeenModified(bool $value = true): void
@@ -1606,9 +1628,20 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      */
     public function useWriteConnectionWhenReading(bool $value = true): static
     {
-        $this->readOnWriteConnection = $value;
+        $this->readOnWriteConnection = $this->writeConnectionOnly || $value;
 
         return $this;
+    }
+
+    /**
+     * Keep an explicit writer connection on its writer across read preference changes.
+     *
+     * @internal
+     */
+    public function useWriteConnectionExclusively(): void
+    {
+        $this->writeConnectionOnly = true;
+        $this->useWriteConnectionWhenReading();
     }
 
     /**
@@ -1629,6 +1662,33 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
             return $callback($this);
         } finally {
             $this->useWriteConnectionWhenReading($readOnWriteConnection);
+        }
+    }
+
+    /**
+     * Execute the given callback using the read connection for reads, even if the connection is sticky.
+     *
+     * @template TReturn
+     *
+     * @param Closure($this): TReturn $callback
+     * @return TReturn
+     */
+    public function usingReadPdo(Closure $callback): mixed
+    {
+        $readOnWriteConnection = $this->readOnWriteConnection;
+        $recordsModified = $this->recordsModified;
+        $previousWrites = $this->recordsModifiedBeforeReadPdo;
+
+        $this->recordsModifiedBeforeReadPdo = $previousWrites || $recordsModified;
+        $this->recordsModified = false;
+        $this->readOnWriteConnection = $this->writeConnectionOnly;
+
+        try {
+            return $callback($this);
+        } finally {
+            $this->recordsModifiedBeforeReadPdo = $previousWrites;
+            $this->recordsModified = $recordsModified || $this->recordsModified;
+            $this->readOnWriteConnection = $this->writeConnectionOnly || $readOnWriteConnection;
         }
     }
 

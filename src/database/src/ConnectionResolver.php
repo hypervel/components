@@ -119,7 +119,9 @@ class ConnectionResolver implements ConnectionResolverInterface
                 $connection->setReadWriteType($connectionName->role);
             }
 
-            if ($connectionName->isWrite()) {
+            if ($connectionName->isWrite() && ! $sharedInMemorySqlite) {
+                $connection->useWriteConnectionExclusively();
+            } elseif ($connectionName->isWrite()) {
                 $connection->useWriteConnectionWhenReading();
             }
 
