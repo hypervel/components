@@ -41,13 +41,14 @@ class AuthorizationApprovalTest extends TestCase
         [$listener, $browsers, $sessions] = $this->listener();
         $browser = ['id' => 'browser', 'provider' => 'users', 'user_id' => '42', 'expires_at' => 9999999999];
         $browsers->expects('forUser')->with('web', 'users', '42')->returns($browser);
-        $browsers->expects('sessionId')->with('browser', 'https://issuer.example')->returns('session');
+        $browsers->expects('sessionId')->with('browser', 'https://issuer.example', 'client')->returns('session');
         $sessions->expects('record')->with($browser, 'web', Argument::same($event->client), Argument::satisfies(fn (array $identity): bool => $identity['sid'] === 'session' && $identity['offline_access'] === $offline))
-            ->returns(new ClientSession);
+            ->returns(new ClientSession(['id' => 'participation']));
         $listener->handle($event);
         $this->assertSame(['name'], $event->attributes['oidc']['approved_claims']);
         $this->assertSame($offline, $event->attributes['oidc']['offline_access']);
         $this->assertSame('session', $event->attributes['oidc']['sid']);
+        $this->assertSame('participation', $event->attributes['oidc']['client_session_id']);
         $this->assertSame($browser['expires_at'], $event->attributes['oidc']['sid_expires_at']);
         $this->assertSame('nonce', $event->attributes['oidc']['nonce']);
         $this->assertSame('organization', $event->attributes['organization_id']);

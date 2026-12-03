@@ -64,13 +64,16 @@ class BrowserSession
     {
         $name = $this->cookieName($guard);
         $queued = $this->cookies->queued($name);
-        $value = $queued === null ? $this->cookies->get($name) : $queued->getValue();
+        $value = $queued === null ? $this->cookies->getDecrypted($name) : $queued->getValue();
 
-        if (! is_string($value) || $value === '') {
+        if ($value === null || $value === '') {
             return null;
         }
 
-        return json_decode($value, true, 8, JSON_THROW_ON_ERROR);
+        $session = json_decode($value, true, 8);
+
+        return is_array($session) && is_string($session['id'] ?? null) && is_string($session['provider'] ?? null)
+            && is_string($session['user_id'] ?? null) && is_int($session['expires_at'] ?? null) ? $session : null;
     }
 
     /**
@@ -113,11 +116,11 @@ class BrowserSession
     }
 
     /**
-     * Derive an issuer-specific identifier without growing the browser cookie.
+     * Derive a separate identifier for each issuer and relying party without growing the browser cookie.
      */
-    public function sessionId(string $browserId, string $issuer): string
+    public function sessionId(string $browserId, string $issuer, string $clientId): string
     {
-        return rtrim(strtr(base64_encode(hash_hmac('sha256', $issuer, $browserId, true)), '+/', '-_'), '=');
+        return rtrim(strtr(base64_encode(hash_hmac('sha256', json_encode([$issuer, $clientId], JSON_THROW_ON_ERROR), $browserId, true)), '+/', '-_'), '=');
     }
 
     /**

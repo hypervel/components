@@ -101,7 +101,10 @@ class ClaimResolver
     public function requested(array $scopes, array $explicit, Client $client): array
     {
         $settings = $this->settings->resolve();
-        $allowed = $settings->claimsForScopes($client->scopes ?? array_keys($settings->scopeClaims));
+        $allowed = $settings->claimsForScopes(array_values(array_filter(
+            array_keys($settings->scopeClaims),
+            static fn (int|string $scope): bool => $client->hasScope((string) $scope),
+        )));
         $requested = $explicit;
 
         // Code and device flows issue access tokens, so scope-derived profile claims belong in UserInfo.

@@ -58,8 +58,10 @@ class BrowserSessionTest extends TestCase
             return new Response;
         });
         $this->assertSame([], $jar->getQueuedCookies());
-        $this->assertNotSame($sessions->sessionId($session['id'], 'https://one.example'), $sessions->sessionId($session['id'], 'https://two.example'));
-        $this->assertSame(43, strlen($sessions->sessionId($session['id'], 'https://one.example')));
+        $sid = $sessions->sessionId($session['id'], 'https://one.example', 'client-a');
+        $this->assertNotSame($sid, $sessions->sessionId($session['id'], 'https://two.example', 'client-a'));
+        $this->assertNotSame($sid, $sessions->sessionId($session['id'], 'https://one.example', 'client-b'));
+        $this->assertSame(43, strlen($sid));
 
         $participation->expects('endBrowser')->with($session['id'], 'web')->returns(1);
         $sessions->end('web');
@@ -75,6 +77,7 @@ class BrowserSessionTest extends TestCase
         RequestContext::set($request = Request::create('https://auth.example.com/login', cookies: [
             $sessions->cookieName('web') => '{"id":"forged","provider":"users","user_id":"42","expires_at":9999999999}',
         ]));
+        $this->assertNull($sessions->get('web'));
         $middleware->handle($request, function () use ($sessions): Response {
             $this->assertNull($sessions->get('web'));
 

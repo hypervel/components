@@ -60,6 +60,10 @@ class UserInfoController
                 throw new IdentityUnavailableException('The access token has no OpenID identity.');
             }
 
+            if ($identity['iss'] !== $this->servers->settings()->issuer || $identity['aud'] !== (string) $token->client_id) {
+                throw new IdentityUnavailableException('The identity credential no longer belongs to this issuer and client.');
+            }
+
             $client = $this->clients->findActive($token->client_id)
                 ?? throw new IdentityUnavailableException('The authorizing client is unavailable.');
             $claims = $this->users->withUser($token, fn (OidcAuthenticatable $user): array => [

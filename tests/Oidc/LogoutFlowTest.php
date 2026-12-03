@@ -33,6 +33,7 @@ class LogoutFlowTest extends FeatureTestCase
         $this->authorize($other);
         $this->assertSame(2, ClientSession::count());
         $this->assertSame(1, ClientSession::query()->distinct()->count('browser_id'));
+        $this->assertSame(2, ClientSession::query()->distinct()->count('sid'));
 
         if ($revoked) {
             $client->forceFill(['revoked' => true])->save();
@@ -93,6 +94,29 @@ class LogoutFlowTest extends FeatureTestCase
         }
 
         $this->assertGuest('web');
+    }
+
+    public function testDeletedClientHintCanEndGuestParticipationWithoutGrantingARedirect(): void
+    {
+        Bus::fake();
+        $this->actingAs(User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused']), 'web');
+        $client = $this->client();
+        $hint = $this->authorize($client);
+        $other = $this->client();
+        $this->authorize($other);
+        $client->delete();
+        $guard = $this->app->make(AuthManager::class)->guard('web');
+        $this->app->make('session')->forget($guard->getName());
+        $guard->forgetUser();
+
+        $url = '/oidc/logout?' . http_build_query(['id_token_hint' => $hint]);
+        $this->get($url . '&post_logout_redirect_uri=' . urlencode('https://rp.example/logged-out?from=app'))
+            ->assertHeaderMissing('Location');
+        $this->assertTrue(ClientSession::query()->where('client_id', $other->id)->exists());
+
+        $this->get($url)->assertSuccessful()->assertHeaderMissing('Location');
+        $this->assertSame(0, ClientSession::count());
+        Bus::assertDispatched(SendBackChannelLogout::class, fn (SendBackChannelLogout $job): bool => $job->clientId === $other->id);
     }
 
     public function testProtocolPostRedirectsToGetBeforeReadingBrowserAuthentication(): void

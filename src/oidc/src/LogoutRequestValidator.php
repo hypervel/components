@@ -34,7 +34,7 @@ class LogoutRequestValidator
         // Ending existing participation must remain possible after client revocation or membership removal.
         $client = $clientId === null ? null : $this->clients->find($clientId);
 
-        if ($clientId !== null && $client === null) {
+        if ($clientId !== null && $client === null && $hint === null) {
             throw OAuthServerException::invalidRequest('client_id');
         }
 

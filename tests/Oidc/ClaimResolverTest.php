@@ -10,6 +10,7 @@ use Hypervel\Oidc\Contracts\OidcAuthenticatable;
 use Hypervel\Oidc\Contracts\OidcSettingsResolver;
 use Hypervel\Oidc\OidcSettings;
 use Hypervel\Oidc\Token;
+use Hypervel\Passport\Passport;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -54,6 +55,19 @@ class ClaimResolverTest extends TestCase
 
         $client = new Client(['scopes' => ['openid', 'email']]);
         $this->assertSame([], $resolver->requested(['email'], $explicit, $client)['id_token']);
+    }
+
+    public function testClientClaimLimitsFollowPassportsInheritedScopePolicy(): void
+    {
+        $resolver = $this->resolver(['openid' => [], 'profile:extended' => ['name']]);
+        $client = new Client(['scopes' => ['profile']]);
+        $explicit = $resolver->parse(null);
+
+        Passport::$withInheritedScopes = false;
+        $this->assertSame([], $resolver->requested(['profile:extended'], $explicit, $client)['userinfo']);
+        Passport::$withInheritedScopes = true;
+        $this->assertArrayHasKey('name', $resolver->requested(['profile:extended'], $explicit, $client)['userinfo']);
+        $this->assertSame([], $resolver->requested(['openid'], $explicit, $client)['userinfo'] ?? []);
     }
 
     public function testReleaseCannotRestoreDeniedClaimsOrOverwriteProtocolClaims(): void

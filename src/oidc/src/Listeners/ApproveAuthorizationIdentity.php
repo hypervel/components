@@ -64,9 +64,9 @@ class ApproveAuthorizationIdentity
 
         if ($event->grantType === 'authorization_code') {
             $browser = $this->browsers->forUser($event->guard, $event->provider, (string) $event->user->getAuthIdentifier());
-            $identity['sid'] = $this->browsers->sessionId($browser['id'], $identity['iss']);
+            $identity['sid'] = $this->browsers->sessionId($browser['id'], $identity['iss'], $identity['aud']);
             $identity['sid_expires_at'] = $browser['expires_at'];
-            $this->sessions->record($browser, $event->guard, $event->client, $identity);
+            $identity['client_session_id'] = $this->sessions->record($browser, $event->guard, $event->client, $identity)->getKey();
         }
 
         $event->attributes['oidc'] = $identity;

@@ -4,17 +4,21 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Oidc;
 
+use Hypervel\Database\Eloquent\Attributes\Table;
+use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Oidc\BackChannelLogoutDispatcher;
 use Hypervel\Oidc\Client;
 use Hypervel\Oidc\ClientSession;
 use Hypervel\Oidc\ClientSessionRepository;
 use Hypervel\Oidc\Contracts\OidcSettingsResolver;
 use Hypervel\Oidc\Exceptions\IdentityUnavailableException;
+use Hypervel\Oidc\Oidc;
 use Hypervel\Oidc\OidcSettings;
 use Hypervel\Oidc\SubjectGenerator;
 use Hypervel\Oidc\Token;
 use Hypervel\Passport\ClientRepository;
 use Hypervel\Support\Facades\Date;
+use Hypervel\Support\Facades\Schema;
 use Hypervel\Tests\Oidc\Fixtures\FeatureTestCase;
 use Hypervel\Tests\Oidc\Fixtures\User;
 use JMac\Testing\Double;
@@ -28,6 +32,8 @@ class ClientSessionRepositoryTest extends FeatureTestCase
 
     public function testRepeatedAuthorizationReusesParticipationAndUpdatesOnlyTheSubject(): void
     {
+        Schema::table('oidc_client_sessions', static fn (Blueprint $table) => $table->renameColumn('id', 'participation_id'));
+        Oidc::useClientSessionModel(CustomKeyClientSession::class);
         $client = $this->app->make(ClientRepository::class)->createAuthorizationCodeGrantClient('App', ['https://app.example/callback'], confidential: false);
         $client = Client::findOrFail($client->id);
         $settings = Double::for(OidcSettingsResolver::class)->strict();
@@ -39,21 +45,22 @@ class ClientSessionRepositoryTest extends FeatureTestCase
         $repository = $this->app->make(ClientSessionRepository::class);
         $session = $repository->record($browser, 'web', $client, $identity);
         $initialSubject = $session->subject;
-        $this->assertSame($session->id, $repository->record($browser, 'web', $client, $identity)->id);
+        $this->assertSame($session->getKey(), $repository->record($browser, 'web', $client, $identity)->getKey());
 
         $client->subject_type = 'pairwise';
         $client->save();
         $identity['sub'] = $subjects->generate($user, 'users', $client, $identity['iss']);
         $updated = $repository->record($browser, 'web', $client, $identity);
-        $this->assertSame($session->id, $updated->id);
+        $this->assertSame($session->getKey(), $updated->getKey());
         $this->assertNotSame($initialSubject, $updated->subject);
         $this->assertSame($identity['sub'], $updated->subject);
         $this->assertSame($browser['expires_at'], $updated->expires_at->unix());
         $this->assertSame(1, ClientSession::count());
 
-        $token = new Token(['client_id' => $client->id, 'oidc' => $identity]);
+        $token = new Token(['client_id' => $client->id, 'oidc' => $identity + ['client_session_id' => $updated->getKey()]]);
         $repository->ensureActive($token);
         $updated->delete();
+        $this->assertNotSame($updated->getKey(), $repository->record($browser, 'web', $client, $identity)->getKey());
         $this->expectException(IdentityUnavailableException::class);
         $repository->ensureActive($token);
     }
@@ -62,7 +69,7 @@ class ClientSessionRepositoryTest extends FeatureTestCase
     {
         $session = ClientSession::factory()->create(['expires_at' => Date::now()->subSecond()]);
         $this->expectException(IdentityUnavailableException::class);
-        $this->app->make(ClientSessionRepository::class)->ensureActive(new Token(['client_id' => $session->client_id, 'oidc' => ['sid' => $session->sid]]));
+        $this->app->make(ClientSessionRepository::class)->ensureActive(new Token(['client_id' => $session->client_id, 'oidc' => ['client_session_id' => $session->id]]));
     }
 
     public function testCanceledCreationCannotBeMistakenForRecordedParticipation(): void
@@ -99,4 +106,9 @@ class ClientSessionRepositoryTest extends FeatureTestCase
         $this->assertSame(1, $repository->prune());
         $this->assertSame([$differentGuard->id], ClientSession::pluck('id')->all());
     }
+}
+
+#[Table(key: 'participation_id')]
+class CustomKeyClientSession extends ClientSession
+{
 }

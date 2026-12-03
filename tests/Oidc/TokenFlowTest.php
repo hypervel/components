@@ -90,6 +90,20 @@ class TokenFlowTest extends FeatureTestCase
             ->assertUnauthorized()->assertJsonPath('error', 'invalid_token');
     }
 
+    #[TestWith(['iss', 'https://previous.example'])]
+    #[TestWith(['aud', 'other-client'])]
+    public function testUserInfoRequiresTheStoredIdentityToMatchTheIssuerAndClient(string $claim, string $value): void
+    {
+        $client = ClientFactory::new()->create();
+        $this->actingAs(User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused']), 'web');
+        $response = $this->post('/oauth/token', $this->approve($client, false))->assertOk();
+
+        $token = Passport::token()->newQuery()->sole();
+        $token->forceFill(['oidc' => array_replace($token->getAttribute('oidc'), [$claim => $value])])->save();
+        $this->withToken($response->json('access_token'))->getJson('/oidc/userinfo')
+            ->assertUnauthorized()->assertJsonPath('error', 'invalid_token');
+    }
+
     public function testEndedBrowserParticipationRejectsCodeRedemptionWithoutIssuingCredentials(): void
     {
         $client = ClientFactory::new()->create();

@@ -860,6 +860,8 @@ Cookies created by the Hypervel framework on routes that use the `web` middlewar
 $value = $request->cookie('name');
 ```
 
+If a listener can run on routes with different middleware, use `Hypervel\Support\Facades\Cookie::getDecrypted('name')` to read a string cookie authenticated by `EncryptCookies` on the current request. It returns `null` for array cookies and for any cookie the middleware did not authenticate.
+
 <a name="input-trimming-and-normalization"></a>
 ## Input Trimming and Normalization
 

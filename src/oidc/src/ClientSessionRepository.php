@@ -64,10 +64,10 @@ class ClientSessionRepository
      */
     public function ensureActive(Token $token): void
     {
-        $session = Oidc::clientSession()->newQuery()->lockForUpdate()->where([
-            'sid' => $token->getAttribute('oidc')['sid'],
-            'client_id' => $token->client_id,
-        ])->first();
+        $session = Oidc::clientSession()->newQuery()
+            ->whereKey($token->getAttribute('oidc')['client_session_id'])
+            ->where('client_id', $token->client_id)
+            ->lockForUpdate()->first();
 
         if ($session === null || $session->expires_at->lessThanOrEqualTo(Date::now())) {
             throw new IdentityUnavailableException('The browser session that authorized this code has ended.');

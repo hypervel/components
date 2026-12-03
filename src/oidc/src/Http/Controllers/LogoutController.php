@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Oidc\Http\Controllers;
 
 use Hypervel\Auth\AuthManager;
+use Hypervel\Auth\PasswordConfirmation;
 use Hypervel\Contracts\Auth\StatefulGuard;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
@@ -100,11 +101,11 @@ class LogoutController
         $browser = $this->browsers->get($guardName);
         $hint = $validated['hint'];
         $matches = $hint !== null && $browser !== null && $browser['expires_at'] > Date::now()->unix()
-            && $hint->claims()->get('sid') === $this->browsers->sessionId($browser['id'], $hint->claims()->get('iss'));
+            && $hint->claims()->get('sid') === $this->browsers->sessionId($browser['id'], $hint->claims()->get('iss'), $hint->claims()->get('aud')[0]);
 
         if ($matches && $user !== null) {
             $provider = $this->auth->getUserProviderName($guardName);
-            $matches = $user instanceof OidcAuthenticatable && $provider !== null
+            $matches = $user instanceof OidcAuthenticatable && $provider !== null && $validated['client'] !== null
                 && $browser['provider'] === $provider && $browser['user_id'] === (string) $user->getAuthIdentifier()
                 && $hint->claims()->get('sub') === $this->subjects->generate($user, $provider, $validated['client'], $hint->claims()->get('iss'));
         }
@@ -122,6 +123,7 @@ class LogoutController
             if ($user !== null || $matches) {
                 $this->browsers->end($guardName);
                 $guard->logout();
+                $request->session()->forget(PasswordConfirmation::sessionKey($guardName));
                 // Rotate the shared session identifier and CSRF token without logging out unrelated guards.
                 $request->session()->regenerate(true);
             }
