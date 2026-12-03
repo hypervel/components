@@ -353,6 +353,7 @@ class ApplicationBuilder
             try {
                 $callback($schedule);
             } catch (Throwable $exception) {
+                // A console cached during the callback can be reused without running this check again.
                 $scheduled[$schedule] = false;
                 throw $exception;
             }
