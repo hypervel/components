@@ -1,0 +1,17 @@
+// VERSION: 2026-07-22_12-00-00_UTC
+// COMMIT: 0000000000000000000000000000000000000000
+
+// ===BEGIN ICANN DOMAINS===
+com
+de
+io
+uk
+co.uk
+*.ck
+!www.ck
+xn--p1ai
+// ===END ICANN DOMAINS===
+
+// ===BEGIN PRIVATE DOMAINS===
+blogspot.com
+// ===END PRIVATE DOMAINS===
