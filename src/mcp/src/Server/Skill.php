@@ -9,6 +9,7 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Mcp\Server\Attributes\Uri;
 use Hypervel\Mcp\Server\Concerns\ReadsAttributes;
+use Hypervel\Mcp\Server\Skills\InlineSkill;
 use Hypervel\Mcp\Server\Skills\SkillResource;
 use Hypervel\Support\Facades\Validator;
 use InvalidArgumentException;
@@ -16,6 +17,7 @@ use RecursiveCallbackFilterIterator;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
+use Stringable;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 use Throwable;
@@ -30,6 +32,16 @@ abstract class Skill implements Arrayable
     public const int MAX_FILES = 512;
 
     public const int MAX_SIZE = 16_777_216;
+
+    /**
+     * Create a skill from its contents instead of a folder.
+     *
+     * @param array<array-key, string|Stringable> $files
+     */
+    public static function make(string $name, Stringable|string $description, Stringable|string $instructions, array $files = []): InlineSkill
+    {
+        return new InlineSkill($name, $description, $instructions, $files);
+    }
 
     /**
      * Get the skill directory path.
