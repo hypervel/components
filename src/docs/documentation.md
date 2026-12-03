@@ -107,6 +107,7 @@
     - [Activity Log](/docs/{{version}}/activity-log)
     - [API Client](/docs/{{version}}/api-client)
     - [Doctor](/docs/{{version}}/doctor)
+    - [Domain Parser](/docs/{{version}}/domain-parser)
     - [Fortify](/docs/{{version}}/fortify)
     - [gRPC](/docs/{{version}}/grpc)
     - [Head](/docs/{{version}}/head)
