@@ -818,16 +818,24 @@ class SshIntegrationTest extends TestCase
         file_put_contents("{$localTree}/nested/child.txt", 'child-body');
 
         try {
-            $remotePath = "{$this->sshRemoteDirectory}/transfer.txt";
+            $remotePath = "{$this->sshRemoteDirectory}/café's transfer.txt";
             $connection = $this->sshConnection()->withoutHostKeyVerification();
 
             $this->assertSame(13, $connection->upload($localSource, $remotePath));
+            file_put_contents($localSource, 'updated-value');
+            $locale = setlocale(LC_CTYPE, '0');
+            try {
+                setlocale(LC_CTYPE, 'C');
+                $this->assertSame(13, $connection->upload($localSource, $remotePath));
+            } finally {
+                setlocale(LC_CTYPE, $locale);
+            }
             touch($localDestination);
             chmod($localDestination, 0600);
             $this->assertSame(13, $connection->download($remotePath, $localDestination));
             clearstatcache(true, $localDestination);
             $this->assertSame(0600, fileperms($localDestination) & 0777);
-            $this->assertSame('transfer-body', file_get_contents($localDestination));
+            $this->assertSame('updated-value', file_get_contents($localDestination));
 
             $remoteTree = "{$this->sshRemoteDirectory}/tree";
             $events = [];
@@ -870,8 +878,10 @@ class SshIntegrationTest extends TestCase
 
             $this->assertTrue($connection->run('test ! -e ' . escapeshellarg("{$shared}/new.txt"))->successful());
             $filesystem->deleteDirectory("{$localTree}/shared");
+            file_put_contents("{$localTree}/123", 'replacement');
             $connection->sync($localTree, $remoteTree, concurrency: 2, delete: true, checksum: true);
-            $this->assertSame([[2, 0, 0], [0, 2, 1]], $events);
+            $this->assertSame([[2, 0, 0], [1, 1, 1]], $events);
+            $this->assertSame('replacement', $connection->run('cat ' . escapeshellarg("{$remoteTree}/123"))->throw()->output());
             $this->assertTrue($connection->run('test -f ' . escapeshellarg("{$shared}/keep"))->successful());
         } finally {
             $filesystem->deleteDirectory($localDirectory);

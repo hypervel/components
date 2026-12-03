@@ -300,7 +300,9 @@ class TransferTest extends TestCase
     /**
      * Assert uploader cleans its temp file and preserves the target when the remote rename fails.
      */
-    public function testUploaderRenameFailurePreservesExistingTarget(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testUploaderRenameFailurePreservesExistingTarget(bool $withFallback): void
     {
         $localPath = $this->tempDir . '/local.txt';
         file_put_contents($localPath, 'new-value');
@@ -311,12 +313,16 @@ class TransferTest extends TestCase
 
         $sftp = new TransferTestSftp($remoteRoot);
         $sftp->failRename = true;
+        $replaceExisting = $withFallback ? static fn (): int => 127 : null;
 
         try {
-            (new Uploader($sftp, 2))->upload($localPath, '/app/current.txt');
+            (new Uploader($sftp, 2, $replaceExisting))->upload($localPath, '/app/current.txt');
             $this->fail('Expected the remote atomic rename to fail.');
         } catch (SftpException $exception) {
-            $this->assertSame('remote rename failed', $exception->getMessage());
+            $this->assertSame(
+                $withFallback ? 'Unable to replace remote file [/app/current.txt]: mv exited with code 127.' : 'remote rename failed',
+                $exception->getMessage(),
+            );
         }
 
         $this->assertSame('old-value', file_get_contents($remoteRoot . '/app/current.txt'));

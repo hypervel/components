@@ -4,12 +4,26 @@ declare(strict_types=1);
 
 namespace Hypervel\Ssh\Command;
 
+use Hypervel\Support\ProcessUtils;
 use InvalidArgumentException;
 use SensitiveParameter;
+use ValueError;
 
 class CommandString
 {
     public const SUDO_PROMPT = 'hypervel-sudo-password:';
+
+    /**
+     * Quote a remote shell argument without changing its bytes in the local locale.
+     */
+    public static function escapeArgument(#[SensitiveParameter] string $argument): string
+    {
+        if (str_contains($argument, "\0")) {
+            throw new ValueError('A shell argument cannot contain a null byte.');
+        }
+
+        return ProcessUtils::escapeArgument($argument);
+    }
 
     /**
      * Apply an inline environment prefix to a command.
@@ -26,7 +40,7 @@ class CommandString
 
         foreach ($environment as $name => $value) {
             static::validateEnvironmentName($name);
-            $variables[] = $name . '=' . escapeshellarg((string) $value);
+            $variables[] = $name . '=' . self::escapeArgument((string) $value);
         }
 
         return implode(' ', $variables) . ' ' . $command;
@@ -44,18 +58,18 @@ class CommandString
         } else {
             $parts[] = '-S';
             $parts[] = '-p';
-            $parts[] = escapeshellarg(self::SUDO_PROMPT);
+            $parts[] = self::escapeArgument(self::SUDO_PROMPT);
         }
 
         if ($user !== null) {
             $parts[] = '-u';
-            $parts[] = escapeshellarg($user);
+            $parts[] = self::escapeArgument($user);
         }
 
         $parts[] = '--';
         $parts[] = 'sh';
         $parts[] = '-c';
-        $parts[] = escapeshellarg($command);
+        $parts[] = self::escapeArgument($command);
 
         return implode(' ', $parts);
     }

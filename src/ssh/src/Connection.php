@@ -292,7 +292,7 @@ class Connection
         try {
             $bytes = $this->sftp(fn (Sftp $sftp): int => $sudo
                 ? $this->uploadWithSudo($context, $sftp, $localPath, $remotePath, $mode, $owner, $sudoPassword, $sudoUser)
-                : (new Uploader($sftp, $this->transferBufferSize))->upload($localPath, $remotePath, mode: $mode));
+                : $this->uploader($sftp, $context)->upload($localPath, $remotePath, mode: $mode));
         } catch (Throwable $exception) {
             $this->dispatchTransferFailed($context, $localPath, $remotePath, $exception, $startedAt);
 
@@ -313,6 +313,18 @@ class Connection
     }
 
     /**
+     * Create an uploader that can replace a file through the same SSH session.
+     */
+    protected function uploader(Sftp $sftp, OperationContext $context): Uploader
+    {
+        return new Uploader($sftp, $this->transferBufferSize, function (string $from, string $to) use ($sftp, $context): int {
+            $command = 'mv -f -T -- ' . CommandString::escapeArgument($sftp->absolutePath($from)) . ' ' . CommandString::escapeArgument($sftp->absolutePath($to));
+
+            return $this->run($context, $command, capture: false)->exitCode();
+        });
+    }
+
+    /**
      * Upload a local file through a temporary path and sudo install it into place.
      */
     protected function uploadWithSudo(
@@ -330,7 +342,7 @@ class Connection
         $operationException = null;
 
         try {
-            $bytes = (new Uploader($sftp, $this->transferBufferSize))->upload(
+            $bytes = $this->uploader($sftp, $context)->upload(
                 $localPath,
                 $temporaryPath,
                 mode: 0600,
@@ -385,7 +397,7 @@ class Connection
     ): string {
         $mode = $this->resolveUploadMode($localPath, $mode);
 
-        $parts = ['install', '-m', escapeshellarg(sprintf('%04o', $mode))];
+        $parts = ['install', '-m', CommandString::escapeArgument(sprintf('%04o', $mode))];
 
         if ($owner !== null) {
             [$ownerUser, $ownerGroup] = array_pad(explode(':', $owner, 2), 2, null);
@@ -395,17 +407,17 @@ class Connection
             }
 
             $parts[] = '-o';
-            $parts[] = escapeshellarg($ownerUser);
+            $parts[] = CommandString::escapeArgument($ownerUser);
 
             if ($ownerGroup !== null && $ownerGroup !== '') {
                 $parts[] = '-g';
-                $parts[] = escapeshellarg($ownerGroup);
+                $parts[] = CommandString::escapeArgument($ownerGroup);
             }
         }
 
         $parts[] = '--';
-        $parts[] = escapeshellarg($temporaryPath);
-        $parts[] = escapeshellarg($remotePath);
+        $parts[] = CommandString::escapeArgument($temporaryPath);
+        $parts[] = CommandString::escapeArgument($remotePath);
 
         return implode(' ', $parts);
     }
@@ -476,7 +488,7 @@ class Connection
 
         try {
             $result = $this->sftp(
-                fn (Sftp $sftp): DirectoryUploadResult => (new DirectoryUploader($sftp, $this->transferBufferSize))
+                fn (Sftp $sftp): DirectoryUploadResult => (new DirectoryUploader($sftp, $this->transferBufferSize, $this->uploader($sftp, $context)))
                     ->upload($localDirectory, $remoteDirectory),
             );
         } catch (Throwable $exception) {
@@ -509,7 +521,7 @@ class Connection
 
         try {
             $result = $this->sftp(
-                fn (Sftp $sftp): DirectorySyncResult => (new DirectorySync($sftp, $this->transferBufferSize))
+                fn (Sftp $sftp): DirectorySyncResult => (new DirectorySync($sftp, $this->transferBufferSize, $this->uploader($sftp, $context)))
                     ->sync($localDirectory, $remoteDirectory, $delete, $checksum),
             );
         } catch (Throwable $exception) {

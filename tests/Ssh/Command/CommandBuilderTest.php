@@ -14,6 +14,7 @@ use Hypervel\Ssh\OperationContext;
 use Hypervel\Ssh\Session;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
+use ValueError;
 
 class CommandBuilderTest extends TestCase
 {
@@ -30,6 +31,13 @@ class CommandBuilderTest extends TestCase
             ->toString();
 
         $this->assertSame("'systemctl' 'restart' 'app; rm -rf /'", $command);
+    }
+
+    public function testArgumentsCannotContainNullBytes(): void
+    {
+        $this->expectException(ValueError::class);
+
+        (new CommandBuilder($this->session(), 'cat'))->arg("one\0two")->toString();
     }
 
     /**

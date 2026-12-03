@@ -60,6 +60,7 @@ class FakeSftp extends Sftp
         $this->resource();
 
         return match ($function) {
+            'ssh2_sftp_realpath' => '/',
             'ssh2_sftp_unlink' => $this->callFilesystem(
                 fn (): bool => unlink($this->wrapperPath((string) $parameters[1])),
             ),

@@ -43,6 +43,7 @@ class FakeSftpTest extends TestCase
 
         Ssh::to('node.internal')->session(function ($session): void {
             $session->sftp(function (Sftp $sftp): void {
+                $this->assertSame('/tmp/app', $sftp->absolutePath('tmp/app'));
                 $this->assertTrue($sftp->exists('/tmp'));
 
                 $sftp->makeDirectory('/tmp/app/releases', recursive: true);

@@ -151,8 +151,8 @@ class CommandBuilder
     protected function commandString(): string
     {
         return implode(' ', [
-            escapeshellarg($this->command),
-            ...array_map(fn (bool|float|int|string $argument): string => escapeshellarg((string) $argument), $this->arguments),
+            CommandString::escapeArgument($this->command),
+            ...array_map(fn (bool|float|int|string $argument): string => CommandString::escapeArgument((string) $argument), $this->arguments),
         ]);
     }
 

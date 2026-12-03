@@ -575,7 +575,7 @@ class SessionReleaseSftp extends Sftp
      */
     protected function wrapperPath(string $remotePath): string
     {
-        return SessionReleaseSftpWrapper::SCHEME . '://' . $this->normalizePath($remotePath);
+        return SessionReleaseSftpWrapper::SCHEME . '://' . $this->absolutePath($remotePath);
     }
 
     /**

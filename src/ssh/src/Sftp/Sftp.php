@@ -19,6 +19,27 @@ class Sftp
     }
 
     /**
+     * Resolve a path relative to the SFTP login directory.
+     */
+    public function absolutePath(string $remotePath): string
+    {
+        if (str_starts_with($remotePath, '/')) {
+            return $remotePath;
+        }
+
+        if ($this->homeDirectory === null) {
+            $home = $this->callSftp('ssh2_sftp_realpath', $this->resource(), '.');
+            if (! is_string($home) || $home === '') {
+                throw new SftpException('Unable to resolve the remote home directory.');
+            }
+
+            $this->homeDirectory = rtrim($home, '/');
+        }
+
+        return $this->homeDirectory . '/' . $remotePath;
+    }
+
+    /**
      * Write contents to a remote file.
      */
     public function put(string $remotePath, #[SensitiveParameter] string $contents, ?int $mode = null): void
@@ -263,28 +284,7 @@ class Sftp
      */
     protected function wrapperPath(string $remotePath): string
     {
-        return 'ssh2.sftp://' . (int) $this->resource() . $this->normalizePath($remotePath);
-    }
-
-    /**
-     * Normalize a remote path for the SFTP stream wrapper.
-     */
-    protected function normalizePath(string $remotePath): string
-    {
-        if (str_starts_with($remotePath, '/')) {
-            return $remotePath;
-        }
-
-        if ($this->homeDirectory === null) {
-            $home = $this->callSftp('ssh2_sftp_realpath', $this->resource(), '.');
-            if (! is_string($home) || $home === '') {
-                throw new SftpException('Unable to resolve the remote home directory.');
-            }
-
-            $this->homeDirectory = rtrim($home, '/');
-        }
-
-        return $this->homeDirectory . '/' . $remotePath;
+        return 'ssh2.sftp://' . (int) $this->resource() . $this->absolutePath($remotePath);
     }
 
     /**

@@ -337,7 +337,7 @@ $ssh->upload('/local/archive.tar.gz', '/tmp/archive.tar.gz');
 $ssh->download('/var/log/app.log', '/local/app.log');
 ```
 
-Downloads replace the local destination only after the complete file has been received. If a download fails, an existing destination is left unchanged. Atomic uploads apply the requested permissions before the remote file is moved into place.
+Downloads replace the local destination only after the complete file has been received. If a download fails, an existing destination is left unchanged. Atomic uploads apply the requested permissions before the remote file is moved into place. If the SFTP server refuses to replace an existing file, Hypervel tries `mv -f -T` through the same SSH connection. This fallback requires shell access, a compatible `mv`, and the same paths in SFTP and the shell. If replacement is unavailable, the upload fails and the original file stays in place.
 
 To write a file that requires elevated permissions, upload it through `sudo`. The package first uploads to a user-owned temporary path, installs the file with `sudo`, and then removes the temporary file. The temporary directory defaults to `ssh.transfers.remote_temp_dir`:
 

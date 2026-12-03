@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Ssh\Transfer;
 
+use Closure;
 use ErrorException;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Ssh\Exceptions\SftpException;
@@ -12,9 +13,13 @@ use Throwable;
 
 class Uploader
 {
+    /**
+     * @param null|Closure(string, string): int $replaceExisting
+     */
     public function __construct(
         protected Sftp $sftp,
         protected int $bufferSize = 262144,
+        protected ?Closure $replaceExisting = null,
     ) {
     }
 
@@ -71,7 +76,7 @@ class Uploader
             }
 
             if ($atomic) {
-                $this->sftp->rename($targetPath, $remotePath);
+                $this->publish($targetPath, $remotePath);
             }
         } catch (Throwable $exception) {
             if ($atomic) {
@@ -88,6 +93,26 @@ class Uploader
         }
 
         return $bytes;
+    }
+
+    /**
+     * Publish the completed upload, preserving the existing destination on failure.
+     */
+    protected function publish(string $temporaryPath, string $remotePath): void
+    {
+        try {
+            $this->sftp->rename($temporaryPath, $remotePath);
+        } catch (SftpException $exception) {
+            // OpenSSH's SFTP v3 rename refuses to replace an existing file.
+            if ($this->replaceExisting === null || Coroutine::causedByCancellation($exception) || ! $this->sftp->entryAttributes($remotePath)?->isFile()) {
+                throw $exception;
+            }
+
+            $exitCode = ($this->replaceExisting)($temporaryPath, $remotePath);
+            if ($exitCode !== 0) {
+                throw new SftpException("Unable to replace remote file [{$remotePath}]: mv exited with code {$exitCode}.", previous: $exception);
+            }
+        }
     }
 
     /**

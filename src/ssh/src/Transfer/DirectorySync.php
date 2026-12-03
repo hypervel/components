@@ -8,10 +8,14 @@ use Hypervel\Ssh\Sftp\Sftp;
 
 class DirectorySync
 {
+    protected Uploader $uploader;
+
     public function __construct(
         protected Sftp $sftp,
         protected int $bufferSize = 262144,
+        ?Uploader $uploader = null,
     ) {
+        $this->uploader = $uploader ?? new Uploader($sftp, $bufferSize);
     }
 
     /**
@@ -23,11 +27,10 @@ class DirectorySync
         $planner = new DirectorySyncPlanner($this->sftp, $this->bufferSize);
         $plan = $planner->plan($localDirectory, $remoteDirectory, $delete, $checksum);
         $directory = new RemoteDirectory($this->sftp, $remoteDirectory);
-        $uploader = new Uploader($this->sftp, $this->bufferSize);
 
         foreach ($plan->filesToUpload() as $relativePath => $file) {
             $remotePath = $directory->file((string) $relativePath, createDirectories: true);
-            $uploaded[$relativePath] = $uploader->upload($file->getPathname(), $remotePath);
+            $uploaded[$relativePath] = $this->uploader->upload($file->getPathname(), $remotePath);
         }
 
         return new DirectorySyncResult(
