@@ -68,6 +68,49 @@ class PassportCache
     }
 
     /**
+     * Look up an on-demand registration within the current request.
+     */
+    public function findRegistration(string $id): ?Client
+    {
+        return $this->remember(
+            'registrations',
+            $id,
+            Passport::client(...),
+            static fn (): ?Client => Passport::client()->newQuery()->useWritePdo()->where('registration_id', $id)->first(),
+            shared: false, // Shared entries are invalidated by client key, not registration ID.
+        );
+    }
+
+    /**
+     * Remember the application resolver's decision for this request and visibility scope.
+     *
+     * @param Closure(): ?Client $decide
+     */
+    public function rememberResolverDecision(string $registrationId, Closure $resolver, Closure $decide): ?Client
+    {
+        $key = self::CONTEXT_KEY_PREFIX . 'resolver.' . $registrationId . '.' . $this->requestScope();
+        $decision = RequestContext::getValue($key);
+        if ($decision !== null && $decision[0] === $resolver) {
+            return $decision[1];
+        }
+
+        $client = $decide();
+        if (! $this->coordinator->hasApplicableTransaction(Passport::client(...))) {
+            RequestContext::setValue($key, [$resolver, $client]);
+        }
+
+        return $client;
+    }
+
+    /**
+     * Identify the current request's credential visibility scope.
+     */
+    protected function requestScope(): string
+    {
+        return '';
+    }
+
+    /**
      * Retrieve a model through the request memo and optional shared cache.
      *
      * @template TModel of Model
@@ -75,7 +118,7 @@ class PassportCache
      * @param Closure(): (null|TModel) $read
      * @return null|TModel
      */
-    protected function remember(string $type, string $id, Closure $source, Closure $read): ?Model
+    protected function remember(string $type, string $id, Closure $source, Closure $read, bool $shared = true): ?Model
     {
         if ($this->coordinator->hasApplicableTransaction($source)) {
             return $read();
@@ -84,11 +127,12 @@ class PassportCache
         $contextKey = self::CONTEXT_KEY_PREFIX . $type;
         $models = RequestContext::getValue($contextKey, []);
 
-        if (array_key_exists($id, $models)) {
-            return $models[$id];
+        $scope = $this->requestScope();
+        if (isset($models[$id]) && array_key_exists($scope, $models[$id])) {
+            return $models[$id][$scope];
         }
 
-        $model = Passport::cacheEnabled($this->config)
+        $model = $shared && Passport::cacheEnabled($this->config)
             ? $this->coordinator->fill(
                 $this->getCache(),
                 $source,
@@ -101,7 +145,7 @@ class PassportCache
 
         // Model retrieval callbacks may have memoized other credentials while this read ran.
         $models = RequestContext::getValue($contextKey, []);
-        $models[$id] = $model;
+        $models[$id][$scope] = $model;
         RequestContext::setValue($contextKey, $models);
 
         return $model;
@@ -182,6 +226,10 @@ class PassportCache
      */
     protected function forgetMemo(string $type, array $ids): void
     {
+        if ($type === 'clients') {
+            RequestContext::forgetValue(self::CONTEXT_KEY_PREFIX . 'registrations');
+        }
+
         $contextKey = self::CONTEXT_KEY_PREFIX . $type;
         $models = RequestContext::getValue($contextKey, []);
 
@@ -229,6 +277,9 @@ class PassportCache
 
         if (! Passport::cacheEnabled($this->config)) {
             RequestContext::forgetValue(self::CONTEXT_KEY_PREFIX . $type);
+            if ($type === 'clients') {
+                RequestContext::forgetValue(self::CONTEXT_KEY_PREFIX . 'registrations');
+            }
 
             return $write($query);
         }

@@ -95,6 +95,8 @@ class ClientRepositoryTest extends TestCase
         $this->assertNull($repository->find('x'));
         $this->assertNull($repository->find(1));
         $this->assertNull($repository->find('550e8400-e29b-41d4-a716-446655440000'));
+
+        Passport::resolveClientsUsing(fn () => $this->fail('Native client keys must use the model lookup.'));
         $this->assertSame($client, $repository->find($id));
     }
 

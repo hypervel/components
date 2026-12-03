@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Passport\Bridge;
 
 use Hypervel\Contracts\Container\Transient;
+use Hypervel\Passport\Client as ClientModel;
 use League\OAuth2\Server\Entities\ClientEntityInterface;
 use League\OAuth2\Server\Entities\Traits\ClientTrait;
 use League\OAuth2\Server\Entities\Traits\EntityTrait;
@@ -27,6 +28,7 @@ class Client implements ClientEntityInterface, Transient
         bool $isConfidential = false,
         public ?string $provider = null,
         public array $grantTypes = [],
+        public private(set) ?string $registrationId = null,
     ) {
         $this->setIdentifier($identifier);
 
@@ -34,6 +36,43 @@ class Client implements ClientEntityInterface, Transient
 
         $this->isConfidential = $isConfidential;
         $this->redirectUri = $redirectUri;
+    }
+
+    /**
+     * Preserve the approved redirect when binding the request to its stored client.
+     */
+    public function withStoredIdentifier(string $identifier): static
+    {
+        $client = clone $this;
+        $client->setIdentifier($identifier);
+        $client->registrationId = null;
+
+        return $client;
+    }
+
+    /**
+     * Bind a pending request to a stored client or a registration awaiting its first approval.
+     *
+     * @return array{client_id: string}|array{registration_id: string}
+     * @internal
+     */
+    public static function pendingIdentity(ClientEntityInterface $client): array
+    {
+        return $client instanceof self && $client->registrationId !== null
+            ? ['registration_id' => $client->registrationId]
+            : ['client_id' => $client->getIdentifier()];
+    }
+
+    /**
+     * Determine if the entity still refers to the resolved client.
+     *
+     * @internal
+     */
+    public static function matchesModel(ClientEntityInterface $entity, ClientModel $model): bool
+    {
+        return $entity instanceof self && $entity->registrationId !== null
+            ? $entity->registrationId === $model->registration_id
+            : $model->exists && $entity->getIdentifier() === $model->getKey();
     }
 
     /**

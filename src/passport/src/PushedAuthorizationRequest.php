@@ -9,7 +9,8 @@ use Hypervel\Database\Eloquent\Model;
 
 /**
  * @property string $id
- * @property string $client_id
+ * @property null|string $client_id
+ * @property null|string $registration_id
  * @property array $parameters
  * @property array $scopes
  * @property string $redirect_uri

@@ -44,6 +44,17 @@ class ClientAuthenticator
      */
     public function authenticate(#[SensitiveParameter] ServerRequestInterface $request): Client
     {
+        return $this->authenticateWithIdentifier($request)[0];
+    }
+
+    /**
+     * Authenticate the client and retain the identifier supplied in its credentials.
+     *
+     * @return array{Client, string}
+     * @internal
+     */
+    public function authenticateWithIdentifier(#[SensitiveParameter] ServerRequestInterface $request): array
+    {
         $parameters = $request->getParsedBody() ?? [];
 
         if (! is_array($parameters)) {
@@ -129,7 +140,7 @@ class ClientAuthenticator
             $this->validateAssertion($request, $client, $assertion, $header, $claims);
         }
 
-        return $client;
+        return [$client, $identifier];
     }
 
     /**
@@ -195,7 +206,7 @@ class ClientAuthenticator
         // https://datatracker.ietf.org/doc/draft-ietf-oauth-rfc7523bis/
         if ($issuer === null || ($audience !== $issuer && $audience !== [$issuer])
             || ($header['alg'] ?? null) !== $algorithm || ! in_array($algorithm, JwkValidator::ALGORITHMS, true)
-            || ($claims['iss'] ?? null) !== $client->getKey() || ($claims['sub'] ?? null) !== $client->getKey()
+            || ($claims['iss'] ?? null) !== $claims['sub']
             || ($identifier !== null && (! is_string($identifier) || $identifier === ''))
             || ! is_string($claims['jti'] ?? null) || $claims['jti'] === '') {
             throw OAuthServerException::invalidClient($request);

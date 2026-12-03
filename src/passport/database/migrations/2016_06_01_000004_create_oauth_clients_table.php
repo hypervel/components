@@ -14,6 +14,7 @@ return new class extends Migration {
     {
         Schema::create('oauth_clients', function (Blueprint $table): void {
             $table->uuid('id')->primary();
+            $table->uuid('registration_id')->nullable()->unique();
             $table->nullableMorphs('owner');
             $table->boolean('third_party')->default(false);
             $table->string('name');

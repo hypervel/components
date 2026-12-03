@@ -50,6 +50,7 @@ final class ClientTest extends TestCase
     #[TestWith([['owner_id' => 0], false])]
     #[TestWith([['owner_id' => 1, 'third_party' => false], false])]
     #[TestWith([['owner_id' => null, 'third_party' => false], true])]
+    #[TestWith([['id' => 'd6bf04c4-07e5-5107-aac1-188ea3b5e4df', 'owner_id' => null], true])]
     #[TestWith([['owner_id' => null, 'third_party' => true], false])]
     public function testFirstPartyClientsExcludeOwnedAndThirdPartyClients(array $attributes, bool $expected): void
     {
