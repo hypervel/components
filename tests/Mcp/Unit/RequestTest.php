@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Mcp\Unit;
 
 use Hypervel\Foundation\Auth\User;
+use Hypervel\Mcp\Enums\Extension;
 use Hypervel\Mcp\Enums\MetaKey;
 use Hypervel\Mcp\Request;
 use Hypervel\Support\Facades\Auth;
@@ -281,5 +282,17 @@ class RequestTest extends TestCase
         $this->assertTrue($request->clientSupports('roots'));
         $this->assertFalse($request->clientSupports('elicitation'));
         $this->assertFalse((new Request)->clientSupports('roots'));
+    }
+
+    public function testReportsClientExtensionsById(): void
+    {
+        $request = new Request(meta: [
+            MetaKey::CLIENT_CAPABILITIES->value => ['extensions' => ['io.modelcontextprotocol/ui' => [], 'io.modelcontextprotocol/tasks' => []]],
+        ]);
+
+        $this->assertTrue($request->clientSupportsExtension(Extension::Ui));
+        $this->assertTrue($request->clientSupportsExtension('io.modelcontextprotocol/tasks'));
+        $this->assertFalse($request->clientSupportsExtension(Extension::Skills));
+        $this->assertFalse((new Request)->clientSupportsExtension(Extension::Ui));
     }
 }

@@ -27,7 +27,7 @@ class AuthorizationIdentity
     /**
      * Capture identity without reading profile claims or treating a hint as authentication.
      *
-     * @param array{nonce: null|string, max_age: null|int, acr_values: list<string>, login_hint: null|string, hint_sub: null|string, claims: array<string, array<string, array<string, mixed>>>} $request
+     * @param array{aud?: null|string, nonce: null|string, max_age: null|int, acr_values: list<string>, login_hint: null|string, hint_sub: null|string, claims: array<string, array<string, array<string, mixed>>>} $request
      * @return array<string, mixed>
      */
     public function capture(Authenticatable $user, ?string $provider, string $guard, Client $client, array $request): array
@@ -61,7 +61,10 @@ class AuthorizationIdentity
         return [
             'iss' => $issuer,
             'sub' => $subject,
-            'aud' => (string) $client->getKey(),
+            'aud' => $request['aud'] ?? (string) $client->getKey(),
+            ...($client->getKey() !== null && isset($request['aud']) && $request['aud'] !== $client->getKey()
+                ? ['client_id' => (string) $client->getKey()]
+                : []),
             'auth_time' => $time,
             'acr' => $evidence['acr'] ?? null,
             'amr' => $this->claims->matches($methods, $request['claims']['id_token']['amr'] ?? []) ? $methods : [],

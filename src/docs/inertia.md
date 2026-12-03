@@ -409,6 +409,10 @@ The `<x-inertia::head>` component also accepts [fallback content](#title-and-met
 
 By default, Inertia's Hypervel adapter will assume your root template is named `app.blade.php`. You may change this using the `$rootView` property on your `HandleInertiaRequests` middleware or the `Inertia::setRootView()` method during a request.
 
+```php
+Inertia::setRootView('layouts.inertia');
+```
+
 <a name="server-side-setup-register-middleware"></a>
 
 #### Register middleware
@@ -12561,7 +12565,14 @@ History encryption is an opt-in feature. There are several methods for enabling 
 
 If you'd like to enable history encryption globally, set the `inertia.history.encrypt` config value to `true`.
 
-You are able to opt out of encryption on specific pages by calling the `Inertia::encryptHistory()` method before returning the response.
+```php
+// config/inertia.php
+'history' => [
+    'encrypt' => true,
+],
+```
+
+You may opt out of encryption on specific pages by passing `false` to `Inertia::encryptHistory()` before returning the response.
 
 ```php
 Inertia::encryptHistory(false);
@@ -15422,11 +15433,11 @@ Let's dig into the `assertInertia` method and the available assertions in detail
 
 ```php
 $response->assertInertia(fn (Assert $page) => $page
-    // Checking if a root-level property has 7 items...
-    ->has('podcasts', 7)
+    // Checking a root-level property...
+    ->has('podcasts')
 
     // Checking nested properties using "dot" notation...
-    ->has('podcast.subscribers', 7)
+    ->has('podcast.subscribers')
 );
 ```
 

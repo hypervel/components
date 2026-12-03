@@ -43,7 +43,7 @@ For browser-based relying parties, include the UserInfo and discovery paths in t
 
 ## Authorization and ID Tokens
 
-Clients request `openid` through Passport's authorization code flow, normally with PKCE. Additional scopes such as `profile` and `email` request profile claims. The token response includes an RS256 `id_token` whose audience is the client; the access token remains the credential presented to APIs. ID tokens expire after `oidc.id_token_lifetime` seconds, independently of access tokens and browser sessions.
+Clients request `openid` through Passport's authorization code flow, normally with PKCE. Additional scopes such as `profile` and `email` request profile claims. The token response includes an RS256 `id_token` addressed to the client ID used at authorization, including a stateless identifier or resolver URL. Refreshed ID tokens retain that audience. Use the access token when calling APIs. ID tokens expire after `oidc.id_token_lifetime` seconds, independently of access tokens and browser sessions.
 
 Include `redirect_uri` in each authorization request, even when the client has only one registered callback.
 
@@ -95,7 +95,7 @@ public function getOidcClaims(Token $token): array
 }
 ```
 
-Only access relationships your requested claims need. Returning a value does not automatically authorize its release: the scope-to-claim policy, client limits and the user's approved claim names also apply. Protocol claims such as `iss`, `sub`, `aud`, `auth_time` and `sid` belong to the package and cannot be replaced by profile data. The OAuth fields `client_id` and `scopes`, and the logout `events` claim, are also reserved so profile data cannot give an ID token the shape of another signed credential.
+Only access relationships your requested claims need. Returning a value does not automatically authorize its release: the scope-to-claim policy, client limits and the user's approved claim names also apply. Protocol claims such as `iss`, `sub`, `aud`, `auth_time` and `sid` belong to the package and cannot be replaced by profile data. Passport also reserves `passport_client_id` to identify the stored registration. The OAuth fields `client_id` and `scopes`, and the logout `events` claim, are also reserved so profile data cannot give an ID token the shape of another signed credential.
 
 Configure available profile data through `oidc.scope_claims`. Standard defaults include `profile`, `email`, `address` and `phone`. Requested claim values are constraints: a value that does not match is omitted. Values are compared as the JSON the client receives, so an object never matches a list. Optional `auth_time` and `amr` follow these constraints; when `max_age`, an essential request or client policy requires `auth_time`, the actual authentication timestamp is returned. Ordinary claims marked essential may still be omitted; required subject or authentication-assurance constraints have separate protocol checks.
 

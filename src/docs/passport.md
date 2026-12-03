@@ -744,7 +744,7 @@ Likewise, place a hidden false value before a remember checkbox. Otherwise, leav
 </label>
 ```
 
-Retrieve a user's approvals through `$user->oauthConsents()`, or a client's approvals through `$client->consents()`. Use `forget()` to require consent next time without revoking existing credentials. Use `revoke()` to revoke linked codes, device codes, access tokens and refresh tokens, and delete the approval:
+Retrieve a user's approvals through `$user->oauthConsents()`, or a client's approvals through `$client->consents()`. If the client was deleted, the approval's `client` relationship returns `null`. Use `forget()` to require consent next time without revoking existing credentials. Use `revoke()` to revoke linked codes, device codes, access tokens and refresh tokens, and delete the approval:
 
 ```php
 $consent = $user->oauthConsents()->findOrFail($consentId);
@@ -777,6 +777,8 @@ $clientId = app(ClientRepository::class)->createStatelessAuthorizationCodeGrantC
 ```
 
 An unapproved identifier expires after 30 days. To change that lifetime, call `Passport::statelessClientsExpireIn(new \DateInterval('P7D'))` in the `boot` method of a service provider. After approval, Passport uses the stored client and its registered redirect URIs.
+
+Keep stateless client attributes small. They contribute to the length of the identifier included in access tokens and sent in the HTTP authorization header.
 
 #### Custom Client Identifiers
 
@@ -978,7 +980,7 @@ $tokens = $user->tokens()
 
 // Retrieving all the user's connections to third-party OAuth app clients...
 $connections = $tokens->load('client')
-    ->reject(fn (Token $token) => $token->client->firstParty())
+    ->filter(fn (Token $token) => $token->client?->firstParty() === false)
     ->groupBy('client_id')
     ->map(fn (Collection $tokens) => [
         'client' => $tokens->first()->client,
@@ -1711,7 +1713,7 @@ Client-credentials requests may also supply `resource`. Their tokens use the req
 <a name="checking-the-audience"></a>
 ### Checking the Audience
 
-Resource-restricted access tokens contain their resource identifiers in `aud`. The `client_id` claim always identifies the client, independently of the audience. Tokens issued without resources retain the client ID as their audience. Both claims are protected from custom claim callbacks.
+Resource-restricted access tokens contain their resource identifiers in `aud`. The `client_id` claim contains the identifier presented by the client at the token endpoint, including a stateless identifier or resolver URL. Tokens issued without resources use the stored client key as their audience.
 
 Use `CheckTokenAudience` on routes that require a resource-specific token, together with your normal authentication and scope middleware:
 
@@ -1999,7 +2001,7 @@ Passport::accessTokenClaimsUsing(fn (Token $token): array => [
 ]);
 ```
 
-The claims `iss`, `sub`, `aud`, `exp`, `iat`, `nbf`, `jti`, `scopes`, `client_id` and `cnf` are reserved. Attempting to replace one throws an `InvalidArgumentException`. JWT claims are readable by their recipient, so include only information appropriate for that client.
+The claims `iss`, `sub`, `aud`, `exp`, `iat`, `nbf`, `jti`, `scopes`, `client_id`, `passport_client_id` and `cnf` are reserved. Attempting to replace one throws an `InvalidArgumentException`. JWT claims are readable by their recipient, so include only information appropriate for that client.
 
 <a name="authorization-interaction-and-refresh-policy"></a>
 ### Authorization Interaction and Refresh Policy

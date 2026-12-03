@@ -60,6 +60,7 @@
     - [Ignoring Missing Models](#ignoring-missing-models)
     - [Pruning Failed Jobs](#pruning-failed-jobs)
     - [Disabling Failed Job Storage](#disabling-failed-job-storage)
+    - [Reporting Job Exceptions](#reporting-job-exceptions)
     - [Failed Job Events](#failed-job-events)
 - [Clearing Jobs From Queues](#clearing-jobs-from-queues)
 - [Monitoring Your Queues](#monitoring-your-queues)
@@ -3646,6 +3647,23 @@ You may instruct Hypervel to discard failed jobs without storing them by setting
 
 ```ini
 QUEUE_FAILED_DRIVER=null
+```
+
+<a name="reporting-job-exceptions"></a>
+### Reporting Job Exceptions
+
+By default, the queue worker reports job exceptions to your application's exception handler, even when the job will be retried. You may customize reporting by calling `Worker::reportUsing` in the `boot` method of a service provider. For example, to report an exception only when the job has failed permanently:
+
+```php
+use Hypervel\Contracts\Queue\Job;
+use Hypervel\Queue\Worker;
+use Throwable;
+
+Worker::reportUsing(function (Throwable $exception, Job $job): void {
+    if ($job->hasFailed()) {
+        report($exception);
+    }
+});
 ```
 
 <a name="failed-job-events"></a>

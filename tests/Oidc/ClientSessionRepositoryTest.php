@@ -41,7 +41,7 @@ class ClientSessionRepositoryTest extends FeatureTestCase
         $subjects = new SubjectGenerator($settings);
         $user = new User(['id' => 42]);
         $browser = ['id' => str_repeat('b', 64), 'provider' => 'users', 'user_id' => '42', 'expires_at' => Date::now()->addDay()->unix()];
-        $identity = ['sid' => str_repeat('s', 43), 'iss' => 'https://issuer.example', 'sub' => $subjects->generate($user, 'users', $client, 'https://issuer.example')];
+        $identity = ['sid' => str_repeat('s', 43), 'iss' => 'https://issuer.example', 'aud' => $client->id, 'sub' => $subjects->generate($user, 'users', $client, 'https://issuer.example')];
         $repository = $this->app->make(ClientSessionRepository::class);
         $session = $repository->record($browser, 'web', $client, $identity);
         $initialSubject = $session->subject;
@@ -81,7 +81,7 @@ class ClientSessionRepositoryTest extends FeatureTestCase
             ['id' => str_repeat('b', 64), 'provider' => 'users', 'user_id' => '42', 'expires_at' => Date::now()->addDay()->unix()],
             'web',
             new Client(['id' => 'client']),
-            ['sid' => str_repeat('s', 43), 'iss' => 'https://issuer.example', 'sub' => 'subject'],
+            ['sid' => str_repeat('s', 43), 'iss' => 'https://issuer.example', 'aud' => 'client', 'sub' => 'subject'],
         );
     }
 

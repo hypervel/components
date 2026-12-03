@@ -43,6 +43,7 @@ class ClientSessionRepository
             'user_id' => $browser['user_id'],
             'subject' => $identity['sub'],
             'issuer' => $identity['iss'],
+            'audience' => $identity['aud'],
             'expires_at' => Date::createFromTimestamp($browser['expires_at']),
         ]);
 

@@ -32,7 +32,7 @@ class SimilaritySearch implements Approvable, Tool, Transient
      * Create a new similarity search tool instance.
      */
     public function __construct(
-        public Closure $using,
+        public ?Closure $using = null,
     ) {
     }
 
@@ -88,7 +88,7 @@ class SimilaritySearch implements Approvable, Tool, Transient
      */
     public function handle(Request $request): string
     {
-        $results = call_user_func($this->using, (string) $request->string('query'));
+        $results = $this->search($request);
 
         $results = match (true) {
             is_array($results) => new Collection($results),
@@ -145,6 +145,14 @@ class SimilaritySearch implements Approvable, Tool, Transient
                 ->description('The search query.')
                 ->required(),
         ];
+    }
+
+    /**
+     * Run the similarity search for the given request.
+     */
+    protected function search(Request $request): mixed
+    {
+        return ($this->using)((string) $request->string('query'));
     }
 
     /**

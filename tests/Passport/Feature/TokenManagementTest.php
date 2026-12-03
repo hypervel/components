@@ -43,18 +43,22 @@ class TokenManagementTest extends PassportTestCase
     {
         Passport::accessTokenClaimsUsing(fn (): array => ['private_context' => 'do not publish']);
         $client = ClientFactory::new()->create();
-        $credentials = $this->issue($client);
+        $clientId = 'https://client.example/metadata.json';
+        Passport::resolveClientsUsing(static fn (string $id) => $id === $clientId ? $client : null);
+        $credentials = $this->issue($client, $clientId);
         $token = Passport::token()->newQuery()->sole();
         $response = $this->form('introspect', $client, ['token' => $credentials['access_token'], 'token_type_hint' => 'refresh_token'])
             ->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertHeaderMissing('Set-Cookie');
         $response->assertExactJson([
-            'active' => true, 'client_id' => $client->id, 'scope' => 'read', 'token_type' => 'Bearer',
+            'active' => true, 'client_id' => $clientId, 'scope' => 'read', 'token_type' => 'Bearer',
             'sub' => (string) $token->user_id, 'aud' => [$client->id], 'iss' => 'https://auth.example',
             'jti' => $token->id, 'exp' => $token->expires_at->getTimestamp(),
             'iat' => $response->json('iat'), 'nbf' => $response->json('nbf'),
         ]);
         $this->assertEqualsWithDelta(time(), $response->json('iat'), 3);
         $this->assertSame($response->json('iat'), $response->json('nbf'));
+        $this->form('introspect', $client, ['token' => $credentials['refresh_token']])
+            ->assertOk()->assertJsonPath('client_id', $clientId);
 
         $this->form('introspect', $client, ['token' => $credentials['authorization_code']])->assertExactJson(['active' => false]);
         $this->form('revoke', $client, ['token' => $credentials['authorization_code']])->assertOk()->assertContent('');
@@ -232,12 +236,12 @@ class TokenManagementTest extends PassportTestCase
      *
      * @return array<string, mixed>
      */
-    protected function issue(Client $client): array
+    protected function issue(Client $client, ?string $clientId = null): array
     {
         $this->actingAs(UserFactory::new()->create(), 'web');
         $verifier = Str::random(64);
         $decision = $this->get('/oauth/authorize?' . http_build_query([
-            'client_id' => $client->id, 'response_type' => 'code', 'scope' => 'read',
+            'client_id' => $clientId ?? $client->id, 'response_type' => 'code', 'scope' => 'read',
             'code_challenge_method' => 'S256',
             'code_challenge' => rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '='),
         ]))->assertOk()->json('authToken');
@@ -245,7 +249,7 @@ class TokenManagementTest extends PassportTestCase
         parse_str(parse_url($location, PHP_URL_QUERY), $parameters);
 
         $credentials = $this->post('/oauth/token', [
-            'grant_type' => 'authorization_code', 'client_id' => $client->id,
+            'grant_type' => 'authorization_code', 'client_id' => $clientId ?? $client->id,
             'client_secret' => $client->plainSecret, 'code' => $parameters['code'], 'code_verifier' => $verifier,
         ])->assertOk()->json();
 

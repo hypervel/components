@@ -128,6 +128,7 @@ use Hypervel\Support\Attributes\BootOnly;
  * @method static void useDefaultQueryGrammar()
  * @method static void useDefaultSchemaGrammar()
  * @method static \Hypervel\Database\Connection useWriteConnectionWhenReading(bool $value = true)
+ * @method static TReturn usingReadPdo<TReturn>((\Closure(\Hypervel\Database\Connection): TReturn) $callback)
  * @method static TReturn usingWritePdo<TReturn>((\Closure(\Hypervel\Database\Connection): TReturn) $callback)
  * @method static TReturn withoutAffectingStickiness<TReturn>((\Closure(\Hypervel\Database\Connection): TReturn) $callback)
  * @method static TReturn withoutPretending<TReturn>((\Closure(): TReturn) $callback)

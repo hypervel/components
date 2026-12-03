@@ -78,7 +78,7 @@ class AuthorizationRequestValidator
             'max_age' => $maxAge,
             'acr_values' => $acrValues,
             'login_hint' => $this->parameter($parameters, 'login_hint'),
-            'hint_sub' => $hint === null ? null : $this->tokens->validateHint($hint, (string) $client->getKey())->claims()->get('sub'),
+            'hint_sub' => $hint === null ? null : $this->tokens->validateHint($hint, $parameters['client_id'] ?? (string) $client->getKey())->claims()->get('sub'),
             'claims' => $claims,
         ];
     }

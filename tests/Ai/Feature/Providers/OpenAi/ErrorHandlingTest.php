@@ -104,6 +104,16 @@ class ErrorHandlingTest extends TestCase
         (new AssistantAgent)->prompt('Hi', provider: 'openai');
     }
 
+    public function testUnexpectedSuccessBodyThrowsProviderResponseException(): void
+    {
+        Http::fake(['api.openai.com/*' => Http::response(['detail' => 'Unexpected response'])]);
+
+        $this->expectException(ProviderResponseException::class);
+        $this->expectExceptionMessage('Expected an output array.');
+
+        (new AssistantAgent)->prompt('Hi', provider: 'openai');
+    }
+
     public function testFailedStatusResponseThrowsAiException(): void
     {
         Event::fake([StepFailed::class]);

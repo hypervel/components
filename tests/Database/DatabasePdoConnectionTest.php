@@ -959,6 +959,38 @@ class DatabasePdoConnectionTest extends TestCase
         $this->assertFalse($connection->hasModifiedRecords());
     }
 
+    public function testUsingReadPdoUsesReadPdoWhenSticky(): void
+    {
+        $writePdo = new PDOStub;
+        $readPdo = new PDOStub;
+        $connection = (new MySqlConnection($writePdo, config: ['sticky' => true]))->setReadPdo($readPdo);
+        $connection->recordsHaveBeenModified();
+
+        $this->assertSame($readPdo, $connection->usingReadPdo(fn ($connection) => $connection->getReadPdo()));
+        $this->assertSame($writePdo, $connection->getReadPdo());
+    }
+
+    public function testUsingReadPdoKeepsNewWritesWhenTheCallbackThrows(): void
+    {
+        $writePdo = new PDOStub;
+        $readPdo = new PDOStub;
+        $connection = (new MySqlConnection($writePdo, config: ['sticky' => true]))->setReadPdo($readPdo);
+        $failure = new RuntimeException;
+
+        try {
+            $connection->usingReadPdo(function ($connection) use ($writePdo, $failure): never {
+                $connection->recordsHaveBeenModified();
+                $this->assertSame($writePdo, $connection->getReadPdo());
+                throw $failure;
+            });
+            $this->fail('Expected the callback exception.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $this->assertSame($writePdo, $connection->getReadPdo());
+    }
+
     public function testExplicitPhysicalCommitFailureLeavesTheTransactionCallerOwned(): void
     {
         $failure = new RuntimeException('commit failure');

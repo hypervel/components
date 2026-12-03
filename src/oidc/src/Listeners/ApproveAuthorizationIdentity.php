@@ -33,7 +33,8 @@ class ApproveAuthorizationIdentity
     public function handle(AuthorizationApproved $event): void
     {
         if (! in_array('openid', $event->scopes, true)) {
-            unset($event->attributes['oidc']);
+            // Device authorization can have saved the audience before the user chose the scopes.
+            $event->attributes['oidc'] = null;
             $this->authentication->forgetRequestedAuthentication();
 
             return;
@@ -44,6 +45,7 @@ class ApproveAuthorizationIdentity
             ? ($event->parameters['max_age'] ?? $event->client->getAttribute('default_max_age'))
             : null;
         $identity = $this->identities->capture($event->user, $event->provider, $event->guard, $event->client, [
+            'aud' => $saved['aud'],
             'nonce' => $saved['nonce'],
             'max_age' => $maxAge === null ? null : (int) $maxAge,
             'acr_values' => [],
@@ -52,8 +54,8 @@ class ApproveAuthorizationIdentity
             'claims' => $saved['claims'],
         ]);
 
-        if ($identity['iss'] !== $saved['iss'] || $identity['aud'] !== $saved['aud']) {
-            throw OAuthServerException::accessDenied('The authorization server or client changed during approval.');
+        if ($identity['iss'] !== $saved['iss']) {
+            throw OAuthServerException::accessDenied('The authorization server changed during approval.');
         }
 
         $available = $this->claims->permissions($this->claims->requested($event->scopes, $saved['claims'], $event->client));

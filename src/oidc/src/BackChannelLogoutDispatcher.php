@@ -41,6 +41,6 @@ class BackChannelLogoutDispatcher
      */
     protected function makeJob(ClientSession $session, string $url): SendBackChannelLogout
     {
-        return new SendBackChannelLogout($session->issuer, $session->client_id, $session->subject, $session->sid, $url);
+        return new SendBackChannelLogout($session->issuer, $session->audience, $session->subject, $session->sid, $url);
     }
 }

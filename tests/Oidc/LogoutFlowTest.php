@@ -12,6 +12,7 @@ use Hypervel\Oidc\Jobs\SendBackChannelLogout;
 use Hypervel\Oidc\Oidc;
 use Hypervel\Passport\Client;
 use Hypervel\Passport\Database\Factories\ClientFactory;
+use Hypervel\Passport\Passport;
 use Hypervel\Support\Facades\Bus;
 use Hypervel\Tests\Oidc\Fixtures\FeatureTestCase;
 use Hypervel\Tests\Oidc\Fixtures\User;
@@ -28,7 +29,9 @@ class LogoutFlowTest extends FeatureTestCase
         $user = User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused']);
         $this->actingAs($user, 'web');
         $client = $this->client();
-        $identity = $this->authorize($client);
+        $clientId = 'https://rp.example/client.json';
+        Passport::resolveClientsUsing(static fn (string $id) => $id === $clientId ? $client : null);
+        $identity = $this->authorize($client, $clientId);
         $other = $this->client();
         $this->authorize($other);
         $this->assertSame(2, ClientSession::count());
@@ -47,13 +50,14 @@ class LogoutFlowTest extends FeatureTestCase
 
         $response = $this->get('/oidc/logout?' . http_build_query([
             'id_token_hint' => $identity,
+            'client_id' => $clientId,
             'post_logout_redirect_uri' => 'https://rp.example/logged-out?from=app',
             'state' => ' exact state ',
         ]))->assertRedirect('https://rp.example/logged-out?from=app&state=+exact+state+');
         $this->assertSame(0, ClientSession::count());
         $this->assertGuest('web');
         Bus::assertDispatched(SendBackChannelLogout::class, 2);
-        Bus::assertDispatched(SendBackChannelLogout::class, fn (SendBackChannelLogout $job): bool => $job->clientId === $client->id && $job->afterCommit === true);
+        Bus::assertDispatched(SendBackChannelLogout::class, fn (SendBackChannelLogout $job): bool => $job->clientId === $clientId && $job->afterCommit === true);
         Bus::assertDispatched(SendBackChannelLogout::class, fn (SendBackChannelLogout $job): bool => $job->clientId === $other->id);
         $response->assertCookieExpired($this->app->make(BrowserSession::class)->cookieName('web'));
 
@@ -101,7 +105,13 @@ class LogoutFlowTest extends FeatureTestCase
         Bus::fake();
         $this->actingAs(User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused']), 'web');
         $client = $this->client();
-        $hint = $this->authorize($client);
+        $clientId = 'https://rp.example/client.json';
+        Passport::resolveClientsUsing(static fn (string $id) => $id === $clientId ? $client : null);
+        $hint = $this->authorize($client, $clientId);
+        $this->get('/oauth/authorize?' . http_build_query([
+            'client_id' => $clientId, 'redirect_uri' => $client->redirect_uris[0], 'response_type' => 'code',
+            'scope' => 'openid', 'prompt' => 'consent', 'id_token_hint' => $hint,
+        ]))->assertOk()->assertJsonStructure(['authToken']);
         $other = $this->client();
         $this->authorize($other);
         $client->delete();
@@ -110,8 +120,10 @@ class LogoutFlowTest extends FeatureTestCase
         $guard->forgetUser();
 
         $url = '/oidc/logout?' . http_build_query(['id_token_hint' => $hint]);
-        $this->get($url . '&post_logout_redirect_uri=' . urlencode('https://rp.example/logged-out?from=app'))
-            ->assertHeaderMissing('Location');
+        $withRedirect = $url . '&post_logout_redirect_uri=' . urlencode('https://rp.example/logged-out?from=app');
+        $this->get($withRedirect)->assertHeaderMissing('Location');
+        Passport::resolveClientsUsing(static fn (string $id) => $id === $clientId ? $other : null);
+        $this->get($withRedirect)->assertHeaderMissing('Location');
         $this->assertTrue(ClientSession::query()->where('client_id', $other->id)->exists());
 
         $this->get($url)->assertSuccessful()->assertHeaderMissing('Location');
@@ -166,10 +178,10 @@ class LogoutFlowTest extends FeatureTestCase
         ]);
     }
 
-    protected function authorize(Client $client): string
+    protected function authorize(Client $client, ?string $clientId = null): string
     {
         $authToken = $this->get('/oauth/authorize?' . http_build_query([
-            'client_id' => $client->id, 'redirect_uri' => $client->redirect_uris[0],
+            'client_id' => $clientId ?? $client->id, 'redirect_uri' => $client->redirect_uris[0],
             'response_type' => 'code', 'scope' => 'openid',
         ]))->assertOk()->json('authToken');
         $approval = $this->post('/oauth/authorize/consent', ['auth_token' => $authToken])->assertRedirect();
@@ -182,7 +194,7 @@ class LogoutFlowTest extends FeatureTestCase
         parse_str(parse_url($approval->headers->get('Location'), PHP_URL_QUERY), $parameters);
 
         return $this->post('/oauth/token', [
-            'grant_type' => 'authorization_code', 'client_id' => $client->id,
+            'grant_type' => 'authorization_code', 'client_id' => $clientId ?? $client->id,
             'client_secret' => $client->plainSecret, 'redirect_uri' => $client->redirect_uris[0],
             'code' => $parameters['code'],
         ])->assertOk()->json('id_token');
