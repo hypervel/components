@@ -9,6 +9,10 @@ use Hypervel\PHPStan\Concerns\CollectsTranslationLookups;
 use Hypervel\PHPStan\Support\BladeScanner;
 use Hypervel\PHPStan\Support\ViewFileHelper;
 use Hypervel\PHPStan\Support\ViewParser;
+use Hypervel\Support\Facades\Lang;
+use Hypervel\View\Compilers\Concerns\CompilesUseStatements;
+use PhpParser\ErrorHandler\Collecting;
+use PhpParser\NameContext;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\StaticCall;
@@ -16,6 +20,7 @@ use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
 use PhpParser\Node\Stmt;
 use PhpParser\NodeFinder;
+use PhpParser\NodeVisitor\NameResolver;
 use PHPStan\DependencyInjection\AutowiredService;
 
 use function array_push;
@@ -35,6 +40,9 @@ use const PREG_UNMATCHED_AS_NULL;
 class UsedTranslationViewCollector
 {
     use CollectsTranslationLookups;
+    use CompilesUseStatements;
+
+    private const string LOOKUP_NAMES = 'trans|__|lang|\buse\b';
 
     /**
      * Component tags, whose attributes are matched as Blade matches them.
@@ -116,17 +124,18 @@ class UsedTranslationViewCollector
     private function processView(string $source): array
     {
         $fragments = [];
+        $mayHaveImports = preg_match('/\buse\b/i', $source) === 1;
 
         [$verbatimBlocks, $phpBlocks] = $this->bladeScanner->setAside($source);
 
         // Blade restores a verbatim block as written: its Blade syntax stays text, while its
         // PHP tags still run.
         foreach ($verbatimBlocks as [$code, $offset]) {
-            $fragments[] = [$code, 1 + substr_count($source, "\n", 0, $offset)];
+            $fragments[] = [$offset, $code, 1 + substr_count($source, "\n", 0, $offset)];
         }
 
         foreach ($phpBlocks as [$code, $offset]) {
-            $fragments[] = ["<?php {$code} ?>", 1 + substr_count($source, "\n", 0, $offset)];
+            $fragments[] = [$offset, "<?php {$code} ?>", 1 + substr_count($source, "\n", 0, $offset)];
         }
 
         preg_match_all(self::COMPONENT_TAG_REGEX, $source, $tags, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
@@ -137,27 +146,76 @@ class UsedTranslationViewCollector
             foreach ($attributes as $attribute) {
                 [$value, $offset] = $attribute['double'][0] === null ? $attribute['single'] : $attribute['double'];
 
-                $fragments[] = ["<?php {$value};", 1 + substr_count($source, "\n", 0, $tag['attributes'][1] + $offset)];
+                $offset += $tag['attributes'][1];
+                $fragments[] = [$offset, "<?php {$value};", 1 + substr_count($source, "\n", 0, $offset)];
             }
         }
 
-        foreach ($this->bladeScanner->text($source) as [$html, $line]) {
+        foreach ($this->bladeScanner->text($source) as [$html, $line, $start]) {
             foreach ($this->textFragments($html) as [$code, $offset]) {
-                $fragments[] = [$code, $line + substr_count($html, "\n", 0, $offset)];
+                $fragments[] = [$start + $offset, $code, $line + substr_count($html, "\n", 0, $offset)];
             }
         }
 
         // Native PHP is read only when the view parses as PHP before Blade compiles it.
-        $translations = $this->lookups($this->viewParser->parseCode($source), 0);
+        foreach ($this->viewParser->parseCode($source) as $statement) {
+            if (! $statement instanceof Stmt\InlineHTML) {
+                $fragments[] = [$statement->getStartFilePos(), $statement, 1];
+            }
+        }
 
-        foreach ($fragments as [$code, $line]) {
-            // Most fragments make no translation call, so they are not parsed.
-            if (preg_match('/trans|__|lang/i', $code) === 1) {
-                array_push($translations, ...$this->lookups($this->viewParser->parseCode($code), $line - 1));
+        if ($mayHaveImports) {
+            usort($fragments, static fn (array $a, array $b): int => $a[0] <=> $b[0]);
+        }
+
+        $translations = [];
+        $resolver = null;
+        $pattern = '/' . self::LOOKUP_NAMES . '/i';
+
+        foreach ($fragments as [, $fragment, $line]) {
+            if (is_string($fragment) && ! preg_match($pattern, $fragment)) {
+                continue;
+            }
+
+            $statements = is_string($fragment) ? $this->viewParser->parseCode($fragment) : [$fragment];
+
+            foreach ($statements as $statement) {
+                if ($statement instanceof Stmt\Use_ || $statement instanceof Stmt\GroupUse) {
+                    if ($resolver === null) {
+                        $resolver = new NameResolver(new Collecting);
+                        $resolver->beforeTraverse([]);
+                    }
+
+                    $resolver->enterNode($statement);
+                    $pattern = $this->lookupPattern($resolver->getNameContext());
+                } else {
+                    array_push($translations, ...$this->lookups([$statement], $line - 1, $resolver?->getNameContext()));
+                }
             }
         }
 
         return $translations;
+    }
+
+    /**
+     * Include imported names in the filter for fragments that can contain a translation call.
+     */
+    private function lookupPattern(NameContext $context): string
+    {
+        $names = $context->getPossibleNames(Lang::class, Stmt\Use_::TYPE_NORMAL);
+
+        foreach (['__', 'trans', 'trans_choice'] as $function) {
+            array_push($names, ...$context->getPossibleNames($function, Stmt\Use_::TYPE_FUNCTION));
+        }
+
+        $pattern = self::LOOKUP_NAMES;
+        foreach ($names as $name) {
+            if (! preg_match('/' . self::LOOKUP_NAMES . '/i', $name->toString())) {
+                $pattern .= '|\b' . preg_quote($name->toString(), '/') . '\b';
+            }
+        }
+
+        return '/' . $pattern . '/i';
     }
 
     /**
@@ -196,8 +254,9 @@ class UsedTranslationViewCollector
     private function directiveCode(string $name, string $arguments): string
     {
         return match (strtolower($name)) {
-            'lang' => "<?php Lang::get{$arguments};",
-            'choice' => "<?php Lang::choice{$arguments};",
+            'use' => $this->compileUse($arguments),
+            'lang' => "<?php \\Hypervel\\Support\\Facades\\Lang::get{$arguments};",
+            'choice' => "<?php \\Hypervel\\Support\\Facades\\Lang::choice{$arguments};",
             'for' => "<?php for{$arguments} {}",
             'foreach', 'forelse' => "<?php foreach{$arguments} {}",
             default => "<?php f{$arguments};",
@@ -215,7 +274,7 @@ class UsedTranslationViewCollector
      * @param int $lineOffset the number of view lines before the code's first line
      * @return list<TranslationLookup>
      */
-    private function lookups(array $statements, int $lineOffset): array
+    private function lookups(array $statements, int $lineOffset, ?NameContext $context): array
     {
         $lookups = [];
 
@@ -226,15 +285,15 @@ class UsedTranslationViewCollector
             }
 
             $name = match (true) {
-                $call instanceof FuncCall && $call->name instanceof Name => $call->name->toLowerString(),
-                $call instanceof StaticCall && $call->class instanceof Name && $call->name instanceof Identifier => "{$call->class->toLowerString()}::{$call->name->toLowerString()}",
+                $call instanceof FuncCall && $call->name instanceof Name => $this->resolvedName($call->name, Stmt\Use_::TYPE_FUNCTION, $context),
+                $call instanceof StaticCall && $call->class instanceof Name && $call->name instanceof Identifier => "{$this->resolvedName($call->class, Stmt\Use_::TYPE_NORMAL, $context)}::{$call->name->toLowerString()}",
                 default => null,
             };
 
             $operation = match ($name) {
                 '__', 'trans' => [false, false],
-                'trans_choice', 'lang::choice', 'hypervel\support\facades\lang::choice' => [true, false],
-                'lang::get', 'hypervel\support\facades\lang::get' => [false, true],
+                'trans_choice', 'hypervel\support\facades\lang::choice' => [true, false],
+                'hypervel\support\facades\lang::get' => [false, true],
                 default => null,
             };
 
@@ -251,5 +310,21 @@ class UsedTranslationViewCollector
         }
 
         return $lookups;
+    }
+
+    /**
+     * Resolve a fragment's name using imports declared earlier in the view.
+     *
+     * @param Stmt\Use_::TYPE_FUNCTION|Stmt\Use_::TYPE_NORMAL $type
+     */
+    private function resolvedName(Name $name, int $type, ?NameContext $context): string
+    {
+        $original = $name->getAttribute('originalName');
+
+        if ($context === null || ! $original instanceof Name || $name->toString() !== $original->toString()) {
+            return $name->toLowerString();
+        }
+
+        return ($context->getResolvedName($original, $type) ?? $name)->toLowerString();
     }
 }

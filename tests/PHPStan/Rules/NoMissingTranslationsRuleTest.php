@@ -267,6 +267,9 @@ class NoMissingTranslationsRuleTest extends RuleTestCase
             ['Translation "lookups.missing" has not been found.', 44],
             ['Translation "lookups.missing" has not been found.', 46],
             ['Translation "lookups.missing" has not been found.', 47],
+            ['Translation "lookups.missing" has not been found.', 50],
+            ['Translation "lookups.missing" has not been found.', 53],
+            ['Translation "lookups.missing" has not been found.', 54],
         ];
 
         try {
