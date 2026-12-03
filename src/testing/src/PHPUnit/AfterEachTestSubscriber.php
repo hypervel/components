@@ -382,6 +382,8 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->flushSanctumState();
         $this->flushScoutState();
         $this->flushSentryState();
+        $this->callIfLoaded(\Hypervel\Ssh\Console\BenchmarkCommand::class);
+        $this->callIfLoaded(\Hypervel\Ssh\Console\SoakCommand::class);
         $this->flushTelescopeState();
         $this->flushTestbenchState();
         $this->flushWayfinderState();

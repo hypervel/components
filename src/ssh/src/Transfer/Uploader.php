@@ -1,0 +1,123 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hypervel\Ssh\Transfer;
+
+use ErrorException;
+use Hypervel\Coroutine\Coroutine;
+use Hypervel\Ssh\Exceptions\SftpException;
+use Hypervel\Ssh\Sftp\Sftp;
+use Throwable;
+
+class Uploader
+{
+    public function __construct(
+        protected Sftp $sftp,
+        protected int $bufferSize = 262144,
+    ) {
+    }
+
+    /**
+     * Upload a local file to a remote path.
+     */
+    public function upload(
+        string $localPath,
+        string $remotePath,
+        bool $atomic = true,
+        ?int $mode = null,
+    ): int {
+        // Hypervel converts filesystem warnings before false can be returned; preserve the OS reason as the previous exception.
+        try {
+            $localStream = fopen($localPath, 'rb');
+        } catch (ErrorException $exception) {
+            throw new SftpException("Unable to open local file [{$localPath}] for reading.", previous: $exception);
+        }
+
+        if (! is_resource($localStream)) {
+            throw new SftpException("Unable to open local file [{$localPath}] for reading.");
+        }
+
+        $targetPath = $atomic ? $this->temporaryPath($remotePath) : $remotePath;
+        $bytes = 0;
+
+        try {
+            $remoteStream = $this->sftp->writeStream($targetPath);
+
+            try {
+                if ($atomic && $mode !== null) {
+                    $this->sftp->chmod($targetPath, $mode);
+                }
+
+                while (! feof($localStream)) {
+                    $chunk = fread($localStream, $this->bufferSize);
+
+                    if ($chunk === false) {
+                        throw new SftpException("Unable to read local file [{$localPath}].");
+                    }
+
+                    if ($chunk === '') {
+                        continue;
+                    }
+
+                    $bytes += $this->writeChunk($remoteStream, $chunk, $remotePath);
+                }
+            } finally {
+                fclose($remoteStream);
+            }
+
+            if (! $atomic && $mode !== null) {
+                $this->sftp->chmod($targetPath, $mode);
+            }
+
+            if ($atomic) {
+                $this->sftp->rename($targetPath, $remotePath);
+            }
+        } catch (Throwable $exception) {
+            if ($atomic) {
+                try {
+                    $this->sftp->delete($targetPath);
+                } catch (Throwable $cleanupException) {
+                    $exception = Coroutine::preferCancellation($exception, $cleanupException);
+                }
+            }
+
+            throw $exception;
+        } finally {
+            fclose($localStream);
+        }
+
+        return $bytes;
+    }
+
+    /**
+     * Write a full chunk to the remote stream.
+     *
+     * @param resource $remoteStream
+     */
+    protected function writeChunk(mixed $remoteStream, string $chunk, string $remotePath): int
+    {
+        $written = 0;
+        $length = strlen($chunk);
+
+        while ($written < $length) {
+            $bytes = fwrite($remoteStream, substr($chunk, $written));
+
+            if ($bytes === false || $bytes === 0) {
+                throw new SftpException("Unable to write remote file [{$remotePath}].");
+            }
+
+            $written += $bytes;
+        }
+
+        return $length;
+    }
+
+    /**
+     * Get the temporary upload path for an atomic upload.
+     */
+    protected function temporaryPath(string $remotePath): string
+    {
+        return $remotePath . '.' . bin2hex(random_bytes(8)) . '.part';
+    }
+}
