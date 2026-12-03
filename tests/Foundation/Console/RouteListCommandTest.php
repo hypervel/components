@@ -309,6 +309,29 @@ class RouteListCommandTest extends TestCase
         RouteListCommand::resolveTerminalWidthUsing(null);
     }
 
+    public function testRouteListAlignsRoutesWithMultibyteUris(): void
+    {
+        $this->router->get('/contact', static fn () => 'Contact')->name('contact.en');
+        $this->router->get('/お問い合わせ', static fn () => 'Contact')->name('contact.ja');
+        $this->router->get('/long', static fn () => 'Contact')->name('long.' . str_repeat('界', 60));
+        RouteListCommand::resolveTerminalWidthUsing(static fn (): int => 80);
+
+        try {
+            $this->consoleApp->call('route:list');
+            $lines = explode("\n", $this->consoleApp->output());
+        } finally {
+            RouteListCommand::resolveTerminalWidthUsing(null);
+        }
+
+        $asciiLine = array_values(array_filter($lines, static fn ($line) => str_contains($line, 'contact.en')))[0];
+        $multibyteLine = array_values(array_filter($lines, static fn ($line) => str_contains($line, 'contact.ja')))[0];
+        $truncated = array_values(array_filter($lines, static fn ($line) => str_contains($line, 'long.')))[0];
+
+        $this->assertSame(mb_strwidth($asciiLine), mb_strwidth($multibyteLine));
+        $this->assertStringEndsWith('界…', $truncated);
+        $this->assertLessThanOrEqual(80, mb_strwidth($truncated));
+    }
+
     public function testRoutePathsRespectApplicationAndVendorDirectoryBoundaries(): void
     {
         $root = ParallelTesting::tempDir('RouteListPathBoundaries');
