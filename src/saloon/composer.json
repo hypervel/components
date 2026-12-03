@@ -74,10 +74,7 @@
         "hypervel": {
             "providers": [
                 "Hypervel\\Saloon\\SaloonServiceProvider"
-            ],
-            "aliases": {
-                "Saloon": "Hypervel\\Saloon\\Facades\\Saloon"
-            }
+            ]
         }
     }
 }

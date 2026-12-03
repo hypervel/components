@@ -3483,6 +3483,8 @@ Password::min(8)
 You may convert a `Password` rule object to a string suitable for the HTML `passwordrules` attribute using the `toPasswordRulesString` method:
 
 ```blade
+@use('Hypervel\Validation\Rules\Password')
+
 <input
     type="password"
     name="password"

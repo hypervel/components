@@ -7,6 +7,8 @@ Documentation: https://hypervel.org/docs/testbench
 
 ## Differences From Laravel
 
+Testbench registers package providers without registering global class aliases. Import facade classes directly in package tests. See [porting from Laravel](https://hypervel.org/docs/porting-from-laravel).
+
 Hypervel's date factory always creates immutable dates. Omit Orchestra's `#[WithImmutableDates]` attribute when porting tests.
 
 Laravel packages require `orchestra/testbench`, which installs Orchestra Testbench Core, Workbench and Sidekick. `hypervel/testbench` contains Testbench Core itself under the `Hypervel\Testbench` namespace. The Sidekick helpers that Testbench relies on are provided by Testbench or the framework; Sidekick's other helpers are not ported. Testbench Core's Workbench support is included, while Orchestra Workbench's authentication pages, preview login helpers and `workbench:*` command aliases are in the separate `hypervel/workbench` package, which Testbench suggests but does not install.

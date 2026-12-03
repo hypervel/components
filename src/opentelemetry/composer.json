@@ -96,10 +96,7 @@
         "hypervel": {
             "providers": [
                 "Hypervel\\OpenTelemetry\\OpenTelemetryServiceProvider"
-            ],
-            "aliases": {
-                "OpenTelemetry": "Hypervel\\OpenTelemetry\\Facades\\OpenTelemetry"
-            }
+            ]
         }
     }
 }

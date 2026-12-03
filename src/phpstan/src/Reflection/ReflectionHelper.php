@@ -95,15 +95,12 @@ class ReflectionHelper
 
     /**
      * Determine whether the static call target names the given facade.
-     *
-     * Matches the facade itself, a subclass of it, and the root namespace alias
-     * Hypervel registers for it (`\Bus`, `\DB`, ...).
      */
-    public static function isFacade(Name $class, string $facade, string $alias): bool
+    public static function isFacade(Name $class, string $facade): bool
     {
         $className = $class->toString();
 
-        if ($className === $facade || $className === $alias) {
+        if ($className === $facade) {
             return true;
         }
 

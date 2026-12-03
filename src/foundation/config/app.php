@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Hypervel\Support\Facades\Facade;
 use Hypervel\Support\ServiceProvider;
 use Psr\Log\LogLevel;
 
@@ -268,20 +267,5 @@ return [
     ])->merge([
         // Application Service Providers...
         // App\Providers\AppServiceProvider::class,
-    ])->toArray(),
-
-    /*
-    |--------------------------------------------------------------------------
-    | Class Aliases
-    |--------------------------------------------------------------------------
-    |
-    | This array of class aliases will be registered when this application
-    | is started. You may add any additional class aliases which should
-    | be loaded to the array.
-    |
-    */
-
-    'aliases' => Facade::defaultAliases()->merge([
-        // 'Example' => App\Facades\Example::class,
     ])->toArray(),
 ];

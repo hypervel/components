@@ -67,6 +67,7 @@ class ImplicitModelRouteBindingTest extends RoutingTestCase
         $this->defineCacheRoutes(<<<'PHP'
 <?php
 
+use Hypervel\Support\Facades\Route;
 use Hypervel\Tests\Integration\Routing\ImplicitModelRouteBindingTest\ImplicitBindingUser;
 
 Route::post('/user/{user}', function (ImplicitBindingUser $user) {
@@ -200,6 +201,7 @@ PHP);
         $this->defineCacheRoutes(<<<'PHP'
 <?php
 
+use Hypervel\Support\Facades\Route;
 use Hypervel\Tests\Integration\Routing\ImplicitModelRouteBindingTest\ImplicitBindingUser;
 use Hypervel\Tests\Integration\Routing\ImplicitModelRouteBindingTest\ImplicitBindingPost;
 

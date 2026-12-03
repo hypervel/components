@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Saloon;
 
-use Hypervel\Saloon\Facades\Saloon;
 use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\DefaultProviders;
 use Hypervel\Tests\TestCase;
@@ -65,7 +64,7 @@ class PackageMetadataTest extends TestCase
      *
      * @throws JsonException
      */
-    public function testProviderAndFacadeAreDiscoverable(): void
+    public function testProviderIsDiscoverable(): void
     {
         $composer = $this->packageComposer();
         $rootComposer = $this->rootComposer();
@@ -74,17 +73,9 @@ class PackageMetadataTest extends TestCase
             [SaloonServiceProvider::class],
             $composer['extra']['hypervel']['providers'],
         );
-        $this->assertSame(
-            Saloon::class,
-            $composer['extra']['hypervel']['aliases']['Saloon'],
-        );
         $this->assertContains(
             SaloonServiceProvider::class,
             $rootComposer['extra']['hypervel']['providers'],
-        );
-        $this->assertSame(
-            Saloon::class,
-            $rootComposer['extra']['hypervel']['aliases']['Saloon'],
         );
         $this->assertSame('src/saloon/src/', $rootComposer['autoload']['psr-4']['Hypervel\Saloon\\']);
         $this->assertArrayHasKey('hypervel/saloon', $rootComposer['replace']);

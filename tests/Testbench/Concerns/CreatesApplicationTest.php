@@ -23,7 +23,6 @@ use Hypervel\Testbench\Attributes\ResolvesHypervel;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\Bootstrap\LoadConfiguration as TestbenchLoadConfiguration;
 use Hypervel\Testbench\TestCase;
-use ReflectionClass;
 
 #[WithConfig('database.default', 'testing')]
 class CreatesApplicationTest extends TestCase
@@ -36,29 +35,6 @@ class CreatesApplicationTest extends TestCase
     {
         return [
             TestServiceProvider::class,
-        ];
-    }
-
-    /**
-     * Get package aliases.
-     */
-    protected function getPackageAliases(ApplicationContract $app): array
-    {
-        return [
-            'TestAlias' => TestFacade::class,
-            'ReplacedTestAlias' => TestFacade::class,
-        ];
-    }
-
-    /**
-     * Override application aliases.
-     */
-    protected function overrideApplicationAliases(ApplicationContract $app): array
-    {
-        return [
-            'Benchmark' => false,
-            'ReplacedTestAlias' => ReplacementTestFacade::class,
-            'MissingTestAlias' => TestFacade::class,
         ];
     }
 
@@ -97,18 +73,6 @@ class CreatesApplicationTest extends TestCase
             DatabaseConnectionResolver::class,
             $this->app->make('test.boot_database_resolver'),
         );
-    }
-
-    public function testResolveApplicationAliasesAppliesPackageAliasesAndOverrides(): void
-    {
-        $aliases = config()->array('app.aliases');
-
-        $this->assertArrayHasKey('App', $aliases);
-        $this->assertSame(TestFacade::class, $aliases['TestAlias']);
-        $this->assertSame(ReplacementTestFacade::class, $aliases['ReplacedTestAlias']);
-        $this->assertArrayNotHasKey('Benchmark', $aliases);
-        $this->assertArrayNotHasKey('MissingTestAlias', $aliases);
-        $this->assertSame(ReplacementTestFacade::class, (new ReflectionClass('ReplacedTestAlias'))->getName());
     }
 
     public function testApplicationBindingOverridesReplaceTheConfigurationLoader(): void
@@ -283,18 +247,6 @@ class TestServiceProvider extends ServiceProvider
     }
 }
 
-/**
- * Test facade for testing.
- */
-class TestFacade
-{
-    // Empty facade class for testing
-}
-
-class ReplacementTestFacade
-{
-}
-
 class RecordingLoadConfiguration extends TestbenchLoadConfiguration
 {
     /**
@@ -324,14 +276,6 @@ class OverriddenPackageManifest extends FoundationPackageManifest
     public function providers(): array
     {
         return [ManifestTestServiceProvider::class];
-    }
-
-    /**
-     * Get all of the aliases for all packages.
-     */
-    public function aliases(): array
-    {
-        return [];
     }
 }
 

@@ -37,7 +37,7 @@ return [
     'exclude' => [],
     'stubs' => [
         'app.php' => [
-            'omit' => ['providers', 'aliases'],
+            'omit' => ['providers'],
         ],
     ],
     'skeletons' => [

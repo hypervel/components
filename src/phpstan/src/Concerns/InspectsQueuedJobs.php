@@ -58,7 +58,7 @@ trait InspectsQueuedJobs
      * Get the lowercase name of the method the call makes when it is one of the given
      * facade or receiver methods, or null for any other call.
      *
-     * @param array<string, array{class-string, list<string>}> $facadeMethods the facade and its methods, keyed by the facade's alias
+     * @param array<class-string, list<string>> $facadeMethods the methods each facade provides
      * @param array<class-string, list<string>> $receiverMethods the methods each receiver type provides
      */
     private function getQueueMethod(CallLike $node, Scope $scope, array $facadeMethods, array $receiverMethods): ?string
@@ -70,8 +70,8 @@ trait InspectsQueuedJobs
 
             $method = $node->name->toLowerString();
 
-            foreach ($facadeMethods as $alias => [$facade, $methods]) {
-                if (in_array($method, $methods, true) && ReflectionHelper::isFacade($node->class, $facade, $alias)) {
+            foreach ($facadeMethods as $facade => $methods) {
+                if (in_array($method, $methods, true) && ReflectionHelper::isFacade($node->class, $facade)) {
                     return $method;
                 }
             }

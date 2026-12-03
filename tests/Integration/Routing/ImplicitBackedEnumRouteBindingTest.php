@@ -23,6 +23,7 @@ class ImplicitBackedEnumRouteBindingTest extends RoutingTestCase
         $this->defineCacheRoutes(<<<'PHP'
 <?php
 
+use Hypervel\Support\Facades\Route;
 use Hypervel\Tests\Routing\Fixtures\Integration\CategoryBackedEnum;
 
 Route::get('/categories/{category}', function (CategoryBackedEnum $category): string {

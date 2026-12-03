@@ -18,7 +18,7 @@ class BatchedJobIsBatchableRuleTest extends RuleTestCase
 
     public function testRule(): void
     {
-        $this->analyse([__DIR__ . '/data/bus-batch.php'], [
+        $this->analyse([__DIR__ . '/data/bus-batch.php', __DIR__ . '/data/global-bus.php'], [
             [
                 "Job Hypervel\\Tests\\PHPStan\\Rules\\Queue\\Data\\RegularJob is batched but does not use Batchable.\n    💡 Use the Hypervel\\Bus\\Batchable trait.",
                 15,

@@ -583,6 +583,8 @@ laravel({
 These assets will now be processed by Vite when running `npm run build`. You can then reference these assets in Blade templates using the `Vite::asset` method, which will return the versioned URL for a given asset:
 
 ```blade
+@use('Hypervel\Support\Facades\Vite')
+
 <img src="{{ Vite::asset('resources/images/logo.png') }}">
 ```
 
@@ -672,6 +674,8 @@ public function boot(): void
 Once a macro has been defined, it can be invoked within your templates. For example, we can use the `image` macro defined above to reference an asset located at `resources/images/logo.png`:
 
 ```blade
+@use('Hypervel\Support\Facades\Vite')
+
 <img src="{{ Vite::image('logo.png') }}" alt="Hypervel Logo">
 ```
 
@@ -918,6 +922,8 @@ After invoking the `useCspNonce` method, Hypervel will automatically include the
 If you need to specify the nonce elsewhere, you may retrieve it using the `cspNonce` method:
 
 ```blade
+@use('Hypervel\Support\Facades\Vite')
+
 {{ Vite::cspNonce() }}
 ```
 
@@ -1053,12 +1059,16 @@ public function boot(): void
 Once your shared configuration has been registered, you may specify entry points in Blade using the `@vite` directive or by rendering the `Vite` facade directly:
 
 ```blade
+@use('Hypervel\Support\Facades\Vite')
+
 {{ Vite::withEntryPoints(['resources/js/app.js']) }}
 ```
 
 If you need to add entry points to the current render without replacing the existing ones, you may use the `mergeEntryPoints` method:
 
 ```blade
+@use('Hypervel\Support\Facades\Vite')
+
 {{ Vite::mergeEntryPoints(['resources/js/dashboard.js']) }}
 ```
 
