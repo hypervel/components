@@ -6,11 +6,7 @@ namespace Hypervel\Tests\Auth;
 
 use Hypervel\Auth\AuthenticationRedirects;
 use Hypervel\Auth\AuthManager;
-use Hypervel\Auth\EloquentUserProvider;
 use Hypervel\Auth\Middleware\RedirectIfAuthenticated;
-use Hypervel\Auth\RequestGuard;
-use Hypervel\Config\Repository;
-use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Auth\Factory as AuthFactory;
@@ -274,32 +270,15 @@ class RedirectIfAuthenticatedMiddlewareTest extends TestCase
      */
     protected function makeAuthManager(bool $webAuthenticated, bool $secondaryAuthenticated): AuthManager
     {
-        $container = new Container;
-        $container->instance('config', new Repository([
-            'auth' => [
-                'defaults' => ['guard' => 'web'],
-                'guards' => [
-                    'web' => ['driver' => 'web'],
-                    'secondary' => ['driver' => 'secondary'],
-                ],
-            ],
-        ]));
+        config([
+            'auth.defaults.guard' => 'web',
+            'auth.guards.web' => ['driver' => 'web'],
+            'auth.guards.secondary' => ['driver' => 'secondary'],
+        ]);
 
-        $auth = new AuthManager($container);
-
-        $auth->extend('web', fn (): RequestGuard => new RequestGuard(
-            'web',
-            static fn (): ?Authenticatable => $webAuthenticated ? Double::for(Authenticatable::class)->strict() : null,
-            $container,
-            Double::for(EloquentUserProvider::class)->strict(),
-        ));
-
-        $auth->extend('secondary', fn (): RequestGuard => new RequestGuard(
-            'secondary',
-            static fn (): ?Authenticatable => $secondaryAuthenticated ? Double::for(Authenticatable::class)->strict() : null,
-            $container,
-            Double::for(EloquentUserProvider::class)->strict(),
-        ));
+        $auth = new AuthManager($this->app);
+        $auth->viaRequest('web', static fn (): ?Authenticatable => $webAuthenticated ? Double::for(Authenticatable::class)->strict() : null);
+        $auth->viaRequest('secondary', static fn (): ?Authenticatable => $secondaryAuthenticated ? Double::for(Authenticatable::class)->strict() : null);
 
         return $auth;
     }
