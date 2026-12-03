@@ -748,6 +748,24 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertSame(CarbonImmutable::class, $model->updated_at::class);
     }
 
+    public function testToArrayWithNullUpdatedAt(): void
+    {
+        $model = new class extends Model {
+            public const ?string CREATED_AT = 'create_time';
+
+            public const ?string UPDATED_AT = null;
+
+            protected ?string $dateFormat = 'Y-m-d H:i:s';
+        };
+        $model->setRawAttributes(['id' => 1, 'create_time' => '2026-11-12 12:00:00']);
+
+        $this->assertSame(['create_time', null], $model->getDates());
+        $this->assertSame([
+            'id' => 1,
+            'create_time' => '2026-11-12T12:00:00.000000Z',
+        ], $model->toArray());
+    }
+
     public function testDateSerializationCallsCustomJsonOnACopy(): void
     {
         $date = new class('2026-01-02') extends CarbonImmutable {
