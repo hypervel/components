@@ -523,13 +523,14 @@ class FoundationApplicationTest extends TestCase
         $application->booting($closure);
         $application->booted($closure);
         $application->booted($closure2);
+        $application->booted(static fn (Application $app) => $app->booted($closure3));
         $application->boot();
 
-        $this->assertEquals(3, $counter);
+        $this->assertEquals(4, $counter);
 
         $application->booted($closure3);
 
-        $this->assertEquals(4, $counter);
+        $this->assertEquals(5, $counter);
     }
 
     public function testBootResolvesTheBoundHttpKernelBeforeBootingCallbacks(): void

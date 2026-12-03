@@ -320,12 +320,14 @@ class CurlStreamingHandlerTest extends TestCase
         $waiting = new Channel(1);
         $cancellation = null;
         $body = null;
+        $trailerBody = null;
         $request = (new Factory)->withOptions([
             'stream' => true,
             'on_headers' => static function (ResponseInterface $response) use (&$body): void {
                 $body = $response->getBody();
             },
-            'on_trailers' => static function () use ($ready, $waiting, &$cancellation): void {
+            'on_trailers' => static function (array $trailers, ResponseInterface $response) use ($ready, $waiting, &$cancellation, &$trailerBody): void {
+                $trailerBody = $response->getBody();
                 $ready->push(Coroutine::id());
 
                 try {
@@ -360,6 +362,7 @@ class CurlStreamingHandlerTest extends TestCase
 
             $this->assertInstanceOf(CanceledException::class, $results['reader']);
             $this->assertSame($cancellation, $results['reader']);
+            $this->assertSame($body, $trailerBody);
             $this->assertFalse($body->isReadable());
         } finally {
             $body?->close();

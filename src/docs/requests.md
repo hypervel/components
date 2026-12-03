@@ -1035,9 +1035,9 @@ use Hypervel\Http\Request;
 > If you are using AWS Elastic Load Balancing, the `headers` value should be `Request::HEADER_X_FORWARDED_AWS_ELB`. If your load balancer uses the standard `Forwarded` header from [RFC 7239](https://www.rfc-editor.org/rfc/rfc7239#section-4), the `headers` value should be `Request::HEADER_FORWARDED`. For more information on the constants that may be used in the `headers` value, check out Symfony's documentation on [trusting proxies](https://symfony.com/doc/current/deployment/proxies.html).
 
 <a name="trusting-all-proxies"></a>
-#### Trusting All Proxies
+#### Trusting the Calling Proxy
 
-If you are using Amazon AWS or another "cloud" load balancer provider, you may not know the IP addresses of your actual balancers. In this case, you may use `*` to trust all proxies:
+If you are using a cloud load balancer whose IP address can change, you may use `*` to trust the proxy that connects directly to your application. Configure your network so that only the load balancer can reach the application. If traffic passes through several trusted proxies, list their addresses or CIDR ranges explicitly.
 
 ```php
 use Hypervel\Foundation\Configuration\Middleware;

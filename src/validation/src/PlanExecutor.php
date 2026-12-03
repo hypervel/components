@@ -230,9 +230,9 @@ trait PlanExecutor
             CheckType::DoesntStartWith,
             CheckType::DoesntEndWith,
             CheckType::In,
-            CheckType::NotIn,
             CheckType::IsDate,
             CheckType::DateFormat => true,
+            CheckType::NotIn => ! is_array($value),
             CheckType::SizeMin,
             CheckType::SizeMax,
             CheckType::SizeBetween,
@@ -346,8 +346,7 @@ trait PlanExecutor
 
             CheckType::In => (is_scalar($value) || $value instanceof Stringable)
                 && isset($check->param[Membership::normalize($value)]),
-            CheckType::NotIn => ! ((is_scalar($value) || $value instanceof Stringable)
-                && isset($check->param[Membership::normalize($value)])),
+            CheckType::NotIn => ! Membership::matchesExclusion($check->param, $value),
 
             CheckType::IsDate => $this->isValidDate($value),
             CheckType::DateFormat => $this->inlineMatchesDateFormat($value, $check->param),

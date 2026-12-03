@@ -15,6 +15,7 @@ use Hypervel\Support\Traits\ForwardsCalls;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Support\Uri;
 use Hypervel\Support\ViewErrorBag;
+use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\File\UploadedFile as SymfonyUploadedFile;
 use Symfony\Component\HttpFoundation\RedirectResponse as BaseRedirectResponse;
 
@@ -166,7 +167,16 @@ class RedirectResponse extends BaseRedirectResponse implements Responsable
         bool $validateScheme = true,
         bool $validatePort = true,
     ): static {
-        $target = Uri::of($this->targetUrl);
+        if (preg_match('/[\\\\\x00-\x20\x7F]/', $this->targetUrl) === 1) {
+            return $this->setTargetUrl($fallback);
+        }
+
+        try {
+            $target = Uri::of($this->targetUrl);
+        } catch (InvalidArgumentException) {
+            return $this->setTargetUrl($fallback);
+        }
+
         $current = Uri::of($this->request->getSchemeAndHttpHost());
 
         if ($target->host() !== $current->host()

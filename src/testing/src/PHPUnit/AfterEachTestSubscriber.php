@@ -165,6 +165,7 @@ class AfterEachTestSubscriber implements FinishedSubscriber
             \Hypervel\Container\Container::flushState();
             \Hypervel\Container\Container::setInstance(null);
         }
+        $this->callIfLoaded(\Hypervel\Container\SharedResolution::class);
         \Hypervel\Context\CoroutineContext::flush();
         $this->callIfLoaded(\Hypervel\Contracts\Database\ModelIdentifier::class);
         $this->callIfLoaded(\Hypervel\Cookie\CookieJar::class);

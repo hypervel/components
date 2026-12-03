@@ -508,6 +508,35 @@ class HttpClientStreamingTest extends TestCase
         });
     }
 
+    #[DataProvider('expectResponses')]
+    public function testExpectationFailedHeadersMatchTheDeliveredBody(string $mode, string $length, string $encoding, string $body): void
+    {
+        $this->withStreamingServer($mode, function (string $address) use ($length, $encoding, $body): void {
+            $response = (new Factory)->withOptions(['stream' => true, 'decode_content' => false])
+                ->withHeaders(['Expect' => '100-continue'])->withBody('upload')->put('http://' . $address);
+
+            try {
+                $this->assertSame(417, $response->status());
+                $this->assertSame($length, $response->header('Content-Length'));
+                $this->assertSame($encoding, $response->header('Content-Encoding'));
+                $this->assertSame($body, $response->body());
+            } finally {
+                $response->close();
+            }
+        });
+    }
+
+    /**
+     * Provide a refused replay and a 417 whose body is delivered.
+     */
+    public static function expectResponses(): array
+    {
+        return [
+            ['expect-rejected', '', '', ''],
+            ['expect-with-body', '7', 'identity', 'fixture'],
+        ];
+    }
+
     public function testSilentHeadersUseTheIdleTimeoutWhenTheTotalTimeoutIsDisabled(): void
     {
         $this->withStreamingServer('silent-headers', function (string $address): void {
