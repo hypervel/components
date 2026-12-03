@@ -9,9 +9,11 @@ use DateInterval;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Http\Request;
+use Hypervel\Passport\Bridge\Client as ClientEntity;
 use Hypervel\Passport\Bridge\TokenIssuance;
 use Hypervel\Passport\Enums\AuthorizationApproval;
 use Hypervel\Passport\Events\AuthorizationApproved;
+use Hypervel\Passport\Exceptions\ClientAuthorizationException;
 use League\OAuth2\Server\Entities\DeviceCodeEntityInterface;
 use League\OAuth2\Server\Entities\ScopeEntityInterface;
 use League\OAuth2\Server\Exception\OAuthServerException;
@@ -78,7 +80,7 @@ class AuthorizationFinalizer
 
         return TokenIssuance::run($this->servers, function () use ($request, $authorization, $pending, $user, $approval, $complete, $presented, $selected, $duration): mixed {
             $issuance = TokenIssuance::current();
-            $clientId = $authorization->getClient()->getIdentifier();
+            $clientId = ClientEntity::modelIdentifier($authorization->getClient());
             $consent = $this->consents->lockForUser(
                 $clientId,
                 $pending['provider'],
@@ -99,7 +101,11 @@ class AuthorizationFinalizer
             $attributes = $pending['attributes'];
 
             if ($this->events->hasListeners(AuthorizationApproved::class)) {
-                $client = $this->clients->findActive($clientId) ?? throw OAuthServerException::unauthorizedClient();
+                $client = $this->clients->findActive($pending['parameters']['client_id'] ?? $authorization->getClient()->getIdentifier())
+                    ?? throw OAuthServerException::unauthorizedClient();
+                if ($client->getKey() !== $clientId) {
+                    throw ClientAuthorizationException::accessDenied('The client identifier no longer belongs to this client.');
+                }
                 $event = new AuthorizationApproved(
                     $request,
                     $pending['parameters'],

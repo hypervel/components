@@ -764,6 +764,40 @@ The consent's `scopes` attribute records approval for requests without a [resour
 
 Developers building applications that need to interact with your application's API will need to register their application with yours by creating a "client". Typically, this consists of providing the name of their application and a URI that your application can redirect to after users approve their request for authorization.
 
+#### Stateless Clients
+
+To register a public client without storing a database record until its first approval, use `createStatelessAuthorizationCodeGrantClient`. Give the returned identifier to the client to use with the [authorization code grant with PKCE](#code-grant-pkce):
+
+```php
+use Hypervel\Passport\ClientRepository;
+
+$clientId = app(ClientRepository::class)->createStatelessAuthorizationCodeGrantClient(
+    'Reporting App', ['https://reports.example.com/callback'],
+);
+```
+
+An unapproved identifier expires after 30 days. To change that lifetime, call `Passport::statelessClientsExpireIn(new DateInterval('P7D'))` in the `boot` method of a service provider. After approval, Passport uses the stored client and its registered redirect URIs.
+
+#### Custom Client Identifiers
+
+Applications that already identify clients by another name may register a resolver during boot. The callback receives the identifier and any client previously stored for that identifier:
+
+```php
+use Hypervel\Passport\Client;
+use Hypervel\Passport\Passport;
+
+Passport::resolveClientsUsing(function (string $id, ?Client $stored): ?Client {
+    return $id === 'reports.example.com'
+        ? $stored ?? Passport::client()->forceFill([
+            'name' => 'Reporting App',
+            'redirect_uris' => ['https://reports.example.com/callback'],
+        ])
+        : null;
+});
+```
+
+Returning an existing client uses its registered credentials and grants. An unsaved model registers a public, third-party authorization code client at first approval. Returning `null` keeps the previously stored client if one exists. Passport handles UUIDs and its own stateless identifiers directly.
+
 <a name="managing-first-party-clients"></a>
 #### First-Party Clients
 

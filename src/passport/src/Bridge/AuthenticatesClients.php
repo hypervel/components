@@ -19,7 +19,7 @@ trait AuthenticatesClients
     protected function validateClient(ServerRequestInterface $request): ClientEntityInterface
     {
         try {
-            $client = app(ClientAuthenticator::class)->authenticate($request);
+            [$client, $identifier] = app(ClientAuthenticator::class)->authenticateWithIdentifier($request);
         } catch (OAuthServerException $exception) {
             if ($exception->getErrorType() === 'invalid_client') {
                 $this->getEmitter()->emit(new RequestEvent(RequestEvent::CLIENT_AUTHENTICATION_FAILED, $request));
@@ -28,7 +28,10 @@ trait AuthenticatesClients
             throw $exception;
         }
 
-        $entity = $this->getClientEntityOrFail($client->getKey(), $request);
+        $entity = $this->getClientEntityOrFail($client->exists ? $client->getKey() : $identifier, $request);
+        if (! $client->exists && Client::modelIdentifier($entity) !== $client->getKey()) {
+            throw OAuthServerException::invalidClient($request);
+        }
         $issuance = TokenIssuance::current();
 
         if ($issuance?->isTokenRequest() && ($request->hasHeader('DPoP') || $client->dpop_bound_access_tokens)) {

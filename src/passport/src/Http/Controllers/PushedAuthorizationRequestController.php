@@ -10,6 +10,7 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Http\JsonResponse;
 use Hypervel\Http\Request;
 use Hypervel\Passport\AuthorizationRequestResolver;
+use Hypervel\Passport\Bridge\Client as ClientEntity;
 use Hypervel\Passport\ClientAuthenticator;
 use Hypervel\Passport\DpopProofValidator;
 use Hypervel\Passport\Events\AuthorizationRequestValidated;
@@ -50,7 +51,7 @@ class PushedAuthorizationRequestController
             }
 
             $parameters = RequestParameters::fromForm($request);
-            $client = $this->authenticator->authenticate($psrRequest->withParsedBody($parameters));
+            [$client, $identifier] = $this->authenticator->authenticateWithIdentifier($psrRequest->withParsedBody($parameters));
 
             if (! $client->supportsProvider($this->auth->getUserProviderName($this->config->nullableString('passport.guard')))) {
                 throw LeagueException::invalidClient($psrRequest);
@@ -62,9 +63,12 @@ class PushedAuthorizationRequestController
 
             $parameters = [
                 ...Arr::except($parameters, ['client_secret', 'client_assertion', 'client_assertion_type']),
-                'client_id' => $client->getKey(),
+                'client_id' => $identifier,
             ];
             $authorization = $this->authorizations->validateAuthorizationRequest($psrRequest->withQueryParams($parameters), pushed: true);
+            if (ClientEntity::modelIdentifier($authorization->getClient()) !== $client->getKey()) {
+                throw LeagueException::invalidClient($psrRequest);
+            }
 
             if ($psrRequest->hasHeader('DPoP')) {
                 $parameters['dpop_jkt'] = $this->proofs->validate($psrRequest, thumbprint: $parameters['dpop_jkt'] ?? null);
