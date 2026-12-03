@@ -106,7 +106,7 @@ Do not add new core aliases just because Hyperf had a dependency key. Only add a
 
 ### Register the provider
 
-Register providers and aliases through the package Composer metadata and the root Composer metadata, following the "Provider registration" section in `AGENTS.md` (DefaultProviders vs package discovery, `registerBaseServiceProviders()` rules).
+Register providers through the package Composer metadata and the root Composer metadata, following the "Provider registration" section in `AGENTS.md` (DefaultProviders vs package discovery, `registerBaseServiceProviders()` rules).
 
 ### Quick checklist
 
@@ -117,7 +117,7 @@ Register providers and aliases through the package Composer metadata and the roo
 5. Check aliases before choosing binding keys.
 6. Delete unnecessary Hyperf factories / resolvers.
 7. Delete the ConfigProvider.
-8. Register providers and aliases in both Composer metadata locations.
+8. Register providers in both Composer metadata locations.
 9. Run phpstan and tests.
 
 Circular dependency errors or "not found" errors usually indicate:

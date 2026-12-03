@@ -29,7 +29,7 @@ trait AuthenticatesClients
         }
 
         $entity = $this->getClientEntityOrFail($client->exists ? $client->getKey() : $identifier, $request);
-        if (! $client->exists && Client::modelIdentifier($entity) !== $client->getKey()) {
+        if (! Client::matchesModel($entity, $client)) {
             throw OAuthServerException::invalidClient($request);
         }
         $issuance = TokenIssuance::current();

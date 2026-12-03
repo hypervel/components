@@ -17,6 +17,8 @@ class InlineCacheRouteTest extends TestCase
         $this->defineCacheRoutes(<<<'PHP'
 <?php
 
+use Hypervel\Support\Facades\Route;
+
 Route::get('stubs-controller', 'Workbench\App\Http\Controllers\ExampleController@index');
 PHP);
 

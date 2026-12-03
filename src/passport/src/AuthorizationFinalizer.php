@@ -10,6 +10,7 @@ use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Http\Request;
 use Hypervel\Passport\Bridge\Client as ClientEntity;
+use Hypervel\Passport\Bridge\ClientRepository as BridgeClientRepository;
 use Hypervel\Passport\Bridge\TokenIssuance;
 use Hypervel\Passport\Enums\AuthorizationApproval;
 use Hypervel\Passport\Events\AuthorizationApproved;
@@ -17,6 +18,7 @@ use Hypervel\Passport\Exceptions\ClientAuthorizationException;
 use League\OAuth2\Server\Entities\DeviceCodeEntityInterface;
 use League\OAuth2\Server\Entities\ScopeEntityInterface;
 use League\OAuth2\Server\Exception\OAuthServerException;
+use League\OAuth2\Server\RedirectUriValidators\RedirectUriValidator;
 use League\OAuth2\Server\RequestTypes\AuthorizationRequestInterface;
 
 use function Hypervel\Support\parse_boolean;
@@ -32,6 +34,7 @@ class AuthorizationFinalizer
         protected ClientRepository $clients,
         protected Dispatcher $events,
         protected ResourceRepository $resources,
+        protected BridgeClientRepository $bridgeClients,
     ) {
     }
 
@@ -80,7 +83,25 @@ class AuthorizationFinalizer
 
         return TokenIssuance::run($this->servers, function () use ($request, $authorization, $pending, $user, $approval, $complete, $presented, $selected, $duration): mixed {
             $issuance = TokenIssuance::current();
-            $clientId = ClientEntity::modelIdentifier($authorization->getClient());
+            $client = $authorization->getClient();
+            if ($authorization instanceof AuthorizationRequestInterface && $client instanceof ClientEntity && $client->registrationId !== null) {
+                if ($approval === AuthorizationApproval::Remembered) {
+                    return null;
+                }
+
+                $stored = $this->bridgeClients->persistClient($client);
+                if (! (new RedirectUriValidator($stored->redirect_uris))->validateRedirectUri($pending['redirect_uri'])) {
+                    throw ClientAuthorizationException::accessDenied('The redirect URI is no longer registered for the client.');
+                }
+
+                if (! $stored->supportsProvider($pending['provider'])) {
+                    throw OAuthServerException::unauthorizedClient();
+                }
+
+                $client = $client->withStoredIdentifier($stored->getKey());
+                $authorization->setClient($client);
+            }
+            $clientId = $client->getIdentifier();
             $consent = $this->consents->lockForUser(
                 $clientId,
                 $pending['provider'],

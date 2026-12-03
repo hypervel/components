@@ -37,11 +37,9 @@ class AuthCodeRepository implements AuthCodeRepositoryInterface
         $issuance = TokenIssuance::current();
 
         $client = $authCodeEntity->getClient();
-        $clients = app(ClientModelRepository::class);
-        $identifier = $client->getIdentifier();
-        if ($clients->isStatelessIdentifier($identifier) || $clients->isResolvableIdentifier($identifier)) {
+        if ($client instanceof Client && $client->registrationId !== null) {
             $redirectUri = $authCodeEntity->getRedirectUri() ?? Arr::first(Arr::wrap($client->getRedirectUri()));
-            $record = $clients->findActive($identifier)
+            $record = app(ClientModelRepository::class)->findActive($client->getIdentifier())
                 ?? throw ClientAuthorizationException::accessDenied('The client could not be resolved.');
             $this->ensureRedirectUriIsRegistered($record->redirect_uris, $redirectUri);
 

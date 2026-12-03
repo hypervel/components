@@ -5,6 +5,7 @@ Support for Hypervel
 
 ## Differences From Laravel
 
+- Import facades and support classes by their namespace. `Facade::defaultAliases()` is omitted. See [porting from Laravel](https://hypervel.org/docs/porting-from-laravel).
 - Date creators return `Carbon\CarbonImmutable` or a subclass. Class handlers and factories must be configured with an immutable Carbon class. Custom factories and callbacks must also return immutable dates. Use `toMutable()` for explicit conversion. See [Dates](https://hypervel.org/docs/helpers#dates).
 - The framework binds `date` to `DateFactory`, so a `Date` facade subclass's `DEFAULT_FACADE` only applies while `date` is unbound. In an application, bind `date` to your factory instead.
 - `all([])` on `Fluent`, `ValidatedInput`, and `UriQueryString` returns an empty array. Use `all()` to retrieve every field.

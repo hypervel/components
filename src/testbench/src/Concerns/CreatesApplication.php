@@ -172,42 +172,6 @@ trait CreatesApplication
     }
 
     /**
-     * Get application aliases.
-     *
-     * @api
-     *
-     * @return array<string, class-string>
-     */
-    protected function getApplicationAliases(ApplicationContract $app): array
-    {
-        return $app->make('config')->array('app.aliases');
-    }
-
-    /**
-     * Override application aliases.
-     *
-     * @api
-     *
-     * @return array<string, class-string|false>
-     */
-    protected function overrideApplicationAliases(ApplicationContract $app): array
-    {
-        return [];
-    }
-
-    /**
-     * Get package aliases.
-     *
-     * @api
-     *
-     * @return array<string, class-string>
-     */
-    protected function getPackageAliases(ApplicationContract $app): array
-    {
-        return [];
-    }
-
-    /**
      * Override application bindings.
      *
      * @api
@@ -569,10 +533,10 @@ trait CreatesApplication
     }
 
     /**
-     * Load configuration and register package providers/aliases.
+     * Load configuration and register package providers.
      *
      * Equivalent to Orchestral's resolveApplicationConfiguration(): loads
-     * config files, then sets app.providers and app.aliases in config
+     * config files, then sets app.providers in config
      * BEFORE RegisterProviders reads them.
      *
      * @internal
@@ -604,10 +568,8 @@ trait CreatesApplication
             TestbenchRegisterProviders::merge([], $bootstrapProviderPath);
         }
 
-        $app->make('config')->set([
-            'app.aliases' => $this->resolveApplicationAliases($app),
-            'app.providers' => $this->resolveApplicationProviders($app),
-        ]);
+        // Testbench omits alias registration so package tests use the same class imports as installed applications.
+        $app->make('config')->set('app.providers', $this->resolveApplicationProviders($app));
 
         // Like withRouting(), register the route provider while booting so it boots after
         // every package and application provider and loads routes with their patterns and
@@ -622,30 +584,6 @@ trait CreatesApplication
             testCase: $this,
             attribute: fn () => $this->parseTestMethodAttributes($app, WithConfig::class), /* @phpstan-ignore method.notFound (provided by HandlesAttributes, which TestingFeature::run() checks) */
         );
-    }
-
-    /**
-     * Resolve application aliases.
-     *
-     * @internal
-     *
-     * @return array<string, class-string>
-     */
-    protected function resolveApplicationAliases(ApplicationContract $app): array
-    {
-        $aliases = (new Collection(
-            $this->getApplicationAliases($app)
-        ))->merge($this->getPackageAliases($app));
-
-        if (! empty($overrides = $this->overrideApplicationAliases($app))) {
-            $aliases->transform(static function (string $alias, string $name) use ($overrides): ?string {
-                return with($overrides[$name] ?? $alias, static function (string|false $alias): ?string {
-                    return $alias !== false ? $alias : null;
-                });
-            });
-        }
-
-        return $aliases->filter()->all();
     }
 
     /**

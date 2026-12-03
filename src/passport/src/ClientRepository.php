@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Passport;
 
+use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Encryption\DecryptException;
 use Hypervel\Contracts\Encryption\StringEncrypter;
@@ -14,11 +15,14 @@ use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Str;
 use ReflectionMethod;
 use RuntimeException;
-use Symfony\Component\Uid\Uuid;
 
 class ClientRepository
 {
     public const string STATELESS_PREFIX = 'passport_sc_';
+
+    protected const string STATELESS_CONTEXT_KEY_PREFIX = '__passport.stateless.';
+
+    protected const string COLUMNS_CONTEXT_KEY_PREFIX = '__passport.columns.';
 
     protected const string STATELESS_NAMESPACE = 'e62ba4a3-dafc-4450-8638-0e73b8a9aed1';
 
@@ -30,13 +34,21 @@ class ClientRepository
     public function find(string|int $id): ?Client
     {
         if ($this->isStatelessIdentifier($id)) {
-            return once(fn () => $this->findStateless((string) $id));
+            return $this->findStateless((string) $id);
         }
 
         if ($this->isResolvableIdentifier($id)) {
             return $this->findResolved((string) $id);
         }
 
+        return $this->findStored($id);
+    }
+
+    /**
+     * Look up a stored client by its database key.
+     */
+    protected function findStored(string|int $id): ?Client
+    {
         $model = Passport::clientModel();
 
         return app(PassportCache::class)->findClient($model, $id, static function () use ($model, $id): ?Client {
@@ -57,7 +69,18 @@ class ClientRepository
      */
     public function isResolvableIdentifier(string|int $id): bool
     {
-        return Passport::$clientResolver !== null && ! $this->isStatelessIdentifier($id) && ! Str::isUuid((string) $id);
+        if (Passport::$clientResolver === null || $this->isStatelessIdentifier($id) || Str::isUuid((string) $id)) {
+            return false;
+        }
+
+        if (Passport::clientModel() === Client::class) {
+            return true;
+        }
+
+        $client = Passport::client();
+
+        return ! in_array($client->getKeyName(), $client->uniqueIds(), true)
+            || ! (fn () => $this->isValidUniqueId($id))->call($client);
     }
 
     /**
@@ -65,20 +88,28 @@ class ClientRepository
      */
     protected function findResolved(string $id): ?Client
     {
-        $key = Uuid::v5(Uuid::fromString(static::RESOLVED_NAMESPACE), $id)->toRfc4122();
+        $key = Passport::client()->registrationIdFor(static::RESOLVED_NAMESPACE, $id);
         $resolver = Passport::$clientResolver;
-        $stored = once(fn () => Passport::client()->newQuery()->useWritePdo()->find($key));
-        $client = once(fn () => $resolver($id, $stored));
+        $cache = app(PassportCache::class);
+        $client = $cache->rememberResolverDecision($key, $resolver, function () use ($resolver, $id, $cache, $key): ?Client {
+            $stored = $cache->findRegistration($key);
+            $client = $resolver($id, $stored);
+            if ($client === null || (! $client->exists && $stored !== null)) {
+                return null;
+            }
+
+            $client = clone $client;
+
+            return $client->exists ? $client : $this->prepareResolved($client, $id, $key);
+        });
 
         if ($client?->exists) {
-            return $client;
+            $stored = $this->findStored($client->getKey());
+
+            return $client->is($stored) ? $stored : null;
         }
 
-        if ($stored !== null || $client === null) {
-            return $stored;
-        }
-
-        return once(fn () => $this->prepareResolved($client, $id, $key));
+        return $cache->findRegistration($key) ?? ($client === null ? null : clone $client);
     }
 
     /**
@@ -89,7 +120,7 @@ class ClientRepository
         $name = $client->name ?? $id;
         $redirects = $client->redirect_uris ?? [];
         $revoked = (bool) $client->revoked;
-        $columns = $client->getConnection()->getSchemaBuilder()->getColumnListing($client->getTable());
+        $columns = $this->clientColumns($client, filterAttributes: true);
         $client->setRawAttributes(Arr::only($client->getAttributes(), $columns));
 
         return $this->preparePublicClient($client, $key, $name, $redirects, $revoked, $columns);
@@ -198,7 +229,13 @@ class ClientRepository
             return [];
         }
 
-        return $client->getConnection()->getSchemaBuilder()->getColumnListing($client->getTable());
+        $connection = $client->getConnection();
+        $table = $client->getTable();
+
+        return RequestContext::getOrSetValue(
+            static::COLUMNS_CONTEXT_KEY_PREFIX . json_encode([$connection->getName(), $connection->getTablePrefix(), $table], JSON_THROW_ON_ERROR),
+            static fn (): array => $connection->getSchemaBuilder()->getColumnListing($table),
+        );
     }
 
     /**
@@ -296,14 +333,14 @@ class ClientRepository
      */
     protected function findStateless(string $id): ?Client
     {
-        $payload = $this->decodeStatelessIdentifier($id);
+        $payload = RequestContext::getOrSetValue(static::STATELESS_CONTEXT_KEY_PREFIX . $id, fn () => $this->decodeStatelessIdentifier($id));
         if ($payload === null) {
             return null;
         }
 
         $client = Passport::client();
-        $key = Uuid::v5(Uuid::fromString(static::STATELESS_NAMESPACE), $payload['jti'])->toRfc4122();
-        if ($stored = $client->newQuery()->useWritePdo()->find($key)) {
+        $key = $client->registrationIdFor(static::STATELESS_NAMESPACE, $payload['jti']);
+        if ($stored = app(PassportCache::class)->findRegistration($key)) {
             return $stored;
         }
 
@@ -320,19 +357,15 @@ class ClientRepository
     }
 
     /**
-     * Prepare a public client without recreating a deleted credential owner.
+     * Prepare a public registration for persistence on first approval.
      *
      * @param string[] $redirectUris
      */
-    private function preparePublicClient(Client $client, string $key, string $name, array $redirectUris, bool $revoked, array $columns): ?Client
+    private function preparePublicClient(Client $client, string $key, string $name, array $redirectUris, bool $revoked, array $columns): Client
     {
-        if (Passport::authCode()->newQuery()->useWritePdo()->where('client_id', $key)->exists()
-            || Passport::token()->newQuery()->useWritePdo()->where('client_id', $key)->exists()) {
-            return null;
-        }
-
         return $client->forceFill([
-            $client->getKeyName() => $key,
+            $client->getKeyName() => null,
+            'registration_id' => $key,
             'name' => $name,
             ...$this->redirectAndGrantAttributes($columns, ['authorization_code', 'refresh_token'], $redirectUris),
             'owner_type' => null,

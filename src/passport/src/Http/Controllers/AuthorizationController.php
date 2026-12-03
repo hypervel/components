@@ -107,11 +107,11 @@ class AuthorizationController
         $authRequest = $pushed === null
             ? $this->authorizations->validate($psrRequest->withQueryParams($parameters))
             : $this->authorizations->resolve([
-                ...$pushed->only(['client_id', 'parameters', 'scopes', 'redirect_uri']), 'pushed' => true,
+                ...$pushed->only(['client_id', 'registration_id', 'parameters', 'scopes', 'redirect_uri']), 'pushed' => true,
             ], $psrRequest);
         $redirects = $authRequest->getClient()->getRedirectUri();
         $pending = [
-            'client_id' => ClientEntity::modelIdentifier($authRequest->getClient()),
+            ...ClientEntity::pendingIdentity($authRequest->getClient()),
             'parameters' => $parameters,
             'grant_type' => 'authorization_code',
             'redirect_uri' => $pushed->redirect_uri ?? $authRequest->getRedirectUri() ?? (is_array($redirects) ? $redirects[0] : $redirects),
@@ -408,6 +408,10 @@ class AuthorizationController
      */
     protected function hasGrantedScopes(Authenticatable $user, Client $client, array $scopes, array $permissions = []): bool
     {
+        if (! $client->exists) {
+            return false;
+        }
+
         $consent = $this->consents->findForUser(
             $client->getKey(),
             $this->getApprovingProvider(),

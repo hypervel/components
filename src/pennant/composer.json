@@ -65,10 +65,7 @@
         "hypervel": {
             "providers": [
                 "Hypervel\\Pennant\\PennantServiceProvider"
-            ],
-            "aliases": {
-                "Feature": "Hypervel\\Pennant\\Feature"
-            }
+            ]
         }
     }
 }

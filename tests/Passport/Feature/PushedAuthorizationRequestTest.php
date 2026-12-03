@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Passport\Feature;
 use Firebase\JWT\JWT;
 use Hypervel\Passport\Bridge\ParsedKey;
 use Hypervel\Passport\Client;
+use Hypervel\Passport\ClientRepository;
 use Hypervel\Passport\Database\Factories\ClientFactory;
 use Hypervel\Passport\Database\Factories\SigningKeyFactory;
 use Hypervel\Passport\Events\AuthorizationRequestValidated;
@@ -101,6 +102,25 @@ class PushedAuthorizationRequestTest extends PassportTestCase
             'grant_type' => 'authorization_code', 'client_id' => $client->id,
             'code' => $parameters['code'], 'code_verifier' => $verifier,
         ])->assertOk()->assertJsonStructure(['access_token', 'refresh_token']);
+    }
+
+    public function testPushedRegistrationCanBeApprovedWithoutStoringTheClientAtPush(): void
+    {
+        $identifier = $this->app->make(ClientRepository::class)->createStatelessAuthorizationCodeGrantClient(
+            'Reports',
+            ['https://reports.example.com/callback']
+        );
+        $uri = $this->form([
+            'client_id' => $identifier, 'response_type' => 'code',
+            'code_challenge' => Str::random(43), 'code_challenge_method' => 'S256',
+        ])->assertCreated()->json('request_uri');
+        $this->assertDatabaseCount('oauth_clients', 0);
+
+        $this->actingAs(UserFactory::new()->create(), 'web');
+        $approval = $this->get('/oauth/authorize?' . http_build_query(['client_id' => $identifier, 'request_uri' => $uri]))
+            ->assertOk()->json('authToken');
+        $this->post('/oauth/authorize/consent', ['auth_token' => $approval])->assertRedirect();
+        $this->assertSame(Passport::client()->newQuery()->sole()->getKey(), Passport::authCode()->newQuery()->sole()->client_id);
     }
 
     public function testBasicAuthenticationDoesNotRequireABodyClientIdentifier(): void

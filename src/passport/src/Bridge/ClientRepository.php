@@ -21,6 +21,7 @@ class ClientRepository implements ClientRepositoryInterface
      */
     public function __construct(
         protected ClientModelRepository $clients,
+        protected PassportCache $cache,
     ) {
     }
 
@@ -47,7 +48,7 @@ class ClientRepository implements ClientRepositoryInterface
             false,
             $record->provider,
             array_values(array_intersect($record->grant_types, ['authorization_code'])),
-            $record->getKey(),
+            $record->registration_id,
         );
     }
 
@@ -61,27 +62,42 @@ class ClientRepository implements ClientRepositoryInterface
             return $client;
         }
 
-        $record = $this->clients->findActive($id);
-        if ($record === null || ($client instanceof Client && $record->getKey() !== Client::modelIdentifier($client))) {
+        return $this->fromClientModel($this->persistClient($client));
+    }
+
+    /**
+     * Persist an on-demand registration and return its active client model.
+     *
+     * @internal
+     */
+    public function persistClient(ClientEntityInterface $client): ClientModel
+    {
+        $record = $this->clients->findActive($client->getIdentifier());
+        if ($record === null || ! Client::matchesModel($client, $record)) {
             throw ClientAuthorizationException::accessDenied('The client could not be resolved.');
         }
 
         if (! $record->exists) {
+            $registrationId = $record->registration_id;
+            TokenIssuance::current()?->begin();
+
             try {
                 if (! $record->newQuery()->withSavepointIfNeeded(fn () => $record->save())) {
                     throw new RuntimeException('Client persistence was canceled.');
                 }
-            } catch (UniqueConstraintViolationException) {
-                app(PassportCache::class)->forgetClientMemo($record->getKey());
-                $stored = $this->clients->findActive($record->getKey())
-                    ?? throw ClientAuthorizationException::accessDenied('The client could not be resolved.');
+            } catch (UniqueConstraintViolationException $exception) {
+                $record = $record->newQuery()->useWritePdo()->where('registration_id', $registrationId)->first()
+                    ?? throw ClientAuthorizationException::accessDenied('The client could not be resolved.', previous: $exception);
+                $this->cache->forgetClientMemo($record->getKey());
+            }
 
-                $record->setRawAttributes($stored->getAttributes(), true);
-                $record->exists = true;
+            $record = $this->clients->findActive($record->getKey());
+            if ($record === null || $record->registration_id !== $registrationId) {
+                throw ClientAuthorizationException::accessDenied('The client could not be resolved.');
             }
         }
 
-        return $this->fromClientModel($record);
+        return $record;
     }
 
     /**

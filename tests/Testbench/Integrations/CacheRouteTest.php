@@ -17,6 +17,7 @@ class CacheRouteTest extends TestCase
         $this->defineCacheRoutes(<<<'PHP'
 <?php
 
+use Hypervel\Support\Facades\Route;
 use Psr\Log\LoggerInterface;
 
 Route::get('stubs-controller', 'Workbench\App\Http\Controllers\ExampleController@index');

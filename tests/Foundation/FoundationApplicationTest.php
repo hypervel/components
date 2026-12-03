@@ -17,7 +17,6 @@ use Hypervel\Foundation\Bootstrap\LoadConfiguration;
 use Hypervel\Foundation\Bootstrap\LoadEnvironmentVariables;
 use Hypervel\Foundation\Bootstrap\RegisterFacades;
 use Hypervel\Foundation\Events\LocaleUpdated;
-use Hypervel\Foundation\PackageManifest;
 use Hypervel\Log\LogManager;
 use Hypervel\Support\Facades\Log;
 use Hypervel\Support\ServiceProvider;
@@ -119,18 +118,6 @@ class FoundationApplicationTest extends TestCase
     public function testLoggerInterfaceResolvesAfterFacadesAreRegisteredBeforeConfiguredProviders(): void
     {
         $app = new Application;
-        $app->singleton('config', fn (): Repository => new Repository([
-            'app' => [
-                'aliases' => [
-                    'Log' => Log::class,
-                ],
-            ],
-        ]));
-
-        $manifest = Double::for(PackageManifest::class)->strict();
-        $manifest->expects('aliases')->returns([]);
-        $app->singleton(PackageManifest::class, fn (): PackageManifest => $manifest);
-
         (new RegisterFacades)->bootstrap($app);
 
         $logger = $app->make(LoggerInterface::class);

@@ -211,7 +211,7 @@ class ClientResolverTest extends PassportTestCase
         $this->assertFalse(Passport::client()->newQuery()->sole()->firstParty());
     }
 
-    public function testUnsavedClientIsStoredOnceUnderADeterministicKey(): void
+    public function testRepeatedApprovalsUseOneStoredRegistration(): void
     {
         $this->resolveUnsavedClient(fresh: true);
 
@@ -266,16 +266,25 @@ class ClientResolverTest extends PassportTestCase
         $this->assertTrue($client->fresh()->revoked);
     }
 
-    public function testDeletedUnsavedClientIsNotRecreated(): void
+    public function testDeletedResolvedClientNeedsFreshApproval(): void
     {
         $this->resolveUnsavedClient(fresh: true);
+        $user = UserFactory::new()->create();
+        [$code, $verifier, $redirect] = $this->authorize(self::CLIENT_URL, 'https://client.example.com/callback', $user);
 
-        $this->authorize(self::CLIENT_URL, 'https://client.example.com/callback', UserFactory::new()->create());
+        $client = Passport::client()->newQuery()->sole();
+        $client->delete();
 
-        Passport::client()->newQuery()->sole()->delete();
-
-        Once::flush();
-        $this->assertNull($this->app->make(ClientRepository::class)->find(self::CLIENT_URL));
+        $this->authorize(self::CLIENT_URL, $redirect, $user);
+        $this->assertNotSame($client->getKey(), Passport::client()->newQuery()->sole()->getKey());
+        $this->post('/oauth/token', [
+            'grant_type' => 'authorization_code',
+            'client_id' => self::CLIENT_URL,
+            'redirect_uri' => $redirect,
+            'code' => $code,
+            'code_verifier' => $verifier,
+        ])->assertBadRequest()->assertJsonPath('error', 'invalid_request')
+            ->assertJsonPath('hint', 'Authorization code was not issued to this client');
     }
 
     public function testCodeIsNotIssuedWhenTheRedirectUriIsNoLongerRegistered(): void

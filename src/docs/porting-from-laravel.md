@@ -193,6 +193,8 @@ Not every Laravel class has a one-for-one replacement. If a class or method is a
 
 Do not recreate missing Laravel framework internals or add local classes under `Hypervel` namespaces merely to make a mechanical namespace replacement pass. An intentional adapter around a public contract may be appropriate for an application-owned or third-party integration, but it should adapt that integration to Hypervel's documented API instead of imitating missing framework internals.
 
+Import facade and support classes by their namespace in PHP, or use `@use('Hypervel\Support\Facades\DB')` in Blade. Hypervel does not register global class shortcuts from `app.aliases` or Composer package discovery. A package can expose its namespaced facade directly.
+
 Replace Laravel's real-time facades (`Facades\...`) with [explicit facade classes](/docs/{{version}}/facades#how-facades-work) or dependency injection.
 
 <a name="type-declarations"></a>
@@ -669,6 +671,8 @@ Head defaults, error definitions, and Inertia globals are shared for the worker 
 Replace `laravel/passport` with `hypervel/passport` and the `Laravel\Passport` namespace with `Hypervel\Passport`. Hypervel ships a `passport` guard; `actingAs()` and `actingAsClient()` default to it, and personal access clients without a provider use its provider. Use `auth:passport` with this guard. Other guard names remain supported.
 
 The implicit and password grants are not available. Use authorization code with PKCE, the device grant, or Sanctum for first-party authentication. PKCE clients must use `S256`. Replace deprecated JSON API routes and repository helpers with application-owned routes using model relations and `ClientRepository::create*Client()`. Replace `clients()` with `oauthApps()` and revoke clients with `Client::revoke()`.
+
+For a stateless client or an unsaved client supplied by a resolver, keep the revoked client row to block the registration. Deleting it allows a still-valid identifier to register again under a new client key. See [Passport client registration](/docs/{{version}}/passport#managing-clients).
 
 Use Hypervel's migrations: clients use UUIDs, JSON columns use each database's supported JSON type, tokens record their user provider, and refresh tokens belong to a refresh-token family. Only guards using a token's provider accept it, and a client's configured provider restricts who may authorize it. Regenerate confidential client secrets, which now use SHA-256. Reissue Laravel access tokens, including personal access tokens: Hypervel requires a separate `client_id` claim and reserves `aud` for the token's audience. Custom token issuers and consumers must preserve that distinction. Laravel-issued authorization codes and refresh tokens cannot be decrypted, so users must authorize again. The API cookie is named `hypervel_token`. See [resource indicators](/docs/{{version}}/passport#resource-indicators).
 

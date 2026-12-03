@@ -44,7 +44,7 @@ class PushedAuthorizationRequestRepository
         $redirects = $authorization->getClient()->getRedirectUri();
         $model = Passport::pushedAuthorizationRequest()->forceFill([
             'id' => hash('sha256', $uri),
-            'client_id' => ClientEntity::modelIdentifier($authorization->getClient()),
+            ...ClientEntity::pendingIdentity($authorization->getClient()),
             'parameters' => $parameters,
             'redirect_uri' => $authorization->getRedirectUri() ?? (is_array($redirects) ? $redirects[0] : $redirects),
             'scopes' => array_map(static fn (ScopeEntityInterface $scope): string => $scope->getIdentifier(), $authorization->getScopes()),
