@@ -42,7 +42,7 @@ class UsedTranslationViewCollector
     use CollectsTranslationLookups;
     use CompilesUseStatements;
 
-    private const string LOOKUP_NAMES = 'trans|__|lang|\buse\b';
+    private const string LOOKUP_NAMES = 'trans|__|lang|\b(?:use|namespace)\b';
 
     /**
      * Component tags, whose attributes are matched as Blade matches them.
@@ -124,7 +124,7 @@ class UsedTranslationViewCollector
     private function processView(string $source): array
     {
         $fragments = [];
-        $mayHaveImports = preg_match('/\buse\b/i', $source) === 1;
+        $mayHaveImports = preg_match('/\b(?:use|namespace)\b/i', $source) === 1;
 
         [$verbatimBlocks, $phpBlocks] = $this->bladeScanner->setAside($source);
 
@@ -158,7 +158,7 @@ class UsedTranslationViewCollector
         }
 
         // Native PHP is read only when the view parses as PHP before Blade compiles it.
-        foreach ($this->viewParser->parseCode($source) as $statement) {
+        foreach ($this->parseStatements($source) as $statement) {
             if (! $statement instanceof Stmt\InlineHTML) {
                 $fragments[] = [$statement->getStartFilePos(), $statement, 1];
             }
@@ -177,10 +177,10 @@ class UsedTranslationViewCollector
                 continue;
             }
 
-            $statements = is_string($fragment) ? $this->viewParser->parseCode($fragment) : [$fragment];
+            $statements = is_string($fragment) ? $this->parseStatements($fragment) : [$fragment];
 
             foreach ($statements as $statement) {
-                if ($statement instanceof Stmt\Use_ || $statement instanceof Stmt\GroupUse) {
+                if ($statement instanceof Stmt\Namespace_ || $statement instanceof Stmt\Use_ || $statement instanceof Stmt\GroupUse) {
                     if ($resolver === null) {
                         $resolver = new NameResolver(new Collecting);
                         $resolver->beforeTraverse([]);
@@ -195,6 +195,22 @@ class UsedTranslationViewCollector
         }
 
         return $translations;
+    }
+
+    /**
+     * Yield namespace declarations and their statements so Blade expressions between them share PHP's import scope.
+     *
+     * @return iterable<Stmt>
+     */
+    private function parseStatements(string $code): iterable
+    {
+        foreach ($this->viewParser->parseCode($code) as $statement) {
+            yield $statement;
+
+            if ($statement instanceof Stmt\Namespace_) {
+                yield from $statement->stmts;
+            }
+        }
     }
 
     /**
@@ -321,7 +337,7 @@ class UsedTranslationViewCollector
     {
         $original = $name->getAttribute('originalName');
 
-        if ($context === null || ! $original instanceof Name || $name->toString() !== $original->toString()) {
+        if ($context === null || ! $original instanceof Name) {
             return $name->toLowerString();
         }
 
