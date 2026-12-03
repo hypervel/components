@@ -19,6 +19,7 @@ use Hypervel\Ssh\Concurrency\ConnectionLease;
 use Hypervel\Ssh\Concurrency\GovernanceLimits;
 use Hypervel\Ssh\Contracts\SshTarget;
 use Hypervel\Ssh\Events\DirectorySynced;
+use Hypervel\Ssh\Events\FileTransferFailed;
 use Hypervel\Ssh\Exceptions\OperationCancelledException;
 use Hypervel\Ssh\Exceptions\SftpException;
 use Hypervel\Ssh\Exceptions\SshException;
@@ -605,21 +606,29 @@ class PendingConnection implements SshTarget
         }
 
         $startedAt = hrtime(true);
-        $files = $this->localFiles($localDirectory);
-        $this->ensureRemoteDirectories($remoteDirectory, array_keys($files));
-        $operations = [];
 
-        foreach ($files as $relativePath => $localPath) {
-            $remotePath = $this->joinRemotePath($remoteDirectory, (string) $relativePath);
-            $connection = clone $this;
+        try {
+            $files = $this->localFiles($localDirectory);
+            $this->ensureRemoteDirectories($remoteDirectory, array_keys($files));
+            $operations = [];
 
-            $operations[$relativePath] = fn (): int => $connection->upload($localPath, $remotePath);
+            foreach ($files as $relativePath => $localPath) {
+                $remotePath = $this->joinRemotePath($remoteDirectory, (string) $relativePath);
+                $connection = clone $this;
+
+                $operations[$relativePath] = fn (): int => $connection->upload($localPath, $remotePath);
+            }
+
+            // Each upload runs in its own coroutine while this caller waits.
+            ConnectionResolver::releaseIdleConnections();
+
+            $result = new DirectoryUploadResult(parallel($operations, $concurrency));
+        } catch (Throwable $exception) {
+            $this->dispatchDirectoryFailed($localDirectory, $remoteDirectory, $startedAt, $exception);
+
+            throw $exception;
         }
 
-        // Each upload runs in its own coroutine while this caller waits.
-        ConnectionResolver::releaseIdleConnections();
-
-        $result = new DirectoryUploadResult(parallel($operations, $concurrency));
         $this->dispatchDirectorySynced($localDirectory, $remoteDirectory, $startedAt, $result->count());
 
         return $result;
@@ -640,31 +649,38 @@ class PendingConnection implements SshTarget
         }
 
         $startedAt = hrtime(true);
-        $plan = $this->session(function (Session $session) use ($localDirectory, $remoteDirectory, $delete, $checksum): DirectorySyncPlan {
-            return $session->sftp(
-                fn (Sftp $sftp): DirectorySyncPlan => (new DirectorySyncPlanner($sftp, $this->manager->transferBufferSize()))
-                    ->plan($localDirectory, $remoteDirectory, $delete, $checksum),
-            );
-        });
-        $this->ensureRemoteDirectories($remoteDirectory, array_keys($plan->filesToUpload()));
-        $operations = [];
 
-        foreach ($plan->filesToUpload() as $relativePath => $localFile) {
-            $remotePath = $this->joinRemotePath($remoteDirectory, (string) $relativePath);
-            $connection = clone $this;
+        try {
+            $plan = $this->session(function (Session $session) use ($localDirectory, $remoteDirectory, $delete, $checksum): DirectorySyncPlan {
+                return $session->sftp(
+                    fn (Sftp $sftp): DirectorySyncPlan => (new DirectorySyncPlanner($sftp, $this->manager->transferBufferSize()))
+                        ->plan($localDirectory, $remoteDirectory, $delete, $checksum),
+                );
+            });
+            $this->ensureRemoteDirectories($remoteDirectory, array_keys($plan->filesToUpload()));
+            $operations = [];
 
-            $operations[$relativePath] = fn (): int => $connection->upload($localFile->getPathname(), $remotePath);
+            foreach ($plan->filesToUpload() as $relativePath => $localFile) {
+                $remotePath = $this->joinRemotePath($remoteDirectory, (string) $relativePath);
+                $connection = clone $this;
+
+                $operations[$relativePath] = fn (): int => $connection->upload($localFile->getPathname(), $remotePath);
+            }
+
+            // Each upload runs in its own coroutine while this caller waits.
+            ConnectionResolver::releaseIdleConnections();
+            $uploaded = $operations === [] ? [] : parallel($operations, $concurrency);
+            $deleted = $this->session(function (Session $session) use ($plan): array {
+                return $session->sftp(
+                    fn (Sftp $sftp): array => (new DirectorySyncPlanner($sftp, $this->manager->transferBufferSize()))
+                        ->deleteRemoteEntries($plan),
+                );
+            });
+        } catch (Throwable $exception) {
+            $this->dispatchDirectoryFailed($localDirectory, $remoteDirectory, $startedAt, $exception);
+
+            throw $exception;
         }
-
-        // Each upload runs in its own coroutine while this caller waits.
-        ConnectionResolver::releaseIdleConnections();
-        $uploaded = $operations === [] ? [] : parallel($operations, $concurrency);
-        $deleted = $this->session(function (Session $session) use ($plan): array {
-            return $session->sftp(
-                fn (Sftp $sftp): array => (new DirectorySyncPlanner($sftp, $this->manager->transferBufferSize()))
-                    ->deleteRemoteEntries($plan),
-            );
-        });
 
         $this->dispatchDirectorySynced($localDirectory, $remoteDirectory, $startedAt, count($uploaded), count($plan->skipped()), count($deleted));
 
@@ -1339,6 +1355,26 @@ class PendingConnection implements SshTarget
                 $uploaded,
                 $skipped,
                 $deleted,
+                (hrtime(true) - $startedAt) / 1e6,
+                $context->correlationId,
+            ));
+        }
+    }
+
+    /**
+     * Notify listeners when a parallel directory transfer fails.
+     */
+    protected function dispatchDirectoryFailed(string $local, string $remote, int $startedAt, #[SensitiveParameter] Throwable $exception): void
+    {
+        $events = $this->manager->events();
+        if ($events->hasListeners(FileTransferFailed::class)) {
+            $context = $this->operationContext();
+            $events->dispatch(new FileTransferFailed(
+                $context->operationId,
+                $this->targetIdentity(),
+                $local,
+                $remote,
+                $exception,
                 (hrtime(true) - $startedAt) / 1e6,
                 $context->correlationId,
             ));

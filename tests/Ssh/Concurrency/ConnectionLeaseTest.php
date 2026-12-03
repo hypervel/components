@@ -94,6 +94,18 @@ class ConnectionLeaseTest extends TestCase
         ]))->hasLeases());
     }
 
+    public function testCheckoutOnlyRenewsWhenItsBudgetNeedsIt(): void
+    {
+        $slot = Double::for(RefreshableLease::class)->strict();
+        $slot->expects('refresh')->with(null)->times(1)->returns(true);
+        $lease = new ConnectionLease([$slot], hrtime(true) / 1e9 + 10, 60);
+
+        $lease->ensureRemaining(1);
+        $slot->unused();
+        $lease->ensureRemaining(20);
+        $lease->ensureRemaining(20);
+    }
+
     /**
      * Assert a failed refresh marks the aggregate lease as lost.
      */

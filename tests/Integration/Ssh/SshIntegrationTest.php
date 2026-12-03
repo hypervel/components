@@ -15,6 +15,7 @@ use Hypervel\Ssh\Contracts\SshTarget;
 use Hypervel\Ssh\Events\CommandExecuted;
 use Hypervel\Ssh\Events\CommandFailed;
 use Hypervel\Ssh\Events\DirectorySynced;
+use Hypervel\Ssh\Events\FileTransferFailed;
 use Hypervel\Ssh\Events\RsyncFailed;
 use Hypervel\Ssh\Events\SessionConnected;
 use Hypervel\Ssh\Events\SessionDisconnected;
@@ -171,14 +172,17 @@ class SshIntegrationTest extends TestCase
         $this->assertSame('command input', $withoutPrompt->throw()->output());
 
         // The SSH fixture disables sudo credential caching so this must authenticate again.
-        try {
-            $this->sshConnection()
-                ->withoutHostKeyVerification()
-                ->run('id -u', sudo: true, sudoPassword: 'invalid-sudo-password');
+        foreach ([false, true] as $tty) {
+            try {
+                $this->sshConnection()
+                    ->withoutHostKeyVerification()
+                    ->readTimeout(2)
+                    ->run('id -u', sudo: true, sudoPassword: 'invalid-sudo-password', tty: $tty);
 
-            $this->fail('Expected sudo to reject the invalid password.');
-        } catch (SudoAuthenticationException $exception) {
-            $this->assertSame('Sudo authentication failed for the SSH command.', $exception->getMessage());
+                $this->fail('Expected sudo to reject the invalid password.');
+            } catch (SudoAuthenticationException $exception) {
+                $this->assertSame('Sudo authentication failed for the SSH command.', $exception->getMessage());
+            }
         }
     }
 
@@ -321,6 +325,15 @@ class SshIntegrationTest extends TestCase
 
         $this->assertSame($input, $result->output());
         $this->assertTrue($result->successful());
+    }
+
+    public function testPtyCommandReceivesEndOfInput(): void
+    {
+        $connection = $this->sshConnection()->withoutHostKeyVerification()->readTimeout(2);
+        foreach (["hello\n", 'hello'] as $input) {
+            $result = $connection->run('printf "bytes=%s" "$(wc -c)"', input: $input, tty: true);
+            $this->assertStringEndsWith('bytes=' . strlen($input), trim($result->throw()->output()));
+        }
     }
 
     public function testRelativeSftpPathsUseTheLoginDirectory(): void
@@ -839,6 +852,24 @@ class SshIntegrationTest extends TestCase
             $link = "{$remoteTree}/shared";
             $connection->run('mkdir ' . escapeshellarg($shared) . ' && touch ' . escapeshellarg("{$shared}/keep")
                 . ' && ln -s ' . escapeshellarg($shared) . ' ' . escapeshellarg($link))->throw();
+            mkdir("{$localTree}/shared");
+            file_put_contents("{$localTree}/shared/new.txt", 'new');
+            $failures = [];
+            $this->app->make('events')->listen(FileTransferFailed::class, function (FileTransferFailed $event) use (&$failures): void {
+                $failures[] = $event;
+            });
+            try {
+                $connection->uploadDirectory($localTree, $remoteTree, concurrency: 2);
+                $this->fail('Expected uploading through a child directory link to fail.');
+            } catch (SftpException $exception) {
+                $this->assertCount(1, $failures);
+                $this->assertSame($exception, $failures[0]->exception);
+                $this->assertSame($localTree, $failures[0]->sourcePath);
+                $this->assertSame($remoteTree, $failures[0]->destinationPath);
+            }
+
+            $this->assertTrue($connection->run('test ! -e ' . escapeshellarg("{$shared}/new.txt"))->successful());
+            $filesystem->deleteDirectory("{$localTree}/shared");
             $connection->sync($localTree, $remoteTree, concurrency: 2, delete: true, checksum: true);
             $this->assertSame([[2, 0, 0], [0, 2, 1]], $events);
             $this->assertTrue($connection->run('test -f ' . escapeshellarg("{$shared}/keep"))->successful());

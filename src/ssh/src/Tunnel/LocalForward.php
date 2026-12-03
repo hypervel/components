@@ -47,7 +47,7 @@ class LocalForward
         $server = stream_socket_server("tcp://{$this->listenAddress()}", $errorCode, $errorMessage);
 
         if (! is_resource($server)) {
-            throw new SshException("Unable to start SSH local forward [{$this->listenHost}:{$this->listenPort}]: {$errorMessage} ({$errorCode}).");
+            throw new SshException("Unable to start SSH local forward [{$this->listenAddress()}]: {$errorMessage} ({$errorCode}).");
         }
 
         $this->server = $server;

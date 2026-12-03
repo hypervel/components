@@ -15,6 +15,7 @@ class PrivateKeyCredential extends Credential
         protected ?PublicKey $publicKey = null,
     ) {
         if ($publicKey !== null) {
+            // Pool selection uses the supplied public key, so it must belong to this private key.
             KeyPair::fromParts($privateKey, $publicKey);
         }
     }

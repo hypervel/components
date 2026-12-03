@@ -229,6 +229,28 @@ class Sftp
     }
 
     /**
+     * List directory entries with their attributes, without following symbolic links.
+     *
+     * @return iterable<string, FileAttributes>
+     */
+    public function entries(string $remotePath): iterable
+    {
+        foreach ($this->scanDirectory($remotePath) as $path) {
+            if ($path === '.' || $path === '..') {
+                continue;
+            }
+
+            $fullPath = rtrim($remotePath, '/') . '/' . $path;
+            $attributes = $this->entryAttributes($fullPath);
+            if ($attributes === null || $attributes->mode() === null || ($attributes->mode() & 0170000) === 0) {
+                throw new SftpException("Unable to stat remote path [{$fullPath}].");
+            }
+
+            yield $path => $attributes;
+        }
+    }
+
+    /**
      * Close the SFTP subsystem.
      */
     public function close(): void
@@ -317,28 +339,6 @@ class Sftp
         }
 
         return $results;
-    }
-
-    /**
-     * List directory entries with their attributes, without following symbolic links.
-     *
-     * @return iterable<string, FileAttributes>
-     */
-    public function entries(string $remotePath): iterable
-    {
-        foreach ($this->scanDirectory($remotePath) as $path) {
-            if ($path === '.' || $path === '..') {
-                continue;
-            }
-
-            $fullPath = rtrim($remotePath, '/') . '/' . $path;
-            $attributes = $this->entryAttributes($fullPath);
-            if ($attributes === null || $attributes->mode() === null || ($attributes->mode() & 0170000) === 0) {
-                throw new SftpException("Unable to stat remote path [{$fullPath}].");
-            }
-
-            yield $path => $attributes;
-        }
     }
 
     /**

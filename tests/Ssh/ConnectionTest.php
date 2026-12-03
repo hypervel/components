@@ -113,6 +113,7 @@ class ConnectionTest extends TestCase
         $this->assertTrue($result->failed());
         $this->assertSame('private output', $result->output());
         $this->assertInstanceOf(CommandFailed::class, $event);
+        $this->assertSame('The SSH command [false] failed with exit code [2].', $event->exception->getMessage());
         $this->assertInstanceOf(CommandException::class, $event->exception);
         $this->assertSame('', $event->exception->result()?->output());
         $this->assertSame('', $event->exception->result()?->errorOutput());
@@ -403,12 +404,17 @@ class ConnectionTest extends TestCase
         $this->assertSame('', $sftp->contentsAtChmod[$temporaryPath]);
     }
 
-    public function testFailedPrivilegedUploadKeepsResultAndTraceOutputPrivate(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testFailedPrivilegedUploadKeepsResultAndTraceOutputPrivate(bool $authenticationFailure): void
     {
         $sentinel = 'private-install-output';
         $localPath = $this->tempDir . '/config';
         file_put_contents($localPath, 'config');
-        $failure = new SudoAuthenticationException(CommandResult::failure(1, $sentinel));
+        $result = CommandResult::failure(1, $sentinel, command: 'install fixture');
+        $failure = $authenticationFailure
+            ? new SudoAuthenticationException($result)
+            : new CommandException($sentinel, $result);
         $events = Double::for(Dispatcher::class)->strict();
         $events->allows('hasListeners')->with(CommandFailed::class)->returns(false);
         $events->expects('hasListeners')->with(FileTransferFailed::class)->returns(true);
@@ -419,7 +425,7 @@ class ConnectionTest extends TestCase
         try {
             $connection->upload($this->context(), $localPath, '/config', sudo: true);
             $this->fail('Expected the install to fail.');
-        } catch (SudoAuthenticationException $exception) {
+        } catch (CommandException $exception) {
             $this->assertSame($failure, $exception);
             $this->assertSame($sentinel, $exception->result()?->output());
         } finally {
@@ -427,7 +433,11 @@ class ConnectionTest extends TestCase
         }
 
         $this->assertInstanceOf(FileTransferFailed::class, $event);
-        $this->assertInstanceOf(SudoAuthenticationException::class, $event->exception);
+        $this->assertInstanceOf($failure::class, $event->exception);
+        $this->assertSame(
+            $authenticationFailure ? $failure->getMessage() : 'The SSH command [install fixture] failed with exit code [1].',
+            $event->exception->getMessage(),
+        );
         $this->assertSame('', $event->exception->result()?->output());
         foreach ($event->exception->getTrace() as $frame) {
             if (str_starts_with($frame['class'] ?? '', 'Hypervel\Ssh\\')) {

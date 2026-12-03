@@ -155,7 +155,7 @@ class ScriptBuilderTest extends TestCase
     {
         $dispatcher = Double::for(Dispatcher::class)->strict();
         $dispatcher->expects('hasListeners')->with(ScriptFailed::class)->returns(true);
-        $dispatcher->expects('dispatch')->with(Argument::type(ScriptFailed::class));
+        $dispatcher->expects('dispatch')->with(Argument::capture($event));
 
         $connection = new ScriptBuilderTestConnection(
             result: CommandResult::failure(exitCode: 2, command: 'script'),
@@ -164,6 +164,8 @@ class ScriptBuilderTest extends TestCase
         $session = $this->session($connection);
 
         $this->assertTrue($session->script('exit 2')->run()->failed());
+        $this->assertInstanceOf(ScriptFailed::class, $event);
+        $this->assertSame('The SSH script failed with exit code [2].', $event->exception->getMessage());
     }
 
     /**

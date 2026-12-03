@@ -555,7 +555,7 @@ class Connection
         $this->dispatchIfListening(ScriptFailed::class, fn () => new ScriptFailed(
             operationId: $context->operationId,
             target: $this->targetIdentity(),
-            exception: $this->exceptionForEvent($exception),
+            exception: $this->exceptionForEvent($exception, 'script'),
             durationMs: $this->durationMs($startedAt),
             correlationId: $context->correlationId,
         ));
@@ -796,6 +796,7 @@ class Connection
         $data = is_string($input) ? $input : '';
         $offset = 0;
         $eofSent = $input === null;
+        $terminalEofPending = $pty;
 
         while ($stdoutOpen || $stderrOpen) {
             $progressed = false;
@@ -816,10 +817,17 @@ class Connection
                 }
 
                 if ($offset === strlen($data) && (! $input instanceof SudoInput || $input->finished())) {
-                    if (@$this->callSsh2('ssh2_send_eof', $stdoutStream) !== true) {
-                        throw new CommandException('Unable to signal EOF to the SSH command channel.');
+                    if ($terminalEofPending) {
+                        // A canonical terminal needs one EOF to release a partial line and another to end input.
+                        $data = $data === '' || str_ends_with($data, "\n") ? "\x04" : "\x04\x04";
+                        $offset = 0;
+                        $terminalEofPending = false;
+                    } else {
+                        if (@$this->callSsh2('ssh2_send_eof', $stdoutStream) !== true) {
+                            throw new CommandException('Unable to signal EOF to the SSH command channel.');
+                        }
+                        $eofSent = true;
                     }
-                    $eofSent = true;
                 }
             }
 
@@ -980,17 +988,19 @@ class Connection
     /**
      * Keep command output private unless the application opted into capturing it.
      */
-    protected function exceptionForEvent(#[SensitiveParameter] Throwable $exception): Throwable
+    protected function exceptionForEvent(#[SensitiveParameter] Throwable $exception, ?string $operation = null): Throwable
     {
         if ($this->captureOutputInEvents || ! $exception instanceof CommandException || ($result = $exception->result()) === null) {
             return $exception;
         }
 
-        $summary = new CommandResult($result->exitCode(), command: $result->command());
+        $command = $result->command();
+        $operation ??= $command === null ? 'command' : "command [{$command}]";
+        $summary = new CommandResult($result->exitCode(), command: $command);
 
         return $exception instanceof SudoAuthenticationException
             ? new SudoAuthenticationException($summary)
-            : new CommandException("The SSH command failed with exit code [{$summary->exitCode()}].", $summary);
+            : new CommandException("The SSH {$operation} failed with exit code [{$summary->exitCode()}].", $summary);
     }
 
     /**

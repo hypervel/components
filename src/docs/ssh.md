@@ -277,6 +277,8 @@ Sudo passwords are sent through stdin with `sudo -S`; they are never placed in t
 
 If password-backed sudo authentication fails, a `SudoAuthenticationException` is thrown.
 
+With `tty: true`, a command receives input through a pseudo-terminal. Hypervel sends the usual Ctrl-D end-of-input key when it finishes writing. For a program that switches its terminal to raw mode or changes the EOF key, use an [interactive terminal](#interactive-terminals) to control the bytes you send.
+
 <a name="scripts"></a>
 ### Scripts
 
