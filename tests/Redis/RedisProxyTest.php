@@ -1026,13 +1026,18 @@ class RedisProxyTest extends TestCase
             CoroutineContext::set($this->contextKey($redis), $connection);
         }
 
+        $called = false;
+        $caught = null;
         try {
-            $redis->transaction(fn () => $this->fail('The callback ran after its start listener failed.'));
-            $this->fail('Expected the listener failure to propagate.');
+            $redis->transaction(static function () use (&$called): void {
+                $called = true;
+            });
         } catch (Throwable $exception) {
-            $this->assertSame($failure, $exception);
+            $caught = $exception;
         }
 
+        $this->assertFalse($called, 'The callback ran after its start listener failed.');
+        $this->assertSame($failure, $caught);
         $this->assertSame($pinned ? $connection : null, CoroutineContext::get($this->contextKey($redis)));
     }
 
