@@ -370,6 +370,7 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->flushJwtState();
         $this->flushMcpState();
         $this->flushNestedSetState();
+        $this->flushOidcState();
         $this->flushPasskeysState();
         $this->flushPassportState();
         $this->flushPennantState();
@@ -507,6 +508,14 @@ class AfterEachTestSubscriber implements FinishedSubscriber
     protected function flushNestedSetState(): void
     {
         $this->callIfLoaded(\Hypervel\NestedSet\NestedSet::class);
+    }
+
+    /**
+     * Flush OIDC state.
+     */
+    protected function flushOidcState(): void
+    {
+        $this->callIfLoaded(\Hypervel\Oidc\Oidc::class);
     }
 
     /**

@@ -1,0 +1,130 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hypervel\Oidc;
+
+use Hypervel\Contracts\Config\Repository;
+use Hypervel\Cookie\CookieJar;
+use Hypervel\Support\Facades\Date;
+use InvalidArgumentException;
+
+class BrowserSession
+{
+    /**
+     * Manage encrypted browser continuity and its recorded participation.
+     */
+    public function __construct(
+        protected CookieJar $cookies,
+        protected Repository $config,
+        protected ClientSessionRepository $sessions,
+    ) {
+    }
+
+    /**
+     * Reuse continuity only for the actual approving principal and its fixed lifetime.
+     *
+     * @return array{id: string, provider: string, user_id: string, expires_at: int}
+     */
+    public function forUser(string $guard, string $provider, string $userId): array
+    {
+        $session = $this->get($guard);
+
+        if ($session !== null && $session['provider'] === $provider && $session['user_id'] === $userId
+            && $session['expires_at'] > Date::now()->unix()) {
+            return $session;
+        }
+
+        $this->end($guard);
+
+        return $this->create($guard, $provider, $userId);
+    }
+
+    /**
+     * End browser participation even when the application's authentication session has expired.
+     */
+    public function end(string $guard): void
+    {
+        if (($session = $this->get($guard)) === null) {
+            return;
+        }
+
+        $this->sessions->endBrowser($session['id'], $guard);
+        $this->forget($guard);
+    }
+
+    /**
+     * Read browser continuity, including expired records needed to end RP participation.
+     *
+     * The web group's EncryptCookies middleware authenticates this value. It is not login evidence.
+     *
+     * @return null|array{id: string, provider: string, user_id: string, expires_at: int}
+     */
+    public function get(string $guard): ?array
+    {
+        $name = $this->cookieName($guard);
+        $queued = $this->cookies->queued($name);
+        $value = $queued === null ? $this->cookies->get($name) : $queued->getValue();
+
+        if (! is_string($value) || $value === '') {
+            return null;
+        }
+
+        return json_decode($value, true, 8, JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * Start a fixed-lifetime browser identity after ending any previous participation.
+     *
+     * @return array{id: string, provider: string, user_id: string, expires_at: int}
+     */
+    protected function create(string $guard, string $provider, string $userId): array
+    {
+        $lifetime = $this->config->integer('oidc.session_lifetime');
+
+        if ($lifetime <= 0) {
+            throw new InvalidArgumentException('The OIDC browser session lifetime must be positive.');
+        }
+
+        $session = [
+            'id' => bin2hex(random_bytes(32)),
+            'provider' => $provider,
+            'user_id' => $userId,
+            'expires_at' => Date::now()->unix() + $lifetime,
+        ];
+        $cookie = $this->cookies->make(
+            $this->cookieName($guard),
+            json_encode($session, JSON_THROW_ON_ERROR),
+            secure: $this->config->nullableBoolean('session.secure') === true || $this->config->string('app.env') === 'production',
+            httpOnly: true,
+            sameSite: 'lax',
+        )->withExpires($session['expires_at']);
+        $this->cookies->queue($cookie);
+
+        return $session;
+    }
+
+    /**
+     * Remove continuity from this response and subsequent reads within the request.
+     */
+    protected function forget(string $guard): void
+    {
+        $this->cookies->expire($this->cookieName($guard));
+    }
+
+    /**
+     * Derive an issuer-specific identifier without growing the browser cookie.
+     */
+    public function sessionId(string $browserId, string $issuer): string
+    {
+        return rtrim(strtr(base64_encode(hash_hmac('sha256', $issuer, $browserId, true)), '+/', '-_'), '=');
+    }
+
+    /**
+     * Name the guard's cookie independently of the PHP session identifier.
+     */
+    public function cookieName(string $guard): string
+    {
+        return 'oidc_session_' . hash('xxh128', $guard);
+    }
+}
