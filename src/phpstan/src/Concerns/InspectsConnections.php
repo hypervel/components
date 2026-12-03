@@ -39,7 +39,7 @@ trait InspectsConnections
         }
 
         if ($node instanceof StaticCall) {
-            if (! $node->class instanceof Name || ! ReflectionHelper::isFacade($node->class, DB::class, 'DB')) {
+            if (! $node->class instanceof Name || ! ReflectionHelper::isFacade($node->class, DB::class)) {
                 return null;
             }
 
@@ -119,7 +119,7 @@ trait InspectsConnections
             && $expr->class instanceof Name
             && $expr->name instanceof Identifier
             && $expr->name->toLowerString() === 'connection'
-            && ReflectionHelper::isFacade($expr->class, DB::class, 'DB')
+            && ReflectionHelper::isFacade($expr->class, DB::class)
             && $this->runsConnectionMethod(new ObjectType($scope->resolveName($expr->class)), 'connection', $scope);
     }
 

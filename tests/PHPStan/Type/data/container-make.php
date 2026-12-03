@@ -32,7 +32,6 @@ function test(
     assertType('Hypervel\Config\Repository', $container2->makeTransient(Repository::class));
     assertType('Closure(): Hypervel\Config\Repository', $container2->factory(Repository::class));
 
-    // Service keys resolve to their bindings rather than to facade aliases with the same name.
     assertType('Hypervel\Config\Repository', $container2->make('config'));
     assertType('Hypervel\Http\Request', $container2->make('request'));
     assertType('Closure(): Hypervel\Config\Repository', $container2->factory('config'));
