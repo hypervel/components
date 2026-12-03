@@ -22,6 +22,8 @@ class ClientRepository
 
     protected const string STATELESS_CONTEXT_KEY_PREFIX = '__passport.stateless.';
 
+    protected const string COLUMNS_CONTEXT_KEY_PREFIX = '__passport.columns.';
+
     protected const string STATELESS_NAMESPACE = 'e62ba4a3-dafc-4450-8638-0e73b8a9aed1';
 
     protected const string RESOLVED_NAMESPACE = '7f3c1b0e-5a2d-4c8e-9b61-2d4f8a6e0c13';
@@ -118,7 +120,7 @@ class ClientRepository
         $name = $client->name ?? $id;
         $redirects = $client->redirect_uris ?? [];
         $revoked = (bool) $client->revoked;
-        $columns = $client->getConnection()->getSchemaBuilder()->getColumnListing($client->getTable());
+        $columns = $this->clientColumns($client, filterAttributes: true);
         $client->setRawAttributes(Arr::only($client->getAttributes(), $columns));
 
         return $this->preparePublicClient($client, $key, $name, $redirects, $revoked, $columns);
@@ -227,7 +229,13 @@ class ClientRepository
             return [];
         }
 
-        return $client->getConnection()->getSchemaBuilder()->getColumnListing($client->getTable());
+        $connection = $client->getConnection();
+        $table = $client->getTable();
+
+        return RequestContext::getOrSetValue(
+            static::COLUMNS_CONTEXT_KEY_PREFIX . json_encode([$connection->getName(), $connection->getTablePrefix(), $table], JSON_THROW_ON_ERROR),
+            static fn (): array => $connection->getSchemaBuilder()->getColumnListing($table),
+        );
     }
 
     /**

@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Passport\Feature;
 
 use DateInterval;
 use Hypervel\Contracts\Auth\Authenticatable;
+use Hypervel\Database\Events\QueryExecuted;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Http\Request;
 use Hypervel\Passport\Client;
@@ -327,6 +328,19 @@ class StatelessClientTest extends PassportTestCase
         $this->assertSame(0, Passport::consent()->newQuery()->count());
     }
 
+    public function testFirstApprovalHonorsTheStoredClientsProvider(): void
+    {
+        $identifier = $this->clients()->createStatelessAuthorizationCodeGrantClient('Example', [self::REDIRECT]);
+        $this->actingAs(UserFactory::new()->create(), 'web');
+        $authToken = $this->get('/oauth/authorize?' . $this->authorizeQuery($identifier))->assertOk()->json('authToken');
+        Client::creating(static fn (Client $client) => $client->forceFill(['provider' => 'admins']));
+
+        $this->post('/oauth/authorize/consent', ['auth_token' => $authToken])->assertRedirectContains('error=unauthorized_client');
+        $this->assertDatabaseCount('oauth_clients', 0);
+        $this->assertDatabaseCount('oauth_consents', 0);
+        $this->assertDatabaseCount('oauth_auth_codes', 0);
+    }
+
     public function testAttributesAreOnlyStoredForExistingColumns(): void
     {
         Schema::table('oauth_clients', function (Blueprint $table) {
@@ -341,6 +355,16 @@ class StatelessClientTest extends PassportTestCase
             'revoked' => true,
             'grant_types' => ['client_credentials'],
         ]);
+
+        $columnReads = 0;
+        DB::listen(static function (QueryExecuted $query) use (&$columnReads): void {
+            if (str_contains($query->sql, 'pragma_table_xinfo')) {
+                ++$columnReads;
+            }
+        });
+        $this->clients()->find($clientId);
+        $this->clients()->find($clientId);
+        $this->assertSame(1, $columnReads);
 
         $this->authorize($clientId, UserFactory::new()->create());
 

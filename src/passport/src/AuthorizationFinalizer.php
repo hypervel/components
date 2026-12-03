@@ -89,12 +89,16 @@ class AuthorizationFinalizer
                     return null;
                 }
 
-                $stored = $this->bridgeClients->persistClientEntity($client);
-                if (! (new RedirectUriValidator($stored->getRedirectUri()))->validateRedirectUri($pending['redirect_uri'])) {
+                $stored = $this->bridgeClients->persistClient($client);
+                if (! (new RedirectUriValidator($stored->redirect_uris))->validateRedirectUri($pending['redirect_uri'])) {
                     throw ClientAuthorizationException::accessDenied('The redirect URI is no longer registered for the client.');
                 }
 
-                $client = $client->withStoredIdentifier($stored->getIdentifier());
+                if (! $stored->supportsProvider($pending['provider'])) {
+                    throw OAuthServerException::unauthorizedClient();
+                }
+
+                $client = $client->withStoredIdentifier($stored->getKey());
                 $authorization->setClient($client);
             }
             $clientId = $client->getIdentifier();

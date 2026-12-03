@@ -62,7 +62,17 @@ class ClientRepository implements ClientRepositoryInterface
             return $client;
         }
 
-        $record = $this->clients->findActive($id);
+        return $this->fromClientModel($this->persistClient($client));
+    }
+
+    /**
+     * Persist an on-demand registration and return its active client model.
+     *
+     * @internal
+     */
+    public function persistClient(ClientEntityInterface $client): ClientModel
+    {
+        $record = $this->clients->findActive($client->getIdentifier());
         if ($record === null || ! Client::matchesModel($client, $record)) {
             throw ClientAuthorizationException::accessDenied('The client could not be resolved.');
         }
@@ -87,7 +97,7 @@ class ClientRepository implements ClientRepositoryInterface
             }
         }
 
-        return $this->fromClientModel($record);
+        return $record;
     }
 
     /**

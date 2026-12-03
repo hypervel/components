@@ -796,7 +796,7 @@ Passport::resolveClientsUsing(function (string $id, ?Client $stored): ?Client {
 });
 ```
 
-Returning an existing client uses its registered credentials and grants. An unsaved model registers a public, third-party authorization code client at first approval. Returning `null` keeps the previously stored client if one exists. Passport handles native client keys and its own stateless identifiers directly.
+Returning an existing client uses its registered credentials and grants. An unsaved model registers a public, third-party authorization code client at first approval. Returning `null` keeps the previously stored client if one exists. Passport skips the resolver for UUIDs, its own stateless identifiers, and keys that match your client model’s unique ID format, such as ULIDs.
 
 Each client created at first approval receives a fresh database ID. Deleting it ends access under that registration. If the identifier is still valid, it can register again with fresh consent. To block a registration, call `$client->revoke()` and keep the revoked client.
 
