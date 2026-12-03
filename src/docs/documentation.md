@@ -93,6 +93,7 @@
     - [Serialization](/docs/{{version}}/eloquent-serialization)
     - [Factories](/docs/{{version}}/eloquent-factories)
 - ## AI
+    - [Getting Started](/docs/{{version}}/ai-getting-started)
     - [AI SDK](/docs/{{version}}/ai-sdk)
     - [MCP](/docs/{{version}}/mcp)
 - ## Testing
