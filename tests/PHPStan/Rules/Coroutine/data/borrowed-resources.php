@@ -1593,15 +1593,6 @@ class ControlFlow
             }
         });
         Redis::withConnection(function (RedisConnection $connection) {
-            $value = $connection;
-
-            try {
-                throw new LogicException();
-            } finally {
-                $this->client = $value;
-            }
-        });
-        Redis::withConnection(function (RedisConnection $connection) {
             $client = null;
             $client ??= $connection->client();
 
@@ -1677,6 +1668,15 @@ class ControlFlow
         Redis::withConnection(fn (RedisConnection $connection) => yield $connection->get('key'));
         DB::withPinnedSession(function () {
             yield DB::getPdo();
+        });
+        Redis::withConnection(function (RedisConnection $connection) {
+            $value = $connection;
+
+            try {
+                throw new LogicException();
+            } finally {
+                $this->client = $value;
+            }
         });
     }
 

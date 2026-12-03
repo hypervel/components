@@ -991,17 +991,17 @@ If you need to conditionally add attributes, you may pass a callback that will r
 ```php
 use Hypervel\Support\Facades\Vite;
 
-Vite::useScriptTagAttributes(fn (string $src, string $url, array|null $chunk, array|null $manifest) => [
+Vite::useScriptTagAttributes(fn (?string $src, string $url, array|null $chunk, array|null $manifest) => [
     'data-turbo-track' => $src === 'resources/js/app.js' ? 'reload' : false,
 ]);
 
-Vite::useStyleTagAttributes(fn (string $src, string $url, array|null $chunk, array|null $manifest) => [
+Vite::useStyleTagAttributes(fn (?string $src, string $url, array|null $chunk, array|null $manifest) => [
     'data-turbo-track' => $chunk && $chunk['isEntry'] ? 'reload' : false,
 ]);
 ```
 
 > [!WARNING]
-> The `$chunk` and `$manifest` arguments will be `null` while the Vite development server is running.
+> The `$chunk` and `$manifest` arguments will be `null` while the Vite development server is running. The `$src` argument can also be `null` when the manifest has no source entry for an asset.
 
 <a name="preload-tag-attributes"></a>
 ### Preload Tag Attributes
@@ -1011,17 +1011,17 @@ You may customize the attributes that Hypervel adds to preload tags using the `u
 ```php
 use Hypervel\Support\Facades\Vite;
 
-Vite::usePreloadTagAttributes(fn (string $src, string $url, array|null $chunk, array|null $manifest) => [
+Vite::usePreloadTagAttributes(fn (?string $src, string $url, array|null $chunk, array|null $manifest) => [
     'data-turbo-track' => $src === 'resources/js/app.js' ? 'reload' : false,
 ]);
 ```
 
-If you return `false` from the callback, the preload tag will not be rendered:
+Return `false` from the callback to omit both preload and prefetch links for that asset:
 
 ```php
 use Hypervel\Support\Facades\Vite;
 
-Vite::usePreloadTagAttributes(fn (string $src, string $url) => $src === 'resources/js/app.js'
+Vite::usePreloadTagAttributes(fn (?string $src, string $url) => $src === 'resources/js/app.js'
     ? false
     : []);
 ```

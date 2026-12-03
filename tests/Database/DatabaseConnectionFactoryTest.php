@@ -12,6 +12,7 @@ use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\Connectors\ConnectorInterface;
+use Hypervel\Database\QueryException;
 use Hypervel\Database\SQLiteConnection;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
@@ -20,6 +21,7 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use LogicException;
 use PDO;
+use PDOException;
 use ReflectionProperty;
 use stdClass;
 
@@ -319,29 +321,41 @@ class DatabaseConnectionFactoryTest extends TestCase
         $this->assertSame(':memory:', $config['database']);
     }
 
-    public function testReadEndpointMetadataMatchesTheSelectedPdoConfiguration(): void
+    public function testQueryExceptionReportsTheReplicaUsedByTheReadConnection(): void
     {
+        $replicas = [
+            ['host' => 'first-reader', 'port' => 5432, 'options' => [PDO::ATTR_EMULATE_PREPARES => true]],
+            ['host' => 'second-reader', 'port' => 5433, 'options' => [PDO::ATTR_EMULATE_PREPARES => false]],
+        ];
+        $query = 'SELECT * FROM doesnt_exist_table';
         $container = new Container;
         $pdo = Double::for(PDO::class)->strict();
+        $pdo->expects('prepare')->with($query)->throws(new PDOException('Query failed'));
+        $connectedConfig = null;
         $connector = Double::for(ConnectorInterface::class)->strict();
-        $connector->expects('connect')->with(Argument::satisfies(
-            static fn (array $config): bool => $config['host'] === 'first-reader'
-            && $config['options'][PDO::ATTR_EMULATE_PREPARES] === true
-        ))->returns($pdo);
+        $connector->expects('connect')->with(Argument::capture($connectedConfig))->returns($pdo);
         $container->instance('db.connector.pgsql', $connector);
-        $factory = new AlternatingReadConnectionFactory($container);
+        $factory = Double::for(new AlternatingReadConnectionFactory($container))->passthru();
         $connection = $factory->make([
             'driver' => 'pgsql',
             'database' => 'app',
-            'write' => [],
-            'read' => [
-                ['host' => 'first-reader', 'options' => [PDO::ATTR_EMULATE_PREPARES => true]],
-                ['host' => 'second-reader', 'options' => [PDO::ATTR_EMULATE_PREPARES => false]],
-            ],
+            'write' => ['host' => 'primary'],
+            'read' => $replicas,
         ], 'read-options');
 
         $this->assertSame($pdo, $connection->getReadPdo());
+        $this->assertSame('first-reader', $connectedConfig['host']);
+        $this->assertTrue($connectedConfig['options'][PDO::ATTR_EMULATE_PREPARES]);
         $this->assertSame(['true', 'false'], $connection->prepareBindings([true, false]));
+        $factory->received('getReadWriteConfig')->with(Argument::contains($replicas), 'read')->times(1);
+
+        try {
+            $connection->select($query);
+            $this->fail('Expected the read query to fail.');
+        } catch (QueryException $exception) {
+            $this->assertSame($connectedConfig['host'], $exception->getConnectionDetails()['host']);
+            $this->assertSame($connectedConfig['port'], $exception->getConnectionDetails()['port']);
+        }
     }
 
     // REMOVED: Laravel's external-pooler configuration tests. Hypervel configures

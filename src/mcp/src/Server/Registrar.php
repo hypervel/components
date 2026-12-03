@@ -12,7 +12,6 @@ use Hypervel\Http\Response;
 use Hypervel\Mcp\Client;
 use Hypervel\Mcp\Client\ClientManager;
 use Hypervel\Mcp\Client\OAuth\OAuthRouteRegistrar;
-use Hypervel\Mcp\Client\OAuth\TokenSet;
 use Hypervel\Mcp\Server;
 use Hypervel\Mcp\Server\Contracts\Transport;
 use Hypervel\Mcp\Server\Http\Controllers\OAuthRegisterController;
@@ -113,7 +112,7 @@ class Registrar
      *
      * The routes persist for the worker lifetime.
      *
-     * @param array{0: class-string, 1: string}|Closure(string, TokenSet): mixed $handler receives provider or client, token, and optional returnTo by parameter name
+     * @param array{0: class-string, 1: string}|Closure $handler receives provider or client, token, and optional returnTo by parameter name
      * @param array<int, string>|string $middleware
      * @param array<string, mixed> $clientMetadata
      */

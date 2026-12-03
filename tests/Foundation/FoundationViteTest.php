@@ -1656,6 +1656,19 @@ class FoundationViteTest extends TestCase
         HTML, $html);
     }
 
+    public function testPrefetchSkipsAssetsExcludedByThePreloadResolver(): void
+    {
+        $buildDir = Str::random();
+        $this->makeViteManifest(json_decode(file_get_contents(__DIR__ . '/Fixtures/prefetching-manifest.json')), $buildDir);
+
+        $html = ViteFacade::withEntryPoints(['resources/js/app.js'])->useBuildDirectory($buildDir)->prefetch()
+            ->usePreloadTagAttributes(static fn (?string $src) => $src === 'resources/js/Pages/Auth/Login.vue' ? false : [])
+            ->toHtml();
+
+        $this->assertStringNotContainsString('Login-DAFSdGSW.js', $html);
+        $this->assertStringContainsString('ForgotPassword-B0WWE0BO.js', $html);
+    }
+
     public function testAddsAttributesToPrefetchTags(): void
     {
         $manifest = json_decode(file_get_contents(__DIR__ . '/Fixtures/prefetching-manifest.json'));

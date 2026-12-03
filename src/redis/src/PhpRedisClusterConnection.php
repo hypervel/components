@@ -73,14 +73,6 @@ class PhpRedisClusterConnection extends PhpRedisConnection
     }
 
     /**
-     * Determine if the underlying Redis Cluster client is in pipeline/multi mode.
-     */
-    protected function isQueueingMode(): bool
-    {
-        return $this->connection->getMode() !== Redis::ATOMIC;
-    }
-
-    /**
      * Get the master nodes in the cluster.
      *
      * @return array<int, array{0: string, 1: int}>

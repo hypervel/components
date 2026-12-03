@@ -220,6 +220,25 @@ class RedisBatchRepositoryTest extends TestCase
         $this->assertNull($cursor);
     }
 
+    public function testBatchProgressRequiresAnImmediateRedisReply(): void
+    {
+        $repository = $this->app->make(BatchRepository::class);
+        $batch = $repository->store(Bus::batch([]));
+        $repository->incrementTotalJobs($batch->id, 1);
+
+        $redis = $this->app->make(RedisFactory::class)->connection('default');
+        $redis->transaction(function () use ($batch): void {
+            try {
+                $batch->recordSuccessfulJob('first');
+                $this->fail('Expected the queued batch update to be rejected.');
+            } catch (LogicException $exception) {
+                $this->assertStringContainsString('immediate Redis reply', $exception->getMessage());
+            }
+        });
+
+        $this->assertSame(1, $repository->find($batch->id)->pendingJobs);
+    }
+
     public function testLoadingAPageDoesNotConsumeWatchState(): void
     {
         $repository = $this->app->make(BatchRepository::class);

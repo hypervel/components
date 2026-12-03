@@ -106,7 +106,7 @@ class QueueRedisQueueTest extends TestCase
     {
         CarbonImmutable::setTestNow(CarbonImmutable::createFromTimestampUTC('1000.900000'));
 
-        $connection = Double::for(QueueRedisProxy::class)->strict();
+        $connection = $this->idleRedisProxy();
         $connection->expects('isCluster')->returns(false);
         $connection->expects('evalWithShaCache')
             ->with(LuaScripts::bulk(), [
@@ -140,7 +140,7 @@ class QueueRedisQueueTest extends TestCase
 
     public function testBulkUsesOneClusterSafeLuaCall(): void
     {
-        $connection = Double::for(QueueRedisProxy::class)->strict();
+        $connection = $this->idleRedisProxy();
         $connection->expects('isCluster')->returns(true);
         $connection->expects('evalWithShaCache')
             ->with(
@@ -164,7 +164,7 @@ class QueueRedisQueueTest extends TestCase
     public function testBulkRedisFailureIsNotReplacedByAFailingFailureListener(): void
     {
         $exception = new RuntimeException('Redis unavailable.');
-        $connection = Double::for(QueueRedisProxy::class)->strict();
+        $connection = $this->idleRedisProxy();
         $connection->expects('isCluster')->returns(false);
         $connection->expects('evalWithShaCache')->throws($exception);
         $redis = Double::for(Redis::class)->strict();
@@ -208,7 +208,7 @@ class QueueRedisQueueTest extends TestCase
         if ($cleanupThrows) {
             $cancellation = new RuntimeException('Redis cleanup failed.', previous: $cancellation);
         }
-        $connection = Double::for(QueueRedisProxy::class)->strict();
+        $connection = $this->idleRedisProxy();
         $connection->expects('isCluster')->returns(false);
         $connection->expects('evalWithShaCache')->throws($cancellation);
         $redis = Double::for(Redis::class)->strict();
@@ -256,7 +256,7 @@ class QueueRedisQueueTest extends TestCase
 
     public function testBulkAcceptsDispatchOwnershipOnlyAfterRedisConfirmsEveryJob(): void
     {
-        $connection = Double::for(QueueRedisProxy::class)->strict();
+        $connection = $this->idleRedisProxy();
         $connection->expects('isCluster')->returns(false);
         $connection->expects('evalWithShaCache')->returns(2);
         $redis = Double::for(Redis::class)->strict();
@@ -277,7 +277,7 @@ class QueueRedisQueueTest extends TestCase
 
     public function testBulkAcceptsEveryDispatchBeforeRaisingSuccessEvents(): void
     {
-        $connection = Double::for(QueueRedisProxy::class)->strict();
+        $connection = $this->idleRedisProxy();
         $connection->expects('isCluster')->returns(false);
         $connection->expects('evalWithShaCache')->returns(2);
         $redis = Double::for(Redis::class)->strict();
@@ -316,7 +316,7 @@ class QueueRedisQueueTest extends TestCase
 
     public function testBulkRetainsDispatchOwnershipWhenRedisDoesNotConfirmEveryJob(): void
     {
-        $connection = Double::for(QueueRedisProxy::class)->strict();
+        $connection = $this->idleRedisProxy();
         $connection->expects('isCluster')->returns(false);
         $connection->expects('evalWithShaCache')->returns(1);
         $redis = Double::for(Redis::class)->strict();
@@ -343,7 +343,7 @@ class QueueRedisQueueTest extends TestCase
 
     public function testBulkDefersAfterCommitMembersWithoutLosingOwnership(): void
     {
-        $connection = Double::for(QueueRedisProxy::class)->strict();
+        $connection = $this->idleRedisProxy();
         $connection->expects('isCluster')->returns(false);
         $storedJobs = [];
         $connection->expects('evalWithShaCache')->times(2)->resolves(
@@ -855,7 +855,7 @@ class QueueRedisQueueTest extends TestCase
     {
         $redis = Double::for(Redis::class)->strict();
         $queue = new RedisQueue($redis, 'default', 'default');
-        $redisProxy = Double::for(QueueRedisProxy::class)->strict();
+        $redisProxy = $this->idleRedisProxy();
         $redisProxy->expects('isCluster')->returns(true);
         $redisProxy->expects('eval')->with(
             LuaScripts::size(),
@@ -875,7 +875,7 @@ class QueueRedisQueueTest extends TestCase
 
         $queue = new RedisQueue($redis = Double::for(Redis::class)->strict(), 'default', 'default');
 
-        $redisProxy = Double::for(QueueRedisProxy::class)->strict();
+        $redisProxy = $this->idleRedisProxy();
         $redisProxy->expects('isCluster')->returns(true);
         $redisProxy->expects('eval')->with(
             LuaScripts::migrateExpiredJobs(),
@@ -996,7 +996,7 @@ class QueueRedisQueueTest extends TestCase
     {
         $redis = Double::for(Redis::class)->strict();
         $queue = new RedisQueue($redis, 'default', 'default');
-        $redisProxy = Double::for(QueueRedisProxy::class)->strict();
+        $redisProxy = $this->idleRedisProxy();
         $redisProxy->expects('isCluster')->returns(true);
         $redisProxy->expects('eval')->with(
             LuaScripts::clear(),
@@ -1027,7 +1027,7 @@ class QueueRedisQueueTest extends TestCase
     public function testSizeResolvesTheQueueNameFromAnEnum(): void
     {
         $redis = Double::for(Redis::class)->strict();
-        $connection = Double::for(QueueRedisProxy::class)->strict();
+        $connection = $this->idleRedisProxy();
         $redis->expects('connection')->times(2)->with(null)->returns($connection);
         $connection->expects('isCluster')->returns(false);
         $connection->expects('eval')->with(
@@ -1040,6 +1040,17 @@ class QueueRedisQueueTest extends TestCase
         $queue = new RedisQueue($redis, 'default');
 
         $this->assertSame(5, $queue->size(RedisQueueName::Emails));
+    }
+
+    /**
+     * Create a Redis connection that can execute commands immediately.
+     */
+    private function idleRedisProxy(): QueueRedisProxy
+    {
+        $connection = Double::for(QueueRedisProxy::class)->strict();
+        $connection->allows('ensureNotQueueing');
+
+        return $connection;
     }
 
     /**

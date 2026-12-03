@@ -73,7 +73,7 @@ class DurationLimiter
      */
     public function acquire(): bool
     {
-        $results = $this->redis->withConnection(
+        $results = $this->redis->ensureNotQueueing()->withConnection(
             fn (RedisConnection $connection): mixed => $connection->evalWithShaCache(
                 $this->luaScript(),
                 [$this->name],
@@ -94,7 +94,7 @@ class DurationLimiter
      */
     public function tooManyAttempts(): bool
     {
-        $results = $this->redis->withConnection(
+        $results = $this->redis->ensureNotQueueing()->withConnection(
             fn (RedisConnection $connection): mixed => $connection->evalWithShaCache(
                 $this->tooManyAttemptsLuaScript(),
                 [$this->name],

@@ -59,8 +59,8 @@ use SensitiveParameter;
  * @method static string sharedGet(string $path)
  * @method static int|false size(string $path)
  * @method static string|false type(string $path)
- * @method static mixed unless(mixed $value = null, null|callable $callback = null, null|callable $default = null)
- * @method static mixed when(mixed $value = null, null|callable $callback = null, null|callable $default = null)
+ * @method static ($callback is null ? ($default is null ? \Hypervel\Filesystem\Filesystem|\Hypervel\Support\HigherOrderWhenProxy<\Hypervel\Filesystem\Filesystem, bool>|TUnlessReturnType : \Hypervel\Filesystem\Filesystem|TUnlessReturnType) : \Hypervel\Filesystem\Filesystem|TUnlessReturnType) unless<TUnlessParameter, TUnlessReturnType = never>(null|\Closure(\Hypervel\Filesystem\Filesystem): TUnlessParameter|TUnlessParameter $value = null, null|callable(\Hypervel\Filesystem\Filesystem, TUnlessParameter): (null|TUnlessReturnType|void) $callback = null, null|callable(\Hypervel\Filesystem\Filesystem, TUnlessParameter): (null|TUnlessReturnType|void) $default = null)
+ * @method static ($callback is null ? ($default is null ? \Hypervel\Filesystem\Filesystem|\Hypervel\Support\HigherOrderWhenProxy<\Hypervel\Filesystem\Filesystem, bool>|TWhenReturnType : \Hypervel\Filesystem\Filesystem|TWhenReturnType) : \Hypervel\Filesystem\Filesystem|TWhenReturnType) when<TWhenParameter, TWhenReturnType = never>(null|\Closure(\Hypervel\Filesystem\Filesystem): TWhenParameter|TWhenParameter $value = null, null|callable(\Hypervel\Filesystem\Filesystem, TWhenParameter): (null|TWhenReturnType|void) $callback = null, null|callable(\Hypervel\Filesystem\Filesystem, TWhenParameter): (null|TWhenReturnType|void) $default = null)
  *
  * @see \Hypervel\Filesystem\Filesystem
  */

@@ -14,6 +14,7 @@ class UsesClusterAwarePipelineTest extends UnitTestCase
     public function testStandaloneConnectionUsesPipeline(): void
     {
         $connection = Double::for(RedisProxy::class)->strict();
+        $connection->allows('ensureNotQueueing');
         $connection->expects('isCluster')->returns(false);
         $connection->expects('pipeline')->returns(['pipeline']);
         $connection->expects('transaction')->never();
@@ -28,6 +29,7 @@ class UsesClusterAwarePipelineTest extends UnitTestCase
     public function testClusterConnectionUsesTransaction(): void
     {
         $connection = Double::for(RedisProxy::class)->strict();
+        $connection->allows('ensureNotQueueing');
         $connection->expects('isCluster')->returns(true);
         $connection->expects('transaction')->returns(['transaction']);
         $connection->expects('pipeline')->never();

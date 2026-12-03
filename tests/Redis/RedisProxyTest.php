@@ -1010,6 +1010,60 @@ class RedisProxyTest extends TestCase
         );
     }
 
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testInterruptedCallbackStartInvalidatesOnlyTheSocketAndReleasesItsOwnLease(bool $pinned): void
+    {
+        $failure = $pinned ? new RuntimeException('Start listener failed.') : new CanceledException('Start listener canceled.');
+        $dispatcher = Double::for(Dispatcher::class)->strict();
+        $dispatcher->expects('hasListeners')->with(CommandExecuted::class)->returns(true);
+        $dispatcher->expects('dispatch')->throws($failure);
+        $connection = $this->createMockRedisConnection('multi', new PhpRedis, eventDispatcher: $dispatcher);
+        $connection->expects('invalidate');
+        $connection->expects('release')->times($pinned ? 0 : 1);
+        $redis = $this->createRedis($connection);
+        if ($pinned) {
+            CoroutineContext::set($this->contextKey($redis), $connection);
+        }
+
+        $called = false;
+        $caught = null;
+        try {
+            $redis->transaction(static function () use (&$called): void {
+                $called = true;
+            });
+        } catch (Throwable $exception) {
+            $caught = $exception;
+        }
+
+        $this->assertFalse($called, 'The callback ran after its start listener failed.');
+        $this->assertSame($failure, $caught);
+        $this->assertSame($pinned ? $connection : null, CoroutineContext::get($this->contextKey($redis)));
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testRefusedStartPreservesTheExistingLease(bool $pinned): void
+    {
+        $connection = $this->createMockRedisConnection('multi', false);
+        $connection->expects('invalidate')->never();
+        $connection->expects('release')->times($pinned ? 0 : 2);
+        $redis = $this->createRedis($connection);
+        if ($pinned) {
+            CoroutineContext::set($this->contextKey($redis), $connection);
+        }
+
+        $this->assertFalse($redis->transaction());
+        try {
+            $redis->transaction(fn () => $this->fail('The callback ran after Redis refused MULTI.'));
+            $this->fail('Expected the refused transaction to throw.');
+        } catch (RedisException $exception) {
+            $this->assertStringContainsString('Failed to start Redis transaction', $exception->getMessage());
+        }
+
+        $this->assertSame($pinned ? $connection : null, CoroutineContext::get($this->contextKey($redis)));
+    }
+
     public function testThrowingFailureListenerStillReleasesAndReplacesCommandFailure(): void
     {
         $commandException = new RuntimeException('Command failed.');

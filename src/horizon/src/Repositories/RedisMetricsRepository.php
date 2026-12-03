@@ -28,7 +28,7 @@ class RedisMetricsRepository implements MetricsRepository
      */
     public function measuredJobs(): array
     {
-        $classes = (array) $this->connection()->sMembers('measured_jobs');
+        $classes = (array) $this->connection()->ensureNotQueueing()->sMembers('measured_jobs');
 
         return collect($classes)->map(function ($class) {
             return preg_match('/job:(.*)$/', $class, $matches) ? $matches[1] : $class;
@@ -40,7 +40,7 @@ class RedisMetricsRepository implements MetricsRepository
      */
     public function measuredQueues(): array
     {
-        $queues = (array) $this->connection()->sMembers('measured_queues');
+        $queues = (array) $this->connection()->ensureNotQueueing()->sMembers('measured_queues');
 
         return collect($queues)->map(function ($class) {
             return preg_match('/queue:(.*)$/', $class, $matches) ? $matches[1] : $class;
@@ -61,7 +61,7 @@ class RedisMetricsRepository implements MetricsRepository
     public function throughput(): int
     {
         return collect($this->measuredQueues())->reduce(function ($carry, $queue) {
-            return $carry + $this->connection()->hGet('queue:' . $queue, 'throughput');
+            return $carry + $this->connection()->ensureNotQueueing()->hGet('queue:' . $queue, 'throughput');
         }, 0);
     }
 
@@ -86,7 +86,7 @@ class RedisMetricsRepository implements MetricsRepository
      */
     protected function throughputFor(string $key): int
     {
-        return (int) $this->connection()->hGet($key, 'throughput');
+        return (int) $this->connection()->ensureNotQueueing()->hGet($key, 'throughput');
     }
 
     /**
@@ -110,7 +110,7 @@ class RedisMetricsRepository implements MetricsRepository
      */
     protected function runtimeFor(string $key): float
     {
-        return (float) $this->connection()->hGet($key, 'runtime');
+        return (float) $this->connection()->ensureNotQueueing()->hGet($key, 'runtime');
     }
 
     /**
@@ -119,7 +119,7 @@ class RedisMetricsRepository implements MetricsRepository
     public function queueWithMaximumRuntime(): ?string
     {
         return collect($this->measuredQueues())->sortBy(function ($queue) {
-            if ($snapshots = $this->connection()->zRange('snapshot:queue:' . $queue, -1, -1)) {
+            if ($snapshots = $this->connection()->ensureNotQueueing()->zRange('snapshot:queue:' . $queue, -1, -1)) {
                 return json_decode($snapshots[0])->runtime;
             }
         })->last();
@@ -131,7 +131,7 @@ class RedisMetricsRepository implements MetricsRepository
     public function queueWithMaximumThroughput(): ?string
     {
         return collect($this->measuredQueues())->sortBy(function ($queue) {
-            if ($snapshots = $this->connection()->zRange('snapshot:queue:' . $queue, -1, -1)) {
+            if ($snapshots = $this->connection()->ensureNotQueueing()->zRange('snapshot:queue:' . $queue, -1, -1)) {
                 return json_decode($snapshots[0])->throughput;
             }
         })->last();
@@ -186,7 +186,7 @@ class RedisMetricsRepository implements MetricsRepository
      */
     protected function snapshotsFor(string $key): array
     {
-        return collect($this->connection()->zRange('snapshot:' . $key, 0, -1))
+        return collect($this->connection()->ensureNotQueueing()->zRange('snapshot:' . $key, 0, -1))
             ->map(function ($snapshot) {
                 return (object) json_decode($snapshot, true);
             })->values()->all();
@@ -272,7 +272,7 @@ class RedisMetricsRepository implements MetricsRepository
     {
         // Horizon never issues WATCH, so EXEC cannot abort this transaction.
         /** @var array{0: array{throughput: false|string, runtime: false|string}} $responses */
-        $responses = $this->connection()->transaction(function ($trans) use ($key) {
+        $responses = $this->connection()->ensureNotQueueing()->transaction(function ($trans) use ($key) {
             $trans->hmget($key, ['throughput', 'runtime']);
 
             // Keep the runtime so scaling and wait times have an estimate until the next
@@ -291,7 +291,7 @@ class RedisMetricsRepository implements MetricsRepository
      */
     protected function minutesSinceLastSnapshot(): float
     {
-        $lastSnapshotAt = (int) ($this->connection()->get('last_snapshot_at')
+        $lastSnapshotAt = (int) ($this->connection()->ensureNotQueueing()->get('last_snapshot_at')
                                     ?: $this->storeSnapshotTimestamp());
 
         return max(
@@ -331,7 +331,7 @@ class RedisMetricsRepository implements MetricsRepository
      */
     public function clear(): void
     {
-        $this->connection()->withConnection(
+        $this->connection()->ensureNotQueueing()->withConnection(
             function (RedisConnection $connection): void {
                 $connection->del(
                     'last_snapshot_at',

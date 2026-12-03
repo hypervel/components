@@ -9,6 +9,8 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Events\Dispatcher as EventsDispatcher;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithRedis;
+use Hypervel\Horizon\Events\JobPending;
+use Hypervel\Horizon\RedisQueue as HorizonRedisQueue;
 use Hypervel\Queue\Attributes\Delay;
 use Hypervel\Queue\Events\JobPayloadFinalizing;
 use Hypervel\Queue\Events\JobQueued;
@@ -17,6 +19,7 @@ use Hypervel\Queue\InvalidPayloadException;
 use Hypervel\Queue\Jobs\InspectedJob;
 use Hypervel\Queue\Jobs\RedisJob;
 use Hypervel\Queue\LuaScripts;
+use Hypervel\Queue\Outbox\OutboxMessage;
 use Hypervel\Queue\Queue;
 use Hypervel\Queue\QueueRoutes;
 use Hypervel\Queue\RedisQueue;
@@ -32,6 +35,7 @@ use Hypervel\Tests\Queue\Fixtures\IntegerQueueName;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use Redis as PhpRedis;
@@ -48,6 +52,47 @@ class RedisQueueTest extends TestCase
     use VerifiesDoubles;
 
     private RedisQueue $queue;
+
+    public function testRawPushCanBeQueuedButPopRequiresAnImmediateReply(): void
+    {
+        $this->setQueue();
+        $this->redisConnection()->transaction(function (): void {
+            $this->assertSame('queued', $this->queue->pushRaw('{"id":"queued"}'));
+
+            try {
+                $this->queue->pop();
+                $this->fail('Expected the queued reservation to be rejected.');
+            } catch (LogicException $exception) {
+                $this->assertStringContainsString('immediate Redis reply', $exception->getMessage());
+            }
+        });
+
+        $this->assertSame(1, $this->queue->pendingSize());
+        $this->assertSame(0, $this->queue->reservedSize());
+    }
+
+    public function testOpenTransactionRejectsHorizonOperationsBeforeQueueingEvents(): void
+    {
+        $queue = new HorizonRedisQueue($this->app->make(RedisFactory::class), 'default', 'default');
+        $queue->setContainer($this->app);
+        $queue->setConnectionName('redis');
+        $events = [];
+        $this->app->make(Dispatcher::class)->listen([JobQueueing::class, JobPending::class], static function ($event) use (&$events): void {
+            $events[] = $event;
+        });
+
+        $results = $this->redisConnection()->transaction(function () use ($queue): void {
+            $this->assertThrows(fn () => $queue->readyNow(), LogicException::class, 'immediate Redis reply');
+            $this->assertThrows(fn () => $queue->bulk([new RedisQueueIntegrationTestJob(1)]), LogicException::class, 'immediate Redis reply');
+            $message = new OutboxMessage(1, 'uuid', 'lease', 1, 'redis', 'default', '{}', [], null, 0, 0);
+            $result = $queue->publishOutboxMessages([$message]);
+            $this->assertInstanceOf(LogicException::class, $result->failure);
+            $this->assertSame([], $result->accepted);
+        });
+
+        $this->assertSame([], $events);
+        $this->assertSame([], $results);
+    }
 
     public function testExpiredJobsArePopped(): void
     {
