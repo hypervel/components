@@ -274,6 +274,13 @@ class GenericPreservationTest extends FacadeDocumenterTestCase
                  */
                 public function value(callable|int|null $fallback = 0): ?int {}
 
+                /**
+                 * @template T of object
+                 * @param callable(): T $factory
+                 * @return ?T
+                 */
+                public function optional(callable $factory): ?object {}
+
                 /** @param callable(TClass): void $callback */
                 public function consume(callable $callback): void {}
 
@@ -285,12 +292,13 @@ class GenericPreservationTest extends FacadeDocumenterTestCase
                 public function limited(callable $callback, int $limit): void {}
 
                 /**
-                 * @template TBase of EnumType
+                 * @template TBase of EnumType|null
                  * @template T of TBase
                  * @param callable(T): void $callback
                  * @param array{a: int|null|string, b: int|string|bool} $shape
+                 * @return T
                  */
-                public function shaped(callable $callback, ?array $shape = null): void {}
+                public function shaped(callable $callback, ?array $shape = null): ?EnumType {}
             }
             PHP);
         $this->writeAppFile('Generic/Callbacks/Facade.php', <<<'PHP'
@@ -312,9 +320,10 @@ class GenericPreservationTest extends FacadeDocumenterTestCase
         $this->assertStringContainsString('visit<T of \BackedEnum>(callable(T): bool $callback)', $contents);
         $this->assertStringContainsString('(callable(array{Date: non-empty-string}, \DateTimeImmutable &$date=): (int|string))|null $callback = null', $contents);
         $this->assertStringContainsString('consume(callable $callback)', $contents);
+        $this->assertStringContainsString('static ?T optional<T of object>((callable(): T) $factory)', $contents);
         $this->assertStringContainsString('fallback(callable $callback)', $contents);
         $this->assertStringContainsString('limited(callable $callback, int $limit)', $contents);
-        $this->assertStringContainsString('shaped<TBase of \BackedEnum, T of TBase>((callable(T): void) $callback, array{a: int|null|string, b: int|string|bool}|null $shape = null)', $contents);
+        $this->assertStringContainsString('static T shaped<TBase of \BackedEnum|null, T of TBase>((callable(T): void) $callback, array{a: int|null|string, b: int|string|bool}|null $shape = null)', $contents);
         $this->assertStringContainsString('T value<T of int|null>(callable(): T|T $fallback = 0)', $contents);
     }
 

@@ -32,7 +32,7 @@ class OAuthRouteRegistrar
      *
      * Routes persist for the worker lifetime and affect subsequent requests.
      *
-     * @param array{0: class-string, 1: string}|Closure(string, TokenSet): mixed $handler receives provider or client, token, and optional returnTo by parameter name
+     * @param array{0: class-string, 1: string}|Closure $handler receives provider or client, token, and optional returnTo by parameter name
      * @param array<int, string>|string $middleware
      * @param array<string, mixed> $clientMetadata
      */

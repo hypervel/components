@@ -1299,19 +1299,7 @@ function mergeDocblockTypeWithNativeNullability(?string $docblockType, ?string $
     $resolvedMembers = splitTopLevelTypes($resolved);
 
     $nativeIsNullable = in_array('null', $nativeMembers, true);
-    $allowsNull = array_any($resolvedMembers, static function (string $member) use ($templates): bool {
-        if (! isset($templates[$member])) {
-            return $member === 'mixed' || $member === 'null';
-        }
-
-        // A separate null member would keep PHPStan from inferring null as part of the template.
-        $bound = $templates[$member]->bound;
-        return $bound === null || $bound instanceof NullableTypeNode
-            || array_any(
-                $bound instanceof UnionTypeNode ? $bound->types : [$bound],
-                static fn (TypeNode $type) => $type instanceof IdentifierTypeNode && in_array($type->name, ['null', 'mixed'], true)
-            );
-    });
+    $allowsNull = array_any($resolvedMembers, static fn (string $member): bool => facadeTypeAllowsNull($member, $templates));
     $resolvedIsConditional = count($resolvedMembers) === 1
         && str_starts_with($resolved, '($')
         && str_ends_with($resolved, ')');
@@ -1325,6 +1313,31 @@ function mergeDocblockTypeWithNativeNullability(?string $docblockType, ?string $
         ->filter()
         ->uniqueStrict()
         ->implode('|');
+}
+
+/**
+ * Check whether a type or its template bound already admits null.
+ *
+ * @param array<string, TemplateTagValueNode> $templates
+ */
+function facadeTypeAllowsNull(string $type, array $templates): bool
+{
+    if (str_starts_with($type, '?') || $type === 'null' || $type === 'mixed') {
+        return true;
+    }
+    if (! isset($templates[$type])) {
+        return false;
+    }
+
+    // Adding a separate null member would stop PHPStan inferring null through the template.
+    $bound = $templates[$type]->bound;
+    unset($templates[$type]);
+
+    return $bound === null || array_any(
+        $bound instanceof UnionTypeNode ? $bound->types : [$bound],
+        static fn (TypeNode $member): bool => $member instanceof NullableTypeNode
+            || ($member instanceof IdentifierTypeNode && facadeTypeAllowsNull($member->name, $templates)),
+    );
 }
 
 /**
