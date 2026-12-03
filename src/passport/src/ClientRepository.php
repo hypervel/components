@@ -5,18 +5,38 @@ declare(strict_types=1);
 namespace Hypervel\Passport;
 
 use Hypervel\Contracts\Auth\Authenticatable;
+use Hypervel\Contracts\Encryption\DecryptException;
+use Hypervel\Contracts\Encryption\StringEncrypter;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Passport\Contracts\OAuthenticatable;
+use Hypervel\Support\Arr;
+use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Str;
+use ReflectionMethod;
 use RuntimeException;
+use Symfony\Component\Uid\Uuid;
 
 class ClientRepository
 {
+    public const string STATELESS_PREFIX = 'passport_sc_';
+
+    protected const string STATELESS_NAMESPACE = 'e62ba4a3-dafc-4450-8638-0e73b8a9aed1';
+
+    protected const string RESOLVED_NAMESPACE = '7f3c1b0e-5a2d-4c8e-9b61-2d4f8a6e0c13';
+
     /**
      * Get a client by the given ID.
      */
     public function find(string|int $id): ?Client
     {
+        if ($this->isStatelessIdentifier($id)) {
+            return once(fn () => $this->findStateless((string) $id));
+        }
+
+        if ($this->isResolvableIdentifier($id)) {
+            return $this->findResolved((string) $id);
+        }
+
         $model = Passport::clientModel();
 
         return app(PassportCache::class)->findClient($model, $id, static function () use ($model, $id): ?Client {
@@ -30,6 +50,49 @@ class ClientRepository
             // Authentication must observe client revocation and secret changes without replica lag.
             return $client->newQuery()->useWritePdo()->find($id)?->unsetRelations();
         });
+    }
+
+    /**
+     * Determine if the given identifier should be passed to the client resolver.
+     */
+    public function isResolvableIdentifier(string|int $id): bool
+    {
+        return Passport::$clientResolver !== null && ! $this->isStatelessIdentifier($id) && ! Str::isUuid((string) $id);
+    }
+
+    /**
+     * Get the client for the given identifier using the client resolver.
+     */
+    protected function findResolved(string $id): ?Client
+    {
+        $key = Uuid::v5(Uuid::fromString(static::RESOLVED_NAMESPACE), $id)->toRfc4122();
+        $resolver = Passport::$clientResolver;
+        $stored = once(fn () => Passport::client()->newQuery()->useWritePdo()->find($key));
+        $client = once(fn () => $resolver($id, $stored));
+
+        if ($client?->exists) {
+            return $client;
+        }
+
+        if ($stored !== null || $client === null) {
+            return $stored;
+        }
+
+        return once(fn () => $this->prepareResolved($client, $id, $key));
+    }
+
+    /**
+     * Restrict an unsaved resolved client to public authorization.
+     */
+    protected function prepareResolved(Client $client, string $id, string $key): ?Client
+    {
+        $name = $client->name ?? $id;
+        $redirects = $client->redirect_uris ?? [];
+        $revoked = (bool) $client->revoked;
+        $columns = $client->getConnection()->getSchemaBuilder()->getColumnListing($client->getTable());
+        $client->setRawAttributes(Arr::only($client->getAttributes(), $columns));
+
+        return $this->preparePublicClient($client, $key, $name, $redirects, $revoked, $columns);
     }
 
     /**
@@ -100,14 +163,42 @@ class ClientRepository
             'secret' => $confidential ? Str::random(40) : null,
             'provider' => $provider,
             'revoked' => false,
-            'redirect_uris' => $redirectUris,
-            'grant_types' => $grantTypes,
+            ...$this->redirectAndGrantAttributes($this->clientColumns($client), $grantTypes, $redirectUris),
         ];
 
         return match (true) {
             ! is_null($user) => $user->oauthApps()->forceCreate($attributes),
             default => $client->newQuery()->forceCreate($attributes),
         };
+    }
+
+    /**
+     * Get the redirect URI and grant type attributes for the given columns.
+     *
+     * @param string[] $columns
+     * @param string[] $grantTypes
+     * @param string[] $redirectUris
+     * @return array<string, mixed>
+     */
+    protected function redirectAndGrantAttributes(array $columns, array $grantTypes, array $redirectUris): array
+    {
+        return ['redirect_uris' => $redirectUris, 'grant_types' => $grantTypes];
+    }
+
+    /**
+     * Read the schema only when filtering extra attributes or a repository override needs it.
+     *
+     * @return list<string>
+     */
+    private function clientColumns(Client $client, bool $filterAttributes = false): array
+    {
+        // The base repository always uses the modern schema. Overrides receive the actual table columns.
+        if (! $filterAttributes && (static::class === self::class
+            || (new ReflectionMethod($this, 'redirectAndGrantAttributes'))->class === self::class)) {
+            return [];
+        }
+
+        return $client->getConnection()->getSchemaBuilder()->getColumnListing($client->getTable());
     }
 
     /**
@@ -170,6 +261,121 @@ class ClientRepository
         }
 
         return $this->create($name, $grantTypes, $redirectUris, null, $confidential, $user);
+    }
+
+    /**
+     * Create a stateless authorization code grant client and get its identifier.
+     *
+     * @param string[] $redirectUris
+     * @param array<string, mixed> $attributes
+     */
+    public function createStatelessAuthorizationCodeGrantClient(string $name, array $redirectUris, array $attributes = []): string
+    {
+        $payload = $this->encrypter()->encryptString(json_encode([
+            'typ' => 'passport_client',
+            'jti' => Str::random(40),
+            'name' => $name,
+            'redirect_uris' => array_values($redirectUris),
+            'attributes' => $attributes,
+            'iat' => Date::now()->getTimestamp(),
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+
+        return static::STATELESS_PREFIX . rtrim(strtr($payload, '+/', '-_'), '=');
+    }
+
+    /**
+     * Determine if the given identifier belongs to a stateless client.
+     */
+    public function isStatelessIdentifier(string|int $id): bool
+    {
+        return is_string($id) && str_starts_with($id, static::STATELESS_PREFIX);
+    }
+
+    /**
+     * Get the stored or unsaved client for the given stateless identifier.
+     */
+    protected function findStateless(string $id): ?Client
+    {
+        $payload = $this->decodeStatelessIdentifier($id);
+        if ($payload === null) {
+            return null;
+        }
+
+        $client = Passport::client();
+        $key = Uuid::v5(Uuid::fromString(static::STATELESS_NAMESPACE), $payload['jti'])->toRfc4122();
+        if ($stored = $client->newQuery()->useWritePdo()->find($key)) {
+            return $stored;
+        }
+
+        if (Date::createFromTimestamp($payload['iat'])->add(Passport::statelessClientsExpireIn())->isPast()) {
+            return null;
+        }
+
+        $columns = $this->clientColumns($client, $payload['attributes'] !== []);
+        if ($payload['attributes'] !== []) {
+            $client->forceFill(Arr::only($payload['attributes'], $columns));
+        }
+
+        return $this->preparePublicClient($client, $key, $payload['name'], $payload['redirect_uris'], false, $columns);
+    }
+
+    /**
+     * Prepare a public client without recreating a deleted credential owner.
+     *
+     * @param string[] $redirectUris
+     */
+    private function preparePublicClient(Client $client, string $key, string $name, array $redirectUris, bool $revoked, array $columns): ?Client
+    {
+        if (Passport::authCode()->newQuery()->useWritePdo()->where('client_id', $key)->exists()
+            || Passport::token()->newQuery()->useWritePdo()->where('client_id', $key)->exists()) {
+            return null;
+        }
+
+        return $client->forceFill([
+            $client->getKeyName() => $key,
+            'name' => $name,
+            ...$this->redirectAndGrantAttributes($columns, ['authorization_code', 'refresh_token'], $redirectUris),
+            'owner_type' => null,
+            'owner_id' => null,
+            'third_party' => true,
+            'token_endpoint_auth_method' => null,
+            'provider' => null,
+            'secret' => null,
+            'revoked' => $revoked,
+        ]);
+    }
+
+    /**
+     * Decode the payload of the given stateless identifier.
+     *
+     * @return null|array{jti: string, name: string, redirect_uris: string[], attributes: array<string, mixed>, iat: int}
+     */
+    protected function decodeStatelessIdentifier(string $id): ?array
+    {
+        try {
+            $payload = json_decode($this->encrypter()->decryptString(
+                strtr(substr($id, strlen(static::STATELESS_PREFIX)), '-_', '+/')
+            ), true);
+        } catch (DecryptException) {
+            return null;
+        }
+
+        if (! is_array($payload) || ($payload['typ'] ?? null) !== 'passport_client'
+            || ! is_string($payload['jti'] ?? null) || $payload['jti'] === ''
+            || ! is_string($payload['name'] ?? null) || ! is_array($payload['redirect_uris'] ?? null)
+            || ! is_array($payload['attributes'] ?? null) || ! is_int($payload['iat'] ?? null)) {
+            return null;
+        }
+
+        return $payload;
+    }
+
+    /**
+     * Get the encrypter used for stateless client identifiers.
+     */
+    protected function encrypter(): StringEncrypter
+    {
+        return app('encrypter');
     }
 
     // The deprecated update() helper is omitted; update the client model directly.

@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Passport\Bridge;
 
+use Hypervel\Database\UniqueConstraintViolationException;
 use Hypervel\Passport\Client as ClientModel;
 use Hypervel\Passport\ClientRepository as ClientModelRepository;
+use Hypervel\Passport\Exceptions\ClientAuthorizationException;
+use Hypervel\Passport\PassportCache;
 use League\OAuth2\Server\Entities\ClientEntityInterface;
 use League\OAuth2\Server\Repositories\ClientRepositoryInterface;
+use RuntimeException;
 use SensitiveParameter;
 
 class ClientRepository implements ClientRepositoryInterface
@@ -29,7 +33,55 @@ class ClientRepository implements ClientRepositoryInterface
     {
         $record = $this->clients->findActive($clientIdentifier);
 
-        return $record ? $this->fromClientModel($record) : null;
+        if ($record === null) {
+            return null;
+        }
+        if ($record->exists) {
+            return $this->fromClientModel($record);
+        }
+
+        return new Client(
+            $clientIdentifier,
+            $record->name,
+            $record->redirect_uris,
+            false,
+            $record->provider,
+            array_values(array_intersect($record->grant_types, ['authorization_code'])),
+            $record->getKey(),
+        );
+    }
+
+    /**
+     * Store the given client if it has not been stored yet.
+     */
+    public function persistClientEntity(ClientEntityInterface $client): ClientEntityInterface
+    {
+        $id = $client->getIdentifier();
+        if (! $this->clients->isStatelessIdentifier($id) && ! $this->clients->isResolvableIdentifier($id)) {
+            return $client;
+        }
+
+        $record = $this->clients->findActive($id);
+        if ($record === null || ($client instanceof Client && $record->getKey() !== Client::modelIdentifier($client))) {
+            throw ClientAuthorizationException::accessDenied('The client could not be resolved.');
+        }
+
+        if (! $record->exists) {
+            try {
+                if (! $record->newQuery()->withSavepointIfNeeded(fn () => $record->save())) {
+                    throw new RuntimeException('Client persistence was canceled.');
+                }
+            } catch (UniqueConstraintViolationException) {
+                app(PassportCache::class)->forgetClientMemo($record->getKey());
+                $stored = $this->clients->findActive($record->getKey())
+                    ?? throw ClientAuthorizationException::accessDenied('The client could not be resolved.');
+
+                $record->setRawAttributes($stored->getAttributes(), true);
+                $record->exists = true;
+            }
+        }
+
+        return $this->fromClientModel($record);
     }
 
     /**

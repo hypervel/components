@@ -27,6 +27,7 @@ class Client implements ClientEntityInterface, Transient
         bool $isConfidential = false,
         public ?string $provider = null,
         public array $grantTypes = [],
+        private readonly ?string $modelIdentifier = null,
     ) {
         $this->setIdentifier($identifier);
 
@@ -34,6 +35,16 @@ class Client implements ClientEntityInterface, Transient
 
         $this->isConfidential = $isConfidential;
         $this->redirectUri = $redirectUri;
+    }
+
+    /**
+     * Get the database identity behind a protocol client identifier.
+     *
+     * @internal
+     */
+    public static function modelIdentifier(ClientEntityInterface $client): string
+    {
+        return ($client instanceof self ? $client->modelIdentifier : null) ?? $client->getIdentifier();
     }
 
     /**

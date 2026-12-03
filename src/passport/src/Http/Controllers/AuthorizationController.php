@@ -13,6 +13,7 @@ use Hypervel\Http\Exceptions\HttpResponseException;
 use Hypervel\Http\Request;
 use Hypervel\Passport\AuthorizationFinalizer;
 use Hypervel\Passport\AuthorizationRequestResolver;
+use Hypervel\Passport\Bridge\Client as ClientEntity;
 use Hypervel\Passport\Bridge\User;
 use Hypervel\Passport\Client;
 use Hypervel\Passport\ClientRepository;
@@ -106,10 +107,11 @@ class AuthorizationController
         $authRequest = $pushed === null
             ? $this->authorizations->validate($psrRequest->withQueryParams($parameters))
             : $this->authorizations->resolve([
-                ...$pushed->only(['parameters', 'scopes', 'redirect_uri']), 'pushed' => true,
+                ...$pushed->only(['client_id', 'parameters', 'scopes', 'redirect_uri']), 'pushed' => true,
             ], $psrRequest);
         $redirects = $authRequest->getClient()->getRedirectUri();
         $pending = [
+            'client_id' => ClientEntity::modelIdentifier($authRequest->getClient()),
             'parameters' => $parameters,
             'grant_type' => 'authorization_code',
             'redirect_uri' => $pushed->redirect_uri ?? $authRequest->getRedirectUri() ?? (is_array($redirects) ? $redirects[0] : $redirects),

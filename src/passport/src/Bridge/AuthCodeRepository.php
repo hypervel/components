@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Passport\Bridge;
 
+use Hypervel\Passport\ClientRepository as ClientModelRepository;
+use Hypervel\Passport\Exceptions\ClientAuthorizationException;
 use Hypervel\Passport\Passport;
+use Hypervel\Support\Arr;
 use League\OAuth2\Server\Entities\AuthCodeEntityInterface;
 use League\OAuth2\Server\Exception\OAuthServerException;
+use League\OAuth2\Server\RedirectUriValidators\RedirectUriValidator;
 use League\OAuth2\Server\Repositories\AuthCodeRepositoryInterface;
 
 class AuthCodeRepository implements AuthCodeRepositoryInterface
@@ -32,6 +36,20 @@ class AuthCodeRepository implements AuthCodeRepositoryInterface
     {
         $issuance = TokenIssuance::current();
 
+        $client = $authCodeEntity->getClient();
+        $clients = app(ClientModelRepository::class);
+        $identifier = $client->getIdentifier();
+        if ($clients->isStatelessIdentifier($identifier) || $clients->isResolvableIdentifier($identifier)) {
+            $redirectUri = $authCodeEntity->getRedirectUri() ?? Arr::first(Arr::wrap($client->getRedirectUri()));
+            $record = $clients->findActive($identifier)
+                ?? throw ClientAuthorizationException::accessDenied('The client could not be resolved.');
+            $this->ensureRedirectUriIsRegistered($record->redirect_uris, $redirectUri);
+
+            $client = app(ClientRepository::class)->persistClientEntity($client);
+            $this->ensureRedirectUriIsRegistered($client->getRedirectUri(), $redirectUri);
+            $authCodeEntity->setClient($client);
+        }
+
         $code = Passport::authCode()->forceFill([
             ...($issuance?->attributes() ?? []),
             'id' => $authCodeEntity->getIdentifier(),
@@ -45,6 +63,18 @@ class AuthCodeRepository implements AuthCodeRepositoryInterface
         ]);
 
         $this->saveToken($code);
+    }
+
+    /**
+     * Ensure the given redirect URI is registered for the client.
+     *
+     * @param string|string[] $redirectUris
+     */
+    protected function ensureRedirectUriIsRegistered(array|string $redirectUris, ?string $redirectUri): void
+    {
+        if ($redirectUri === null || ! (new RedirectUriValidator($redirectUris))->validateRedirectUri($redirectUri)) {
+            throw ClientAuthorizationException::accessDenied('The redirect URI is no longer registered for the client.');
+        }
     }
 
     /**

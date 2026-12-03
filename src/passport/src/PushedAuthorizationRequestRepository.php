@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Passport;
 
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Passport\Bridge\Client as ClientEntity;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Str;
 use League\OAuth2\Server\Entities\ScopeEntityInterface;
@@ -43,7 +44,7 @@ class PushedAuthorizationRequestRepository
         $redirects = $authorization->getClient()->getRedirectUri();
         $model = Passport::pushedAuthorizationRequest()->forceFill([
             'id' => hash('sha256', $uri),
-            'client_id' => $authorization->getClient()->getIdentifier(),
+            'client_id' => ClientEntity::modelIdentifier($authorization->getClient()),
             'parameters' => $parameters,
             'redirect_uri' => $authorization->getRedirectUri() ?? (is_array($redirects) ? $redirects[0] : $redirects),
             'scopes' => array_map(static fn (ScopeEntityInterface $scope): string => $scope->getIdentifier(), $authorization->getScopes()),
@@ -68,7 +69,8 @@ class PushedAuthorizationRequestRepository
             ->first();
 
         // Compare opaque input before binding it to a native UUID column.
-        return $authorization?->client_id === $clientId ? $authorization : null;
+        return $authorization !== null && ($authorization->parameters['client_id'] ?? $authorization->client_id) === $clientId
+            ? $authorization : null;
     }
 
     /**
@@ -86,7 +88,7 @@ class PushedAuthorizationRequestRepository
         $authorization = $this->find($uri, $clientId);
 
         if ($authorization === null || $model->newQuery()->whereKey($authorization->getKey())
-            ->where('client_id', $clientId)->where('expires_at', '>', Date::now())->delete() !== 1) {
+            ->where('client_id', $authorization->client_id)->where('expires_at', '>', Date::now())->delete() !== 1) {
             throw new OAuthServerException('The pushed authorization request is invalid or expired.', 9, 'invalid_request_uri', 400);
         }
 
