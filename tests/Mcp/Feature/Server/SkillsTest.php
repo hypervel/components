@@ -565,10 +565,35 @@ class SkillsTest extends TestCase
         };
 
         $skill = Skill::make('demo', 'A demo skill.', '# Demo', ['123' => $counter, 'notes.md' => 'Notes']);
-        $this->assertSame('Notes', $skill->read('notes.md'));
-        $this->assertSame('1', $skill->read('123'));
+        $server = new class($this->transport) extends ExampleServer {
+            public array $skills = [];
+        };
+        $server->skills = [$skill];
+        $server->start();
+
+        $this->assertSame('Notes', $this->skillRequest($server, $this->transport, 'resources/read', ['uri' => 'skill://demo/notes.md'])['result']['contents'][0]['text']);
+        $this->assertSame(1, $counter->reads);
+        $this->assertSame('3', $this->skillRequest($server, $this->transport, 'resources/read', ['uri' => 'skill://demo/123'])['result']['contents'][0]['text']);
         $this->assertSame(['123', 'SKILL.md', 'notes.md'], $skill->files());
-        $this->assertSame('3', $skill->read('123'));
+        $this->assertSame('5', $skill->read('123'));
+    }
+
+    public function testRefusesAnOversizedFilePublishedAsAnIndividualResource(): void
+    {
+        $skill = Skill::make('demo', 'A demo skill.', '# Demo', ['guide.md' => str_repeat('a', Skill::MAX_SIZE + 1)]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The skill file [guide.md] is not readable.');
+
+        $skill->resource('guide.md')->handle();
+    }
+
+    public function testRequiresCanonicalRelativePathsForInlineFiles(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('notes/./guide.md');
+
+        Skill::make('demo', 'A demo skill.', '# Demo', ['notes/./guide.md' => 'Notes'])->files();
     }
 
     public function testPreservesCustomSkillMethodsRegisteredInBoot(): void

@@ -33,6 +33,9 @@ abstract class Skill implements Arrayable
 
     public const int MAX_SIZE = 16_777_216;
 
+    /** @var null|list<string> Validated paths on the server's per-request clone. */
+    private ?array $registeredFiles = null;
+
     /**
      * Create a skill from its contents instead of a folder.
      *
@@ -137,6 +140,16 @@ abstract class Skill implements Arrayable
     }
 
     /**
+     * Keep the validated file list for this request.
+     *
+     * @internal
+     */
+    public function registerFiles(): void
+    {
+        $this->registeredFiles = $this->files();
+    }
+
+    /**
      * Read a file inside the skill directory.
      */
     public function read(string $file): string
@@ -178,7 +191,7 @@ abstract class Skill implements Arrayable
 
         $file = substr($uri, strlen($base));
 
-        return in_array($file, $this->files(), true) ? $this->makeResource($frontmatter, $file) : null;
+        return in_array($file, $this->registeredFiles ?? $this->files(), true) ? $this->makeResource($frontmatter, $file) : null;
     }
 
     /**
@@ -203,7 +216,7 @@ abstract class Skill implements Arrayable
                     'digest' => 'sha256:' . hash('sha256', $bytes),
                     'size' => strlen($bytes),
                 ];
-            }, $this->files()),
+            }, $this->registeredFiles ?? $this->files()),
         ];
     }
 

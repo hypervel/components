@@ -46,6 +46,12 @@ class InlineSkill extends Skill
 
         $files = array_map(strval(...), array_keys($contents));
 
+        foreach ($files as $file) {
+            if (preg_match('~(?:^|/)[.]{0,2}(?:/|$)~D', $file)) {
+                throw new InvalidArgumentException("The skill file [{$file}] must have a relative path without empty or dot segments.");
+            }
+        }
+
         sort($files);
 
         return $files;
@@ -57,12 +63,18 @@ class InlineSkill extends Skill
     public function read(string $file): string
     {
         // A manifest reads each file separately. Only a custom contents() needs to render the entire map here.
-        if (static::class !== self::class && (new ReflectionMethod($this, 'contents'))->class !== self::class) {
-            return $this->contents()[$file] ?? throw new InvalidArgumentException("The skill file [{$file}] is not readable.");
+        $contents = match (true) {
+            static::class !== self::class && (new ReflectionMethod($this, 'contents'))->class !== self::class => $this->contents()[$file] ?? null,
+            $file === 'SKILL.md' => $this->markdown(),
+            isset($this->files[$file]) => (string) $this->files[$file],
+            default => null,
+        };
+
+        if ($contents === null || strlen($contents) > self::MAX_SIZE) {
+            throw new InvalidArgumentException("The skill file [{$file}] is not readable.");
         }
 
-        return $file === 'SKILL.md' ? $this->markdown()
-            : (string) ($this->files[$file] ?? throw new InvalidArgumentException("The skill file [{$file}] is not readable."));
+        return $contents;
     }
 
     /**
