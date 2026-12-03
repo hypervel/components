@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Queue;
 
+use Closure;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Cache\Repository as CacheContract;
@@ -53,8 +54,10 @@ use Hypervel\Support\Sleep;
 use Hypervel\Support\Str;
 use LogicException;
 use PDOException;
+use Swoole\Coroutine as SwooleCoroutine;
 use Swoole\Coroutine\CanceledException;
 use Swoole\Event;
+use Swoole\Process;
 use Throwable;
 
 class Worker
@@ -89,6 +92,16 @@ class Worker
      * The interval between graceful shutdown checks.
      */
     protected const float SHUTDOWN_WAIT_SECONDS = 0.1;
+
+    /**
+     * The interval between checks for a blocked event loop.
+     */
+    protected const int BLOCKED_LOOP_CHECK_MICROSECONDS = 1_000_000;
+
+    /**
+     * The time an interrupted coroutine yields so the timeout monitor can run.
+     */
+    protected const float BLOCKED_LOOP_YIELD_SECONDS = 0.001;
 
     /**
      * The name of the worker.
@@ -130,6 +143,31 @@ class Worker
      * The job monitor's ID.
      */
     protected ?int $monitorId = null;
+
+    /**
+     * Indicates whether the process timer that checks for a blocked event loop is running.
+     */
+    protected bool $checksBlockedLoop = false;
+
+    /**
+     * The independent event-loop liveness timer.
+     */
+    protected ?int $livenessTimerId = null;
+
+    /**
+     * The last time the event loop made progress.
+     */
+    protected float $lastLoopProgressAt = 0;
+
+    /**
+     * The number of seconds a blocked loop may overrun a timeout before the worker intervenes.
+     */
+    protected int $blockedLoopGrace = 0;
+
+    /**
+     * The time blocked-loop recovery committed to stopping the worker.
+     */
+    protected ?float $blockedLoopRecoveryStartedAt = null;
 
     /**
      * The timer that owns the timeout monitor.
@@ -278,6 +316,43 @@ class Worker
     }
 
     /**
+     * Run the worker with the process timer that recovers a blocked event loop.
+     *
+     * Swoole rejects process alarms and PCNTL signal setup while the coroutine runtime
+     * is active, so call this before entering it. A daemon started within the callback
+     * then handles timeouts for code that never yields.
+     *
+     * @template TReturn
+     *
+     * @param Closure(): TReturn $callback
+     * @return TReturn
+     */
+    public function withBlockedLoopRecovery(Closure $callback): mixed
+    {
+        if (! static::$killOnTimeout) {
+            return $callback();
+        }
+
+        $handler = pcntl_signal_get_handler(SIGALRM);
+        $pendingAlarm = pcntl_alarm(0);
+        $asyncSignals = pcntl_async_signals(true);
+
+        // Restarting system calls keeps the recurring alarm from failing blocking I/O.
+        pcntl_signal(SIGALRM, fn () => $this->handleBlockedLoop(), true);
+        $this->checksBlockedLoop = Process::alarm(self::BLOCKED_LOOP_CHECK_MICROSECONDS);
+
+        try {
+            return $callback();
+        } finally {
+            $this->checksBlockedLoop = false;
+            Process::alarm(-1);
+            pcntl_signal(SIGALRM, $handler);
+            pcntl_alarm($pendingAlarm);
+            pcntl_async_signals($asyncSignals);
+        }
+    }
+
+    /**
      * Listen to the given queue in a loop.
      */
     public function daemon(string $connectionName, string $queue, WorkerOptions $options): int
@@ -316,6 +391,7 @@ class Worker
                 },
             ));
 
+            $this->startBlockedLoopRecovery($options);
             $this->monitorTimeoutJobs($options, $connectionName, $queue);
 
             while (true) {
@@ -477,6 +553,11 @@ class Worker
                     Container::getInstance()->make(SignalRegistry::class)->unregister($this);
                 }
 
+                if ($this->livenessTimerId !== null) {
+                    $this->timer->clear($this->livenessTimerId);
+                    $this->livenessTimerId = null;
+                }
+
                 if ($this->monitorId !== null) {
                     $this->timer->clear($this->monitorId);
                     $this->monitorId = null;
@@ -565,7 +646,8 @@ class Worker
 
     // Laravel's registerTimeoutHandler() and resetTimeoutHandler() are intentionally
     // omitted. New Swoole versions reject process-wide signal setup inside coroutines,
-    // so a coroutine timer checks deadlines instead.
+    // so a coroutine timer checks deadlines instead. A process timer armed before the
+    // runtime starts lets that timer run when code blocks the event loop.
 
     /**
      * Monitor the jobs for timeout.
@@ -603,6 +685,81 @@ class Worker
     protected function timeoutGracePeriod(WorkerOptions $options): int
     {
         return max(1, $options->monitorInterval) + 1;
+    }
+
+    /**
+     * Recover kill-mode timeouts when PHP code prevents the monitor from running.
+     */
+    protected function startBlockedLoopRecovery(WorkerOptions $options): void
+    {
+        if (! $this->checksBlockedLoop) {
+            return;
+        }
+
+        $this->blockedLoopGrace = $this->timeoutGracePeriod($options);
+        $this->blockedLoopRecoveryStartedAt = null;
+        $this->lastLoopProgressAt = $this->currentTime();
+
+        // The timeout monitor can itself wait on yielding failure callbacks.
+        // Track the loop independently so those callbacks retain time to finish.
+        $this->livenessTimerId = $this->timer->tick(max(1, $options->monitorInterval), function (): void {
+            $this->lastLoopProgressAt = $this->currentTime();
+        });
+    }
+
+    /**
+     * Interrupt code that has blocked the loop past a job's timeout so the monitor can handle it.
+     */
+    protected function handleBlockedLoop(): void
+    {
+        if ($this->livenessTimerId === null) {
+            return;
+        }
+
+        $now = $this->currentTime();
+
+        if ($this->blockedLoopRecoveryStartedAt !== null) {
+            // Recovery has interrupted running code, so the worker is stopping. Timeout
+            // handling gets one grace period, even if it blocks the loop again.
+            if ($now >= $this->blockedLoopRecoveryStartedAt + $this->blockedLoopGrace) {
+                $this->terminateProcess(static::$timedOutExitCode ?? static::EXIT_ERROR);
+            }
+
+            return;
+        }
+
+        if ($now < $this->lastLoopProgressAt + $this->blockedLoopGrace) {
+            return;
+        }
+
+        $coroutineId = Coroutine::id();
+        $expired = $this->hasTimeoutJobs();
+        $runsJob = false;
+
+        foreach ($this->runningJobs as $job) {
+            $expired = $expired || ($job['expires_at'] !== null && $job['expires_at'] + $this->blockedLoopGrace <= $now);
+            $runsJob = $runsJob || $job['coroutine_id'] === $coroutineId;
+        }
+
+        if (! $expired) {
+            return;
+        }
+
+        $this->blockedLoopRecoveryStartedAt = $now;
+
+        // Only a job's own coroutine is interrupted, because the worker catches what
+        // is thrown there. Any other coroutine is left to the termination deadline.
+        if (! $runsJob) {
+            return;
+        }
+
+        // Yielding lets the monitor cancel this attempt here, exactly as it
+        // cancels a timed-out job that reaches a yield on its own.
+        SwooleCoroutine::sleep(self::BLOCKED_LOOP_YIELD_SECONDS);
+
+        // The monitor did not cancel this attempt during the yield. The worker is stopping
+        // either way, so the attempt must not keep the loop from the timeout handling.
+        throw new CanceledException('The queue worker interrupted a job that blocked the event loop.');
     }
 
     /**
