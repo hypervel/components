@@ -441,15 +441,6 @@
             "dev-main": "0.4-dev"
         },
         "hypervel": {
-            "aliases": {
-                "Feature": "Hypervel\\Pennant\\Feature",
-                "Head": "Hypervel\\Head\\Facades\\Head",
-                "Mcp": "Hypervel\\Mcp\\Facades\\Mcp",
-                "OpenTelemetry": "Hypervel\\OpenTelemetry\\Facades\\OpenTelemetry",
-                "Saloon": "Hypervel\\Saloon\\Facades\\Saloon",
-                "Sentry": "Hypervel\\Sentry\\Facade",
-                "Socialite": "Hypervel\\Socialite\\Socialite"
-            },
             "providers": [
                 "Hypervel\\ActivityLog\\ActivityLogServiceProvider",
                 "Hypervel\\Ai\\AiServiceProvider",

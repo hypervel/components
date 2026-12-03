@@ -395,7 +395,7 @@ class Application
     }
 
     /**
-     * Load configuration and register package providers/aliases.
+     * Load configuration and register package providers.
      *
      * @internal
      */

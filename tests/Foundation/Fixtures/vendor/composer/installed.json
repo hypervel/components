@@ -9,9 +9,6 @@
                     "providers": [
                         "Hypervel\\Tests\\Foundation\\Bootstrap\\TestOneServiceProvider"
                     ],
-                    "aliases": {
-                        "TestAlias": "TestClass"
-                    },
                     "dont-discover": [
                         "vendor-a/package-c"
                     ]

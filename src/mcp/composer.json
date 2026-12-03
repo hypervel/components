@@ -80,9 +80,6 @@
             "dev-main": "0.4-dev"
         },
         "hypervel": {
-            "aliases": {
-                "Mcp": "Hypervel\\Mcp\\Facades\\Mcp"
-            },
             "providers": [
                 "Hypervel\\Mcp\\Server\\McpServiceProvider"
             ]
