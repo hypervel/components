@@ -60,11 +60,12 @@ class WorkerTimeoutTest extends TestCase
     }
 
     /**
-     * Cover yielding jobs and their failure cleanup.
+     * Cover blocked PHP, yielding jobs and their failure cleanup.
      */
     public static function timeoutModes(): array
     {
         return [
+            'CPU-bound job cleanup finishes before failure handling' => ['blocked-unwind', "unwind-start\nunwind-finished\n"],
             'slow failure cleanup' => ['yielding', ''],
             'manually suspended job' => ['suspended', ''],
             'job cleanup finishes before failure handling' => ['unwind', "unwind-start\nunwind-finished\n"],
@@ -127,6 +128,44 @@ class WorkerTimeoutTest extends TestCase
         $this->assertCount(1, $jobs);
         $this->assertSame(1, (int) $jobs[0]['attempts']);
         $this->assertNotNull($jobs[0]['reserved_at']);
+    }
+
+    public function testAttemptBlockingTheLoopForATimedOutNeighborIsLeftReserved(): void
+    {
+        $process = $this->runWorker('blocked-neighbor');
+
+        $this->assertSame(SIGKILL, $process->getTermSignal());
+        $this->assertSame("attempt:1\nattempt:1\nfailed-start\nfailed-finished\nfailure-recorded\ntimed-out\nstopping\nkill-callback\n", $process->getOutput());
+        $database = new PDO('sqlite:' . $this->directory . '/queue.sqlite');
+        $this->assertSame(['timeout-worker-job'], $database->query('SELECT uuid FROM failed_jobs')->fetchAll(PDO::FETCH_COLUMN));
+        $jobs = $database->query('SELECT payload, attempts, reserved_at FROM jobs')->fetchAll(PDO::FETCH_ASSOC);
+        $this->assertCount(1, $jobs);
+        $this->assertSame('neighbor-job', json_decode($jobs[0]['payload'], true)['uuid']);
+        $this->assertSame(1, (int) $jobs[0]['attempts']);
+        $this->assertNotNull($jobs[0]['reserved_at']);
+    }
+
+    public function testWorkerTerminatesWhenACoroutineStartedByAJobBlocksTheLoop(): void
+    {
+        $process = $this->runWorker('blocked-child');
+
+        // Only the job's own coroutine can be canceled, so the worker ends the process instead.
+        $this->assertSame(SIGKILL, $process->getTermSignal());
+        $this->assertSame("attempt:1\n", $process->getOutput());
+        $database = new PDO('sqlite:' . $this->directory . '/queue.sqlite');
+        $this->assertSame(0, (int) $database->query('SELECT COUNT(*) FROM failed_jobs')->fetchColumn());
+        $jobs = $database->query('SELECT attempts, reserved_at FROM jobs')->fetchAll(PDO::FETCH_ASSOC);
+        $this->assertCount(1, $jobs);
+        $this->assertSame(1, (int) $jobs[0]['attempts']);
+        $this->assertNotNull($jobs[0]['reserved_at']);
+    }
+
+    public function testWorkerTerminatesWhenTimeoutHandlingBlocksTheLoop(): void
+    {
+        $process = $this->runWorker('blocked-cleanup');
+
+        $this->assertSame(SIGKILL, $process->getTermSignal());
+        $this->assertSame("attempt:1\nfailed-start\nfailed-finished\nfailure-recorded\ntimed-out\n", $process->getOutput());
     }
 
     #[TestWith(['released-timeout'])]

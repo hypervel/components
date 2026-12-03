@@ -28,7 +28,7 @@ require dirname(__DIR__, 3) . '/vendor/autoload.php';
 class TimeoutWorkerJob
 {
     /**
-     * Time out the first attempt and complete a subsequent delivery.
+     * Time out or block the loop on the first attempt and complete a subsequent delivery.
      */
     public function fire(Job $job, array $data): void
     {
@@ -78,6 +78,26 @@ class TimeoutWorkerJob
             return;
         }
 
+        if ($data['mode'] === 'blocked-unwind') {
+            try {
+                while (true);
+            } finally {
+                echo "unwind-start\n";
+                Coroutine::sleep(0.02);
+                echo "unwind-finished\n";
+            }
+        }
+
+        if ($data['mode'] === 'blocked-child') {
+            Coroutine::create(static function (): void {
+                while (true);
+            });
+        }
+
+        if ($data['mode'] === 'neighbor') {
+            while (true);
+        }
+
         Coroutine::sleep(30);
     }
 
@@ -94,31 +114,44 @@ class TimeoutWorkerJob
 
 Runtime::enableCoroutine(SWOOLE_HOOK_ALL);
 
-Coroutine\run(static function () use ($argv): void {
-    [$script, $databasePath, $mode] = $argv;
-    $container = new Container;
-    Container::setInstance($container);
+[$script, $databasePath, $mode] = $argv;
+$container = new Container;
+Container::setInstance($container);
+$events = new Dispatcher($container);
+$container->instance('events', $events);
+$container->instance(DispatcherContract::class, $events);
+$manager = Double::for(Factory::class)->strict();
+$exceptions = Double::for(ExceptionHandler::class)->strict();
+$exceptions->allows('report')->resolves(static function (Throwable $exception): void {
+    fwrite(STDERR, (string) $exception);
+});
+$worker = new Worker($manager, $events, $exceptions, static fn (): bool => false);
+
+// Like the work command, start blocked-loop recovery before entering the coroutine runtime.
+$worker->withBlockedLoopRecovery(static fn () => Coroutine\run(static function () use ($container, $events, $manager, $worker, $databasePath, $mode): void {
     $database = new Manager($container);
     $database->addConnection(['driver' => 'sqlite', 'database' => $databasePath]);
     $connection = $database->getConnection();
     $connection->statement('CREATE TABLE IF NOT EXISTS jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, queue TEXT, payload TEXT, attempts INTEGER, reserved_at INTEGER, available_at INTEGER, created_at INTEGER)');
     $connection->statement('CREATE TABLE IF NOT EXISTS failed_jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, connection TEXT, queue TEXT, payload TEXT, exception TEXT, failed_at TEXT)');
     $container->make('config')->set('queue.failed', ['driver' => 'database-uuids', 'database' => 'default']);
-    $events = new Dispatcher($container);
-    $container->instance('events', $events);
-    $container->instance(DispatcherContract::class, $events);
     $resolver = $container->make('db.resolver');
     $queue = (new DatabaseQueue($resolver, 'default', 'jobs', retryAfter: 10))
         ->setContainer($container)
         ->setConnectionName('database');
+    $manager->allows('connection')->returns($queue);
     $failures = new DatabaseUuidFailedJobProvider($resolver, 'default', 'failed_jobs');
 
     $events->listen(JobFailed::class, static function (JobFailed $event) use ($failures): void {
         $failures->log($event->connectionName, $event->job->getQueue(), $event->job->getRawBody(), $event->exception);
         echo "failure-recorded\n";
     });
-    $events->listen(JobTimedOut::class, static function (): void {
+    $events->listen(JobTimedOut::class, static function () use ($mode): void {
         echo "timed-out\n";
+
+        if ($mode === 'blocked-cleanup') {
+            while (true);
+        }
     });
     $events->listen(WorkerStopping::class, static function (): void {
         echo "stopping\n";
@@ -140,13 +173,20 @@ Coroutine\run(static function () use ($argv): void {
         ], JSON_THROW_ON_ERROR));
     }
 
-    $manager = Double::for(Factory::class)->strict();
-    $manager->allows('connection')->returns($queue);
-    $exceptions = Double::for(ExceptionHandler::class)->strict();
-    $exceptions->allows('report')->resolves(static function (Throwable $exception): void {
-        fwrite(STDERR, (string) $exception);
-    });
-    $worker = new Worker($manager, $events, $exceptions, static fn (): bool => false);
-    $worker->daemon('database', 'default', new WorkerOptions(memory: 0, sleep: 0.01, maxTries: 3, maxJobs: 1));
+    $jobs = 1;
+
+    if ($mode === 'blocked-neighbor') {
+        // A second attempt with time to spare keeps the loop from the first one's timeout.
+        $queue->pushRaw(json_encode([
+            'uuid' => 'neighbor-job',
+            'job' => TimeoutWorkerJob::class . '@fire',
+            'data' => ['mode' => 'neighbor'],
+            'maxTries' => 3,
+            'timeout' => 30,
+        ], JSON_THROW_ON_ERROR));
+        $jobs = 2;
+    }
+
+    $worker->daemon('database', 'default', new WorkerOptions(memory: 0, sleep: 0.01, maxTries: 3, maxJobs: $jobs, concurrency: $jobs));
     echo "finished\n";
-});
+}));
