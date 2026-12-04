@@ -674,33 +674,6 @@ class ContainerCallTest extends TestCase
         $this->assertInstanceOf(ContainerCallConcreteStub::class, $result[0]);
         $this->assertSame('jeffrey', $result[1]);
     }
-
-    public function testParameterlessMethodRunsInTheCalledClassContext(): void
-    {
-        $container = new Container;
-        $container->bind(ContainerCallConcreteStub::class);
-        $container->when(ContainerCallParameterlessStub::class)
-            ->needs(ContainerCallConcreteStub::class)
-            ->give(ContainerCallContextualConcreteStub::class);
-
-        [$resolving, $dependency] = $container->call([new ContainerCallParameterlessStub($container), 'resolve']);
-
-        $this->assertSame(ContainerCallParameterlessStub::class, $resolving);
-        $this->assertInstanceOf(ContainerCallContextualConcreteStub::class, $dependency);
-        $this->assertNull($container->currentlyResolving());
-    }
-
-    public function testParameterlessMethodHonorsItsMethodBinding(): void
-    {
-        $container = new Container;
-        $stub = new ContainerCallParameterlessStub($container);
-        $container->bindMethod(
-            [ContainerCallParameterlessStub::class, 'resolve'],
-            fn (ContainerCallParameterlessStub $bound, Container $app): array => ['bound', $bound, $app],
-        );
-
-        $this->assertSame(['bound', $stub, $container], $container->call([$stub, 'resolve']));
-    }
 }
 
 class ContainerTestCallStub
@@ -872,25 +845,4 @@ class ContainerCallInheritedParentStub
 
 class ContainerCallInheritedChildStub extends ContainerCallInheritedParentStub
 {
-}
-
-class ContainerCallParameterlessStub
-{
-    /**
-     * Create a new stub instance.
-     */
-    public function __construct(protected Container $container)
-    {
-    }
-
-    /**
-     * Resolve a dependency from inside the called method.
-     */
-    public function resolve(): array
-    {
-        return [
-            $this->container->currentlyResolving(),
-            $this->container->make(ContainerCallConcreteStub::class),
-        ];
-    }
 }

@@ -378,67 +378,6 @@ class ContainerTest extends TestCase
         $this->assertSame('bar', $container->make('bat'));
     }
 
-    public function testAliasOfAnAliasedAutoSingletonResolvesTheCanonicalBinding(): void
-    {
-        $container = new Container;
-        $cached = $container->make(ContainerConcreteStub::class);
-        $container->singleton('canonical', fn () => new stdClass);
-        $container->alias('canonical', ContainerConcreteStub::class);
-        $container->alias(ContainerConcreteStub::class, 'concrete');
-
-        // The class was cached before it became an alias, so that instance must not be returned.
-        $this->assertNotSame($cached, $container->make('concrete'));
-        $this->assertSame($container->make('canonical'), $container->make('concrete'));
-        $this->assertSame($container->make('canonical'), $container->make(ContainerConcreteStub::class));
-    }
-
-    public function testSubclassBuildOverrideSeesResolutionsAndExplicitBuilds(): void
-    {
-        $container = new ContainerBuildRecordingStub;
-        $container->bind(ContainerImplementationStub::class);
-
-        $container->make(ContainerImplementationStub::class);
-        $container->make(ContainerConcreteStub::class);
-        $container->buildWith(ContainerConcreteStub::class);
-
-        $this->assertSame(
-            [ContainerImplementationStub::class, ContainerConcreteStub::class, ContainerConcreteStub::class],
-            $container->buildCalls,
-        );
-    }
-
-    public function testSubclassResolveOverrideSeesCachedInstances(): void
-    {
-        $container = new ContainerResolveRecordingStub;
-        $container->instance('service', new stdClass);
-
-        $container->make('service');
-        $container->make('service');
-        $container->make(ContainerConcreteStub::class);
-        $container->make(ContainerConcreteStub::class);
-
-        $this->assertSame(
-            ['service', 'service', ContainerConcreteStub::class, ContainerConcreteStub::class],
-            $container->resolveCalls,
-        );
-    }
-
-    public function testSubclassExtenderAndCallbackOverridesSeeEveryResolution(): void
-    {
-        $container = new ContainerHookRecordingStub;
-        $container->bind('service', fn () => new stdClass);
-        $container->extend('other', fn (mixed $value): mixed => $value);
-        $container->resolving(ContainerConcreteStub::class, fn () => null);
-
-        $container->make('service');
-
-        // Only one unrelated extender and one unrelated resolving callback exist, so every hook receives an empty list.
-        $this->assertSame(
-            ['getExtenders', 'fireCallbackArray', 'fireCallbacksForType', 'fireCallbackArray', 'fireCallbacksForType'],
-            $container->hookCalls,
-        );
-    }
-
     public function testAliasesWithArrayOfParameters(): void
     {
         $container = new Container;
@@ -3118,65 +3057,6 @@ class ContainerVariadicDependencyConsumer
     public function __construct(ContainerConcreteStub ...$dependencies)
     {
         $this->dependencies = $dependencies;
-    }
-}
-
-class ContainerBuildRecordingStub extends Container
-{
-    /** @var list<string> */
-    public array $buildCalls = [];
-
-    public function build(Closure|string $concrete): mixed
-    {
-        if (is_string($concrete)) {
-            $this->buildCalls[] = $concrete;
-        }
-
-        return parent::build($concrete);
-    }
-}
-
-class ContainerResolveRecordingStub extends Container
-{
-    /** @var list<string> */
-    public array $resolveCalls = [];
-
-    protected function resolve(
-        string $abstract,
-        array $parameters = [],
-        bool $raiseEvents = true,
-        bool $transient = false,
-    ): mixed {
-        $this->resolveCalls[] = $abstract;
-
-        return parent::resolve($abstract, $parameters, $raiseEvents, $transient);
-    }
-}
-
-class ContainerHookRecordingStub extends Container
-{
-    /** @var list<string> */
-    public array $hookCalls = [];
-
-    protected function getExtenders(string $abstract): array
-    {
-        $this->hookCalls[] = 'getExtenders';
-
-        return parent::getExtenders($abstract);
-    }
-
-    protected function fireCallbacksForType(string $abstract, mixed $object, array $callbacksPerType): void
-    {
-        $this->hookCalls[] = 'fireCallbacksForType';
-
-        parent::fireCallbacksForType($abstract, $object, $callbacksPerType);
-    }
-
-    protected function fireCallbackArray(mixed $object, array $callbacks): void
-    {
-        $this->hookCalls[] = 'fireCallbackArray';
-
-        parent::fireCallbackArray($object, $callbacks);
     }
 }
 

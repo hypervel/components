@@ -540,31 +540,6 @@ class ResolvingCallbackTest extends TestCase
         $this->assertEquals(1, $callCounter);
     }
 
-    public function testBeforeResolvingCallbacksAreCalledForSharedInstancesThatAreAlreadyResolved(): void
-    {
-        $container = new Container;
-        $container->instance('foo', new stdClass);
-        $container->alias('foo', 'bar');
-        $container->make(ResolvingImplementationStub::class);
-        $callCounter = 0;
-
-        $container->beforeResolving('foo', function () use (&$callCounter) {
-            ++$callCounter;
-        });
-
-        $container->make('foo');
-        $container->make('bar');
-        $this->assertSame(2, $callCounter);
-
-        $container->beforeResolving(function () use (&$callCounter) {
-            ++$callCounter;
-        });
-
-        // The stub was cached as an auto-singleton by its first resolution.
-        $container->make(ResolvingImplementationStub::class);
-        $this->assertSame(3, $callCounter);
-    }
-
     public function testCallbacksFireInDeterministicOrderAcrossBuckets(): void
     {
         $container = new Container;

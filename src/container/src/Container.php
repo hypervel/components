@@ -316,16 +316,12 @@ class Container implements ContainerContract
      */
     public function isShared(string $abstract): bool
     {
-        if (isset($this->instances[$abstract]) || array_key_exists($abstract, $this->instances)) {
+        if ($this->isExplicitlyShared($abstract)) {
             return true;
         }
 
         if (isset($this->bindings[$abstract])) {
-            return $this->bindings[$abstract]['shared'] === true;
-        }
-
-        if ($this->isExplicitlyShared($abstract)) {
-            return true;
+            return false;
         }
 
         if (! $this->isDerivedExecutionScoped($abstract)) {
@@ -1054,17 +1050,6 @@ class Container implements ContainerContract
         }
 
         try {
-            // A method that declares no parameters has nothing to inject, so it is called directly
-            // unless a method binding could replace it. The build stack above still applies to it.
-            if ($parameters === []
-                && $defaultMethod === null
-                && $this->methodBindings === []
-                && is_array($callback)
-                && BoundMethod::declaresNoParameters($callback)
-            ) {
-                return $callback();
-            }
-
             return BoundMethod::call($this, $callback, $parameters, $defaultMethod);
         } finally {
             if ($pushedToBuildStack) {
@@ -1199,31 +1184,6 @@ class Container implements ContainerContract
         bool $raiseEvents = true,
         bool $transient = false,
     ): mixed {
-        // A warmed worker-shared service is by far the most common resolution. It is returned here,
-        // before the full resolution path, whenever no before-resolving callback, contextual binding
-        // or in-flight shared resolution could change what the rest of this method would return.
-        // An alias is followed one step; a longer chain is left to the full path.
-        if ($parameters === []
-            && $raiseEvents
-            && ! $transient
-            && $this->contextual === []
-            && $this->sharedResolutions === []
-            && $this->globalBeforeResolvingCallbacks === []
-            && $this->beforeResolvingCallbacks === []
-        ) {
-            $canonical = $this->aliases[$abstract] ?? $abstract;
-
-            if (! isset($this->aliases[$canonical])) {
-                if (isset($this->autoSingletons[$canonical])) {
-                    return $this->autoSingletons[$canonical];
-                }
-
-                if (isset($this->instances[$canonical]) && ! isset($this->scopedInstances[$canonical])) {
-                    return $this->instances[$canonical];
-                }
-            }
-        }
-
         $abstract = $this->getAlias($abstract);
 
         // First we'll fire any event handlers which handle the "before" resolving of
@@ -1279,15 +1239,12 @@ class Container implements ContainerContract
         // For scoped bindings, check coroutine-local Context instead of process-global $instances.
         // Every scoped slot is written after its abstract is recorded as scoped, so an unrecorded
         // instance cannot have one; skipping isScoped() spares keys such as 'config', which match
-        // a class alias, its class and attribute lookups. An explicit binding is scoped only when
-        // it is recorded as scoped, so it never needs isScoped() either.
+        // a class alias, its class and attribute lookups.
         if ($applyImplicitLifetime
             && ! $transientResolution
             && ! $needsContextualBuild
-            && (isset($this->scopedInstances[$abstract])
-                || (! isset($this->instances[$abstract])
-                    && ! isset($this->bindings[$abstract])
-                    && $this->isScoped($abstract)))
+            && (isset($this->scopedInstances[$abstract]) || ! isset($this->instances[$abstract]))
+            && $this->isScoped($abstract)
         ) {
             $instance = CoroutineContext::get($this->contextKey('scoped.' . $abstract));
 
@@ -1351,17 +1308,12 @@ class Container implements ContainerContract
                 $concrete = $this->getConcrete($abstract);
             }
 
-            // An explicit non-shared binding builds a fresh object for every resolution and can
-            // never publish a worker-shared instance, so its lifetime is not derived again here.
-            if (! $transientResolution
-                && (! isset($this->bindings[$abstract]) || $this->bindings[$abstract]['shared'] === true)
-                && $this->shouldCoordinateSharedResolution(
-                    $abstract,
-                    $concrete,
-                    $needsContextualBuild,
-                    $raiseEvents,
-                )
-            ) {
+            if (! $transientResolution && $this->shouldCoordinateSharedResolution(
+                $abstract,
+                $concrete,
+                $needsContextualBuild,
+                $raiseEvents,
+            )) {
                 $sharedResolution = new SharedResolution(SwooleCoroutine::getCid());
                 $this->sharedResolutions[$abstract] = $sharedResolution;
             }

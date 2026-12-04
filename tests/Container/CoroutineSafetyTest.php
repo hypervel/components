@@ -395,48 +395,6 @@ class CoroutineSafetyTest extends TestCase
         ];
     }
 
-    public function testAliasResolutionWaitsForAnInFlightSharedResolution(): void
-    {
-        $container = new CoroutineInspectingContainer;
-        $callbackEntered = new Channel(1);
-        $releaseCallback = new Channel(1);
-        $waiterEntered = new Channel(1);
-        $container->waiterEntered = $waiterEntered;
-
-        $container->singleton('service', function () {
-            $service = new stdClass;
-            $service->status = 'constructed';
-
-            return $service;
-        });
-        $container->alias('service', 'service.alias');
-        $container->resolving('service', function ($service) use ($callbackEntered, $releaseCallback): void {
-            $callbackEntered->push(true);
-            $releaseCallback->pop();
-            $service->status = 'ready';
-        });
-
-        $results = parallel([
-            'owner' => fn () => $container->make('service'),
-            'waiter' => function () use ($callbackEntered, $container): string {
-                $callbackEntered->pop();
-
-                // The owner has published its provisional instance, which is not ready to share.
-                return $container->make('service.alias')->status;
-            },
-            'release' => function () use ($waiterEntered, $releaseCallback): bool {
-                $waiterObserved = $waiterEntered->pop(1);
-                $releaseCallback->push(true);
-
-                return $waiterObserved;
-            },
-        ]);
-
-        $this->assertTrue($results['release']);
-        $this->assertSame('ready', $results['waiter']);
-        $this->assertSame($results['owner'], $container->make('service.alias'));
-    }
-
     public function testCloningDuringSingletonResolutionDoesNotInheritTheUnfinishedService(): void
     {
         $container = new Container;
