@@ -70,7 +70,8 @@ class WorkerSignalTest extends TestCase
             $this->waitForOutput($process, "finished:first\n");
 
             // The worker polls every 10 ms, so an unpaused worker would have reserved the next job by now.
-            usleep(300_000);
+            // The pause also spans the recovery alarm, which signals the worker once per second.
+            usleep(1_100_000);
             $this->assertSame("starting\nstarted:first\npausing\nfinished:first\n", $process->getOutput());
 
             $process->signal(SIGCONT);

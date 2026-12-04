@@ -42,17 +42,25 @@ class SignalWorkerJob
 
 Runtime::enableCoroutine(SWOOLE_HOOK_ALL);
 
-Coroutine\run(static function () use ($argv): void {
+$container = new Container;
+Container::setInstance($container);
+$events = new Dispatcher($container);
+$container->instance('events', $events);
+$container->instance(DispatcherContract::class, $events);
+$manager = Double::for(Factory::class)->strict();
+$exceptions = Double::for(ExceptionHandler::class)->strict();
+$exceptions->allows('report')->resolves(static function (Throwable $exception): void {
+    fwrite(STDERR, (string) $exception);
+});
+$worker = new Worker($manager, $events, $exceptions, static fn (): bool => false);
+
+// Like the work command, start blocked-loop recovery before entering the coroutine runtime.
+$worker->withBlockedLoopRecovery(static fn () => Coroutine\run(static function () use ($argv, $container, $events, $manager, $worker): void {
     [$script, $databasePath, $jobs] = $argv;
-    $container = new Container;
-    Container::setInstance($container);
     $database = new Manager($container);
     $database->addConnection(['driver' => 'sqlite', 'database' => $databasePath]);
     $connection = $database->getConnection();
     $connection->statement('CREATE TABLE IF NOT EXISTS jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, queue TEXT, payload TEXT, attempts INTEGER, reserved_at INTEGER, available_at INTEGER, created_at INTEGER)');
-    $events = new Dispatcher($container);
-    $container->instance('events', $events);
-    $container->instance(DispatcherContract::class, $events);
     $queue = (new DatabaseQueue($container->make('db.resolver'), 'default', 'jobs', retryAfter: 10))
         ->setContainer($container)
         ->setConnectionName('database');
@@ -86,13 +94,7 @@ Coroutine\run(static function () use ($argv): void {
         ], JSON_THROW_ON_ERROR));
     }
 
-    $manager = Double::for(Factory::class)->strict();
     $manager->allows('connection')->returns($queue);
-    $exceptions = Double::for(ExceptionHandler::class)->strict();
-    $exceptions->allows('report')->resolves(static function (Throwable $exception): void {
-        fwrite(STDERR, (string) $exception);
-    });
-    $worker = new Worker($manager, $events, $exceptions, static fn (): bool => false);
     $status = $worker->daemon('database', 'default', new WorkerOptions(memory: 0, sleep: 0.01));
     echo 'stopped:', $status, "\n";
-});
+}));
