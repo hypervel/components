@@ -31,10 +31,10 @@ class TenantAccessGrantException extends TenancyException
     }
 
     /**
-     * Create an exception for an identity mutation.
+     * Create an exception for a change to the subject of a grant.
      */
-    public static function immutableIdentity(): self
+    public static function immutableSubject(): self
     {
-        return new self('A tenant access grant cannot change its tenant or subject. Revoke it and create the intended grant instead.');
+        return new self('A tenant access grant cannot change its subject. Revoke it and grant the intended subject instead.');
     }
 }

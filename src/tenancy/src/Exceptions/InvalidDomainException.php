@@ -38,14 +38,6 @@ class InvalidDomainException extends TenancyException
     }
 
     /**
-     * Create an exception for changing a domain's owning tenant.
-     */
-    public static function immutableOwnership(): self
-    {
-        return new self('A tenant domain cannot move to another tenant. Remove it from the current tenant, then use add() or addPlatform() so the destination receives the correct ownership and configuration facts.');
-    }
-
-    /**
      * Create an exception for landlord ownership on a tenant-domain row.
      */
     public static function landlordOwnership(): self

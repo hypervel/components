@@ -127,7 +127,11 @@ class TenancyServiceProvider extends ServiceProvider
     {
         $this->app->when(TenancyCache::class)
             ->needs(ModelCacheCoordinator::class)
-            ->give(static fn (ContainerContract $app): ModelCacheCoordinator => new ModelCacheCoordinator($app, allowStackStores: true));
+            ->give(static fn (ContainerContract $app): ModelCacheCoordinator => new ModelCacheCoordinator(
+                $app,
+                allowStackStores: true,
+                throwOnFailedWrites: true,
+            ));
 
         $this->mergeConfigFrom(
             dirname(__DIR__) . '/config/tenancy.php',

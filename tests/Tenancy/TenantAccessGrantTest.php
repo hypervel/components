@@ -33,6 +33,7 @@ use Hypervel\Tenancy\Exceptions\TenantAccessGrantException;
 use Hypervel\Tenancy\Exceptions\TenantArchivedException;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
+use Hypervel\Tenancy\Exceptions\TenantMismatchException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantAccessGrant;
 use Hypervel\Tenancy\TenancyManager;
@@ -510,7 +511,7 @@ class TenantAccessGrantTest extends TestCase
     /**
      * Assert access-grant identity cannot be transferred by ordinary model writes.
      */
-    public function testGrantIdentityIsImmutable(): void
+    public function testGrantCannotMoveToAnotherTenant(): void
     {
         $tenant = $this->tenant('acme');
         $other = $this->tenant('other');
@@ -520,12 +521,26 @@ class TenantAccessGrantTest extends TestCase
             ->grant($subject, $tenant);
         $grant->tenant_id = $other->id;
 
-        $this->expectException(TenantAccessGrantException::class);
-        $this->expectExceptionMessage('cannot change its tenant or subject');
+        $this->expectException(TenantMismatchException::class);
+        $this->expectExceptionMessage('Cannot write ownership column [tenant_id]');
 
         $this->app->make(TenancyManager::class)->withoutTenantScope(
             fn (): bool => $grant->save(),
         );
+    }
+
+    public function testGrantCannotMoveToAnotherSubject(): void
+    {
+        $tenant = $this->tenant('acme');
+        $subject = GrantSubject::create(['name' => 'Taylor']);
+        $other = GrantSubject::create(['name' => 'Alex']);
+        $grant = $this->app->make(TenantAccessGrantManager::class)->grant($subject, $tenant);
+        $grant->subject()->associate($other);
+
+        $this->expectException(TenantAccessGrantException::class);
+        $this->expectExceptionMessage('cannot change its subject');
+
+        $this->app->make(TenancyManager::class)->withoutTenantScope(fn (): bool => $grant->save());
     }
 
     /**

@@ -12,6 +12,7 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tenancy\Enums\DomainCanonicalBehavior;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Exceptions\InvalidDomainException;
+use Hypervel\Tenancy\Exceptions\TenantMismatchException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\TenancyManager;
@@ -237,10 +238,8 @@ class TenantDomainTest extends TestCase
             'settings' => [],
         ]);
 
-        $this->expectException(InvalidDomainException::class);
-        $this->expectExceptionMessage(
-            'Remove it from the current tenant, then use add() or addPlatform()',
-        );
+        $this->expectException(TenantMismatchException::class);
+        $this->expectExceptionMessage('Cannot write ownership column [tenant_id]');
 
         $this->forTenant(function () use ($domain, $otherTenant): void {
             $domain->tenant_id = $otherTenant->id;

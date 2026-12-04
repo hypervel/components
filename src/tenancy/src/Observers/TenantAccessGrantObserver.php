@@ -18,16 +18,12 @@ class TenantAccessGrantObserver
     }
 
     /**
-     * Guard the grant's tenant-subject identity.
+     * Guard the grant's subject identity.
      */
     public function updating(TenantAccessGrant $grant): void
     {
-        if ($grant->isDirty([
-            'tenant_id',
-            'subject_type',
-            'subject_id',
-        ])) {
-            throw TenantAccessGrantException::immutableIdentity();
+        if ($grant->isDirty(['subject_type', 'subject_id'])) {
+            throw TenantAccessGrantException::immutableSubject();
         }
     }
 

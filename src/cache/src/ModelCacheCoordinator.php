@@ -16,6 +16,7 @@ use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Collection;
+use RuntimeException;
 
 /**
  * Coordinate shared model cache fills and exact invalidations.
@@ -60,8 +61,11 @@ class ModelCacheCoordinator
     /**
      * Create a model cache coordinator.
      */
-    public function __construct(protected Container $container, protected bool $allowStackStores = false)
-    {
+    public function __construct(
+        protected Container $container,
+        protected bool $allowStackStores = false,
+        protected bool $throwOnFailedWrites = false,
+    ) {
     }
 
     /**
@@ -137,8 +141,14 @@ class ModelCacheCoordinator
                 }
 
                 $envelope = $this->envelope($value);
-                $published = ($writeCache === null ? $cache : $writeCache())
-                    ->put($key, $envelope, $value === null ? ($nullTtl ?? $ttl) : $ttl);
+                $writer = $writeCache === null ? $cache : $writeCache();
+                $published = $writer->put($key, $envelope, $value === null ? ($nullTtl ?? $ttl) : $ttl);
+
+                if (! $published && $this->throwOnFailedWrites) {
+                    $name = $writer instanceof Repository ? $writer->getName() : null;
+
+                    throw new RuntimeException(sprintf('Unable to write model cache key [%s] to store [%s].', $key, $name ?? $writer->getStore()::class));
+                }
 
                 if ($published && $writeCache === null) {
                     $this->rememberEnvelope($store, $key, $envelope);

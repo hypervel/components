@@ -252,6 +252,10 @@ class TenancyManager
 
     /**
      * Run a callback without tenant query scoping.
+     *
+     * @template TResult
+     * @param Closure(): TResult $callback
+     * @return TResult
      */
     public function withoutTenantScope(Closure $callback): mixed
     {

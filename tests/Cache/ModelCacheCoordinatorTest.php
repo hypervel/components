@@ -28,6 +28,7 @@ use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Engine\Channel;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Sleep;
+use Hypervel\Tests\Cache\Fixtures\FailingWriteCoordinatorArrayStore;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -788,17 +789,6 @@ class CoordinatorTestLock extends Lock implements RefreshableLock
     protected function getCurrentOwner(): ?string
     {
         return $this->owner;
-    }
-}
-
-class FailingWriteCoordinatorArrayStore extends ArrayStore
-{
-    /**
-     * Report a failed write without storing the item.
-     */
-    public function put(string $key, mixed $value, int $seconds): bool
-    {
-        return false;
     }
 }
 

@@ -80,10 +80,6 @@ class TenantDomainObserver
     {
         $wasPlatform = $domain->getRawOriginal('platform_domain_key') !== null;
 
-        if ($domain->isDirty('tenant_id')) {
-            throw InvalidDomainException::immutableOwnership();
-        }
-
         if ($domain->isDirty('type')) {
             $this->guardLandlordRole($domain);
         }

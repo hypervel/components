@@ -731,6 +731,10 @@ serving state. Change domains through `TenantDomainManager` or the matching
 console commands so the package can validate the change, update its cache, and
 record the related events.
 
+To move a domain, remove it from the current tenant with
+`tenants:domains:remove`, then add it to the new tenant. For a custom
+domain, verify its ownership again before activating it.
+
 <a name="platform-domains"></a>
 ### Platform Domains
 
@@ -842,8 +846,9 @@ For path-resolved tenant routes, include the package preflight route inside
 the same route group. On a shared host, keep the tenant URLs outside the
 application-wide `cors.paths`. Otherwise the global CORS middleware can answer a
 preflight before the tenant is resolved and add its own headers to a tenant response.
-For example, with tenant URLs under `t/*`, limit the global paths to the central API
-or register `HandleCors::skipWhen(fn (Request $request) => $request->is('t/*'))`
+The default global paths include `api/*`, so tenant URLs under `api/` overlap.
+In this example the application puts tenants under `t/*`. Limit the global paths
+to the central API or register `HandleCors::skipWhen(fn (Request $request) => $request->is('t/*'))`
 at application boot.
 
 ```php

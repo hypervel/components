@@ -7,8 +7,10 @@ namespace Hypervel\Tests\Tenancy;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\DomainParser\DomainParserServiceProvider;
 use Hypervel\Tenancy\TenancyServiceProvider;
+use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\TestCase as BaseTestCase;
 
+#[ResetRefreshDatabaseState]
 abstract class TestCase extends BaseTestCase
 {
     /**

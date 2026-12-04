@@ -5,39 +5,33 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Facades;
 
 use Closure;
-use Hypervel\Database\Eloquent\Builder;
-use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Facades\Facade;
-use Hypervel\Tenancy\Contracts\Tenant;
-use Hypervel\Tenancy\Resolution\DomainRole;
-use Hypervel\Tenancy\Resolution\ResolutionOutcome;
 use Hypervel\Tenancy\TenancyManager;
-use Hypervel\Tenancy\TenantBatchResult;
 
 /**
- * @method static null|(Tenant&Model) tenant()
- * @method static Tenant&Model tenantOrFail()
- * @method static ?string tenantKey()
- * @method static bool hasTenant()
- * @method static void setTenant((Tenant&Model)|null $tenant)
- * @method static void setTenantByKey(string $key)
- * @method static void establish(ResolutionOutcome $outcome)
- * @method static void setRole(?DomainRole $role)
- * @method static ?DomainRole currentRole()
- * @method static void replaceCurrentTenant(Tenant&Model $tenant)
- * @method static void forgetTenant()
- * @method static mixed forTenant((Tenant&Model)|string $tenant, Closure $callback)
- * @method static mixed withoutTenant(Closure $callback)
- * @method static mixed withoutTenantScope(Closure $callback)
- * @method static bool isBypassed()
- * @method static ?ResolutionOutcome resolution()
- * @method static Tenant&Model landlord()
  * @method static void actAsLandlord()
+ * @method static \Hypervel\Tenancy\Resolution\DomainRole|null currentRole()
+ * @method static void establish(\Hypervel\Tenancy\Resolution\ResolutionOutcome $outcome)
+ * @method static void forgetTenant()
+ * @method static TResult forTenant<TResult>((\Hypervel\Tenancy\Contracts\Tenant&\Hypervel\Database\Eloquent\Model)|string $tenant, (Closure(): TResult) $callback)
+ * @method static bool hasTenant()
+ * @method static bool isBypassed()
  * @method static bool isLandlord()
- * @method static TenantBatchResult runForEach(Builder|iterable|null $tenants, Closure $callback, bool $includeLandlord = false)
- * @method static string tenantScopedKey(string $key, Tenant|string|null $tenant = null)
+ * @method static \Hypervel\Tenancy\Contracts\Tenant&\Hypervel\Database\Eloquent\Model landlord()
+ * @method static void replaceCurrentTenant(\Hypervel\Tenancy\Contracts\Tenant&\Hypervel\Database\Eloquent\Model $tenant)
+ * @method static \Hypervel\Tenancy\Resolution\ResolutionOutcome|null resolution()
+ * @method static \Hypervel\Tenancy\TenantBatchResult runForEach(\Hypervel\Database\Eloquent\Builder|\Traversable|array|null $tenants, Closure $callback, bool $includeLandlord = false)
+ * @method static void setRole(\Hypervel\Tenancy\Resolution\DomainRole|null $role)
+ * @method static void setTenant((\Hypervel\Tenancy\Contracts\Tenant&\Hypervel\Database\Eloquent\Model)|null $tenant)
+ * @method static void setTenantByKey(string $key)
+ * @method static (\Hypervel\Tenancy\Contracts\Tenant&\Hypervel\Database\Eloquent\Model)|null tenant()
+ * @method static string|null tenantKey()
+ * @method static \Hypervel\Tenancy\Contracts\Tenant&\Hypervel\Database\Eloquent\Model tenantOrFail()
+ * @method static string tenantScopedKey(string $key, \Hypervel\Tenancy\Contracts\Tenant|string|null $tenant = null)
+ * @method static TResult withoutTenant<TResult>((Closure(): TResult) $callback)
+ * @method static TResult withoutTenantScope<TResult>((Closure(): TResult) $callback)
  *
- * @see TenancyManager
+ * @see \Hypervel\Tenancy\TenancyManager
  */
 class Tenancy extends Facade
 {

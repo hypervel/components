@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Tenancy;
 
+use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Exceptions\UnsupportedModelCacheStoreException;
 use Hypervel\Cache\ModelCacheCoordinator;
+use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Tenancy\Cache\TenancyCache;
 use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tests\Cache\Fixtures\FailingWriteCoordinatorArrayStore;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
@@ -34,6 +37,30 @@ class TenancyCacheTest extends TestCase
             $this->assertSame($failure, $exception);
         }
         $this->assertSame(1, $reads);
+    }
+
+    public function testRejectedWritesAreReportedWithoutRepeatingTheDatabaseRead(): void
+    {
+        config()->set('cache.stores.rejecting', ['driver' => 'rejecting']);
+        config()->set('tenancy.cache.store', 'rejecting');
+        $this->app->make(CacheManager::class)->extend('rejecting', fn () => new CacheRepository(new FailingWriteCoordinatorArrayStore));
+        $exceptions = Double::for(ExceptionHandler::class)->strict();
+        $messages = [];
+        $exceptions->expects('report')->times(2)->resolves(static function (RuntimeException $failure) use (&$messages): void {
+            $messages[] = $failure->getMessage();
+        });
+
+        $cache = $this->app->make(TenancyCache::class, ['exceptions' => $exceptions]);
+        $reads = 0;
+        $read = static function () use (&$reads): int {
+            return ++$reads;
+        };
+        $source = static fn () => new Tenant;
+
+        $this->assertSame(1, $cache->remember('tenant', $source, $read));
+        $this->assertSame(2, $cache->remember('tenant', $source, $read));
+        $message = 'Unable to write model cache key [tenant] to store [rejecting].';
+        $this->assertSame([$message, $message], $messages);
     }
 
     public function testInvalidationTriesTheRemainingKeysAndPropagatesTheFirstFailure(): void
