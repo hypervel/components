@@ -1,0 +1,74 @@
+{
+    "name": "hypervel/ssh",
+    "description": "Coroutine SSH client, SFTP, tunnels, and key management for Hypervel.",
+    "license": "MIT",
+    "type": "library",
+    "keywords": [
+        "php",
+        "hypervel",
+        "ssh",
+        "sftp",
+        "swoole"
+    ],
+    "authors": [
+        {
+            "name": "Albert Chen",
+            "email": "albert@hypervel.org"
+        },
+        {
+            "name": "Raj Siva-Rajah",
+            "homepage": "https://github.com/binaryfire"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/hypervel/components/issues",
+        "source": "https://github.com/hypervel/components"
+    },
+    "require": {
+        "php": "^8.4",
+        "ext-swoole": "^6.3.0RC2",
+        "hypervel/attributes": "^0.4",
+        "hypervel/collections": "^0.4",
+        "hypervel/console": "^0.4",
+        "hypervel/config": "^0.4",
+        "hypervel/connection-pool": "^0.4",
+        "hypervel/container": "^0.4",
+        "hypervel/context": "^0.4",
+        "hypervel/contracts": "^0.4",
+        "hypervel/coroutine": "^0.4",
+        "hypervel/database": "^0.4",
+        "hypervel/engine": "^0.4",
+        "hypervel/events": "^0.4",
+        "hypervel/process": "^0.4",
+        "hypervel/redis": "^0.4",
+        "hypervel/support": "^0.4",
+        "phpseclib/phpseclib": "^3.0.59",
+        "symfony/console": "^8.1.10"
+    },
+    "require-dev": {
+        "hypervel/testbench": "^0.4",
+        "hypervel/testing": "^0.4"
+    },
+    "suggest": {
+        "hypervel/testing": "Required to use Ssh::fake() filesystem support.",
+        "phpunit/phpunit": "Required to use the SSH fake assertion methods."
+    },
+    "autoload": {
+        "psr-4": {
+            "Hypervel\\Ssh\\": "src/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-main": "0.4-dev"
+        },
+        "hypervel": {
+            "providers": [
+                "Hypervel\\Ssh\\SshServiceProvider"
+            ]
+        }
+    }
+}

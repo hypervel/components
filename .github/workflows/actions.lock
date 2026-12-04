@@ -44,6 +44,8 @@ workflows:
         - 'actions/setup-node@v7.1.0'
     '.github/workflows/split.yml':
         - 'actions/checkout@v7.0.1'
+    '.github/workflows/ssh.yml':
+        - 'actions/checkout@v7.0.1'
     '.github/workflows/static-analysis.yml':
         - 'actions/checkout@v7.0.1'
     '.github/workflows/submission-maintenance.yml':

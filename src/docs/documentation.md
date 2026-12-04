@@ -128,6 +128,7 @@
     - [SDK Generator](/docs/{{version}}/sdk-generator)
     - [Sentry](/docs/{{version}}/sentry)
     - [Socialite](/docs/{{version}}/socialite)
+    - [SSH](/docs/{{version}}/ssh)
     - [Telescope](/docs/{{version}}/telescope)
     - [Testbench](/docs/{{version}}/testbench)
     - [YAML](/docs/{{version}}/yaml)

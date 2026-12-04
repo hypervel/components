@@ -1,0 +1,81 @@
+name: hypervel-ssh
+
+x-sshd: &sshd
+  image: ${COMPOSE_PROJECT_NAME}-server
+  pull_policy: never
+  healthcheck:
+    test: ["CMD", "pidof", "sshd"]
+    interval: 2s
+    timeout: 2s
+    retries: 15
+
+services:
+  ssh-server-a:
+    <<: *sshd
+    build: ./server
+    environment:
+      SSH_SERVER_IDENTITY: a
+
+  ssh-server-b:
+    <<: *sshd
+    environment:
+      SSH_SERVER_IDENTITY: b
+
+  ssh-server-c:
+    <<: *sshd
+    environment:
+      SSH_SERVER_IDENTITY: c
+
+  redis:
+    image: redis:8-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  tests:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM ghcr.io/hypervel/components-ci:php${PHP_VERSION:-8.4}-swoole-nightly
+        RUN apt-get update && apt-get install -y --no-install-recommends openssh-client rsync && rm -rf /var/lib/apt/lists/*
+    working_dir: /app
+    volumes:
+      - ../../../..:/app
+      - /app/vendor
+    environment:
+      COMPOSER_ALLOW_SUPERUSER: 1
+      COMPOSER_MEMORY_LIMIT: -1
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ""
+      REDIS_TEST_DB_MIN: 1
+      REDIS_TEST_DB_MAX: 14
+      SSH_TEST_HOST: ssh-server-a
+      SSH_TEST_SERVER_B_HOST: ssh-server-b
+      SSH_TEST_SERVER_B_PORT: 22
+      SSH_TEST_SERVER_C_HOST: ssh-server-c
+      SSH_TEST_SERVER_C_PORT: 22
+      SSH_TEST_USERNAME: ssh_test_a
+      SSH_TEST_PASSWORD: password-a
+      SSH_TEST_SUDO_PASSWORD: password-a
+      SSH_TEST_PRIVATE_KEY_PATH: /app/tests/Integration/Ssh/Fixtures/server/keys/clients/ssh_test_a
+      SSH_TEST_RSA_PRIVATE_KEY_PATH: /app/tests/Integration/Ssh/Fixtures/server/keys/clients/ssh_test_a_rsa
+      SSH_TEST_ECDSA_PRIVATE_KEY_PATH: /app/tests/Integration/Ssh/Fixtures/server/keys/clients/ssh_test_a_ecdsa
+      SSH_TEST_ENCRYPTED_PRIVATE_KEY_PATH: /app/tests/Integration/Ssh/Fixtures/server/keys/clients/ssh_test_a_encrypted
+      SSH_TEST_ENCRYPTED_PRIVATE_KEY_PASSPHRASE: ssh-test-passphrase
+      SSH_TEST_TENANT_B_USERNAME: ssh_test_b
+      SSH_TEST_TENANT_B_PASSWORD: password-b
+      SSH_TEST_TENANT_B_PRIVATE_KEY_PATH: /app/tests/Integration/Ssh/Fixtures/server/keys/clients/ssh_test_b
+      SSH_TEST_TOPOLOGY_BASTION_HOST: ssh-server-a
+      SSH_TEST_TOPOLOGY_BASTION_PORT: 22
+      SSH_TEST_TOPOLOGY_TARGET_HOST: ssh-server-b
+      SSH_TEST_TOPOLOGY_FINAL_HOST: ssh-server-c
+      SSH_TEST_TOPOLOGY_USERNAME: ssh_test_a
+      SSH_TEST_TOPOLOGY_PASSWORD: password-a
+    command:
+      - bash
+      - -ec
+      - |
+        composer install --prefer-dist --no-interaction --optimize-autoloader
+        exec vendor/bin/paratest --processes=4 --fail-on-skipped tests/Integration/Ssh
