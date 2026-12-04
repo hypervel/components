@@ -194,10 +194,13 @@ class Pipeline implements PipelineContract, Transient
 
                         // Most middleware take no parameters, so the usual pipe is called without building and unpacking an argument list.
                         if ($pipe->parameters === []) {
+                            // A pipe that takes its value by reference must not replace the passable handed to handleException().
+                            $value = $passable;
+
                             return $this->handleCarry(
                                 method_exists($instance, $method)
-                                    ? $instance->{$method}($passable, $stack)
-                                    : $instance($passable, $stack)
+                                    ? $instance->{$method}($value, $stack)
+                                    : $instance($value, $stack)
                             );
                         }
 

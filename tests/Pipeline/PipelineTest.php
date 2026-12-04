@@ -17,6 +17,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
 use stdClass;
+use Throwable;
 
 class PipelineTest extends TestCase
 {
@@ -279,6 +280,15 @@ class PipelineTest extends TestCase
         $this->assertSame('foo', $_SERVER['__test.pipe.one']);
 
         unset($_SERVER['__test.pipe.one']);
+    }
+
+    public function testPipeDescriptorCannotReplaceThePassableGivenToTheExceptionHandler(): void
+    {
+        $result = (new PipelineTestExceptionPassablePipeline(new Container))->send('original')
+            ->through(new PipeDescriptor(PipelineTestReferencePipe::class))
+            ->then(fn (mixed $piped): mixed => $piped);
+
+        $this->assertSame('original', $result);
     }
 
     public function testPipeDescriptorPreservesLazyContainerResolutionAndCallableFallback(): void
@@ -712,6 +722,24 @@ class PipelineTestAccessorPipeline extends Pipeline
     protected function getContainer(): Container
     {
         return $this->accessorContainer;
+    }
+}
+
+class PipelineTestExceptionPassablePipeline extends Pipeline
+{
+    protected function handleException(mixed $passable, Throwable $e): mixed
+    {
+        return $passable;
+    }
+}
+
+class PipelineTestReferencePipe
+{
+    public function handle(mixed &$piped, Closure $next): mixed
+    {
+        $piped = 'replaced';
+
+        throw new RuntimeException('The pipe failed.');
     }
 }
 
