@@ -108,6 +108,33 @@ class HttpRequestTrustedStateTest extends TestCase
         $this->assertSame('api.example.com', $request->getHost());
     }
 
+    public function testGetHostFollowsTheHostHeaderAfterItHasBeenRead(): void
+    {
+        $request = Request::create('http://example.com:8080/');
+
+        $this->assertSame('example.com', $request->getHost());
+        $this->assertSame('example.com', $request->getHost());
+
+        $request->headers->set('HOST', 'Other.Test:9000');
+
+        $this->assertSame('other.test', $request->getHost());
+    }
+
+    public function testGetHostAppliesTrustedHostsToAHostThatWasAlreadyRead(): void
+    {
+        $request = Request::create('http://evil.test/');
+        RequestContext::set($request);
+
+        $this->assertSame('evil.test', $request->getHost());
+
+        Request::setTrustedHosts(['^example\.com$']);
+
+        $this->expectException(SuspiciousOperationException::class);
+        $this->expectExceptionMessage('Untrusted Host "evil.test"');
+
+        $request->getHost();
+    }
+
     public function testIsSecureFromTrustedProxyXForwardedProto(): void
     {
         $request = $this->trustedRequest(

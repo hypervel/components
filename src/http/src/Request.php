@@ -157,6 +157,13 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     protected array $trustedValuesCacheValue = [];
 
     /**
+     * The raw host and its validated form, from the last successful validation.
+     *
+     * @var null|array{0: string, 1: string}
+     */
+    protected ?array $validatedHostValue = null;
+
+    /**
      * One-shot flag preventing duplicate "Suspicious Host" exceptions per request.
      */
     protected bool $isHostValidValue = true;
@@ -766,6 +773,13 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
             $host = $this->headers->get('HOST') ?: $this->server->get('SERVER_NAME') ?: $this->server->get('SERVER_ADDR', '');
         }
 
+        // The host is read several times per request, so a validated result is kept for its raw value.
+        // Changing the trusted proxies or hosts clears it.
+        if ($this->validatedHostValue !== null && $this->validatedHostValue[0] === $host) {
+            return $this->validatedHostValue[1];
+        }
+
+        $rawHost = $host;
         $host = strtolower(preg_replace('/:\d+$/', '', trim($host)));
 
         if ($host && ! static::isHostValid($host)) {
@@ -779,12 +793,15 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
         if (count($this->trustedHostPatternsValue) > 0) {
             if (in_array($host, $this->trustedHostsValue, true)) {
+                $this->validatedHostValue = [$rawHost, $host];
+
                 return $host;
             }
 
             foreach ($this->trustedHostPatternsValue as $pattern) {
                 if (preg_match($pattern, $host)) {
                     $this->trustedHostsValue[] = $host;
+                    $this->validatedHostValue = [$rawHost, $host];
 
                     return $host;
                 }
@@ -797,6 +814,8 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
             throw new SuspiciousOperationException(sprintf('Untrusted Host "%s".', $host));
         }
+
+        $this->validatedHostValue = [$rawHost, $host];
 
         return $host;
     }
@@ -1030,6 +1049,7 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     protected function resetTrustedRequestCaches(): void
     {
         $this->trustedValuesCacheValue = [];
+        $this->validatedHostValue = null;
         $this->isHostValidValue = true;
         $this->isForwardedValidValue = true;
     }
