@@ -2,18 +2,23 @@
 
 declare(strict_types=1);
 
+use Hypervel\Bus\Dispatcher as BusDispatcher;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Events\Dispatcher as DispatcherContract;
 use Hypervel\Contracts\Queue\Factory;
+use Hypervel\Contracts\Queue\Interruptible;
 use Hypervel\Contracts\Queue\Job;
+use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Database\Capsule\Manager;
 use Hypervel\Events\Dispatcher;
+use Hypervel\Queue\CallQueuedHandler;
 use Hypervel\Queue\DatabaseQueue;
 use Hypervel\Queue\Events\JobFailed;
 use Hypervel\Queue\Events\JobTimedOut;
 use Hypervel\Queue\Events\WorkerStopping;
 use Hypervel\Queue\Failed\DatabaseUuidFailedJobProvider;
+use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Queue\Worker;
 use Hypervel\Queue\WorkerOptions;
 use JMac\Testing\Double;
@@ -117,6 +122,33 @@ class TimeoutWorkerJob
     }
 }
 
+/**
+ * Block the loop as a queued command, which the worker notifies of its timeout.
+ */
+class TimeoutWorkerCommand implements Interruptible, ShouldQueue
+{
+    use InteractsWithQueue;
+
+    /**
+     * Block the event loop.
+     */
+    public function handle(): void
+    {
+        echo 'attempt:', $this->job->attempts(), "\n";
+
+        while (true);
+    }
+
+    /**
+     * Release the attempt when the worker reports its timeout.
+     */
+    public function interrupted(int $signal): void
+    {
+        $this->release(30);
+        echo "released\n";
+    }
+}
+
 Runtime::enableCoroutine(SWOOLE_HOOK_ALL);
 
 [$script, $databasePath, $mode] = $argv;
@@ -166,11 +198,17 @@ $run = static fn () => Coroutine\run(static function () use ($container, $events
     Worker::$pausable = false;
     Worker::$restartable = false;
 
+    // A queued command runs through the handler that tracks it for worker notifications.
+    $container->instance(CallQueuedHandler::class, new CallQueuedHandler(new BusDispatcher($container), $container));
+    [$handler, $data] = $mode === 'blocked-command'
+        ? [CallQueuedHandler::class . '@call', ['commandName' => TimeoutWorkerCommand::class, 'command' => serialize(new TimeoutWorkerCommand)]]
+        : [TimeoutWorkerJob::class . '@fire', ['mode' => $mode]];
+
     if ($mode !== 'finish') {
         $queue->pushRaw(json_encode([
             'uuid' => 'timeout-worker-job',
-            'job' => TimeoutWorkerJob::class . '@fire',
-            'data' => ['mode' => $mode],
+            'job' => $handler,
+            'data' => $data,
             'maxTries' => 3,
             'timeout' => 1,
             'failOnTimeout' => $mode !== 'retry',

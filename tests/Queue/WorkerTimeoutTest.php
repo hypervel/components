@@ -184,6 +184,7 @@ class WorkerTimeoutTest extends TestCase
 
     #[TestWith(['released-timeout'])]
     #[TestWith(['catch-release'])]
+    #[TestWith(['blocked-command'])]
     public function testReleasedAttemptIsNotFailedByTimeoutHandling(string $mode): void
     {
         $process = $this->runWorker($mode);

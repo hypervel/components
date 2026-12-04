@@ -170,9 +170,14 @@ class Worker
     protected ?float $blockedLoopRecoveryStartedAt = null;
 
     /**
-     * The job coroutine that blocked-loop recovery canceled.
+     * The running job that blocked-loop recovery canceled.
      */
-    protected ?int $blockedLoopCanceledCoroutineId = null;
+    protected ?string $blockedLoopCanceledJobId = null;
+
+    /**
+     * The command that job was running, kept for its timeout notification.
+     */
+    protected mixed $blockedLoopCanceledCommand = null;
 
     /**
      * The timer that owns the timeout monitor.
@@ -723,7 +728,8 @@ class Worker
 
         $this->blockedLoopGrace = $this->timeoutGracePeriod($options);
         $this->blockedLoopRecoveryStartedAt = null;
-        $this->blockedLoopCanceledCoroutineId = null;
+        $this->blockedLoopCanceledJobId = null;
+        $this->blockedLoopCanceledCommand = null;
         $this->lastLoopProgressAt = $this->currentTime();
 
         // The timeout monitor can itself wait on yielding failure callbacks.
@@ -760,11 +766,14 @@ class Worker
 
         $coroutineId = Coroutine::id();
         $expired = $this->hasTimeoutJobs();
-        $runsJob = false;
+        $currentJobId = null;
 
-        foreach ($this->runningJobs as $job) {
+        foreach ($this->runningJobs as $jobId => $job) {
             $expired = $expired || ($job['expires_at'] !== null && $job['expires_at'] + $this->blockedLoopGrace <= $now);
-            $runsJob = $runsJob || $job['coroutine_id'] === $coroutineId;
+
+            if ($job['coroutine_id'] === $coroutineId) {
+                $currentJobId = $jobId;
+            }
         }
 
         if (! $expired) {
@@ -775,11 +784,14 @@ class Worker
 
         // Only a job's own coroutine is interrupted, because the worker catches what
         // is thrown there. Any other coroutine is left to the termination deadline.
-        if (! $runsJob) {
+        if ($currentJobId === null) {
             return;
         }
 
-        $this->blockedLoopCanceledCoroutineId = $coroutineId;
+        // The command is no longer running once the attempt has unwound,
+        // so it is kept for the monitor to notify of the timeout.
+        $this->blockedLoopCanceledJobId = $currentJobId;
+        $this->blockedLoopCanceledCommand = $this->runningCommand($this->runningJobs[$currentJobId]['job']);
 
         // PHP delivers no further alarm until this handler returns, so it must not suspend
         // the coroutine. The attempt unwinds first and then yields to the timeout monitor.
@@ -791,7 +803,7 @@ class Worker
      */
     protected function yieldCanceledJobToMonitor(string $jobId): void
     {
-        if ($this->blockedLoopCanceledCoroutineId !== Coroutine::id() || isset($this->timeoutJobIds[$jobId])) {
+        if ($this->blockedLoopCanceledJobId !== $jobId || isset($this->timeoutJobIds[$jobId])) {
             return;
         }
 
@@ -868,7 +880,7 @@ class Worker
             // An attempt that blocked-loop recovery canceled is already unwinding.
             // Canceling it again would interrupt its cleanup.
             if (isset($this->runningJobs[$jobId])
-                && $job['coroutine_id'] !== $this->blockedLoopCanceledCoroutineId
+                && $jobId !== $this->blockedLoopCanceledJobId
                 && Coroutine::exists($job['coroutine_id'])) {
                 // @TODO: Pass TimeoutExceededException as the cancellation reason if Swoole adds cancellation reasons.
                 Coroutine::cancelById($job['coroutine_id'], throwException: true);
@@ -1905,19 +1917,7 @@ class Worker
      */
     protected function notifyJobOfSignal(JobContract $job, int $signal): void
     {
-        $getResolvedJob = [$job, 'getResolvedJob'];
-
-        if (! is_callable($getResolvedJob)) {
-            return;
-        }
-
-        $handler = $getResolvedJob();
-
-        if (! $handler instanceof CallQueuedHandler) {
-            return;
-        }
-
-        $command = $handler->getRunningCommand();
+        $command = $this->runningCommand($job) ?? $this->canceledCommand($job);
 
         if ($command instanceof Interruptible) {
             $command->interrupted($signal);
@@ -1930,6 +1930,36 @@ class Worker
                 ));
             }
         }
+    }
+
+    /**
+     * Get the command the given job is currently running.
+     */
+    protected function runningCommand(JobContract $job): mixed
+    {
+        $getResolvedJob = [$job, 'getResolvedJob'];
+
+        if (! is_callable($getResolvedJob)) {
+            return null;
+        }
+
+        $handler = $getResolvedJob();
+
+        return $handler instanceof CallQueuedHandler ? $handler->getRunningCommand() : null;
+    }
+
+    /**
+     * Get the command the given job was running when blocked-loop recovery canceled it.
+     */
+    protected function canceledCommand(JobContract $job): mixed
+    {
+        if ($this->blockedLoopCanceledJobId === null) {
+            return null;
+        }
+
+        $canceledJob = $this->runningJobs[$this->blockedLoopCanceledJobId]['job'] ?? null;
+
+        return $canceledJob === $job ? $this->blockedLoopCanceledCommand : null;
     }
 
     /**
