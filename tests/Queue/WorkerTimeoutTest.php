@@ -66,6 +66,7 @@ class WorkerTimeoutTest extends TestCase
     {
         return [
             'CPU-bound job cleanup finishes before failure handling' => ['blocked-unwind', "unwind-start\nunwind-finished\n"],
+            'CPU-bound job after a nested recovery has ended' => ['blocked-after-nested-recovery', "unwind-start\nunwind-finished\n"],
             'slow failure cleanup' => ['yielding', ''],
             'manually suspended job' => ['suspended', ''],
             'job cleanup finishes before failure handling' => ['unwind', "unwind-start\nunwind-finished\n"],

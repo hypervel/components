@@ -78,7 +78,7 @@ class TimeoutWorkerJob
             return;
         }
 
-        if ($data['mode'] === 'blocked-unwind') {
+        if (in_array($data['mode'], ['blocked-unwind', 'blocked-after-nested-recovery'], true)) {
             try {
                 while (true);
             } finally {
@@ -127,8 +127,7 @@ $exceptions->allows('report')->resolves(static function (Throwable $exception): 
 });
 $worker = new Worker($manager, $events, $exceptions, static fn (): bool => false);
 
-// Like the work command, start blocked-loop recovery before entering the coroutine runtime.
-$worker->withBlockedLoopRecovery(static fn () => Coroutine\run(static function () use ($container, $events, $manager, $worker, $databasePath, $mode): void {
+$run = static fn () => Coroutine\run(static function () use ($container, $events, $manager, $worker, $databasePath, $mode): void {
     $database = new Manager($container);
     $database->addConnection(['driver' => 'sqlite', 'database' => $databasePath]);
     $connection = $database->getConnection();
@@ -189,4 +188,11 @@ $worker->withBlockedLoopRecovery(static fn () => Coroutine\run(static function (
 
     $worker->daemon('database', 'default', new WorkerOptions(memory: 0, sleep: 0.01, maxTries: 3, maxJobs: $jobs, concurrency: $jobs));
     echo "finished\n";
-}));
+});
+
+// Like the work command, start blocked-loop recovery before entering the coroutine runtime.
+$worker->withBlockedLoopRecovery($mode !== 'blocked-after-nested-recovery' ? $run : static function () use ($worker, $run): void {
+    // Another worker's recovery ends inside this one before the daemon starts.
+    (clone $worker)->withBlockedLoopRecovery(static fn (): null => null);
+    $run();
+});

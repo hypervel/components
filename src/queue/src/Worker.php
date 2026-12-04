@@ -145,7 +145,7 @@ class Worker
     protected ?int $monitorId = null;
 
     /**
-     * Indicates whether the process timer that checks for a blocked event loop is running.
+     * Indicates whether the process timer signals this worker to check for a blocked event loop.
      */
     protected bool $checksBlockedLoop = false;
 
@@ -261,6 +261,13 @@ class Worker
     protected static mixed $killCallback = null;
 
     /**
+     * Indicates whether a worker has armed the process timer that checks for a blocked event loop.
+     *
+     * A process has one alarm, so nested recovery scopes share the timer of the outermost one.
+     */
+    protected static bool $blockedLoopAlarmArmed = false;
+
+    /**
      * Indicates if the worker should report job exceptions.
      *
      * Setting this mutates process-global worker configuration; runtime use
@@ -333,21 +340,34 @@ class Worker
             return $callback();
         }
 
+        // A nested call shares the timer that is already running and only redirects it to this worker.
+        $armsAlarm = ! static::$blockedLoopAlarmArmed;
+        $checksBlockedLoop = $this->checksBlockedLoop;
         $handler = pcntl_signal_get_handler(SIGALRM);
-        $pendingAlarm = pcntl_alarm(0);
+        $pendingAlarm = $armsAlarm ? pcntl_alarm(0) : 0;
         $asyncSignals = pcntl_async_signals(true);
 
         // Restarting system calls keeps the recurring alarm from failing blocking I/O.
         pcntl_signal(SIGALRM, fn () => $this->handleBlockedLoop(), true);
-        $this->checksBlockedLoop = Process::alarm(self::BLOCKED_LOOP_CHECK_MICROSECONDS);
+
+        if ($armsAlarm) {
+            static::$blockedLoopAlarmArmed = Process::alarm(self::BLOCKED_LOOP_CHECK_MICROSECONDS);
+        }
+
+        $this->checksBlockedLoop = static::$blockedLoopAlarmArmed;
 
         try {
             return $callback();
         } finally {
-            $this->checksBlockedLoop = false;
-            Process::alarm(-1);
+            $this->checksBlockedLoop = $checksBlockedLoop;
+
+            if ($armsAlarm) {
+                static::$blockedLoopAlarmArmed = false;
+                Process::alarm(-1);
+                pcntl_alarm($pendingAlarm);
+            }
+
             pcntl_signal(SIGALRM, $handler);
-            pcntl_alarm($pendingAlarm);
             pcntl_async_signals($asyncSignals);
         }
     }
@@ -2138,6 +2158,7 @@ class Worker
         static::$timedOutExitCode = null;
         static::$killOnTimeout = true;
         static::$killCallback = null;
+        static::$blockedLoopAlarmArmed = false;
         static::$reportJobExceptions = true;
         static::$stopOnLostConnection = true;
         static::$restartable = true;
