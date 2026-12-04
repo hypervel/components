@@ -10,6 +10,7 @@ use Hypervel\Translation\ArrayLoader;
 use Hypervel\Translation\Translator;
 use Hypervel\Validation\Enums\CheckType;
 use Hypervel\Validation\InlineCheck;
+use Hypervel\Validation\Membership;
 use Hypervel\Validation\RulePlan\ExposedExecutorValidator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Stringable;
@@ -210,6 +211,10 @@ class ValidationPlanExecutorTest extends TestCase
                 new InlineCheck(CheckType::TypeString),
                 $resource,
             ));
+            $this->assertFalse($validator->publicCanPreflightInline(
+                new InlineCheck(CheckType::NotIn, Membership::exclusionLookup(['blocked'])),
+                [$stringable],
+            ));
             $this->assertSame(0, $stringable->casts);
             $this->assertSame(0, $file->reads);
         } finally {
@@ -344,18 +349,18 @@ class ValidationPlanExecutorTest extends TestCase
         $this->assertFalse($validator->publicExecuteInline($check, 'd', 'field'));
         $this->assertFalse($validator->publicExecuteInline($check, ['a'], 'field'));
 
-        $check = new InlineCheck(CheckType::NotIn, ['a' => true, 'b' => true]);
+        $check = new InlineCheck(CheckType::NotIn, Membership::exclusionLookup(['a', 'b']));
         $this->assertTrue($validator->publicExecuteInline($check, 'c', 'field'));
         $this->assertFalse($validator->publicExecuteInline($check, 'a', 'field'));
-        $this->assertTrue($validator->publicExecuteInline($check, ['a'], 'field'));
+        $this->assertFalse($validator->publicExecuteInline($check, ['a'], 'field'));
 
         $this->assertFalse($validator->publicExecuteInline(
             new InlineCheck(CheckType::In, ['0e123' => true]),
             '0e456',
             'field'
         ));
-        $this->assertTrue($validator->publicExecuteInline(
-            new InlineCheck(CheckType::NotIn, ['0e123' => true]),
+        $this->assertFalse($validator->publicExecuteInline(
+            new InlineCheck(CheckType::NotIn, Membership::exclusionLookup(['0e123'])),
             '0e456',
             'field'
         ));

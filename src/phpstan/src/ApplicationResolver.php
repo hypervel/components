@@ -44,7 +44,7 @@ class ApplicationResolver
         $config = Bootstrapper::getConfiguration();
 
         // Boot the disposable runtime copy, so analysis never writes caches into committed files, and
-        // discover the package's own providers and aliases as an installing application would.
+        // discover the package's own providers as an installing application would.
         return Testbench::create(
             resolvingCallback: static function (Application $app) use ($config): void {
                 $app->instance(ConfigMutationTracker::class, new ConfigMutationTracker);

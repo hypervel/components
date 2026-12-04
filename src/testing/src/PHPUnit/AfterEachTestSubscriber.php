@@ -165,6 +165,7 @@ class AfterEachTestSubscriber implements FinishedSubscriber
             \Hypervel\Container\Container::flushState();
             \Hypervel\Container\Container::setInstance(null);
         }
+        $this->callIfLoaded(\Hypervel\Container\SharedResolution::class);
         \Hypervel\Context\CoroutineContext::flush();
         $this->callIfLoaded(\Hypervel\Contracts\Database\ModelIdentifier::class);
         $this->callIfLoaded(\Hypervel\Cookie\CookieJar::class);
@@ -362,6 +363,7 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->flushAiState();
         $this->flushDataState();
         $this->flushDoctorState();
+        $this->callIfLoaded(\Hypervel\DomainParser\Resources\DomainResources::class);
         $this->flushFortifyState();
         $this->flushHeadState();
         $this->flushHorizonState();
@@ -370,6 +372,7 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->flushJwtState();
         $this->flushMcpState();
         $this->flushNestedSetState();
+        $this->flushOidcState();
         $this->flushPasskeysState();
         $this->flushPassportState();
         $this->flushPennantState();
@@ -379,6 +382,8 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->flushSanctumState();
         $this->flushScoutState();
         $this->flushSentryState();
+        $this->callIfLoaded(\Hypervel\Ssh\Console\BenchmarkCommand::class);
+        $this->callIfLoaded(\Hypervel\Ssh\Console\SoakCommand::class);
         $this->flushTelescopeState();
         $this->flushTestbenchState();
         $this->flushWayfinderState();
@@ -507,6 +512,14 @@ class AfterEachTestSubscriber implements FinishedSubscriber
     protected function flushNestedSetState(): void
     {
         $this->callIfLoaded(\Hypervel\NestedSet\NestedSet::class);
+    }
+
+    /**
+     * Flush OIDC state.
+     */
+    protected function flushOidcState(): void
+    {
+        $this->callIfLoaded(\Hypervel\Oidc\Oidc::class);
     }
 
     /**

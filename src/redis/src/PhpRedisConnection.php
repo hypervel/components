@@ -110,7 +110,7 @@ class PhpRedisConnection extends RedisConnection
      */
     protected function isQueueingMode(): bool
     {
-        return $this->connection instanceof Redis && $this->connection->getMode() !== Redis::ATOMIC;
+        return $this->connection !== null && $this->connection->getMode() !== Redis::ATOMIC;
     }
 
     /**

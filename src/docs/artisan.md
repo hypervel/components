@@ -99,7 +99,7 @@ php artisan vendor:publish --provider="Hypervel\Tinker\TinkerServiceProvider"
 ```
 
 > [!WARNING]
-> The `dispatch` helper function and `dispatch` method on the `Dispatchable` class depend on garbage collection to place the job on the queue. Therefore, when using Tinker, you should use `Bus::dispatch` or `Queue::push` to dispatch jobs.
+> The `dispatch` helper function and `dispatch` method on the `Dispatchable` class depend on garbage collection to place the job on the queue. In Tinker, import `Hypervel\Support\Facades\Bus` and call `Bus::dispatch`, or import `Hypervel\Support\Facades\Queue` and call `Queue::push`.
 
 > [!NOTE]
 > Hypervel Tinker disables PsySH's process forking because `pcntl_fork` is incompatible with Swoole's coroutine scheduler.
@@ -118,11 +118,11 @@ Tinker utilizes an "allow" list to determine which Artisan commands are allowed 
 <a name="classes-that-should-not-be-aliased"></a>
 #### Class Aliases
 
-Tinker does not automatically alias classes from your application's dependencies. To allow a specific vendor class or namespace, add its fully qualified name to the `alias` array of your `tinker.php` configuration file:
+To use a facade in a Tinker session, import it as you would in a PHP file, for example `use Hypervel\Support\Facades\DB;`. To make a short name available in future sessions, add its class or namespace to the `alias` array of your `tinker.php` configuration file:
 
 ```php
 'alias' => [
-    'Vendor\Package',
+    Hypervel\Support\Facades\DB::class,
 ],
 ```
 

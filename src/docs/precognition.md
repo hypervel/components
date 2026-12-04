@@ -496,6 +496,8 @@ You may determine if a form submission request is in-flight by inspecting the fo
 In the user creation example discussed above, we are using Precognition to perform live validation; however, we are performing a traditional server-side form submission to submit the form. So, the form should be populated with any "old" input and validation errors returned from the server-side form submission:
 
 ```html
+@use('Hypervel\Support\Js')
+
 <form x-data="{
     form: $form('post', '/register', {
         name: '{{ old('name') }}',

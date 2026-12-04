@@ -341,12 +341,15 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
             return;
         }
 
-        if (false !== $i = array_search('REMOTE_ADDR', $proxies, true)) {
-            if (null !== $remote = $request->server->get('REMOTE_ADDR')) {
-                $proxies[$i] = $remote;
+        $remoteIndexes = array_keys($proxies, 'REMOTE_ADDR', true);
+        if ($remoteIndexes !== []) {
+            $remote = $request->server->get('REMOTE_ADDR');
+            if ($remote === null) {
+                $proxies = array_values(array_diff($proxies, ['REMOTE_ADDR']));
             } else {
-                unset($proxies[$i]);
-                $proxies = array_values($proxies);
+                foreach ($remoteIndexes as $index) {
+                    $proxies[$index] = $remote;
+                }
             }
         }
 

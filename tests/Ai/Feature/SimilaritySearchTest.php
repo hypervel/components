@@ -62,6 +62,20 @@ class SimilaritySearchTest extends TestCase
             && $prompt->documents === ['First document', 'Second document', 'Third document']);
     }
 
+    public function testSubclassesCanOverrideTheSearchUsingTheToolRequest(): void
+    {
+        $search = new class extends SimilaritySearch {
+            protected function search(Request $request): mixed
+            {
+                return [['tags' => $request->array('tags')]];
+            }
+        };
+
+        $results = $search->handle(new Request(['query' => 'Test query', 'tags' => ['api_docs']]));
+
+        $this->assertStringContainsString('"api_docs"', $results);
+    }
+
     public function testUsingModelRejectsBlankModelClass(): void
     {
         $this->expectException(InvalidArgumentException::class);

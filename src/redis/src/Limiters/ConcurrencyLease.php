@@ -36,7 +36,7 @@ class ConcurrencyLease implements RefreshableLease
      */
     public function release(): bool
     {
-        return (bool) $this->redis->eval(LuaScripts::releaseLock(), 1, $this->key, $this->owner);
+        return (bool) $this->redis->ensureNotQueueing()->eval(LuaScripts::releaseLock(), 1, $this->key, $this->owner);
     }
 
     /**
@@ -55,7 +55,7 @@ class ConcurrencyLease implements RefreshableLease
     public function refresh(?int $seconds = null): bool
     {
         if ($seconds === null && $this->releaseAfter <= 0) {
-            return $this->redis->withoutSerializationOrCompression(
+            return $this->redis->ensureNotQueueing()->withoutSerializationOrCompression(
                 fn (): bool => $this->redis->get($this->key) === $this->owner
             );
         }
@@ -66,7 +66,7 @@ class ConcurrencyLease implements RefreshableLease
             throw new InvalidArgumentException('Refresh requires a positive TTL.');
         }
 
-        return (bool) $this->redis->eval(LuaScripts::refreshLock(), 1, $this->key, $this->owner, $seconds);
+        return (bool) $this->redis->ensureNotQueueing()->eval(LuaScripts::refreshLock(), 1, $this->key, $this->owner, $seconds);
     }
 
     /**
@@ -74,7 +74,7 @@ class ConcurrencyLease implements RefreshableLease
      */
     public function getRemainingLifetime(): ?float
     {
-        $ttl = $this->redis->ttl($this->key);
+        $ttl = $this->redis->ensureNotQueueing()->ttl($this->key);
 
         if ($ttl < 0) {
             return null;

@@ -60,10 +60,7 @@
         "hypervel": {
             "providers": [
                 "Hypervel\\Head\\HeadServiceProvider"
-            ],
-            "aliases": {
-                "Head": "Hypervel\\Head\\Facades\\Head"
-            }
+            ]
         }
     }
 }

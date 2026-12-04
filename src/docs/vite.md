@@ -583,6 +583,8 @@ laravel({
 These assets will now be processed by Vite when running `npm run build`. You can then reference these assets in Blade templates using the `Vite::asset` method, which will return the versioned URL for a given asset:
 
 ```blade
+@use('Hypervel\Support\Facades\Vite')
+
 <img src="{{ Vite::asset('resources/images/logo.png') }}">
 ```
 
@@ -672,6 +674,8 @@ public function boot(): void
 Once a macro has been defined, it can be invoked within your templates. For example, we can use the `image` macro defined above to reference an asset located at `resources/images/logo.png`:
 
 ```blade
+@use('Hypervel\Support\Facades\Vite')
+
 <img src="{{ Vite::image('logo.png') }}" alt="Hypervel Logo">
 ```
 
@@ -918,6 +922,8 @@ After invoking the `useCspNonce` method, Hypervel will automatically include the
 If you need to specify the nonce elsewhere, you may retrieve it using the `cspNonce` method:
 
 ```blade
+@use('Hypervel\Support\Facades\Vite')
+
 {{ Vite::cspNonce() }}
 ```
 
@@ -991,17 +997,17 @@ If you need to conditionally add attributes, you may pass a callback that will r
 ```php
 use Hypervel\Support\Facades\Vite;
 
-Vite::useScriptTagAttributes(fn (string $src, string $url, array|null $chunk, array|null $manifest) => [
+Vite::useScriptTagAttributes(fn (?string $src, string $url, array|null $chunk, array|null $manifest) => [
     'data-turbo-track' => $src === 'resources/js/app.js' ? 'reload' : false,
 ]);
 
-Vite::useStyleTagAttributes(fn (string $src, string $url, array|null $chunk, array|null $manifest) => [
+Vite::useStyleTagAttributes(fn (?string $src, string $url, array|null $chunk, array|null $manifest) => [
     'data-turbo-track' => $chunk && $chunk['isEntry'] ? 'reload' : false,
 ]);
 ```
 
 > [!WARNING]
-> The `$chunk` and `$manifest` arguments will be `null` while the Vite development server is running.
+> The `$chunk` and `$manifest` arguments will be `null` while the Vite development server is running. The `$src` argument can also be `null` when the manifest has no source entry for an asset.
 
 <a name="preload-tag-attributes"></a>
 ### Preload Tag Attributes
@@ -1011,17 +1017,17 @@ You may customize the attributes that Hypervel adds to preload tags using the `u
 ```php
 use Hypervel\Support\Facades\Vite;
 
-Vite::usePreloadTagAttributes(fn (string $src, string $url, array|null $chunk, array|null $manifest) => [
+Vite::usePreloadTagAttributes(fn (?string $src, string $url, array|null $chunk, array|null $manifest) => [
     'data-turbo-track' => $src === 'resources/js/app.js' ? 'reload' : false,
 ]);
 ```
 
-If you return `false` from the callback, the preload tag will not be rendered:
+Return `false` from the callback to omit both preload and prefetch links for that asset:
 
 ```php
 use Hypervel\Support\Facades\Vite;
 
-Vite::usePreloadTagAttributes(fn (string $src, string $url) => $src === 'resources/js/app.js'
+Vite::usePreloadTagAttributes(fn (?string $src, string $url) => $src === 'resources/js/app.js'
     ? false
     : []);
 ```
@@ -1053,12 +1059,16 @@ public function boot(): void
 Once your shared configuration has been registered, you may specify entry points in Blade using the `@vite` directive or by rendering the `Vite` facade directly:
 
 ```blade
+@use('Hypervel\Support\Facades\Vite')
+
 {{ Vite::withEntryPoints(['resources/js/app.js']) }}
 ```
 
 If you need to add entry points to the current render without replacing the existing ones, you may use the `mergeEntryPoints` method:
 
 ```blade
+@use('Hypervel\Support\Facades\Vite')
+
 {{ Vite::mergeEntryPoints(['resources/js/dashboard.js']) }}
 ```
 

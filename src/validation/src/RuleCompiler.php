@@ -423,13 +423,7 @@ final class RuleCompiler
                     Membership::lookup($parameters)[0],
                     parameters: $parameters,
                 ),
-            'NotIn' => $context['hasSiblingArrayRule']
-                ? null
-                : new InlineCheck(
-                    CheckType::NotIn,
-                    Membership::lookup($parameters)[0],
-                    parameters: $parameters,
-                ),
+            'NotIn' => new InlineCheck(CheckType::NotIn, Membership::exclusionLookup($parameters), parameters: $parameters),
 
             'Date' => new InlineCheck(CheckType::IsDate),
             'DateFormat' => isset($parameters[0])

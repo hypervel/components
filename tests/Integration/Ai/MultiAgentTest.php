@@ -27,7 +27,8 @@ class MultiAgentTest extends TestCase
     {
         requiresApiKey($apiKey);
 
-        config(['ai.default' => $provider]);
+        // The sub-agent resolves the default provider's model.
+        config(['ai.default' => $provider, "ai.providers.{$provider}.models.text.default" => $model]);
 
         Event::fake();
 

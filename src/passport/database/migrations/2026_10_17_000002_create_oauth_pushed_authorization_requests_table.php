@@ -14,7 +14,8 @@ return new class extends Migration {
     {
         Schema::create('oauth_pushed_authorization_requests', function (Blueprint $table): void {
             $table->char('id', 64)->primary();
-            $table->foreignUuid('client_id');
+            $table->foreignUuid('client_id')->nullable();
+            $table->uuid('registration_id')->nullable();
             $table->jsonb('parameters');
             $table->jsonb('scopes');
             $table->text('redirect_uri');

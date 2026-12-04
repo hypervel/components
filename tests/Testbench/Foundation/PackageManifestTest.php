@@ -302,7 +302,6 @@ class PackageManifestTest extends TestCase
         );
 
         $this->assertSame([], $manifest->providers());
-        $this->assertSame([], $manifest->aliases());
     }
 
     #[Test]
@@ -321,7 +320,6 @@ class PackageManifestTest extends TestCase
         $this->assertFalse($manifest->hasPackage('testbench/example'));
         $this->assertTrue($manifest->hasPackage('vendor-a/package-a'));
         $this->assertContains('Hypervel\Tests\Testbench\Fixtures\Providers\ChildServiceProvider', $manifest->providers());
-        $this->assertArrayNotHasKey('RootAlias', $manifest->aliases());
     }
 
     #[Test]
@@ -350,13 +348,6 @@ class PackageManifestTest extends TestCase
         );
 
         $this->assertFalse($manifest->hasPackage('vendor-a/package-c'));
-        $this->assertSame(
-            [
-                'PackageAlias' => 'PackageClass',
-                'RootAlias' => 'RootClass',
-            ],
-            $manifest->aliases()
-        );
     }
 
     #[Test]
@@ -370,7 +361,6 @@ class PackageManifestTest extends TestCase
         $manifest->build();
 
         $this->assertContains('Hypervel\Tests\Testbench\Fixtures\Providers\ParentServiceProvider', $manifest->providers());
-        $this->assertSame('RootClass', $manifest->aliases()['RootAlias'] ?? null);
     }
 
     #[Test]

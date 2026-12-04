@@ -34,11 +34,13 @@ use Hypervel\Validation\FakeDnsGetRecordWrapper;
 use Hypervel\Validation\Membership;
 use Hypervel\Validation\PresenceQuery;
 use Hypervel\Validation\Rules\Exists;
+use Hypervel\Validation\Rules\File as FileRule;
 use Hypervel\Validation\Rules\Unique;
 use Hypervel\Validation\ValidationData;
 use Hypervel\Validation\ValidationRuleParser;
 use Hypervel\Validation\Validator;
 use InvalidArgumentException;
+use ReflectionMethod;
 use Stringable;
 use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -798,12 +800,12 @@ trait ValidatesAttributes
      */
     public function validateDimensions(string $attribute, mixed $value, mixed $parameters): bool
     {
-        if ($this->isValidFileInstance($value) && in_array($value->getMimeType(), ['image/svg+xml', 'image/svg'])) {
-            return true;
-        }
-
         if (! $this->isValidFileInstance($value)) {
             return false;
+        }
+
+        if (in_array($value->getMimeType(), ['image/svg+xml', 'image/svg'], true)) {
+            return $this->allowsSvgForDimensions($attribute);
         }
 
         $dimensions = method_exists($value, 'dimensions')
@@ -826,6 +828,40 @@ trait ValidatesAttributes
             || $this->failsMinRatioCheck($parameters, $width, $height)
             || $this->failsMaxRatioCheck($parameters, $width, $height)
         );
+    }
+
+    /**
+     * Determine if another rule explicitly allows SVG files for this attribute.
+     */
+    protected function allowsSvgForDimensions(string $attribute): bool
+    {
+        for ($validator = $this; $validator !== null; $validator = $validator->parentValidator) {
+            foreach (FileRule::expandRules($validator->rules[$attribute] ?? []) as $rule) {
+                if (! is_string($rule) && ! (is_array($rule) && is_string($rule[0] ?? null))
+                    && ! ValidationRuleParser::ruleUsesParameterizedDeclaration($rule)) {
+                    continue;
+                }
+
+                [$name, $parameters] = $validator->parseRuleDeclaration($rule);
+
+                if ($name === 'Image' && in_array('allow_svg', $parameters, true)) {
+                    return true;
+                }
+
+                $svgTypes = match ($name) {
+                    'Mimes' => ['svg'],
+                    'Mimetypes' => ['image/svg+xml', 'image/svg'],
+                    default => [],
+                };
+
+                if ($svgTypes !== [] && array_any($parameters, static fn ($type) => (is_string($type) || $type instanceof Stringable)
+                    && in_array(strtolower((string) $type), $svgTypes, true))) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -2392,20 +2428,47 @@ trait ValidatesAttributes
      */
     public function validateNotIn(string $attribute, mixed $value, mixed $parameters): bool
     {
-        if (is_array($value) && $this->hasRule($attribute, 'Array')) {
-            // Negating the whole in check would allow a forbidden item beside an allowed one.
-            [$lookup, $hasNull] = Membership::lookup($parameters);
-
-            foreach ($value as $element) {
-                if (Membership::contains($lookup, $hasNull, $element)) {
-                    return false;
-                }
-            }
-
-            return true;
+        if (is_array($value) && count($value) > 1 && count($parameters) > 1
+            && (static::class === Validator::class
+                || (new ReflectionMethod($this, 'valueMatchesAnyParameter'))->getDeclaringClass()->getName() === Validator::class)
+        ) {
+            return ! Membership::matchesExclusion(Membership::exclusionLookup($parameters), $value);
         }
 
-        return ! $this->validateIn($attribute, $value, $parameters);
+        foreach (is_array($value) ? $value : [$value] as $element) {
+            if ($this->valueMatchesAnyParameter($element, $parameters)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Determine if the given value equals any parameter as a string or as a number.
+     */
+    protected function valueMatchesAnyParameter(mixed $value, array $parameters): bool
+    {
+        if ($value === null) {
+            return in_array(null, $parameters, true);
+        }
+        if (! is_scalar($value) && ! $value instanceof Stringable) {
+            return false;
+        }
+
+        $value = Membership::normalize($value);
+        foreach ($parameters as $parameter) {
+            if (! is_scalar($parameter) && ! $parameter instanceof Stringable) {
+                continue;
+            }
+
+            $parameter = Membership::normalize($parameter);
+            if ($value === $parameter || (is_numeric($value) && is_numeric($parameter) && $value == $parameter)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

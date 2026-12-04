@@ -175,9 +175,11 @@ However, instead of manually calling `json_encode`, you may use the `Hypervel\Su
 </script>
 ```
 
-The latest versions of the Hypervel application skeleton include a `Js` facade, which provides convenient access to this functionality within your Blade templates:
+You may also import the class in your template:
 
 ```blade
+@use('Hypervel\Support\Js')
+
 <script>
     var app = {{ Js::from($array) }};
 </script>
@@ -222,6 +224,8 @@ You may construct `if` statements using the `@if`, `@elseif`, `@else`, and `@end
 For convenience, Blade also provides an `@unless` directive:
 
 ```blade
+@use('Hypervel\Support\Facades\Auth')
+
 @unless (Auth::check())
     You are not signed in.
 @endunless
@@ -746,6 +750,8 @@ If a page only needs some of your configured fonts, you may pass one or more fon
 Font aliases are configured using the `alias` option when defining fonts in your Vite configuration. The `@fonts` directive calls the `fonts` method provided by the `Vite` facade, which may also be invoked directly:
 
 ```blade
+@use('Hypervel\Support\Facades\Vite')
+
 {{ Vite::fonts(['sans', 'mono']) }}
 ```
 

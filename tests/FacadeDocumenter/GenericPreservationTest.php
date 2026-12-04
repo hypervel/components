@@ -236,6 +236,97 @@ class GenericPreservationTest extends FacadeDocumenterTestCase
         $this->assertStringContainsString('@method static void invariant(\Hypervel\Support\Collection<int, mixed> $values)', $contents);
     }
 
+    public function testCallbackSignaturesKeepTheirDeclarationScope(): void
+    {
+        $this->writeAppFile('Generic/Callbacks/Proxy.php', <<<'PHP'
+            <?php
+            namespace App\Generic\Callbacks;
+
+            use BackedEnum as EnumType;
+            use DateTimeImmutable as Date;
+
+            class ParentProxy
+            {
+                /**
+                 * @template T of EnumType
+                 * @param class-string<T> $enum
+                 * @param callable(T): void $callback
+                 */
+                public function select(string $enum, callable $callback): void {}
+            }
+
+            /**
+             * @template TClass
+             * @method void visit<T of EnumType>(callable(T): bool $callback)
+             * @method void fallback<T of Date>(callable(T, TClass): void $callback)
+             */
+            class Proxy extends ParentProxy
+            {
+                public function select(string $enum, callable $callback): void {}
+
+                /** @param callable(array{Date: non-empty-string}, Date &$date=): (int|string) $callback */
+                public function inspect(?callable $callback = null): void {}
+
+                /**
+                 * @template T of int|null
+                 * @param (callable(): T)|T $fallback
+                 * @return T
+                 */
+                public function value(callable|int|null $fallback = 0): ?int {}
+
+                /**
+                 * @template T of object
+                 * @param callable(): T $factory
+                 * @return ?T
+                 */
+                public function optional(callable $factory): ?object {}
+
+                /** @param callable(TClass): void $callback */
+                public function consume(callable $callback): void {}
+
+                /**
+                 * @template T
+                 * @param callable(T, TClass): void $callback
+                 * @param int $limit
+                 */
+                public function limited(callable $callback, int $limit): void {}
+
+                /**
+                 * @template TBase of EnumType|null
+                 * @template T of TBase
+                 * @param callable(T): void $callback
+                 * @param array{a: int|null|string, b: int|string|bool} $shape
+                 * @return T
+                 */
+                public function shaped(callable $callback, ?array $shape = null): ?EnumType {}
+            }
+            PHP);
+        $this->writeAppFile('Generic/Callbacks/Facade.php', <<<'PHP'
+            <?php
+            namespace App\Generic\Callbacks;
+
+            /**
+             * @see Proxy
+             */
+            class Facade {}
+            PHP);
+
+        $facade = 'App\Generic\Callbacks\Facade';
+        $process = $this->runDocumenter([$facade]);
+        $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput());
+        $contents = $this->appFileContents($facade);
+
+        $this->assertStringContainsString('select<T of \BackedEnum>(class-string<T> $enum, (callable(T): void) $callback)', $contents);
+        $this->assertStringContainsString('visit<T of \BackedEnum>(callable(T): bool $callback)', $contents);
+        $this->assertStringContainsString('(callable(array{Date: non-empty-string}, \DateTimeImmutable &$date=): (int|string))|null $callback = null', $contents);
+        $this->assertStringContainsString('consume(callable $callback)', $contents);
+        $this->assertStringContainsString('static ?T optional<T of object>((callable(): T) $factory)', $contents);
+        $this->assertStringContainsString('fallback(callable $callback)', $contents);
+        $this->assertStringContainsString('limited(callable $callback, int $limit)', $contents);
+        $this->assertStringContainsString('static T shaped<TBase of \BackedEnum|null, T of TBase>((callable(T): void) $callback, array{a: int|null|string, b: int|string|bool}|null $shape = null)', $contents);
+        $this->assertStringContainsString('T value<T of int|null>(callable(): T|T $fallback = 0)', $contents);
+    }
+
     public function testUnionTypedTemplateBoundRemainsBalanced(): void
     {
         $this->writeAppFile(

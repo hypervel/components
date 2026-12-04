@@ -259,6 +259,8 @@ class SentryHandler extends AbstractProcessingHandler
 
     /**
      * Consume the context and apply it to the scope.
+     *
+     * @param array<array-key, mixed> $context
      */
     private function consumeContextAndApplyToScope(Scope $scope, array &$context): void
     {

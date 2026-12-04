@@ -30,7 +30,7 @@ class RedisMasterSupervisorRepository implements MasterSupervisorRepository
      */
     public function names(): array
     {
-        return $this->connection()->zRevRangeByScore(
+        return $this->connection()->ensureNotQueueing()->zRevRangeByScore(
             'masters',
             '+inf',
             (string) CarbonImmutable::now()->subSeconds(14)->getTimestamp()

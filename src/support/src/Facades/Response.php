@@ -23,7 +23,7 @@ use Hypervel\Contracts\Routing\ResponseFactory as ResponseFactoryContract;
  * @method static \Hypervel\Http\RedirectResponse redirectGuest(string $path, int $status = 302, array $headers = [], bool|null $secure = null)
  * @method static \Hypervel\Http\RedirectResponse redirectTo(string $path, int $status = 302, array $headers = [], bool|null $secure = null)
  * @method static \Hypervel\Http\RedirectResponse redirectToAction(array|string $action, mixed $parameters = [], int $status = 302, array $headers = [])
- * @method static \Hypervel\Http\RedirectResponse redirectToIntended(\Closure|string $default = '/', int $status = 302, array $headers = [], bool|null $secure = null)
+ * @method static \Hypervel\Http\RedirectResponse redirectToIntended((\Closure(): string)|string $default = '/', int $status = 302, array $headers = [], bool|null $secure = null)
  * @method static \Hypervel\Http\RedirectResponse redirectToRoute(\BackedEnum|string $route, mixed $parameters = [], int $status = 302, array $headers = [])
  * @method static \Symfony\Component\HttpFoundation\StreamedResponse stream(callable|null $callback = null, int $status = 200, array $headers = [])
  * @method static \Symfony\Component\HttpFoundation\StreamedResponse streamDownload(callable $callback, string|null $name = null, array $headers = [], string $disposition = 'attachment')

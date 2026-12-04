@@ -7,18 +7,10 @@ namespace Hypervel\Support\Facades;
 use Closure;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Container\Container as ContainerContract;
-use Hypervel\Database\Eloquent\Model;
-use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Attributes\TestsOnly;
-use Hypervel\Support\Benchmark;
-use Hypervel\Support\Collection;
-use Hypervel\Support\Js;
-use Hypervel\Support\Number;
-use Hypervel\Support\Str;
 use Hypervel\Support\Testing\Fakes\Fake;
-use Hypervel\Support\Uri;
 use Mockery;
 use Mockery\CompositeExpectation;
 use Mockery\Expectation;
@@ -338,65 +330,7 @@ abstract class Facade
         }
     }
 
-    /**
-     * Get the application default aliases.
-     */
-    public static function defaultAliases(): Collection
-    {
-        // Note: Redis is intentionally excluded — the alias would shadow
-        // the \Redis class from the phpredis extension.
-        return new Collection([
-            'App' => App::class,
-            'Arr' => Arr::class,
-            'Artisan' => Artisan::class,
-            'Auth' => Auth::class,
-            'Benchmark' => Benchmark::class,
-            'Blade' => Blade::class,
-            'Broadcast' => Broadcast::class,
-            'Bus' => Bus::class,
-            'Cache' => Cache::class,
-            'Concurrency' => Concurrency::class,
-            'Config' => Config::class,
-            'Context' => Context::class,
-            'Cookie' => Cookie::class,
-            'Crypt' => Crypt::class,
-            'Date' => Date::class,
-            'DB' => DB::class,
-            'Eloquent' => Model::class,
-            'Event' => Event::class,
-            'Exceptions' => Exceptions::class,
-            'File' => File::class,
-            'Gate' => Gate::class,
-            'Hash' => Hash::class,
-            'Http' => Http::class,
-            'Image' => Image::class,
-            'Js' => Js::class,
-            'Jwt' => Jwt::class,
-            'Lang' => Lang::class,
-            'Log' => Log::class,
-            'Mail' => Mail::class,
-            'Notification' => Notification::class,
-            'Number' => Number::class,
-            'Password' => Password::class,
-            'Process' => Process::class,
-            'Queue' => Queue::class,
-            'RateLimiter' => RateLimiter::class,
-            'Redirect' => Redirect::class,
-            'Request' => Request::class,
-            'Response' => Response::class,
-            'Route' => Route::class,
-            'Schema' => Schema::class,
-            'Schedule' => Schedule::class,
-            'Session' => Session::class,
-            'Storage' => Storage::class,
-            'Str' => Str::class,
-            'Uri' => Uri::class,
-            'URL' => URL::class,
-            'Validator' => Validator::class,
-            'View' => View::class,
-            'Vite' => Vite::class,
-        ]);
-    }
+    // Facades are imported by their namespace; there is no default global alias list.
 
     /**
      * Get the application instance behind the facade.

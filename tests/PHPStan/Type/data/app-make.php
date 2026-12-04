@@ -16,7 +16,6 @@ function test(): void
     assertType(ApplicationResolver::class, App::get(ApplicationResolver::class));
     assertType('Closure(): Hypervel\PHPStan\ApplicationResolver', App::factory(ApplicationResolver::class));
 
-    // Service keys resolve to their bindings rather than to facade aliases with the same name.
     assertType('Hypervel\Config\Repository', App::make('config'));
     assertType('Closure(): Hypervel\Config\Repository', App::factory('config'));
 

@@ -162,7 +162,7 @@ If a parameter contains `|`, use a rule object or an array of individual rules i
 <a name="membership-comparisons"></a>
 #### Membership Comparisons
 
-The `in`, `not_in`, `contains` and `doesnt_contain` rules use the same value comparisons. `false`, `0` and `'0'` match, as do `true`, `1` and `'1'`. Null matches only null; an empty string stays separate. Other scalar and stringable values compare by their string form, so `1` matches `'1'` but not `'01'`. Pass null members through a fluent builder or structured rule array.
+For `in`, `not_in`, `contains` and `doesnt_contain`, `false`, `0` and `'0'` match, as do `true`, `1` and `'1'`. Null matches only null. Pass null members through a fluent builder or structured rule array. Other scalar and stringable values compare by their string form. The `not_in` rule also compares numeric strings by their numeric value, so `not_in:1` rejects `'01'` and `'+1'`.
 
 Float conversion preserves precision using PHP's default `serialize_precision=-1`. A float matches itself, but distinct values are not rounded into a match: `0.1 + 0.2` does not match `0.3`. Round explicitly when your application requires a fixed decimal precision.
 
@@ -2048,6 +2048,8 @@ The file under validation must be an image meeting the dimension constraints as 
 'avatar' => ['dimensions:min_width=100,min_height=200']
 ```
 
+SVG files fail the `dimensions` rule unless another rule explicitly allows SVG, such as `image:allow_svg` or `mimes:svg`. When allowed, SVG files skip the raster dimension checks.
+
 Available constraints are: _min\_width_, _max\_width_, _min\_height_, _max\_height_, _width_, _height_, _ratio_, _min\_ratio_, _max\_ratio_.
 
 A _ratio_ constraint should be represented as width divided by height. This can be specified either by a fraction like `3/2` or a float like `1.5`:
@@ -2646,7 +2648,7 @@ Validator::make($data, [
 ]);
 ```
 
-Values are compared using the [membership comparisons](#membership-comparisons). When combined with `array`, this rule rejects the array if any item is in the given list.
+Values are compared using the [membership comparisons](#membership-comparisons). If the value is an array, this rule rejects it when any item matches a listed value. An empty array passes.
 
 <a name="rule-not-regex"></a>
 #### not_regex:_pattern_
@@ -3481,6 +3483,8 @@ Password::min(8)
 You may convert a `Password` rule object to a string suitable for the HTML `passwordrules` attribute using the `toPasswordRulesString` method:
 
 ```blade
+@use('Hypervel\Validation\Rules\Password')
+
 <input
     type="password"
     name="password"

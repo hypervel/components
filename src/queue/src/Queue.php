@@ -912,14 +912,15 @@ abstract class Queue implements EnqueuesBatchJobs
                 return;
             }
         } catch (Throwable $reportingFailure) {
-            if ($reportingFailure !== $exception && Coroutine::causedByCancellation($reportingFailure)) {
-                throw $reportingFailure;
-            }
         }
 
         try {
             error_log((string) $exception . ($reportingFailure !== null && $reportingFailure !== $exception ? PHP_EOL . (string) $reportingFailure : ''));
         } catch (Throwable) {
+        }
+
+        if ($reportingFailure !== null && $reportingFailure !== $exception && Coroutine::causedByCancellation($reportingFailure)) {
+            throw $reportingFailure;
         }
     }
 

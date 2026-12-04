@@ -219,7 +219,7 @@ Testbench builds the application in phases so package tests may customize the ap
 1. Environment attributes such as `#[WithEnv]`, `#[RequiresEnv]`, and `#[RequiresHypervel]` are processed before configuration is loaded.
 2. Early application attributes such as `#[ResolvesHypervel]` and `#[UsesFrameworkConfiguration]` are processed just before configuration is loaded.
 3. Hypervel's default configuration is loaded and package / Workbench configuration files are merged over the defaults.
-4. Package providers and aliases, along with their overrides, are written into the application configuration.
+4. Package providers, along with their overrides, are written into the application configuration.
 5. `#[WithConfig]` attributes are applied after configuration is loaded and before service providers are registered.
 6. Service providers are registered.
 7. `defineEnvironment` and `#[DefineEnvironment]` callbacks run between provider registration and provider booting.
@@ -287,7 +287,7 @@ The supported top-level keys are:
 | `purge` | Files and directories that should be removed by `package:purge-skeleton`. |
 | `workbench` | Workbench-specific configuration. |
 
-If your package does not need a Workbench application, you may configure providers, aliases, routes, and migrations directly on your package test case instead of creating a `testbench.yaml` file.
+If your package does not need a Workbench application, you may configure providers, routes, and migrations directly on your package test case instead of creating a `testbench.yaml` file.
 
 <a name="environment-variables"></a>
 ### Environment Variables
@@ -352,25 +352,6 @@ protected function getPackageProviders(Application $app): array
 }
 ```
 
-You may register package aliases using the `getPackageAliases` method:
-
-```php
-use Courier\Facades\Courier;
-use Hypervel\Contracts\Foundation\Application;
-
-/**
- * Get package aliases.
- *
- * @return array<string, class-string>
- */
-protected function getPackageAliases(Application $app): array
-{
-    return [
-        'Courier' => Courier::class,
-    ];
-}
-```
-
 If you need to remove or replace one of Hypervel's application providers during a package test, override `overrideApplicationProviders`:
 
 ```php
@@ -389,8 +370,6 @@ protected function overrideApplicationProviders(Application $app): array
     ];
 }
 ```
-
-Application aliases may be removed or replaced in the same way by overriding `overrideApplicationAliases`.
 
 You may also override application container bindings before the application is bootstrapped:
 

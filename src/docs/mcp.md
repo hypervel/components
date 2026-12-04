@@ -1795,6 +1795,20 @@ class OperationsServer extends Server
 
 Invalid or duplicate skills are reported and skipped so they do not affect other skills or resources on the server.
 
+To serve instructions from a database or another source, register a skill built with `Skill::make` in your server's `boot` method. Use relative paths for its supporting files:
+
+```php
+protected function boot(): void
+{
+    $this->skills = [Skill::make(
+        name: 'deploy',
+        description: 'Deploy the application to staging.',
+        instructions: 'Follow the deployment checklist.',
+        files: ['references/checklist.md' => $this->deploymentChecklist()],
+    )];
+}
+```
+
 <a name="custom-skill-uris"></a>
 ### Custom Skill URIs
 
@@ -1966,6 +1980,8 @@ public function handle(Request $request): Response
 ```
 
 Capability objects declared as arrays (including empty objects such as `['sampling' => ['tools' => []]]`) evaluate to `true`. Boolean capability flags are returned as declared, so `['roots' => ['listChanged' => true]]` returns `true` for `roots.listChanged` while `['sampling' => ['enabled' => false]]` returns `false` for `sampling.enabled`. If a legacy client declares a capability only during initialization, `clientSupports` returns `false` for that capability on later requests.
+
+For an extension ID, use `$request->clientSupportsExtension(Extension::Ui)` with a case from `Hypervel\Mcp\Enums\Extension`, or pass the full ID as a string. Periods in an extension ID are part of its name.
 
 <a name="authentication"></a>
 ## Authentication

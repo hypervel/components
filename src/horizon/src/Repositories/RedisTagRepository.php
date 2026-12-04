@@ -27,7 +27,7 @@ class RedisTagRepository implements TagRepository
      */
     public function monitoring(): array
     {
-        return (array) $this->connection()->sMembers('monitoring');
+        return (array) $this->connection()->ensureNotQueueing()->sMembers('monitoring');
     }
 
     /**
@@ -89,7 +89,7 @@ class RedisTagRepository implements TagRepository
      */
     public function count(string $tag): int
     {
-        return $this->connection()->zCard($tag);
+        return $this->connection()->ensureNotQueueing()->zCard($tag);
     }
 
     /**
@@ -97,7 +97,7 @@ class RedisTagRepository implements TagRepository
      */
     public function jobs(string $tag): array
     {
-        return (array) $this->connection()->zRange($tag, 0, -1);
+        return (array) $this->connection()->ensureNotQueueing()->zRange($tag, 0, -1);
     }
 
     /**
@@ -105,7 +105,7 @@ class RedisTagRepository implements TagRepository
      */
     public function paginate(string $tag, int $startingAt = 0, int $limit = 25): array
     {
-        $tags = (array) $this->connection()->zRevRange(
+        $tags = (array) $this->connection()->ensureNotQueueing()->zRevRange(
             $tag,
             $startingAt,
             $startingAt + $limit - 1

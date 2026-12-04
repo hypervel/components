@@ -1213,7 +1213,9 @@ class Application extends Container implements ApplicationContract, CachesConfig
 
         $this->booted = true;
 
-        $this->fireAppCallbacks($this->bootedCallbacks);
+        // Nested booted callbacks run immediately once the application is booted.
+        $callbacks = $this->bootedCallbacks;
+        $this->fireAppCallbacks($callbacks);
     }
 
     /**

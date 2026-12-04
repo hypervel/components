@@ -83,7 +83,7 @@ class RedisJobRepository implements JobRepository
      */
     public function nextJobId(): string
     {
-        return (string) $this->connection()->incr('job_id');
+        return (string) $this->connection()->ensureNotQueueing()->incr('job_id');
     }
 
     /**
@@ -91,7 +91,7 @@ class RedisJobRepository implements JobRepository
      */
     public function totalRecent(): int
     {
-        return $this->connection()->zCard('recent_jobs');
+        return $this->connection()->ensureNotQueueing()->zCard('recent_jobs');
     }
 
     /**
@@ -99,7 +99,7 @@ class RedisJobRepository implements JobRepository
      */
     public function totalFailed(): int
     {
-        return $this->connection()->zCard('failed_jobs');
+        return $this->connection()->ensureNotQueueing()->zCard('failed_jobs');
     }
 
     /**
@@ -197,7 +197,7 @@ class RedisJobRepository implements JobRepository
     {
         $afterIndex = $afterIndex === null ? -1 : $afterIndex;
 
-        return $this->getJobs($this->connection()->zRange(
+        return $this->getJobs($this->connection()->ensureNotQueueing()->zRange(
             $type,
             $afterIndex + 1,
             $afterIndex + 50
@@ -211,7 +211,7 @@ class RedisJobRepository implements JobRepository
     {
         $minutes = $this->minutesForType($type);
 
-        return $this->connection()->zcount(
+        return $this->connection()->ensureNotQueueing()->zcount(
             $type,
             '-inf',
             CarbonImmutable::now()->subMinutes($minutes)->getTimestamp() * -1
@@ -408,7 +408,7 @@ class RedisJobRepository implements JobRepository
      */
     protected function updateRetryInformationOnParent(JobPayload $payload, bool $failed): void
     {
-        if ($retries = $this->connection()->hget($payload->retryOf(), 'retried_by')) {
+        if ($retries = $this->connection()->ensureNotQueueing()->hget($payload->retryOf(), 'retried_by')) {
             $retries = $this->updateRetryStatus(
                 $payload,
                 json_decode($retries, true),
@@ -515,7 +515,7 @@ class RedisJobRepository implements JobRepository
      */
     public function findFailed(string $id): ?stdClass
     {
-        $attributes = $this->connection()->hmget(
+        $attributes = $this->connection()->ensureNotQueueing()->hmget(
             $id,
             $this->keys
         );
@@ -588,7 +588,7 @@ class RedisJobRepository implements JobRepository
      */
     public function storeRetryReference(string $id, string $retryId): void
     {
-        $retries = json_decode($this->connection()->hget($id, 'retried_by') ?: '[]');
+        $retries = json_decode($this->connection()->ensureNotQueueing()->hget($id, 'retried_by') ?: '[]');
 
         $retries[] = [
             'id' => $retryId,
@@ -604,7 +604,7 @@ class RedisJobRepository implements JobRepository
      */
     public function deleteFailed(string $id): int
     {
-        return $this->connection()->zrem('failed_jobs', $id) !== 1
+        return $this->connection()->ensureNotQueueing()->zrem('failed_jobs', $id) !== 1
             ? 0
             : $this->connection()->del($id);
     }
@@ -618,7 +618,7 @@ class RedisJobRepository implements JobRepository
         $cursor = 0;
 
         do {
-            $result = $this->connection()->eval(
+            $result = $this->connection()->ensureNotQueueing()->eval(
                 LuaScripts::purge(),
                 2,
                 'recent_jobs',
