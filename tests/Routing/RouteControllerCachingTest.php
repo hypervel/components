@@ -40,6 +40,25 @@ class RouteControllerCachingTest extends RoutingTestCase
         $this->assertSame($first, $second);
     }
 
+    public function testReplacedActionIsUsedAfterTheRouteHasRun(): void
+    {
+        $router = $this->getRouter();
+        $route = $router->get('foo', UnboundController::class . '@index');
+
+        $this->assertSame('unbound', $router->dispatch(Request::create('foo', 'GET'))->getContent());
+        $this->assertSame(UnboundController::class, $route->getControllerClass());
+
+        $route->uses(fn (): string => 'closure');
+
+        $this->assertNull($route->getControllerClass());
+        $this->assertNull($route->getController());
+        $this->assertSame('closure', $router->dispatch(Request::create('foo', 'GET'))->getContent());
+
+        $route->uses(ScopedController::class . '@index');
+
+        $this->assertSame(ScopedController::class, $route->getControllerClass());
+    }
+
     public function testScopedControllerUsesContextNotRouteProperty(): void
     {
         $router = $this->getRouter();

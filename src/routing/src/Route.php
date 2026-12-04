@@ -213,6 +213,15 @@ class Route
     private ?bool $shouldCacheControllerOnRoute = null;
 
     /**
+     * The "uses" action last inspected, whether it names a controller, and its parsed callback.
+     *
+     * Kept with the value it was derived from, so replacing the action is noticed without a reset.
+     *
+     * @var null|array{0: mixed, 1: bool, 2: null|array}
+     */
+    private ?array $controllerAction = null;
+
+    /**
      * The cached controller dispatcher instance.
      */
     protected ?ControllerDispatcherContract $controllerDispatcher = null;
@@ -288,7 +297,14 @@ class Route
      */
     protected function isControllerAction(): bool
     {
-        return is_string($this->action['uses']) && ! $this->isSerializedClosure();
+        $uses = $this->action['uses'];
+
+        // A request asks this several times, so the answer is kept for the action it was derived from.
+        if ($this->controllerAction === null || $this->controllerAction[0] !== $uses) {
+            $this->controllerAction = [$uses, is_string($uses) && ! $this->isSerializedClosure(), null];
+        }
+
+        return $this->controllerAction[1];
     }
 
     /**
@@ -419,7 +435,13 @@ class Route
      */
     protected function parseControllerCallback(): array
     {
-        return Str::parseCallback($this->action['uses']);
+        $uses = $this->action['uses'];
+
+        if ($this->controllerAction !== null && $this->controllerAction[0] === $uses) {
+            return $this->controllerAction[2] ??= Str::parseCallback($uses);
+        }
+
+        return Str::parseCallback($uses);
     }
 
     /**
@@ -1711,6 +1733,7 @@ class Route
         $this->resolvedMiddleware = null;
         $this->router = null;
         $this->shouldCacheControllerOnRoute = null;
+        $this->controllerAction = null;
     }
 
     /**
