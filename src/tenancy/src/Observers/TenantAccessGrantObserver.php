@@ -32,6 +32,14 @@ class TenantAccessGrantObserver
     }
 
     /**
+     * Invalidate the cached decision after the grant is committed.
+     */
+    public function saved(TenantAccessGrant $grant): void
+    {
+        $this->repository->forgetGrant($grant);
+    }
+
+    /**
      * Invalidate grants removed by ordinary model writes or tenant purge.
      */
     public function deleted(TenantAccessGrant $grant): void

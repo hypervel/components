@@ -60,7 +60,7 @@ class ModelCacheCoordinator
     /**
      * Create a model cache coordinator.
      */
-    public function __construct(protected Container $container)
+    public function __construct(protected Container $container, protected bool $allowStackStores = false)
     {
     }
 
@@ -93,6 +93,7 @@ class ModelCacheCoordinator
         Closure $read,
         bool $cacheNull = true,
         ?Closure $writeCache = null,
+        ?int $nullTtl = null,
     ): mixed {
         if ($this->hasApplicableTransaction($source)) {
             return $read();
@@ -108,7 +109,7 @@ class ModelCacheCoordinator
         $lock = $this->lock($store, $key);
         $acquired = false;
         $result = $lock
-            ->get(function () use ($cache, $store, $key, $ttl, $read, $cacheNull, $writeCache, $lock, &$acquired): mixed {
+            ->get(function () use ($cache, $store, $key, $ttl, $read, $cacheNull, $writeCache, $nullTtl, $lock, &$acquired): mixed {
                 $acquired = true;
 
                 // A memoized read would repeat the miss above and hide a fill that
@@ -137,7 +138,7 @@ class ModelCacheCoordinator
 
                 $envelope = $this->envelope($value);
                 $published = ($writeCache === null ? $cache : $writeCache())
-                    ->put($key, $envelope, $ttl);
+                    ->put($key, $envelope, $value === null ? ($nullTtl ?? $ttl) : $ttl);
 
                 if ($published && $writeCache === null) {
                     $this->rememberEnvelope($store, $key, $envelope);
@@ -267,7 +268,11 @@ class ModelCacheCoordinator
             ? $store->getInnerStore()
             : $store;
 
-        if ($validatedStore instanceof StackStore || $validatedStore instanceof FailoverStore) {
+        if ($this->allowStackStores && $validatedStore instanceof StackStore && ! $validatedStore->supportsCoordinatedFills()) {
+            throw new UnsupportedModelCacheStoreException(sprintf('Coordinated fills for [%s] require a positive TTL cap on each upper layer and a stable lock-capable bottom store.', $validatedStore::class));
+        }
+
+        if (($validatedStore instanceof StackStore && ! $this->allowStackStores) || $validatedStore instanceof FailoverStore) {
             throw new UnsupportedModelCacheStoreException(sprintf(
                 'Model caching does not support cache store [%s] because stack and failover stores cannot guarantee that cached values and locks use the same backend.',
                 $validatedStore::class,

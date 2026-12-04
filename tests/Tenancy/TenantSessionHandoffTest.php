@@ -44,6 +44,7 @@ use Hypervel\Tests\Tenancy\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use RuntimeException;
@@ -528,6 +529,19 @@ class TenantSessionHandoffTest extends TestCase
         $this->assertNotNull($handoff->fresh()?->consumed_at);
         $this->assertInstanceOf(SessionHandoffConsumed::class, $consumed);
         $this->assertSame($handoff->id, $consumed->tokenId);
+    }
+
+    public function testClaimRequiresAnIndependentCommitBeforeChangingSessionState(): void
+    {
+        $connection = (new SessionHandoffToken)->getConnection();
+        $connection->beginTransaction();
+        try {
+            $this->expectException(LogicException::class);
+            $this->expectExceptionMessage('cannot be consumed inside an application transaction');
+            SessionHandoffToken::claim('unused');
+        } finally {
+            $connection->rollBack();
+        }
     }
 
     /**

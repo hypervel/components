@@ -257,7 +257,11 @@ class TenantImpersonationTest extends TestCase
         $targetGuard = Double::for(StatefulGuard::class)->strict();
         $targetUsers = Double::for(UserProvider::class)->strict();
         $targetUsers->expects('retrieveById')
-            ->returns($targetUser);
+            ->resolves(function () use ($targetTenant, $targetUser) {
+                $this->assertSame($targetTenant->id, $this->app->make(TenancyManager::class)->tenantKey());
+
+                return $targetUser;
+            });
         $guards = Double::for(StatefulGuardResolver::class)->strict();
         $guards->expects('resolve')->with('landlord')->returns([
             'guard' => $sourceGuard,
@@ -301,6 +305,7 @@ class TenantImpersonationTest extends TestCase
             );
         }
 
+        $this->assertSame($landlord->id, $this->app->make(TenancyManager::class)->tenantKey());
         $this->assertSame('authorization_denied', $reason);
         $this->assertSame(0, ImpersonationToken::query()->count());
     }

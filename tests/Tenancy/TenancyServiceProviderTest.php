@@ -177,6 +177,11 @@ class TenancyServiceProviderTest extends TestCase
                 . '/src/tenancy/database/publish/2026_07_23_000500_create_tenant_access_grants_table.php' => database_path(
                     'migrations/2026_07_23_000500_create_tenant_access_grants_table.php',
                 ),
+            ],
+            ServiceProvider::pathsToPublish(TenancyServiceProvider::class, 'tenancy-migrations'),
+        );
+        $this->assertSame(
+            [
                 dirname(__DIR__, 2)
                 . '/src/tenancy/database/publish/2026_07_23_000600_add_tenant_id_to_notifications_table.php' => database_path(
                     'migrations/2026_07_23_000600_add_tenant_id_to_notifications_table.php',
@@ -184,7 +189,7 @@ class TenancyServiceProviderTest extends TestCase
             ],
             ServiceProvider::pathsToPublish(
                 TenancyServiceProvider::class,
-                'tenancy-migrations',
+                'tenancy-notification-migrations',
             ),
         );
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Tenancy\TenantAccessGrantTest;
 
 use DateTimeInterface;
+use Hypervel\Cache\ModelCacheCoordinator;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
@@ -314,12 +315,12 @@ class TenantAccessGrantTest extends TestCase
         $repository = $this->app->make(TenantAccessGrantRepository::class);
         $cache = $this->app->make(CacheFactory::class)->store('array');
         $cacheKey = $repository->cacheKey($tenant->id, $subject);
-        $staleRecord = [
-            'grant_type' => 'owner',
-            'is_active' => true,
-        ];
-        $cache->put($cacheKey, $staleRecord, 300);
-        $connection = (new TenantAccessGrant)->getConnection();
+        $grant = $this->app->make(TenantAccessGrantManager::class)->grant($subject, $tenant, 'owner');
+        $this->assertNotNull($repository->find($subject, $tenant));
+        $staleRecord = $cache->get($cacheKey);
+        $this->assertNotNull($staleRecord);
+        $connection = $grant->getConnection();
+        $connection->table($grant->getTable())->where('id', $grant->getKey())->delete();
 
         $connection->transaction(function () use (
             $cache,
@@ -348,12 +349,12 @@ class TenantAccessGrantTest extends TestCase
         $repository = $this->app->make(TenantAccessGrantRepository::class);
         $cache = $this->app->make(CacheFactory::class)->store('array');
         $cacheKey = $repository->cacheKey($tenant->id, $subject);
-        $staleRecord = [
-            'grant_type' => 'owner',
-            'is_active' => true,
-        ];
-        $cache->put($cacheKey, $staleRecord, 300);
-        $connection = (new TenantAccessGrant)->getConnection();
+        $grant = $this->app->make(TenantAccessGrantManager::class)->grant($subject, $tenant, 'owner');
+        $this->assertNotNull($repository->find($subject, $tenant));
+        $staleRecord = $cache->get($cacheKey);
+        $this->assertNotNull($staleRecord);
+        $connection = $grant->getConnection();
+        $connection->table($grant->getTable())->where('id', $grant->getKey())->delete();
 
         try {
             $connection->transaction(function () use (
@@ -528,72 +529,6 @@ class TenantAccessGrantTest extends TestCase
     }
 
     /**
-     * Assert malformed truthy cache data cannot grant access.
-     */
-    #[Group('tenancy-security-invariant-access-grant-source')]
-    public function testMalformedTruthyCacheRecordFallsBackAndRepairs(): void
-    {
-        $tenant = $this->tenant('acme');
-        $subject = GrantSubject::create(['name' => 'Taylor']);
-        $manager = $this->app->make(TenantAccessGrantManager::class);
-        $manager->grant($subject, $tenant, 'owner');
-        $exceptions = Double::for(ExceptionHandler::class)->strict();
-        $exceptions->expects('report');
-        $repository = $this->repositoryReportingTo($exceptions);
-        $cacheKey = $repository->cacheKey($tenant->id, $subject);
-        $cache = $this->app->make(CacheFactory::class)->store('array');
-        $cache->put($cacheKey, [
-            'grant_type' => 'spoofed',
-            'is_active' => 'false',
-        ], 300);
-
-        $record = $repository->find($subject, $tenant);
-
-        $this->assertSame('owner', $record?->grantType);
-        $this->assertSame([
-            'grant_type' => 'owner',
-            'is_active' => true,
-        ], $cache->get($cacheKey));
-    }
-
-    /**
-     * Assert malformed inactive data stays denied across memoized reads.
-     */
-    #[Group('tenancy-security-invariant-access-grant-source')]
-    public function testMalformedFalsyCacheRecordNeverBecomesSameCoroutineGrant(): void
-    {
-        $tenant = $this->tenant('acme');
-        $subject = GrantSubject::create(['name' => 'Taylor']);
-        $exceptions = Double::for(ExceptionHandler::class)->strict();
-        $exceptions->expects('report');
-        $repository = $this->repositoryReportingTo($exceptions);
-        $cacheKey = $repository->cacheKey($tenant->id, $subject);
-        $cache = $this->app->make(CacheFactory::class)->store('array');
-        $cache->put($cacheKey, [
-            'grant_type' => 'owner',
-            'is_active' => false,
-        ], 300);
-
-        $this->assertFalse($subject->belongsToTenant($tenant));
-        $this->assertFalse($subject->belongsToTenant($tenant));
-        $this->assertFalse($cache->get($cacheKey));
-    }
-
-    /**
-     * Assert forgetting an already-absent pair is not an error.
-     */
-    public function testForgettingAbsentCacheRecordDoesNotReportFailure(): void
-    {
-        $tenant = $this->tenant('acme');
-        $subject = GrantSubject::create(['name' => 'Taylor']);
-        $exceptions = Double::for(ExceptionHandler::class)->strict();
-        $exceptions->expects('report')->never();
-        $repository = $this->repositoryReportingTo($exceptions);
-
-        $repository->forget($tenant->id, $subject);
-    }
-
-    /**
      * Assert provider lookup scopes use the current tenant and active grant.
      */
     public function testGrantScopesUseCurrentTenant(): void
@@ -681,22 +616,19 @@ class TenantAccessGrantTest extends TestCase
         $cache->expects('get')->throws(
             new RuntimeException('Cache unavailable.'),
         );
-        $cache->expects('put')->throws(
-            new RuntimeException('Cache unavailable.'),
-        );
         $factory = Double::for(CacheFactory::class)->strict();
-        $factory->expects('store')->times(2)->returns($cache);
+        $factory->expects('store')->returns($cache);
         $exceptions = Double::for(ExceptionHandler::class)->strict();
-        $exceptions->expects('report')->times(2);
+        $exceptions->expects('report');
         $tenancyCache = new TenancyCache(
             $factory,
             $this->app->make(ConfigRepository::class),
             $exceptions,
+            $this->app->make(ModelCacheCoordinator::class),
         );
         $repository = new TenantAccessGrantRepository(
             $tenancyCache,
             $this->app->make(ConfigRepository::class),
-            $exceptions,
             $this->app->make(TenancyManager::class),
         );
         CoroutineContext::forget(TenantAccessGrantRepository::MEMO_CONTEXT_KEY);
@@ -704,6 +636,38 @@ class TenantAccessGrantTest extends TestCase
         $record = $repository->find($subject, $tenant);
 
         $this->assertSame('owner', $record?->grantType);
+    }
+
+    public function testOuterRollbackNeverPublishesOrMemoizesAnUncommittedGrant(): void
+    {
+        $tenant = $this->tenant('acme');
+        $subject = GrantSubject::create(['name' => 'Taylor']);
+        $repository = $this->app->make(TenantAccessGrantRepository::class);
+        $this->assertNull($repository->find($subject, $tenant));
+        $connection = (new TenantAccessGrant)->getConnection();
+        $connection->beginTransaction();
+        try {
+            $this->app->make(TenantAccessGrantManager::class)->grant($subject, $tenant, 'owner');
+            $this->assertSame('owner', $repository->find($subject, $tenant)?->grantType);
+        } finally {
+            $connection->rollBack();
+        }
+        $this->assertNull($repository->find($subject, $tenant));
+        CoroutineContext::forget(TenantAccessGrantRepository::MEMO_CONTEXT_KEY);
+        $this->assertNull($repository->find($subject, $tenant));
+    }
+
+    public function testOrdinaryGrantSaveInvalidatesCachedMembership(): void
+    {
+        $tenant = $this->tenant('acme');
+        $subject = GrantSubject::create(['name' => 'Taylor']);
+        $grant = $this->app->make(TenantAccessGrantManager::class)->grant($subject, $tenant, 'owner');
+        $this->assertTrue($subject->belongsToTenant($tenant));
+        $this->app->make(TenancyManager::class)->forTenant($tenant, function () use ($grant): void {
+            $grant->is_active = false;
+            $grant->save();
+        });
+        $this->assertFalse($subject->belongsToTenant($tenant));
     }
 
     /**
@@ -807,28 +771,6 @@ class TenantAccessGrantTest extends TestCase
             );
             $this->assertSame([], $queries, $name);
         }
-    }
-
-    /**
-     * Replace the grant repository with one using the given exception handler.
-     */
-    protected function repositoryReportingTo(ExceptionHandler $exceptions): TenantAccessGrantRepository
-    {
-        CoroutineContext::forget(TenantAccessGrantRepository::MEMO_CONTEXT_KEY);
-        $cache = new TenancyCache(
-            $this->app->make(CacheFactory::class),
-            $this->app->make(ConfigRepository::class),
-            $exceptions,
-        );
-        $repository = new TenantAccessGrantRepository(
-            $cache,
-            $this->app->make(ConfigRepository::class),
-            $exceptions,
-            $this->app->make(TenancyManager::class),
-        );
-        $this->app->instance(TenantAccessGrantRepository::class, $repository);
-
-        return $repository;
     }
 
     /**

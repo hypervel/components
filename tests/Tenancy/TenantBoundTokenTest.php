@@ -187,9 +187,18 @@ class TenantBoundTokenTest extends TestCase
         $token = TenantBoundTokenFixture::create();
         $tenant->status = TenantStatus::Archived;
 
-        $this->expectException(TenantArchivedException::class);
+        $deleting = false;
+        TenantBoundTokenFixture::deleting(static function () use (&$deleting): void {
+            $deleting = true;
+        });
 
-        $token->delete();
+        try {
+            $token->delete();
+            $this->fail('An archived tenant must not delete credentials.');
+        } catch (TenantArchivedException) {
+            $this->assertDatabaseHas($token->getTable(), ['id' => $token->getKey()]);
+            $this->assertFalse($deleting, 'The ownership observer must reject the change before subsequent deletion listeners run.');
+        }
     }
 
     /**

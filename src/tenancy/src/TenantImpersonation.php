@@ -167,7 +167,7 @@ class TenantImpersonation
 
         $target = $this->guards->resolve($targetRole->guard)
             ?? throw $this->invalidGuard($targetRole->guard);
-        $resolvedUser = $target['users']->retrieveById($userId);
+        $resolvedUser = $this->tenancy->forTenant($targetTenant, fn () => $target['users']->retrieveById($userId));
 
         if (
             ! $resolvedUser instanceof HasTenantAccess

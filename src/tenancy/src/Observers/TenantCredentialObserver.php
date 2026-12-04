@@ -59,5 +59,7 @@ class TenantCredentialObserver
                 ? TenantMismatchException::onDelete($model::class, $owner, $tenantKey)
                 : TenantMismatchException::onUpdate($model::class, $owner, $tenantKey);
         }
+
+        $this->tenancy->ensureTenantWriteAllowed($model::class);
     }
 }

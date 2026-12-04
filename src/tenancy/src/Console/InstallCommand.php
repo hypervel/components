@@ -38,7 +38,7 @@ class InstallCommand extends Command
             'Add HasTenantAccessGrants to global authenticatable models that may access tenants.',
         );
         $this->line(
-            'Add TenantNotifiable to models that write database notifications.',
+            'If you use database notifications, create and migrate the notifications table before publishing the [tenancy-notification-migrations] tag. Add TenantNotifiable to the models that write notifications.',
         );
         $this->line(
             'Include the package tenant-cors.php routes inside each path-resolved tenant route group.',

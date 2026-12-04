@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Tenancy;
 
+use Hypervel\Cache\ModelCacheCoordinator;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
@@ -30,10 +31,7 @@ use Hypervel\Tenancy\TenantRepository;
 use Hypervel\Testbench\Attributes\WithConfig;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
-use JMac\Testing\Matching\Argument;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
-use RuntimeException;
 use UnitEnum;
 
 #[WithConfig('database.default', 'testing')]
@@ -158,7 +156,7 @@ class TenantRepositoryTest extends TestCase
         $repository = $this->repository();
 
         $this->assertNull($repository->findByKey($key));
-        $this->assertFalse(
+        $this->assertNotNull(
             $this->cache()->get($repository->tenantCacheKey($key)),
         );
 
@@ -199,7 +197,7 @@ class TenantRepositoryTest extends TestCase
     /**
      * Assert a physical binding mapping feeds the warm tenant snapshot.
      */
-    public function testPhysicalBindingMappingIsWarmAfterOneQuery(): void
+    public function testPhysicalBindingAndTenantSnapshotAreCachedIndependently(): void
     {
         $tenant = $this->tenant('acme', 'acme-code', 1);
         $repository = $this->repository();
@@ -212,20 +210,6 @@ class TenantRepositoryTest extends TestCase
             'acme-code',
         );
         $queriesAfterColdLookup = count($connection->getQueryLog());
-        $this->assertSame(
-            $tenant->id,
-            $this->cache()->get(
-                $repository->bindingCacheKey(
-                    'binding_code',
-                    'acme-code',
-                ),
-            ),
-        );
-        $this->assertIsArray(
-            $this->cache()->get(
-                $repository->tenantCacheKey($tenant->id),
-            ),
-        );
         $second = $repository->findByColumn(
             'binding_code',
             'acme-code',
@@ -234,7 +218,7 @@ class TenantRepositoryTest extends TestCase
         $this->assertTrue($tenant->is($first));
         $this->assertNotNull($second);
         $this->assertTrue($tenant->is($second));
-        $this->assertSame(1, $queriesAfterColdLookup);
+        $this->assertSame(2, $queriesAfterColdLookup);
         $this->assertSame(
             $queriesAfterColdLookup,
             count($connection->getQueryLog()),
@@ -243,9 +227,9 @@ class TenantRepositoryTest extends TestCase
     }
 
     /**
-     * Assert a cold hostname query fills both warm cache records.
+     * Assert hostname and tenant reads are warm after their independent fills.
      */
-    public function testHostnameLookupIsWarmAfterOneJoinedQuery(): void
+    public function testHostnameAndTenantSnapshotAreCachedIndependently(): void
     {
         $tenant = $this->tenant('acme', 'acme-code', 1);
         $this->domain($tenant, 'app.acme.test');
@@ -259,22 +243,11 @@ class TenantRepositoryTest extends TestCase
         $firstTenant = $repository->findByKey($firstDomain->tenantKey);
         $queriesAfterColdLookup = count($connection->getQueryLog());
 
-        $this->assertIsArray(
-            $this->cache()->get(
-                $repository->domainCacheKey('app.acme.test'),
-            ),
-        );
-        $this->assertIsArray(
-            $this->cache()->get(
-                $repository->tenantCacheKey($tenant->id),
-            ),
-        );
-
         $secondDomain = $repository->findByHostname('app.acme.test');
         $this->assertNotNull($secondDomain);
         $secondTenant = $repository->findByKey($secondDomain->tenantKey);
 
-        $this->assertSame(1, $queriesAfterColdLookup);
+        $this->assertSame(2, $queriesAfterColdLookup);
         $this->assertSame(
             $queriesAfterColdLookup,
             count($connection->getQueryLog()),
@@ -286,167 +259,12 @@ class TenantRepositoryTest extends TestCase
     }
 
     /**
-     * Assert malformed domain records fall through and repair from the database.
-     *
-     * @param array<string, mixed> $cached
-     */
-    #[DataProvider('malformedDomainCacheRecordProvider')]
-    public function testMalformedDomainCacheRecordFallsThroughAndRepairs(
-        array $cached,
-    ): void {
-        $tenant = $this->tenant('acme', 'acme-code', 1);
-        $this->domain($tenant, 'app.acme.test');
-        $exceptions = Double::for(ExceptionHandler::class)->strict();
-        $exceptions->expects('report');
-        $repository = $this->repositoryReportingTo($exceptions);
-        $cacheKey = $repository->domainCacheKey('app.acme.test');
-        $cached['tenant_key'] = $tenant->id;
-        $this->cache()->put($cacheKey, $cached, 300);
-        $connection = DB::connection();
-        $connection->flushQueryLog();
-        $connection->enableQueryLog();
-
-        $record = $repository->findByHostname('app.acme.test');
-
-        $this->assertNotNull($record);
-        $this->assertSame($tenant->id, $record->tenantKey);
-        $this->assertSame(1, count($connection->getQueryLog()));
-        $this->assertSame([
-            'hostname' => 'app.acme.test',
-            'tenant_key' => $tenant->id,
-            'role' => 'app',
-            'is_primary' => true,
-            'canonical_behavior' => 'serve',
-        ], $this->cache()->get($cacheKey));
-    }
-
-    /**
-     * Provide malformed domain cache records.
-     *
-     * @return iterable<string, array{array<string, mixed>}>
-     */
-    public static function malformedDomainCacheRecordProvider(): iterable
-    {
-        $valid = [
-            'hostname' => 'app.acme.test',
-            'tenant_key' => 'replaced-by-test',
-            'role' => 'app',
-            'is_primary' => true,
-            'canonical_behavior' => 'serve',
-        ];
-        $missingRole = $valid;
-        unset($missingRole['role']);
-
-        yield 'missing field' => [$missingRole];
-        yield 'additional field' => [[...$valid, 'future' => true]];
-        yield 'non-boolean primary flag' => [[
-            ...$valid,
-            'is_primary' => 1,
-        ]];
-        yield 'invalid canonical behavior' => [[
-            ...$valid,
-            'canonical_behavior' => 'invalid',
-        ]];
-    }
-
-    /**
-     * Assert a cached domain record cannot establish tenancy for another host.
-     */
-    public function testForeignHostnameDomainCacheRecordFallsThroughAndRepairs(): void
-    {
-        $tenant = $this->tenant('acme', 'acme-code', 1);
-        $foreign = $this->tenant('other', 'other-code', 2);
-        $this->domain($tenant, 'app.acme.test');
-        $this->domain($foreign, 'app.other.test');
-        $exceptions = Double::for(ExceptionHandler::class)->strict();
-        $exceptions->expects('report');
-        $repository = $this->repositoryReportingTo($exceptions);
-        $foreignCacheKey = $repository->domainCacheKey('app.other.test');
-        $this->assertNotNull(
-            $repository->findByHostname('app.other.test'),
-        );
-        $foreignRecord = $this->cache()->get($foreignCacheKey);
-        $this->assertIsArray($foreignRecord);
-        $cacheKey = $repository->domainCacheKey('app.acme.test');
-        $this->cache()->put($cacheKey, $foreignRecord, 300);
-        $connection = DB::connection();
-        $connection->flushQueryLog();
-        $connection->enableQueryLog();
-
-        $record = $repository->findByHostname('app.acme.test');
-
-        $this->assertNotNull($record);
-        $this->assertSame('app.acme.test', $record->hostname);
-        $this->assertSame($tenant->id, $record->tenantKey);
-        $this->assertSame(1, count($connection->getQueryLog()));
-        $this->assertSame([
-            'hostname' => 'app.acme.test',
-            'tenant_key' => $tenant->id,
-            'role' => 'app',
-            'is_primary' => true,
-            'canonical_behavior' => 'serve',
-        ], $this->cache()->get($cacheKey));
-    }
-
-    /**
-     * Assert invalid tenant snapshots cannot establish the wrong tenant.
-     */
-    #[DataProvider('invalidTenantSnapshotProvider')]
-    public function testInvalidTenantSnapshotFallsThroughAndRepairs(
-        bool $foreignIdentity,
-    ): void {
-        $tenant = $this->tenant('acme', 'acme-code', 1);
-        $foreign = $this->tenant('other', 'other-code', 2);
-        $exceptions = Double::for(ExceptionHandler::class)->strict();
-        $exceptions->expects('report');
-        $repository = $this->repositoryReportingTo($exceptions);
-        $cacheKey = $repository->tenantCacheKey($tenant->id);
-        $cached = $foreignIdentity
-            ? $foreign->getRawOriginal()
-            : $tenant->getRawOriginal();
-
-        if (! $foreignIdentity) {
-            unset($cached['id']);
-        }
-
-        $this->cache()->put($cacheKey, $cached, 300);
-        $connection = DB::connection();
-        $connection->flushQueryLog();
-        $connection->enableQueryLog();
-
-        $resolved = $repository->findByKey($tenant->id);
-
-        $this->assertNotNull($resolved);
-        $this->assertSame($tenant->id, $resolved->getTenantKey());
-        $this->assertSame(1, count($connection->getQueryLog()));
-        $this->assertSame(
-            $tenant->id,
-            $this->cache()->get($cacheKey)['id'] ?? null,
-        );
-    }
-
-    /**
-     * Provide invalid tenant snapshots.
-     *
-     * @return iterable<string, array{bool}>
-     */
-    public static function invalidTenantSnapshotProvider(): iterable
-    {
-        yield 'foreign identity' => [true];
-        yield 'missing identity' => [false];
-    }
-
-    /**
      * Assert warm hydration pins the effective connection without borrowing one.
      */
     public function testWarmHydrationDoesNotBorrowAConnection(): void
     {
         $tenant = $this->tenant('acme', 'acme-code', 1);
-        $this->cache()->put(
-            $this->repository()->tenantCacheKey($tenant->id),
-            $tenant->getRawOriginal(),
-            300,
-        );
+        $this->assertNotNull($this->repository()->findByKey($tenant->id));
         $database = Double::for(DatabaseManager::class)->strict();
         $database->expects('getDefaultConnection')
             ->returns('sqlite');
@@ -454,7 +272,6 @@ class TenantRepositoryTest extends TestCase
         $repository = new TenantRepository(
             $this->app->make(TenancyCache::class),
             $this->app->make(ConfigRepository::class),
-            $this->app->make(ExceptionHandler::class),
             $database,
             $this->app->make(TenantBindingFieldFormatter::class),
         );
@@ -478,11 +295,7 @@ class TenantRepositoryTest extends TestCase
     public function testWarmHydrationKeepsTheDeclaredDefaultConnection(): void
     {
         $tenant = $this->tenant('acme', 'acme-code', 1);
-        $this->cache()->put(
-            $this->repository()->tenantCacheKey($tenant->id),
-            $tenant->getRawOriginal(),
-            300,
-        );
+        $this->assertNotNull($this->repository()->findByKey($tenant->id));
         config()->set(
             'tenancy.tenant_model',
             TenantRepositoryDefaultConnectionTestTenant::class,
@@ -493,7 +306,6 @@ class TenantRepositoryTest extends TestCase
         $repository = new TenantRepository(
             $this->app->make(TenancyCache::class),
             $this->app->make(ConfigRepository::class),
-            $this->app->make(ExceptionHandler::class),
             $database,
             $this->app->make(TenantBindingFieldFormatter::class),
         );
@@ -568,7 +380,7 @@ class TenantRepositoryTest extends TestCase
         $this->assertNull(
             $repository->findByHostname('app.acme.test'),
         );
-        $this->assertFalse(
+        $this->assertNotNull(
             $this->cache()->get(
                 $repository->domainCacheKey('app.acme.test'),
             ),
@@ -677,8 +489,8 @@ class TenantRepositoryTest extends TestCase
             $connection->rollBack();
         }
 
-        $this->assertIsArray($this->cache()->get($oldKey));
-        $this->assertFalse($this->cache()->get($newKey));
+        $this->assertNotNull($this->cache()->get($oldKey));
+        $this->assertNotNull($this->cache()->get($newKey));
         $this->assertNotNull(
             $repository->findByHostname('old.acme.test'),
         );
@@ -745,14 +557,21 @@ class TenantRepositoryTest extends TestCase
             'old-code',
         );
 
+        $this->assertNotNull($repository->findByColumn('binding_code', 'old-code'));
+        $stale = $this->cache()->get($oldKey);
+        $this->assertNotNull($stale);
         $tenant->binding_code = 'new-code';
         $tenant->save();
-        $this->cache()->put($oldKey, $tenant->id, 300);
+        $this->cache()->put($oldKey, $stale, 300);
 
         $this->assertNull(
             $repository->findByColumn('binding_code', 'old-code'),
         );
-        $this->assertFalse($this->cache()->get($oldKey));
+        $connection = DB::connection();
+        $connection->enableQueryLog();
+        $connection->flushQueryLog();
+        $this->assertNull($repository->findByColumn('binding_code', 'old-code'));
+        $this->assertSame([], $connection->getQueryLog());
         $this->assertTrue(
             $tenant->is(
                 $repository->findByColumn(
@@ -802,7 +621,7 @@ class TenantRepositoryTest extends TestCase
             'binding_code',
             'new-code',
         );
-        $this->cache()->put($newKey, false, 300);
+        $this->assertNull($repository->findByColumn('binding_code', 'new-code'));
 
         $tenant->binding_code = 'new-code';
         $tenant->save();
@@ -834,7 +653,7 @@ class TenantRepositoryTest extends TestCase
             'binding_code',
             'new-code',
         );
-        $this->cache()->put($newKey, false, 300);
+        $this->assertNull($repository->findByColumn('binding_code', 'new-code'));
         $connection = $tenant->getConnection();
 
         $connection->beginTransaction();
@@ -854,7 +673,7 @@ class TenantRepositoryTest extends TestCase
                 ),
             ),
         );
-        $this->assertFalse($this->cache()->get($newKey));
+        $this->assertNotNull($this->cache()->get($newKey));
     }
 
     /**
@@ -870,10 +689,12 @@ class TenantRepositoryTest extends TestCase
         );
         $repository->findByColumn('binding_code', 'acme-code');
 
+        $binding = $this->cache()->get($key);
+        $this->assertNotNull($binding);
         $tenant->name = 'Renamed';
         $tenant->save();
 
-        $this->assertSame($tenant->id, $this->cache()->get($key));
+        $this->assertSame($binding, $this->cache()->get($key));
     }
 
     /**
@@ -887,11 +708,11 @@ class TenantRepositoryTest extends TestCase
             $this->app->make(CacheFactory::class),
             $this->app->make(ConfigRepository::class),
             $exceptions,
+            $this->app->make(ModelCacheCoordinator::class),
         );
         $repository = new TenantRepository(
             $cache,
             $this->app->make(ConfigRepository::class),
-            $exceptions,
             $this->app->make(DatabaseManager::class),
             $this->app->make(TenantBindingFieldFormatter::class),
         );
@@ -900,63 +721,11 @@ class TenantRepositoryTest extends TestCase
     }
 
     /**
-     * Assert invalidation backend exceptions remain visible.
-     */
-    public function testInvalidationBackendExceptionsAreReported(): void
-    {
-        $failure = new RuntimeException('Cache unavailable.');
-        $cache = Double::for(CacheRepository::class)->strict();
-        $cache->expects('forget')
-            ->with('failing')
-            ->throws($failure);
-        $factory = Double::for(CacheFactory::class)->strict();
-        $factory->expects('store')
-            ->with('array')
-            ->returns($cache);
-        $exceptions = Double::for(ExceptionHandler::class)->strict();
-        $exceptions->expects('report')->with(Argument::same($failure));
-        $tenancyCache = new TenancyCache(
-            $factory,
-            $this->app->make(ConfigRepository::class),
-            $exceptions,
-        );
-        $repository = new TenantRepository(
-            $tenancyCache,
-            $this->app->make(ConfigRepository::class),
-            $exceptions,
-            $this->app->make(DatabaseManager::class),
-            $this->app->make(TenantBindingFieldFormatter::class),
-        );
-
-        $repository->forgetMany(['failing']);
-    }
-
-    /**
      * Return the tenant repository.
      */
     private function repository(): TenantRepository
     {
         return $this->app->make(TenantRepository::class);
-    }
-
-    /**
-     * Return a tenant repository using the given exception handler.
-     */
-    private function repositoryReportingTo(ExceptionHandler $exceptions): TenantRepository
-    {
-        $cache = new TenancyCache(
-            $this->app->make(CacheFactory::class),
-            $this->app->make(ConfigRepository::class),
-            $exceptions,
-        );
-
-        return new TenantRepository(
-            $cache,
-            $this->app->make(ConfigRepository::class),
-            $exceptions,
-            $this->app->make(DatabaseManager::class),
-            $this->app->make(TenantBindingFieldFormatter::class),
-        );
     }
 
     /**

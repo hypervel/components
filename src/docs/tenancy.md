@@ -114,12 +114,10 @@ composer require hypervel/tenancy
 
 The service provider is discovered automatically and loads the migrations for
 tenants, domains, handoffs, impersonations, and purges. Run the install command
-to publish the configuration and the optional migrations for access grants and
-database notifications:
+to publish the configuration and the access-grant migration:
 
 ```shell
 php artisan tenancy:install
-php artisan migrate
 ```
 
 If your application uses Sanctum, publish the replacement personal access
@@ -136,9 +134,12 @@ Passport applications also use replacement migrations. Configure the application
 models and server mode before publishing them, as described under
 [Passport](#passport).
 
-After installation, run the schema and configuration check:
+For Saloon connected accounts, publish the [tenant-aware account migration](#saloon).
+For database notifications, follow the [notifications setup](#database-notifications).
+After publishing the migrations your application needs, migrate and check the schema:
 
 ```shell
+php artisan migrate
 php artisan tenancy:schema:check
 ```
 
@@ -625,6 +626,9 @@ Route::prefix('/{tenant}')
     ->middleware([
         'tenancy.resolve:app',
         'tenancy.require',
+        'tenancy.session',
+        'auth',
+        'tenancy.access',
     ])
     ->group(function () {
         Route::get('/projects', ProjectController::class);
@@ -835,10 +839,15 @@ as the target. Landlord origins use a separate exact allowlist and never
 inherit the application's general CORS origins.
 
 For path-resolved tenant routes, include the package preflight route inside
-the same route group:
+the same route group. On a shared host, keep the tenant URLs outside the
+application-wide `cors.paths`. Otherwise the global CORS middleware can answer a
+preflight before the tenant is resolved and add its own headers to a tenant response.
+For example, with tenant URLs under `t/*`, limit the global paths to the central API
+or register `HandleCors::skipWhen(fn (Request $request) => $request->is('t/*'))`
+at application boot.
 
 ```php
-Route::prefix('/{tenant}')
+Route::prefix('/t/{tenant}')
     ->middleware(['tenancy.resolve:app', 'tenancy.cors'])
     ->group(function () {
         require base_path('vendor/hypervel/tenancy/routes/tenant-cors.php');
@@ -1032,6 +1041,36 @@ from `end()`:
 return $impersonation->end();
 ```
 
+Issuance is application code. The default authorization hook allows an eligible
+landlord actor to impersonate an eligible customer user. To limit issuance to
+staff with permission, evaluate your application policy in the hook:
+
+```php
+use Hypervel\Contracts\Auth\Authenticatable;
+use Hypervel\Support\Facades\Gate;
+use Hypervel\Tenancy\Contracts\HasTenantAccess;
+use Hypervel\Tenancy\Contracts\Tenant;
+use Hypervel\Tenancy\TenantImpersonation;
+
+class StaffImpersonation extends TenantImpersonation
+{
+    protected function authorize(Authenticatable $actor, Authenticatable&HasTenantAccess $target, Tenant $tenant): bool
+    {
+        return Gate::forUser($actor)->allows('impersonate', [$target, $tenant]);
+    }
+}
+```
+
+Bind the implementation in your application service provider's `register` method:
+
+```php
+$this->app->singleton(TenantImpersonation::class, StaffImpersonation::class);
+```
+
+A handoff or impersonation token is consumed on first presentation, including
+a rejected attempt. Consume the token outside an application database transaction
+so a later rollback cannot make a login link usable again.
+
 Consumed records are retained for the number of days configured by
 `tenancy.impersonation.retention_days`. An activity log may use the current
 impersonation and the `ImpersonationStarted` and `ImpersonationEnded` events to
@@ -1065,11 +1104,25 @@ the tenant-scoped `TenantNotification` model for database notifications. New
 notifications receive the current tenant UUID and can only be queried by that
 tenant. A write throws when no tenant is current or the tenant is read-only.
 
-The `tenancy:install` command publishes a migration that adds the required
-`tenant_id` foreign key to the `notifications` table. If the table already
-contains notifications, update the migration to assign their tenant before
-making the column required. The published migration does not guess an owner
-for existing data.
+If your application doesn't have a notifications table, create it first:
+
+```shell
+php artisan make:notifications-table
+php artisan migrate
+```
+
+Then publish the migration that adds the required `tenant_id` foreign key:
+
+```shell
+php artisan vendor:publish --tag=tenancy-notification-migrations
+```
+
+If the table already contains notifications, edit the migration to assign a
+tenant to each row before making the column required. Then run:
+
+```shell
+php artisan migrate
+```
 
 <a name="queues-and-coroutines"></a>
 ## Queues and Coroutines
@@ -1184,10 +1237,21 @@ the transmitted channel name.
 <a name="cache-redis-and-rate-limiting"></a>
 ## Cache, Redis, and Rate Limiting
 
-The package's tenant resolution cache uses `tenancy.cache.store`. A stack store
-is a good default because it can place a small worker-local cache in front of a
-shared Redis store. Missing tenants and domains use the shorter
-`negative_ttl`.
+Tenant, domain, and access-grant lookups use `tenancy.cache.store`. The default
+stack checks each server's Swoole table before Redis. If you configure your own
+stack, give each local layer a short `ttl` and use Redis or another store that
+supports renewable locks as the shared bottom layer. You can also use Redis alone.
+
+The shared store caches records for `tenancy.cache.ttl` seconds and missing
+records for `tenancy.cache.negative_ttl` seconds. If the cache is unavailable,
+lookups read the database. If clearing an entry fails after a change commits,
+the caller receives the error.
+
+> [!WARNING]
+> After a tenant is suspended or a grant is revoked, another server may use its
+> local copy until it expires. The default stack limits this to three seconds.
+> A request that already resolved its tenant or checked a grant keeps that
+> decision for the rest of the request. See [Building Cache Stacks](/docs/{{version}}/cache#building-cache-stacks).
 
 For application data, configure a tenant cache store over an array or Redis
 store:
@@ -1303,6 +1367,10 @@ import completion. Applications should not change it directly.
 
 A provisioning tenant created by an import is also read-only. It cannot be
 activated manually; resume the import or purge the failed import instead.
+
+Before archiving for export, run `php artisan tenants:maintenance <tenant>`
+and let existing tenant requests and jobs finish. They keep the tenant state
+they resolved at the start of their work.
 
 Archiving records the recovery deadline from `tenancy.purge.grace_days`.
 Restore is allowed while that window remains open. Closing the recovery window
@@ -1533,6 +1601,9 @@ fingerprint. It contains tenant-owned database rows and the identifiers needed
 for import. Sessions, single-use credentials, cache entries, files, and search
 documents are not included.
 
+For very wide rows, lower `tenancy.data_operations.chunk_size` before export
+to reduce memory use per object.
+
 Treat archives as trusted administrator files. Their checksums detect
 corruption, but the files are not signed for untrusted input.
 
@@ -1575,7 +1646,6 @@ a separate management connection:
 
 ```env
 TENANCY_RLS_ENABLED=true
-TENANCY_RLS_CONNECTION=pgsql
 TENANCY_RLS_MANAGEMENT_CONNECTION=pgsql_management
 TENANCY_RLS_OWNER_ROLE=app_owner
 ```
@@ -2737,7 +2807,7 @@ The package registers these command groups:
 
 | Command | Purpose |
 |---|---|
-| `tenancy:install` | Publish configuration and the access-grant and notification migrations |
+| `tenancy:install` | Publish configuration and the access-grant migration |
 | `tenancy:schema:check` | Validate live schema and data-operation configuration |
 | `tenancy:explain-host` | Explain how a hostname and optional role resolve |
 | `tenancy:rls` | Apply and verify PostgreSQL row-level security |

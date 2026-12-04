@@ -1039,10 +1039,6 @@ class TenantImporter
                 continue;
             }
 
-            foreach ($node->deferredColumns() as $column) {
-                $transformed['canonical'][$column] = null;
-            }
-
             $prepared[] = $transformed;
         }
 
@@ -1065,6 +1061,15 @@ class TenantImporter
                     $tenantKey,
                     (string) $row['canonical']['type'],
                 );
+            }
+
+            // Restore writes all deferred columns together. A replay may see the
+            // initial nulls or the exact values already restored from this archive.
+            $deferred = $node->deferredColumns();
+            if ($actual === null || array_all($deferred, static fn (string $column): bool => $actual[$column] === null)) {
+                foreach ($deferred as $column) {
+                    $row['canonical'][$column] = null;
+                }
             }
 
             if ($actual !== null) {

@@ -2,6 +2,8 @@
 
 ## Release preparation
 
+- After December 5, 2026, remove the cooldown exception for `web-token/jwt-library` 4.3.1 from the root `composer.json`. Keep the `^4.3.1` minimum.
+
 - Replace `psy/psysh` `dev-main` in the root and `src/tinker` manifests with the first stable release containing PsySH #951–#954 and #972. The latest stable release, v0.12.24, predates those changes.
 
 ## Authentication

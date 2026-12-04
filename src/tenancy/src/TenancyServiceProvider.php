@@ -7,6 +7,7 @@ namespace Hypervel\Tenancy;
 use Hypervel\Broadcasting\Broadcasters\Broadcaster;
 use Hypervel\Cache\AbstractArrayStore;
 use Hypervel\Cache\CacheManager;
+use Hypervel\Cache\ModelCacheCoordinator;
 use Hypervel\Cache\RedisStore;
 use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Console\Scheduling\Schedule;
@@ -37,6 +38,7 @@ use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Session\Middleware\StartSession;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Tenancy\Broadcasting\TenantChannelPrefixer;
+use Hypervel\Tenancy\Cache\TenancyCache;
 use Hypervel\Tenancy\Cache\TenantCacheStore;
 use Hypervel\Tenancy\Console\ActivateTenantCommand;
 use Hypervel\Tenancy\Console\ActivateTenantDomainCommand;
@@ -123,6 +125,10 @@ class TenancyServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->when(TenancyCache::class)
+            ->needs(ModelCacheCoordinator::class)
+            ->give(static fn (ContainerContract $app): ModelCacheCoordinator => new ModelCacheCoordinator($app, allowStackStores: true));
+
         $this->mergeConfigFrom(
             dirname(__DIR__) . '/config/tenancy.php',
             'tenancy',
@@ -288,11 +294,14 @@ class TenancyServiceProvider extends ServiceProvider
                 . '/database/publish/2026_07_23_000500_create_tenant_access_grants_table.php' => database_path(
                     'migrations/2026_07_23_000500_create_tenant_access_grants_table.php',
                 ),
+            ], 'tenancy-migrations');
+
+            $this->publishesMigrations([
                 dirname(__DIR__)
                 . '/database/publish/2026_07_23_000600_add_tenant_id_to_notifications_table.php' => database_path(
                     'migrations/2026_07_23_000600_add_tenant_id_to_notifications_table.php',
                 ),
-            ], 'tenancy-migrations');
+            ], 'tenancy-notification-migrations');
 
             $this->publishesMigrations([
                 dirname(__DIR__)

@@ -6,11 +6,9 @@ namespace Hypervel\Tenancy;
 
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Config\Repository;
-use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Tenancy\Cache\TenancyCache;
 use Hypervel\Tenancy\Contracts\Tenant;
-use Hypervel\Tenancy\Exceptions\TenancyException;
 use Hypervel\Tenancy\Models\TenantAccessGrant;
 
 class TenantAccessGrantRepository
@@ -26,7 +24,6 @@ class TenantAccessGrantRepository
     public function __construct(
         protected TenancyCache $cache,
         protected Repository $config,
-        protected ExceptionHandler $exceptions,
         protected TenancyManager $tenancy,
     ) {
     }
@@ -42,96 +39,59 @@ class TenantAccessGrantRepository
             ? $tenant->getTenantKey()
             : $tenant;
         $cacheKey = $this->cacheKey($tenantKey, $subject);
+        $read = function () use ($tenantKey, $subject): ?array {
+            $grant = $this->tenancy->withoutTenantScope(
+                fn (): ?TenantAccessGrant => $this->newGrantModel()->newQuery()->useWritePdo()
+                    ->where('tenant_id', $tenantKey)
+                    ->where('subject_type', $subject->getMorphClass())
+                    ->where('subject_id', (string) $subject->getKey())
+                    ->first(),
+            );
+
+            return $grant !== null && $grant->is_active ? [
+                'grant_type' => $grant->grant_type,
+                'is_active' => true,
+            ] : null;
+        };
+
+        if ($this->cache->hasApplicableTransaction($this->newGrantModel(...))) {
+            return $this->decodeRecord($read());
+        }
+
         $memo = $this->memo();
 
         if (array_key_exists($cacheKey, $memo)) {
             return $memo[$cacheKey];
         }
 
-        $cached = $this->cache->get($cacheKey);
-
-        if ($cached === false) {
-            $this->remember($cacheKey, null);
-
-            return null;
-        }
-
-        if ($cached !== null) {
-            $record = $this->decodeRecord($cached);
-
-            if ($record === null) {
-                $this->exceptions->report(new TenancyException(
-                    "Invalid tenancy access-grant cache record at [{$cacheKey}]; the entry was discarded and the database was used.",
-                ));
-                $this->cache->forget($cacheKey);
-            } else {
-                $this->remember($cacheKey, $record);
-
-                return $record;
-            }
-        }
-
-        $grant = $this->tenancy->withoutTenantScope(
-            fn (): ?TenantAccessGrant => $this->newGrantModel()
-                ->newQuery()
-                ->where('tenant_id', $tenantKey)
-                ->where('subject_type', $subject->getMorphClass())
-                ->where('subject_id', (string) $subject->getKey())
-                ->first(),
-        );
-
-        if ($grant === null || ! $grant->is_active) {
-            $this->cache->put($cacheKey, false, $this->cache->negativeTtl());
-            $this->remember($cacheKey, null);
-
-            return null;
-        }
-
-        $record = new TenantAccessGrantRecord(
-            grantType: $grant->grant_type,
-            isActive: true,
-        );
-        $this->cache->put($cacheKey, [
-            'grant_type' => $record->grantType,
-            'is_active' => true,
-        ], $this->cache->ttl());
+        $cached = $this->cache->remember($cacheKey, $this->newGrantModel(...), $read);
+        $record = $this->decodeRecord($cached);
         $this->remember($cacheKey, $record);
 
         return $record;
     }
 
     /**
-     * Forget one tenant-subject pair from every cache tier.
-     */
-    public function forget(
-        string $tenantKey,
-        Model $subject,
-    ): void {
-        $this->forgetCacheKey($this->cacheKey($tenantKey, $subject));
-    }
-
-    /**
-     * Invalidate a deleted grant after commit without loading its subject.
+     * Invalidate a changed grant after commit without loading its subject.
      */
     public function forgetGrant(TenantAccessGrant $grant): void
     {
         $cacheKey = $this->subjectCacheKey($grant->tenant_id, $grant->subject_type, $grant->subject_id);
 
         $grant->getConnection()->afterCommitOrNow(
-            fn () => $this->forgetCacheKey($cacheKey),
+            fn () => $this->forgetMany([$cacheKey]),
         );
     }
 
     /**
-     * Forget a pair's local memo and shared entry.
+     * Forget committed grants from this request and the shared store.
+     *
+     * @param list<string> $keys
      */
-    protected function forgetCacheKey(string $cacheKey): void
+    public function forgetMany(array $keys): void
     {
-        $memo = $this->memo();
-        unset($memo[$cacheKey]);
-        CoroutineContext::set(self::MEMO_CONTEXT_KEY, $memo);
-
-        $this->cache->forget($cacheKey);
+        CoroutineContext::set(self::MEMO_CONTEXT_KEY, array_diff_key($this->memo(), array_flip($keys)));
+        $this->cache->forget($keys);
     }
 
     /**
@@ -165,23 +125,9 @@ class TenantAccessGrantRepository
     /**
      * Decode one positive access-grant cache record.
      */
-    private function decodeRecord(mixed $value): ?TenantAccessGrantRecord
+    private function decodeRecord(?array $value): ?TenantAccessGrantRecord
     {
-        if (
-            ! is_array($value)
-            || count($value) !== 2
-            || ! array_key_exists('grant_type', $value)
-            || ! array_key_exists('is_active', $value)
-            || ($value['grant_type'] !== null && ! is_string($value['grant_type']))
-            || $value['is_active'] !== true
-        ) {
-            return null;
-        }
-
-        return new TenantAccessGrantRecord(
-            grantType: $value['grant_type'],
-            isActive: true,
-        );
+        return $value === null ? null : new TenantAccessGrantRecord($value['grant_type'], $value['is_active']);
     }
 
     /**

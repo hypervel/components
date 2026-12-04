@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Tenancy;
 
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Support\Facades\Schema;
 use RuntimeException;
 use Throwable;
 
@@ -72,13 +73,18 @@ class InstallCommandTest extends TestCase
             'access-grant',
             $this->publishedAccessGrantMigrations(),
         );
-        $this->assertSinglePublishedMigration(
-            'notification',
-            $this->publishedNotificationMigrations(),
-        );
+        $this->assertSame([], $this->publishedNotificationMigrations());
         $this->assertSame([], glob(database_path(
             'migrations/*_create_tenant_bound_personal_access_tokens_table.php',
         )));
+
+        $this->artisan('migrate')->assertSuccessful();
+        $this->assertFalse(Schema::hasTable('notifications'));
+        $this->artisan('make:notifications-table')->assertSuccessful();
+        $this->artisan('migrate')->assertSuccessful();
+        $this->artisan('vendor:publish', ['--tag' => 'tenancy-notification-migrations'])->assertSuccessful();
+        $this->artisan('migrate')->assertSuccessful();
+        $this->assertTrue(Schema::hasColumn('notifications', 'tenant_id'));
     }
 
     /**
@@ -93,10 +99,7 @@ class InstallCommandTest extends TestCase
             'access-grant',
             $this->publishedAccessGrantMigrations(),
         );
-        $this->assertSinglePublishedMigration(
-            'notification',
-            $this->publishedNotificationMigrations(),
-        );
+        $this->assertSame([], $this->publishedNotificationMigrations());
     }
 
     /**
@@ -152,6 +155,7 @@ class InstallCommandTest extends TestCase
             config_path('tenancy.php'),
             ...$this->publishedAccessGrantMigrations(),
             ...$this->publishedNotificationMigrations(),
+            ...glob(database_path('migrations/*_create_notifications_table.php')),
         ];
     }
 }

@@ -173,6 +173,10 @@ class TenancyManager
 
     /**
      * Run a callback with a tenant established.
+     *
+     * @template TResult
+     * @param Closure(): TResult $callback
+     * @return TResult
      */
     public function forTenant((TenantContract&Model)|string $tenant, Closure $callback): mixed
     {

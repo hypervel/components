@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy;
 
 use Hypervel\Contracts\Config\Repository;
-use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
@@ -26,7 +25,6 @@ class TenantRepository
     public function __construct(
         protected TenancyCache $cache,
         protected Repository $config,
-        protected ExceptionHandler $exceptions,
         protected DatabaseManager $database,
         protected TenantBindingFieldFormatter $bindingFields,
     ) {
@@ -42,38 +40,11 @@ class TenantRepository
         }
 
         $cacheKey = $this->tenantCacheKey($key);
-        $cached = $this->cache->get($cacheKey);
+        $read = fn (): ?array => $this->newTenantQuery()->useWritePdo()
+            ->whereKey($key)->first()?->getRawOriginal();
+        $attributes = $this->cache->remember($cacheKey, $this->tenantModel(...), $read);
 
-        if ($cached === false) {
-            return null;
-        }
-
-        if (
-            is_array($cached)
-            && $this->isTenantSnapshot($cached, $key)
-        ) {
-            return $this->hydrate($cached);
-        }
-
-        if ($cached !== null) {
-            $this->discardInvalidCacheRecord($cacheKey, 'snapshot');
-        }
-
-        $tenant = $this->newTenantQuery()->whereKey($key)->first();
-
-        if ($tenant === null) {
-            $this->cache->put(
-                $this->tenantCacheKey($key),
-                false,
-                $this->cache->negativeTtl(),
-            );
-
-            return null;
-        }
-
-        $this->cacheTenant($tenant);
-
-        return $tenant;
+        return $attributes === null ? null : $this->hydrate($attributes);
     }
 
     /**
@@ -101,124 +72,64 @@ class TenantRepository
         string $value,
     ): (TenantContract&Model)|null {
         $cacheKey = $this->bindingCacheKey($field, $value);
-        $cached = $this->cache->get($cacheKey);
+        $read = function () use ($field, $value): ?string {
+            $tenant = $this->newTenantQuery()->useWritePdo()->where($field, $value)->first();
 
-        if ($cached === false) {
+            return $tenant !== null && $this->bindingFields->format($tenant, $field) === $value
+                ? $tenant->getTenantKey() : null;
+        };
+
+        $key = $this->cache->remember($cacheKey, $this->tenantModel(...), $read);
+        if ($key === null) {
             return null;
         }
 
-        if (is_string($cached)) {
-            $tenant = $this->findByKey($cached);
-
-            if (
-                $tenant !== null
-                && $this->bindingFields->format($tenant, $field) === $value
-            ) {
-                return $tenant;
-            }
-
-            $this->cache->forget($cacheKey);
+        $tenant = $this->findByKey($key);
+        if ($tenant !== null && $this->bindingFields->format($tenant, $field) === $value) {
+            return $tenant;
         }
 
-        $tenant = $this->newTenantQuery()->where($field, $value)->first();
+        $this->cache->forget([$cacheKey]);
+        $key = $this->cache->remember($cacheKey, $this->tenantModel(...), $read);
+        $tenant = $key === null ? null : $this->findByKey($key);
 
-        if (
-            $tenant === null
-            || $this->bindingFields->format($tenant, $field) !== $value
-        ) {
-            $this->cache->put($cacheKey, false, $this->cache->negativeTtl());
-
-            return null;
-        }
-
-        $this->cacheTenant($tenant);
-        $this->cache->put(
-            $cacheKey,
-            $tenant->getTenantKey(),
-            $this->cache->ttl(),
-        );
-
-        return $tenant;
+        return $tenant !== null && $this->bindingFields->format($tenant, $field) === $value ? $tenant : null;
     }
 
     /**
-     * Find a serving domain and cache its tenant in one database query.
+     * Find a serving domain by its normalized hostname.
      */
     public function findByHostname(string $hostname): ?DomainRecord
     {
         $cacheKey = $this->domainCacheKey($hostname);
-        $cached = $this->cache->get($cacheKey);
+        $read = function () use ($hostname): ?array {
+            $row = $this->database->connection($this->tenantModel()->getConnectionName())
+                ->table('tenant_domains')
+                ->useWritePdo()
+                ->where('domain', $hostname)
+                ->where('is_verified', true)
+                ->where('is_validated', true)
+                ->whereNotNull('activated_at')
+                ->whereNull('disabled_at')
+                ->first(['domain', 'tenant_id', 'type', 'is_primary', 'canonical_behavior']);
 
-        if ($cached === false) {
-            return null;
-        }
+            return $row === null ? null : [
+                'hostname' => (string) $row->domain,
+                'tenant_key' => (string) $row->tenant_id,
+                'role' => (string) $row->type,
+                'is_primary' => (bool) $row->is_primary,
+                'canonical_behavior' => (string) $row->canonical_behavior,
+            ];
+        };
+        $value = $this->cache->remember($cacheKey, $this->tenantModel(...), $read);
 
-        if ($cached !== null) {
-            $record = $this->decodeDomainRecord($cached, $hostname);
-
-            if ($record !== null) {
-                return $record;
-            }
-
-            $this->discardInvalidCacheRecord($cacheKey, 'domain');
-        }
-
-        $row = $this->database
-            ->connection($this->tenantModel()->getConnectionName())
-            ->table('tenants as tenant')
-            ->join('tenant_domains as domain', 'domain.tenant_id', '=', 'tenant.id')
-            ->where('domain.domain', $hostname)
-            ->where('domain.is_verified', true)
-            ->where('domain.is_validated', true)
-            ->whereNotNull('domain.activated_at')
-            ->whereNull('domain.disabled_at')
-            ->select([
-                'tenant.*',
-                'domain.domain as __tenancy_domain',
-                'domain.tenant_id as __tenancy_domain_tenant_id',
-                'domain.type as __tenancy_domain_role',
-                'domain.is_primary as __tenancy_domain_is_primary',
-                'domain.canonical_behavior as __tenancy_domain_canonical_behavior',
-            ])
-            ->first();
-
-        if ($row === null) {
-            $this->cache->put($cacheKey, false, $this->cache->negativeTtl());
-
-            return null;
-        }
-
-        $attributes = (array) $row;
-        $record = new DomainRecord(
-            hostname: (string) $attributes['__tenancy_domain'],
-            tenantKey: (string) $attributes['__tenancy_domain_tenant_id'],
-            role: (string) $attributes['__tenancy_domain_role'],
-            isPrimary: (bool) $attributes['__tenancy_domain_is_primary'],
-            canonicalBehavior: DomainCanonicalBehavior::from(
-                (string) $attributes['__tenancy_domain_canonical_behavior'],
-            ),
+        return $value === null ? null : new DomainRecord(
+            hostname: $value['hostname'],
+            tenantKey: $value['tenant_key'],
+            role: $value['role'],
+            isPrimary: $value['is_primary'],
+            canonicalBehavior: DomainCanonicalBehavior::from($value['canonical_behavior']),
         );
-
-        unset(
-            $attributes['__tenancy_domain'],
-            $attributes['__tenancy_domain_tenant_id'],
-            $attributes['__tenancy_domain_role'],
-            $attributes['__tenancy_domain_is_primary'],
-            $attributes['__tenancy_domain_canonical_behavior'],
-        );
-
-        $this->cache->put(
-            $this->tenantCacheKey($record->tenantKey),
-            $attributes,
-            $this->cache->ttl(),
-        );
-        $this->cache->put(
-            $cacheKey,
-            $this->serializeDomainRecord($record),
-            $this->cache->ttl(),
-        );
-
-        return $record;
     }
 
     /**
@@ -262,38 +173,23 @@ class TenantRepository
     public function primaryHostname(string $tenantKey, string $type): ?string
     {
         $cacheKey = $this->primaryHostnameCacheKey($tenantKey, $type);
-        $cached = $this->cache->get($cacheKey);
+        $read = function () use ($tenantKey, $type): ?string {
+            $hostname = $this->database
+                ->connection($this->tenantModel()->getConnectionName())
+                ->table('tenant_domains')
+                ->useWritePdo()
+                ->where('tenant_id', $tenantKey)
+                ->where('type', $type)
+                ->where('is_primary', true)
+                ->where('is_verified', true)
+                ->where('is_validated', true)
+                ->whereNotNull('activated_at')
+                ->whereNull('disabled_at')
+                ->value('domain');
 
-        if ($cached === false) {
-            return null;
-        }
-
-        if (is_string($cached)) {
-            return $cached;
-        }
-
-        $hostname = $this->database
-            ->connection($this->tenantModel()->getConnectionName())
-            ->table('tenant_domains')
-            ->where('tenant_id', $tenantKey)
-            ->where('type', $type)
-            ->where('is_primary', true)
-            ->where('is_verified', true)
-            ->where('is_validated', true)
-            ->whereNotNull('activated_at')
-            ->whereNull('disabled_at')
-            ->value('domain');
-
-        $value = is_string($hostname) ? $hostname : false;
-        $this->cache->put(
-            $cacheKey,
-            $value,
-            $value === false
-                ? $this->cache->negativeTtl()
-                : $this->cache->ttl(),
-        );
-
-        return $value === false ? null : $value;
+            return is_string($hostname) ? $hostname : null;
+        };
+        return $this->cache->remember($cacheKey, $this->tenantModel(...), $read);
     }
 
     /**
@@ -311,27 +207,13 @@ class TenantRepository
     }
 
     /**
-     * Cache a tenant attribute snapshot.
-     */
-    protected function cacheTenant(TenantContract&Model $tenant): void
-    {
-        $this->cache->put(
-            $this->tenantCacheKey($tenant->getTenantKey()),
-            $tenant->getRawOriginal(),
-            $this->cache->ttl(),
-        );
-    }
-
-    /**
      * Forget exact resolution cache keys.
      *
      * @param list<string> $keys
      */
     public function forgetMany(array $keys): void
     {
-        foreach (array_unique($keys) as $key) {
-            $this->cache->forget($key);
-        }
+        $this->cache->forget($keys);
     }
 
     /**
@@ -407,90 +289,5 @@ class TenantRepository
                     ?? $this->database->getDefaultConnection(),
             )
             ->setRawAttributes($attributes, true);
-    }
-
-    /**
-     * Serialize a domain record for cache storage.
-     *
-     * @return array{hostname: string, tenant_key: string, role: string, is_primary: bool, canonical_behavior: string}
-     */
-    private function serializeDomainRecord(DomainRecord $record): array
-    {
-        return [
-            'hostname' => $record->hostname,
-            'tenant_key' => $record->tenantKey,
-            'role' => $record->role,
-            'is_primary' => $record->isPrimary,
-            'canonical_behavior' => $record->canonicalBehavior->value,
-        ];
-    }
-
-    /**
-     * Decode a domain record from cache storage.
-     */
-    private function decodeDomainRecord(
-        mixed $value,
-        string $hostname,
-    ): ?DomainRecord {
-        if (
-            ! is_array($value)
-            || count($value) !== 5
-            || ! array_key_exists('hostname', $value)
-            || ! is_string($value['hostname'])
-            || $value['hostname'] !== $hostname
-            || ! array_key_exists('tenant_key', $value)
-            || ! is_string($value['tenant_key'])
-            || ! Tenant::isCanonicalKey($value['tenant_key'])
-            || ! array_key_exists('role', $value)
-            || ! is_string($value['role'])
-            || $value['role'] === ''
-            || ! array_key_exists('is_primary', $value)
-            || ! is_bool($value['is_primary'])
-            || ! array_key_exists('canonical_behavior', $value)
-            || ! is_string($value['canonical_behavior'])
-        ) {
-            return null;
-        }
-
-        $canonicalBehavior = DomainCanonicalBehavior::tryFrom(
-            $value['canonical_behavior'],
-        );
-
-        if ($canonicalBehavior === null) {
-            return null;
-        }
-
-        return new DomainRecord(
-            hostname: $value['hostname'],
-            tenantKey: $value['tenant_key'],
-            role: $value['role'],
-            isPrimary: $value['is_primary'],
-            canonicalBehavior: $canonicalBehavior,
-        );
-    }
-
-    /**
-     * Determine whether a cached tenant snapshot represents the requested key.
-     *
-     * @param array<string, mixed> $value
-     */
-    private function isTenantSnapshot(array $value, string $key): bool
-    {
-        return array_key_exists('id', $value)
-            && is_string($value['id'])
-            && $value['id'] === $key;
-    }
-
-    /**
-     * Report and discard an invalid positive cache record.
-     */
-    private function discardInvalidCacheRecord(
-        string $key,
-        string $recordType,
-    ): void {
-        $this->exceptions->report(new TenancyException(
-            "Invalid tenancy {$recordType} cache record at [{$key}]; the entry was discarded and the database was used.",
-        ));
-        $this->cache->forget($key);
     }
 }

@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Cache;
 
+use Closure;
+use Hypervel\Cache\Exceptions\UnsupportedModelCacheStoreException;
+use Hypervel\Cache\ModelCacheCoordinator;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Debug\ExceptionHandler;
-use Hypervel\Tenancy\Exceptions\TenancyException;
+use Hypervel\Coroutine\Coroutine;
 use Throwable;
 
 class TenancyCache
@@ -20,66 +23,79 @@ class TenancyCache
         protected CacheFactory $cache,
         protected Repository $config,
         protected ExceptionHandler $exceptions,
+        protected ModelCacheCoordinator $coordinator,
     ) {
     }
 
     /**
-     * Read a cache value while preserving database availability.
+     * Determine whether the source should bypass the shared cache and request memo.
      */
-    public function get(string $key): mixed
+    public function hasApplicableTransaction(Closure $source): bool
     {
-        try {
-            return $this->store()->get($key);
-        } catch (Throwable $throwable) {
-            $this->exceptions->report($throwable);
-
-            return null;
-        }
+        return $this->coordinator->hasApplicableTransaction($source);
     }
 
     /**
-     * Write a cache value while preserving database availability.
+     * Retrieve or fill a lookup entry.
+     *
+     * A cache outage may fall back to the source. Never repeat a failed source
+     * query, or one that already succeeded before a cache publication failed.
      */
-    public function put(string $key, mixed $value, int $ttl): void
+    public function remember(string $key, Closure $source, Closure $read): mixed
     {
+        $started = false;
+        $finished = false;
+        $value = null;
+
         try {
-            if (! $this->store()->put($key, $value, $ttl)) {
-                $this->exceptions->report(
-                    new TenancyException("Unable to write tenancy cache key [{$key}]."),
-                );
+            return $this->coordinator->fill(
+                $this->store(),
+                $source,
+                $key,
+                $this->config->integer('tenancy.cache.ttl'),
+                static function () use ($read, &$started, &$finished, &$value): mixed {
+                    $started = true;
+                    $value = $read();
+                    $finished = true;
+
+                    return $value;
+                },
+                nullTtl: $this->config->integer('tenancy.cache.negative_ttl'),
+            );
+        } catch (Throwable $exception) {
+            if ($exception instanceof UnsupportedModelCacheStoreException
+                || Coroutine::causedByCancellation($exception) || ($started && ! $finished)) {
+                throw $exception;
             }
-        } catch (Throwable $throwable) {
-            $this->exceptions->report($throwable);
+
+            $this->exceptions->report($exception);
+
+            return $finished ? $value : $read();
         }
     }
 
     /**
-     * Forget a cache value while preserving database availability.
+     * Invalidate each distinct key, preserving the first backend failure.
+     *
+     * @param list<string> $keys
      */
-    public function forget(string $key): void
+    public function forget(array $keys): void
     {
-        try {
-            // A false result may only mean the key was already absent.
-            $this->store()->forget($key);
-        } catch (Throwable $throwable) {
-            $this->exceptions->report($throwable);
+        $failure = null;
+        foreach (array_unique($keys) as $key) {
+            try {
+                $this->coordinator->invalidate($this->store(), $key);
+            } catch (Throwable $exception) {
+                if (Coroutine::causedByCancellation($exception)) {
+                    throw $exception;
+                }
+                $failure ??= $exception;
+            }
         }
-    }
 
-    /**
-     * Return the positive cache lifetime.
-     */
-    public function ttl(): int
-    {
-        return $this->config->integer('tenancy.cache.ttl');
-    }
-
-    /**
-     * Return the negative cache lifetime.
-     */
-    public function negativeTtl(): int
-    {
-        return $this->config->integer('tenancy.cache.negative_ttl');
+        if ($failure !== null) {
+            throw $failure;
+        }
     }
 
     /**

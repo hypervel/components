@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Tenancy\Redis;
 
 use Hypervel\Cache\Exceptions\ValueTooLargeForColumnException;
+use Hypervel\Cache\ModelCacheCoordinator;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Debug\ExceptionHandler;
@@ -84,8 +85,8 @@ class TenantRedisTest extends TestCase
 
         $this->assertIsArray($swooleRecord);
         $this->assertIsArray($redisRecord);
-        $this->assertSame($tenant->id, $swooleRecord['value']['id']);
-        $this->assertSame($tenant->id, $redisRecord['value']['id']);
+        $this->assertSame($tenant->id, $swooleRecord['value']['value']['id']);
+        $this->assertSame($tenant->id, $redisRecord['value']['value']['id']);
 
         $cache->store('swoole')->forget($cacheKey);
         $connection->flushQueryLog();
@@ -95,7 +96,7 @@ class TenantRedisTest extends TestCase
 
         $refilledRecord = $cache->store('swoole')->get($cacheKey);
         $this->assertIsArray($refilledRecord);
-        $this->assertSame($tenant->id, $refilledRecord['value']['id']);
+        $this->assertSame($tenant->id, $refilledRecord['value']['value']['id']);
 
         $repository->forgetMany([$cacheKey]);
 
@@ -124,8 +125,8 @@ class TenantRedisTest extends TestCase
 
         $this->assertIsArray($swooleRecord);
         $this->assertIsArray($redisRecord);
-        $this->assertFalse($swooleRecord['value']);
-        $this->assertFalse($redisRecord['value']);
+        $this->assertNull($swooleRecord['value']['value']);
+        $this->assertNull($redisRecord['value']['value']);
 
         $cache->store('swoole')->forget($cacheKey);
         $connection->flushQueryLog();
@@ -135,7 +136,7 @@ class TenantRedisTest extends TestCase
 
         $refilledRecord = $cache->store('swoole')->get($cacheKey);
         $this->assertIsArray($refilledRecord);
-        $this->assertFalse($refilledRecord['value']);
+        $this->assertNull($refilledRecord['value']['value']);
 
         $repository->forgetMany([$cacheKey]);
 
@@ -154,15 +155,18 @@ class TenantRedisTest extends TestCase
             $this->app->make(CacheFactory::class),
             $this->app->make(ConfigRepository::class),
             $exceptions,
+            new ModelCacheCoordinator($this->app, allowStackStores: true),
         );
         $cacheKey = $this->app->make(TenantRepository::class)
             ->tenantCacheKey('oversized');
 
-        $cache->put(
-            $cacheKey,
-            ['settings' => str_repeat('x', 12 * 1024)],
-            60,
-        );
+        $snapshot = ['settings' => str_repeat('x', 12 * 1024)];
+        $reads = 0;
+        $this->assertSame($snapshot, $cache->remember($cacheKey, static fn () => new Tenant, static function () use (&$reads, $snapshot): array {
+            ++$reads;
+            return $snapshot;
+        }));
+        $this->assertSame(1, $reads);
 
         $this->assertNull($this->app->make(CacheFactory::class)->store('swoole')->get($cacheKey));
         $this->assertNull($this->app->make(CacheFactory::class)->store('tenancy-stack-redis')->get($cacheKey));

@@ -276,7 +276,10 @@ If a later layer rejects a write or throws an exception, Hypervel removes the va
 
 Locks and lock-backed helpers, such as `Cache::lock`, `Cache::funnel`, and `Cache::withoutOverlapping`, are delegated to the bottom layer of the stack. Use a lock-capable bottom store, such as Redis, when a stack is your default cache store.
 
-Upper layers may continue serving a cached value until that layer's configured or item TTL expires after the value changes in a lower layer. `Cache::flexible()` preserves this normal microcache behavior, but rechecks its refresh marker against the bottom layer after acquiring the bottom-layer lock so a stale upper-layer marker does not trigger a duplicate refresh.
+> [!WARNING]
+> Each application server has its own Swoole table. When one server updates or forgets a key, another server can keep serving its local copy until it expires. Keep the local layer's `ttl` short enough for the data you cache. In the example above, another server can serve its existing copy for up to three seconds. Without a layer cap, the item's full lifetime applies.
+
+`Cache::flexible()` rechecks its refresh marker against the bottom layer after acquiring the lock so a stale local marker does not trigger a duplicate refresh.
 
 <a name="session-cache"></a>
 ### Session Cache

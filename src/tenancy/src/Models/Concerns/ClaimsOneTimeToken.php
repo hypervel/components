@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Models\Concerns;
 
 use Hypervel\Support\CarbonImmutable;
+use LogicException;
 use SensitiveParameter;
 
 trait ClaimsOneTimeToken
@@ -19,6 +20,11 @@ trait ClaimsOneTimeToken
         $digest = hash('sha256', $token);
         $consumedAt = CarbonImmutable::now();
         $model = new static;
+
+        // The destination session can outlive a rollback of the caller's transaction.
+        if ($model->hasApplicableTransaction()) {
+            throw new LogicException('One-time login tokens cannot be consumed inside an application transaction.');
+        }
 
         return $model->getConnection()->transaction(
             static function () use ($digest, $consumedAt): ?static {

@@ -30,6 +30,7 @@ use Hypervel\Tests\Tenancy\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use Throwable;
 
 #[WithConfig('database.default', 'testing')]
@@ -1042,6 +1043,23 @@ class TenantModelTest extends TestCase
                 ->where('id', $otherRecord->id)
                 ->value('updated_at'),
         );
+    }
+
+    #[TestWith(['update'])]
+    #[TestWith(['increment'])]
+    #[TestWith(['upsert'])]
+    public function testQualifiedOwnerColumnIsRejectedBeforeSql(string $method): void
+    {
+        $tenant = $this->tenant('acme');
+        $this->app->make(TenancyManager::class)->setTenant($tenant);
+        $query = TenantOwnedRecord::query();
+        $column = $query->getModel()->qualifyColumn('TENANT_ID');
+        $this->expectException(TenantMismatchException::class);
+        match ($method) {
+            'update' => $query->update([$column => $tenant->id]),
+            'increment' => $query->increment($column),
+            'upsert' => $query->upsert([['name' => 'sample']], ['tenant_id', 'name'], [$column]),
+        };
     }
 
     /**

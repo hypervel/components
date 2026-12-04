@@ -71,10 +71,6 @@ class TenantAccessGrantManager
                             ]);
 
                             $grant->save();
-                            $this->forgetPairAfterCommit(
-                                $grant->tenant_id,
-                                $subject,
-                            );
 
                             return $grant;
                         });
@@ -120,10 +116,8 @@ class TenantAccessGrantManager
                     );
 
                     if ($grant === null) {
-                        $this->forgetPairAfterCommit(
-                            $tenant->getTenantKey(),
-                            $subject,
-                        );
+                        $key = $this->repository->cacheKey($tenant->getTenantKey(), $subject);
+                        $this->newGrantModel()->getConnection()->afterCommitOrNow(fn () => $this->repository->forgetMany([$key]));
 
                         return;
                     }
@@ -229,12 +223,8 @@ class TenantAccessGrantManager
                         ->whereKey($ids)
                         ->delete();
 
-                    foreach ($grants as $grant) {
-                        $this->forgetPairAfterCommit(
-                            $grant->tenant_id,
-                            $subject,
-                        );
-                    }
+                    $keys = $grants->map(fn (TenantAccessGrant $grant): string => $this->repository->cacheKey($grant->tenant_id, $subject))->all();
+                    $this->newGrantModel()->getConnection()->afterCommitOrNow(fn () => $this->repository->forgetMany($keys));
                 }
             },
         );
@@ -307,13 +297,7 @@ class TenantAccessGrantManager
                             lock: true,
                         ) ?? throw TenantAccessGrantException::missing();
 
-                        $grant = $callback($grant);
-                        $this->forgetPairAfterCommit(
-                            $grant->tenant_id,
-                            $subject,
-                        );
-
-                        return $grant;
+                        return $callback($grant);
                     });
             },
         );
@@ -348,18 +332,6 @@ class TenantAccessGrantManager
         if (in_array(TenantScoped::class, class_uses_recursive($subject), true)) {
             throw TenantAccessGrantException::directlyOwned($subject::class);
         }
-    }
-
-    /**
-     * Forget one committed grant-pair cache record.
-     */
-    protected function forgetPairAfterCommit(
-        string $tenantKey,
-        Model $subject,
-    ): void {
-        $this->newGrantModel()->getConnection()->afterCommit(
-            fn () => $this->repository->forget($tenantKey, $subject),
-        );
     }
 
     /**

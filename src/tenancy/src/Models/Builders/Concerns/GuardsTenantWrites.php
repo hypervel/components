@@ -393,33 +393,32 @@ trait GuardsTenantWrites
      */
     protected function rejectOwnershipColumnPayload(array $values): void
     {
-        $column = $this->tenantColumn();
-
-        if (array_is_list($values)
-            ? in_array($column, $values, true)
-            : array_key_exists($column, $values)) {
-            throw TenantMismatchException::onOwnershipColumnWrite(
-                $this->getModel()::class,
-                $column,
-                $this->tenancy->tenantKey() ?? 'bypass',
-            );
+        foreach ($values as $key => $value) {
+            $name = is_int($key) ? $value : $key;
+            if (is_string($name)) {
+                $this->rejectOwnershipColumnName($name);
+            }
         }
     }
 
     /**
-     * Reject ownership-column names.
+     * Reject assignments to the physical ownership column, including qualified names.
      */
-    protected function rejectOwnershipColumnName(
-        array|Expression|string|null $column,
-    ): void {
-        $tenantColumn = $this->tenantColumn();
+    protected function rejectOwnershipColumnName(array|Expression|string|null $column): void
+    {
+        foreach (Arr::wrap($column) as $name) {
+            if (! is_string($name)) {
+                continue;
+            }
 
-        if (in_array($tenantColumn, Arr::wrap($column), true)) {
-            throw TenantMismatchException::onOwnershipColumnWrite(
-                $this->getModel()::class,
-                $tenantColumn,
-                $this->tenancy->tenantKey() ?? 'bypass',
-            );
+            $segments = explode('.', explode('->', $name, 2)[0]);
+            if (strcasecmp(end($segments), $this->tenantColumn()) === 0) {
+                throw TenantMismatchException::onOwnershipColumnWrite(
+                    $this->getModel()::class,
+                    $this->tenantColumn(),
+                    $this->tenancy->tenantKey() ?? 'bypass',
+                );
+            }
         }
     }
 

@@ -171,6 +171,7 @@ class TenantImporterTest extends TestCase
         $operationUuid = (string) Str::uuid7();
         $deliveries = 0;
         $shellObserved = false;
+        $restarted = false;
         $stages = [];
 
         do {
@@ -221,9 +222,16 @@ class TenantImporterTest extends TestCase
             }
 
             $cursor = $result->cursor;
+            if (! $restarted && $cursor->stage === TenantImportStage::Finalize) {
+                $this->assertSame($parent, DB::table('import_nodes')->where('id', $child)->value('parent_id'));
+                $cursor = new TenantImportCursor;
+                $operationUuid = (string) Str::uuid7();
+                $restarted = true;
+            }
             $this->assertLessThan(100, ++$deliveries);
         } while (! $result->completed);
 
+        $this->assertTrue($restarted);
         $this->assertSame([
             TenantImportStage::Preflight,
             TenantImportStage::Prepare,
