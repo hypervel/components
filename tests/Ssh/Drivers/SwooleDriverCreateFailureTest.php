@@ -24,6 +24,8 @@ use RuntimeException;
 use Swoole\Coroutine as SwooleCoroutine;
 use Swoole\Coroutine\CanceledException;
 
+use function Hypervel\Coroutine\run;
+
 class SwooleDriverCreateFailureTest extends TestCase
 {
     use VerifiesDoubles;
@@ -89,7 +91,7 @@ class SwooleDriverCreateFailureTest extends TestCase
     {
         $received = '';
         $acceptedSecondClient = false;
-        SwooleCoroutine\run(function () use (&$received, &$acceptedSecondClient): void {
+        run(function () use (&$received, &$acceptedSecondClient): void {
             $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
             $this->assertIsArray($pair);
             [$channel, $peer] = $pair;
