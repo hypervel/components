@@ -123,6 +123,19 @@ class BoundMethod
     }
 
     /**
+     * Determine whether an array callable's method declares no parameters.
+     *
+     * @param array{0: object|string, 1: string} $callback
+     */
+    public static function declaresNoParameters(array $callback): bool
+    {
+        return static::getMethodRecipe(
+            is_string($callback[0]) ? $callback[0] : $callback[0]::class,
+            $callback[1],
+        ) === [];
+    }
+
+    /**
      * Get cached parameter recipes for a method, computing on first access.
      *
      * @return ParameterRecipe[]

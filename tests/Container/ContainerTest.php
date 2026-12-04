@@ -378,6 +378,20 @@ class ContainerTest extends TestCase
         $this->assertSame('bar', $container->make('bat'));
     }
 
+    public function testAliasOfAnAliasedAutoSingletonResolvesTheCanonicalBinding(): void
+    {
+        $container = new Container;
+        $cached = $container->make(ContainerConcreteStub::class);
+        $container->singleton('canonical', fn () => new stdClass);
+        $container->alias('canonical', ContainerConcreteStub::class);
+        $container->alias(ContainerConcreteStub::class, 'concrete');
+
+        // The class was cached before it became an alias, so that instance must not be returned.
+        $this->assertNotSame($cached, $container->make('concrete'));
+        $this->assertSame($container->make('canonical'), $container->make('concrete'));
+        $this->assertSame($container->make('canonical'), $container->make(ContainerConcreteStub::class));
+    }
+
     public function testAliasesWithArrayOfParameters(): void
     {
         $container = new Container;
