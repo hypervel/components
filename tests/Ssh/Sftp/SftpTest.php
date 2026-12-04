@@ -90,10 +90,9 @@ class SftpTest extends TestCase
         $path = $this->streamPath('mode');
         $sftp = new SftpControlledWriteHarness($path);
 
-        $sftp->put('/app/current.txt', 'abcdef', 0700);
+        $sftp->put('/app/current.txt', 'abcdef', 04700);
 
-        $this->assertSame(0700, $sftp->mode);
-        $this->assertSame('', $sftp->contentsAtChmod);
+        $this->assertSame([[0700, ''], [04700, 'abcdef']], $sftp->permissions);
         $this->assertSame('abcdef', ControllableStreamWrapper::$contents[$path]);
     }
 
@@ -397,9 +396,8 @@ class SftpFileHarness extends Sftp
 
 class SftpControlledWriteHarness extends Sftp
 {
-    public ?int $mode = null;
-
-    public ?string $contentsAtChmod = null;
+    /** @var list<array{int, null|string}> */
+    public array $permissions = [];
 
     public function __construct(
         protected string $path,
@@ -412,8 +410,7 @@ class SftpControlledWriteHarness extends Sftp
      */
     public function chmod(string $remotePath, int $mode): void
     {
-        $this->mode = $mode;
-        $this->contentsAtChmod = ControllableStreamWrapper::$contents[$this->path] ?? null;
+        $this->permissions[] = [$mode, ControllableStreamWrapper::$contents[$this->path] ?? null];
     }
 
     /**

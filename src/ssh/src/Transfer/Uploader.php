@@ -43,15 +43,21 @@ class Uploader
             throw new SftpException("Unable to open local file [{$localPath}] for reading.");
         }
 
-        $targetPath = $atomic ? $this->temporaryPath($remotePath) : $remotePath;
+        $targetPath = null;
         $bytes = 0;
 
         try {
+            if ($atomic && $mode === null) {
+                $mode = $this->destinationPermissions($remotePath);
+            }
+
+            $targetPath = $atomic ? $this->temporaryPath($remotePath) : $remotePath;
             $remoteStream = $this->sftp->writeStream($targetPath);
 
             try {
-                if ($atomic && $mode !== null) {
-                    $this->sftp->chmod($targetPath, $mode);
+                if ($mode !== null) {
+                    // @TODO: Revisit this chmod when our minimum Swoole version exposes libssh2's SFTP file creation mode.
+                    $this->sftp->chmod($targetPath, $mode & 0777);
                 }
 
                 while (! feof($localStream)) {
@@ -71,7 +77,7 @@ class Uploader
                 fclose($remoteStream);
             }
 
-            if (! $atomic && $mode !== null) {
+            if ($mode !== null && ($mode & 07000) !== 0) {
                 $this->sftp->chmod($targetPath, $mode);
             }
 
@@ -79,7 +85,7 @@ class Uploader
                 $this->publish($targetPath, $remotePath);
             }
         } catch (Throwable $exception) {
-            if ($atomic) {
+            if ($atomic && $targetPath !== null) {
                 try {
                     $this->sftp->delete($targetPath);
                 } catch (Throwable $cleanupException) {
@@ -93,6 +99,24 @@ class Uploader
         }
 
         return $bytes;
+    }
+
+    /**
+     * Get the ordinary permissions reported for an existing regular file.
+     */
+    protected function destinationPermissions(string $remotePath): ?int
+    {
+        $attributes = $this->sftp->entryAttributes($remotePath);
+        if ($attributes === null) {
+            return null;
+        }
+
+        $mode = $attributes->mode();
+        if ($mode === null || ($mode & 0170000) === 0) {
+            throw new SftpException("Unable to determine the permissions of remote path [{$remotePath}].");
+        }
+
+        return $attributes->isFile() ? $mode & 0777 : null;
     }
 
     /**

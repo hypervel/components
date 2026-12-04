@@ -23,6 +23,7 @@ use Hypervel\Ssh\Exceptions\CommandException;
 use Hypervel\Ssh\Exceptions\SftpException;
 use Hypervel\Ssh\Exceptions\SudoAuthenticationException;
 use Hypervel\Ssh\OperationContext;
+use Hypervel\Ssh\Sftp\FileAttributes;
 use Hypervel\Ssh\Sftp\Sftp;
 use Hypervel\Ssh\Support\Deadline;
 use Hypervel\Ssh\Support\TargetIdentity;
@@ -1096,6 +1097,13 @@ class ConnectionTestSftp extends Sftp
         if (! is_dir($this->remoteRoot)) {
             mkdir($this->remoteRoot, 0777, true);
         }
+    }
+
+    public function entryAttributes(string $remotePath): ?FileAttributes
+    {
+        $attributes = @lstat($this->path($remotePath));
+
+        return $attributes === false ? null : new FileAttributes($attributes);
     }
 
     /**

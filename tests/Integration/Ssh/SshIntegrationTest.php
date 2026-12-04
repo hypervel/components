@@ -853,7 +853,7 @@ class SshIntegrationTest extends TestCase
             $remotePath = "{$this->sshRemoteDirectory}/café's transfer.txt";
             $connection = $this->sshConnection()->withoutHostKeyVerification();
 
-            $this->assertSame(13, $connection->upload($localSource, $remotePath));
+            $this->assertSame(13, $connection->upload($localSource, $remotePath, mode: 0700));
             file_put_contents($localSource, 'updated-value');
             $locale = setlocale(LC_CTYPE, '0');
             try {
@@ -862,6 +862,8 @@ class SshIntegrationTest extends TestCase
             } finally {
                 setlocale(LC_CTYPE, $locale);
             }
+            $remoteMode = $connection->session(fn (Session $session) => $session->sftp(fn (Sftp $sftp) => $sftp->attributes($remotePath)->mode()));
+            $this->assertSame(0700, $remoteMode & 0777);
             touch($localDestination);
             chmod($localDestination, 0600);
             $this->assertSame(13, $connection->download($remotePath, $localDestination));

@@ -57,7 +57,7 @@ class Sftp
 
         try {
             if ($mode !== null) {
-                $this->chmod($remotePath, $mode);
+                $this->chmod($remotePath, $mode & 0777);
             }
 
             while ($offset < $length) {
@@ -71,6 +71,10 @@ class Sftp
             }
         } finally {
             fclose($stream);
+        }
+
+        if ($mode !== null && ($mode & 07000) !== 0) {
+            $this->chmod($remotePath, $mode);
         }
     }
 

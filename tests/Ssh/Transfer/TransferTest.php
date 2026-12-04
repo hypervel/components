@@ -340,21 +340,20 @@ class TransferTest extends TestCase
         file_put_contents($localPath, 'payload');
 
         $atomicSftp = new TransferTestSftp($this->tempDir . '/atomic-remote');
-        (new Uploader($atomicSftp, 2))->upload($localPath, '/app/current.txt', mode: 0640);
+        (new Uploader($atomicSftp, 2))->upload($localPath, '/app/current.txt', mode: 04640);
 
-        $temporaryPath = array_key_first($atomicSftp->modes);
+        $temporaryPath = array_key_first($atomicSftp->permissions);
         $this->assertIsString($temporaryPath);
-        $this->assertSame(0640, $atomicSftp->modes[$temporaryPath]);
-        $this->assertSame('', $atomicSftp->contentsAtChmod[$temporaryPath]);
+        $this->assertSame([[0640, ''], [04640, 'payload']], $atomicSftp->permissions[$temporaryPath]);
         $this->assertSame("open:{$temporaryPath}", $atomicSftp->operations[0]);
         $this->assertSame("chmod:{$temporaryPath}", $atomicSftp->operations[1]);
-        $this->assertStringStartsWith("rename:{$temporaryPath}:/app/current.txt", $atomicSftp->operations[2]);
+        $this->assertSame("chmod:{$temporaryPath}", $atomicSftp->operations[2]);
+        $this->assertSame("rename:{$temporaryPath}:/app/current.txt", $atomicSftp->operations[3]);
 
         $directSftp = new TransferTestSftp($this->tempDir . '/direct-remote');
         (new Uploader($directSftp, 2))->upload($localPath, '/app/current.txt', atomic: false, mode: 0600);
 
-        $this->assertSame(0600, $directSftp->modes['/app/current.txt']);
-        $this->assertSame('payload', $directSftp->contentsAtChmod['/app/current.txt']);
+        $this->assertSame([[0600, '']], $directSftp->permissions['/app/current.txt']);
         $this->assertSame(['open:/app/current.txt', 'chmod:/app/current.txt'], $directSftp->operations);
     }
 
@@ -379,6 +378,18 @@ class TransferTest extends TestCase
         $this->assertDirectoryDoesNotExist($remoteRoot . '/app/link');
         $this->assertSame('one', file_get_contents($remoteRoot . '/app/one.txt'));
         $this->assertSame('two', file_get_contents($remoteRoot . '/app/nested/two.txt'));
+    }
+
+    public function testAtomicUploadRejectsIncompleteDestinationPermissionsBeforeWriting(): void
+    {
+        $localPath = $this->tempDir . '/local.txt';
+        file_put_contents($localPath, 'payload');
+        $sftp = Double::for(Sftp::class)->strict();
+        $sftp->expects('entryAttributes')->with('/target')->returns(new FileAttributes(['size' => 7]));
+
+        $this->expectException(SftpException::class);
+        $this->expectExceptionMessage('Unable to determine the permissions of remote path [/target].');
+        (new Uploader($sftp))->upload($localPath, '/target');
     }
 
     public function testAnEmptyDirectoryCannotBeUploadedOverAFile(): void
@@ -507,6 +518,11 @@ class TransferOpenFailureSftp extends Sftp
         parent::__construct(1);
     }
 
+    public function entryAttributes(string $remotePath): ?FileAttributes
+    {
+        return null;
+    }
+
     /**
      * Fail or open a fake readable remote stream.
      */
@@ -551,6 +567,11 @@ class TransferControlledSftp extends Sftp
         protected ?string $writePath = null,
     ) {
         parent::__construct(1);
+    }
+
+    public function entryAttributes(string $remotePath): ?FileAttributes
+    {
+        return null;
     }
 
     /**
@@ -640,14 +661,9 @@ class TransferTestSftp extends Sftp
     public bool $failRename = false;
 
     /**
-     * @var array<string, int>
+     * @var array<string, list<array{int, string}>>
      */
-    public array $modes = [];
-
-    /**
-     * @var array<string, string>
-     */
-    public array $contentsAtChmod = [];
+    public array $permissions = [];
 
     /**
      * @var array<int, string>
@@ -717,8 +733,7 @@ class TransferTestSftp extends Sftp
     public function chmod(string $remotePath, int $mode): void
     {
         $this->operations[] = "chmod:{$remotePath}";
-        $this->modes[$remotePath] = $mode;
-        $this->contentsAtChmod[$remotePath] = file_get_contents($this->path($remotePath)) ?: '';
+        $this->permissions[$remotePath][] = [$mode, file_get_contents($this->path($remotePath)) ?: ''];
 
         chmod($this->path($remotePath), $mode);
     }
