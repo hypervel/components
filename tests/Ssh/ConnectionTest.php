@@ -27,6 +27,7 @@ use Hypervel\Ssh\Sftp\FileAttributes;
 use Hypervel\Ssh\Sftp\Sftp;
 use Hypervel\Ssh\Support\Deadline;
 use Hypervel\Ssh\Support\TargetIdentity;
+use Hypervel\Support\Sleep;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Ssh\Fixtures\FilesystemFunctions;
 use Hypervel\Tests\TestCase;
@@ -173,6 +174,7 @@ class ConnectionTest extends TestCase
      */
     public function testCommandSignalsEofWhenInputIsNull(): void
     {
+        Sleep::fake();
         $stdout = fopen('php://temp', 'r+');
         $stderr = fopen('php://temp', 'r+');
         $this->assertIsResource($stdout);
@@ -183,6 +185,7 @@ class ConnectionTest extends TestCase
 
         $this->assertTrue($result->successful());
         $this->assertSame(1, $connection->eofCalls);
+        Sleep::assertNeverSlept();
     }
 
     /**

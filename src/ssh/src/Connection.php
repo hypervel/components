@@ -819,7 +819,7 @@ class Connection
         $eofSent = $input === null;
         $terminalEofPending = $pty;
 
-        while ($stdoutOpen || $stderrOpen) {
+        while (true) {
             $progressed = false;
 
             $written = 0;
@@ -897,7 +897,8 @@ class Connection
             }
 
             $busy = $progressed || $written > 0;
-            if ($busy && $now < $nextYield && ($deadline === null || $now < $deadline)) {
+            $finished = ! $stdoutOpen && ! $stderrOpen;
+            if (! $finished && $busy && $now < $nextYield && ($deadline === null || $now < $deadline)) {
                 continue;
             }
 
@@ -905,6 +906,10 @@ class Connection
                 // Output callbacks may query; return their sessions once before waiting for more output.
                 ConnectionResolver::releaseIdleConnections();
                 $outputHandled = false;
+            }
+
+            if ($finished) {
+                break;
             }
 
             // Releasing can suspend, so the idle allowance is measured afterwards and bounds the sleep.

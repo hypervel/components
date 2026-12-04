@@ -85,6 +85,48 @@ class SwooleDriverCreateFailureTest extends TestCase
         }
     }
 
+    public function testBridgeClosesItsListenerAfterAcceptingOneClient(): void
+    {
+        $received = '';
+        $acceptedSecondClient = false;
+        SwooleCoroutine\run(function () use (&$received, &$acceptedSecondClient): void {
+            $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+            $this->assertIsArray($pair);
+            [$channel, $peer] = $pair;
+            $tunnel = new Tunnel($channel, '127.0.0.1', 22);
+            $cleanup = $client = $secondClient = null;
+
+            try {
+                [$host, $port, $cleanup] = (new SwooleDriverCreateFailureTestHarness)->bridgeTunnel($tunnel);
+                $address = "tcp://{$host}:{$port}";
+                $client = stream_socket_client($address, timeout: 2);
+                $this->assertIsResource($client);
+                stream_set_timeout($client, 2);
+
+                fwrite($peer, 'a');
+                $received .= fread($client, 1);
+                $secondClient = @stream_socket_client($address, timeout: 2);
+                $acceptedSecondClient = is_resource($secondClient);
+                fwrite($peer, 'b');
+                $received .= fread($client, 1);
+            } finally {
+                if ($cleanup !== null) {
+                    $cleanup();
+                }
+                foreach ([$client, $secondClient] as $stream) {
+                    if (is_resource($stream)) {
+                        fclose($stream);
+                    }
+                }
+                $tunnel->close();
+                fclose($peer);
+            }
+        });
+
+        $this->assertSame('ab', $received);
+        $this->assertFalse($acceptedSecondClient);
+    }
+
     #[RunInSeparateProcess]
     public function testBridgeCreationFailureClosesTheLoopbackListener(): void
     {

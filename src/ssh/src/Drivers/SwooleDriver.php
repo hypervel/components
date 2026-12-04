@@ -180,6 +180,7 @@ class SwooleDriver implements Driver
                 }
 
                 try {
+                    fclose($server);
                     $this->bridgeStreams($client, $tunnel->stream(), $running);
                 } finally {
                     if (is_resource($client)) {
