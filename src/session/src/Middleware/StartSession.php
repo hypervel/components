@@ -302,7 +302,7 @@ class StartSession
     {
         return $this->manager->getSessionConfig()['expire_on_close']
             ? 0
-            : CarbonImmutable::now()->addSeconds($this->getSessionLifetimeInSeconds());
+            : CarbonImmutable::now()->getTimestamp() + $this->getSessionLifetimeInSeconds();
     }
 
     /**
