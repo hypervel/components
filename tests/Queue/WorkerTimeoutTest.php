@@ -65,6 +65,7 @@ class WorkerTimeoutTest extends TestCase
     public static function timeoutModes(): array
     {
         return [
+            'CPU-bound job' => ['blocked', ''],
             'CPU-bound job cleanup finishes before failure handling' => ['blocked-unwind', "unwind-start\nunwind-finished\n"],
             'CPU-bound job after a nested recovery has ended' => ['blocked-after-nested-recovery', "unwind-start\nunwind-finished\n"],
             'slow failure cleanup' => ['yielding', ''],
@@ -144,6 +145,18 @@ class WorkerTimeoutTest extends TestCase
         $this->assertSame('neighbor-job', json_decode($jobs[0]['payload'], true)['uuid']);
         $this->assertSame(1, (int) $jobs[0]['attempts']);
         $this->assertNotNull($jobs[0]['reserved_at']);
+    }
+
+    public function testWorkerTerminatesWhenAnotherAttemptBlocksTheLoopDuringRecovery(): void
+    {
+        $process = $this->runWorker('blocked-pair');
+
+        // The timed-out attempt blocks the loop as soon as recovery interrupts its neighbor.
+        $this->assertSame(SIGKILL, $process->getTermSignal());
+        $this->assertSame("attempt:1\nattempt:1\n", $process->getOutput());
+        $database = new PDO('sqlite:' . $this->directory . '/queue.sqlite');
+        $this->assertSame(0, (int) $database->query('SELECT COUNT(*) FROM failed_jobs')->fetchColumn());
+        $this->assertSame(2, (int) $database->query('SELECT COUNT(*) FROM jobs WHERE reserved_at IS NOT NULL AND attempts = 1')->fetchColumn());
     }
 
     public function testWorkerTerminatesWhenACoroutineStartedByAJobBlocksTheLoop(): void

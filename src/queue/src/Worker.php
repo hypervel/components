@@ -99,7 +99,7 @@ class Worker
     protected const int BLOCKED_LOOP_CHECK_MICROSECONDS = 1_000_000;
 
     /**
-     * The time an interrupted coroutine yields so the timeout monitor can run.
+     * The time a canceled attempt yields so the timeout monitor can run.
      */
     protected const float BLOCKED_LOOP_YIELD_SECONDS = 0.001;
 
@@ -168,6 +168,11 @@ class Worker
      * The time blocked-loop recovery committed to stopping the worker.
      */
     protected ?float $blockedLoopRecoveryStartedAt = null;
+
+    /**
+     * The job coroutine that blocked-loop recovery canceled.
+     */
+    protected ?int $blockedLoopCanceledCoroutineId = null;
 
     /**
      * The timer that owns the timeout monitor.
@@ -718,6 +723,7 @@ class Worker
 
         $this->blockedLoopGrace = $this->timeoutGracePeriod($options);
         $this->blockedLoopRecoveryStartedAt = null;
+        $this->blockedLoopCanceledCoroutineId = null;
         $this->lastLoopProgressAt = $this->currentTime();
 
         // The timeout monitor can itself wait on yielding failure callbacks.
@@ -773,13 +779,24 @@ class Worker
             return;
         }
 
-        // Yielding lets the monitor cancel this attempt here, exactly as it
-        // cancels a timed-out job that reaches a yield on its own.
-        SwooleCoroutine::sleep(self::BLOCKED_LOOP_YIELD_SECONDS);
+        $this->blockedLoopCanceledCoroutineId = $coroutineId;
 
-        // The monitor did not cancel this attempt during the yield. The worker is stopping
-        // either way, so the attempt must not keep the loop from the timeout handling.
+        // PHP delivers no further alarm until this handler returns, so it must not suspend
+        // the coroutine. The attempt unwinds first and then yields to the timeout monitor.
         throw new CanceledException('The queue worker interrupted a job that blocked the event loop.');
+    }
+
+    /**
+     * Let the timeout monitor run before an attempt canceled by blocked-loop recovery ends.
+     */
+    protected function yieldCanceledJobToMonitor(string $jobId): void
+    {
+        if ($this->blockedLoopCanceledCoroutineId !== Coroutine::id() || isset($this->timeoutJobIds[$jobId])) {
+            return;
+        }
+
+        // The attempt unwound without yielding, so the monitor has not seen its timeout yet.
+        SwooleCoroutine::sleep(self::BLOCKED_LOOP_YIELD_SECONDS);
     }
 
     /**
@@ -848,7 +865,10 @@ class Worker
             unset($this->timeoutNotifications[$jobId]);
             $notification?->done();
 
+            // An attempt that blocked-loop recovery canceled is already unwinding.
+            // Canceling it again would interrupt its cleanup.
             if (isset($this->runningJobs[$jobId])
+                && $job['coroutine_id'] !== $this->blockedLoopCanceledCoroutineId
                 && Coroutine::exists($job['coroutine_id'])) {
                 // @TODO: Pass TimeoutExceededException as the cancellation reason if Swoole adds cancellation reasons.
                 Coroutine::cancelById($job['coroutine_id'], throwException: true);
@@ -1315,6 +1335,8 @@ class Worker
                         }
                     }
                 }
+
+                $this->yieldCanceledJobToMonitor($runningJobId);
             }
 
             // A declared timeout must not also report normal completion.

@@ -94,7 +94,12 @@ class TimeoutWorkerJob
             });
         }
 
-        if ($data['mode'] === 'neighbor') {
+        if ($data['mode'] === 'blocked-pair') {
+            // Become runnable only once the neighbor that blocks the loop is interrupted.
+            Coroutine::sleep(0.05);
+        }
+
+        if (in_array($data['mode'], ['blocked', 'blocked-pair'], true)) {
             while (true);
         }
 
@@ -174,12 +179,12 @@ $run = static fn () => Coroutine\run(static function () use ($container, $events
 
     $jobs = 1;
 
-    if ($mode === 'blocked-neighbor') {
+    if (in_array($mode, ['blocked-neighbor', 'blocked-pair'], true)) {
         // A second attempt with time to spare keeps the loop from the first one's timeout.
         $queue->pushRaw(json_encode([
             'uuid' => 'neighbor-job',
             'job' => TimeoutWorkerJob::class . '@fire',
-            'data' => ['mode' => 'neighbor'],
+            'data' => ['mode' => 'blocked'],
             'maxTries' => 3,
             'timeout' => 30,
         ], JSON_THROW_ON_ERROR));
