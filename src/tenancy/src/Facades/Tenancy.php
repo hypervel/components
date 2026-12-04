@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+// @TODO: Remove this exception once the installed PHP CS Fixer includes https://github.com/PHP-CS-Fixer/PHP-CS-Fixer/pull/9895.
+// @php-cs-fixer-ignore phpdoc_types_order
+
 namespace Hypervel\Tenancy\Facades;
 
 use Closure;
