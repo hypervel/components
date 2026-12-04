@@ -266,6 +266,21 @@ class PipelineTest extends TestCase
         $this->assertSame('data:invoked', $result);
     }
 
+    public function testPipeDescriptorIsResolvedThroughTheContainerAccessor(): void
+    {
+        $accessorContainer = new Container;
+        $accessorContainer->bind('accessor.pipe', fn () => new PipelineTestPipeTwo);
+
+        $result = (new PipelineTestAccessorPipeline(new Container, $accessorContainer))->send('foo')
+            ->through(new PipeDescriptor('accessor.pipe'))
+            ->then(fn (mixed $piped): mixed => $piped);
+
+        $this->assertSame('foo', $result);
+        $this->assertSame('foo', $_SERVER['__test.pipe.one']);
+
+        unset($_SERVER['__test.pipe.one']);
+    }
+
     public function testPipeDescriptorPreservesLazyContainerResolutionAndCallableFallback(): void
     {
         $container = new Container;
@@ -685,6 +700,19 @@ class PipelineTest extends TestCase
 enum PipelineConnectionName: int
 {
     case Zero = 0;
+}
+
+class PipelineTestAccessorPipeline extends Pipeline
+{
+    public function __construct(Container $container, private readonly Container $accessorContainer)
+    {
+        parent::__construct($container);
+    }
+
+    protected function getContainer(): Container
+    {
+        return $this->accessorContainer;
+    }
 }
 
 class PipelineTestPipeOne

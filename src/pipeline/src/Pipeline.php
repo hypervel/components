@@ -190,7 +190,7 @@ class Pipeline implements PipelineContract, Transient
 
                     if ($pipe instanceof PipeDescriptor) {
                         $method = $pipe->method ?? $method;
-                        $instance = ($this->container ?? $this->getContainer())->make($pipe->name);
+                        $instance = $this->getContainer()->make($pipe->name);
 
                         // Most middleware take no parameters, so the usual pipe is called without building and unpacking an argument list.
                         if ($pipe->parameters === []) {

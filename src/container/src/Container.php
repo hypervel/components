@@ -1143,29 +1143,6 @@ class Container implements ContainerContract
      */
     public function make(string $abstract, array $parameters = []): mixed
     {
-        // A warmed worker-shared service is by far the most common resolution. It is returned here,
-        // before the full resolution path, whenever no before-resolving callback, contextual binding
-        // or in-flight shared resolution could change what resolve() would return. An alias is
-        // followed one step; a longer chain is left to resolve().
-        if ($parameters === []
-            && $this->contextual === []
-            && $this->sharedResolutions === []
-            && $this->globalBeforeResolvingCallbacks === []
-            && $this->beforeResolvingCallbacks === []
-        ) {
-            $canonical = $this->aliases[$abstract] ?? $abstract;
-
-            if (! isset($this->aliases[$canonical])) {
-                if (isset($this->autoSingletons[$canonical])) {
-                    return $this->autoSingletons[$canonical];
-                }
-
-                if (isset($this->instances[$canonical]) && ! isset($this->scopedInstances[$canonical])) {
-                    return $this->instances[$canonical];
-                }
-            }
-        }
-
         return $this->resolve($abstract, $parameters);
     }
 
@@ -1229,6 +1206,31 @@ class Container implements ContainerContract
         bool $raiseEvents = true,
         bool $transient = false,
     ): mixed {
+        // A warmed worker-shared service is by far the most common resolution. It is returned here,
+        // before the full resolution path, whenever no before-resolving callback, contextual binding
+        // or in-flight shared resolution could change what the rest of this method would return.
+        // An alias is followed one step; a longer chain is left to the full path.
+        if ($parameters === []
+            && $raiseEvents
+            && ! $transient
+            && $this->contextual === []
+            && $this->sharedResolutions === []
+            && $this->globalBeforeResolvingCallbacks === []
+            && $this->beforeResolvingCallbacks === []
+        ) {
+            $canonical = $this->aliases[$abstract] ?? $abstract;
+
+            if (! isset($this->aliases[$canonical])) {
+                if (isset($this->autoSingletons[$canonical])) {
+                    return $this->autoSingletons[$canonical];
+                }
+
+                if (isset($this->instances[$canonical]) && ! isset($this->scopedInstances[$canonical])) {
+                    return $this->instances[$canonical];
+                }
+            }
+        }
+
         $abstract = $this->getAlias($abstract);
 
         // First we'll fire any event handlers which handle the "before" resolving of
@@ -1381,9 +1383,8 @@ class Container implements ContainerContract
             // If we defined any extenders for this type, we'll need to spin through them
             // and apply them to the object being built. This allows for the extension
             // of services, such as changing configuration or decorating the object.
-            // Extenders are keyed by the canonical abstract, which is what this method holds.
-            if (isset($this->extenders[$abstract])) {
-                foreach ($this->extenders[$abstract] as $extender) {
+            if (! empty($this->extenders)) {
+                foreach ($this->getExtenders($abstract) as $extender) {
                     $object = $extender($object, $this);
                 }
             }
@@ -1873,7 +1874,7 @@ class Container implements ContainerContract
         $resolutionState->parameterOverrides[] = $parameters;
 
         try {
-            return $this->buildUsingState($concrete, $resolutionState);
+            return $this->build($concrete);
         } finally {
             array_pop($resolutionState->parameterOverrides);
         }
@@ -1941,20 +1942,8 @@ class Container implements ContainerContract
      */
     public function build(Closure|string $concrete): mixed
     {
-        return $this->buildUsingState($concrete, $this->getOrCreateResolutionState());
-    }
+        $resolutionState = $this->getOrCreateResolutionState();
 
-    /**
-     * Instantiate a concrete instance of the given type using the coroutine's resolution state.
-     *
-     * Unlike Laravel, resolution does not go through build(): resolve() already holds the
-     * coroutine's resolution state and passes it here instead of reading it from context again.
-     *
-     * @throws BindingResolutionException
-     * @throws CircularDependencyException
-     */
-    protected function buildUsingState(Closure|string $concrete, ContainerResolutionState $resolutionState): mixed
-    {
         // If the concrete type is actually a Closure, we will just execute it and
         // hand back the results of the functions, which allows functions to be
         // used as resolvers for more fine-tuned resolution of these objects.
@@ -2034,13 +2023,13 @@ class Container implements ContainerContract
             || ! is_a($concrete, SelfBuilding::class, true)
             || in_array($concrete, $resolutionState->buildStack, true)
         ) {
-            return $this->buildUsingState($concrete, $resolutionState);
+            return $this->build($concrete);
         }
 
         $recipe = $this->getBuildRecipe($concrete);
 
         if (! $recipe->classExists || ! $recipe->isInstantiable) {
-            return $this->buildUsingState($concrete, $resolutionState);
+            return $this->build($concrete);
         }
 
         return $this->buildSelfBuildingInstance($concrete, $recipe, $resolutionState);
@@ -2375,13 +2364,9 @@ class Container implements ContainerContract
             return;
         }
 
-        if ($this->globalResolvingCallbacks !== []) {
-            $this->fireCallbackArray($object, $this->globalResolvingCallbacks);
-        }
+        $this->fireCallbackArray($object, $this->globalResolvingCallbacks);
 
-        if ($this->resolvingCallbacks !== []) {
-            $this->fireCallbacksForType($abstract, $object, $this->resolvingCallbacks);
-        }
+        $this->fireCallbacksForType($abstract, $object, $this->resolvingCallbacks);
 
         $this->fireAfterResolvingCallbacks($abstract, $object);
     }
@@ -2391,13 +2376,9 @@ class Container implements ContainerContract
      */
     protected function fireAfterResolvingCallbacks(string $abstract, mixed $object): void
     {
-        if ($this->globalAfterResolvingCallbacks !== []) {
-            $this->fireCallbackArray($object, $this->globalAfterResolvingCallbacks);
-        }
+        $this->fireCallbackArray($object, $this->globalAfterResolvingCallbacks);
 
-        if ($this->afterResolvingCallbacks !== []) {
-            $this->fireCallbacksForType($abstract, $object, $this->afterResolvingCallbacks);
-        }
+        $this->fireCallbacksForType($abstract, $object, $this->afterResolvingCallbacks);
     }
 
     /**
