@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Ssh\Transfer;
 
 use Hypervel\Ssh\Exceptions\SftpException;
+use Hypervel\Ssh\Sftp\FileAttributes;
 use Hypervel\Ssh\Sftp\Sftp;
 
 class RemoteDirectory
@@ -23,28 +24,73 @@ class RemoteDirectory
      */
     public function prepare(LocalDirectory $source): void
     {
-        if ($this->root !== '/') {
-            $root = $this->sftp->entryAttributes($this->root);
-            if ($root === null) {
-                $this->sftp->makeDirectory($this->root, recursive: true);
-            } elseif (! ($root->isLink() ? $this->sftp->attributes($this->root) : $root)->isDirectory()) {
-                throw new SftpException("The remote transfer path [{$this->root}] is not a directory.");
+        $missing = $this->exists() ? $this->missingChildDirectories($source) : ['' => true] + $source->directories;
+        $this->createDirectories(array_keys($missing));
+    }
+
+    /**
+     * Create the missing directories in parent-first order.
+     *
+     * @param iterable<int|string> $relativePaths
+     */
+    public function createDirectories(iterable $relativePaths): void
+    {
+        foreach ($relativePaths as $relativePath) {
+            $this->sftp->makeDirectory($this->path((string) $relativePath), recursive: $relativePath === '');
+        }
+    }
+
+    /**
+     * Find the source directories missing below an existing root.
+     *
+     * @return array<int|string, true>
+     */
+    public function missingChildDirectories(LocalDirectory $source): array
+    {
+        $missing = [];
+        foreach ($source->directories as $relativePath => $_) {
+            $path = $this->path((string) $relativePath);
+            $attributes = isset($missing[dirname((string) $relativePath)]) ? null : $this->sftp->entryAttributes($path);
+
+            if ($attributes === null) {
+                $missing[$relativePath] = true;
+            } else {
+                $this->ensureChildDirectory($path, $attributes);
             }
         }
 
-        foreach ($source->directories as $relativePath => $_) {
-            $path = $this->path((string) $relativePath);
-            $attributes = $this->sftp->entryAttributes($path);
+        return $missing;
+    }
 
-            if ($attributes?->isLink()) {
-                throw new SftpException("The remote transfer path [{$path}] is a symbolic link.");
-            }
-            if ($attributes !== null && ! $attributes->isDirectory()) {
-                throw new SftpException("The remote transfer path [{$path}] is not a directory.");
-            }
-            if ($attributes === null) {
-                $this->sftp->makeDirectory($path);
-            }
+    /**
+     * Determine whether the selected root exists and resolves to a directory.
+     */
+    public function exists(): bool
+    {
+        if ($this->root === '/') {
+            return true;
+        }
+        $root = $this->sftp->entryAttributes($this->root);
+        if ($root === null) {
+            return false;
+        }
+        if (! ($root->isLink() ? $this->sftp->attributes($this->root) : $root)->isDirectory()) {
+            throw new SftpException("The remote transfer path [{$this->root}] is not a directory.");
+        }
+
+        return true;
+    }
+
+    /**
+     * Verify that a child directory can be used without following a symbolic link.
+     */
+    public function ensureChildDirectory(string $path, FileAttributes $attributes): void
+    {
+        if ($attributes->isLink()) {
+            throw new SftpException("The remote transfer path [{$path}] is a symbolic link.");
+        }
+        if (! $attributes->isDirectory()) {
+            throw new SftpException("The remote transfer path [{$path}] is not a directory.");
         }
     }
 

@@ -13,12 +13,14 @@ class DirectorySyncPlan
      * @param array<int, string> $skipped
      * @param array<int|string, string> $filesToDelete
      * @param array<int|string, string> $directoriesToDelete
+     * @param list<string> $directoriesToCreate
      */
     public function __construct(
         protected array $filesToUpload,
         protected array $skipped,
         protected array $filesToDelete,
         protected array $directoriesToDelete,
+        protected array $directoriesToCreate,
     ) {
     }
 
@@ -60,5 +62,15 @@ class DirectorySyncPlan
     public function directoriesToDelete(): array
     {
         return $this->directoriesToDelete;
+    }
+
+    /**
+     * Get missing directory paths in creation order, starting with the root when needed.
+     *
+     * @return list<string>
+     */
+    public function directoriesToCreate(): array
+    {
+        return $this->directoriesToCreate;
     }
 }

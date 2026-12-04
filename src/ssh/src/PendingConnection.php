@@ -672,9 +672,9 @@ class PendingConnection implements SshTarget
             $source = new LocalDirectory($localDirectory);
             [$plan, $deleted] = $this->withScopedSftp(function (Sftp $sftp) use ($source, $remoteDirectory, $delete, $checksum): array {
                 $directory = new RemoteDirectory($sftp, $remoteDirectory);
-                $directory->prepare($source);
                 $planner = new DirectorySyncPlanner($sftp, $this->manager->transferBufferSize());
                 $plan = $planner->plan($source, $directory, $delete, $checksum);
+                $directory->createDirectories($plan->directoriesToCreate());
 
                 return [$plan, $plan->filesToUpload() === [] ? $planner->deleteRemoteEntries($plan) : []];
             });

@@ -6,6 +6,7 @@ namespace Hypervel\Ssh\Transfer;
 
 use ErrorException;
 use Hypervel\Ssh\Exceptions\SftpException;
+use Hypervel\Ssh\Sftp\FileAttributes;
 use Hypervel\Ssh\Sftp\Sftp;
 use SplFileInfo;
 
@@ -22,40 +23,41 @@ class DirectorySyncPlanner
      */
     public function plan(LocalDirectory $source, RemoteDirectory $directory, bool $delete = false, bool $checksum = false): DirectorySyncPlan
     {
-        $filesToUpload = [];
-        $skipped = [];
-
-        foreach ($source->files as $relativePath => $file) {
-            $relativePath = (string) $relativePath;
-            $remotePath = $directory->path($relativePath);
-
-            if ($this->remoteFileIsCurrent($file, $remotePath, $checksum)) {
-                $skipped[] = $relativePath;
-
-                continue;
-            }
-
-            $filesToUpload[$relativePath] = $file;
+        if (! $directory->exists()) {
+            return new DirectorySyncPlan($source->files, [], [], [], ['', ...array_map('strval', array_keys($source->directories))]);
         }
 
-        if (! $delete) {
-            return new DirectorySyncPlan($filesToUpload, $skipped, [], []);
-        }
-
+        $filesToUpload = $source->files;
         $files = [];
         $directories = [];
-        foreach ($this->walk($directory) as $relativePath => $isDirectory) {
+        $missingDirectories = $delete ? $source->directories : $directory->missingChildDirectories($source);
+        $entries = $delete ? $this->walk($source, $directory) : $this->existingSourceFiles($source, $directory, $missingDirectories);
+        foreach ($entries as $relativePath => $attributes) {
+            $relativePath = (string) $relativePath;
             $remotePath = $directory->path($relativePath);
-            if ($isDirectory && ! isset($source->directories[$relativePath])) {
+            if (isset($source->directories[$relativePath])) {
+                $directory->ensureChildDirectory($remotePath, $attributes);
+                unset($missingDirectories[$relativePath]);
+            } elseif (isset($source->files[$relativePath])) {
+                if ($this->remoteFileIsCurrent($source->files[$relativePath], $remotePath, $attributes, $checksum)) {
+                    unset($filesToUpload[$relativePath]);
+                }
+            } elseif ($attributes->isDirectory()) {
                 $directories[$relativePath] = $remotePath;
-            } elseif (! $isDirectory && ! isset($source->files[$relativePath])) {
+            } else {
                 $files[$relativePath] = $remotePath;
             }
         }
 
         ksort($files);
 
-        return new DirectorySyncPlan($filesToUpload, $skipped, $files, $directories);
+        return new DirectorySyncPlan(
+            $filesToUpload,
+            array_map('strval', array_keys(array_diff_key($source->files, $filesToUpload))),
+            $files,
+            $directories,
+            array_map('strval', array_keys($missingDirectories)),
+        );
     }
 
     /**
@@ -85,12 +87,8 @@ class DirectorySyncPlanner
     /**
      * Determine if the remote file already matches the local file.
      */
-    protected function remoteFileIsCurrent(SplFileInfo $localFile, string $remotePath, bool $checksum): bool
+    protected function remoteFileIsCurrent(SplFileInfo $localFile, string $remotePath, FileAttributes $attributes, bool $checksum): bool
     {
-        $attributes = $this->sftp->entryAttributes($remotePath);
-        if ($attributes === null) {
-            return false;
-        }
         if ($attributes->isLink()) {
             throw new SftpException("The remote transfer path [{$remotePath}] is a symbolic link.");
         }
@@ -116,17 +114,37 @@ class DirectorySyncPlanner
     /**
      * Walk the remote tree, yielding directories after their children for deletion.
      *
-     * @return iterable<string, bool>
+     * @return iterable<string, FileAttributes>
      */
-    protected function walk(RemoteDirectory $directory, string $prefix = ''): iterable
+    protected function walk(LocalDirectory $source, RemoteDirectory $directory, string $prefix = ''): iterable
     {
         foreach ($this->sftp->entries($directory->path($prefix)) as $name => $attributes) {
             $relativePath = $prefix . $name;
-            if ($attributes->isDirectory()) {
-                yield from $this->walk($directory, $relativePath . '/');
+            if ($attributes->isDirectory() && ! isset($source->files[$relativePath])) {
+                yield from $this->walk($source, $directory, $relativePath . '/');
             }
 
-            yield $relativePath => $attributes->isDirectory();
+            yield $relativePath => $attributes;
+        }
+    }
+
+    /**
+     * Look up source files whose remote parent directory exists.
+     *
+     * @param array<int|string, true> $missingDirectories
+     * @return iterable<string, FileAttributes>
+     */
+    protected function existingSourceFiles(LocalDirectory $source, RemoteDirectory $directory, array $missingDirectories): iterable
+    {
+        foreach ($source->files as $relativePath => $_) {
+            $relativePath = (string) $relativePath;
+            if (isset($missingDirectories[dirname($relativePath)])) {
+                continue;
+            }
+            $attributes = $this->sftp->entryAttributes($directory->path($relativePath));
+            if ($attributes !== null) {
+                yield $relativePath => $attributes;
+            }
         }
     }
 

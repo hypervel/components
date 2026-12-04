@@ -370,8 +370,10 @@ class TransferTest extends TestCase
         file_put_contents($localRoot . '/nested/two.txt', 'two');
 
         $remoteRoot = $this->tempDir . '/remote';
-        $result = (new DirectoryUploader(new TransferTestSftp($remoteRoot), 2))->upload($localRoot, '/app');
+        $sftp = new TransferTestSftp($remoteRoot);
+        $result = (new DirectoryUploader($sftp, 2))->upload($localRoot, '/app');
 
+        $this->assertEqualsCanonicalizing(['/app', '/app/one.txt', '/app/nested/two.txt'], $sftp->attributeLookups);
         $this->assertSame(2, $result->count());
         $this->assertSame(6, $result->bytes());
         $this->assertDirectoryExists($remoteRoot . '/app/nested/empty');
@@ -407,13 +409,17 @@ class TransferTest extends TestCase
     /**
      * Assert directory sync skips current files, uploads changed files, and deletes extraneous files.
      */
-    public function testDirectorySyncUploadsSkipsAndDeletes(): void
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testDirectorySyncUploadsSkipsAndDeletes(bool $delete): void
     {
         $localRoot = $this->tempDir . '/local';
         $remoteRoot = $this->tempDir . '/remote';
         mkdir($localRoot . '/nested', 0777, true);
         mkdir($localRoot . '/nested/empty');
         mkdir($remoteRoot . '/app/nested', 0777, true);
+        mkdir($localRoot . '/nested/new/child', 0777, true);
+        file_put_contents($localRoot . '/nested/new/child/file', 'added');
 
         file_put_contents($localRoot . '/123', 'same');
         file_put_contents($remoteRoot . '/app/123', 'same');
@@ -424,15 +430,23 @@ class TransferTest extends TestCase
         file_put_contents($remoteRoot . '/app/456', 'remove');
         mkdir($remoteRoot . '/app/empty-dir', 0777, true);
 
-        $result = (new DirectorySync(new TransferTestSftp($remoteRoot), 2))->sync($localRoot, '/app', delete: true, checksum: true);
+        $sftp = new TransferTestSftp($remoteRoot);
+        $result = (new DirectorySync($sftp, 2))->sync($localRoot, '/app', delete: $delete, checksum: true);
 
-        $this->assertSame(['nested/changed.txt' => 3], $result->uploaded());
+        $lookups = [
+            '/app', '/app/123', '/app/nested', '/app/nested/changed.txt', '/app/nested/changed.txt',
+            '/app/nested/new/child/file',
+            ...($delete ? ['/app/456', '/app/empty-dir'] : ['/app/nested/empty', '/app/nested/new']),
+        ];
+        $this->assertEqualsCanonicalizing($lookups, $sftp->attributeLookups);
+
+        $this->assertSame(['nested/changed.txt' => 3, 'nested/new/child/file' => 5], $result->uploaded());
         $this->assertSame(['123'], $result->skipped());
-        $this->assertSame(['456', 'empty-dir/'], $result->deleted());
+        $this->assertSame($delete ? ['456', 'empty-dir/'] : [], $result->deleted());
         $this->assertDirectoryExists($remoteRoot . '/app/nested/empty');
         $this->assertSame('new', file_get_contents($remoteRoot . '/app/nested/changed.txt'));
-        $this->assertFileDoesNotExist($remoteRoot . '/app/456');
-        $this->assertDirectoryDoesNotExist($remoteRoot . '/app/empty-dir');
+        $this->assertSame(! $delete, file_exists($remoteRoot . '/app/456'));
+        $this->assertSame(! $delete, is_dir($remoteRoot . '/app/empty-dir'));
     }
 
     #[TestWith([['mode' => 0100644], 'a size'])]
@@ -448,7 +462,9 @@ class TransferTest extends TestCase
         (new DirectorySyncPlanner($sftp))->plan(new LocalDirectory($this->tempDir), new RemoteDirectory($sftp, '/'));
     }
 
-    public function testDirectorySyncRejectsADirectoryInPlaceOfALocalFile(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testDirectorySyncRejectsADirectoryInPlaceOfALocalFile(bool $delete): void
     {
         mkdir($this->tempDir . '/local');
         file_put_contents($this->tempDir . '/local/data', '');
@@ -456,7 +472,7 @@ class TransferTest extends TestCase
         mkdir($remote . '/data', 0777, true);
 
         $this->expectExceptionMessage('The remote transfer path [/data] is not a regular file.');
-        (new DirectorySync(new TransferTestSftp($remote)))->sync($this->tempDir . '/local', '/');
+        (new DirectorySync(new TransferTestSftp($remote)))->sync($this->tempDir . '/local', '/', delete: $delete);
     }
 
     /**
@@ -654,6 +670,9 @@ class TransferDirectorySyncPlannerHarness extends DirectorySyncPlanner
 
 class TransferTestSftp extends Sftp
 {
+    /** @var list<string> */
+    public array $attributeLookups = [];
+
     public ?RuntimeException $deleteFailure = null;
 
     public ?string $renamedTo = null;
@@ -682,6 +701,7 @@ class TransferTestSftp extends Sftp
 
     public function entryAttributes(string $remotePath): ?FileAttributes
     {
+        $this->attributeLookups[] = $remotePath;
         $attributes = @lstat($this->path($remotePath));
 
         return $attributes === false ? null : new FileAttributes($attributes);

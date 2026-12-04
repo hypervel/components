@@ -27,8 +27,8 @@ class DirectorySync
         $planner = new DirectorySyncPlanner($this->sftp, $this->bufferSize);
         $source = new LocalDirectory($localDirectory);
         $directory = new RemoteDirectory($this->sftp, $remoteDirectory);
-        $directory->prepare($source);
         $plan = $planner->plan($source, $directory, $delete, $checksum);
+        $directory->createDirectories($plan->directoriesToCreate());
 
         foreach ($plan->filesToUpload() as $relativePath => $file) {
             $remotePath = $directory->path((string) $relativePath);
