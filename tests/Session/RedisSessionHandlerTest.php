@@ -1129,6 +1129,7 @@ class RedisSessionHandlerTest extends TestCase
             $connection = ($cluster ? new PhpRedisClusterConnectionStub : new PhpRedisConnectionStub)
                 ->setActiveConnection($client);
             $proxy = Double::for(RedisProxy::class)->strict();
+            $proxy->allows('ensureNotQueueing');
 
             $proxy->expects('isCluster')->returns($cluster);
             $proxy->expects('withConnection')

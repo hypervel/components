@@ -384,6 +384,7 @@ Integration tests that use an external service must use that service's test trai
 | `InteractsWithAlgolia` | Algolia | `ALGOLIA_APP_ID`, `ALGOLIA_SECRET` |
 | `InteractsWithMailpit` | Mailpit | `MAILPIT_HOST`, `MAILPIT_SMTP_PORT`, `MAILPIT_HTTP_PORT` |
 | `InteractsWithMercure` | Mercure | `MERCURE_URL`, `MERCURE_JWT_SECRET` |
+| `InteractsWithSshServer` | OpenSSH | `SSH_TEST_HOST`, `SSH_TEST_USERNAME`, `SSH_TEST_PRIVATE_KEY_PATH` or `SSH_TEST_PASSWORD`. See [SSH integration tests](https://hypervel.org/docs/ssh#integration-tests). |
 | `InteractsWithServer` | Engine test servers | `TEST_SERVER_HOST` |
 
 The Meilisearch, Typesense, and Algolia traits require their corresponding client package: `meilisearch/meilisearch-php`, `typesense/typesense-php`, or `algolia/algoliasearch-client-php`.

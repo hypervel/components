@@ -167,6 +167,7 @@ class DurationLimiterBuilderTest extends TestCase
      */
     private function expectEvaluation(RedisProxy&DoubleInterface $redis, mixed $result): void
     {
+        $redis->allows('ensureNotQueueing')->returns($redis);
         $connection = Double::for(RedisConnection::class)->strict();
 
         $redis->expects('withConnection')

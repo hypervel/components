@@ -192,7 +192,7 @@ class ConnectionResolverTest extends TestCase
             }
 
             if ($name === 'mysql::write') {
-                $connection->expects('useWriteConnectionWhenReading');
+                $connection->expects('useWriteConnectionExclusively');
             }
 
             $this->assertSame($connection, $resolver->connection($name));
@@ -468,7 +468,7 @@ class ConnectionResolverTest extends TestCase
         $pool->expects('borrow')->returns($wrapper);
         $wrapper->expects('getConnection')->returns($connection);
         $connection->expects('setReadWriteType')->with('write');
-        $connection->expects('useWriteConnectionWhenReading')->throws($exception);
+        $connection->expects('useWriteConnectionExclusively')->throws($exception);
         $wrapper->expects('discard');
 
         $resolver = $this->makeResolver('mysql', $poolManager);

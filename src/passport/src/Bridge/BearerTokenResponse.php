@@ -38,11 +38,14 @@ class BearerTokenResponse extends LeagueBearerTokenResponse implements Transient
         ];
 
         if (isset($this->refreshToken)) {
+            $issuance = TokenIssuance::current();
+            $publicClientId = $issuance->publicClientId ?? null;
             $refreshTokenPayload = json_encode([
                 'client_id' => $this->accessToken->getClient()->getIdentifier(),
+                ...($publicClientId === null ? [] : ['public_client_id' => $publicClientId]),
                 'refresh_token_id' => $this->refreshToken->getIdentifier(),
                 'access_token_id' => $this->accessToken->getIdentifier(),
-                'scopes' => TokenIssuance::current()->refreshTokenScopes ?? $this->accessToken->getScopes(),
+                'scopes' => $issuance->refreshTokenScopes ?? $this->accessToken->getScopes(),
                 'user_id' => $this->accessToken->getUserIdentifier(),
                 'expire_time' => $this->refreshToken->getExpiryDateTime()->getTimestamp(),
             ]);

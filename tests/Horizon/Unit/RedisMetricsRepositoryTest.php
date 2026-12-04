@@ -29,6 +29,7 @@ class RedisMetricsRepositoryTest extends UnitTestCase
     public function testMissingSnapshotHashFieldsRemainFalse(): void
     {
         $connection = Double::for(RedisProxy::class)->strict();
+        $connection->allows('ensureNotQueueing');
         $connection->expects('transaction')
             ->returns([[
                 'throughput' => false,

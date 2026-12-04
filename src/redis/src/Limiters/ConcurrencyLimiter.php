@@ -133,7 +133,7 @@ class ConcurrencyLimiter
             return false;
         }
 
-        $result = $this->redis->withConnection(
+        $result = $this->redis->ensureNotQueueing()->withConnection(
             fn (RedisConnection $connection): mixed => $connection->evalWithShaCache(
                 LuaScripts::acquireConcurrencySlot(),
                 $this->slots,

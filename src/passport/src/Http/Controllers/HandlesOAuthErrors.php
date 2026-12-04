@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Passport\Http\Controllers;
 
 use Closure;
+use Hypervel\Passport\Exceptions\ClientAuthorizationException;
 use Hypervel\Passport\Exceptions\OAuthServerException;
 use Hypervel\Passport\Http\Responses\AuthorizationResponse;
 use League\OAuth2\Server\Exception\OAuthServerException as LeagueException;
@@ -50,7 +51,7 @@ trait HandlesOAuthErrors
 
             return $responses->error(
                 $error,
-                $error->getErrorType() === 'invalid_client' ? null : $pending['redirect_uri'],
+                $error instanceof ClientAuthorizationException || $error->getErrorType() === 'invalid_client' ? null : $pending['redirect_uri'],
                 $pending['parameters']['state'] ?? null,
                 $pending['response_mode'],
             );

@@ -8,6 +8,7 @@ use Generator;
 use Hypervel\Redis\Exceptions\InvalidRedisConnectionException;
 use Hypervel\Redis\PhpRedisClusterConnection;
 use Hypervel\Redis\RedisConnection;
+use LogicException;
 use Redis;
 
 /**
@@ -102,6 +103,7 @@ final class SafeScan
      */
     public function execute(string $pattern, int $count = 1000): Generator
     {
+        $this->ensureNotQueueing();
         $prefixLen = strlen($this->optPrefix);
 
         // Patterns are logical keys, even when they start with OPT_PREFIX.
@@ -121,6 +123,16 @@ final class SafeScan
     }
 
     /**
+     * Check again on each page because the caller may queue commands between yields.
+     */
+    private function ensureNotQueueing(): void
+    {
+        if (($this->connection->client()?->getMode() ?? Redis::ATOMIC) !== Redis::ATOMIC) {
+            throw new LogicException('Redis scans require immediate replies. Finish the pipeline or transaction before scanning.');
+        }
+    }
+
+    /**
      * Scan a standard (non-cluster) Redis instance.
      */
     private function scanStandard(string $scanPattern, int $count, int $prefixLen): Generator
@@ -128,6 +140,7 @@ final class SafeScan
         $iterator = null;
 
         do {
+            $this->ensureNotQueueing();
             // SCAN returns keys as they exist in Redis (with full prefix)
             $keys = $this->connection->scan($iterator, $scanPattern, $count);
 
@@ -168,6 +181,7 @@ final class SafeScan
             $iterator = null;
 
             do {
+                $this->ensureNotQueueing();
                 // RedisCluster::scan() signature: scan(&$iter, $node, $pattern, $count)
                 $keys = $this->connection->scan($iterator, $master, $scanPattern, $count);
 

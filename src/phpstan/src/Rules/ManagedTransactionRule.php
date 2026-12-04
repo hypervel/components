@@ -364,7 +364,7 @@ class ManagedTransactionRule implements Rule
         $method = $call->name instanceof Identifier ? $call->name->toString() : '';
 
         if ($call instanceof StaticCall) {
-            if (! $call->class instanceof Name || ! ReflectionHelper::isFacade($call->class, DB::class, 'DB')) {
+            if (! $call->class instanceof Name || ! ReflectionHelper::isFacade($call->class, DB::class)) {
                 return null;
             }
 

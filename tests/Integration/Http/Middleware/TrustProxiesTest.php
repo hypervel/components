@@ -64,14 +64,14 @@ class TrustProxiesTest extends TestCase
         ])->assertOk()->assertContent('30.0.0.1');
     }
 
-    public function testWildcardTrustsEveryProxyInTheForwardedChain(): void
+    public function testWildcardTrustsOnlyTheConnectingProxy(): void
     {
         TrustProxies::at('*');
 
         $this->call('GET', '/whoami', server: [
             'REMOTE_ADDR' => '10.0.0.1',
             'HTTP_X_FORWARDED_FOR' => '9.9.9.9, 10.0.0.2',
-        ])->assertOk()->assertContent('9.9.9.9');
+        ])->assertOk()->assertContent('10.0.0.2');
     }
 
     public function testFormRequestSeesForwardedIpAfterTrustProxiesMiddleware(): void

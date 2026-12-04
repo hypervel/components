@@ -37,6 +37,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\ConsoleOutput;
 use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
+use WeakReference;
 
 class KernelTest extends TestCase
 {
@@ -285,7 +286,9 @@ PHP);
              */
             protected function commands(): void
             {
+                KernelTest::assertSame([], $this->calls, 'Command registration re-entered discovery.');
                 $this->load(__DIR__ . '/Commands');
+                $this->registerCommand(new KernelTestCommand);
             }
 
             /**
@@ -303,6 +306,25 @@ PHP);
         $kernel->resolveConsoleSchedule();
 
         $this->assertSame([__DIR__ . '/Commands', 'schedule'], $kernel->calls);
+        $this->assertInstanceOf(KernelTestCommand::class, $kernel->findCommand('kernel-test-command'));
+    }
+
+    public function testCommandsRegisteredDuringProviderBootReachTheFinalConsole(): void
+    {
+        $app = Application::configure(static::applicationBasePath())->create();
+        $kernel = $app->make(KernelContract::class);
+        $first = new SymfonyCommand('test:first');
+        $second = new SymfonyCommand('test:second');
+        $app->booting(static function () use ($kernel, $first, $second): void {
+            $kernel->registerCommand($first);
+            $console = $kernel->getArtisan();
+            $kernel->registerCommand($second);
+            self::assertSame($second, $console->get('test:second'));
+        });
+
+        $console = $kernel->getArtisan();
+        $this->assertSame($first, $console->get('test:first'));
+        $this->assertSame($second, $console->get('test:second'));
     }
 
     public function testSetArtisanSynchronizesTheKernelAndContainerBeforeReboundCallbacks(): void
@@ -502,6 +524,20 @@ PHP);
         $command = $kernel->findCommand('kernel-test-command');
 
         $this->assertInstanceOf(KernelTestCommand::class, $command);
+    }
+
+    public function testRegisterCommandAttachesImmediatelyAndReleasesReplacedCommands(): void
+    {
+        $kernel = $this->makeKernel();
+        $command = new SymfonyCommand('test:replace');
+        $original = WeakReference::create($command);
+
+        $kernel->registerCommand($command);
+        $this->assertNotNull($command->getApplication());
+
+        unset($command);
+        $kernel->registerCommand(new SymfonyCommand('test:replace'));
+        $this->assertNull($original->get());
     }
 
     public function testFindCommandDoesNotResolveOtherLazilyRegisteredCommands(): void

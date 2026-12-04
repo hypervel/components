@@ -34,9 +34,9 @@ use Hypervel\Foundation\Vite as FoundationVite;
  * @method static \Hypervel\Foundation\Vite useIntegrityKey(string|false $key)
  * @method static \Hypervel\Foundation\Vite useManifestFilename(string $filename)
  * @method static \Hypervel\Foundation\Vite usePrefetchStrategy(string|null $strategy, array $config = [])
- * @method static \Hypervel\Foundation\Vite usePreloadTagAttributes(array|callable|false $attributes)
- * @method static \Hypervel\Foundation\Vite useScriptTagAttributes(array|callable $attributes)
- * @method static \Hypervel\Foundation\Vite useStyleTagAttributes(array|callable $attributes)
+ * @method static \Hypervel\Foundation\Vite usePreloadTagAttributes(array|(callable(?string, string, ?array, ?array): (array|false))|false $attributes)
+ * @method static \Hypervel\Foundation\Vite useScriptTagAttributes(array|(callable(?string, string, ?array, ?array): array) $attributes)
+ * @method static \Hypervel\Foundation\Vite useStyleTagAttributes(array|(callable(?string, string, ?array, ?array): array) $attributes)
  * @method static \Hypervel\Foundation\Vite useWaterfallPrefetching(int|null $concurrency = null)
  * @method static \Hypervel\Foundation\Vite withEntryPoints(array $entryPoints)
  *

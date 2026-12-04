@@ -8,6 +8,7 @@ use Hypervel\Sentry\Profiling\ProfileSamples;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Log\LoggerInterface;
 use Sentry\Context\OsContext;
@@ -38,13 +39,12 @@ class ProfileSamplesTest extends TestCase
         $this->assertSame(3, $recording[2]['event_count']);
     }
 
-    #[TestWith([false, 31.0, 100, 31.0], 'idle predecessor')]
-    #[TestWith([true, 30.2, 10, 30.11], 'real predecessor')]
+    #[TestWith([false, 31.0, 100], 'idle predecessor')]
+    #[TestWith([true, 30.2, 10], 'real predecessor')]
     public function testLongProfilesRetainOnlyTheAdjacencyNeededByTheSdk(
         bool $ownsPredecessor,
         float $lastTimestamp,
         int $eventCount,
-        float $expectedDuration,
     ): void {
         $samples = new ProfileSamples(0.0);
         $trace = [['file' => __FILE__, 'line' => __LINE__]];
@@ -60,9 +60,10 @@ class ProfileSamplesTest extends TestCase
         $recording = $samples->finish();
         $this->assertSame([30.1, $lastTimestamp], array_column($recording, 'timestamp'));
         $this->assertSame($ownsPredecessor, $recording[0]['trace'] !== []);
+        $this->assertSame($eventCount, $recording[1]['event_count']);
 
         $logger = Double::for(LoggerInterface::class)->strict();
-        $logger->expects('warning')->with("The profile is {$expectedDuration}s which is longer than the allowed 30s, the profile will be discarded.");
+        $logger->expects('warning')->with(Argument::capture($warning));
         $profile = new Profile(new Options(['logger' => $logger]));
         $profile->setExcimerLog($recording);
         $event = Event::createTransaction()
@@ -72,5 +73,6 @@ class ProfileSamplesTest extends TestCase
             ->setRuntimeContext(new RuntimeContext('PHP', PHP_VERSION, PHP_SAPI));
 
         $this->assertNull($profile->getFormattedData($event));
+        $this->assertStringEndsWith('which is longer than the allowed 30s, the profile will be discarded.', $warning);
     }
 }

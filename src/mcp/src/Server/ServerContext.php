@@ -159,7 +159,7 @@ class ServerContext
 
         foreach ($skills as $skill) {
             try {
-                $skill->files();
+                $skill->registerFiles();
                 $uri = $skill->uri();
 
                 if (array_key_exists($uri, $resolved)) {

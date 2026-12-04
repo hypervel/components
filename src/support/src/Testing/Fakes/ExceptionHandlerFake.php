@@ -61,7 +61,9 @@ class ExceptionHandlerFake implements ExceptionHandler, Fake
     /**
      * Assert if an exception of the given type has been reported.
      *
-     * @param class-string<Throwable>|(Closure(Throwable): bool) $exception
+     * @template TException of Throwable
+     *
+     * @param class-string<TException>|(Closure(TException): bool) $exception
      */
     public function assertReported(Closure|string $exception): void
     {
@@ -106,7 +108,9 @@ class ExceptionHandlerFake implements ExceptionHandler, Fake
     /**
      * Assert if an exception of the given type has not been reported.
      *
-     * @param class-string<Throwable>|(Closure(Throwable): bool) $exception
+     * @template TException of Throwable
+     *
+     * @param class-string<TException>|(Closure(TException): bool) $exception
      *
      * @throws ExpectationFailedException
      */

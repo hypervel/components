@@ -78,13 +78,7 @@ class PackageManifest
         return $this->config('providers');
     }
 
-    /**
-     * Get all of the aliases for all packages.
-     */
-    public function aliases(): array
-    {
-        return $this->config('aliases');
-    }
+    // Package discovery registers providers. Facade classes use ordinary PHP imports.
 
     /**
      * Get all of the values for all packages for the given configuration name.

@@ -5,6 +5,8 @@ Foundation for Hypervel
 
 ## Differences From Laravel
 
+Applications and packages use namespaced facade classes. The framework does not register global class aliases from application configuration or Composer package discovery. See [porting from Laravel](https://hypervel.org/docs/porting-from-laravel).
+
 Hypervel's HTTP kernel contract includes the complete middleware stack, group,
 alias, and priority management surface because framework and package providers
 configure middleware through that contract. Custom HTTP kernels must implement

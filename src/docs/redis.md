@@ -605,6 +605,12 @@ Redis::transaction(function (\Redis|\RedisCluster $redis): void {
 });
 ```
 
+The closure form returns the command results. If Redis refuses to start the transaction, Hypervel throws a `RedisException` before calling the closure. On a standalone connection, a watched-key conflict at execution returns `false`.
+
+To queue a transaction inside a pipeline, call `multi()` and `exec()` on the pipeline client. Its results are available when the outer pipeline executes. Calling `Redis::transaction($callback)` while the pipeline is open throws a `LogicException`.
+
+Finish the pipeline or transaction before using a framework operation that needs a reply from the same connection. This includes acquiring or releasing a limiter slot, saving a Redis session, reserving a job, reading batch progress, and scanning keys. These operations throw a `LogicException` before issuing their commands. You may still queue an ordinary raw job push.
+
 When using Redis Cluster, every key in a transaction must use the same hash slot. Please review the [Cluster configuration](#clusters) section for the transaction and watched-key constraints that apply to PhpRedis Cluster connections.
 
 > [!NOTE]

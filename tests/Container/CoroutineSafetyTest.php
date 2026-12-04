@@ -15,6 +15,7 @@ use Hypervel\Coroutine\Exceptions\ForeignCancellationException;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
+use ReflectionProperty;
 use RuntimeException;
 use stdClass;
 use Swoole\Coroutine as SwooleCoroutine;
@@ -394,6 +395,23 @@ class CoroutineSafetyTest extends TestCase
         ];
     }
 
+    public function testCloningDuringSingletonResolutionDoesNotInheritTheUnfinishedService(): void
+    {
+        $container = new Container;
+        $clone = null;
+        $container->singleton('service', static fn () => new stdClass);
+        $container->afterResolving('service', static function (stdClass $service, Container $container) use (&$clone) {
+            $clone ??= clone $container;
+        });
+
+        $original = $container->make('service');
+
+        $this->assertFalse($clone->resolved('service'));
+        [$fresh] = parallel([static fn () => $clone->make('service')]);
+        $this->assertNotSame($original, $fresh);
+        $this->assertSame($fresh, $clone->make('service'));
+    }
+
     public function testConcurrentAutoSingletonConstructionConverges(): void
     {
         $container = new CoroutineInspectingContainer;
@@ -673,30 +691,33 @@ class CoroutineSafetyTest extends TestCase
         $this->assertInstanceOf(stdClass::class, $container->make('service'));
     }
 
-    public function testCoordinatorWaitCycleIsRejected(): void
+    #[TestWith([false], 'one container')]
+    #[TestWith([true], 'two containers')]
+    public function testCoordinatorWaitCycleIsRejected(bool $separateContainers): void
     {
-        $container = new Container;
+        $firstContainer = new Container;
+        $secondContainer = $separateContainers ? new Container : $firstContainer;
         $firstEntered = new Channel(1);
         $secondEntered = new Channel(1);
         $resultChannel = new Channel(2);
 
-        $container->singleton('first', function () use ($container, $firstEntered, $secondEntered) {
+        $firstContainer->singleton('first', function () use ($secondContainer, $firstEntered, $secondEntered) {
             $firstEntered->push(true);
             $secondEntered->pop();
 
-            return $container->make('second');
+            return $secondContainer->make('second');
         });
-        $container->singleton('second', function () use ($container, $firstEntered, $secondEntered) {
+        $secondContainer->singleton('second', function () use ($firstContainer, $firstEntered, $secondEntered) {
             $secondEntered->push(true);
             $firstEntered->pop();
 
-            return $container->make('first');
+            return $firstContainer->make('first');
         });
 
         $firstId = SwooleCoroutine::create(
-            function () use ($container, $resultChannel): void {
+            function () use ($firstContainer, $resultChannel): void {
                 try {
-                    $result = $container->make('first');
+                    $result = $firstContainer->make('first');
                 } catch (CanceledException) {
                     return;
                 } catch (Throwable $exception) {
@@ -707,9 +728,9 @@ class CoroutineSafetyTest extends TestCase
             },
         );
         $secondId = SwooleCoroutine::create(
-            function () use ($container, $resultChannel): void {
+            function () use ($secondContainer, $resultChannel): void {
                 try {
-                    $result = $container->make('second');
+                    $result = $secondContainer->make('second');
                 } catch (CanceledException) {
                     return;
                 } catch (Throwable $exception) {
@@ -741,6 +762,63 @@ class CoroutineSafetyTest extends TestCase
 
         $this->assertInstanceOf(CircularDependencyException::class, $results['first']);
         $this->assertSame($results['first'], $results['second']);
+    }
+
+    #[TestWith([true], 'child waits first')]
+    #[TestWith([false], 'other owner waits first')]
+    public function testResolutionCycleThroughAChildIsRejectedInEitherOrder(bool $childFirst): void
+    {
+        $container = new Container;
+        $startChild = new Channel(1);
+        $startPeer = new Channel(1);
+
+        $container->singleton('parent', static function () use ($container, $startChild) {
+            $finished = new Channel(1);
+            $child = Coroutine::create(static function () use ($container, $startChild, $finished): void {
+                $startChild->pop();
+                try {
+                    $result = $container->make('peer');
+                } catch (Throwable $exception) {
+                    $result = $exception;
+                }
+                $finished->push($result);
+            });
+
+            $result = $finished->pop(2);
+            if ($result === false) {
+                SwooleCoroutine::cancel($child, true);
+                self::fail('The child remained blocked during shared resolution.');
+            }
+            if ($result instanceof Throwable) {
+                throw $result;
+            }
+            return $result;
+        });
+        $container->singleton('peer', static function () use ($container, $startPeer) {
+            $startPeer->pop();
+            return $container->make('parent');
+        });
+
+        $resolve = static function (string $service) use ($container) {
+            try {
+                return $container->make($service);
+            } catch (CircularDependencyException $exception) {
+                return $exception;
+            }
+        };
+
+        [$parent, $peer] = parallel([
+            fn () => $resolve('parent'),
+            fn () => $resolve('peer'),
+            static function () use ($childFirst, $startChild, $startPeer): void {
+                foreach ($childFirst ? [$startChild, $startPeer] : [$startPeer, $startChild] as $gate) {
+                    $gate->push(true);
+                }
+            },
+        ]);
+
+        $this->assertInstanceOf(CircularDependencyException::class, $parent);
+        $this->assertSame($parent, $peer);
     }
 
     #[TestWith([false])]
@@ -1004,7 +1082,7 @@ class CoroutineInspectingContainer extends Container
 
     public function waitCount(): int
     {
-        return count($this->sharedResolutionWaits);
+        return array_sum(array_map('count', (new ReflectionProperty(SharedResolution::class, 'waits'))->getValue()));
     }
 }
 

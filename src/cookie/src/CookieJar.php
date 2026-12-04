@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Cookie\QueueingFactory as JarContract;
+use Hypervel\Cookie\Middleware\EncryptCookies;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\InteractsWithTime;
@@ -70,6 +71,17 @@ class CookieJar implements JarContract
             $key instanceof UnitEnum ? (string) enum_value($key) : $key,
             $default
         );
+    }
+
+    /**
+     * Get a string cookie authenticated by this request's encryption middleware.
+     */
+    public function getDecrypted(string $name): ?string
+    {
+        $request = RequestContext::getOrNull();
+        $value = isset($request?->attributes->get(EncryptCookies::class)[$name]) ? $request->cookie($name) : null;
+
+        return is_string($value) ? $value : null;
     }
 
     /**

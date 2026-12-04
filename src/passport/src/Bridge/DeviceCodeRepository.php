@@ -217,6 +217,7 @@ class DeviceCodeRepository implements DeviceCodeRepositoryInterface
             $model->expires_at?->toDateTimeImmutable()
         );
         $entity->resources = $model->resources;
+        $entity->model = $model;
 
         return $entity;
     }

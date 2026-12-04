@@ -84,6 +84,14 @@ class FakeRedisClusterClient extends RedisCluster
     }
 
     /**
+     * Report the mode of the idle test client.
+     */
+    public function getMode(): int
+    {
+        return Redis::ATOMIC;
+    }
+
+    /**
      * Return configured master nodes.
      *
      * @return array<int, array{0: string, 1: int}>

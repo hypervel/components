@@ -75,6 +75,11 @@ class Validator implements ValidatorContract
     protected array $data = [];
 
     /**
+     * The validator that owns this fluent file rule.
+     */
+    protected ?self $parentValidator = null;
+
+    /**
      * The initial rules provided.
      */
     protected array $initialRules = [];
@@ -554,8 +559,8 @@ class Validator implements ValidatorContract
      */
     protected function compileRules(): array
     {
-        // Wildcard attributes share rule instances, so read each declaration once per run.
-        $declarations = $this->ruleDeclarations = new WeakMap;
+        // Wildcard attributes and fluent file rules share declarations for the same validation run.
+        $declarations = $this->ruleDeclarations = $this->parentValidator->ruleDeclarations ?? new WeakMap;
         $plans = [];
         $isBaseValidator = static::class === self::class;
         $this->databasePresenceCheckCount = 0;
@@ -1751,6 +1756,16 @@ class Validator implements ValidatorContract
         $this->distinctValues = [];
         $this->distinctValueCounts = [];
         $this->distinctValueGroups = [];
+    }
+
+    /**
+     * Let a fluent file rule read its attribute's sibling rules.
+     *
+     * @internal
+     */
+    public function setParentValidator(self $validator): void
+    {
+        $this->parentValidator = $validator;
     }
 
     /**

@@ -5,9 +5,6 @@
             "providers": [
                 "Hypervel\\Tests\\Testbench\\Fixtures\\Providers\\ParentServiceProvider"
             ],
-            "aliases": {
-                "RootAlias": "RootClass"
-            },
             "dont-discover": [
                 "vendor-a/package-a"
             ]

@@ -390,16 +390,18 @@ class RouteListCommand extends Command
             )->implode("\n");
 
             $spaces = str_repeat(' ', max($maxMethod + 6 - mb_strlen($method), 0));
-
+            $prefixWidth = mb_strwidth($method . $spaces . $uri);
+            $contentWidth = $prefixWidth + mb_strwidth($action ?? '');
             $dots = str_repeat('.', max(
-                $terminalWidth - mb_strlen($method . $spaces . $uri . $action) - 6 - ($action ? 1 : 0),
+                $terminalWidth - $contentWidth - 6 - ($action ? 1 : 0),
                 0
             ));
 
             $dots = empty($dots) ? $dots : " {$dots}";
 
-            if ($action && ! $this->output->isVerbose() && mb_strlen($method . $spaces . $uri . $action . $dots) > ($terminalWidth - 6)) {
-                $action = substr($action, 0, $terminalWidth - 7 - mb_strlen($method . $spaces . $uri . $dots)) . '…';
+            if ($action && ! $this->output->isVerbose() && $contentWidth + strlen($dots) > ($terminalWidth - 6)) {
+                $availableWidth = max(0, $terminalWidth - 7 - $prefixWidth - strlen($dots));
+                $action = mb_strimwidth($action, 0, $availableWidth) . '…';
             }
 
             $method = (new Stringable($method))->explode('|')->map(

@@ -219,7 +219,10 @@ class DurationLimiterTest extends TestCase
      */
     private function mockRedis(): RedisProxy&DoubleInterface
     {
-        return Double::for(RedisProxy::class)->strict();
+        $redis = Double::for(RedisProxy::class)->strict();
+        $redis->allows('ensureNotQueueing');
+
+        return $redis;
     }
 
     /**

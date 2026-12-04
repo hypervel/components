@@ -6,6 +6,7 @@ namespace Hypervel\Passport\Bridge;
 
 use DateTimeImmutable;
 use Hypervel\Contracts\Container\Transient;
+use Hypervel\Passport\DeviceCode as DeviceCodeModel;
 use League\OAuth2\Server\Entities\DeviceCodeEntityInterface;
 use League\OAuth2\Server\Entities\Traits\DeviceCodeTrait;
 use League\OAuth2\Server\Entities\Traits\EntityTrait;
@@ -19,6 +20,9 @@ class DeviceCode implements DeviceCodeEntityInterface, Transient
 
     /** @var null|array<string, list<string>> */
     public ?array $resources = null;
+
+    /** The stored device request supplying extension attributes during browser approval. */
+    public ?DeviceCodeModel $model = null;
 
     /**
      * Create a new device code instance.

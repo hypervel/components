@@ -31,16 +31,6 @@ class ServiceProviderWithCustomAliasTest extends TestCase
         ];
     }
 
-    /**
-     * Get the package aliases.
-     */
-    protected function getPackageAliases(ApplicationContract $app): array
-    {
-        return [
-            'CustomSentry' => CustomSentryFacade::class,
-        ];
-    }
-
     public function testIsBound(): void
     {
         $this->assertTrue(app()->bound('custom-sentry'));

@@ -487,7 +487,8 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
                     $this->commandMap[$alias] = $command;
                 }
 
-                // Refresh the loader so it sees the new commandMap entries.
+                // Refresh lazy lookups. Symfony still owns commands it has loaded
+                // and caches each one under both its name and its aliases.
                 if ($this->commandLoaderSet) {
                     $this->setContainerCommandLoader();
                 }

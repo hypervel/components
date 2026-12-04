@@ -112,22 +112,19 @@ You may add the `--verbose` option to display the classes used to generate each 
 <a name="package-discovery"></a>
 ## Package Discovery
 
-A Hypervel application's `bootstrap/providers.php` file contains the list of service providers that should be loaded by Hypervel. However, instead of requiring users to manually add your service provider to the list, you may define the provider in the `extra` section of your package's `composer.json` file so that it is automatically loaded by Hypervel. In addition to service providers, you may also list any [facades](/docs/{{version}}/facades) you would like to be registered:
+A Hypervel application's `bootstrap/providers.php` file contains the list of service providers that should be loaded by Hypervel. However, instead of requiring users to manually add your service provider to the list, you may define the provider in the `extra` section of your package's `composer.json` file so that it is automatically loaded by Hypervel:
 
 ```json
 "extra": {
     "hypervel": {
         "providers": [
             "Courier\\CourierServiceProvider"
-        ],
-        "aliases": {
-            "Courier": "Courier\\Facades\\Courier"
-        }
+        ]
     }
 },
 ```
 
-Once your package has been configured for discovery, Hypervel will automatically register its service providers and facades when it is installed, creating a convenient installation experience for your package's users.
+When your package is installed, Hypervel automatically registers its service providers. Users can import your package's facade directly, for example `use Courier\Facades\Courier;`.
 
 <a name="opting-out-of-package-discovery"></a>
 #### Opting Out of Package Discovery

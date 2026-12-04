@@ -689,6 +689,7 @@ class DatabaseManagerTest extends TestCase
         $this->assertSame("'value'", $connection->escape('value'));
         $this->assertSame($readPdoResolver, $connection->getRawReadPdo());
         $this->assertSame('Taylor', $connection->selectOne('select name from users')->name);
+        $this->assertSame('Taylor', $connection->usingReadPdo(fn ($connection) => $connection->scalar('select name from users')));
     }
 
     public function testReadAndWriteSuffixesRetainTheirRolesForUnsplitConnections(): void

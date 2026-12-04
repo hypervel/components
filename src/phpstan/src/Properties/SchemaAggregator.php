@@ -36,7 +36,6 @@ use function array_map;
 use function array_reverse;
 use function array_slice;
 use function array_values;
-use function class_basename;
 use function class_uses_recursive;
 use function count;
 use function in_array;
@@ -696,7 +695,7 @@ class SchemaAggregator
             $accessor = 'get';
         } elseif (($expr instanceof PhpParser\Node\Expr\MethodCall && $expr->var instanceof PhpParser\Node\Expr\FuncCall
                 && $this->isConfigFunction($expr->var) && $expr->var->getArgs() === [])
-            || ($expr instanceof PhpParser\Node\Expr\StaticCall && $this->isFacade($expr->class, Config::class))) {
+            || ($expr instanceof PhpParser\Node\Expr\StaticCall && $this->isClass($expr->class, Config::class))) {
             if (! $expr->name instanceof PhpParser\Node\Identifier) {
                 return null;
             }
@@ -1433,7 +1432,7 @@ class SchemaAggregator
         $method = $expr->name instanceof PhpParser\Node\Identifier ? $expr->name->toLowerString() : null;
 
         if ($expr instanceof PhpParser\Node\Expr\StaticCall) {
-            return $this->isFacade($expr->class, Schema::class) && $method !== 'connection'
+            return $this->isClass($expr->class, Schema::class) && $method !== 'connection'
                 ? ['call' => $expr, 'method' => $method, 'connection' => $scope['connection']]
                 : null;
         }
@@ -2850,7 +2849,7 @@ class SchemaAggregator
         }
 
         if ($expr instanceof PhpParser\Node\Expr\StaticCall) {
-            if (! $this->isFacade($expr->class, DB::class)) {
+            if (! $this->isClass($expr->class, DB::class)) {
                 return null;
             }
 
@@ -2869,15 +2868,6 @@ class SchemaAggregator
     }
 
     /**
-     * Determine whether a class name refers to a facade, also through its global alias.
-     */
-    private function isFacade(PhpParser\Node $class, string $facade): bool
-    {
-        return $class instanceof PhpParser\Node\Name
-            && ($class->toString() === class_basename($facade) || $this->isClass($class, $facade));
-    }
-
-    /**
      * Determine whether an expression calls a facade method.
      *
      * @param lowercase-string $method
@@ -2888,15 +2878,16 @@ class SchemaAggregator
         return $expr instanceof PhpParser\Node\Expr\StaticCall
             && $expr->name instanceof PhpParser\Node\Identifier
             && $expr->name->toLowerString() === $method
-            && $this->isFacade($expr->class, $facade);
+            && $this->isClass($expr->class, $facade);
     }
 
     /**
      * Determine whether a class name refers to a class or one of its subclasses.
      */
-    private function isClass(PhpParser\Node\Name $name, string $class): bool
+    private function isClass(PhpParser\Node $name, string $class): bool
     {
-        return $this->reflectionProvider->hasClass($name->toString())
+        return $name instanceof PhpParser\Node\Name
+            && $this->reflectionProvider->hasClass($name->toString())
             && $this->reflectionProvider->getClass($name->toString())->is($class);
     }
 

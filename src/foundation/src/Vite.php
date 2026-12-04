@@ -259,7 +259,7 @@ class Vite implements Htmlable
      * The resolver persists on the shared Vite instance and affects every
      * subsequent asset render by this worker.
      *
-     * @param array|(callable(string, string, ?array, ?array): array) $attributes
+     * @param array|(callable(?string, string, ?array, ?array): array) $attributes
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -280,7 +280,7 @@ class Vite implements Htmlable
      * The resolver persists on the shared Vite instance and affects every
      * subsequent asset render by this worker.
      *
-     * @param array|(callable(string, string, ?array, ?array): array) $attributes
+     * @param array|(callable(?string, string, ?array, ?array): array) $attributes
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -301,7 +301,7 @@ class Vite implements Htmlable
      * The resolver persists on the shared Vite instance and affects every
      * subsequent asset render by this worker.
      *
-     * @param array|(callable(string, string, ?array, ?array): (array|false))|false $attributes
+     * @param array|(callable(?string, string, ?array, ?array): (array|false))|false $attributes
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -514,13 +514,18 @@ class Vite implements Htmlable
                         ));
                 })
                 ->map(function ($chunk) use ($buildDirectory, $manifest) {
+                    $attributes = $this->resolvePreloadTagAttributes(
+                        $chunk['src'] ?? null,
+                        $url = $this->assetPath("{$buildDirectory}/{$chunk['file']}"),
+                        $chunk,
+                        $manifest,
+                    );
+                    if ($attributes === false) {
+                        return null;
+                    }
+
                     return (new Collection([
-                        ...$this->resolvePreloadTagAttributes(
-                            $chunk['src'] ?? null,
-                            $url = $this->assetPath("{$buildDirectory}/{$chunk['file']}"),
-                            $chunk,
-                            $manifest,
-                        ),
+                        ...$attributes,
                         'rel' => 'prefetch',
                         'fetchpriority' => 'low',
                         'href' => $url,
@@ -531,8 +536,7 @@ class Vite implements Htmlable
                     ])->all();
                 })
                 ->reject(function ($attributes) {
-                    $preloadedAssets = $this->preloadedAssets();
-                    return isset($preloadedAssets[$attributes['href']]);
+                    return $attributes === null || isset($this->preloadedAssets()[$attributes['href']]);
                 }))
             ->unique('href')
             ->values()

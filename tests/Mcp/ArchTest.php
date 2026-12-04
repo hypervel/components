@@ -30,7 +30,7 @@ class ArchTest extends UnitTestCase
 
             $contents = $file->getContents();
             $this->assertStringContainsString('declare(strict_types=1);', $contents, $class);
-            $this->assertDoesNotMatchRegularExpression('/\b(dd|dump|var_dump|die)\s*\(/', $contents, $class);
+            $this->assertDoesNotMatchRegularExpression('/(?<!::)(?<!->)\b(dd|dump|var_dump|die)\s*\(/', $contents, $class);
         }
     }
 

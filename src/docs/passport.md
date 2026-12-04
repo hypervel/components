@@ -744,7 +744,7 @@ Likewise, place a hidden false value before a remember checkbox. Otherwise, leav
 </label>
 ```
 
-Retrieve a user's approvals through `$user->oauthConsents()`, or a client's approvals through `$client->consents()`. Use `forget()` to require consent next time without revoking existing credentials. Use `revoke()` to revoke linked codes, device codes, access tokens and refresh tokens, and delete the approval:
+Retrieve a user's approvals through `$user->oauthConsents()`, or a client's approvals through `$client->consents()`. If the client was deleted, the approval's `client` relationship returns `null`. Use `forget()` to require consent next time without revoking existing credentials. Use `revoke()` to revoke linked codes, device codes, access tokens and refresh tokens, and delete the approval:
 
 ```php
 $consent = $user->oauthConsents()->findOrFail($consentId);
@@ -763,6 +763,46 @@ The consent's `scopes` attribute records approval for requests without a [resour
 ### Managing Clients
 
 Developers building applications that need to interact with your application's API will need to register their application with yours by creating a "client". Typically, this consists of providing the name of their application and a URI that your application can redirect to after users approve their request for authorization.
+
+#### Stateless Clients
+
+To register a public client without storing a database record until its first approval, use `createStatelessAuthorizationCodeGrantClient`. Give the returned identifier to the client to use with the [authorization code grant with PKCE](#code-grant-pkce):
+
+```php
+use Hypervel\Passport\ClientRepository;
+
+$clientId = app(ClientRepository::class)->createStatelessAuthorizationCodeGrantClient(
+    'Reporting App', ['https://reports.example.com/callback'],
+);
+```
+
+An unapproved identifier expires after 30 days. To change that lifetime, call `Passport::statelessClientsExpireIn(new \DateInterval('P7D'))` in the `boot` method of a service provider. After approval, Passport uses the stored client and its registered redirect URIs.
+
+Keep stateless client attributes small. They contribute to the length of the identifier included in access tokens and sent in the HTTP authorization header.
+
+#### Custom Client Identifiers
+
+Applications that already identify clients by another name may register a resolver during boot. The callback receives the identifier and any client previously stored for that identifier:
+
+```php
+use Hypervel\Passport\Client;
+use Hypervel\Passport\Passport;
+
+Passport::resolveClientsUsing(function (string $id, ?Client $stored): ?Client {
+    return $id === 'reports.example.com'
+        ? $stored ?? Passport::client()->forceFill([
+            'name' => 'Reporting App',
+            'redirect_uris' => ['https://reports.example.com/callback'],
+        ])
+        : null;
+});
+```
+
+Returning an existing client uses its registered credentials and grants. An unsaved model registers a public, third-party authorization code client at first approval. Returning `null` keeps the previously stored client if one exists. Passport skips the resolver for UUIDs, its own stateless identifiers, and keys that match your client model’s unique ID format, such as ULIDs.
+
+Each client created at first approval receives a fresh database ID. Deleting it ends access under that registration. If the identifier is still valid, it can register again with fresh consent. To block a registration, call `$client->revoke()` and keep the revoked client.
+
+If you store clients on a separate database connection, a rejected first approval can leave a registered client without any grants. Once stored, a stateless client's registration no longer expires.
 
 <a name="managing-first-party-clients"></a>
 #### First-Party Clients
@@ -940,7 +980,7 @@ $tokens = $user->tokens()
 
 // Retrieving all the user's connections to third-party OAuth app clients...
 $connections = $tokens->load('client')
-    ->reject(fn (Token $token) => $token->client->firstParty())
+    ->filter(fn (Token $token) => $token->client?->firstParty() === false)
     ->groupBy('client_id')
     ->map(fn (Collection $tokens) => [
         'client' => $tokens->first()->client,
@@ -1673,7 +1713,7 @@ Client-credentials requests may also supply `resource`. Their tokens use the req
 <a name="checking-the-audience"></a>
 ### Checking the Audience
 
-Resource-restricted access tokens contain their resource identifiers in `aud`. The `client_id` claim always identifies the client, independently of the audience. Tokens issued without resources retain the client ID as their audience. Both claims are protected from custom claim callbacks.
+Resource-restricted access tokens contain their resource identifiers in `aud`. The `client_id` claim contains the identifier presented by the client at the token endpoint, including a stateless identifier or resolver URL. Tokens issued without resources use the stored client key as their audience.
 
 Use `CheckTokenAudience` on routes that require a resource-specific token, together with your normal authentication and scope middleware:
 
@@ -1961,7 +2001,7 @@ Passport::accessTokenClaimsUsing(fn (Token $token): array => [
 ]);
 ```
 
-The claims `iss`, `sub`, `aud`, `exp`, `iat`, `nbf`, `jti`, `scopes`, `client_id` and `cnf` are reserved. Attempting to replace one throws an `InvalidArgumentException`. JWT claims are readable by their recipient, so include only information appropriate for that client.
+The claims `iss`, `sub`, `aud`, `exp`, `iat`, `nbf`, `jti`, `scopes`, `client_id`, `passport_client_id` and `cnf` are reserved. Attempting to replace one throws an `InvalidArgumentException`. JWT claims are readable by their recipient, so include only information appropriate for that client.
 
 <a name="authorization-interaction-and-refresh-policy"></a>
 ### Authorization Interaction and Refresh Policy
@@ -2005,7 +2045,7 @@ Passport's access token entity also exposes its saved model through `getToken()`
 
 `ServerFactory::jwks()` returns the public JSON Web Key Set for the selected server. `ServerFactory::signingKey(DateInterval $lifetime)` returns the current signing key and ensures it will be retained for the additional token's lifetime. Both methods use the settings and key selected when issuance began, even if another key activates before the response completes.
 
-These extension points support an OpenID Connect layer without replacing Passport's grant implementation. Passport publishes OAuth server metadata and public keys; an OpenID Connect layer supplies its own discovery, user-info endpoint and request validation.
+[Hypervel OpenID Connect](/docs/{{version}}/oidc) uses these extension points to add ID tokens, discovery, UserInfo and logout to Passport's authorization flows.
 
 <a name="testing"></a>
 ## Testing

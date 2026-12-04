@@ -37,7 +37,7 @@ class Lock
      */
     public function exists(string $key): bool
     {
-        return $this->connection()->exists($key) === 1;
+        return $this->connection()->ensureNotQueueing()->exists($key) === 1;
     }
 
     /**
@@ -47,7 +47,7 @@ class Lock
     {
         $this->ensurePositiveLifetime($key, $seconds);
 
-        return $this->connection()->set($key, '1', 'EX', $seconds, 'NX') === true;
+        return $this->connection()->ensureNotQueueing()->set($key, '1', 'EX', $seconds, 'NX') === true;
     }
 
     /**

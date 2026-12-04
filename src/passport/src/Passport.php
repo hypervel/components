@@ -151,6 +151,9 @@ class Passport
      */
     public static ?DateInterval $clientCredentialsTokensExpireIn = null;
 
+    /** The lifetime of an unapproved stateless client. */
+    public static ?DateInterval $statelessClientsExpireIn = null;
+
     /**
      * The maximum lifetime of proof-bound access tokens.
      */
@@ -264,6 +267,9 @@ class Passport
      * @var null|(Closure(Encrypter): string)
      */
     public static ?Closure $tokenEncryptionKeyCallback = null;
+
+    /** @var null|(Closure(string, ?Client): ?Client) */
+    public static ?Closure $clientResolver = null;
 
     /**
      * Indicates the scope should inherit its parent scope.
@@ -582,6 +588,19 @@ class Passport
         return static::$clientCredentialsTokensExpireIn = $date instanceof DateTimeInterface
             ? Date::now()->diff($date)
             : $date;
+    }
+
+    /**
+     * Get or set the lifetime of unapproved stateless clients for this worker.
+     */
+    #[BootOnly(whenNotDefault: 'date')]
+    public static function statelessClientsExpireIn(DateTimeInterface|DateInterval|null $date = null): DateInterval
+    {
+        if ($date === null) {
+            return static::$statelessClientsExpireIn ??= new DateInterval('P30D');
+        }
+
+        return static::$statelessClientsExpireIn = $date instanceof DateTimeInterface ? Date::now()->diff($date) : $date;
     }
 
     /**
@@ -1150,6 +1169,17 @@ class Passport
     }
 
     /**
+     * Set the worker's callback for resolving clients by their protocol identifier.
+     *
+     * @param null|(Closure(string, ?Client): ?Client) $callback
+     */
+    #[BootOnly]
+    public static function resolveClientsUsing(?Closure $callback): void
+    {
+        static::$clientResolver = $callback;
+    }
+
+    /**
      * Generate an encryption key for encrypting JWT tokens.
      */
     public static function tokenEncryptionKey(Encrypter $encrypter): string
@@ -1327,6 +1357,7 @@ class Passport
         static::$refreshTokensExpireIn = null;
         static::$personalAccessTokensExpireIn = null;
         static::$clientCredentialsTokensExpireIn = null;
+        static::$statelessClientsExpireIn = null;
         static::$dpopTokensExpireIn = null;
         static::$rememberConsentFor = null;
         static::$cookie = self::DEFAULT_COOKIE;
@@ -1345,6 +1376,7 @@ class Passport
         static::$unserializesCookies = self::DEFAULT_UNSERIALIZES_COOKIES;
         static::$decryptsCookies = self::DEFAULT_DECRYPTS_COOKIES;
         static::$tokenEncryptionKeyCallback = null;
+        static::$clientResolver = null;
         static::$withInheritedScopes = self::DEFAULT_WITH_INHERITED_SCOPES;
         static::$authorizationServerResponseType = null;
         static::$registersRoutes = self::DEFAULT_REGISTERS_ROUTES;

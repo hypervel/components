@@ -121,7 +121,7 @@ class BearerTokenValidator implements AuthorizationValidatorInterface
         // Return the request with additional attributes
         return $request
             ->withAttribute('oauth_access_token_id', $claims->get('jti'))
-            ->withAttribute('oauth_client_id', $claims->get('client_id'))
+            ->withAttribute('oauth_client_id', $claims->get('passport_client_id', $claims->get('client_id')))
             ->withAttribute('oauth_audiences', $claims->get('aud'))
             ->withAttribute('oauth_user_id', $claims->get('sub'))
             ->withAttribute('oauth_scopes', $claims->get('scopes'));
