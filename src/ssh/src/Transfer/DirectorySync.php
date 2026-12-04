@@ -25,11 +25,13 @@ class DirectorySync
     {
         $uploaded = [];
         $planner = new DirectorySyncPlanner($this->sftp, $this->bufferSize);
-        $plan = $planner->plan($localDirectory, $remoteDirectory, $delete, $checksum);
+        $source = new LocalDirectory($localDirectory);
         $directory = new RemoteDirectory($this->sftp, $remoteDirectory);
+        $directory->prepare($source);
+        $plan = $planner->plan($source, $directory, $delete, $checksum);
 
         foreach ($plan->filesToUpload() as $relativePath => $file) {
-            $remotePath = $directory->file((string) $relativePath, createDirectories: true);
+            $remotePath = $directory->path((string) $relativePath);
             $uploaded[$relativePath] = $this->uploader->upload($file->getPathname(), $remotePath);
         }
 

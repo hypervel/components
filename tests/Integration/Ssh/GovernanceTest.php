@@ -15,6 +15,7 @@ use Hypervel\Ssh\SshManager;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Integration\Ssh\Concerns\InteractsWithSshServer;
 use Hypervel\Tests\Ssh\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 
 #[WithConfig('ssh.governance.per_target_concurrency', 1)]
 #[WithConfig('ssh.governance.per_group_concurrency', 1)]
@@ -60,28 +61,54 @@ class GovernanceTest extends TestCase
         $this->assertSame('released', $result->output());
     }
 
-    public function testShortCommandVerifiesItsSlotAfterAWaitingSessionListener(): void
+    #[WithConfig('ssh.governance.per_group_concurrency', 0)]
+    public function testMatchingExplicitLimitIsInheritedOnlyWhileTheNestedScopeIsOpen(): void
+    {
+        $target = $this->sshConnection()->withoutHostKeyVerification()->group($this->group('nested-checkout'));
+        $target->session(function (Session $outer) use ($target): void {
+            config(['ssh.governance.per_target_concurrency' => 2]);
+            $inner = (clone $target)->timeout(2);
+
+            (clone $target)->limits(perTarget: 1)->session(function (Session $middle) use ($outer, $inner): void {
+                $this->assertSame($outer, $middle);
+                try {
+                    $inner->session(fn () => $this->fail('The outer session already holds the slot.'));
+                    $this->fail('Expected a concurrency limit error.');
+                } catch (ConcurrencyLimitException) {
+                    $this->assertTrue($middle->run('true')->successful());
+                }
+            });
+
+            $inner->session(fn (Session $new) => $this->assertNotSame($outer, $new));
+            $target->session(fn (Session $restored) => $this->assertSame($outer, $restored));
+        });
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testShortCommandKeepsItsSlotDuringSetupAndConnectedListeners(bool $duringSetup): void
     {
         $group = $this->group('delayed-listener');
         $target = $this->sshConnection()->withoutHostKeyVerification()->group($group)->timeout(1)->limits(perTarget: 1, perGroup: 0);
-        $replacement = null;
-        $this->app->make('events')->listen(SessionConnected::class, function (SessionConnected $event) use ($target, $group, &$replacement): void {
-            if ($event->target->group !== $group) {
-                return;
+        $blocked = false;
+        $wait = function () use ($target, &$blocked): bool {
+            usleep(3_100_000);
+            try {
+                $this->governor()->acquire($target)->release();
+            } catch (ConcurrencyLimitException) {
+                $blocked = true;
             }
 
-            usleep(3_100_000);
-            $replacement = $this->governor()->acquire($target);
-        });
-
-        try {
-            $target->run('true');
-            $this->fail('Expected checkout to reject the expired lease.');
-        } catch (ConcurrencyLimitException) {
-            $this->assertNotNull($replacement, 'The listener must have acquired the replacement slot.');
-        } finally {
-            $replacement?->release();
+            return true;
+        };
+        if ($duringSetup) {
+            $target->verifyHostKeyUsing($wait);
+        } else {
+            $this->app->make('events')->listen(SessionConnected::class, $wait);
         }
+
+        $this->assertTrue($target->run('true')->successful());
+        $this->assertTrue($blocked);
     }
 
     /**

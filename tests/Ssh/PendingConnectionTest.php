@@ -60,6 +60,7 @@ class PendingConnectionTest extends TestCase
         $ordinary = new RuntimeException('Ordinary cleanup failure.');
         $lease = Double::for(ConnectionLease::class)->strict();
         $lease->expects('hasLeases')->returns(false);
+        $lease->expects('ensureActive');
         $lease->expects('stopRefreshing')->throws($canceledStep === 'stop' ? $cancellation : $ordinary);
         $lease->expects('release')->throws($canceledStep === 'release' ? $cancellation : $ordinary);
         $governor = Double::for(ConnectionGovernor::class)->strict();
@@ -77,6 +78,45 @@ class PendingConnectionTest extends TestCase
         } catch (RuntimeException $exception) {
             $this->assertSame($canceledStep === null ? $failure : $cancellation, $exception);
         }
+    }
+
+    public function testRenewalStartupFailureReleasesTheSlotBeforeOpeningASshConnection(): void
+    {
+        $failure = new RuntimeException('Cannot start the renewal coroutine.');
+        $lease = Double::for(ConnectionLease::class)->strict();
+        $lease->expects('hasLeases')->returns(true);
+        $lease->expects('startRefreshing')->throws($failure);
+        $lease->expects('stopRefreshing');
+        $lease->expects('release');
+
+        $governor = Double::for(ConnectionGovernor::class)->strict();
+        $governor->expects('resolveLimits')->returns(new GovernanceLimits);
+        $governor->expects('acquire')->returns($lease);
+        $governor->expects('leaseRefreshInterval')->returns(30);
+        $this->app->instance(ConnectionGovernor::class, $governor);
+
+        $manager = $this->app->make(SshManager::class);
+        $driver = Double::for(Driver::class)->strict();
+        $driver->expects('connect')->never();
+        $manager->extend('swoole', fn () => $driver);
+
+        try {
+            $manager->to('node.internal')->connect();
+            $this->fail('Expected the checkout to fail.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+    }
+
+    public function testScopedPooledTimeoutIsRejectedBeforeConsultingTheGovernancePolicy(): void
+    {
+        $governor = Double::for(ConnectionGovernor::class)->strict();
+        $governor->expects('resolveLimits')->never();
+        $this->app->instance(ConnectionGovernor::class, $governor);
+
+        $this->expectException(SshException::class);
+        $this->expectExceptionMessage('Per-connection connect and authentication timeouts require a fresh SSH connection.');
+        $this->app->make(SshManager::class)->to('node.internal')->pooled()->authTimeout(1)->session(fn () => $this->fail('Unexpected checkout.'));
     }
 
     public function testConnectReturnsSessionHandle(): void
@@ -663,7 +703,6 @@ class PendingConnectionTest extends TestCase
         $session->disconnect();
 
         $this->assertSame(['acquire'], $order);
-        $this->assertSame(0, $governor->refreshThresholdReads);
         $this->assertSame(0, $governor->refreshIntervalReads);
     }
 
@@ -681,7 +720,6 @@ class PendingConnectionTest extends TestCase
         $this->app->make(SshManager::class)->to('node.internal')->timeout(999)->run('uptime');
 
         $this->assertSame(['rate', 'acquire', 'command'], $order);
-        $this->assertSame(0, $governor->refreshThresholdReads);
         $this->assertSame(0, $governor->refreshIntervalReads);
     }
 
@@ -701,7 +739,6 @@ class PendingConnectionTest extends TestCase
         $session->disconnect();
 
         $this->assertSame(['acquire'], $order);
-        $this->assertSame(0, $governor->refreshThresholdReads);
         $this->assertSame(1, $governor->refreshIntervalReads);
         $this->assertSame(0, $lease->refreshAttempts);
     }
@@ -1086,8 +1123,6 @@ class PendingConnectionEventConnection extends Connection
 
 class PendingConnectionOrderingGovernor extends ConnectionGovernor
 {
-    public int $refreshThresholdReads = 0;
-
     public int $refreshIntervalReads = 0;
 
     /**
@@ -1127,16 +1162,6 @@ class PendingConnectionOrderingGovernor extends ConnectionGovernor
     public function resolveLimits(PendingConnection $connection): GovernanceLimits
     {
         return new GovernanceLimits;
-    }
-
-    /**
-     * Disable fake lease refreshing for the ordering assertion.
-     */
-    public function shouldRefreshForTimeout(?int $timeout): bool
-    {
-        ++$this->refreshThresholdReads;
-
-        return $timeout !== null && $timeout >= 90;
     }
 
     /**

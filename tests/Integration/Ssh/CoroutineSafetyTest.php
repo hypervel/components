@@ -46,18 +46,20 @@ class CoroutineSafetyTest extends TestCase
      */
     public function testScopedSessionsDoNotLeakAcrossCoroutines(): void
     {
-        [$first, $second] = parallel([
-            fn () => $this->sshConnection()->withoutHostKeyVerification()->session(function (Session $ssh): string {
-                usleep(5000);
+        [$first, $second] = $this->sshConnection()->withoutHostKeyVerification()->session(function (): array {
+            return parallel([
+                fn () => $this->sshConnection()->withoutHostKeyVerification()->session(function (Session $ssh): string {
+                    usleep(5000);
 
-                return $ssh->run('printf first')->output();
-            }),
-            fn () => $this->sshConnection()->withoutHostKeyVerification()->session(function (Session $ssh): string {
-                usleep(5000);
+                    return $ssh->run('printf first')->output();
+                }),
+                fn () => $this->sshConnection()->withoutHostKeyVerification()->session(function (Session $ssh): string {
+                    usleep(5000);
 
-                return $ssh->run('printf second')->output();
-            }),
-        ]);
+                    return $ssh->run('printf second')->output();
+                }),
+            ], copyContext: true);
+        });
 
         $this->assertSame('first', $first);
         $this->assertSame('second', $second);

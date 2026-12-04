@@ -15,13 +15,13 @@ use Hypervel\Ssh\Auth\Credential;
 use Hypervel\Ssh\Auth\PasswordCredential;
 use Hypervel\Ssh\Auth\PrivateKeyCredential;
 use Hypervel\Ssh\Concurrency\AsyncOperation;
+use Hypervel\Ssh\Concurrency\ConnectionGovernor;
 use Hypervel\Ssh\Concurrency\ConnectionLease;
 use Hypervel\Ssh\Concurrency\GovernanceLimits;
 use Hypervel\Ssh\Contracts\SshTarget;
 use Hypervel\Ssh\Events\DirectorySynced;
 use Hypervel\Ssh\Events\FileTransferFailed;
 use Hypervel\Ssh\Exceptions\OperationCancelledException;
-use Hypervel\Ssh\Exceptions\SftpException;
 use Hypervel\Ssh\Exceptions\SshException;
 use Hypervel\Ssh\HostKey\HostKeyFingerprint;
 use Hypervel\Ssh\HostKey\HostKeyPolicy;
@@ -35,16 +35,14 @@ use Hypervel\Ssh\Support\EndpointParser;
 use Hypervel\Ssh\Support\TargetIdentity;
 use Hypervel\Ssh\Terminal\Terminal;
 use Hypervel\Ssh\Testing\SshFake;
-use Hypervel\Ssh\Transfer\DirectorySyncPlan;
 use Hypervel\Ssh\Transfer\DirectorySyncPlanner;
 use Hypervel\Ssh\Transfer\DirectorySyncResult;
 use Hypervel\Ssh\Transfer\DirectoryUploadResult;
+use Hypervel\Ssh\Transfer\LocalDirectory;
 use Hypervel\Ssh\Transfer\RemoteDirectory;
 use Hypervel\Ssh\Tunnel\LocalForward;
 use Hypervel\Ssh\Tunnel\Tunnel;
 use InvalidArgumentException;
-use RecursiveDirectoryIterator;
-use RecursiveIteratorIterator;
 use SensitiveParameter;
 use SplFileInfo;
 use Throwable;
@@ -78,6 +76,8 @@ class PendingConnection implements SshTarget
     protected bool $operationIdExplicit = false;
 
     protected ?string $correlationId = null;
+
+    protected bool $correlationIdExplicit = false;
 
     protected ?string $poolProfile = null;
 
@@ -300,6 +300,7 @@ class PendingConnection implements SshTarget
     public function correlationId(?string $correlationId): static
     {
         $this->correlationId = $correlationId;
+        $this->correlationIdExplicit = true;
 
         return $this;
     }
@@ -333,7 +334,7 @@ class PendingConnection implements SshTarget
      */
     public function connect(): Session
     {
-        return $this->connectForCheckout(refreshLease: true);
+        return $this->connectForCheckout();
     }
 
     /**
@@ -341,15 +342,12 @@ class PendingConnection implements SshTarget
      */
     protected function connectForCheckout(
         bool $rateGateAlreadyApplied = false,
-        bool $refreshLease = false,
         ?GovernanceLimits $limits = null,
-        ?int $operationTimeout = null,
+        ?OperationContext $context = null,
     ): Session {
-        if ($this->poolProfile !== null && ($this->connectTimeout !== null || $this->authTimeout !== null)) {
-            throw new SshException('Per-connection connect and authentication timeouts require a fresh SSH connection. Configure pooled timeouts on the named pool profile.');
-        }
+        $this->validatePoolTimeouts();
 
-        $context = $this->operationContext();
+        $context ??= $this->operationContext();
         $group = $this->group;
         $hostKeyPolicy = $this->effectiveHostKeyPolicy();
         $governor = $this->manager->governor();
@@ -364,11 +362,13 @@ class PendingConnection implements SshTarget
         $pooledConnection = null;
 
         try {
+            $this->startLeaseRefresh($governor, $lease, $connection);
+
             if (! $usesPool) {
                 $connection = $driver->connect($physicalRecipe, $context);
-                $this->startLeaseRefresh($lease, $refreshLease, $connection, $operationTimeout);
+                $lease->ensureActive();
                 $connection->dispatchSessionConnected($context, $hostKeyPolicy, reused: false);
-                $lease->ensureRemaining($operationTimeout ?? 0);
+                $lease->ensureActive();
 
                 return new Session(
                     connection: $connection,
@@ -396,10 +396,11 @@ class PendingConnection implements SshTarget
             }
 
             $pooledConnection = $borrowedConnection;
+            $lease->ensureActive();
             [$connection, $reused] = $pooledConnection->checkout($context);
-            $this->startLeaseRefresh($lease, $refreshLease, $connection, $operationTimeout);
+            $lease->ensureActive();
             $connection->dispatchSessionConnected($context, $hostKeyPolicy, $reused);
-            $lease->ensureRemaining($operationTimeout ?? 0);
+            $lease->ensureActive();
 
             return new Session(
                 connection: $connection,
@@ -441,28 +442,58 @@ class PendingConnection implements SshTarget
      */
     public function session(callable $callback): mixed
     {
+        $this->validatePoolTimeouts();
         $contextKey = $this->contextKey();
 
-        if (CoroutineContext::has($contextKey)) {
-            /** @var Session $session */
-            $session = CoroutineContext::get($contextKey);
+        /** @var null|ScopedSession $outer */
+        $outer = CoroutineContext::get($contextKey);
+        $checkout = $this;
+        if ($outer !== null) {
+            $settings = $outer->withOverrides(
+                $this->governanceLimits,
+                $this->operationIdExplicit ? $this->operationId : null,
+                $this->connectTimeout,
+                $this->authTimeout,
+            );
+            if ($this->matchesScope($outer)) {
+                return $settings->run($contextKey, $outer, $callback);
+            }
 
-            return $callback($session);
+            $checkout = clone $this;
+            $checkout->connectTimeout = $settings->connectTimeout;
+            $checkout->authTimeout = $settings->authTimeout;
+            $checkout->governanceLimits = $settings->explicitLimits;
+            $checkout->commandTimeout ??= $outer->context->commandTimeout;
+            $checkout->readTimeout ??= $outer->context->readTimeout;
+            if (! $checkout->correlationIdExplicit) {
+                $checkout->correlationId = $outer->context->correlationId;
+            }
+            if ($settings->explicitOperationId !== null) {
+                $checkout->operationId($settings->explicitOperationId);
+            }
         }
 
-        $session = $this->connect();
-        CoroutineContext::set($contextKey, $session);
+        $context = $checkout->operationContext();
+        $limits = $checkout->checkoutLimits();
+        $session = $checkout->connectForCheckout(limits: $limits, context: $context);
+        $scope = new ScopedSession(
+            session: $session,
+            context: $context,
+            limits: $checkout->governanceLimits?->withFallback($limits) ?? $limits,
+            explicitLimits: $checkout->governanceLimits,
+            explicitOperationId: $checkout->operationIdExplicit ? $context->operationId : null,
+            connectTimeout: $checkout->connectTimeout,
+            authTimeout: $checkout->authTimeout,
+        );
         $operationException = null;
 
         try {
-            return $callback($session);
+            return $scope->run($contextKey, $outer, $callback);
         } catch (Throwable $exception) {
             $operationException = $exception;
 
             throw $exception;
         } finally {
-            CoroutineContext::forget($contextKey);
-
             try {
                 $session->disconnect();
             } catch (Throwable $exception) {
@@ -497,7 +528,7 @@ class PendingConnection implements SshTarget
             sudoUser: $sudoUser,
             tty: $tty,
             capture: $capture,
-        ), $this->effectiveCommandTimeout());
+        ));
     }
 
     /**
@@ -576,7 +607,6 @@ class PendingConnection implements SshTarget
     ): int {
         return $this->runOneOffOperation(
             fn (Session $session): int => $session->upload($localPath, $remotePath, $sudo, $mode, $owner, $sudoPassword, $sudoUser),
-            refreshLease: true,
         );
     }
 
@@ -587,7 +617,6 @@ class PendingConnection implements SshTarget
     {
         return $this->runOneOffOperation(
             fn (Session $session): int => $session->download($remotePath, $localPath),
-            refreshLease: true,
         );
     }
 
@@ -601,28 +630,18 @@ class PendingConnection implements SshTarget
         if ($concurrency <= 1 || $this->manager->driver() instanceof SshFake) {
             return $this->runOneOffOperation(
                 fn (Session $session): DirectoryUploadResult => $session->uploadDirectory($localDirectory, $remoteDirectory),
-                refreshLease: true,
             );
         }
 
         $startedAt = hrtime(true);
 
         try {
-            $files = $this->localFiles($localDirectory);
-            $this->ensureRemoteDirectories($remoteDirectory, array_keys($files));
-            $operations = [];
+            $source = new LocalDirectory($localDirectory);
+            $this->withScopedSftp(function (Sftp $sftp) use ($source, $remoteDirectory): void {
+                (new RemoteDirectory($sftp, $remoteDirectory))->prepare($source);
+            });
 
-            foreach ($files as $relativePath => $localPath) {
-                $remotePath = $this->joinRemotePath($remoteDirectory, (string) $relativePath);
-                $connection = clone $this;
-
-                $operations[$relativePath] = fn (): int => $connection->upload($localPath, $remotePath);
-            }
-
-            // Each upload runs in its own coroutine while this caller waits.
-            ConnectionResolver::releaseIdleConnections();
-
-            $result = new DirectoryUploadResult(parallel($operations, $concurrency));
+            $result = new DirectoryUploadResult($this->uploadDirectoryFiles($source->files, $remoteDirectory, $concurrency));
         } catch (Throwable $exception) {
             $this->dispatchDirectoryFailed($localDirectory, $remoteDirectory, $startedAt, $exception);
 
@@ -644,38 +663,27 @@ class PendingConnection implements SshTarget
         if ($concurrency <= 1 || $this->manager->driver() instanceof SshFake) {
             return $this->runOneOffOperation(
                 fn (Session $session): DirectorySyncResult => $session->sync($localDirectory, $remoteDirectory, $delete, $checksum),
-                refreshLease: true,
             );
         }
 
         $startedAt = hrtime(true);
 
         try {
-            $plan = $this->session(function (Session $session) use ($localDirectory, $remoteDirectory, $delete, $checksum): DirectorySyncPlan {
-                return $session->sftp(
-                    fn (Sftp $sftp): DirectorySyncPlan => (new DirectorySyncPlanner($sftp, $this->manager->transferBufferSize()))
-                        ->plan($localDirectory, $remoteDirectory, $delete, $checksum),
-                );
+            $source = new LocalDirectory($localDirectory);
+            [$plan, $deleted] = $this->withScopedSftp(function (Sftp $sftp) use ($source, $remoteDirectory, $delete, $checksum): array {
+                $directory = new RemoteDirectory($sftp, $remoteDirectory);
+                $directory->prepare($source);
+                $planner = new DirectorySyncPlanner($sftp, $this->manager->transferBufferSize());
+                $plan = $planner->plan($source, $directory, $delete, $checksum);
+
+                return [$plan, $plan->filesToUpload() === [] ? $planner->deleteRemoteEntries($plan) : []];
             });
-            $this->ensureRemoteDirectories($remoteDirectory, array_keys($plan->filesToUpload()));
-            $operations = [];
 
-            foreach ($plan->filesToUpload() as $relativePath => $localFile) {
-                $remotePath = $this->joinRemotePath($remoteDirectory, (string) $relativePath);
-                $connection = clone $this;
-
-                $operations[$relativePath] = fn (): int => $connection->upload($localFile->getPathname(), $remotePath);
+            $uploaded = $this->uploadDirectoryFiles($plan->filesToUpload(), $remoteDirectory, $concurrency);
+            if ($uploaded !== [] && ($plan->filesToDelete() !== [] || $plan->directoriesToDelete() !== [])) {
+                $deleted = $this->withScopedSftp(fn (Sftp $sftp): array => (new DirectorySyncPlanner($sftp, $this->manager->transferBufferSize()))
+                    ->deleteRemoteEntries($plan));
             }
-
-            // Each upload runs in its own coroutine while this caller waits.
-            ConnectionResolver::releaseIdleConnections();
-            $uploaded = $operations === [] ? [] : parallel($operations, $concurrency);
-            $deleted = $this->session(function (Session $session) use ($plan): array {
-                return $session->sftp(
-                    fn (Sftp $sftp): array => (new DirectorySyncPlanner($sftp, $this->manager->transferBufferSize()))
-                        ->deleteRemoteEntries($plan),
-                );
-            });
         } catch (Throwable $exception) {
             $this->dispatchDirectoryFailed($localDirectory, $remoteDirectory, $startedAt, $exception);
 
@@ -740,7 +748,7 @@ class PendingConnection implements SshTarget
         $governor = $this->manager->governor();
         $limits = $this->checkoutLimits();
         $governor->gateRate($this->group, $limits);
-        $session = $this->connectForCheckout(rateGateAlreadyApplied: true, refreshLease: true, limits: $limits);
+        $session = $this->connectForCheckout(rateGateAlreadyApplied: true, limits: $limits);
 
         try {
             return $session->terminal($term, $width, $height, $environment)
@@ -766,7 +774,7 @@ class PendingConnection implements SshTarget
         $governor = $this->manager->governor();
         $limits = $this->checkoutLimits();
         $governor->gateRate($this->group, $limits);
-        $session = $this->connectForCheckout(rateGateAlreadyApplied: true, refreshLease: true, limits: $limits);
+        $session = $this->connectForCheckout(rateGateAlreadyApplied: true, limits: $limits);
 
         try {
             return $session->tunnel($host, $port)
@@ -1103,11 +1111,49 @@ class PendingConnection implements SshTarget
     }
 
     /**
+     * Determine whether a pinned checkout already honors the requested settings.
+     */
+    protected function matchesScope(ScopedSession $scope): bool
+    {
+        if (($this->commandTimeout !== null && $this->commandTimeout !== $scope->context->commandTimeout)
+            || ($this->readTimeout !== null && $this->readTimeout !== $scope->context->readTimeout)
+            || ($this->correlationIdExplicit && $this->correlationId !== $scope->context->correlationId)
+            || ($this->operationIdExplicit && $this->operationId !== $scope->context->operationId)) {
+            return false;
+        }
+
+        $limits = $this->governanceLimits;
+        if ($limits === null) {
+            return true;
+        }
+
+        if ($limits->perTarget !== null && $limits->perTarget !== $scope->limits->perTarget) {
+            return false;
+        }
+
+        return $this->group === null || (
+            ($limits->perGroup === null || $limits->perGroup === $scope->limits->perGroup)
+            && ($limits->rate === null || $limits->rate === $scope->limits->rate)
+            && (($scope->limits->rate ?? 0) === 0 || $limits->rateWindow === null || $limits->rateWindow === $scope->limits->rateWindow)
+        );
+    }
+
+    /**
+     * Reject establishment timeouts that a named pool cannot honor.
+     */
+    protected function validatePoolTimeouts(): void
+    {
+        if ($this->poolProfile !== null && ($this->connectTimeout !== null || $this->authTimeout !== null)) {
+            throw new SshException('Per-connection connect and authentication timeouts require a fresh SSH connection. Configure pooled timeouts on the named pool profile.');
+        }
+    }
+
+    /**
      * Get the coroutine context key for scoped session reuse.
      */
     protected function contextKey(): string
     {
-        return self::CONTEXT_KEY_PREFIX . $this->manager->poolManager()->contextKey($this, $this->poolProfile ?? 'fresh');
+        return self::CONTEXT_KEY_PREFIX . $this->manager->poolManager()->contextKey($this, $this->poolProfile);
     }
 
     /**
@@ -1118,6 +1164,7 @@ class PendingConnection implements SshTarget
         $this->operationId = null;
         $this->operationIdExplicit = false;
         $this->correlationId = null;
+        $this->correlationIdExplicit = false;
         $this->governanceLimits = null;
         $this->commandTimeout = null;
         $this->readTimeout = null;
@@ -1216,7 +1263,7 @@ class PendingConnection implements SshTarget
      * @param callable(Session): TReturn $operation
      * @return TReturn
      */
-    protected function runOneOffOperation(callable $operation, ?int $timeout = null, bool $refreshLease = false): mixed
+    protected function runOneOffOperation(callable $operation): mixed
     {
         $governor = $this->manager->governor();
         $limits = $this->checkoutLimits();
@@ -1224,9 +1271,7 @@ class PendingConnection implements SshTarget
 
         $session = $this->connectForCheckout(
             rateGateAlreadyApplied: true,
-            refreshLease: $refreshLease,
             limits: $limits,
-            operationTimeout: $timeout,
         );
         $operationException = null;
 
@@ -1256,31 +1301,16 @@ class PendingConnection implements SshTarget
     }
 
     /**
-     * Start refreshing a held governance lease when the checkout can be long-lived.
+     * Renew the checkout lease during setup and disconnect its session if ownership is lost.
      */
-    protected function startLeaseRefresh(
-        ConnectionLease $lease,
-        bool $refreshLease,
-        Connection $connection,
-        ?int $operationTimeout = null,
-    ): void {
-        if (! $lease->hasLeases()) {
-            return;
+    protected function startLeaseRefresh(ConnectionGovernor $governor, ConnectionLease $lease, ?Connection &$connection): void
+    {
+        if ($lease->hasLeases()) {
+            $lease->startRefreshing($governor->leaseRefreshInterval(), static function () use (&$connection): void {
+                $connection?->disconnect();
+            });
+            $lease->ensureActive();
         }
-
-        $governor = $this->manager->governor();
-
-        if (! $refreshLease && ! $governor->shouldRefreshForTimeout($operationTimeout)) {
-            return;
-        }
-
-        // Loss interrupts this checkout; its owner releases the aggregate after stopRefreshing() joins this callback.
-        $interval = $governor->leaseRefreshInterval();
-        $lease->ensureRemaining($interval);
-        $lease->startRefreshing(
-            $interval,
-            fn () => $connection->disconnect(),
-        );
     }
 
     /**
@@ -1382,58 +1412,41 @@ class PendingConnection implements SshTarget
     }
 
     /**
-     * Get local files keyed by relative path.
+     * Run a planning or cleanup step in one scoped SFTP session.
      *
-     * @return array<string, string>
+     * @template T
+     * @param Closure(Sftp): T $callback
+     * @return T
      */
-    protected function localFiles(string $localDirectory): array
+    protected function withScopedSftp(Closure $callback): mixed
     {
-        if (! is_dir($localDirectory)) {
-            throw new SftpException("Local directory [{$localDirectory}] does not exist.");
-        }
-
-        $iterator = new RecursiveIteratorIterator(
-            new RecursiveDirectoryIterator($localDirectory, RecursiveDirectoryIterator::SKIP_DOTS)
-        );
-        $files = [];
-
-        foreach ($iterator as $file) {
-            if (! $file instanceof SplFileInfo || ! $file->isFile()) {
-                continue;
-            }
-
-            $files[str_replace(DIRECTORY_SEPARATOR, '/', $iterator->getSubPathname())] = $file->getPathname();
-        }
-
-        ksort($files);
-
-        return $files;
+        return $this->session(fn (Session $session) => $session->sftp($callback));
     }
 
     /**
-     * Ensure remote directories for a parallel directory upload.
+     * Upload the prepared files using separate connections for parallel branches.
      *
-     * @param array<int, string> $relativePaths
+     * @param array<int|string, SplFileInfo> $files
+     * @return array<int|string, int>
      */
-    protected function ensureRemoteDirectories(string $remoteDirectory, array $relativePaths): void
+    protected function uploadDirectoryFiles(array $files, string $remoteDirectory, int $concurrency): array
     {
-        $this->session(function (Session $session) use ($remoteDirectory, $relativePaths): void {
-            $session->sftp(function (Sftp $sftp) use ($remoteDirectory, $relativePaths): void {
-                $directory = new RemoteDirectory($sftp, $remoteDirectory);
+        if ($files === []) {
+            return [];
+        }
 
-                foreach ($relativePaths as $relativePath) {
-                    $directory->file((string) $relativePath, createDirectories: true);
-                }
-            });
-        });
-    }
+        $operations = [];
+        foreach ($files as $relativePath => $file) {
+            $remotePath = rtrim($remoteDirectory, '/') . '/' . $relativePath;
+            $connection = clone $this;
 
-    /**
-     * Join a remote directory and relative path.
-     */
-    protected function joinRemotePath(string $remoteDirectory, string $relativePath): string
-    {
-        return rtrim($remoteDirectory, '/') . '/' . ltrim($relativePath, '/');
+            $operations[$relativePath] = fn (): int => $connection->upload($file->getPathname(), $remotePath);
+        }
+
+        // Each upload runs in its own coroutine while this caller waits.
+        ConnectionResolver::releaseIdleConnections();
+
+        return parallel($operations, $concurrency);
     }
 
     /**

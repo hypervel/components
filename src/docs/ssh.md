@@ -158,7 +158,9 @@ Applications using `accept-new` must bind `KnownHostRepository` to persist accep
 <a name="pooling-and-reuse"></a>
 ### Pooling and Reuse
 
-Scoped sessions reuse one SSH handshake inside the callback. Warm reuse across scopes is opt-in:
+Nested calls to `session()` for the same connection reuse the outer session and its settings. If the inner call requests a different command timeout, read timeout, operation ID, correlation ID, or concurrency or rate limit, it opens a separate session. That checkout inherits the other explicit settings and needs its own concurrency slot.
+
+Warm reuse across scopes is opt-in:
 
 ```php
 Ssh::to($node)->usingKey($key)->pooled()->run('uptime');
@@ -378,7 +380,7 @@ Ssh::to($node)->usingKey($key)
     ->sync('/local/app', '/srv/app', concurrency: 5, delete: true, checksum: true);
 ```
 
-Parallel file transfer uses separate SSH sessions per concurrent branch. The destination directory may itself be a symbolic link. Directory uploads and syncs do not descend through symbolic links inside that directory.
+Directory uploads and syncs preserve empty directories. Parallel file transfer uses separate SSH sessions per concurrent branch. The destination directory may itself be a symbolic link. Directory uploads and syncs do not descend through symbolic links inside that directory.
 
 <a name="rsync"></a>
 ### Rsync
@@ -400,7 +402,9 @@ Rsync uses the [Process package](/docs/{{version}}/processes) and the system `rs
 
 Rsync follows the same target and group limits as other SSH operations. Its timeout defaults to `ssh.rsync.timeout`. Use `timeout($seconds)` for one transfer or `forever()` to disable the timeout. If the operation loses its concurrency slot, the running process is stopped.
 
-Because rsync runs the OpenSSH client, it cannot use the package's in-memory known-host repository. The `strict` and `accept-new` policies therefore require an OpenSSH known-hosts file configured through `ssh.rsync.known_hosts_file` or `knownHostsFile($path)`.
+Rsync uses OpenSSH for host-key verification. For `strict` or `accept-new`, specify your OpenSSH known-hosts file with `ssh.rsync.known_hosts_file` or `knownHostsFile($path)`. The application's `KnownHostRepository` binding applies to native SSH connections.
+
+With `accept-new`, OpenSSH can continue the transfer if it cannot save a new host key. To require a trusted key before transferring files, provision the host key and use `strict`.
 
 Rsync does not support password credentials, bastions, pinned SHA-256 fingerprints, or custom host-key callbacks. Use [SFTP directory sync](#directory-uploads-and-sync) when you need one of these features.
 

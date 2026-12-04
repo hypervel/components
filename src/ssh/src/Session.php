@@ -39,6 +39,13 @@ class Session
     }
 
     /**
+     * Keep ownership of the live resources on this instance.
+     */
+    private function __clone(): void
+    {
+    }
+
+    /**
      * Run a command on the session.
      */
     public function run(

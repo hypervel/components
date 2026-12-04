@@ -36,6 +36,13 @@ class LocalForward
     }
 
     /**
+     * Keep ownership of the live resources on this instance.
+     */
+    private function __clone(): void
+    {
+    }
+
+    /**
      * Start the local forward listener.
      */
     public function start(): static

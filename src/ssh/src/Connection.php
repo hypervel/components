@@ -56,6 +56,8 @@ class Connection
 
     protected const READ_CHUNK_BYTES = 8192;
 
+    protected const float STREAM_YIELD_INTERVAL = 0.05;
+
     protected const MIN_READ_BACKOFF_US = 200;
 
     protected const MAX_READ_BACKOFF_US = 20000;
@@ -89,6 +91,13 @@ class Connection
         $this->remoteTemporaryDirectory = rtrim($remoteTemporaryDirectory, '/') ?: '/';
         $this->deadline ??= new Deadline;
         $this->setEventDispatcher($events);
+    }
+
+    /**
+     * Keep ownership of the live resources on this instance.
+     */
+    private function __clone(): void
+    {
     }
 
     /**
@@ -801,9 +810,9 @@ class Connection
         $stderrOpen = true;
         $outputHandled = false;
         $backoffUs = self::MIN_READ_BACKOFF_US;
-        $deadline = $readTimeout > 0
-            ? $this->monotonicSeconds() + $readTimeout
-            : null;
+        $now = $this->monotonicSeconds();
+        $nextYield = $now + self::STREAM_YIELD_INTERVAL;
+        $deadline = $readTimeout > 0 ? $now + $readTimeout : null;
 
         $data = is_string($input) ? $input : '';
         $offset = 0;
@@ -881,12 +890,14 @@ class Connection
                 }
             }
 
+            $now = $this->monotonicSeconds();
             if ($progressed) {
                 $backoffUs = self::MIN_READ_BACKOFF_US;
-                $deadline = $readTimeout > 0
-                    ? $this->monotonicSeconds() + $readTimeout
-                    : null;
+                $deadline = $readTimeout > 0 ? $now + $readTimeout : null;
+            }
 
+            $busy = $progressed || $written > 0;
+            if ($busy && $now < $nextYield && ($deadline === null || $now < $deadline)) {
                 continue;
             }
 
@@ -903,12 +914,15 @@ class Connection
                 throw new TimeoutException("The SSH command produced no output for {$readTimeout} seconds.");
             }
 
-            if ($written > 0) {
-                continue;
+            if ($busy) {
+                // An always-ready stream still needs to give the command deadline and other requests a turn.
+                Sleep::usleep(1);
+            } else {
+                Sleep::usleep($remaining === null ? $backoffUs : min($backoffUs, (int) ceil($remaining * 1e6)));
+                $backoffUs = min($backoffUs * 2, self::MAX_READ_BACKOFF_US);
             }
 
-            Sleep::usleep($remaining === null ? $backoffUs : min($backoffUs, (int) ceil($remaining * 1e6)));
-            $backoffUs = min($backoffUs * 2, self::MAX_READ_BACKOFF_US);
+            $nextYield = $this->monotonicSeconds() + self::STREAM_YIELD_INTERVAL;
         }
 
         return [$stdout, $stderr];

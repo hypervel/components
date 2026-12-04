@@ -136,14 +136,6 @@ class ConnectionGovernor
     }
 
     /**
-     * Determine if an operation timeout needs lease refreshing.
-     */
-    public function shouldRefreshForTimeout(?int $timeout): bool
-    {
-        return $timeout !== null && $timeout >= ($this->leaseTtl() - $this->leaseRefreshInterval());
-    }
-
-    /**
      * Acquire one Redis funnel lease.
      */
     protected function acquireLease(string $name, int $limit): Lease

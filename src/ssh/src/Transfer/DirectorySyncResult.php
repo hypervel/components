@@ -7,7 +7,7 @@ namespace Hypervel\Ssh\Transfer;
 class DirectorySyncResult
 {
     /**
-     * @param array<string, int> $uploaded
+     * @param array<int|string, int> $uploaded
      * @param array<int, string> $skipped
      * @param array<int, string> $deleted
      */
@@ -21,7 +21,7 @@ class DirectorySyncResult
     /**
      * Get uploaded files keyed by relative path.
      *
-     * @return array<string, int>
+     * @return array<int|string, int>
      */
     public function uploaded(): array
     {

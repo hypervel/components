@@ -44,6 +44,13 @@ class ConnectionLease
     }
 
     /**
+     * Keep ownership of the live resources on this instance.
+     */
+    private function __clone(): void
+    {
+    }
+
+    /**
      * Create an empty governance lease.
      */
     public static function empty(): static
@@ -133,7 +140,7 @@ class ConnectionLease
      */
     public function ensureRemaining(int $seconds): void
     {
-        if ($this->expiresAt !== null && hrtime(true) / 1e9 + ($this->refreshing ? 0 : $seconds) >= $this->expiresAt) {
+        if (! $this->refreshing && $this->expiresAt !== null && hrtime(true) / 1e9 + $seconds >= $this->expiresAt) {
             $this->refresh();
         }
 
@@ -194,7 +201,7 @@ class ConnectionLease
      */
     public function startRefreshing(int $interval, ?Closure $onLost = null): void
     {
-        if ($this->leases === [] || $this->released || $this->lost || $this->refreshing || $this->refreshStopped) {
+        if (! $this->hasLeases() || $this->stopped() || $this->refreshing) {
             return;
         }
 
@@ -211,10 +218,12 @@ class ConnectionLease
 
                 try {
                     while (! $this->stopped()) {
-                        $refreshChannel->pop($interval);
-
-                        if ($this->stopped() || ! $refreshChannel->timedOut()) {
-                            return;
+                        $delay = $this->refreshDelay($interval);
+                        if ($delay > 0) {
+                            $refreshChannel->pop($delay);
+                            if ($this->stopped() || ! $refreshChannel->timedOut()) {
+                                return;
+                            }
                         }
 
                         try {
@@ -259,6 +268,16 @@ class ConnectionLease
     }
 
     /**
+     * Measure the interval from acquisition or the start of the last owner-checked renewal.
+     */
+    protected function refreshDelay(int $interval): float
+    {
+        return $this->expiresAt === null || $this->ttl === null
+            ? $interval
+            : $this->expiresAt - $this->ttl + $interval - hrtime(true) / 1e9;
+    }
+
+    /**
      * Determine if the refresher should stop.
      *
      * @phpstan-impure
@@ -281,7 +300,7 @@ class ConnectionLease
      */
     public function ensureActive(): void
     {
-        if ($this->lost) {
+        if ($this->lost || ($this->expiresAt !== null && hrtime(true) / 1e9 >= $this->expiresAt)) {
             throw new ConcurrencyLimitException('The SSH governance lease was lost before the operation could continue.');
         }
     }

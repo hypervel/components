@@ -307,6 +307,33 @@ class DatabaseSessionReleaseTest extends TestCase
         $this->assertSame(0, $this->pool()->getBorrowedCount());
     }
 
+    public function testAContinuouslyReadableCommandLetsAnotherCoroutineRunBetweenChunks(): void
+    {
+        $stdout = fopen('php://memory', 'w+');
+        $stderr = fopen('php://memory', 'w+');
+        fwrite($stdout, str_repeat('x', 32768));
+        rewind($stdout);
+        $connection = new ChannelSessionReleaseConnection;
+        $siblingRan = false;
+        $yieldedDuringOutput = false;
+        $sibling = Coroutine::create(static function () use (&$siblingRan): void {
+            usleep(1);
+            $siblingRan = true;
+        });
+
+        try {
+            $connection->readStreams($stdout, $stderr, function () use ($connection, &$siblingRan, &$yieldedDuringOutput): void {
+                ++$connection->clockOffset;
+                $yieldedDuringOutput = $siblingRan;
+            });
+            $this->assertTrue($yieldedDuringOutput);
+        } finally {
+            Coroutine::join([$sibling]);
+            fclose($stdout);
+            fclose($stderr);
+        }
+    }
+
     public function testCommandOutputArrivingAfterReturningSessionsOutlastedTheIdleTimeoutTimesOut(): void
     {
         [$stdout, $stdoutPeer] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);

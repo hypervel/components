@@ -7,7 +7,7 @@ namespace Hypervel\Ssh\Transfer;
 class DirectoryUploadResult
 {
     /**
-     * @param array<string, int> $files
+     * @param array<int|string, int> $files
      */
     public function __construct(
         protected array $files = [],
@@ -17,7 +17,7 @@ class DirectoryUploadResult
     /**
      * Get uploaded files keyed by relative path.
      *
-     * @return array<string, int>
+     * @return array<int|string, int>
      */
     public function files(): array
     {

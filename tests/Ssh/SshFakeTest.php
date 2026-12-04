@@ -84,11 +84,17 @@ class SshFakeTest extends TestCase
         });
         Ssh::fake();
 
-        Ssh::to('node.internal')
+        $connection = Ssh::to('node.internal')
             ->as('deploy')
             ->port(2222)
             ->operationId('fake-operation')
-            ->run('uptime');
+            ->limits(perTarget: 1);
+        $connection->session(function (Session $outer) use ($connection): void {
+            (clone $connection)->session(function (Session $inner) use ($outer): void {
+                $this->assertSame($outer, $inner);
+                $inner->run('uptime');
+            });
+        });
 
         $this->assertSame(['connected', 'released', 'disconnected'], array_column($observed, 0));
 

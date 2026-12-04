@@ -343,6 +343,7 @@ class SshIntegrationTest extends TestCase
 
             try {
                 $sftp->put($path, 'contents', 0600);
+                $this->assertContains($path, $sftp->files(''));
                 $this->assertSame('contents', $sftp->get($path));
                 $this->assertSame(0600, $sftp->attributes($path)->mode() & 0777);
             } finally {
@@ -800,6 +801,37 @@ class SshIntegrationTest extends TestCase
         }
     }
 
+    public function testParallelSyncPreservesEmptyDirectoriesWithOneCheckoutWhenNoFilesNeedUploading(): void
+    {
+        $local = ParallelTesting::tempDir('SshEmptyDirectorySync');
+        $remote = "{$this->sshRemoteDirectory}/empty-tree";
+        $filesystem = new Filesystem;
+        $filesystem->deleteDirectory($local);
+        $filesystem->makeDirectory("{$local}/nested/empty", 0777, true);
+        $connection = $this->sshConnection()->withoutHostKeyVerification();
+        $checkouts = 0;
+        $this->app->make('events')->listen(SessionConnected::class, function () use (&$checkouts): void {
+            ++$checkouts;
+        });
+
+        try {
+            $connection->uploadDirectory($local, $remote, concurrency: 2);
+            $this->assertTrue($connection->run('test -d ' . escapeshellarg("{$remote}/nested/empty"))->successful());
+
+            $checkouts = 0;
+            $this->assertSame([], $connection->sync($local, $remote, concurrency: 2)->uploaded());
+            $this->assertSame(1, $checkouts);
+
+            $filesystem->deleteDirectory("{$local}/nested");
+            $checkouts = 0;
+            $result = $connection->sync($local, $remote, concurrency: 2, delete: true);
+            $this->assertSame(['nested/empty/', 'nested/'], $result->deleted());
+            $this->assertSame(1, $checkouts);
+        } finally {
+            $filesystem->deleteDirectory($local);
+        }
+    }
+
     /**
      * Assert upload and download work against a real SSH server.
      */
@@ -838,6 +870,8 @@ class SshIntegrationTest extends TestCase
             $this->assertSame('updated-value', file_get_contents($localDestination));
 
             $remoteTree = "{$this->sshRemoteDirectory}/tree";
+            $treeTarget = "{$this->sshRemoteDirectory}/releases";
+            $connection->run('mkdir ' . escapeshellarg($treeTarget) . ' && ln -s ' . escapeshellarg($treeTarget) . ' ' . escapeshellarg($remoteTree))->throw();
             $events = [];
             $this->app->make('events')->listen(DirectorySynced::class, function (DirectorySynced $event) use (&$events): void {
                 $events[] = [$event->uploaded, $event->skipped, $event->deleted];
@@ -851,8 +885,8 @@ class SshIntegrationTest extends TestCase
             ], $uploaded->files());
 
             $treeContents = $connection->run(
-                'cat ' . escapeshellarg("{$remoteTree}/123") . ' '
-                . escapeshellarg("{$remoteTree}/nested/child.txt")
+                'cat ' . escapeshellarg("{$treeTarget}/123") . ' '
+                . escapeshellarg("{$treeTarget}/nested/child.txt")
             );
             $this->assertSame('root-bodychild-body', $treeContents->output());
 

@@ -1329,14 +1329,6 @@ class PoolManagerRefreshGovernor extends ConnectionGovernor
     }
 
     /**
-     * Refresh every test checkout that has a finite operation timeout.
-     */
-    public function shouldRefreshForTimeout(?int $timeout): bool
-    {
-        return true;
-    }
-
-    /**
      * Start the controlled refresh promptly.
      */
     public function leaseRefreshInterval(): int

@@ -19,6 +19,13 @@ class Sftp
     }
 
     /**
+     * Keep ownership of the live resources on this instance.
+     */
+    private function __clone(): void
+    {
+    }
+
+    /**
      * Resolve a path relative to the SFTP login directory.
      */
     public function absolutePath(string $remotePath): string
@@ -256,6 +263,8 @@ class Sftp
      */
     public function entries(string $remotePath): iterable
     {
+        $remotePath = $remotePath === '' ? '.' : $remotePath;
+
         foreach ($this->scanDirectory($remotePath) as $path) {
             if ($path === '.' || $path === '..') {
                 continue;

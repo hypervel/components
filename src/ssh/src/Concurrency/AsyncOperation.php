@@ -32,6 +32,13 @@ class AsyncOperation
     }
 
     /**
+     * Keep ownership of the live resources on this instance.
+     */
+    private function __clone(): void
+    {
+    }
+
+    /**
      * Get the operation id.
      */
     public function id(): string

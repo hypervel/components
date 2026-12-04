@@ -9,10 +9,10 @@ use SplFileInfo;
 class DirectorySyncPlan
 {
     /**
-     * @param array<string, SplFileInfo> $filesToUpload
+     * @param array<int|string, SplFileInfo> $filesToUpload
      * @param array<int, string> $skipped
-     * @param array<string, string> $filesToDelete
-     * @param array<string, string> $directoriesToDelete
+     * @param array<int|string, string> $filesToDelete
+     * @param array<int|string, string> $directoriesToDelete
      */
     public function __construct(
         protected array $filesToUpload,
@@ -25,7 +25,7 @@ class DirectorySyncPlan
     /**
      * Get local files that should be uploaded, keyed by relative path.
      *
-     * @return array<string, SplFileInfo>
+     * @return array<int|string, SplFileInfo>
      */
     public function filesToUpload(): array
     {
@@ -45,7 +45,7 @@ class DirectorySyncPlan
     /**
      * Get remote files to delete, keyed by relative path.
      *
-     * @return array<string, string>
+     * @return array<int|string, string>
      */
     public function filesToDelete(): array
     {
@@ -55,7 +55,7 @@ class DirectorySyncPlan
     /**
      * Get remote directories to delete, keyed by relative path.
      *
-     * @return array<string, string>
+     * @return array<int|string, string>
      */
     public function directoriesToDelete(): array
     {

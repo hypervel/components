@@ -68,7 +68,7 @@ class PoolManager
     /**
      * Get the worker-local context key for a pending connection identity.
      */
-    public function contextKey(PendingConnection $connection, string $profile = 'default'): string
+    public function contextKey(PendingConnection $connection, ?string $profile = 'default'): string
     {
         return hash('sha256', json_encode([
             'route' => $this->identity($connection, includeVerifierIdentity: true),

@@ -20,6 +20,7 @@ use Hypervel\Ssh\OperationContext;
 use Hypervel\Ssh\PendingConnection;
 use Hypervel\Ssh\Pool\PooledConnection;
 use Hypervel\Ssh\Pool\PoolManager;
+use Hypervel\Ssh\Session;
 use Hypervel\Ssh\SshManager;
 use Hypervel\Ssh\Support\TargetIdentity;
 use Hypervel\Ssh\Testing\SshFake;
@@ -65,6 +66,52 @@ class OperationContextTest extends TestCase
             'non-positive command timeout' => ['operation-id', 0, 30, 'The SSH command timeout must be positive.'],
             'non-positive read timeout' => ['operation-id', 60, 0, 'The SSH read timeout must be positive.'],
         ];
+    }
+
+    public function testNestedTimeoutOverridesInheritTheRemainingScopeAndRestoreTheOuterSession(): void
+    {
+        $driver = $this->fakeDriver();
+        $outer = $this->manager()->to('node.internal')->correlationId('deploy')->timeout(10)->readTimeout(6)->connectTimeout(1.5)->authTimeout(2.5);
+        $inner = $this->manager()->to('node.internal')->timeout(2);
+
+        $outer->session(function (Session $first) use ($inner): void {
+            $inner->session(fn (Session $session) => $session->run('inner'));
+            $this->manager()->to('node.internal')->session(fn (Session $session) => $this->assertSame($first, $session));
+            $first->run('outer');
+        });
+
+        $this->assertCount(2, $driver->connections);
+        $context = $driver->connections[1]->commandContexts[0];
+        $this->assertSame(2, $context->commandTimeout);
+        $this->assertSame(6, $context->readTimeout);
+        $this->assertSame('deploy', $context->correlationId);
+        $outerContext = $driver->connections[0]->commandContexts[0];
+        $this->assertSame(10, $outerContext->commandTimeout);
+        $this->assertNotSame($outerContext->operationId, $context->operationId);
+        $this->assertNull($inner->getCorrelationId());
+        $this->assertSame(1.5, $driver->recipes[1]->getConnectTimeout());
+        $this->assertSame(2.5, $driver->recipes[1]->getAuthTimeout());
+    }
+
+    public function testAnExplicitOverrideOnAMatchingScopeOnlyAppliesInsideItsCallback(): void
+    {
+        $driver = $this->fakeDriver();
+        $outer = $this->manager()->to('node.internal');
+        $id = $outer->getOperationId();
+        $inner = $this->manager()->to('node.internal')->timeout(2);
+
+        $outer->session(function (Session $session) use ($inner, $id): void {
+            $this->manager()->to('node.internal')->operationId($id)->limits(perGroup: 1, rate: 1)
+                ->session(function (Session $middle) use ($session, $inner): void {
+                    $this->assertSame($session, $middle);
+                    $inner->session(fn (Session $checkout) => $checkout->run('adopted'));
+                });
+            $inner->session(fn (Session $checkout) => $checkout->run('independent'));
+        });
+
+        $this->assertCount(3, $driver->connections);
+        $this->assertSame($id, $driver->connectionContexts[1]->operationId);
+        $this->assertNotSame($id, $driver->connectionContexts[2]->operationId);
     }
 
     /**

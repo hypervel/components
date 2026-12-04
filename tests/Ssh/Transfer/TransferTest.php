@@ -14,6 +14,8 @@ use Hypervel\Ssh\Transfer\DirectorySync;
 use Hypervel\Ssh\Transfer\DirectorySyncPlanner;
 use Hypervel\Ssh\Transfer\DirectoryUploader;
 use Hypervel\Ssh\Transfer\Downloader;
+use Hypervel\Ssh\Transfer\LocalDirectory;
+use Hypervel\Ssh\Transfer\RemoteDirectory;
 use Hypervel\Ssh\Transfer\Uploader;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Ssh\Fixtures\ControllableStreamWrapper;
@@ -363,6 +365,8 @@ class TransferTest extends TestCase
     {
         $localRoot = $this->tempDir . '/local';
         mkdir($localRoot . '/nested', 0777, true);
+        mkdir($localRoot . '/nested/empty');
+        symlink($localRoot . '/nested', $localRoot . '/link');
         file_put_contents($localRoot . '/one.txt', 'one');
         file_put_contents($localRoot . '/nested/two.txt', 'two');
 
@@ -371,8 +375,22 @@ class TransferTest extends TestCase
 
         $this->assertSame(2, $result->count());
         $this->assertSame(6, $result->bytes());
+        $this->assertDirectoryExists($remoteRoot . '/app/nested/empty');
+        $this->assertDirectoryDoesNotExist($remoteRoot . '/app/link');
         $this->assertSame('one', file_get_contents($remoteRoot . '/app/one.txt'));
         $this->assertSame('two', file_get_contents($remoteRoot . '/app/nested/two.txt'));
+    }
+
+    public function testAnEmptyDirectoryCannotBeUploadedOverAFile(): void
+    {
+        $local = $this->tempDir . '/empty';
+        mkdir($local);
+        $sftp = new TransferTestSftp($this->tempDir);
+        file_put_contents($this->tempDir . '/file', 'contents');
+
+        $this->expectException(SftpException::class);
+        $this->expectExceptionMessage('The remote transfer path [/file] is not a directory.');
+        (new DirectoryUploader($sftp))->upload($local, '/file');
     }
 
     /**
@@ -383,6 +401,7 @@ class TransferTest extends TestCase
         $localRoot = $this->tempDir . '/local';
         $remoteRoot = $this->tempDir . '/remote';
         mkdir($localRoot . '/nested', 0777, true);
+        mkdir($localRoot . '/nested/empty');
         mkdir($remoteRoot . '/app/nested', 0777, true);
 
         file_put_contents($localRoot . '/123', 'same');
@@ -399,6 +418,7 @@ class TransferTest extends TestCase
         $this->assertSame(['nested/changed.txt' => 3], $result->uploaded());
         $this->assertSame(['123'], $result->skipped());
         $this->assertSame(['456', 'empty-dir/'], $result->deleted());
+        $this->assertDirectoryExists($remoteRoot . '/app/nested/empty');
         $this->assertSame('new', file_get_contents($remoteRoot . '/app/nested/changed.txt'));
         $this->assertFileDoesNotExist($remoteRoot . '/app/456');
         $this->assertDirectoryDoesNotExist($remoteRoot . '/app/empty-dir');
@@ -414,7 +434,7 @@ class TransferTest extends TestCase
 
         $this->expectException(SftpException::class);
         $this->expectExceptionMessage("Remote path [/data] did not include {$missing}.");
-        (new DirectorySyncPlanner($sftp))->plan($this->tempDir, '/');
+        (new DirectorySyncPlanner($sftp))->plan(new LocalDirectory($this->tempDir), new RemoteDirectory($sftp, '/'));
     }
 
     public function testDirectorySyncRejectsADirectoryInPlaceOfALocalFile(): void

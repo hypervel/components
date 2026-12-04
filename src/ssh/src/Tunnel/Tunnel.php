@@ -39,6 +39,13 @@ class Tunnel
     }
 
     /**
+     * Keep ownership of the live resources on this instance.
+     */
+    private function __clone(): void
+    {
+    }
+
+    /**
      * Register a close callback.
      */
     public function onClose(Closure $callback): static
