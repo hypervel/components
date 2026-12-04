@@ -1,0 +1,1768 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hypervel\Tenancy\Database\Graph;
+
+use Hypervel\Contracts\Config\Repository;
+use Hypervel\Contracts\Container\Container;
+use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\DatabaseManager;
+use Hypervel\Database\Schema\Builder;
+use Hypervel\Tenancy\Contracts\TenantTableTransformer;
+use Hypervel\Tenancy\Enums\PurgeStrategy;
+use Hypervel\Tenancy\Exceptions\MisconfigurationException;
+use Hypervel\Tenancy\Exceptions\UnclassifiedTablesException;
+use Hypervel\Tenancy\Models\Tenant;
+use LogicException;
+
+class TenantTableGraph
+{
+    /**
+     * The foreign key actions that keep an anchoring key pointing at its row.
+     *
+     * @var list<string>
+     */
+    protected const array ANCHORING_ACTIONS = ['restrict', 'no action', 'cascade'];
+
+    /**
+     * Create the tenant table graph.
+     */
+    public function __construct(
+        protected DatabaseManager $database,
+        protected Repository $config,
+        protected TenantTablePolicyRegistrar $policies,
+        protected Container $container,
+    ) {
+    }
+
+    /**
+     * Return tenant-owned tables in parent-first order.
+     *
+     * @return list<TenantTableNode>
+     */
+    public function tables(): array
+    {
+        $tenant = $this->tenantModel();
+        $connection = $this->database->connection(
+            $tenant->getConnectionName(),
+        );
+        $inspection = $this->inspect($tenant, $connection);
+
+        if ($inspection['unclassified'] !== []) {
+            throw UnclassifiedTablesException::forTables(
+                $inspection['unclassified'],
+            );
+        }
+
+        $this->validatePolicies(
+            $inspection['nodes'],
+            $inspection['schemas'],
+            $connection,
+        );
+        $this->validateReferences(
+            $inspection['nodes'],
+            $inspection['schemas'],
+            $inspection['global'],
+            $tenant->getTable(),
+            $tenant->getKeyName(),
+        );
+
+        return $this->sortNodes(
+            $inspection['nodes'],
+            $inspection['schemas'],
+        );
+    }
+
+    /**
+     * Return tables with no tenant ownership or global declaration.
+     *
+     * @return list<string>
+     */
+    public function unclassifiedTables(): array
+    {
+        $tenant = $this->tenantModel();
+        $connection = $this->database->connection(
+            $tenant->getConnectionName(),
+        );
+
+        return $this->inspect($tenant, $connection)['unclassified'];
+    }
+
+    /**
+     * Return the configured tenant root table.
+     */
+    public function rootTable(): string
+    {
+        return $this->tenantModel()->getTable();
+    }
+
+    /**
+     * Inspect the current schema.
+     *
+     * @return array{
+     *     nodes: array<string, TenantTableNode>,
+     *     schemas: array<string, array{
+     *         columns: array<string, array{name: string, type: string, type_name: string, nullable: bool, auto_increment: bool, generated: bool}>,
+     *         indexes: list<array{name: string, columns: list<string>, key_columns: list<null|string>, type: mixed, unique: bool, primary: bool, partial: bool}>,
+     *         foreign_keys: list<array{columns: list<string>, foreign_table: string, foreign_columns: list<string>, on_update: null|string, on_delete: null|string}>
+     *     }>,
+     *     global: array<string, true>,
+     *     unclassified: list<string>
+     * }
+     */
+    protected function inspect(
+        Tenant $tenant,
+        ConnectionInterface $connection,
+    ): array {
+        $schema = $connection->getSchemaBuilder();
+        $driver = $connection->getDriverName();
+        $prefix = $connection->getTablePrefix();
+        $root = $tenant->getTable();
+        $rootKey = $tenant->getKeyName();
+        $currentSchema = $schema->getCurrentSchemaName();
+        $global = $this->globalTables();
+        $policies = $this->policies->policies();
+        $schemas = [];
+        $ownedTables = [];
+        $unclassified = [];
+
+        if ($currentSchema === null || $currentSchema === '') {
+            throw MisconfigurationException::because(
+                'the current database schema could not be resolved.',
+            );
+        }
+
+        foreach ($schema->getTables($currentSchema) as $physicalTable) {
+            // A partition's rows are reached, purged and exported through its parent's node.
+            if ($physicalTable['partition_of'] !== null) {
+                continue;
+            }
+
+            $table = $this->logicalTable($physicalTable['name'], $prefix);
+            $columns = $this->columns($schema, $table);
+            $foreignKeys = $this->foreignKeys(
+                $schema,
+                $table,
+                $prefix,
+            );
+            $schemas[$table] = [
+                'columns' => $columns,
+                'indexes' => $schema->getIndexes($table),
+                'foreign_keys' => $foreignKeys,
+            ];
+            $hasTenantColumn = isset($columns['tenant_id']);
+
+            if (($table === $root || $hasTenantColumn) && isset($global[$table])) {
+                throw MisconfigurationException::because(
+                    "table [{$table}] has tenant ownership but is also declared as a global table. Remove the global declaration.",
+                );
+            }
+
+            if ($table === $root || $hasTenantColumn) {
+                $ownedTables[$table] = true;
+
+                continue;
+            }
+
+            if (! isset($global[$table])) {
+                $unclassified[] = $table;
+            }
+        }
+
+        if (! isset($schemas[$root])) {
+            throw MisconfigurationException::because(
+                "tenant root table [{$root}] does not exist. Run the tenancy migrations before checking the schema.",
+            );
+        }
+
+        $this->validateRoot(
+            $root,
+            $rootKey,
+            $schemas[$root],
+            $connection,
+        );
+
+        foreach ($policies as $table => $policy) {
+            if (! isset($schemas[$table])) {
+                if ($policy->optional) {
+                    continue;
+                }
+
+                throw MisconfigurationException::because(
+                    "tenant table policy [{$table}] names a table that does not exist in the current schema. Run the migration that creates the table, or remove the policy registration if the table is not installed.",
+                );
+            }
+
+            if (! isset($ownedTables[$table])) {
+                throw MisconfigurationException::because(
+                    "tenant table policy [{$table}] names a table without direct tenant ownership. Add a non-null tenant_id foreign key to [{$root}.{$rootKey}], publish the package's tenant-bound replacement migration when available, or remove the policy registration.",
+                );
+            }
+        }
+
+        $this->validateOwnership(
+            $ownedTables,
+            $schemas,
+            $policies,
+            $root,
+            $rootKey,
+        );
+
+        $globalReferences = $this->globalReferences(
+            $schemas,
+            $ownedTables,
+            $global,
+            $connection,
+        );
+        $globalMorphs = $this->globalMorphs(
+            $schemas,
+            $ownedTables,
+            $global,
+            $connection,
+        );
+        $nodes = [];
+
+        foreach (array_keys($ownedTables) as $table) {
+            $policy = $policies[$table] ?? new TenantTablePolicy($table);
+            $deferredReferences = [];
+            $transformerVersion = $this->transformerVersion(
+                $table,
+                $policy->transformer,
+            );
+
+            foreach ($schemas[$table]['foreign_keys'] as $foreignKey) {
+                if ($foreignKey['foreign_table'] === $table) {
+                    $deferredReferences[] = $this->nullableReferenceColumns(
+                        $foreignKey,
+                        $schemas[$table]['columns'],
+                    );
+                }
+            }
+
+            $nodes[$table] = new TenantTableNode(
+                driver: $driver,
+                table: $table,
+                // Generated columns are derived by the destination, so archives leave them out.
+                columns: array_map(
+                    static fn (array $column): array => [
+                        'name' => $column['name'],
+                        'type' => $column['type'],
+                        'type_name' => $column['type_name'],
+                        'nullable' => $column['nullable'],
+                    ],
+                    array_filter(
+                        $schemas[$table]['columns'],
+                        static fn (array $column): bool => ! $column['generated'],
+                    ),
+                ),
+                rlsExempt: $policy->rlsExempt,
+                exportExcluded: $policy->exportExcluded,
+                portableKey: $policy->portableKey,
+                transformer: $policy->transformer,
+                archiveName: $policy->archiveName,
+                transformerVersion: $transformerVersion,
+                purge: $policy->purge,
+                purgeModel: $policy->purgeModel,
+                foreignKeys: $schemas[$table]['foreign_keys'],
+                deferredReferences: $this->canonicalReferences(
+                    $deferredReferences,
+                ),
+                globalReferences: array_values(array_filter(
+                    $globalReferences,
+                    static fn (TenantGlobalReference $reference): bool => $reference->table
+                        === $table,
+                )),
+                globalMorphs: array_values(array_filter(
+                    $globalMorphs,
+                    static fn (TenantGlobalMorph $morph): bool => $morph->table
+                        === $table,
+                )),
+            );
+        }
+
+        sort($unclassified);
+
+        return [
+            'nodes' => $nodes,
+            'schemas' => $schemas,
+            'global' => $global,
+            'unclassified' => $unclassified,
+        ];
+    }
+
+    /**
+     * Validate the tenant root identity.
+     *
+     * @param array{
+     *     columns: array<string, array{name: string, type: string, type_name: string, nullable: bool, auto_increment: bool, generated: bool}>,
+     *     indexes: list<array{name: string, columns: list<string>, key_columns: list<null|string>, type: mixed, unique: bool, primary: bool, partial: bool}>,
+     *     foreign_keys: list<array{columns: list<string>, foreign_table: string, foreign_columns: list<string>, on_update: null|string, on_delete: null|string}>
+     * } $schema
+     */
+    protected function validateRoot(
+        string $table,
+        string $key,
+        array $schema,
+        ConnectionInterface $connection,
+    ): void {
+        $column = $schema['columns'][$key] ?? null;
+
+        if (
+            $column === null
+            || $column['nullable']
+            || $column['generated']
+            || ! $this->isUuidColumn($column, $connection)
+            || ! $this->hasPrimaryIndex($schema['indexes'], [$key])
+        ) {
+            throw MisconfigurationException::because(
+                "tenant root [{$table}.{$key}] must be a non-null, non-generated UUID primary key.",
+            );
+        }
+    }
+
+    /**
+     * Validate how each tenant-owned table is tied to its tenant.
+     *
+     * Every table needs a non-partial index starting with tenant_id. A table is
+     * anchored by a tenant_id foreign key to the root, or by a non-null
+     * same-tenant foreign key to an anchored table, whose parent already
+     * guarantees the tenant exists; a table whose policy exempts it from the
+     * tenant foreign key need not be anchored.
+     *
+     * @param array<string, true> $ownedTables
+     * @param array<string, array{
+     *     columns: array<string, array{name: string, type: string, type_name: string, nullable: bool, auto_increment: bool, generated: bool}>,
+     *     indexes: list<array{name: string, columns: list<string>, key_columns: list<null|string>, type: mixed, unique: bool, primary: bool, partial: bool}>,
+     *     foreign_keys: list<array{columns: list<string>, foreign_table: string, foreign_columns: list<string>, on_update: null|string, on_delete: null|string}>
+     * }> $schemas
+     * @param array<string, TenantTablePolicy> $policies
+     */
+    protected function validateOwnership(
+        array $ownedTables,
+        array $schemas,
+        array $policies,
+        string $root,
+        string $rootKey,
+    ): void {
+        $tables = array_values(array_diff(array_keys($ownedTables), [$root]));
+
+        foreach ($tables as $table) {
+            $column = $schemas[$table]['columns']['tenant_id'];
+
+            if ($column['nullable']) {
+                throw MisconfigurationException::because(
+                    "tenant ownership column [{$table}.tenant_id] must be non-null.",
+                );
+            }
+
+            if ($column['generated']) {
+                throw MisconfigurationException::because(
+                    "tenant ownership column [{$table}.tenant_id] must not be generated, because tenant archives restore it.",
+                );
+            }
+
+            // Purges, exports and scoped queries filter by tenant alone, so a partial index cannot find every row.
+            if (! array_any(
+                $schemas[$table]['indexes'],
+                static fn (array $index): bool => ! $index['partial']
+                    && ($index['key_columns'][0] ?? null) === 'tenant_id',
+            )) {
+                throw MisconfigurationException::because(
+                    "tenant-owned table [{$table}] has no non-partial index starting with tenant_id. Add one, or lead an existing composite or unique index with tenant_id, so purges, exports and tenant-scoped queries can find the tenant's rows.",
+                );
+            }
+        }
+
+        // Repeat until nothing changes, so a cycle of tables never anchors itself.
+        $anchored = [];
+
+        do {
+            $changed = false;
+
+            foreach ($tables as $table) {
+                if (isset($anchored[$table])) {
+                    continue;
+                }
+
+                foreach ($schemas[$table]['foreign_keys'] as $foreignKey) {
+                    if ($this->anchors(
+                        $foreignKey,
+                        $schemas[$table]['columns'],
+                        $anchored,
+                        $root,
+                        $rootKey,
+                    )) {
+                        $anchored[$table] = true;
+                        $changed = true;
+
+                        break;
+                    }
+                }
+            }
+        } while ($changed);
+
+        foreach ($tables as $table) {
+            if (
+                ! isset($anchored[$table])
+                && ! ($policies[$table]->tenantForeignKeyExempt ?? false)
+            ) {
+                throw MisconfigurationException::because(
+                    "tenant-owned table [{$table}] is not tied to [{$root}.{$rootKey}]. Add a tenant_id foreign key with tenantUuid(), or a non-null sameTenantForeign() key to a table that is tied, with restrict, no action, or cascade actions. An append-heavy table whose writes are protected from tenant archive and purge another way may set tenantForeignKeyExempt in its table policy instead.",
+                );
+            }
+        }
+    }
+
+    /**
+     * Determine whether a foreign key ties a table to its tenant.
+     *
+     * Set null and set default actions could detach or redirect the key, so
+     * they never anchor.
+     *
+     * @param array{columns: list<string>, foreign_table: string, foreign_columns: list<string>, on_update: null|string, on_delete: null|string} $foreignKey
+     * @param array<string, array{name: string, type: string, type_name: string, nullable: bool, auto_increment: bool, generated: bool}> $columns
+     * @param array<string, true> $anchored
+     */
+    protected function anchors(
+        array $foreignKey,
+        array $columns,
+        array $anchored,
+        string $root,
+        string $rootKey,
+    ): bool {
+        if (
+            ! in_array($foreignKey['on_delete'], self::ANCHORING_ACTIONS, true)
+            || ! in_array($foreignKey['on_update'], self::ANCHORING_ACTIONS, true)
+        ) {
+            return false;
+        }
+
+        if ($foreignKey['foreign_table'] === $root) {
+            return $foreignKey['columns'] === ['tenant_id']
+                && $foreignKey['foreign_columns'] === [$rootKey];
+        }
+
+        $tenantPosition = array_search(
+            'tenant_id',
+            $foreignKey['columns'],
+            true,
+        );
+
+        return isset($anchored[$foreignKey['foreign_table']])
+            && $tenantPosition !== false
+            && ($foreignKey['foreign_columns'][$tenantPosition] ?? null) === 'tenant_id'
+            && array_all(
+                $foreignKey['columns'],
+                static fn (string $column): bool => ! $columns[$column]['nullable'],
+            );
+    }
+
+    /**
+     * Resolve and validate one table's archive projection version.
+     *
+     * @param null|class-string<TenantTableTransformer> $transformer
+     */
+    protected function transformerVersion(
+        string $table,
+        ?string $transformer,
+    ): ?string {
+        if ($transformer === null) {
+            return null;
+        }
+
+        if (! is_a($transformer, TenantTableTransformer::class, true)) {
+            throw MisconfigurationException::because(
+                "table transformer [{$transformer}] for [{$table}] must implement ["
+                . TenantTableTransformer::class
+                . '].',
+            );
+        }
+
+        $version = $this->container->make($transformer)->version();
+
+        if (trim($version) === '') {
+            throw MisconfigurationException::because(
+                "table transformer [{$transformer}] for [{$table}] must return a non-empty archive projection version.",
+            );
+        }
+
+        return $version;
+    }
+
+    /**
+     * Validate registered policy metadata against the schema.
+     *
+     * @param array<string, TenantTableNode> $nodes
+     * @param array<string, array{
+     *     columns: array<string, array{name: string, type: string, type_name: string, nullable: bool, auto_increment: bool, generated: bool}>,
+     *     indexes: list<array{name: string, columns: list<string>, key_columns: list<null|string>, type: mixed, unique: bool, primary: bool, partial: bool}>,
+     *     foreign_keys: list<array{columns: list<string>, foreign_table: string, foreign_columns: list<string>, on_update: null|string, on_delete: null|string}>
+     * }> $schemas
+     */
+    protected function validatePolicies(
+        array $nodes,
+        array $schemas,
+        ConnectionInterface $connection,
+    ): void {
+        $defaultConnection = $this->config->string('database.default');
+        $graphConnection = $connection->getName()
+            ?? $defaultConnection;
+
+        foreach ($nodes as $node) {
+            if (
+                $node->purge === PurgeStrategy::ViaModel
+                && $node->purgeModel === null
+            ) {
+                throw MisconfigurationException::because(
+                    "tenant table [{$node->table}] uses the via-model purge strategy but has no purge model.",
+                );
+            }
+
+            if (
+                $node->purge === PurgeStrategy::Raw
+                && $node->purgeModel !== null
+            ) {
+                throw MisconfigurationException::because(
+                    "tenant table [{$node->table}] declares a purge model for the raw purge strategy. Remove the model or use the via-model strategy.",
+                );
+            }
+
+            if ($node->purgeModel !== null) {
+                $model = new $node->purgeModel;
+
+                if ($model->getTable() !== $node->table) {
+                    throw MisconfigurationException::because(
+                        "purge model [{$node->purgeModel}] uses table [{$model->getTable()}], not registered table [{$node->table}].",
+                    );
+                }
+
+                $modelConnection = $model->getConnectionName()
+                    ?? $defaultConnection;
+
+                if ($modelConnection !== $graphConnection) {
+                    throw MisconfigurationException::because(
+                        "purge model [{$node->purgeModel}] effective connection [{$modelConnection}] does not match inspected graph connection [{$graphConnection}]. Use the graph connection for every via-model purge policy.",
+                    );
+                }
+            }
+
+            if ($node->exportExcluded) {
+                continue;
+            }
+
+            $portableKey = $node->effectivePortableKey();
+
+            if (
+                $portableKey === []
+                || count(array_unique($portableKey)) !== count($portableKey)
+            ) {
+                throw MisconfigurationException::because(
+                    "portable key for [{$node->table}] must be a non-empty list of unique columns.",
+                );
+            }
+
+            foreach ($portableKey as $column) {
+                $definition = $schemas[$node->table]['columns'][$column]
+                    ?? null;
+
+                if ($definition === null) {
+                    throw MisconfigurationException::because(
+                        "portable key column [{$node->table}.{$column}] does not exist.",
+                    );
+                }
+
+                if ($definition['generated']) {
+                    throw MisconfigurationException::because(
+                        "portable key column [{$node->table}.{$column}] must not be generated, because tenant archives leave generated columns out.",
+                    );
+                }
+
+                if (
+                    $definition['nullable']
+                    || $definition['auto_increment']
+                    || (
+                        $node->portableKey === null
+                            ? ! $this->isUuidColumn(
+                                $definition,
+                                $connection,
+                            )
+                            : ! $this->isStableIdentityColumn(
+                                $definition,
+                                $connection,
+                            )
+                    )
+                ) {
+                    $expected = $node->portableKey === null
+                        ? 'a non-null UUID column'
+                        : 'a non-null, non-incrementing UUID, string, or integer column';
+
+                    throw MisconfigurationException::because(
+                        "portable key column [{$node->table}.{$column}] must be {$expected}.",
+                    );
+                }
+            }
+
+            if (! $this->hasUniqueIndex(
+                $schemas[$node->table]['indexes'],
+                $portableKey,
+            )) {
+                throw MisconfigurationException::because(
+                    'portable key [' . implode(', ', $portableKey)
+                    . "] on [{$node->table}] must have a non-partial unique or primary index over exactly the same column set.",
+                );
+            }
+        }
+    }
+
+    /**
+     * Validate ownership boundaries and same-tenant foreign keys.
+     *
+     * @param array<string, TenantTableNode> $nodes
+     * @param array<string, array{
+     *     columns: array<string, array{name: string, type: string, type_name: string, nullable: bool, auto_increment: bool, generated: bool}>,
+     *     indexes: list<array{name: string, columns: list<string>, key_columns: list<null|string>, type: mixed, unique: bool, primary: bool, partial: bool}>,
+     *     foreign_keys: list<array{columns: list<string>, foreign_table: string, foreign_columns: list<string>, on_update: null|string, on_delete: null|string}>
+     * }> $schemas
+     * @param array<string, true> $global
+     */
+    protected function validateReferences(
+        array $nodes,
+        array $schemas,
+        array $global,
+        string $root,
+        string $rootKey,
+    ): void {
+        foreach ($schemas as $table => $schema) {
+            foreach ($schema['foreign_keys'] as $foreignKey) {
+                $target = $foreignKey['foreign_table'];
+
+                if (! isset($nodes[$table])) {
+                    if (isset($nodes[$target])) {
+                        throw MisconfigurationException::because(
+                            "global table [{$table}] references tenant-owned table [{$target}]. Add direct tenant_id ownership to [{$table}] or remove the cross-boundary reference.",
+                        );
+                    }
+
+                    continue;
+                }
+
+                if (! isset($nodes[$target])) {
+                    if (
+                        isset($global[$target])
+                        && $this->hasGlobalReference(
+                            $nodes[$table]->globalReferences,
+                            $foreignKey,
+                        )
+                    ) {
+                        continue;
+                    }
+
+                    throw MisconfigurationException::because(
+                        "tenant-owned table [{$table}] references global table [{$target}] without a matching schema.global_references declaration.",
+                    );
+                }
+
+                if (
+                    ! $nodes[$table]->exportExcluded
+                    && $nodes[$target]->exportExcluded
+                ) {
+                    throw MisconfigurationException::because(
+                        "exported tenant-owned table [{$table}] references export-excluded tenant-owned table [{$target}]. Export [{$target}], exclude [{$table}], remove the non-portable foreign key while retaining an unconstrained audit column, or redesign the dependency.",
+                    );
+                }
+
+                if (
+                    $target === $root
+                    && $foreignKey['columns'] === ['tenant_id']
+                    && $foreignKey['foreign_columns'] === [$rootKey]
+                ) {
+                    continue;
+                }
+
+                $tenantPosition = array_search(
+                    'tenant_id',
+                    $foreignKey['columns'],
+                    true,
+                );
+
+                if (
+                    $tenantPosition === false
+                    || ($foreignKey['foreign_columns'][$tenantPosition] ?? null)
+                        !== 'tenant_id'
+                ) {
+                    throw MisconfigurationException::because(
+                        "foreign key from tenant-owned [{$table}] to [{$target}] must include tenant_id on both sides. Use sameTenantForeign().",
+                    );
+                }
+
+                if (! $this->hasUniqueIndex(
+                    $schemas[$target]['indexes'],
+                    $foreignKey['foreign_columns'],
+                )) {
+                    throw MisconfigurationException::because(
+                        "foreign key from [{$table}] targets [{$target}] columns ["
+                        . implode(', ', $foreignKey['foreign_columns'])
+                        . '] without a non-partial unique or primary index over exactly the same column set.',
+                    );
+                }
+
+                if (
+                    $target === $table
+                    && $this->nullableReferenceColumns(
+                        $foreignKey,
+                        $schema['columns'],
+                    ) === []
+                ) {
+                    throw MisconfigurationException::because(
+                        "self-reference on tenant-owned table [{$table}] must be nullable, without generated columns, so purge and import can break stored cycles safely.",
+                    );
+                }
+            }
+        }
+    }
+
+    /**
+     * Return nodes in parent-first topological order.
+     *
+     * @param array<string, TenantTableNode> $nodes
+     * @param array<string, array{
+     *     columns: array<string, array{name: string, type: string, type_name: string, nullable: bool, auto_increment: bool, generated: bool}>,
+     *     indexes: list<array{name: string, columns: list<string>, key_columns: list<null|string>, type: mixed, unique: bool, primary: bool, partial: bool}>,
+     *     foreign_keys: list<array{columns: list<string>, foreign_table: string, foreign_columns: list<string>, on_update: null|string, on_delete: null|string}>
+     * }> $schemas
+     * @return list<TenantTableNode>
+     */
+    protected function sortNodes(array $nodes, array $schemas): array
+    {
+        ksort($nodes);
+
+        $dependencies = $this->dependencies($nodes, $schemas);
+        $deferredReferences = [];
+
+        foreach ($nodes as $table => $node) {
+            $deferredReferences[$table] = $node->deferredReferences;
+        }
+
+        while (true) {
+            $orderedTables = $this->topologicalOrder(
+                array_keys($nodes),
+                $dependencies,
+            );
+
+            if (count($orderedTables) === count($nodes)) {
+                break;
+            }
+
+            $cycle = $this->dependencyCycle(
+                array_keys($nodes),
+                $dependencies,
+            );
+            $candidates = [];
+
+            foreach ($cycle as $edge) {
+                $references = $dependencies[$edge['parent']][$edge['child']];
+
+                if (array_all(
+                    $references,
+                    static fn (array $columns): bool => $columns !== [],
+                )) {
+                    $candidates[] = $edge;
+                }
+            }
+
+            usort(
+                $candidates,
+                static fn (array $left, array $right): int => [
+                    $left['parent'],
+                    $left['child'],
+                ] <=> [
+                    $right['parent'],
+                    $right['child'],
+                ],
+            );
+
+            if ($candidates === []) {
+                $cycleTables = [];
+
+                foreach ($cycle as $edge) {
+                    $cycleTables[] = $edge['parent'];
+                    $cycleTables[] = $edge['child'];
+                }
+
+                $cycleTables = array_values(array_unique($cycleTables));
+                sort($cycleTables);
+
+                throw MisconfigurationException::because(
+                    'tenant-owned tables contain a non-breakable foreign-key cycle: '
+                    . implode(', ', $cycleTables)
+                    . '. Make every foreign key in one cycle direction nullable and free of generated columns, or redesign the schema.',
+                );
+            }
+
+            $candidate = $candidates[0];
+            $references = $dependencies[$candidate['parent']][$candidate['child']];
+
+            foreach ($references as $columns) {
+                $deferredReferences[$candidate['child']][] = $columns;
+            }
+
+            unset(
+                $dependencies[$candidate['parent']][$candidate['child']],
+            );
+        }
+
+        return array_map(
+            fn (string $table): TenantTableNode => $nodes[$table]
+                ->withDeferredReferences($this->canonicalReferences(
+                    $deferredReferences[$table],
+                )),
+            $orderedTables,
+        );
+    }
+
+    /**
+     * Return grouped parent-to-child dependencies.
+     *
+     * Each grouped value contains the nullable source columns for one foreign
+     * key. An empty list marks a foreign key that cannot be deferred.
+     *
+     * @param array<string, TenantTableNode> $nodes
+     * @param array<string, array{
+     *     columns: array<string, array{name: string, type: string, type_name: string, nullable: bool, auto_increment: bool, generated: bool}>,
+     *     indexes: list<array{name: string, columns: list<string>, key_columns: list<null|string>, type: mixed, unique: bool, primary: bool, partial: bool}>,
+     *     foreign_keys: list<array{columns: list<string>, foreign_table: string, foreign_columns: list<string>, on_update: null|string, on_delete: null|string}>
+     * }> $schemas
+     * @return array<string, array<string, list<list<string>>>>
+     */
+    protected function dependencies(array $nodes, array $schemas): array
+    {
+        $dependencies = [];
+
+        foreach (array_keys($nodes) as $child) {
+            $foreignKeys = $schemas[$child]['foreign_keys'];
+            usort(
+                $foreignKeys,
+                fn (array $left, array $right): int => $this->foreignKeyIdentity(
+                    $left,
+                ) <=> $this->foreignKeyIdentity($right),
+            );
+
+            foreach ($foreignKeys as $foreignKey) {
+                $parent = $foreignKey['foreign_table'];
+
+                if (! isset($nodes[$parent]) || $parent === $child) {
+                    continue;
+                }
+
+                $dependencies[$parent][$child][] = $this
+                    ->nullableReferenceColumns(
+                        $foreignKey,
+                        $schemas[$child]['columns'],
+                    );
+            }
+        }
+
+        ksort($dependencies);
+
+        foreach ($dependencies as &$children) {
+            ksort($children);
+
+            foreach ($children as &$references) {
+                $references = $this->canonicalReferences(
+                    $references,
+                    keepEmpty: true,
+                );
+            }
+        }
+
+        unset($children, $references);
+
+        return $dependencies;
+    }
+
+    /**
+     * Return a parent-first order for the active dependencies.
+     *
+     * @param list<string> $tables
+     * @param array<string, array<string, list<list<string>>>> $dependencies
+     * @return list<string>
+     */
+    protected function topologicalOrder(
+        array $tables,
+        array $dependencies,
+    ): array {
+        sort($tables);
+        $parentsRemaining = array_fill_keys($tables, 0);
+
+        foreach ($dependencies as $children) {
+            foreach (array_keys($children) as $child) {
+                ++$parentsRemaining[$child];
+            }
+        }
+
+        $ready = array_keys(array_filter(
+            $parentsRemaining,
+            static fn (int $count): bool => $count === 0,
+        ));
+        sort($ready);
+        $ordered = [];
+
+        while ($ready !== []) {
+            $table = array_shift($ready);
+            $ordered[] = $table;
+
+            foreach (array_keys($dependencies[$table] ?? []) as $child) {
+                --$parentsRemaining[$child];
+
+                if ($parentsRemaining[$child] === 0) {
+                    $ready[] = $child;
+                    sort($ready);
+                }
+            }
+        }
+
+        return $ordered;
+    }
+
+    /**
+     * Return one deterministic dependency cycle.
+     *
+     * @param list<string> $tables
+     * @param array<string, array<string, list<list<string>>>> $dependencies
+     * @return list<array{parent: string, child: string}>
+     */
+    protected function dependencyCycle(
+        array $tables,
+        array $dependencies,
+    ): array {
+        sort($tables);
+        $states = [];
+        $path = [];
+        $positions = [];
+
+        foreach ($tables as $table) {
+            if (($states[$table] ?? 0) !== 0) {
+                continue;
+            }
+
+            $cycle = $this->findDependencyCycle(
+                $table,
+                $dependencies,
+                $states,
+                $path,
+                $positions,
+            );
+
+            if ($cycle !== []) {
+                return $cycle;
+            }
+        }
+
+        throw new LogicException(
+            'Unable to locate the foreign-key cycle reported by topological sorting.',
+        );
+    }
+
+    /**
+     * Search one dependency branch for a cycle.
+     *
+     * @param array<string, array<string, list<list<string>>>> $dependencies
+     * @param array<string, int> $states
+     * @param list<string> $path
+     * @param array<string, int> $positions
+     * @return list<array{parent: string, child: string}>
+     */
+    protected function findDependencyCycle(
+        string $table,
+        array $dependencies,
+        array &$states,
+        array &$path,
+        array &$positions,
+    ): array {
+        $states[$table] = 1;
+        $positions[$table] = count($path);
+        $path[] = $table;
+        $children = array_keys($dependencies[$table] ?? []);
+        sort($children);
+
+        foreach ($children as $child) {
+            if (($states[$child] ?? 0) === 0) {
+                $cycle = $this->findDependencyCycle(
+                    $child,
+                    $dependencies,
+                    $states,
+                    $path,
+                    $positions,
+                );
+
+                if ($cycle !== []) {
+                    return $cycle;
+                }
+
+                continue;
+            }
+
+            if ($states[$child] !== 1) {
+                continue;
+            }
+
+            $cycle = [];
+            $start = $positions[$child];
+
+            for ($index = $start; $index < count($path) - 1; ++$index) {
+                $cycle[] = [
+                    'parent' => $path[$index],
+                    'child' => $path[$index + 1],
+                ];
+            }
+
+            $cycle[] = [
+                'parent' => $table,
+                'child' => $child,
+            ];
+
+            return $cycle;
+        }
+
+        array_pop($path);
+        unset($positions[$table]);
+        $states[$table] = 2;
+
+        return [];
+    }
+
+    /**
+     * Return normalized column metadata keyed by column name.
+     *
+     * @return array<string, array{name: string, type: string, type_name: string, nullable: bool, auto_increment: bool, generated: bool}>
+     */
+    protected function columns(Builder $schema, string $table): array
+    {
+        $columns = [];
+
+        foreach ($schema->getColumns($table) as $column) {
+            $columns[$column['name']] = [
+                'name' => $column['name'],
+                'type' => $column['type'],
+                'type_name' => $column['type_name'],
+                'nullable' => $column['nullable'],
+                'auto_increment' => $column['auto_increment'],
+                'generated' => $column['generation'] !== null,
+            ];
+        }
+
+        ksort($columns);
+
+        return $columns;
+    }
+
+    /**
+     * Return normalized foreign-key metadata.
+     *
+     * @return list<array{columns: list<string>, foreign_table: string, foreign_columns: list<string>, on_update: null|string, on_delete: null|string}>
+     */
+    protected function foreignKeys(
+        Builder $schema,
+        string $table,
+        string $prefix,
+    ): array {
+        return array_map(
+            fn (array $foreignKey): array => [
+                'columns' => $foreignKey['columns'],
+                'foreign_table' => $this->logicalTable(
+                    $foreignKey['foreign_table'],
+                    $prefix,
+                ),
+                'foreign_columns' => $foreignKey['foreign_columns'],
+                'on_update' => $foreignKey['on_update'],
+                'on_delete' => $foreignKey['on_delete'],
+            ],
+            $schema->getForeignKeys($table),
+        );
+    }
+
+    /**
+     * Return nullable columns that can break a foreign-key reference.
+     *
+     * A reference through a generated column cannot be broken: import cannot
+     * write it, and restoring the reference reads every column from the archive.
+     *
+     * @param array{columns: list<string>, foreign_table: string, foreign_columns: list<string>, on_update: null|string, on_delete: null|string} $foreignKey
+     * @param array<string, array{name: string, type: string, type_name: string, nullable: bool, auto_increment: bool, generated: bool}> $definitions
+     * @return list<string>
+     */
+    protected function nullableReferenceColumns(
+        array $foreignKey,
+        array $definitions,
+    ): array {
+        foreach ($foreignKey['columns'] as $column) {
+            if ($definitions[$column]['generated'] ?? false) {
+                return [];
+            }
+        }
+
+        $columns = array_values(array_filter(
+            $foreignKey['columns'],
+            static fn (string $column): bool => $column !== 'tenant_id'
+                && ($definitions[$column]['nullable'] ?? false),
+        ));
+
+        sort($columns);
+
+        return $columns;
+    }
+
+    /**
+     * Return a canonical foreign-key identity.
+     *
+     * @param array{columns: list<string>, foreign_table: string, foreign_columns: list<string>, on_update: null|string, on_delete: null|string} $foreignKey
+     */
+    protected function foreignKeyIdentity(array $foreignKey): string
+    {
+        return $foreignKey['foreign_table']
+            . "\0"
+            . implode("\0", $foreignKey['columns'])
+            . "\0"
+            . implode("\0", $foreignKey['foreign_columns']);
+    }
+
+    /**
+     * Return canonical unique deferred-reference column lists.
+     *
+     * @param list<list<string>> $references
+     * @return list<list<string>>
+     */
+    protected function canonicalReferences(
+        array $references,
+        bool $keepEmpty = false,
+    ): array {
+        $canonical = [];
+
+        foreach ($references as $columns) {
+            sort($columns);
+
+            if ($columns === [] && ! $keepEmpty) {
+                continue;
+            }
+
+            $canonical[implode("\0", $columns)] = $columns;
+        }
+
+        ksort($canonical);
+
+        return array_values($canonical);
+    }
+
+    /**
+     * Determine whether a column has the framework's UUID schema shape.
+     *
+     * @param array{name: string, type: string, type_name: string, nullable: bool, auto_increment: bool, generated: bool} $column
+     */
+    protected function isUuidColumn(
+        array $column,
+        ConnectionInterface $connection,
+    ): bool {
+        $typeName = strtolower($column['type_name']);
+        $type = strtolower($column['type']);
+
+        if ($typeName === 'uuid') {
+            return true;
+        }
+
+        if (in_array($connection->getDriverName(), ['mysql', 'mariadb'], true)) {
+            return $type === 'char(36)';
+        }
+
+        // SQLite compiles uuid() to varchar and exposes no distinguishing metadata.
+        return $connection->getDriverName() === 'sqlite'
+            && $typeName === 'varchar';
+    }
+
+    /**
+     * Determine whether a column can retain its identity across databases.
+     *
+     * @param array{name: string, type: string, type_name: string, nullable: bool, auto_increment: bool, generated: bool} $column
+     */
+    protected function isStableIdentityColumn(
+        array $column,
+        ConnectionInterface $connection,
+    ): bool {
+        if ($this->isUuidColumn($column, $connection)) {
+            return true;
+        }
+
+        if ($this->isStringColumn($column)) {
+            return true;
+        }
+
+        return in_array(strtolower($column['type_name']), [
+            'bigint',
+            'int',
+            'int2',
+            'int4',
+            'int8',
+            'integer',
+            'mediumint',
+            'smallint',
+            'tinyint',
+        ], true);
+    }
+
+    /**
+     * Determine whether a unique or primary key covers exactly these columns.
+     *
+     * A partial unique index leaves the rows outside its condition free to
+     * repeat the key, so it never counts.
+     *
+     * @param list<array{name: string, columns: list<string>, type: mixed, unique: bool, primary: bool, partial: bool}> $indexes
+     * @param list<string> $columns
+     */
+    protected function hasUniqueIndex(array $indexes, array $columns): bool
+    {
+        sort($columns);
+
+        foreach ($indexes as $index) {
+            if ((! $index['unique'] && ! $index['primary']) || $index['partial']) {
+                continue;
+            }
+
+            $indexColumns = $index['columns'];
+            sort($indexColumns);
+
+            if ($indexColumns === $columns) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Determine whether the exact primary key exists.
+     *
+     * The tenant root is single-column; composite root semantics need separate derivation.
+     *
+     * @param list<array{name: string, columns: list<string>, type: mixed, unique: bool, primary: bool, partial: bool}> $indexes
+     * @param list<string> $columns
+     */
+    protected function hasPrimaryIndex(array $indexes, array $columns): bool
+    {
+        foreach ($indexes as $index) {
+            if ($index['primary'] && $index['columns'] === $columns) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Determine whether an exact foreign key exists.
+     *
+     * @param list<array{columns: list<string>, foreign_table: string, foreign_columns: list<string>, on_update: null|string, on_delete: null|string}> $foreignKeys
+     * @param list<string> $columns
+     * @param list<string> $foreignColumns
+     */
+    protected function hasForeignKey(
+        array $foreignKeys,
+        array $columns,
+        string $foreignTable,
+        array $foreignColumns,
+    ): bool {
+        foreach ($foreignKeys as $foreignKey) {
+            if (
+                $foreignKey['columns'] === $columns
+                && $foreignKey['foreign_table'] === $foreignTable
+                && $foreignKey['foreign_columns'] === $foreignColumns
+            ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Determine whether a global foreign key is declared exactly.
+     *
+     * @param list<TenantGlobalReference> $references
+     * @param array{columns: list<string>, foreign_table: string, foreign_columns: list<string>, on_update: null|string, on_delete: null|string} $foreignKey
+     */
+    protected function hasGlobalReference(
+        array $references,
+        array $foreignKey,
+    ): bool {
+        foreach ($references as $reference) {
+            if (
+                $reference->columns === $foreignKey['columns']
+                && $reference->foreignTable
+                    === $foreignKey['foreign_table']
+                && $reference->foreignColumns
+                    === $foreignKey['foreign_columns']
+            ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Return validated configured and registered global table declarations.
+     *
+     * @return array<string, true>
+     */
+    protected function globalTables(): array
+    {
+        $tables = [];
+
+        foreach ($this->config->array('tenancy.schema.global_tables') as $table) {
+            if (! is_string($table) || $table === '') {
+                throw MisconfigurationException::because(
+                    'schema.global_tables must contain non-empty table names.',
+                );
+            }
+
+            $tables[$table] = true;
+        }
+
+        foreach ($this->policies->globalTables() as $table) {
+            $tables[$table] = true;
+        }
+
+        return $tables;
+    }
+
+    /**
+     * Return validated global-reference declarations.
+     *
+     * @param array<string, array{
+     *     columns: array<string, array{name: string, type: string, type_name: string, nullable: bool, auto_increment: bool, generated: bool}>,
+     *     indexes: list<array{name: string, columns: list<string>, key_columns: list<null|string>, type: mixed, unique: bool, primary: bool, partial: bool}>,
+     *     foreign_keys: list<array{columns: list<string>, foreign_table: string, foreign_columns: list<string>, on_update: null|string, on_delete: null|string}>
+     * }> $schemas
+     * @param array<string, true> $ownedTables
+     * @param array<string, true> $globalTables
+     * @return list<TenantGlobalReference>
+     */
+    protected function globalReferences(
+        array $schemas,
+        array $ownedTables,
+        array $globalTables,
+        ConnectionInterface $connection,
+    ): array {
+        $references = [];
+
+        foreach (
+            $this->config->array('tenancy.schema.global_references') as $reference
+        ) {
+            $compatibilityColumns = is_array($reference)
+                ? ($reference['compatibility_columns'] ?? [])
+                : null;
+
+            if (
+                ! is_array($reference)
+                || ! $this->validColumnList($reference['columns'] ?? null)
+                || ! $this->validColumnList(
+                    $reference['foreign_columns'] ?? null,
+                )
+                || ! is_string($reference['table'] ?? null)
+                || $reference['table'] === ''
+                || ! is_string($reference['foreign_table'] ?? null)
+                || $reference['foreign_table'] === ''
+                || ! $this->validOptionalColumnList(
+                    $compatibilityColumns,
+                )
+            ) {
+                throw MisconfigurationException::because(
+                    'each schema.global_references entry must declare table, columns, foreign_table, foreign_columns, and an optional compatibility_columns list.',
+                );
+            }
+
+            sort($compatibilityColumns);
+            $table = $reference['table'];
+            $columns = $reference['columns'];
+            $foreignTable = $reference['foreign_table'];
+            $foreignColumns = $reference['foreign_columns'];
+
+            if (! isset($ownedTables[$table])) {
+                throw MisconfigurationException::because(
+                    "global reference source [{$table}] must be a tenant-owned table.",
+                );
+            }
+
+            if (
+                ! isset($globalTables[$foreignTable])
+                || ! isset($schemas[$foreignTable])
+            ) {
+                throw MisconfigurationException::because(
+                    "global reference target [{$foreignTable}] must be an existing table declared as a global table.",
+                );
+            }
+
+            if (! $this->hasForeignKey(
+                $schemas[$table]['foreign_keys'],
+                $columns,
+                $foreignTable,
+                $foreignColumns,
+            )) {
+                throw MisconfigurationException::because(
+                    "global reference from [{$table}] to [{$foreignTable}] does not match a real foreign key.",
+                );
+            }
+
+            foreach ($foreignColumns as $column) {
+                $definition = $schemas[$foreignTable]['columns'][$column]
+                    ?? null;
+
+                if (
+                    $definition === null
+                    || $definition['nullable']
+                    || $definition['auto_increment']
+                    || ! $this->isStableIdentityColumn(
+                        $definition,
+                        $connection,
+                    )
+                ) {
+                    throw MisconfigurationException::because(
+                        "global reference identity [{$foreignTable}.{$column}] must be a non-null, non-incrementing UUID, string, or integer column.",
+                    );
+                }
+            }
+
+            if (! $this->hasUniqueIndex(
+                $schemas[$foreignTable]['indexes'],
+                $foreignColumns,
+            )) {
+                throw MisconfigurationException::because(
+                    "global reference target [{$foreignTable}] columns ["
+                    . implode(', ', $foreignColumns)
+                    . '] must have a non-partial unique or primary index over exactly the same column set.',
+                );
+            }
+
+            $this->validateCompatibilityColumns(
+                $foreignTable,
+                $compatibilityColumns,
+                $schemas[$foreignTable]['columns'],
+            );
+
+            $declaration = new TenantGlobalReference(
+                table: $table,
+                columns: $columns,
+                foreignTable: $foreignTable,
+                foreignColumns: $foreignColumns,
+                compatibilityColumns: $compatibilityColumns,
+                targetIdentityColumns: $this->archiveColumnMetadata(
+                    $schemas[$foreignTable]['columns'],
+                    $foreignColumns,
+                ),
+                targetCompatibilityColumns: $this->archiveColumnMetadata(
+                    $schemas[$foreignTable]['columns'],
+                    $compatibilityColumns,
+                ),
+            );
+
+            if (array_any(
+                $references,
+                static fn (TenantGlobalReference $registered): bool => $registered->table
+                    === $declaration->table
+                    && $registered->columns === $declaration->columns
+                    && $registered->foreignTable
+                        === $declaration->foreignTable
+                    && $registered->foreignColumns
+                        === $declaration->foreignColumns,
+            )) {
+                throw MisconfigurationException::because(
+                    "global reference from [{$declaration->table}] columns ["
+                    . implode(', ', $declaration->columns)
+                    . '] is declared more than once.',
+                );
+            }
+
+            $references[] = $declaration;
+        }
+
+        return $references;
+    }
+
+    /**
+     * Return validated global-morph declarations.
+     *
+     * @param array<string, array{
+     *     columns: array<string, array{name: string, type: string, type_name: string, nullable: bool, auto_increment: bool, generated: bool}>,
+     *     indexes: list<array{name: string, columns: list<string>, key_columns: list<null|string>, type: mixed, unique: bool, primary: bool, partial: bool}>,
+     *     foreign_keys: list<array{columns: list<string>, foreign_table: string, foreign_columns: list<string>, on_update: null|string, on_delete: null|string}>
+     * }> $schemas
+     * @param array<string, true> $ownedTables
+     * @param array<string, true> $globalTables
+     * @return list<TenantGlobalMorph>
+     */
+    protected function globalMorphs(
+        array $schemas,
+        array $ownedTables,
+        array $globalTables,
+        ConnectionInterface $connection,
+    ): array {
+        $morphs = [];
+
+        /** @var array<string, array{target_table: string, target_key: string, compatibility_columns: list<string>}> $aliasTargets */
+        $aliasTargets = [];
+
+        foreach (
+            $this->config->array('tenancy.schema.global_morphs') as $morph
+        ) {
+            $compatibilityColumns = is_array($morph)
+                ? ($morph['compatibility_columns'] ?? [])
+                : null;
+
+            if (
+                ! is_array($morph)
+                || ! is_string($morph['table'] ?? null)
+                || $morph['table'] === ''
+                || ! is_string($morph['morph'] ?? null)
+                || $morph['morph'] === ''
+                || ! is_string($morph['alias'] ?? null)
+                || $morph['alias'] === ''
+                || ! is_string($morph['target_table'] ?? null)
+                || $morph['target_table'] === ''
+                || ! is_string($morph['target_key'] ?? null)
+                || $morph['target_key'] === ''
+                || ! $this->validOptionalColumnList(
+                    $compatibilityColumns,
+                )
+            ) {
+                throw MisconfigurationException::because(
+                    'each schema.global_morphs entry must declare table, morph, alias, target_table, target_key, and an optional compatibility_columns list.',
+                );
+            }
+
+            sort($compatibilityColumns);
+            $table = $morph['table'];
+            $morphName = $morph['morph'];
+            $alias = $morph['alias'];
+            $targetTable = $morph['target_table'];
+            $targetKey = $morph['target_key'];
+            $typeColumn = "{$morphName}_type";
+            $idColumn = "{$morphName}_id";
+
+            if (! isset($ownedTables[$table])) {
+                throw MisconfigurationException::because(
+                    "global morph source [{$table}] must be a tenant-owned table.",
+                );
+            }
+
+            if (
+                ! isset($globalTables[$targetTable])
+                || ! isset($schemas[$targetTable])
+            ) {
+                throw MisconfigurationException::because(
+                    "global morph target [{$targetTable}] must be an existing table declared as a global table.",
+                );
+            }
+
+            $type = $schemas[$table]['columns'][$typeColumn]
+                ?? null;
+            $id = $schemas[$table]['columns'][$idColumn]
+                ?? null;
+
+            if (
+                $type === null
+                || ! $this->isStringColumn($type)
+                || $id === null
+                || ! $this->isUuidColumn($id, $connection)
+            ) {
+                throw MisconfigurationException::because(
+                    "global morph [{$table}.{$morphName}] must use uuidMorphs() or nullableUuidMorphs().",
+                );
+            }
+
+            if ($type['nullable'] !== $id['nullable']) {
+                throw MisconfigurationException::because(
+                    "global morph columns [{$typeColumn}] and [{$idColumn}] on [{$table}] must both be nullable or both be non-null.",
+                );
+            }
+
+            $target = $schemas[$targetTable]['columns'][$targetKey]
+                ?? null;
+
+            if (
+                $target === null
+                || $target['nullable']
+                || $target['auto_increment']
+                || ! $this->isUuidColumn($target, $connection)
+                || ! $this->hasUniqueIndex(
+                    $schemas[$targetTable]['indexes'],
+                    [$targetKey],
+                )
+            ) {
+                throw MisconfigurationException::because(
+                    "global morph target [{$targetTable}.{$targetKey}] must be a non-null UUID with a non-partial unique or primary index.",
+                );
+            }
+
+            $this->validateCompatibilityColumns(
+                $targetTable,
+                $compatibilityColumns,
+                $schemas[$targetTable]['columns'],
+            );
+
+            $declaration = new TenantGlobalMorph(
+                table: $table,
+                morph: $morphName,
+                alias: $alias,
+                targetTable: $targetTable,
+                targetKey: $targetKey,
+                compatibilityColumns: $compatibilityColumns,
+                targetKeyMetadata: $this->archiveColumnMetadata(
+                    $schemas[$targetTable]['columns'],
+                    [$targetKey],
+                )[$targetKey],
+                targetCompatibilityColumns: $this->archiveColumnMetadata(
+                    $schemas[$targetTable]['columns'],
+                    $compatibilityColumns,
+                ),
+            );
+
+            if (array_any(
+                $morphs,
+                static fn (TenantGlobalMorph $registered): bool => $registered->table
+                    === $declaration->table
+                    && $registered->morph === $declaration->morph
+                    && $registered->alias === $declaration->alias,
+            )) {
+                throw MisconfigurationException::because(
+                    "global morph [{$declaration->table}.{$declaration->morph}] alias [{$declaration->alias}] is declared more than once.",
+                );
+            }
+
+            $targetIdentity = [
+                'target_table' => $declaration->targetTable,
+                'target_key' => $declaration->targetKey,
+                'compatibility_columns' => $declaration->compatibilityColumns,
+            ];
+
+            if (
+                isset($aliasTargets[$declaration->alias])
+                && $aliasTargets[$declaration->alias] !== $targetIdentity
+            ) {
+                throw MisconfigurationException::because(
+                    "global morph alias [{$declaration->alias}] maps to conflicting targets. Each alias must have one target table, key, and compatibility column list.",
+                );
+            }
+
+            $aliasTargets[$declaration->alias] = $targetIdentity;
+            $morphs[] = $declaration;
+        }
+
+        return $morphs;
+    }
+
+    /**
+     * Validate compatibility columns against their target table.
+     *
+     * @param list<string> $columns
+     * @param array<string, array{name: string, type: string, type_name: string, nullable: bool, auto_increment: bool, generated: bool}> $definitions
+     */
+    protected function validateCompatibilityColumns(
+        string $table,
+        array $columns,
+        array $definitions,
+    ): void {
+        foreach ($columns as $column) {
+            if (! isset($definitions[$column])) {
+                throw MisconfigurationException::because(
+                    "compatibility column [{$table}.{$column}] does not exist.",
+                );
+            }
+        }
+    }
+
+    /**
+     * Return canonical archive metadata for selected columns.
+     *
+     * @param array<string, array{name: string, type: string, type_name: string, nullable: bool, auto_increment: bool, generated: bool}> $definitions
+     * @param list<string> $columns
+     * @return array<string, array{name: string, type: string, type_name: string, nullable: bool}>
+     */
+    protected function archiveColumnMetadata(
+        array $definitions,
+        array $columns,
+    ): array {
+        $metadata = [];
+
+        foreach ($columns as $column) {
+            $definition = $definitions[$column];
+            $metadata[$column] = [
+                'name' => $definition['name'],
+                'type' => $definition['type'],
+                'type_name' => $definition['type_name'],
+                'nullable' => $definition['nullable'],
+            ];
+        }
+
+        ksort($metadata);
+
+        return $metadata;
+    }
+
+    /**
+     * Determine whether a column stores a string identity or morph alias.
+     *
+     * @param array{name: string, type: string, type_name: string, nullable: bool, auto_increment: bool, generated: bool} $column
+     */
+    protected function isStringColumn(array $column): bool
+    {
+        return in_array(strtolower($column['type_name']), [
+            'bpchar',
+            'char',
+            'text',
+            'varchar',
+        ], true);
+    }
+
+    /**
+     * Determine whether a value is a non-empty unique column-name list.
+     */
+    protected function validColumnList(mixed $value): bool
+    {
+        return is_array($value)
+            && array_is_list($value)
+            && $value !== []
+            && array_all(
+                $value,
+                static fn (mixed $column): bool => is_string($column)
+                    && $column !== '',
+            )
+            && count(array_unique($value)) === count($value);
+    }
+
+    /**
+     * Determine whether a value is a unique column-name list.
+     */
+    protected function validOptionalColumnList(mixed $value): bool
+    {
+        return $value === [] || $this->validColumnList($value);
+    }
+
+    /**
+     * Create the configured tenant model.
+     */
+    protected function tenantModel(): Tenant
+    {
+        $class = $this->config->string('tenancy.tenant_model');
+
+        return new $class;
+    }
+
+    /**
+     * Return an unprefixed logical table name.
+     */
+    protected function logicalTable(string $table, string $prefix): string
+    {
+        return $prefix !== '' && str_starts_with($table, $prefix)
+            ? substr($table, strlen($prefix))
+            : $table;
+    }
+}

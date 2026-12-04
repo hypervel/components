@@ -1,0 +1,508 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hypervel\Tenancy\Database;
+
+use Hypervel\Contracts\Config\Repository;
+use Hypervel\Contracts\Container\Container;
+use Hypervel\Contracts\Filesystem\Factory as FilesystemFactory;
+use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\DatabaseManager;
+use Hypervel\Database\Query\Builder as QueryBuilder;
+use Hypervel\Filesystem\ClientPooledFilesystem;
+use Hypervel\Filesystem\FilesystemAdapter;
+use Hypervel\Filesystem\FilesystemPoolProxy;
+use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
+use Hypervel\Tenancy\Database\Graph\TenantTableGraph;
+use Hypervel\Tenancy\Database\Graph\TenantTableNode;
+use Hypervel\Tenancy\Exceptions\MisconfigurationException;
+use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\Models\TenantDomain;
+use Hypervel\Tenancy\Resolution\DomainRole;
+use Hypervel\Tenancy\Resolution\SurfaceMatcher;
+use League\Flysystem\FilesystemOperator;
+
+class DataOperationPreflight
+{
+    public const int SAFETY_MARGIN_SECONDS = 60;
+
+    /**
+     * Create the data-operation preflight service.
+     */
+    public function __construct(
+        protected Repository $config,
+        protected Container $container,
+        protected DatabaseManager $database,
+        protected FilesystemFactory $filesystems,
+        protected TenantTableGraph $graph,
+        protected SurfaceMatcher $surfaces,
+    ) {
+    }
+
+    /**
+     * Validate schema and queue requirements for a data operation.
+     *
+     * @return list<TenantTableNode>
+     */
+    public function validate(): array
+    {
+        $this->validatePathBindingColumns();
+        $this->validateTenantDomainRows();
+
+        return $this->validateGraphAndQueue();
+    }
+
+    /**
+     * Validate schema and queue requirements without interpreting live domains.
+     *
+     * @return list<TenantTableNode>
+     */
+    public function validateSchemaAndQueue(): array
+    {
+        $this->validatePathBindingColumns();
+
+        return $this->validateGraphAndQueue();
+    }
+
+    /**
+     * Validate schema, queue, and external-state requirements for tenant purge.
+     *
+     * @return list<TenantTableNode>
+     */
+    public function validateForPurge(): array
+    {
+        $nodes = $this->validateSchemaAndQueue();
+        $this->validateExternalStateCleaners();
+
+        return $nodes;
+    }
+
+    /**
+     * Validate every registered external-state cleaner.
+     */
+    public function validateExternalStateCleaners(): void
+    {
+        foreach ($this->externalStateCleaners() as $cleaner) {
+            $cleaner->validate();
+        }
+    }
+
+    /**
+     * Return every registered external-state cleaner.
+     *
+     * @return list<TenantExternalStateCleaner>
+     */
+    public function externalStateCleaners(): array
+    {
+        $cleaners = [];
+
+        foreach ($this->container->tagged(TenantExternalStateCleaner::TAG) as $cleaner) {
+            if (! $cleaner instanceof TenantExternalStateCleaner) {
+                throw MisconfigurationException::because(
+                    'Every service tagged as a tenant external-state cleaner must implement [' . TenantExternalStateCleaner::class . '].',
+                );
+            }
+
+            $cleaners[] = $cleaner;
+        }
+
+        return $cleaners;
+    }
+
+    /**
+     * Return the configured export disk name.
+     */
+    public function exportDiskName(): string
+    {
+        $name = $this->config->nullableString('tenancy.export.disk');
+
+        if ($name === null || trim($name) === '') {
+            throw MisconfigurationException::because(
+                'export.disk must name the Flysystem-backed disk used for tenant archives.',
+            );
+        }
+
+        return $name;
+    }
+
+    /**
+     * Return the named export disk, which must be Flysystem-backed so archive listings can stream.
+     *
+     * @throws MisconfigurationException when the disk is not Flysystem-backed
+     */
+    public function exportDisk(string $name): FilesystemAdapter|ClientPooledFilesystem|FilesystemPoolProxy
+    {
+        $disk = $this->filesystems->disk($name);
+
+        if (! $disk instanceof FilesystemAdapter && ! $disk instanceof ClientPooledFilesystem && ! $disk instanceof FilesystemPoolProxy) {
+            throw MisconfigurationException::because(
+                "export.disk [{$name}] must be a Flysystem-backed disk so data operations can stream archive listings.",
+            );
+        }
+
+        // A pooled custom driver may build any filesystem, so one borrow proves it has a Flysystem driver before anything is written.
+        if ($disk instanceof FilesystemPoolProxy) {
+            $disk->withDriver(static fn (FilesystemOperator $driver): null => null);
+        }
+
+        return $disk;
+    }
+
+    /**
+     * Validate physical path-binding fields against the tenant schema.
+     */
+    protected function validatePathBindingColumns(): void
+    {
+        $tenant = $this->tenantModel();
+        $table = $tenant->getTable();
+        $schema = $this->database
+            ->connection($tenant->getConnectionName())
+            ->getSchemaBuilder();
+        $columns = $schema->getColumnListing($table);
+        $indexes = $schema->getIndexes($table);
+
+        /** @var list<string> $fields */
+        $fields = $this->config->array(
+            'tenancy.resolvers.path.allowed_binding_fields',
+        );
+
+        foreach ($fields as $field) {
+            if ($field === 'short_key') {
+                continue;
+            }
+
+            if (! in_array($field, $columns, true)) {
+                throw MisconfigurationException::because(
+                    "path binding field [{$table}.{$field}] does not exist. Add the physical column with a single-column unique index or remove it from resolvers.path.allowed_binding_fields.",
+                );
+            }
+
+            if (! array_any(
+                $indexes,
+                static fn (array $index): bool => $index['columns']
+                    === [$field]
+                    && ! $index['partial']
+                    && ($index['unique'] || $index['primary']),
+            )) {
+                throw MisconfigurationException::because(
+                    "path binding field [{$table}.{$field}] must have a non-partial single-column unique index. Add one or remove the field from resolvers.path.allowed_binding_fields.",
+                );
+            }
+        }
+    }
+
+    /**
+     * Validate live tenant-domain rows against current configuration.
+     */
+    protected function validateTenantDomainRows(): void
+    {
+        $connection = $this->connection();
+        $table = (new TenantDomain)->getTable();
+        $nilOwner = $connection->table($table)
+            ->whereNull('tenant_id')
+            ->value('id');
+
+        if ($nilOwner !== null) {
+            throw MisconfigurationException::because(
+                "tenant domain [{$nilOwner}] has no owner. Assign a non-landlord tenant_id or remove the row before running a data operation.",
+            );
+        }
+
+        /** @var list<string> $knownRoles */
+        $knownRoles = array_values(array_filter(
+            array_keys($this->config->array('tenancy.roles')),
+            static fn (mixed $role): bool => is_string($role)
+                && $role !== DomainRole::LANDLORD_NAME,
+        ));
+        $invalidRoleQuery = $connection->table($table);
+
+        if ($knownRoles !== []) {
+            $invalidRoleQuery->whereNotIn('type', $knownRoles);
+        }
+
+        $invalidRole = $invalidRoleQuery->value('type');
+
+        if ($invalidRole !== null) {
+            $message = $invalidRole === DomainRole::LANDLORD_NAME
+                ? 'uses the reserved landlord role. Disable or remove the row; the landlord hostname belongs only in tenancy.surfaces.landlord'
+                : "uses unknown role [{$invalidRole}]. Restore that tenancy.roles entry, change the row through TenantDomainManager, or remove it";
+
+            throw MisconfigurationException::because(
+                "a tenant domain {$message} before running a data operation.",
+            );
+        }
+
+        $partial = $connection->table($table)
+            ->where(function (QueryBuilder $query): void {
+                $query->whereNull('platform_domain_key')
+                    ->where(function (QueryBuilder $query): void {
+                        $query->whereNotNull('subdomain')
+                            ->orWhereNotNull('base_domain');
+                    });
+            })
+            ->orWhere(function (QueryBuilder $query): void {
+                $query->whereNotNull('platform_domain_key')
+                    ->where(function (QueryBuilder $query): void {
+                        $query->whereNull('subdomain')
+                            ->orWhereNull('base_domain');
+                    });
+            })
+            ->value('id');
+
+        if ($partial !== null) {
+            throw MisconfigurationException::because(
+                "tenant domain [{$partial}] has a partial platform composition. Platform rows must set platform_domain_key, subdomain, and base_domain together; custom rows must leave all three null.",
+            );
+        }
+
+        /** @var list<string> $knownKeys */
+        $knownKeys = array_keys(
+            $this->config->array('tenancy.domains.platform_domains'),
+        );
+        $unknownQuery = $connection->table($table)
+            ->whereNotNull('platform_domain_key');
+
+        if ($knownKeys !== []) {
+            $unknownQuery->whereNotIn('platform_domain_key', $knownKeys);
+        }
+
+        $unknown = $unknownQuery->value('platform_domain_key');
+
+        if ($unknown !== null) {
+            throw MisconfigurationException::because(
+                "tenant domains use unknown platform key [{$unknown}]. Restore its tenancy.domains.platform_domains entry or remove those platform rows before running a data operation.",
+            );
+        }
+
+        foreach ($this->config->array(
+            'tenancy.domains.platform_domains',
+        ) as $key => $platform) {
+            if (! is_string($key) || ! is_array($platform)) {
+                continue;
+            }
+
+            $role = $platform['role'] ?? null;
+
+            if (! is_string($role)) {
+                continue;
+            }
+
+            $mismatchedRole = $connection->table($table)
+                ->where('platform_domain_key', $key)
+                ->where('type', '!=', $role)
+                ->value('type');
+
+            if ($mismatchedRole !== null) {
+                throw MisconfigurationException::because(
+                    "tenant domains using platform key [{$key}] have role [{$mismatchedRole}] but current config requires [{$role}]. Restore the previous role, reconfigure the platform entry, or remove the mismatched rows before running a data operation.",
+                );
+            }
+        }
+
+        $landlordRegistrableDomain = $this->surfaces
+            ->landlordRegistrableDomain();
+
+        if ($landlordRegistrableDomain === null) {
+            return;
+        }
+
+        $collision = $connection->table($table)
+            ->where(
+                'registrable_domain',
+                $landlordRegistrableDomain,
+            )
+            ->value('id');
+
+        if ($collision !== null) {
+            throw MisconfigurationException::because(
+                "tenant domain [{$collision}] overlaps landlord registrable domain [{$landlordRegistrableDomain}]. Disable or remove the tenant-domain row, or move the landlord surface to a separate registrable domain before running a data operation.",
+            );
+        }
+    }
+
+    /**
+     * Validate the tenant graph and durable queue contract.
+     *
+     * @return list<TenantTableNode>
+     */
+    protected function validateGraphAndQueue(): array
+    {
+        $tables = $this->graph->tables();
+        $this->validateQueue();
+
+        return $tables;
+    }
+
+    /**
+     * Validate the durable data-operation queue and timing contract.
+     */
+    protected function validateQueue(): void
+    {
+        $name = $this->config->string('tenancy.data_operations.connection');
+
+        if (trim($name) === '') {
+            throw MisconfigurationException::because(
+                'data_operations.connection must name a configured durable asynchronous queue connection.',
+            );
+        }
+
+        $connection = $this->config->nullableArray("queue.connections.{$name}", null);
+
+        if ($connection === null) {
+            throw MisconfigurationException::because(
+                "data_operations.connection [{$name}] is not configured in queue.connections.",
+            );
+        }
+
+        $driver = $connection['driver'] ?? null;
+
+        if (
+            ! is_string($driver)
+            || ! in_array($driver, [
+                'redis',
+                'database',
+                'beanstalkd',
+                'sqs',
+            ], true)
+        ) {
+            $driver = is_string($driver) ? $driver : 'missing';
+
+            throw MisconfigurationException::because(
+                "data_operations.connection [{$name}] uses [{$driver}] but must use a durable asynchronous driver: [redis], [database], [beanstalkd], or [sqs].",
+            );
+        }
+
+        $queue = $this->config->string('tenancy.data_operations.queue');
+
+        if (trim($queue) === '') {
+            throw MisconfigurationException::because(
+                'data_operations.queue must be a non-empty administrative queue name.',
+            );
+        }
+
+        $visibility = $driver === 'sqs'
+            ? $this->config->nullableInteger('tenancy.data_operations.sqs_visibility_timeout')
+            : ($connection['retry_after'] ?? null);
+
+        if (! is_int($visibility) || $visibility <= 0) {
+            $setting = $driver === 'sqs'
+                ? 'data_operations.sqs_visibility_timeout'
+                : "queue.connections.{$name}.retry_after";
+
+            throw MisconfigurationException::because(
+                "[{$setting}] must be a positive integer matching the queue's visibility timeout.",
+            );
+        }
+
+        $this->validateQueueTiming($visibility);
+    }
+
+    /**
+     * Validate queue visibility, timeout, backoff, and lock ordering.
+     */
+    protected function validateQueueTiming(int $visibility): void
+    {
+        $timeout = $this->config->integer(
+            'tenancy.data_operations.timeout',
+        );
+        $overlap = $this->config->integer(
+            'tenancy.data_operations.overlap_expire_after',
+        );
+        $tries = $this->config->integer(
+            'tenancy.data_operations.tries',
+        );
+        /** @var list<int> $backoff */
+        $backoff = $this->config->array(
+            'tenancy.data_operations.backoff',
+        );
+        $maximumBackoff = max($backoff);
+
+        if ($timeout + self::SAFETY_MARGIN_SECONDS >= $visibility) {
+            throw MisconfigurationException::because(
+                'the queue visibility timeout must exceed data_operations.timeout plus the '
+                . self::SAFETY_MARGIN_SECONDS
+                . "-second safety margin; received visibility [{$visibility}] and timeout [{$timeout}].",
+            );
+        }
+
+        if ($visibility >= $overlap) {
+            throw MisconfigurationException::because(
+                "data_operations.overlap_expire_after [{$overlap}] must exceed the queue visibility timeout [{$visibility}].",
+            );
+        }
+
+        if (
+            $timeout
+            + $maximumBackoff
+            + self::SAFETY_MARGIN_SECONDS
+            >= $overlap
+        ) {
+            throw MisconfigurationException::because(
+                "data_operations.overlap_expire_after [{$overlap}] must exceed timeout [{$timeout}] plus maximum backoff [{$maximumBackoff}] plus the "
+                . self::SAFETY_MARGIN_SECONDS
+                . '-second safety margin.',
+            );
+        }
+
+        if (! $this->retryScheduleCoversDeliveryMutex(
+            $tries,
+            $backoff,
+            $timeout,
+        )) {
+            throw MisconfigurationException::because(
+                "data_operations.tries [{$tries}] and its backoff schedule must keep a retry available through timeout [{$timeout}] plus the "
+                . self::SAFETY_MARGIN_SECONDS
+                . '-second delivery-lock safety margin. Increase data_operations.tries or its backoff delays.',
+            );
+        }
+    }
+
+    /**
+     * Determine whether retries remain available when a delivery lock expires.
+     *
+     * @param list<int> $backoff
+     */
+    protected function retryScheduleCoversDeliveryMutex(
+        int $tries,
+        array $backoff,
+        int $timeout,
+    ): bool {
+        $remaining = $timeout + self::SAFETY_MARGIN_SECONDS;
+
+        for ($attempt = 1; $attempt < $tries; ++$attempt) {
+            $delay = $backoff[min(
+                $attempt - 1,
+                count($backoff) - 1,
+            )];
+
+            if ($delay >= $remaining) {
+                return true;
+            }
+
+            $remaining -= $delay;
+        }
+
+        return false;
+    }
+
+    /**
+     * Return the tenant database connection.
+     */
+    protected function connection(): ConnectionInterface
+    {
+        return $this->database->connection(
+            $this->tenantModel()->getConnectionName(),
+        );
+    }
+
+    /**
+     * Create the configured tenant model.
+     */
+    protected function tenantModel(): Tenant
+    {
+        $class = $this->config->string('tenancy.tenant_model');
+
+        return new $class;
+    }
+}

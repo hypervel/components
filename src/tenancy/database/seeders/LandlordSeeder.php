@@ -1,0 +1,97 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hypervel\Tenancy\Database\Seeders;
+
+use Hypervel\Contracts\Config\Repository;
+use Hypervel\Database\DatabaseManager;
+use Hypervel\Database\Seeder;
+use Hypervel\Support\CarbonImmutable;
+use Hypervel\Tenancy\Enums\TenantStatus;
+use Hypervel\Tenancy\Models\Tenant;
+use RuntimeException;
+
+class LandlordSeeder extends Seeder
+{
+    /**
+     * Create the landlord seeder.
+     */
+    public function __construct(
+        protected DatabaseManager $database,
+        protected Repository $config,
+    ) {
+    }
+
+    /**
+     * Ensure the reserved landlord tenant exists.
+     */
+    public function run(): void
+    {
+        $this->ensureLandlordExists();
+    }
+
+    /**
+     * Ensure the reserved landlord tenant exists.
+     */
+    public function ensureLandlordExists(): Tenant
+    {
+        $model = $this->tenantModel();
+        $landlord = $model->newQuery()->whereKey(Tenant::LANDLORD_KEY)->first();
+
+        if ($landlord !== null) {
+            if ($landlord->getTenantIdentifier() !== Tenant::LANDLORD_SLUG) {
+                throw new RuntimeException(
+                    sprintf(
+                        'The landlord tenant [%s] must use the reserved slug [%s]. Restore that slug before continuing.',
+                        Tenant::LANDLORD_KEY,
+                        Tenant::LANDLORD_SLUG,
+                    ),
+                );
+            }
+
+            return $landlord;
+        }
+
+        $holder = $model->newQuery()
+            ->where('slug', Tenant::LANDLORD_SLUG)
+            ->first();
+
+        if ($holder !== null) {
+            throw new RuntimeException(
+                sprintf(
+                    'Tenant [%s] owns the reserved landlord slug [%s]. Rename or delete that tenant before restoring the landlord row.',
+                    $holder->getTenantKey(),
+                    Tenant::LANDLORD_SLUG,
+                ),
+            );
+        }
+
+        $now = CarbonImmutable::now();
+
+        $this->database
+            ->connection($model->getConnectionName())
+            ->table($model->getTable())
+            ->insert([
+                'id' => Tenant::LANDLORD_KEY,
+                'name' => 'Landlord',
+                'slug' => Tenant::LANDLORD_SLUG,
+                'status' => TenantStatus::Active->value,
+                'settings' => '{}',
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+
+        return $model->newQuery()->whereKey(Tenant::LANDLORD_KEY)->firstOrFail();
+    }
+
+    /**
+     * Create the configured tenant model.
+     */
+    protected function tenantModel(): Tenant
+    {
+        $class = $this->config->string('tenancy.tenant_model');
+
+        return new $class;
+    }
+}
