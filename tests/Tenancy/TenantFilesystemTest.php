@@ -1,0 +1,823 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hypervel\Tests\Tenancy;
+
+use Hypervel\Contracts\Container\Container;
+use Hypervel\Contracts\Filesystem\Cloud;
+use Hypervel\Contracts\Filesystem\Filesystem as FilesystemContract;
+use Hypervel\Filesystem\Filesystem;
+use Hypervel\Filesystem\FilesystemManager;
+use Hypervel\Filesystem\ScopedCloudFilesystemProxy;
+use Hypervel\Filesystem\ScopedFilesystemProxy;
+use Hypervel\Foundation\Testing\DatabaseTruncation;
+use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
+use Hypervel\Tenancy\Contracts\TenantDiskConfigResolver;
+use Hypervel\Tenancy\Enums\TenantStatus;
+use Hypervel\Tenancy\Exceptions\MisconfigurationException;
+use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
+use Hypervel\Tenancy\Filesystem\TenantFilesystemDriver;
+use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\TenancyManager;
+use Hypervel\Testing\ParallelTesting;
+use JMac\Testing\Double;
+use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use League\Flysystem\PathTraversalDetected;
+use PHPUnit\Framework\Attributes\DataProvider;
+use ReflectionProperty;
+use stdClass;
+use TypeError;
+
+use function Hypervel\Coroutine\parallel;
+
+class TenantFilesystemTest extends TestCase
+{
+    use DatabaseTruncation;
+    use VerifiesDoubles;
+
+    private string $tempDir;
+
+    /**
+     * Set up the tenant filesystem test.
+     */
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->tempDir = ParallelTesting::tempDir(
+            'TenantFilesystem',
+        );
+    }
+
+    /**
+     * Tear down the tenant filesystem test.
+     */
+    protected function tearDown(): void
+    {
+        (new Filesystem)->deleteDirectory($this->tempDir);
+
+        parent::tearDown();
+    }
+
+    /**
+     * Assert tenant disks fail closed without tenant context.
+     */
+    public function testRejectsOperationsWithoutTenantContext(): void
+    {
+        $filesystems = $this->configureDisks([
+            'base' => $this->localConfig($this->tempDir . '/base'),
+            'tenant-media' => [
+                'driver' => 'tenant',
+                'disk' => 'base',
+            ],
+        ]);
+        $disk = $filesystems->disk('tenant-media');
+
+        $this->expectException(TenantContextMissingException::class);
+        $this->expectExceptionMessage(
+            'tenant disk backed by [base]',
+        );
+
+        $disk->exists('file.txt');
+    }
+
+    /**
+     * Assert an on-demand tenant disk scopes filesystem operations.
+     */
+    public function testBuildsAWorkingOnDemandTenantDisk(): void
+    {
+        $root = $this->tempDir . '/on-demand';
+        $filesystems = $this->configureDisks([
+            'base' => $this->localConfig($root),
+        ]);
+        $tenant = $this->tenant('first');
+        $disk = $filesystems->build([
+            'driver' => 'tenant',
+            'disk' => 'base',
+        ]);
+
+        $this->app->make(TenancyManager::class)->forTenant(
+            $tenant,
+            fn (): bool|string => $disk->put(
+                'file.txt',
+                'contents',
+            ),
+        );
+
+        $this->assertSame(
+            'contents',
+            file_get_contents(
+                $root . '/' . $tenant->getTenantKey() . '/file.txt',
+            ),
+        );
+    }
+
+    /**
+     * Assert on-demand tenant disks repeat configured-disk validation.
+     *
+     * @param array<string, mixed> $configuration
+     */
+    #[DataProvider('invalidOnDemandTenantDiskProvider')]
+    public function testRejectsInvalidOnDemandTenantDisk(
+        array $configuration,
+        string $message,
+    ): void {
+        $this->configureDisks([
+            'base' => $this->localConfig($this->tempDir . '/base'),
+            'tenant-base' => [
+                'driver' => 'tenant',
+                'disk' => 'base',
+            ],
+        ]);
+        $filesystems = $this->app->make(FilesystemManager::class);
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage($message);
+
+        $filesystems->build($configuration);
+    }
+
+    /**
+     * Provide invalid on-demand tenant disk configurations.
+     *
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function invalidOnDemandTenantDiskProvider(): iterable
+    {
+        yield 'missing base' => [
+            ['driver' => 'tenant'],
+            'must name a configured base disk',
+        ];
+
+        yield 'empty base' => [
+            ['driver' => 'tenant', 'disk' => ''],
+            'must name a configured base disk',
+        ];
+
+        yield 'unknown base' => [
+            ['driver' => 'tenant', 'disk' => 'missing'],
+            'base disk [missing] is not configured',
+        ];
+
+        yield 'tenant base' => [
+            ['driver' => 'tenant', 'disk' => 'tenant-base'],
+            'cannot use the [tenant] driver',
+        ];
+
+        yield 'unrelated resolver' => [
+            [
+                'driver' => 'tenant',
+                'disk' => 'base',
+                'config' => stdClass::class,
+            ],
+            'must name an implementation',
+        ];
+    }
+
+    /**
+     * Assert prefix-only disks isolate tenants through one cached wrapper.
+     */
+    public function testPrefixOnlyDiskUsesTheCurrentTenantPerOperation(): void
+    {
+        $root = $this->tempDir . '/shared';
+        $filesystems = $this->configureDisks([
+            'base' => $this->localConfig($root),
+            'tenant-media' => [
+                'driver' => 'tenant',
+                'disk' => 'base',
+            ],
+        ]);
+        $first = $this->tenant('first');
+        $second = $this->tenant('second');
+        $tenancy = $this->app->make(TenancyManager::class);
+        $disk = $filesystems->disk('tenant-media');
+
+        $this->assertInstanceOf(
+            ScopedCloudFilesystemProxy::class,
+            $disk,
+        );
+        $this->assertSame(
+            $disk,
+            $filesystems->disk('tenant-media'),
+        );
+
+        $tenancy->forTenant(
+            $first,
+            function () use ($disk): void {
+                $this->assertTrue(
+                    $disk->put('documents/first.txt', 'first'),
+                );
+                $this->assertSame(
+                    ['documents/first.txt'],
+                    $disk->allFiles(),
+                );
+            },
+        );
+        $tenancy->forTenant(
+            $second,
+            function () use ($disk): void {
+                $this->assertFalse(
+                    $disk->exists('documents/first.txt'),
+                );
+                $this->assertTrue(
+                    $disk->put('documents/second.txt', 'second'),
+                );
+                $this->assertSame(
+                    ['documents/second.txt'],
+                    $disk->allFiles(),
+                );
+            },
+        );
+
+        $this->assertFileExists(
+            $root . '/' . $first->getTenantKey()
+            . '/documents/first.txt',
+        );
+        $this->assertFileExists(
+            $root . '/' . $second->getTenantKey()
+            . '/documents/second.txt',
+        );
+    }
+
+    /**
+     * Assert one cached wrapper remains isolated across tenant coroutines.
+     */
+    public function testPrefixOnlyDiskIsIsolatedAcrossCoroutines(): void
+    {
+        $root = $this->tempDir . '/shared';
+        $filesystems = $this->configureDisks([
+            'base' => $this->localConfig($root),
+            'tenant-media' => [
+                'driver' => 'tenant',
+                'disk' => 'base',
+            ],
+        ]);
+        $first = $this->tenant('first');
+        $second = $this->tenant('second');
+        $tenancy = $this->app->make(TenancyManager::class);
+        $disk = $filesystems->disk('tenant-media');
+
+        parallel([
+            function () use ($disk, $first, $tenancy): void {
+                $tenancy->forTenant(
+                    $first,
+                    static function () use ($disk): void {
+                        usleep(5000);
+                        $disk->put('file.txt', 'first');
+                    },
+                );
+            },
+            function () use ($disk, $second, $tenancy): void {
+                $tenancy->forTenant(
+                    $second,
+                    static function () use ($disk): void {
+                        usleep(5000);
+                        $disk->put('file.txt', 'second');
+                    },
+                );
+            },
+        ]);
+
+        $this->assertSame(
+            'first',
+            file_get_contents(
+                $root . '/' . $first->getTenantKey() . '/file.txt',
+            ),
+        );
+        $this->assertSame(
+            'second',
+            file_get_contents(
+                $root . '/' . $second->getTenantKey() . '/file.txt',
+            ),
+        );
+    }
+
+    /**
+     * Assert custom config resolves once per operation without cache growth.
+     */
+    public function testCustomConfigResolvesOncePerOperation(): void
+    {
+        $resolver = new TenantFilesystemConfigResolver;
+        $this->app->instance(
+            TenantFilesystemConfigResolver::class,
+            $resolver,
+        );
+        $filesystems = $this->configureDisks([
+            'base' => $this->localConfig($this->tempDir . '/base'),
+            'tenant-media' => [
+                'driver' => 'tenant',
+                'disk' => 'base',
+                'config' => TenantFilesystemConfigResolver::class,
+            ],
+        ]);
+        $first = $this->tenant(
+            'first',
+            $this->tempDir . '/first',
+        );
+        $second = $this->tenant(
+            'second',
+            $this->tempDir . '/second',
+        );
+        $tenancy = $this->app->make(TenancyManager::class);
+        $disk = $filesystems->disk('tenant-media');
+        $namedDisks = $this->resolvedDiskNames($filesystems);
+
+        $this->assertInstanceOf(
+            ScopedCloudFilesystemProxy::class,
+            $disk,
+        );
+        $this->assertSame(['base', 'tenant-media'], $namedDisks);
+
+        $tenancy->forTenant(
+            $first,
+            fn (): bool|string => $disk->put(
+                'file.txt',
+                'first',
+            ),
+        );
+        $this->assertSame(1, $resolver->calls);
+
+        $tenancy->forTenant(
+            $second,
+            fn (): bool => $disk->exists('file.txt'),
+        );
+        $this->assertSame(2, $resolver->calls);
+        $this->assertSame(
+            $namedDisks,
+            $this->resolvedDiskNames($filesystems),
+        );
+        $this->assertFileExists(
+            $this->tempDir . '/first/'
+            . $first->getTenantKey()
+            . '/file.txt',
+        );
+        $this->assertFileDoesNotExist(
+            $this->tempDir . '/second/'
+            . $second->getTenantKey()
+            . '/file.txt',
+        );
+    }
+
+    /**
+     * Assert the named base selects the wrapper capability once.
+     */
+    public function testNonCloudBaseSelectsTheFilesystemProxy(): void
+    {
+        $resolver = new TenantFilesystemConfigResolver;
+        $this->app->instance(
+            TenantFilesystemConfigResolver::class,
+            $resolver,
+        );
+        $base = Double::for(FilesystemContract::class)->strict();
+        $creations = 0;
+        $filesystems = $this->app->make(FilesystemManager::class);
+        $filesystems->extend(
+            'non-cloud',
+            function (
+                Container $container,
+                array $configuration,
+            ) use ($base, &$creations): FilesystemContract {
+                ++$creations;
+
+                return $base;
+            },
+        );
+        $this->configureDisks([
+            'base' => ['driver' => 'non-cloud'],
+            'tenant-media' => [
+                'driver' => 'tenant',
+                'disk' => 'base',
+                'config' => TenantFilesystemConfigResolver::class,
+            ],
+        ]);
+
+        $disk = $filesystems->disk('tenant-media');
+
+        $this->assertInstanceOf(
+            ScopedFilesystemProxy::class,
+            $disk,
+        );
+        $this->assertNotInstanceOf(
+            ScopedCloudFilesystemProxy::class,
+            $disk,
+        );
+        $this->assertSame(1, $creations);
+        $this->assertSame(
+            $disk,
+            $filesystems->disk('tenant-media'),
+        );
+        $this->assertSame(1, $creations);
+    }
+
+    /**
+     * Assert custom config cannot narrow a Cloud-capable base.
+     */
+    public function testCloudBaseRejectsANonCloudResolvedDisk(): void
+    {
+        $resolver = new TenantFilesystemConfigResolver(
+            driver: 'non-cloud',
+        );
+        $this->app->instance(
+            TenantFilesystemConfigResolver::class,
+            $resolver,
+        );
+        $filesystems = $this->app->make(FilesystemManager::class);
+        $filesystems->extend(
+            'non-cloud',
+            static fn (
+                Container $container,
+                array $configuration,
+            ): FilesystemContract => Double::for(FilesystemContract::class)->strict(),
+        );
+        $this->configureDisks([
+            'base' => $this->localConfig($this->tempDir . '/base'),
+            'tenant-media' => [
+                'driver' => 'tenant',
+                'disk' => 'base',
+                'config' => TenantFilesystemConfigResolver::class,
+            ],
+        ]);
+        $tenant = $this->tenant(
+            'first',
+            $this->tempDir . '/first',
+        );
+        $disk = $filesystems->disk('tenant-media');
+
+        $this->expectException(TypeError::class);
+
+        $this->app->make(TenancyManager::class)->forTenant(
+            $tenant,
+            fn (): string => $disk->url('file.txt'),
+        );
+    }
+
+    /**
+     * Assert purge diagnoses a resolver that narrows disk capability.
+     */
+    public function testPurgeDiagnosesANonCloudResolvedDisk(): void
+    {
+        $resolver = new TenantFilesystemConfigResolver(
+            driver: 'non-cloud',
+        );
+        $this->app->instance(
+            TenantFilesystemConfigResolver::class,
+            $resolver,
+        );
+        $resolved = Double::for(FilesystemContract::class)->strict();
+        $filesystems = $this->app->make(FilesystemManager::class);
+        $filesystems->extend(
+            'non-cloud',
+            static fn (
+                Container $container,
+                array $configuration,
+            ): FilesystemContract => $resolved,
+        );
+        $this->configureDisks([
+            'base' => $this->localConfig($this->tempDir . '/base'),
+            'tenant-media' => [
+                'driver' => 'tenant',
+                'disk' => 'base',
+                'config' => TenantFilesystemConfigResolver::class,
+            ],
+        ]);
+        $tenant = $this->tenant(
+            'first',
+            $this->tempDir . '/first',
+        );
+
+        try {
+            $this->app
+                ->make(TenantFilesystemDriver::class)
+                ->deleteTenantRoot($tenant);
+
+            $this->fail('Expected the narrowed disk capability to fail.');
+        } catch (TypeError $exception) {
+            $this->assertStringContainsString(
+                'Tenant disk resolver returned ['
+                . get_debug_type($resolved)
+                . '] beneath a Cloud-capable base.',
+                $exception->getMessage(),
+            );
+            $this->assertStringContainsString(
+                'Return a disk implementing [' . Cloud::class
+                . '] or configure a non-Cloud base disk.',
+                $exception->getMessage(),
+            );
+        }
+    }
+
+    /**
+     * Assert a resolver cannot recursively return the tenant driver.
+     */
+    public function testRejectsTenantDriverFromConfigResolver(): void
+    {
+        $resolver = new TenantFilesystemConfigResolver(
+            driver: 'tenant',
+        );
+        $this->app->instance(
+            TenantFilesystemConfigResolver::class,
+            $resolver,
+        );
+        $filesystems = $this->configureDisks([
+            'base' => $this->localConfig($this->tempDir . '/base'),
+            'tenant-media' => [
+                'driver' => 'tenant',
+                'disk' => 'base',
+                'config' => TenantFilesystemConfigResolver::class,
+            ],
+        ]);
+        $tenant = $this->tenant(
+            'first',
+            $this->tempDir . '/first',
+        );
+        $disk = $filesystems->disk('tenant-media');
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            'must return a final non-tenant disk configuration',
+        );
+
+        $this->app->make(TenancyManager::class)->forTenant(
+            $tenant,
+            fn (): bool => $disk->exists('file.txt'),
+        );
+    }
+
+    /**
+     * Assert purge deletes roots without evicting named wrappers.
+     */
+    public function testDeletesEveryTenantRootWithoutMutatingNamedDisks(): void
+    {
+        $resolver = new TenantFilesystemConfigResolver;
+        $this->app->instance(
+            TenantFilesystemConfigResolver::class,
+            $resolver,
+        );
+        $sharedRoot = $this->tempDir . '/shared';
+        $customRoot = $this->tempDir . '/custom';
+        $filesystems = $this->configureDisks([
+            'base' => $this->localConfig($sharedRoot),
+            'tenant-shared' => [
+                'driver' => 'tenant',
+                'disk' => 'base',
+            ],
+            'tenant-custom' => [
+                'driver' => 'tenant',
+                'disk' => 'base',
+                'config' => TenantFilesystemConfigResolver::class,
+            ],
+        ]);
+        $tenant = $this->tenant('first', $customRoot);
+        $tenancy = $this->app->make(TenancyManager::class);
+        $shared = $filesystems->disk('tenant-shared');
+        $custom = $filesystems->disk('tenant-custom');
+
+        $tenancy->forTenant(
+            $tenant,
+            function () use ($shared, $custom): void {
+                $shared->put('file.txt', 'shared');
+                $custom->put('file.txt', 'custom');
+            },
+        );
+
+        $this->app
+            ->make(TenantFilesystemDriver::class)
+            ->deleteTenantRoot($tenant);
+
+        $this->assertDirectoryDoesNotExist(
+            $sharedRoot . '/' . $tenant->getTenantKey(),
+        );
+        $this->assertDirectoryDoesNotExist(
+            $customRoot . '/' . $tenant->getTenantKey(),
+        );
+        $this->assertSame(
+            $shared,
+            $filesystems->disk('tenant-shared'),
+        );
+        $this->assertSame(
+            $custom,
+            $filesystems->disk('tenant-custom'),
+        );
+    }
+
+    /**
+     * Assert a scoped disk over a tenant disk keeps its prefix beneath the tenant's root, which purge deletes whole.
+     */
+    public function testScopedDiskOverATenantDiskKeepsItsPrefixBeneathTheTenantsRoot(): void
+    {
+        $root = $this->tempDir . '/shared';
+        $filesystems = $this->configureDisks([
+            'base' => $this->localConfig($root),
+            'tenant-media' => ['driver' => 'tenant', 'disk' => 'base'],
+            'tenant-avatars' => ['driver' => 'scoped', 'disk' => 'tenant-media', 'prefix' => '/avatars/'],
+        ]);
+        $tenant = $this->tenant('first');
+
+        $this->app->make(TenancyManager::class)->forTenant(
+            $tenant,
+            fn (): bool|string => $filesystems->disk('tenant-avatars')->put('a.jpg', 'avatar'),
+        );
+
+        $this->assertFileExists($root . '/' . $tenant->getTenantKey() . '/avatars/a.jpg');
+
+        $this->app->make(TenantFilesystemDriver::class)->deleteTenantRoot($tenant);
+
+        $this->assertDirectoryDoesNotExist($root . '/' . $tenant->getTenantKey());
+    }
+
+    /**
+     * Assert a scoped prefix cannot leave the tenant's root.
+     */
+    public function testScopedDiskOverATenantDiskCannotLeaveTheTenantsRoot(): void
+    {
+        $filesystems = $this->configureDisks([
+            'base' => $this->localConfig($this->tempDir . '/shared'),
+            'tenant-media' => ['driver' => 'tenant', 'disk' => 'base'],
+            'escaping' => ['driver' => 'scoped', 'disk' => 'tenant-media', 'prefix' => '../other'],
+        ]);
+
+        $this->expectException(PathTraversalDetected::class);
+
+        $filesystems->disk('escaping');
+    }
+
+    /**
+     * Assert options only the backing disk applies fail instead of being ignored over a tenant disk.
+     */
+    #[DataProvider('backingDiskOptions')]
+    public function testRejectsBackingDiskOptionsOverATenantDisk(string $option, mixed $value): void
+    {
+        $filesystems = $this->configureDisks([
+            'base' => $this->localConfig($this->tempDir . '/shared'),
+            'tenant-media' => ['driver' => 'tenant', 'disk' => 'base'],
+            'tenant-avatars' => ['driver' => 'scoped', 'disk' => 'tenant-media', 'prefix' => 'avatars', $option => $value],
+        ]);
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage("does not apply [{$option}]. Configure them on the backing disk [base]");
+
+        $filesystems->disk('tenant-avatars');
+    }
+
+    /**
+     * Provide the options only a tenant disk's backing disk applies.
+     *
+     * @return iterable<string, array{string, mixed}>
+     */
+    public static function backingDiskOptions(): iterable
+    {
+        yield 'visibility' => ['visibility', 'public'];
+        yield 'throw' => ['throw', true];
+        yield 'report' => ['report', true];
+        yield 'read-only' => ['read-only', true];
+        yield 'pool' => ['pool', ['max_objects' => 2]];
+    }
+
+    /**
+     * Assert a disk's resolution validators see every tenant configuration it resolves, before the disk is built from it.
+     */
+    public function testValidatesEachResolvedConfigurationBeforeBuildingTheDisk(): void
+    {
+        $this->app->instance(TenantFilesystemConfigResolver::class, new TenantFilesystemConfigResolver);
+        $filesystems = $this->configureDisks([
+            'base' => $this->localConfig($this->tempDir . '/base'),
+            'tenant-custom' => ['driver' => 'tenant', 'disk' => 'base', 'config' => TenantFilesystemConfigResolver::class],
+        ]);
+        $first = $this->tenant('first', $this->tempDir . '/first');
+        $second = $this->tenant('second', $this->tempDir . '/second');
+        $driver = $this->app->make(TenantFilesystemDriver::class);
+        $validated = [];
+        $driver->validateResolutionsUsing('tenant-custom', function (array $configuration, TenantContract $tenant) use ($second, &$validated): void {
+            $validated[] = [$tenant->getTenantKey(), $configuration['root']];
+
+            if ($tenant->getTenantKey() === $second->getTenantKey()) {
+                throw MisconfigurationException::because('the second tenant is refused.');
+            }
+        });
+        $tenancy = $this->app->make(TenancyManager::class);
+        $disk = $filesystems->disk('tenant-custom');
+
+        $tenancy->forTenant($first, fn (): bool|string => $disk->put('file.txt', 'first'));
+        $this->assertThrows(
+            fn () => $tenancy->forTenant($second, fn (): bool|string => $disk->put('file.txt', 'second')),
+            MisconfigurationException::class,
+            'the second tenant is refused.',
+        );
+        $driver->capturePooledDisks($first);
+        $driver->deleteTenantRoot($first);
+
+        $this->assertSame([
+            [$first->getTenantKey(), $this->tempDir . '/first'],
+            [$second->getTenantKey(), $this->tempDir . '/second'],
+            [$first->getTenantKey(), $this->tempDir . '/first'],
+            [$first->getTenantKey(), $this->tempDir . '/first'],
+        ], $validated);
+        $this->assertDirectoryDoesNotExist($this->tempDir . '/second');
+    }
+
+    /**
+     * Configure filesystem disks and clear matching test cache entries.
+     *
+     * @param array<string, array<string, mixed>> $disks
+     */
+    private function configureDisks(array $disks): FilesystemManager
+    {
+        $this->app->make('config')->set(
+            'filesystems.disks',
+            $disks,
+        );
+        $filesystems = $this->app->make(FilesystemManager::class);
+        $filesystems->forgetDisk(array_keys($disks));
+
+        return $filesystems;
+    }
+
+    /**
+     * Return a local disk configuration.
+     *
+     * @return array<string, mixed>
+     */
+    private function localConfig(string $root): array
+    {
+        return [
+            'driver' => 'local',
+            'root' => $root,
+        ];
+    }
+
+    /**
+     * Create a tenant for filesystem tests.
+     */
+    private function tenant(
+        string $slug,
+        ?string $diskRoot = null,
+    ): Tenant {
+        return Tenant::create([
+            'name' => ucfirst($slug),
+            'slug' => $slug,
+            'status' => TenantStatus::Active,
+            'settings' => $diskRoot === null
+                ? []
+                : ['disk_root' => $diskRoot],
+        ]);
+    }
+
+    /**
+     * Return the filesystem manager's named cache keys.
+     *
+     * @return list<string>
+     */
+    private function resolvedDiskNames(
+        FilesystemManager $filesystems,
+    ): array {
+        $property = new ReflectionProperty(
+            FilesystemManager::class,
+            'disks',
+        );
+        $names = array_keys($property->getValue($filesystems));
+        sort($names);
+
+        return $names;
+    }
+}
+
+class TenantFilesystemConfigResolver implements TenantDiskConfigResolver
+{
+    public int $calls = 0;
+
+    /**
+     * Create the tenant filesystem config resolver.
+     */
+    public function __construct(
+        private readonly ?string $driver = null,
+    ) {
+    }
+
+    /**
+     * Resolve the final disk configuration for the tenant.
+     *
+     * @param array<string, mixed> $baseConfig
+     * @return array<string, mixed>
+     */
+    public function resolve(
+        TenantContract $tenant,
+        array $baseConfig,
+    ): array {
+        ++$this->calls;
+
+        if ($this->driver !== null) {
+            $baseConfig['driver'] = $this->driver;
+        }
+
+        if (
+            $tenant instanceof Tenant
+            && isset($tenant->settings['disk_root'])
+            && is_string($tenant->settings['disk_root'])
+        ) {
+            $baseConfig['root'] = $tenant->settings['disk_root'];
+        }
+
+        return $baseConfig;
+    }
+}
