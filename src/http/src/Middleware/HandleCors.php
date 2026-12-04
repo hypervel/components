@@ -7,13 +7,15 @@ namespace Hypervel\Http\Middleware;
 use Closure;
 use Fruitcake\Cors\CorsService;
 use Hypervel\Contracts\Container\Container;
+use Hypervel\Http\Middleware\Concerns\MatchesRequestPaths;
 use Hypervel\Http\Request;
 use Hypervel\Support\Attributes\BootOnly;
-use Hypervel\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 class HandleCors
 {
+    use MatchesRequestPaths;
+
     /**
      * The container instance.
      */
@@ -85,22 +87,7 @@ class HandleCors
      */
     protected function hasMatchingPath(Request $request, array $paths): bool
     {
-        $paths = $this->getPathsByHost($request->getHost(), $paths);
-        $fullUrl = null;
-        $decodedPath = null;
-
-        foreach ($paths as $path) {
-            if ($path !== '/') {
-                $path = trim($path, '/');
-            }
-
-            if (Str::is($path, $fullUrl ??= $request->fullUrl())
-                || Str::is($path, $decodedPath ??= $request->decodedPath())) {
-                return true;
-            }
-        }
-
-        return false;
+        return $this->requestMatchesPaths($request, $this->getPathsByHost($request->getHost(), $paths));
     }
 
     /**
