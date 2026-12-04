@@ -327,9 +327,25 @@ class Connection
     protected function uploader(Sftp $sftp, OperationContext $context): Uploader
     {
         return new Uploader($sftp, $this->transferBufferSize, function (string $from, string $to) use ($sftp, $context): int {
-            $command = 'mv -f -T -- ' . CommandString::escapeArgument($sftp->absolutePath($from)) . ' ' . CommandString::escapeArgument($sftp->absolutePath($to));
+            $source = $sftp->absolutePath($from);
+            $quotedSource = CommandString::escapeArgument($source);
+            $command = 'mv -f -T -- ' . $quotedSource . ' ' . CommandString::escapeArgument($sftp->absolutePath($to))
+                . ' && printf %s ' . $quotedSource;
 
-            return $this->run($context, $command, capture: false)->exitCode();
+            // A forced command can ignore mv and still exit successfully.
+            $confirmation = '';
+            $length = strlen($source);
+            $result = $this->run($context, $command, static function (StreamType $stream, string $chunk) use (&$confirmation, $length): void {
+                if ($stream === StreamType::Stdout) {
+                    $confirmation = substr($confirmation . $chunk, -$length);
+                }
+            }, capture: false);
+
+            if ($result->successful() && $confirmation !== $source) {
+                throw new SftpException("The server did not confirm replacement of remote file [{$to}].");
+            }
+
+            return $result->exitCode();
         });
     }
 
@@ -798,7 +814,7 @@ class Connection
         int $readTimeout,
         bool $capture = true,
         #[SensitiveParameter]
-        SudoInput|string|null $input = null,
+        SudoInput|string $input = '',
         bool $pty = false,
     ): array {
         stream_set_blocking($stdoutStream, false);
@@ -816,7 +832,7 @@ class Connection
 
         $data = is_string($input) ? $input : '';
         $offset = 0;
-        $eofSent = $input === null;
+        $eofSent = false;
         $terminalEofPending = $pty;
 
         while (true) {

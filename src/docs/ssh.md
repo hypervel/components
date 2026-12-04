@@ -158,7 +158,7 @@ Applications using `accept-new` must bind `KnownHostRepository` to persist accep
 <a name="pooling-and-reuse"></a>
 ### Pooling and Reuse
 
-Nested calls to `session()` for the same connection reuse the outer session and its settings. If the inner call requests a different command timeout, read timeout, operation ID, correlation ID, or concurrency or rate limit, it opens a separate session. That checkout inherits the other explicit settings and needs its own concurrency slot.
+Nested calls to `session()` for the same connection reuse the outer session and its settings. If the inner call requests a different command timeout, read timeout, operation ID, correlation ID, or concurrency or rate limit, it opens a separate session and inherits the other explicit settings. With a per-target limit of one, the outer session holds the only slot. Set shared timeouts on the outer session, or finish its callback before opening a session with different settings.
 
 Warm reuse across scopes is opt-in:
 

@@ -277,7 +277,9 @@ class ConnectionTest extends TestCase
         $received = [StreamType::Stdout->value => '', StreamType::Stderr->value => ''];
 
         try {
-            [$capturedStdout, $capturedStderr] = (new ConnectionReadHarness)->readStreams(
+            $connection = Double::for(new ConnectionReadHarness)->passthru();
+            $connection->expects('callSsh2')->with('ssh2_send_eof', $stdout)->returns(true);
+            [$capturedStdout, $capturedStderr] = $connection->readStreams(
                 $stdout,
                 $stderr,
                 function (StreamType $stream, string $chunk) use (&$received): void {

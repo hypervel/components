@@ -7,7 +7,10 @@ namespace Hypervel\Tests\Ssh\Transfer;
 use Closure;
 use ErrorException;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Ssh\CommandResult;
+use Hypervel\Ssh\Connection;
 use Hypervel\Ssh\Exceptions\SftpException;
+use Hypervel\Ssh\OperationContext;
 use Hypervel\Ssh\Sftp\FileAttributes;
 use Hypervel\Ssh\Sftp\Sftp;
 use Hypervel\Ssh\Transfer\DirectorySync;
@@ -329,6 +332,29 @@ class TransferTest extends TestCase
 
         $this->assertSame('old-value', file_get_contents($remoteRoot . '/app/current.txt'));
         $this->assertSame([], glob($remoteRoot . '/app/current.txt.*.part'));
+    }
+
+    public function testAtomicUploadFailsWhenTheServerIgnoresTheReplacementCommand(): void
+    {
+        $local = $this->tempDir . '/local';
+        $remote = $this->tempDir . '/remote';
+        $sftp = new TransferTestSftp($remote);
+        $sftp->failRename = true;
+        file_put_contents($local, 'new');
+        file_put_contents($remote . '/target', 'old');
+        $connection = Double::for(new Connection)->passthru();
+        $connection->expects('sftp')->resolves(fn (Closure $callback) => $callback($sftp));
+        $connection->expects('run')->returns(CommandResult::success());
+
+        try {
+            $connection->upload(new OperationContext('upload', null, 10, 5), $local, '/target');
+            $this->fail('An ignored replacement command must fail the upload.');
+        } catch (SftpException $exception) {
+            $this->assertSame('The server did not confirm replacement of remote file [/target].', $exception->getMessage());
+        }
+
+        $this->assertSame('old', file_get_contents($remote . '/target'));
+        $this->assertSame([], glob($remote . '/target.*.part'));
     }
 
     /**
