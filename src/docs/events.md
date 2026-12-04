@@ -8,6 +8,7 @@
     - [Closure Listeners](#closure-listeners)
     - [Passive Observers](#passive-observers)
 - [Defining Events](#defining-events)
+    - [Security Events](#security-events)
 - [Defining Listeners](#defining-listeners)
 - [Queued Event Listeners](#queued-event-listeners)
     - [Manually Interacting With the Queue](#manually-interacting-with-the-queue)
@@ -319,6 +320,91 @@ class OrderShipped
 ```
 
 As you can see, this event class contains no logic. It is a container for the `App\Models\Order` instance that was purchased. The `SerializesModels` trait used by the event will gracefully serialize any Eloquent models if the event object is serialized using PHP's `serialize` function, such as when utilizing [queued listeners](#queued-event-listeners).
+
+<a name="security-events"></a>
+### Security Events
+
+An application or package may implement the `Hypervel\Contracts\Security\SecurityEvent` interface to report a security event, such as a rejected credential. Its `severity()` method returns a `Monolog\Level`, `message()` describes what happened, and `logContext()` supplies the details listeners may record.
+
+To capture the time and request details when the event occurs, extend `Hypervel\Foundation\Events\SecurityEvent` and call the parent constructor. Use `eventContext()` to include details such as a credential identifier. Keep secrets, including the credential itself, out of the message and context.
+
+```php
+<?php
+
+namespace App\Events;
+
+use Hypervel\Foundation\Events\SecurityEvent;
+use Monolog\Level;
+
+class CredentialRejected extends SecurityEvent
+{
+    /**
+     * Create a new event instance.
+     */
+    public function __construct(public readonly string $credentialId)
+    {
+        parent::__construct();
+    }
+
+    /**
+     * Get the severity of the rejection.
+     */
+    public function severity(): Level
+    {
+        return Level::Warning;
+    }
+
+    /**
+     * Describe the rejected credential attempt.
+     */
+    public function message(): string
+    {
+        return 'A credential was rejected.';
+    }
+
+    /**
+     * Get the credential details to record.
+     */
+    protected function eventContext(): array
+    {
+        return ['credential_id' => $this->credentialId];
+    }
+}
+```
+
+The base class reserves `occurred_at`, `ip_address`, `user_agent`, and `request_id` for its snapshot and omits unavailable request details. The request ID is the incoming `X-Request-ID` header, which a client can supply unless your proxy sets it. Your own context may include explicit null values.
+
+To [log a security event](/docs/{{version}}/logging#logging-security-events), register the standard listener for its concrete class in your service provider's `boot` method:
+
+```php
+use App\Events\CredentialRejected;
+use Hypervel\Log\Listeners\LogSecurityEvent;
+use Hypervel\Support\Facades\Event;
+
+/**
+ * Bootstrap any application services.
+ */
+public function boot(): void
+{
+    Event::listen(CredentialRejected::class, LogSecurityEvent::class);
+}
+```
+
+An application can also listen to the interface to receive every dispatched security event, including events from third-party packages. For example, an application using [Activity Log](/docs/{{version}}/activity-log) can record the event class alongside its properties:
+
+```php
+use Hypervel\Contracts\Security\SecurityEvent;
+use Hypervel\Support\Facades\Event;
+
+Event::listen(SecurityEvent::class, function (SecurityEvent $event): void {
+    activity('security')
+        ->event($event::class)
+        ->withProperties($event->logContext())
+        ->log($event->message());
+});
+```
+
+Each matching registration of `LogSecurityEvent` writes a log record. Register it once per concrete event class, taking any registrations supplied by packages into account. Registering it for the interface as well would write a second record.
 
 <a name="defining-listeners"></a>
 ## Defining Listeners
