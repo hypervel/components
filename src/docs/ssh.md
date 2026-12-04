@@ -656,13 +656,7 @@ The local fake cannot reproduce an interrupted remote directory listing caused b
 <a name="integration-tests"></a>
 ### Integration Tests
 
-Real SSH integration tests are opt-in and run as part of the normal parallel test suite when `SSH_TEST_HOST` is set. Configure `SSH_TEST_USERNAME` and either `SSH_TEST_PRIVATE_KEY_PATH` or `SSH_TEST_PASSWORD`. The `SSH_TEST_PORT` value defaults to `22`. When the primary key is encrypted, also set `SSH_TEST_PRIVATE_KEY_PASSPHRASE`.
-
-The integration tests use Redis for concurrency and rate limits. Set `REDIS_HOST`, and make sure `REDIS_TEST_DB_MIN` and `REDIS_TEST_DB_MAX` provide at least one database for each parallel test worker.
-
-Additional variables enable RSA, ECDSA, encrypted-key, sudo, tenant-isolation, fan-out, and bastion tests. The [SSH integration fixture](https://github.com/hypervel/components/tree/0.4/tests/Integration/Ssh/Fixtures) runs three SSH servers and Redis with Docker Compose. It supplies the credentials and a TCP echo service for forwarding tests.
-
-Agent authentication tests create an isolated `ssh-agent` when `ssh-agent` and `ssh-add` are installed.
+The [SSH integration fixture](https://github.com/hypervel/components/tree/0.4/tests/Integration/Ssh/Fixtures) runs the full suite in Docker with three OpenSSH servers and Redis. Its README also explains how to run PHPUnit from the host or use a custom SSH test server.
 
 <a name="benchmarks-and-soak-testing"></a>
 ## Benchmarks and Soak Testing

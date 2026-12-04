@@ -13,6 +13,10 @@ use Throwable;
 
 trait InteractsWithSshServer
 {
+    protected const string SSH_CLIENT_KEYS = __DIR__ . '/../Fixtures/server/keys/clients/';
+
+    protected const string SSH_SECOND_TENANT = 'ssh_test_b';
+
     protected string $sshRemoteDirectory = '';
 
     /**
@@ -29,7 +33,13 @@ trait InteractsWithSshServer
             );
         }
 
-        if ($this->sshTestUsername() === '') {
+        if ($this->usesSshFixture()) {
+            foreach (['SSH_TEST_PRIVATE_KEY_PATH', 'SSH_TEST_PRIVATE_KEY_PASSPHRASE', 'SSH_TEST_PASSWORD', 'SSH_TEST_SUDO_PASSWORD'] as $override) {
+                if ((string) env($override, '') !== '') {
+                    $this->fail("Set SSH_TEST_USERNAME when using {$override} for a custom server.");
+                }
+            }
+        } elseif ($this->sshTestUsername() === '') {
             $this->fail('SSH_TEST_USERNAME must be set when SSH_TEST_HOST is configured.');
         }
 
@@ -98,14 +108,9 @@ trait InteractsWithSshServer
             ->port($port)
             ->as($this->sshTestUsername());
 
-        if ($this->hasSshTestPrivateKey()) {
-            $privateKey = file_get_contents($this->sshTestPrivateKeyPath());
-
-            if ($privateKey === false) {
-                $this->fail('Unable to read SSH_TEST_PRIVATE_KEY_PATH.');
-            }
-
-            return $connection->usingKey($privateKey, passphrase: $this->sshTestPrivateKeyPassphrase());
+        $path = $this->sshTestPrivateKeyPath();
+        if ($path !== '') {
+            return $connection->usingKey((new Filesystem)->get($path), passphrase: $this->sshTestPrivateKeyPassphrase());
         }
 
         if ($this->hasSshTestPassword()) {
@@ -152,18 +157,27 @@ trait InteractsWithSshServer
     }
 
     /**
-     * Run a callback with an isolated agent loaded from the committed test key.
+     * Run a callback with an agent that can authenticate the test user.
      */
     protected function withSshAgent(Closure $callback): mixed
     {
+        $privateKeyPath = $this->sshTestPrivateKeyPath();
+        if ($privateKeyPath === '') {
+            $socket = getenv('SSH_AUTH_SOCK');
+            if ($socket && ! $this->hasSshTestPassword()) {
+                return $callback($socket);
+            }
+
+            $this->markTestSkipped('Use an unencrypted test key or agent authentication to run agent tests.');
+        }
+
+        if ($this->sshTestPrivateKeyPassphrase() !== null) {
+            $this->markTestSkipped('Load the encrypted key into ssh-agent and unset the key path and password to test agent authentication.');
+        }
+
         if (trim((string) shell_exec('command -v ssh-agent 2>/dev/null')) === ''
             || trim((string) shell_exec('command -v ssh-add 2>/dev/null')) === '') {
             $this->markTestSkipped('Install ssh-agent and ssh-add to run agent SSH integration tests.');
-        }
-
-        $privateKeyPath = $this->sshTestPrivateKeyPath();
-        if ($privateKeyPath === '' || ! is_file($privateKeyPath)) {
-            $this->markTestSkipped('Set SSH_TEST_PRIVATE_KEY_PATH to run agent SSH integration tests.');
         }
 
         $filesystem = new Filesystem;
@@ -209,144 +223,52 @@ trait InteractsWithSshServer
     }
 
     /**
-     * Create a one-hop connection through the configured topology bastion.
+     * Connect to a fixture server through the primary server.
      */
-    protected function sshOneHopConnection(): PendingConnection
+    protected function sshOneHopConnection(string $host = 'ssh-server-b'): PendingConnection
     {
-        $this->requireSshTopology();
+        $this->requireSshFixture();
 
-        return $this->sshTopologyNode(
-            $this->sshTopologyTargetHost(),
-            $this->sshTopologyTargetPort(),
-        )->through($this->sshTopologyBastion());
+        return $this->sshConnectionTo($host, 22)->withoutHostKeyVerification()
+            ->through($this->sshConnection()->withoutHostKeyVerification());
     }
 
     /**
-     * Create a two-hop connection through both configured topology servers.
+     * Connect to the third fixture server through the first two.
      */
     protected function sshTwoHopConnection(): PendingConnection
     {
-        $this->requireSshTopology(requireFinalHost: true);
+        $bastion = $this->sshOneHopConnection();
 
-        $innerBastion = $this->sshTopologyNode(
-            $this->sshTopologyTargetHost(),
-            $this->sshTopologyTargetPort(),
-        )->through($this->sshTopologyBastion());
-
-        return $this->sshTopologyNode(
-            $this->sshTopologyFinalHost(),
-            $this->sshTopologyFinalPort(),
-        )->through($innerBastion);
+        return $this->sshConnectionTo('ssh-server-c', 22)->withoutHostKeyVerification()->through($bastion);
     }
 
     /**
-     * Create the externally reachable topology bastion.
+     * Determine whether the tests use the bundled SSH accounts.
      */
-    protected function sshTopologyBastion(): PendingConnection
+    protected function usesSshFixture(): bool
     {
-        return $this->sshTopologyNode(
-            (string) env('SSH_TEST_TOPOLOGY_BASTION_HOST'),
-            (int) env('SSH_TEST_TOPOLOGY_BASTION_PORT', 2222),
-        );
+        return env('SSH_TEST_USERNAME') === null;
     }
 
     /**
-     * Create one topology node with the shared test identity.
+     * Skip tests that depend on the bundled SSH servers when using a custom identity.
      */
-    protected function sshTopologyNode(string $host, int $port): PendingConnection
+    protected function requireSshFixture(): void
     {
-        return $this->sshManager()
-            ->to($host)
-            ->port($port)
-            ->as((string) env('SSH_TEST_TOPOLOGY_USERNAME'))
-            ->usingPassword((string) env('SSH_TEST_TOPOLOGY_PASSWORD'))
-            ->withoutHostKeyVerification();
-    }
-
-    /**
-     * Require the optional in-repo multi-server SSH topology.
-     */
-    protected function requireSshTopology(bool $requireFinalHost = false): void
-    {
-        $required = [
-            'SSH_TEST_TOPOLOGY_BASTION_HOST',
-            'SSH_TEST_TOPOLOGY_TARGET_HOST',
-            'SSH_TEST_TOPOLOGY_USERNAME',
-            'SSH_TEST_TOPOLOGY_PASSWORD',
-        ];
-
-        if ($requireFinalHost) {
-            $required[] = 'SSH_TEST_TOPOLOGY_FINAL_HOST';
-        }
-
-        foreach ($required as $name) {
-            if ((string) env($name, '') === '') {
-                $this->markTestSkipped('Configure the SSH_TEST_TOPOLOGY_* values to run bastion topology integration tests.');
-            }
+        if (! $this->usesSshFixture()) {
+            $this->markTestSkipped('This test requires the SSH fixture. Unset SSH_TEST_USERNAME to use it.');
         }
     }
 
     /**
-     * Get the topology target host resolved by the outer bastion.
-     */
-    protected function sshTopologyTargetHost(): string
-    {
-        return (string) env('SSH_TEST_TOPOLOGY_TARGET_HOST');
-    }
-
-    /**
-     * Get the topology target SSH port.
-     */
-    protected function sshTopologyTargetPort(): int
-    {
-        return (int) env('SSH_TEST_TOPOLOGY_TARGET_PORT', 22);
-    }
-
-    /**
-     * Get the final host resolved by the inner bastion.
-     */
-    protected function sshTopologyFinalHost(): string
-    {
-        return (string) env('SSH_TEST_TOPOLOGY_FINAL_HOST');
-    }
-
-    /**
-     * Get the final topology SSH port.
-     */
-    protected function sshTopologyFinalPort(): int
-    {
-        return (int) env('SSH_TEST_TOPOLOGY_FINAL_PORT', 22);
-    }
-
-    /**
-     * Create an SSH pending connection using the second tenant identity.
+     * Connect with the second fixture identity.
      */
     protected function sshSecondTenantConnection(): PendingConnection
     {
-        if ($this->sshSecondTenantUsername() === '') {
-            $this->markTestSkipped('Set SSH_TEST_TENANT_B_USERNAME to run second-tenant SSH integration tests.');
-        }
-
-        $connection = $this->sshManager()
-            ->to($this->sshTestHost())
-            ->port($this->sshTestPort())
-            ->as($this->sshSecondTenantUsername());
-
-        if ($this->sshSecondTenantPrivateKeyPath() !== '' && is_file($this->sshSecondTenantPrivateKeyPath())) {
-            $privateKey = file_get_contents($this->sshSecondTenantPrivateKeyPath());
-
-            if ($privateKey === false) {
-                $this->fail('Unable to read SSH_TEST_TENANT_B_PRIVATE_KEY_PATH.');
-            }
-
-            return $connection->usingKey($privateKey, passphrase: $this->sshSecondTenantPrivateKeyPassphrase());
-        }
-
-        if ($this->sshSecondTenantPassword() !== '') {
-            return $connection->usingPassword($this->sshSecondTenantPassword());
-        }
-
-        $this->markTestSkipped('Set SSH_TEST_TENANT_B_PRIVATE_KEY_PATH or SSH_TEST_TENANT_B_PASSWORD to run second-tenant SSH integration tests.');
+        return $this->sshManager()->to($this->sshTestHost())->port($this->sshTestPort())
+            ->as(self::SSH_SECOND_TENANT)
+            ->usingKey((new Filesystem)->get(self::SSH_CLIENT_KEYS . 'ssh_test_b'));
     }
 
     /**
@@ -354,7 +276,7 @@ trait InteractsWithSshServer
      */
     protected function sshTestSudoPassword(): string
     {
-        return (string) env('SSH_TEST_SUDO_PASSWORD', '');
+        return $this->usesSshFixture() ? $this->sshTestPassword() : (string) env('SSH_TEST_SUDO_PASSWORD', '');
     }
 
     /**
@@ -378,25 +300,7 @@ trait InteractsWithSshServer
      */
     protected function sshTestUsername(): string
     {
-        return (string) env('SSH_TEST_USERNAME', '');
-    }
-
-    /**
-     * Get the second tenant SSH username.
-     */
-    protected function sshSecondTenantUsername(): string
-    {
-        return (string) env('SSH_TEST_TENANT_B_USERNAME', '');
-    }
-
-    /**
-     * Determine if a test private key was configured.
-     */
-    protected function hasSshTestPrivateKey(): bool
-    {
-        $path = $this->sshTestPrivateKeyPath();
-
-        return $path !== '' && is_file($path);
+        return (string) env('SSH_TEST_USERNAME', 'ssh_test_a');
     }
 
     /**
@@ -404,7 +308,7 @@ trait InteractsWithSshServer
      */
     protected function sshTestPrivateKeyPath(): string
     {
-        return (string) env('SSH_TEST_PRIVATE_KEY_PATH', '');
+        return $this->usesSshFixture() ? self::SSH_CLIENT_KEYS . 'ssh_test_a' : (string) env('SSH_TEST_PRIVATE_KEY_PATH', '');
     }
 
     /**
@@ -413,24 +317,6 @@ trait InteractsWithSshServer
     protected function sshTestPrivateKeyPassphrase(): ?string
     {
         $passphrase = (string) env('SSH_TEST_PRIVATE_KEY_PASSPHRASE', '');
-
-        return $passphrase === '' ? null : $passphrase;
-    }
-
-    /**
-     * Get the second tenant private key path.
-     */
-    protected function sshSecondTenantPrivateKeyPath(): string
-    {
-        return (string) env('SSH_TEST_TENANT_B_PRIVATE_KEY_PATH', '');
-    }
-
-    /**
-     * Get the second tenant private key passphrase.
-     */
-    protected function sshSecondTenantPrivateKeyPassphrase(): ?string
-    {
-        $passphrase = (string) env('SSH_TEST_TENANT_B_PRIVATE_KEY_PASSPHRASE', '');
 
         return $passphrase === '' ? null : $passphrase;
     }
@@ -448,15 +334,7 @@ trait InteractsWithSshServer
      */
     protected function sshTestPassword(): string
     {
-        return (string) env('SSH_TEST_PASSWORD', '');
-    }
-
-    /**
-     * Get the second tenant password.
-     */
-    protected function sshSecondTenantPassword(): string
-    {
-        return (string) env('SSH_TEST_TENANT_B_PASSWORD', '');
+        return $this->usesSshFixture() ? 'password-a' : (string) env('SSH_TEST_PASSWORD', '');
     }
 
     /**
@@ -464,7 +342,6 @@ trait InteractsWithSshServer
      */
     protected function makeSshRemoteDirectory(): string
     {
-        $baseDirectory = rtrim((string) env('SSH_TEST_REMOTE_DIR', '/tmp'), '/');
         $token = $this->app->make(ParallelTesting::class)->token();
         $worker = $token !== false ? $token : 'single';
         $test = preg_replace(
@@ -473,7 +350,7 @@ trait InteractsWithSshServer
             basename(str_replace('\\', '/', static::class)) . '-' . $this->name(),
         );
 
-        return "{$baseDirectory}/hypervel-ssh-tests-{$worker}-" . getmypid()
+        return "/tmp/hypervel-ssh-tests-{$worker}-" . getmypid()
             . "-{$test}-" . bin2hex(random_bytes(6));
     }
 

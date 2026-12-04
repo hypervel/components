@@ -295,24 +295,14 @@ class GovernanceTest extends TestCase
      */
     public function testSharedBastionConsumesOneSharedTargetLease(): void
     {
-        $this->requireSshTopology(requireFinalHost: true);
-        $bastion = $this->sshTopologyBastion();
-        $firstSession = $this->sshTopologyNode(
-            $this->sshTopologyTargetHost(),
-            $this->sshTopologyTargetPort(),
-        )
-            ->through($bastion)
+        $firstSession = $this->sshOneHopConnection('ssh-server-b')
             ->limits(perTarget: 1, perGroup: 0)
             ->connect();
         $blocked = false;
 
         try {
             try {
-                $this->sshTopologyNode(
-                    $this->sshTopologyFinalHost(),
-                    $this->sshTopologyFinalPort(),
-                )
-                    ->through($bastion)
+                $this->sshOneHopConnection('ssh-server-c')
                     ->limits(perTarget: 1, perGroup: 0)
                     ->connect();
                 $this->fail('Expected the shared bastion lease to block the second route.');

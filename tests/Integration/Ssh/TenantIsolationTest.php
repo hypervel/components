@@ -26,7 +26,7 @@ class TenantIsolationTest extends TestCase
      */
     public function testInterleavedTenantsUseTheirOwnCredentials(): void
     {
-        $this->requireSecondTenantIdentity();
+        $this->requireSshFixture();
 
         [$first, $second] = parallel([
             fn () => $this->sshConnection()
@@ -42,7 +42,7 @@ class TenantIsolationTest extends TestCase
         ]);
 
         $this->assertSame($this->sshTestUsername(), trim($first));
-        $this->assertSame($this->sshSecondTenantUsername(), trim($second));
+        $this->assertSame(self::SSH_SECOND_TENANT, trim($second));
     }
 
     /**
@@ -50,7 +50,7 @@ class TenantIsolationTest extends TestCase
      */
     public function testPooledSessionsDoNotCrossTenantCredentials(): void
     {
-        $this->requireSecondTenantIdentity();
+        $this->requireSshFixture();
 
         $first = $this->sshConnection()
             ->withoutHostKeyVerification()
@@ -67,7 +67,7 @@ class TenantIsolationTest extends TestCase
             ->output();
 
         $this->assertSame($this->sshTestUsername(), trim($first));
-        $this->assertSame($this->sshSecondTenantUsername(), trim($second));
+        $this->assertSame(self::SSH_SECOND_TENANT, trim($second));
     }
 
     /**
@@ -75,7 +75,7 @@ class TenantIsolationTest extends TestCase
      */
     public function testTenantTrustAndEventsRemainSeparated(): void
     {
-        $this->requireSecondTenantIdentity();
+        $this->requireSshFixture();
         $repository = new TenantIsolationKnownHostRepository;
         $this->app->instance(KnownHostRepository::class, $repository);
         $this->sshManager()->poolManager()->purgeAll();
@@ -108,14 +108,14 @@ class TenantIsolationTest extends TestCase
         ]);
 
         $this->assertSame($this->sshTestUsername(), trim($first));
-        $this->assertSame($this->sshSecondTenantUsername(), trim($second));
+        $this->assertSame(self::SSH_SECOND_TENANT, trim($second));
         $this->assertEqualsCanonicalizing([
             $this->sshTestUsername(),
-            $this->sshSecondTenantUsername(),
+            self::SSH_SECOND_TENANT,
         ], array_keys($repository->fingerprintsByUsername));
         $this->assertEqualsCanonicalizing([
             ['tenant-a-operation', $this->sshTestUsername(), 'tenant:a'],
-            ['tenant-b-operation', $this->sshSecondTenantUsername(), 'tenant:b'],
+            ['tenant-b-operation', self::SSH_SECOND_TENANT, 'tenant:b'],
         ], $accepted);
         $this->assertEqualsCanonicalizing($accepted, $connected);
     }
@@ -147,27 +147,6 @@ class TenantIsolationTest extends TestCase
         });
 
         $this->assertSame($originalSocket, getenv('SSH_AUTH_SOCK'));
-    }
-
-    /**
-     * Require a configured second tenant identity before entering parallel branches.
-     */
-    protected function requireSecondTenantIdentity(): void
-    {
-        if ($this->sshSecondTenantUsername() === '') {
-            $this->markTestSkipped('Set SSH_TEST_TENANT_B_USERNAME to run second-tenant SSH integration tests.');
-        }
-
-        if ($this->sshSecondTenantUsername() === $this->sshTestUsername()) {
-            $this->markTestSkipped('Use a different SSH_TEST_TENANT_B_USERNAME to prove tenant credential isolation.');
-        }
-
-        $hasPrivateKey = $this->sshSecondTenantPrivateKeyPath() !== ''
-            && is_file($this->sshSecondTenantPrivateKeyPath());
-
-        if (! $hasPrivateKey && $this->sshSecondTenantPassword() === '') {
-            $this->markTestSkipped('Set SSH_TEST_TENANT_B_PRIVATE_KEY_PATH or SSH_TEST_TENANT_B_PASSWORD to run second-tenant SSH integration tests.');
-        }
     }
 }
 

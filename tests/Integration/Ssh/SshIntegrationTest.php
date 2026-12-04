@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Integration\Ssh;
 use ErrorException;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithRedis;
+use Hypervel\Ssh\Auth\PasswordCredential;
 use Hypervel\Ssh\Command\StreamType;
 use Hypervel\Ssh\Console\StreamRoundTrip;
 use Hypervel\Ssh\Console\WorkloadPayload;
@@ -481,6 +482,8 @@ class SshIntegrationTest extends TestCase
      */
     public function testItAcceptsTheCommittedHostKey(): void
     {
+        $this->requireSshFixture();
+
         $result = $this->sshConnection()
             ->verifyFingerprint(self::SSH_SERVER_A_FINGERPRINT)
             ->run('printf strict-host-key');
@@ -512,7 +515,7 @@ class SshIntegrationTest extends TestCase
      */
     public function testAcceptNewStoresAndRetainsTheFirstRealHostKey(): void
     {
-        $this->requireSshTopology();
+        $this->requireSshFixture();
         $repository = new SshIntegrationKnownHostRepository;
         $this->app->instance(KnownHostRepository::class, $repository);
         $this->sshManager()->poolManager()->purgeAll();
@@ -546,32 +549,11 @@ class SshIntegrationTest extends TestCase
     }
 
     /**
-     * Assert encrypted private key authentication works when configured.
+     * Assert the encrypted fixture key authenticates with its passphrase.
      */
-    public function testItAuthenticatesWithEncryptedPrivateKeyWhenConfigured(): void
+    public function testItAuthenticatesWithAnEncryptedPrivateKey(): void
     {
-        $path = (string) env('SSH_TEST_ENCRYPTED_PRIVATE_KEY_PATH', '');
-        $passphrase = (string) env('SSH_TEST_ENCRYPTED_PRIVATE_KEY_PASSPHRASE', '');
-
-        if ($path === '' || $passphrase === '') {
-            $this->markTestSkipped('Set SSH_TEST_ENCRYPTED_PRIVATE_KEY_PATH and SSH_TEST_ENCRYPTED_PRIVATE_KEY_PASSPHRASE to run encrypted private key SSH integration tests.');
-        }
-
-        $privateKey = file_get_contents($path);
-        if ($privateKey === false) {
-            $this->fail('Unable to read SSH_TEST_ENCRYPTED_PRIVATE_KEY_PATH.');
-        }
-
-        $result = $this->sshManager()
-            ->to($this->sshTestHost())
-            ->port($this->sshTestPort())
-            ->as($this->sshTestUsername())
-            ->usingKey($privateKey, passphrase: $passphrase)
-            ->withoutHostKeyVerification()
-            ->run('printf encrypted-key-auth');
-
-        $this->assertTrue($result->successful());
-        $this->assertSame('encrypted-key-auth', $result->output());
+        $this->assertPrivateKeyAuthentication('encrypted', 'ssh-test-passphrase');
     }
 
     /**
@@ -579,7 +561,7 @@ class SshIntegrationTest extends TestCase
      */
     public function testItAuthenticatesWithAnRsaPrivateKey(): void
     {
-        $this->assertPrivateKeyAuthentication('rsa', 'SSH_TEST_RSA_PRIVATE_KEY_PATH');
+        $this->assertPrivateKeyAuthentication('rsa');
     }
 
     /**
@@ -587,7 +569,7 @@ class SshIntegrationTest extends TestCase
      */
     public function testItAuthenticatesWithAnEcdsaPrivateKey(): void
     {
-        $this->assertPrivateKeyAuthentication('ecdsa', 'SSH_TEST_ECDSA_PRIVATE_KEY_PATH');
+        $this->assertPrivateKeyAuthentication('ecdsa');
     }
 
     /**
@@ -595,16 +577,8 @@ class SshIntegrationTest extends TestCase
      */
     public function testItRejectsAnUnauthorizedPrivateKeyWithAuthenticationException(): void
     {
-        $path = $this->sshSecondTenantPrivateKeyPath();
-
-        if ($path === '' || ! is_file($path)) {
-            $this->markTestSkipped('Set SSH_TEST_TENANT_B_PRIVATE_KEY_PATH to run unauthorized private key SSH integration tests.');
-        }
-
-        $privateKey = file_get_contents($path);
-        if ($privateKey === false) {
-            $this->fail('Unable to read SSH_TEST_TENANT_B_PRIVATE_KEY_PATH.');
-        }
+        $this->requireSshFixture();
+        $privateKey = (new Filesystem)->get(self::SSH_CLIENT_KEYS . 'ssh_test_b');
 
         $this->expectException(AuthenticationException::class);
         $this->expectExceptionMessage("Authentication failed for SSH user [{$this->sshTestUsername()}].");
@@ -613,7 +587,7 @@ class SshIntegrationTest extends TestCase
             ->to($this->sshTestHost())
             ->port($this->sshTestPort())
             ->as($this->sshTestUsername())
-            ->usingKey($privateKey, passphrase: $this->sshSecondTenantPrivateKeyPassphrase())
+            ->usingKey($privateKey)
             ->withoutHostKeyVerification()
             ->run('true');
     }
@@ -670,6 +644,8 @@ class SshIntegrationTest extends TestCase
      */
     public function testForwardingPreservesConcurrentSaturatedByteStreams(): void
     {
+        $this->requireSshFixture();
+
         $payload = new WorkloadPayload(2 * 1024 * 1024);
         $inactivityTimeout = $this->app->make('config')->integer('ssh.defaults.read_timeout');
 
@@ -1296,6 +1272,11 @@ class SshIntegrationTest extends TestCase
             $this->markTestSkipped('Install rsync to run SSH rsync integration tests.');
         }
 
+        $connection = $this->sshConnection()->acceptNewHostKeys();
+        if ($connection->credential() instanceof PasswordCredential) {
+            $this->markTestSkipped('Use a key or agent authentication to run rsync tests.');
+        }
+
         $filesystem = new Filesystem;
         $localDirectory = ParallelTesting::tempDir('SshIntegrationRsyncTest');
         $filesystem->deleteDirectory($localDirectory);
@@ -1310,9 +1291,7 @@ class SshIntegrationTest extends TestCase
 
         try {
             $remoteDirectory = "{$this->sshRemoteDirectory}/rsync";
-            $result = $this->sshConnection()
-                ->acceptNewHostKeys()
-                ->rsync("{$localDirectory}/", $remoteDirectory)
+            $result = $connection->rsync("{$localDirectory}/", $remoteDirectory)
                 ->knownHostsFile($knownHostsFile)
                 ->archive()
                 ->delete()
@@ -1328,9 +1307,7 @@ class SshIntegrationTest extends TestCase
 
             $this->assertSame('rsync-body', $cat->output());
 
-            $failed = $this->sshConnection()
-                ->acceptNewHostKeys()
-                ->rsync("{$localDirectory}/missing/", $remoteDirectory)
+            $failed = $connection->rsync("{$localDirectory}/missing/", $remoteDirectory)
                 ->knownHostsFile($knownHostsFile)
                 ->archive()
                 ->run();
@@ -1346,31 +1323,23 @@ class SshIntegrationTest extends TestCase
     }
 
     /**
-     * Assert a configured private-key algorithm authenticates against the fixture.
+     * Verify that the primary fixture user can authenticate with the given key.
      */
-    protected function assertPrivateKeyAuthentication(string $algorithm, string $variable): void
+    protected function assertPrivateKeyAuthentication(string $type, ?string $passphrase = null): void
     {
-        $path = (string) env($variable, '');
-
-        if ($path === '' || ! is_file($path)) {
-            $this->markTestSkipped("Set {$variable} to run {$algorithm} private-key integration tests.");
-        }
-
-        $privateKey = file_get_contents($path);
-        if ($privateKey === false) {
-            $this->fail("Unable to read the configured {$algorithm} private key.");
-        }
+        $this->requireSshFixture();
+        $privateKey = (new Filesystem)->get(self::SSH_CLIENT_KEYS . 'ssh_test_a_' . $type);
 
         $result = $this->sshManager()
             ->to($this->sshTestHost())
             ->port($this->sshTestPort())
             ->as($this->sshTestUsername())
-            ->usingKey($privateKey)
+            ->usingKey($privateKey, passphrase: $passphrase)
             ->withoutHostKeyVerification()
-            ->run("printf {$algorithm}-key-auth");
+            ->run("printf {$type}-key-auth");
 
-        $this->assertTrue($result->successful(), "{$algorithm} private-key authentication failed.");
-        $this->assertSame("{$algorithm}-key-auth", $result->output());
+        $this->assertTrue($result->successful(), "{$type} private-key authentication failed.");
+        $this->assertSame("{$type}-key-auth", $result->output());
     }
 }
 

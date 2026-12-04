@@ -7,7 +7,6 @@ namespace Hypervel\Tests\Integration\Ssh;
 use Hypervel\Coroutine\Exceptions\ParallelExecutionException;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithRedis;
 use Hypervel\Ssh\Exceptions\ConnectionException;
-use Hypervel\Ssh\PendingConnection;
 use Hypervel\Tests\Integration\Ssh\Concerns\InteractsWithSshServer;
 use Hypervel\Tests\Ssh\TestCase;
 
@@ -21,8 +20,8 @@ class FanOutTest extends TestCase
      */
     public function testFanOutPreservesEveryCommandResultUnderItsCallerKey(): void
     {
-        $serverB = $this->directServerConnection('SSH_TEST_SERVER_B_HOST', 'SSH_TEST_SERVER_B_PORT');
-        $serverC = $this->directServerConnection('SSH_TEST_SERVER_C_HOST', 'SSH_TEST_SERVER_C_PORT');
+        $serverB = $this->sshOneHopConnection('ssh-server-b');
+        $serverC = $this->sshOneHopConnection('ssh-server-c');
         $marker = '/tmp/ssh-fanout-failure-' . getmypid() . '-' . bin2hex(random_bytes(6));
         $serverC->withoutHostKeyVerification()->run('touch ' . escapeshellarg($marker))->throw();
 
@@ -63,8 +62,8 @@ class FanOutTest extends TestCase
         try {
             $this->sshManager()->pool([
                 'server-a' => $this->sshConnection(),
-                'server-b' => $this->directServerConnection('SSH_TEST_SERVER_B_HOST', 'SSH_TEST_SERVER_B_PORT'),
-                'unreachable' => $this->directConnection('127.0.0.1', 1),
+                'server-b' => $this->sshOneHopConnection('ssh-server-b'),
+                'unreachable' => $this->sshConnectionTo('127.0.0.1', 1),
             ])
                 ->concurrency(3)
                 ->withoutHostKeyVerification()
@@ -80,28 +79,5 @@ class FanOutTest extends TestCase
                 $exception->getResults()['server-b']->output(),
             );
         }
-    }
-
-    /**
-     * Create a direct connection from a configured secondary fixture endpoint.
-     */
-    protected function directServerConnection(string $hostVariable, string $portVariable): PendingConnection
-    {
-        $host = (string) env($hostVariable, '');
-        $port = (int) env($portVariable, 0);
-
-        if ($host === '' || $port === 0) {
-            $this->markTestSkipped("Set {$hostVariable} and {$portVariable} to run multi-server fan-out integration tests.");
-        }
-
-        return $this->directConnection($host, $port);
-    }
-
-    /**
-     * Create a direct connection with the primary fixture identity.
-     */
-    protected function directConnection(string $host, int $port): PendingConnection
-    {
-        return $this->sshConnectionTo($host, $port);
     }
 }
