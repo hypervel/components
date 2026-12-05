@@ -43,8 +43,8 @@ catalogs:
       specifier: ^3.2.1
       version: 3.2.1
     moment-timezone:
-      specifier: ^0.5.48
-      version: 0.5.48
+      specifier: ^0.6.6
+      version: 0.6.6
     sass:
       specifier: ^1.106.0
       version: 1.106.0
@@ -207,7 +207,7 @@ importers:
         version: 2.31.0
       moment-timezone:
         specifier: 'catalog:'
-        version: 0.5.48
+        version: 0.6.6
       phpunserialize:
         specifier: ^1.3.0
         version: 1.3.0
@@ -267,7 +267,7 @@ importers:
         version: 4.18.1
       moment-timezone:
         specifier: 'catalog:'
-        version: 0.5.48
+        version: 0.6.6
       sass:
         specifier: 'catalog:'
         version: 1.106.0
@@ -2957,8 +2957,8 @@ packages:
   mlly@1.8.2:
     resolution: {integrity: sha512-d+ObxMQFmbt10sretNDytwt85VrbkhhUA/JBGm1MPaWJ65Cl4wOgLaB1NYvJSZ0Ef03MMEU/0xpPMXUIQ29UfA==}
 
-  moment-timezone@0.5.48:
-    resolution: {integrity: sha512-f22b8LV1gbTO2ms2j2z13MuPogNoh5UzxL3nzNAYKGraILnbGc9NEE6dyiiiLv46DGRb8A4kg8UKWLjPthxBHw==}
+  moment-timezone@0.6.6:
+    resolution: {integrity: sha512-LF5AAYsMduXFW2ungr/D9JqNq9ykZyhWgYG6wFtdGZW5ZlBDTBgTUFqW8EC7Fa+Dvs3IMZxlWkSR09sW2D/+0w==}
 
   moment@2.31.0:
     resolution: {integrity: sha512-0acOTfMiWOheYS4eoWb80yYMb/JLvVv9SHbs2PehaDzfUG0Bw855SKyk0IKTnPGa5+U2bmi3W68l1+sGLX/pvw==}
@@ -6002,7 +6002,7 @@ snapshots:
       pkg-types: 1.3.1
       ufo: 1.6.4
 
-  moment-timezone@0.5.48:
+  moment-timezone@0.6.6:
     dependencies:
       moment: 2.31.0
 
