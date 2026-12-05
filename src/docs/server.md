@@ -17,6 +17,7 @@
 - [Recycling Workers](#recycling-workers)
 - [Graceful Shutdown](#graceful-shutdown)
 - [Lifecycle Events](#lifecycle-events)
+    - [Startup Checks](#startup-checks)
     - [Startup and Fork Events](#startup-and-fork-events)
     - [Server and Worker Events](#server-and-worker-events)
     - [Optional Swoole Callbacks](#optional-swoole-callbacks)
@@ -314,6 +315,41 @@ A value of `0` does not provide unlimited shutdown time. Workers receive no grac
 ## Lifecycle Events
 
 Hypervel translates Swoole's server and worker callbacks into standard framework events under the `Hypervel\Core\Events` namespace. You may register [event listeners](/docs/{{version}}/events#registering-events-and-listeners) for any of these events in the `boot` method of your application's `App\Providers\AppServiceProvider` class.
+
+<a name="startup-checks"></a>
+### Startup Checks
+
+To check settings that other providers may configure, register a callback in your service provider's `boot` method. The callback runs after all providers have booted, including when running Artisan commands:
+
+```php
+use InvalidArgumentException;
+
+public function boot(): void
+{
+    $this->app->booted(function (): void {
+        if (config()->integer('billing.retry_limit') < 1) {
+            throw new InvalidArgumentException('The billing retry limit must be positive.');
+        }
+    });
+}
+```
+
+For a check that only applies when serving traffic, listen for `BeforeMainServerStart`. For example, a check that reads an application table can run here without preventing `artisan migrate` on a new database:
+
+```php
+use App\Billing\BillingConfiguration;
+use Hypervel\Core\Events\BeforeMainServerStart;
+use Hypervel\Support\Facades\Event;
+
+public function boot(): void
+{
+    Event::listen(BeforeMainServerStart::class, function (): void {
+        $this->app->make(BillingConfiguration::class)->validateDatabaseSettings();
+    });
+}
+```
+
+If either check throws, `serve` stops before it forks workers. Reserve worker-start listeners for work each worker must perform, such as starting a timer. Swoole replaces a worker that fails during startup, so checking invalid settings there can cause repeated restarts.
 
 <a name="startup-and-fork-events"></a>
 ### Startup and Fork Events

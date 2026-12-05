@@ -11,6 +11,8 @@ use Hypervel\Contracts\ConnectionPool\ConnectionPool as ConnectionPoolContract;
 use Hypervel\Contracts\ConnectionPool\UsageTracker;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Log\StdoutLoggerInterface;
+use Hypervel\Coordinator\Constants;
+use Hypervel\Coordinator\CoordinatorManager;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Coroutine\PoolChannel;
 use RuntimeException;
@@ -41,6 +43,8 @@ abstract class ConnectionPool implements ConnectionPoolContract
 
     protected bool $usageTrackerInitialized = false;
 
+    protected bool $maintenanceEnabled = false;
+
     protected ?IdleConnectionMonitor $idleMonitor = null;
 
     /**
@@ -68,15 +72,46 @@ abstract class ConnectionPool implements ConnectionPoolContract
      */
     public function start(): void
     {
-        if ($this->closed || $this->options->idleCheckInterval === null) {
+        if ($this->closed) {
             return;
         }
 
-        $this->idleMonitor ??= new IdleConnectionMonitor($this, $this->options->idleCheckInterval);
-
-        if ($this->getManagedCount() > 0) {
-            $this->idleMonitor->start();
+        if ($this->options->idleCheckInterval !== null) {
+            $this->idleMonitor ??= new IdleConnectionMonitor($this, $this->options->idleCheckInterval);
         }
+
+        $this->maintenanceEnabled = $this->idleMonitor !== null || $this->options->heartbeatInterval !== null;
+        if ($this->maintenanceEnabled) {
+            $this->startMaintenance();
+        }
+    }
+
+    /**
+     * Start maintenance when the active runtime can own its timers.
+     */
+    protected function startMaintenance(): void
+    {
+        if ($this->idleMonitor !== null && ! $this->idleMonitor->isStarted() && $this->getManagedCount() > 0) {
+            $identifier = $this->maintenanceIdentifier();
+
+            if ($identifier !== null) {
+                $this->idleMonitor->start($identifier);
+            }
+        }
+    }
+
+    /**
+     * Select the shutdown signal without creating an event loop during synchronous bootstrap.
+     */
+    protected function maintenanceIdentifier(): ?string
+    {
+        if (! Coroutine::inCoroutine()) {
+            return null;
+        }
+
+        $identifier = CoordinatorManager::has(Constants::COMMAND_EXIT) ? Constants::COMMAND_EXIT : Constants::WORKER_EXIT;
+
+        return CoordinatorManager::until($identifier)->isClosing() ? null : $identifier;
     }
 
     /**
@@ -104,7 +139,9 @@ abstract class ConnectionPool implements ConnectionPoolContract
                 $this->trimExcessIdle();
             }
 
-            $this->idleMonitor?->start();
+            if ($this->maintenanceEnabled) {
+                $this->startMaintenance();
+            }
         } catch (Throwable $exception) {
             if (Coroutine::causedByCancellation($exception)) {
                 try {

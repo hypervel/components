@@ -597,7 +597,7 @@ Define fixed hostnames in `tenancy.surfaces`. A central surface selects a role
 without selecting a tenant, while a landlord surface selects the landlord.
 Other tenant domains are loaded from the database.
 
-Hypervel normalizes configured hostnames when the worker starts, including
+Hypervel normalizes configured hostnames when the application boots, including
 IDNA and IPv6 hostnames. Configuration validation rejects duplicate hostnames
 and domain or cookie settings that would overlap.
 
@@ -1576,8 +1576,8 @@ php artisan tenancy:schema:check
 The command checks table ownership, composite tenant foreign keys, dependency
 cycles, configured models and connections, Permission and Scout settings, the
 operation queue and lock store, and the export disk when configured. Basic
-configuration is also checked when a worker starts, while checks requiring a
-live database or external service run through this command.
+configuration is checked when the application boots. Before the server starts,
+Tenancy also checks that no tenant domain overlaps the configured landlord domain.
 
 <a name="purge"></a>
 ### Purge

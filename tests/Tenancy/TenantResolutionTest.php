@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Tenancy;
 use Closure;
 use Hypervel\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Core\Events\BeforeMainServerStart;
 use Hypervel\Database\Eloquent\Casts\Attribute;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\RefreshDatabase;
@@ -24,17 +25,20 @@ use Hypervel\Tenancy\Events\UntrustedTenantHeaderAttempt;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
-use Hypervel\Tenancy\Support\TenancyRuntimeInitializer;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Testbench\Attributes\WithConfig;
+use JMac\Testing\Double;
+use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use LogicException;
 use PHPUnit\Framework\Attributes\Group;
 use stdClass;
+use Swoole\Server as SwooleServer;
 
 #[WithConfig('database.default', 'testing')]
 class TenantResolutionTest extends TestCase
 {
     use RefreshDatabase;
+    use VerifiesDoubles;
 
     private bool $landlordMismatchRouteRan = false;
 
@@ -527,24 +531,19 @@ class TenantResolutionTest extends TestCase
             ->assertNotFound();
     }
 
-    /**
-     * Assert worker startup refuses an existing domain on the landlord boundary.
-     */
     #[Group('tenancy-security-invariant-landlord-surface-isolation')]
-    public function testWorkerStartupRejectsTenantDomainCollision(): void
+    public function testServerStartupRejectsTenantDomainCollision(): void
     {
-        $initializer = $this->app->make(TenancyRuntimeInitializer::class);
-        $initializer->initializeWorker();
+        $event = new BeforeMainServerStart(Double::for(SwooleServer::class)->strict(), []);
+        $events = $this->app->make('events');
+        $events->dispatch($event);
 
-        $tenant = $this->tenant('acme');
-        $this->insertLandlordBoundaryDomain($tenant);
+        $this->insertLandlordBoundaryDomain($this->tenant('acme'));
 
         $this->expectException(MisconfigurationException::class);
-        $this->expectExceptionMessage(
-            'landlord surface registrable domain must not be used by any tenant_domains row',
-        );
+        $this->expectExceptionMessage('landlord surface registrable domain must not be used by any tenant_domains row');
 
-        $initializer->initializeWorker();
+        $events->dispatch($event);
     }
 
     /**

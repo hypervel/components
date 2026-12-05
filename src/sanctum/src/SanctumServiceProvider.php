@@ -11,7 +11,6 @@ use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Container\Container;
-use Hypervel\Core\Events\AfterWorkerStart;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphPivot;
@@ -97,20 +96,7 @@ class SanctumServiceProvider extends ServiceProvider
             ];
         });
 
-        if ($this->app->runningInConsole()) {
-            $this->app->booted(
-                fn () => $this->validateCacheConfiguration($cache, $config),
-            );
-        } else {
-            // Swoole cache tables are available after the server forks.
-            $events = $this->app->make('events');
-            $events->listen(AfterWorkerStart::class, function (AfterWorkerStart $event): void {
-                $this->validateCacheConfiguration(
-                    $this->app->make(CacheManager::class),
-                    $this->app->make(ConfigRepository::class),
-                );
-            });
-        }
+        $this->app->booted(fn () => $this->validateCacheConfiguration($cache, $config));
 
         if ($this->app->runningInConsole()) {
             $this->registerPublishing();
