@@ -32,7 +32,7 @@ catalog:
   '@vitejs/plugin-vue': ^6.0.10
   '@vue/compiler-dom': ^3.5.45
   '@vue/server-renderer': ^3.5.44
-  '@vue/test-utils': ^2.5.1
+  '@vue/test-utils': ^2.6.0
   alpinejs: ^3.17.5
   axios: ^1.20.0
   bootstrap: ^5.3.8
