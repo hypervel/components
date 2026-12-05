@@ -7,6 +7,12 @@ namespace Hypervel\Server;
 use Hypervel\Support\Attributes\BootOnly;
 use Swoole\Server as SwooleServer;
 
+/**
+ * Custom servers must dispatch the same lifecycle events as Server at the same
+ * points, including BeforeMainServerStart, BeforeServerStart and BeforeServerFork.
+ * Packages use these pre-fork events to run startup checks, attach processes,
+ * create shared tables and release connections before workers fork.
+ */
 interface ServerInterface
 {
     public const int SERVER_HTTP = 1;
