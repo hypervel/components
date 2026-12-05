@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\ConnectionPool;
 
+use Hypervel\Coordinator\Constants;
 use Hypervel\Coordinator\Timer;
 use InvalidArgumentException;
 use Throwable;
@@ -35,9 +36,9 @@ class IdleConnectionMonitor
     }
 
     /**
-     * Start checking idle connections until stopped or the worker exits.
+     * Start checking idle connections until stopped or the given coordinator resumes.
      */
-    public function start(): void
+    public function start(string $identifier = Constants::WORKER_EXIT): void
     {
         if ($this->started || $this->pool->isClosed()) {
             return;
@@ -55,7 +56,7 @@ class IdleConnectionMonitor
                 }
 
                 $this->pool->checkIdleConnection();
-            });
+            }, $identifier);
         } catch (Throwable $exception) {
             $this->started = false;
 
@@ -70,6 +71,14 @@ class IdleConnectionMonitor
         }
 
         $this->timerId = $timerId;
+    }
+
+    /**
+     * Determine whether the monitor is already running.
+     */
+    public function isStarted(): bool
+    {
+        return $this->started;
     }
 
     /**

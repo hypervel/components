@@ -9,6 +9,8 @@ use Hypervel\Contracts\ConnectionPool\Connection;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Contracts\Log\StdoutLoggerInterface;
+use Hypervel\Coordinator\Constants;
+use Hypervel\Coordinator\CoordinatorManager;
 use Hypervel\Coordinator\Timer;
 use Hypervel\Coroutine\Coroutine as FrameworkCoroutine;
 use Hypervel\Database\Events\QueryExecuted;
@@ -76,6 +78,34 @@ class DatabasePoolHeartbeatTest extends TestCase
         (new Filesystem)->deleteDirectory($this->databaseDirectory);
 
         parent::tearDown();
+    }
+
+    public function testSynchronousPoolStartsMaintenanceWhenBorrowedByACommand(): void
+    {
+        $pool = $this->createPool(['heartbeat_interval' => 60.0, 'idle_check_interval' => 60.0]);
+        $pool->start();
+        $pool->borrow()->release();
+        $this->assertSame(0, Timer::stats()['num']);
+
+        for ($invocation = 0; $invocation < 2; ++$invocation) {
+            try {
+                run(function () use ($pool): void {
+                    CoordinatorManager::initialize(Constants::COMMAND_EXIT);
+                    try {
+                        $pool->borrow()->release();
+                        $this->assertSame(2, Timer::stats()['num']);
+                    } finally {
+                        CoordinatorManager::until(Constants::COMMAND_EXIT)->resume();
+                    }
+
+                    $pool->borrow()->release();
+                });
+            } finally {
+                CoordinatorManager::clear(Constants::COMMAND_EXIT);
+            }
+
+            $this->assertSame(0, Timer::stats()['num']);
+        }
     }
 
     public function testDisabledHeartbeatDoesNotStartTimer(): void
