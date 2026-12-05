@@ -13,9 +13,7 @@ use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Auth\Access\Gate as GateContract;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Config\Repository as ConfigRepositoryContract;
-use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
-use Hypervel\Core\Events\AfterWorkerStart;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Relations\MorphPivot;
@@ -30,7 +28,6 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use JMac\Testing\OverriddenDouble;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Swoole\Server as SwooleServer;
 
 class AuthServiceProviderTest extends TestCase
 {
@@ -56,7 +53,7 @@ class AuthServiceProviderTest extends TestCase
         $manager = Double::for(CacheManager::class)->strict();
         $manager->expects('allowSerializableClassesUsing')
             ->with(Argument::capture($resolver));
-        $application = $this->consoleApplication();
+        $application = $this->applicationDouble();
         $application->expects('booted');
 
         (new AuthServiceProvider($application->instance()))->boot(
@@ -77,7 +74,7 @@ class AuthServiceProviderTest extends TestCase
         ], $resolver());
     }
 
-    public function testConsoleStartupValidatesEveryEnabledProviderUsingCapturedDependencies(): void
+    public function testStartupValidatesEveryEnabledProvider(): void
     {
         $config = new ConfigRepository([
             'auth' => [
@@ -103,7 +100,7 @@ class AuthServiceProviderTest extends TestCase
         $validator->expects('validate')
             ->with(Argument::same($redisRepository), 'Auth user provider []');
         $bootedCallback = null;
-        $application = $this->consoleApplication();
+        $application = $this->applicationDouble();
         $application->expects('make')
             ->with(ModelCacheStoreValidator::class)
             ->returns($validator);
@@ -147,7 +144,7 @@ class AuthServiceProviderTest extends TestCase
             ->with(Argument::capture($resolver));
         $manager->expects('store')->never();
         $bootedCallback = null;
-        $application = $this->consoleApplication();
+        $application = $this->applicationDouble();
         $application->expects('make')->never()->with(ModelCacheStoreValidator::class);
         $application->expects('booted')
             ->with(Argument::capture($bootedCallback));
@@ -161,60 +158,6 @@ class AuthServiceProviderTest extends TestCase
         $this->assertSame([], $resolver());
         $this->assertInstanceOf(Closure::class, $bootedCallback);
         $bootedCallback();
-    }
-
-    public function testServerValidationUsesWorkerDependenciesAndRunsForTaskworkers(): void
-    {
-        $masterConfig = new ConfigRepository([
-            'auth' => ['providers' => []],
-        ]);
-        $workerConfig = new ConfigRepository([
-            'auth' => [
-                'providers' => [
-                    'users' => $this->cachedProvider(AuthProviderUser::class, store: 'worker'),
-                ],
-            ],
-        ]);
-        $masterManager = Double::for(CacheManager::class)->strict();
-        $masterManager->expects('allowSerializableClassesUsing');
-        $masterManager->expects('store')->never();
-        $workerRepository = Double::for(CacheRepository::class)->strict();
-        $workerManager = Double::for(CacheManager::class)->strict();
-        $workerManager->expects('store')->with('worker')->returns($workerRepository);
-        $validator = Double::for(ModelCacheStoreValidator::class)->strict();
-        $validator->expects('validate')
-            ->with(Argument::same($workerRepository), 'Auth user provider [users]');
-        $listener = null;
-        $events = Double::for(Dispatcher::class)->strict();
-        $events->expects('listen')
-            ->with(AfterWorkerStart::class, Argument::capture($listener));
-        $application = Double::for(Application::class, override: true)->strict();
-        $application->expects('afterResolving')->with(Schedule::class, Argument::type(Closure::class));
-        $application->expects('resolved')->with(Schedule::class)->returns(false);
-        $application->expects('make')
-            ->with(CacheManager::class)
-            ->returns($workerManager);
-        $application->expects('make')
-            ->with(ConfigRepositoryContract::class)
-            ->returns($workerConfig);
-        $application->expects('make')->with('events')->returns($events);
-        $application->expects('make')
-            ->with(ModelCacheStoreValidator::class)
-            ->returns($validator);
-        $application->expects('runningInConsole')->returns(false);
-        $application->expects('booted')->never();
-
-        (new AuthServiceProvider($application->instance()))->boot(
-            $masterManager,
-            $masterConfig,
-            Double::for(GateContract::class, override: true)->strict()->instance(),
-        );
-
-        $this->assertInstanceOf(Closure::class, $listener);
-        $server = Double::for(SwooleServer::class)->strict();
-        // Store validation runs in request workers and taskworkers, unlike Swoole timer registration.
-        $server->taskworker = true;
-        $listener(new AfterWorkerStart($server, 8));
     }
 
     public function testBootReplacesQueryBuilderMacrosWithFreshGate(): void
@@ -232,9 +175,9 @@ class AuthServiceProviderTest extends TestCase
         $secondGate->expects('scope')
             ->with('edit', Argument::type(EloquentBuilder::class))
             ->resolves(static fn (mixed $ability, EloquentBuilder $query): EloquentBuilder => $query);
-        $firstApplication = $this->consoleApplication();
+        $firstApplication = $this->applicationDouble();
         $firstApplication->expects('booted');
-        $secondApplication = $this->consoleApplication();
+        $secondApplication = $this->applicationDouble();
         $secondApplication->expects('booted');
 
         (new AuthServiceProvider($firstApplication->instance()))->boot($firstManager, $config, $firstGate->instance());
@@ -393,20 +336,19 @@ class AuthServiceProviderTest extends TestCase
     }
 
     /**
-     * Create a console application double for provider boot.
+     * Create an application double for provider boot.
      */
-    private function consoleApplication(): OverriddenDouble
+    private function applicationDouble(): OverriddenDouble
     {
         $application = Double::for(Application::class, override: true)->strict();
         $application->expects('afterResolving')->with(Schedule::class, Argument::type(Closure::class));
         $application->expects('resolved')->with(Schedule::class)->returns(false);
-        $application->expects('runningInConsole')->returns(true);
 
         return $application;
     }
 
     /**
-     * Boot the provider and capture its console startup validation callback.
+     * Boot the provider and capture its startup validation callback.
      */
     private function bootAndCaptureStartupValidation(
         CacheManager&DoubleInterface $manager,
@@ -415,7 +357,7 @@ class AuthServiceProviderTest extends TestCase
     ): Closure {
         $manager->expects('allowSerializableClassesUsing');
         $startup = null;
-        $application = $this->consoleApplication();
+        $application = $this->applicationDouble();
 
         if ($validator !== null) {
             $application->expects('make')

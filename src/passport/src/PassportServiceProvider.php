@@ -14,7 +14,6 @@ use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Auth\StatefulGuard;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
-use Hypervel\Core\Events\AfterWorkerStart;
 use Hypervel\Http\Middleware\SetCacheHeaders;
 use Hypervel\Http\Request as HttpRequest;
 use Hypervel\Passport\Contracts\ApprovedDeviceAuthorizationResponse as ApprovedDeviceAuthorizationResponseContract;
@@ -54,13 +53,7 @@ class PassportServiceProvider extends ServiceProvider
         $this->configureRateLimiter();
         $this->scheduleMaintenance();
 
-        if ($this->app->runningInConsole()) {
-            $this->app->booted(fn () => $this->validateConfiguration());
-        } else {
-            Event::listen(AfterWorkerStart::class, function (): void {
-                $this->validateConfiguration();
-            });
-        }
+        $this->app->booted(fn () => $this->validateConfiguration());
     }
 
     /**
