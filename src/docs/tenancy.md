@@ -294,11 +294,12 @@ $result = Tenancy::runForEach(
 ```
 
 The returned `TenantBatchResult` contains the attempted and successful counts,
-along with any failures keyed by tenant UUID. A `null` selection processes
-every customer tenant in every lifecycle state. Pass `includeLandlord: true`
-to include the landlord, or pass your own builder or iterable to use that
-selection exactly as supplied. The `tenants:run` command provides the same
-behavior for Artisan commands.
+along with any failures keyed by tenant UUID. Cancelling the current coroutine
+stops the batch immediately. A `null` selection processes every customer
+tenant in every lifecycle state. Pass `includeLandlord: true` to include the
+landlord, or pass your own builder or iterable to use that selection exactly
+as supplied. The `tenants:run` command provides the same behavior for Artisan
+commands.
 
 <a name="dependency-injection"></a>
 ### Dependency Injection
@@ -1520,20 +1521,27 @@ retention, can leave expired rows out of both sides of a move. Implement
 
 ```php
 use Hypervel\Database\Query\Builder;
+use Hypervel\Support\CarbonImmutable;
 
-public function exportable(Builder $query): Builder
+public function exportable(Builder $query, CarbonImmutable $asOf): Builder
 {
-    return $query->where('created_at', '>=', now()->subDays(30));
+    return $query->where('created_at', '>=', $asOf->subDays(30));
 }
 ```
 
 The constraint applies to the tenant rows and to their global dependencies.
-Rows excluded by the filter do not add dependencies to the archive. To skip
-rows the destination does not keep, return `null` from `import`. Skipped rows
-are counted separately from inserted ones, and a resumed import treats them as
-done. The counts, by table, are available on the `TenantImported` event's
-`skippedRows` property. Never skip a row that other imported rows reference
-through a foreign key.
+Rows excluded by the filter do not add dependencies to the archive.
+
+The exporter captures `$asOf` when the operation starts and records it in the
+manifest as `exported_at` in UTC. Use that instant for time-based filters so
+every delivery selects the same rows. Keep other filter inputs stable across
+deliveries, and include any tenant-owned parent of an exported row.
+
+To skip rows the destination does not keep, return `null` from `import`.
+Skipped rows are counted separately from inserted ones, and a resumed import
+treats them as done. The counts, by table, are available on the
+`TenantImported` event's `skippedRows` property. Never skip a row that other
+imported rows reference through a foreign key.
 
 <a name="schema-checks"></a>
 ### Schema Checks

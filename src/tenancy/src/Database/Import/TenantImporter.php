@@ -10,6 +10,7 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Filesystem\Filesystem;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Database\Schema\Blueprint;
@@ -711,6 +712,10 @@ class TenantImporter
             try {
                 $this->events->dispatch(new TenantImported($manifest, $cursor->skippedRows));
             } catch (Throwable $throwable) {
+                if (Coroutine::causedByCancellation($throwable)) {
+                    throw $throwable;
+                }
+
                 $this->exceptions->report($throwable);
             }
         }

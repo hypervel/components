@@ -7,6 +7,7 @@ namespace Hypervel\Tenancy;
 use Closure;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\UniqueConstraintViolationException;
 use Hypervel\Support\CarbonImmutable;
@@ -318,6 +319,10 @@ class TenantDomainManager
                                     ];
                                 }
                             } catch (Throwable $exception) {
+                                if (Coroutine::causedByCancellation($exception)) {
+                                    throw $exception;
+                                }
+
                                 ++$failures;
 
                                 if (count($failureSamples) < self::REBASE_SAMPLE_LIMIT) {

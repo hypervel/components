@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Tenancy;
 use Hypervel\Contracts\Bus\Dispatcher;
 use Hypervel\Contracts\Cache\Lock;
 use Hypervel\Contracts\Cache\RefreshableLock;
+use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveManifest;
 use Hypervel\Tenancy\Database\Archive\TenantRootTransformer;
@@ -115,12 +116,14 @@ class ExportTenantDataTest extends TestCase
         $dispatcher->expects('dispatch')
             ->with(Argument::satisfies(function (ExportTenantData $continuation) use (
                 $manifest,
+                $job,
             ): bool {
                 return $continuation->tenantKey === $manifest->tenantKey
                     && $continuation->operationUuid
                         === $manifest->operationUuid
                     && $continuation->diskName === 'archives'
                     && $continuation->path === 'exports/tenant-a'
+                    && $continuation->asOf->equalTo($job->asOf)
                     && $continuation->candidate === $manifest
                     && ! $continuation->initial
                     && $continuation->timeout === 1800
@@ -301,6 +304,7 @@ class ExportTenantDataTest extends TestCase
             operationUuid: $operationUuid,
             diskName: 'archives',
             path: 'exports/tenant-a',
+            asOf: CarbonImmutable::now(),
             candidate: null,
             initial: true,
             timeout: 1800,

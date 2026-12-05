@@ -7,6 +7,7 @@ namespace Hypervel\Tenancy;
 use Closure;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Facades\Context;
@@ -375,6 +376,10 @@ class TenancyManager
                 $this->forTenant($tenant, fn () => $callback($tenant));
                 ++$succeeded;
             } catch (Throwable $throwable) {
+                if (Coroutine::causedByCancellation($throwable)) {
+                    throw $throwable;
+                }
+
                 $failures[$tenant->getTenantKey()] = $throwable;
             }
         }

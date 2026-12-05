@@ -8,6 +8,7 @@ use Hypervel\Contracts\Bus\Dispatcher;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Foundation\Queue\Queueable;
 use Hypervel\Queue\Attributes\MaxExceptions;
+use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tenancy\Contracts\NotTenantAware;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveManifest;
 use Hypervel\Tenancy\Database\Archive\TenantArchivePath;
@@ -32,6 +33,7 @@ class ExportTenantData implements NotTenantAware, ShouldQueue
         public string $operationUuid,
         public string $diskName,
         public string $path,
+        public CarbonImmutable $asOf,
         public ?TenantArchiveManifest $candidate,
         public bool $initial,
         public int $timeout,
@@ -115,6 +117,7 @@ class ExportTenantData implements NotTenantAware, ShouldQueue
                 operationUuid: $this->operationUuid,
                 diskName: $this->diskName,
                 path: $path,
+                asOf: $this->asOf,
                 candidate: $this->candidate,
                 initial: $this->initial,
             );
@@ -137,6 +140,7 @@ class ExportTenantData implements NotTenantAware, ShouldQueue
                     operationUuid: $this->operationUuid,
                     diskName: $this->diskName,
                     path: $path->prefix,
+                    asOf: $this->asOf,
                     candidate: $result->manifest,
                     initial: false,
                     timeout: $this->timeout,

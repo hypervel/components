@@ -83,13 +83,14 @@ class TenantExporter
     }
 
     /**
-     * Run one bounded export delivery.
+     * Run one bounded export delivery using the same start time across retries and continuations.
      */
     public function export(
         string $tenantKey,
         string $operationUuid,
         string $diskName,
         TenantArchivePath $path,
+        CarbonImmutable $asOf,
         ?TenantArchiveManifest $candidate = null,
         bool $initial = false,
     ): ExportDeliveryResult {
@@ -97,6 +98,7 @@ class TenantExporter
             return $this->tenancy->withoutTenantScope(
                 fn (): ExportDeliveryResult => $this->run(
                     tenantKey: $tenantKey,
+                    asOf: $asOf,
                     operationUuid: $operationUuid,
                     diskName: $diskName,
                     path: $path,
@@ -120,6 +122,7 @@ class TenantExporter
      */
     protected function run(
         string $tenantKey,
+        CarbonImmutable $asOf,
         string $operationUuid,
         string $diskName,
         TenantArchivePath $path,
@@ -200,13 +203,14 @@ class TenantExporter
             $operationUuid,
             $archive['identity'],
             $tenantKey,
+            $asOf,
             $nodes,
             $remainingObjects,
         )) {
             return new ExportDeliveryResult(false);
         }
 
-        $this->validateMorphRows($tenantKey, $nodes);
+        $this->validateMorphRows($tenantKey, $asOf, $nodes);
 
         if (! $this->produceReferences(
             $disk,
@@ -214,6 +218,7 @@ class TenantExporter
             $operationUuid,
             $archive['identity'],
             $tenantKey,
+            $asOf,
             $nodes,
             $remainingObjects,
         )) {
@@ -226,6 +231,7 @@ class TenantExporter
             $operationUuid,
             $archive['identity'],
             $tenantKey,
+            $asOf,
             $nodes,
             $remainingObjects,
         )) {
@@ -237,6 +243,7 @@ class TenantExporter
             $this->createCandidate(
                 disk: $disk,
                 tenantKey: $tenantKey,
+                asOf: $asOf,
                 operationUuid: $operationUuid,
                 nodes: $nodes,
                 schemaFingerprint: $archive['schema_fingerprint'],
@@ -258,6 +265,7 @@ class TenantExporter
         string $operationUuid,
         string $archiveIdentity,
         string $tenantKey,
+        CarbonImmutable $asOf,
         array $nodes,
         int &$remainingObjects,
     ): bool {
@@ -280,6 +288,7 @@ class TenantExporter
                 $operationUuid,
                 $groupIdentity,
                 $tenantKey,
+                $asOf,
                 $node,
                 $remainingObjects,
             )) {
@@ -299,6 +308,7 @@ class TenantExporter
         string $operationUuid,
         string $groupIdentity,
         string $tenantKey,
+        CarbonImmutable $asOf,
         TenantTableNode $node,
         int &$remainingObjects,
     ): bool {
@@ -334,7 +344,7 @@ class TenantExporter
                     $groupIdentity,
                     $node,
                 );
-                $rows = $this->tableRows($node, $tenantKey, $cursor);
+                $rows = $this->tableRows($node, $tenantKey, $asOf, $cursor);
 
                 if ($rows === []) {
                     $this->deleteTemporaryTail(
@@ -370,7 +380,7 @@ class TenantExporter
         }
 
         while (true) {
-            $rows = $this->tableRows($node, $tenantKey, $cursor);
+            $rows = $this->tableRows($node, $tenantKey, $asOf, $cursor);
 
             if ($rows === []) {
                 return true;
@@ -410,6 +420,7 @@ class TenantExporter
         string $operationUuid,
         string $archiveIdentity,
         string $tenantKey,
+        CarbonImmutable $asOf,
         array $nodes,
         int &$remainingObjects,
     ): bool {
@@ -438,6 +449,7 @@ class TenantExporter
                     $operationUuid,
                     $identity,
                     $tenantKey,
+                    $asOf,
                     $node,
                     $reference,
                     $remainingObjects,
@@ -459,6 +471,7 @@ class TenantExporter
         string $operationUuid,
         string $groupIdentity,
         string $tenantKey,
+        CarbonImmutable $asOf,
         TenantTableNode $node,
         TenantGlobalReference $reference,
         int &$remainingObjects,
@@ -467,6 +480,7 @@ class TenantExporter
             $node,
             $reference,
             $tenantKey,
+            $asOf,
         );
         $group = TenantArchiveGroup::globalReference(
             $reference->table,
@@ -485,6 +499,7 @@ class TenantExporter
                 $node,
                 $reference,
                 $tenantKey,
+                $asOf,
                 $cursor,
             ),
             remainingObjects: $remainingObjects,
@@ -502,6 +517,7 @@ class TenantExporter
         string $operationUuid,
         string $archiveIdentity,
         string $tenantKey,
+        CarbonImmutable $asOf,
         array $nodes,
         int &$remainingObjects,
     ): bool {
@@ -515,6 +531,7 @@ class TenantExporter
                     $node,
                     $morph,
                     $tenantKey,
+                    $asOf,
                 );
                 $group = TenantArchiveGroup::globalMorph(
                     $morph->table,
@@ -538,6 +555,7 @@ class TenantExporter
                         $node,
                         $morph,
                         $tenantKey,
+                        $asOf,
                         $cursor,
                     ),
                     remainingObjects: $remainingObjects,
@@ -662,10 +680,11 @@ class TenantExporter
     protected function tableRows(
         TenantTableNode $node,
         string $tenantKey,
+        CarbonImmutable $asOf,
         ?array $cursor,
     ): array {
         $portableKey = $node->effectivePortableKey();
-        $query = $this->exportQuery($node, $tenantKey);
+        $query = $this->exportQuery($node, $tenantKey, $asOf, array_keys($node->columns));
 
         $this->afterCursor($query, $portableKey, $cursor);
 
@@ -684,9 +703,16 @@ class TenantExporter
 
     /**
      * Select the exportable tenant rows before joining any global dependency.
+     *
+     * @param list<string> $columns
      */
-    protected function exportQuery(TenantTableNode $node, string $tenantKey, ?string $alias = null): Builder
-    {
+    protected function exportQuery(
+        TenantTableNode $node,
+        string $tenantKey,
+        CarbonImmutable $asOf,
+        array $columns,
+        ?string $alias = null,
+    ): Builder {
         $transformer = $this->transformer($node);
 
         if ($alias !== null && ! $transformer instanceof ConstrainsTenantExport) {
@@ -696,11 +722,11 @@ class TenantExporter
             return $query;
         }
 
-        $query = $this->connection()->table($node->table)->select(array_keys($node->columns));
+        $query = $this->connection()->table($node->table)->select($columns);
         $this->constrainTenant($query, $node->table, $tenantKey);
 
         if ($transformer instanceof ConstrainsTenantExport) {
-            $query = $transformer->exportable($query);
+            $query = $transformer->exportable($query, $asOf);
         }
 
         // Keep the real source table name available to the transformer's filters.
@@ -717,10 +743,11 @@ class TenantExporter
         TenantTableNode $node,
         TenantGlobalReference $reference,
         string $tenantKey,
+        CarbonImmutable $asOf,
         ?array $cursor,
     ): array {
         $identityColumns = array_keys($reference->targetIdentityColumns);
-        $query = $this->referenceQuery($node, $reference, $tenantKey);
+        $query = $this->referenceQuery($node, $reference, $tenantKey, $asOf);
         $this->afterCursor(
             $query,
             array_map(
@@ -768,9 +795,10 @@ class TenantExporter
         TenantTableNode $node,
         TenantGlobalMorph $morph,
         string $tenantKey,
+        CarbonImmutable $asOf,
         ?array $cursor,
     ): array {
-        $query = $this->morphQuery($node, $morph, $tenantKey);
+        $query = $this->morphQuery($node, $morph, $tenantKey, $asOf);
         $column = "target.{$morph->targetKey}";
         $this->afterCursor($query, [$column], $cursor);
         $query->orderBy($column);
@@ -805,9 +833,10 @@ class TenantExporter
         TenantTableNode $node,
         TenantGlobalReference $reference,
         string $tenantKey,
+        CarbonImmutable $asOf,
         bool $leftJoin = false,
     ): Builder {
-        $query = $this->exportQuery($node, $tenantKey, 'source');
+        $query = $this->exportQuery($node, $tenantKey, $asOf, $reference->columns, 'source');
         $join = $leftJoin ? 'leftJoin' : 'join';
         $query->{$join}(
             "{$reference->foreignTable} as target",
@@ -857,9 +886,10 @@ class TenantExporter
         TenantTableNode $node,
         TenantGlobalMorph $morph,
         string $tenantKey,
+        CarbonImmutable $asOf,
         bool $leftJoin = false,
     ): Builder {
-        $query = $this->exportQuery($node, $tenantKey, 'source');
+        $query = $this->exportQuery($node, $tenantKey, $asOf, [$morph->typeColumn(), $morph->idColumn()], 'source');
         $join = $leftJoin ? 'leftJoin' : 'join';
         $query->{$join}(
             "{$morph->targetTable} as target",
@@ -896,12 +926,14 @@ class TenantExporter
         TenantTableNode $node,
         TenantGlobalReference $reference,
         string $tenantKey,
+        CarbonImmutable $asOf,
     ): void {
         $first = array_key_first($reference->targetIdentityColumns);
         $missing = $this->referenceQuery(
             $node,
             $reference,
             $tenantKey,
+            $asOf,
             true,
         )
             ->whereNull("target.{$first}")
@@ -933,11 +965,13 @@ class TenantExporter
         TenantTableNode $node,
         TenantGlobalMorph $morph,
         string $tenantKey,
+        CarbonImmutable $asOf,
     ): void {
         $missing = $this->morphQuery(
             $node,
             $morph,
             $tenantKey,
+            $asOf,
             true,
         )
             ->whereNull("target.{$morph->targetKey}")
@@ -969,6 +1003,7 @@ class TenantExporter
      */
     protected function validateMorphRows(
         string $tenantKey,
+        CarbonImmutable $asOf,
         array $nodes,
     ): void {
         $declarations = [];
@@ -995,7 +1030,7 @@ class TenantExporter
             $aliases = array_values(array_unique(
                 $declaration['aliases'],
             ));
-            $query = $this->exportQuery($node, $tenantKey);
+            $query = $this->exportQuery($node, $tenantKey, $asOf, [$morph->typeColumn()]);
             $halfNull = (clone $query)->where(
                 function (Builder $query) use ($morph): void {
                     $query
@@ -1428,6 +1463,7 @@ class TenantExporter
     protected function createCandidate(
         Filesystem $disk,
         string $tenantKey,
+        CarbonImmutable $asOf,
         string $operationUuid,
         array $nodes,
         string $schemaFingerprint,
@@ -1541,7 +1577,7 @@ class TenantExporter
         return new TenantArchiveManifest(
             operationUuid: $operationUuid,
             tenantKey: $tenantKey,
-            exportedAt: CarbonImmutable::now('UTC')
+            exportedAt: $asOf->utc()
                 ->format('Y-m-d\TH:i:s.u\Z'),
             schemaFingerprint: $schemaFingerprint,
             sourceDriver: $sourceDriver,

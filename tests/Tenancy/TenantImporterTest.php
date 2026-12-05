@@ -338,9 +338,10 @@ class TenantImporterTest extends TestCase
      */
     public function testExportsOnlyKeptRowsAndCountsRowsTheImportSkips(): void
     {
+        CarbonImmutable::setTestNow('2026-07-28 12:00:00');
         Schema::create('catalog_entries', static function (Blueprint $table): void {
             $table->uuid('id')->primary();
-            $table->string('state');
+            $table->timestamp('expires_at');
         });
         $this->addGlobalTable('catalog_entries');
         config()->set('tenancy.schema.global_references', [[
@@ -354,15 +355,19 @@ class TenantImporterTest extends TestCase
         $keptTarget = (string) Str::uuid7();
         $expiredTarget = (string) Str::uuid7();
         DB::table('catalog_entries')->insert([
-            ['id' => $keptTarget, 'state' => 'current'],
-            ['id' => $expiredTarget, 'state' => 'current'],
+            ['id' => $keptTarget, 'expires_at' => '2026-07-01 00:00:00'],
+            ['id' => $expiredTarget, 'expires_at' => '2026-07-01 00:00:00'],
         ]);
         $this->createOwnedTable(
             'retained_items',
             static function (Blueprint $table): void {
                 $table->string('state');
-                $table->foreignUuid('catalog_id')->constrained('catalog_entries');
-                $table->nullableUuidMorphs('actor');
+                $table->timestamp('expires_at');
+                $table->uuid('target_id');
+                $table->uuid('catalog_id')->storedAs('target_id');
+                $table->foreign('catalog_id')->references('id')->on('catalog_entries');
+                $table->string('actor_type')->nullable();
+                $table->uuid('actor_id')->nullable()->storedAs('target_id');
             },
         );
         $this->app->make(TenantTablePolicyRegistrar::class)->register(
@@ -380,16 +385,21 @@ class TenantImporterTest extends TestCase
                 'id' => (string) Str::uuid7(),
                 'tenant_id' => $tenant->getTenantKey(),
                 'state' => $state,
-                'catalog_id' => $state === 'expired' ? $expiredTarget : $keptTarget,
+                'expires_at' => $state === 'expired' ? '2026-07-28 11:59:00' : '2026-07-28 12:01:00',
+                'target_id' => $state === 'expired' ? $expiredTarget : $keptTarget,
                 'actor_type' => $state === 'expired' ? 'unregistered' : 'catalog',
-                'actor_id' => $state === 'expired' ? $expiredTarget : $keptTarget,
             ]);
         }
 
         $path = TenantArchivePath::from('imports/retained');
-        $manifest = $this->export($tenant, $path);
+        $manifest = $this->export($tenant, $path, static function (): void {
+            CarbonImmutable::setTestNow('2026-07-28 12:02:00');
+        });
 
         $this->assertSame(5, $manifest->tableOrFail('retained_items')['row_count']);
+        $this->assertSame(1, $manifest->globalReferences[0]['fact_count']);
+        $this->assertSame(1, $manifest->globalMorphs[0]['fact_count']);
+        $this->assertSame('2026-07-28T12:00:00.000000Z', $manifest->exportedAt);
 
         DB::table('retained_items')->where('tenant_id', $tenant->getTenantKey())->delete();
         DB::table('catalog_entries')->where('id', $expiredTarget)->delete();
@@ -1509,12 +1519,16 @@ class TenantImporterTest extends TestCase
 
     /**
      * Publish one complete archive.
+     *
+     * @param null|Closure(): void $betweenDeliveries
      */
     private function export(
         Tenant $tenant,
         TenantArchivePath $path,
+        ?Closure $betweenDeliveries = null,
     ): TenantArchiveManifest {
         $operationUuid = (string) Str::uuid7();
+        $asOf = CarbonImmutable::now();
         $candidate = null;
         $deliveries = 0;
 
@@ -1524,10 +1538,14 @@ class TenantImporterTest extends TestCase
                 operationUuid: $operationUuid,
                 diskName: 'tenancy-export',
                 path: $path,
+                asOf: $asOf,
                 candidate: $candidate,
                 initial: $deliveries === 0,
             );
             $candidate = $result->manifest;
+            if (! $result->completed) {
+                $betweenDeliveries?->__invoke();
+            }
             $this->assertLessThan(100, ++$deliveries);
         } while (! $result->completed);
 
@@ -1614,9 +1632,9 @@ class RetainingImportTransformer implements ConstrainsTenantExport, TenantTableT
     /**
      * Leave out the rows the source no longer keeps.
      */
-    public function exportable(Builder $query): Builder
+    public function exportable(Builder $query, CarbonImmutable $asOf): Builder
     {
-        return $query->where('state', '!=', 'expired');
+        return $query->where('expires_at', '>', $asOf);
     }
 
     /**

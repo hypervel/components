@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Integrations;
 
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\DatabaseManager;
@@ -69,7 +70,11 @@ class TenantConnectionCompatibility
                 $tenantConnection,
                 $candidates[0]['driver'],
             );
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
+            }
+
             return [
                 "{$label} database connection [{$connection}] and tenant connection [{$tenantConnection}] could not be inspected through their authoritative write sessions.",
             ];

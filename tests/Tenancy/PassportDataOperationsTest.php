@@ -13,6 +13,7 @@ use Hypervel\Http\Request;
 use Hypervel\Passport\ClientRepository;
 use Hypervel\Passport\Passport;
 use Hypervel\Passport\SigningKeyRepository;
+use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Queue;
 use Hypervel\Support\Str;
@@ -144,6 +145,7 @@ class PassportDataOperationsTest extends PassportTestCase
         $owner = $this->app->make(ArchiveTenant::class)->handle($tenants[0]);
         $path = TenantArchivePath::from('passport');
         $operation = (string) Str::uuid7();
+        $asOf = CarbonImmutable::now();
         $candidate = null;
         $deliveries = 0;
         do {
@@ -152,6 +154,7 @@ class PassportDataOperationsTest extends PassportTestCase
                 $operation,
                 'tenancy-export',
                 $path,
+                $asOf,
                 $candidate,
                 $deliveries === 0,
             );

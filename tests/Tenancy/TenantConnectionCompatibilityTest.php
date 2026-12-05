@@ -12,6 +12,7 @@ use Hypervel\Tenancy\Models\Tenant;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Swoole\Coroutine\CanceledException;
 
 class TenantConnectionCompatibilityTest extends TestCase
 {
@@ -156,6 +157,18 @@ class TenantConnectionCompatibilityTest extends TestCase
         $this->assertSame([
             'Workflow database connection [workflow-check] and tenant connection [tenant-check] could not be inspected through their authoritative write sessions.',
         ], $this->checker($database)->errors('Workflow', 'workflow-check'));
+    }
+
+    public function testCancellationPropagatesDuringLiveConnectionInspection(): void
+    {
+        $configuration = ['driver' => 'mysql', 'host' => 'db', 'database' => 'app'];
+        $this->configureConnections($configuration, $configuration);
+        $database = Double::for(DatabaseManager::class)->strict();
+        $cancelled = new CanceledException('Connection cancelled');
+        $database->expects('connection')->with('workflow-check')->throws($cancelled);
+
+        $this->expectExceptionObject($cancelled);
+        $this->checker($database)->errors('Workflow', 'workflow-check');
     }
 
     /**

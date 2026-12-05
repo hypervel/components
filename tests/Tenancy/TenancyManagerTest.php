@@ -25,6 +25,7 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
+use Swoole\Coroutine\CanceledException;
 
 class TenancyManagerTest extends TestCase
 {
@@ -500,6 +501,28 @@ class TenancyManagerTest extends TestCase
             $caller->id,
             Context::get(TenancyManager::LOG_CONTEXT_KEY),
         );
+    }
+
+    public function testCancellationStopsTheTenantBatch(): void
+    {
+        $manager = $this->manager();
+        $first = $this->tenant('018f89b4-8c37-7af8-a207-cc7ca9781390');
+        $second = $this->tenant('018f89b4-8c37-7af8-a207-cc7ca9781391');
+        $cancelled = new CanceledException('Batch cancelled');
+        $visited = [];
+
+        try {
+            $manager->runForEach([$first, $second], static function (Tenant $tenant) use (&$visited, $cancelled): void {
+                $visited[] = $tenant;
+                throw $cancelled;
+            });
+            $this->fail('The batch swallowed the cancellation.');
+        } catch (CanceledException $exception) {
+            $this->assertSame($cancelled, $exception);
+        }
+
+        $this->assertSame([$first], $visited);
+        $this->assertNull($manager->tenant());
     }
 
     /**

@@ -191,6 +191,7 @@ class TenantImporterCollationTest extends TestCase
         TenantArchivePath $path,
     ): TenantArchiveManifest {
         $operationUuid = (string) Str::uuid7();
+        $asOf = CarbonImmutable::now();
         $candidate = null;
         $deliveries = 0;
 
@@ -200,6 +201,7 @@ class TenantImporterCollationTest extends TestCase
                 operationUuid: $operationUuid,
                 diskName: 'tenancy-export',
                 path: $path,
+                asOf: $asOf,
                 candidate: $candidate,
                 initial: $deliveries === 0,
             );

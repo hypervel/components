@@ -43,6 +43,7 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
+use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 #[WithConfig('database.default', 'testing')]
@@ -53,12 +54,16 @@ class TenantExporterTest extends TestCase
 
     private string $tempDir;
 
+    private CarbonImmutable $asOf;
+
     /**
      * Configure bounded local export deliveries.
      */
     protected function defineEnvironment(Application $app): void
     {
         parent::defineEnvironment($app);
+
+        $this->asOf = CarbonImmutable::parse('2026-07-27 12:34:56.123456', 'America/New_York');
 
         $this->tempDir = ParallelTesting::tempDir(
             'TenantExporter',
@@ -150,12 +155,6 @@ class TenantExporterTest extends TestCase
             ]);
         }
 
-        CarbonImmutable::setTestNow(
-            CarbonImmutable::parse(
-                '2026-07-27 12:34:56.123456',
-                'America/New_York',
-            ),
-        );
         $operationUuid = (string) Str::uuid7();
         $path = TenantArchivePath::from('exports/descriptors');
         $candidate = $this->produceCandidate(
@@ -257,6 +256,7 @@ class TenantExporterTest extends TestCase
                 (string) Str::uuid7(),
                 'tenancy-export',
                 $path,
+                $this->asOf,
                 $candidate,
             ),
         );
@@ -266,6 +266,7 @@ class TenantExporterTest extends TestCase
                 $operationUuid,
                 'tenancy-export',
                 $path,
+                $this->asOf,
                 $candidate,
             ),
         );
@@ -326,6 +327,7 @@ class TenantExporterTest extends TestCase
             $operationUuid,
             'tenancy-export',
             $path,
+            $this->asOf,
             $candidate,
             initial: true,
         );
@@ -545,6 +547,7 @@ class TenantExporterTest extends TestCase
             $operationUuid,
             'tenancy-export',
             $path,
+            $this->asOf,
             $candidate,
         );
 
@@ -629,6 +632,7 @@ class TenantExporterTest extends TestCase
                 $operationUuid,
                 'tenancy-export',
                 $path,
+                $this->asOf,
                 $candidate,
             ),
         );
@@ -680,6 +684,7 @@ class TenantExporterTest extends TestCase
                 $operationUuid,
                 'tenancy-export',
                 $path,
+                $this->asOf,
                 $invalid,
             ),
         );
@@ -725,6 +730,7 @@ class TenantExporterTest extends TestCase
                 (string) Str::uuid7(),
                 'tenancy-export',
                 $path,
+                $this->asOf,
             ),
         );
 
@@ -757,6 +763,7 @@ class TenantExporterTest extends TestCase
                 $operationUuid,
                 'tenancy-export',
                 $path,
+                $this->asOf,
             ),
         );
 
@@ -772,6 +779,34 @@ class TenantExporterTest extends TestCase
             TenantImportException::class,
             $exception->getPrevious(),
         );
+    }
+
+    public function testCancelledManifestReadPropagates(): void
+    {
+        $disk = Double::for(FilesystemContract::class)->strict();
+        $path = TenantArchivePath::from('exports/cancelled');
+        $cancelled = new CanceledException('Storage read cancelled');
+        $disk->expects('exists')->with($path->manifest())->returns(true);
+        $disk->expects('get')->with($path->manifest())->throws($cancelled);
+
+        $this->assertSame($cancelled, $this->capture(
+            fn () => $this->app->make(TenantArchivePublisher::class)->readCommittedManifest($disk, 'tenancy-export', $path),
+        ));
+    }
+
+    public function testCancelledExportListenerLeavesACompletedArchive(): void
+    {
+        $tenant = $this->createArchivedTenant();
+        $operation = (string) Str::uuid7();
+        $path = TenantArchivePath::from('exports/cancelled-listener');
+        $candidate = $this->produceCandidate($tenant, $operation, $path);
+        $cancelled = new CanceledException('Listener cancelled');
+        $this->app->make(Dispatcher::class)->listen(TenantExported::class, static fn () => throw $cancelled);
+
+        $this->assertSame($cancelled, $this->capture(fn () => $this->completeExport($tenant, $operation, $path, $candidate)));
+        $result = $this->exporter()->export($tenant->getTenantKey(), $operation, 'tenancy-export', $path, $this->asOf);
+        $this->assertTrue($result->completed);
+        $this->assertSame($candidate->toJson(), $result->manifest?->toJson());
     }
 
     /**
@@ -799,6 +834,7 @@ class TenantExporterTest extends TestCase
                 $operationUuid,
                 'tenancy-export',
                 $path,
+                $this->asOf,
                 initial: true,
             ),
         );
@@ -847,6 +883,7 @@ class TenantExporterTest extends TestCase
             $operationUuid,
             'tenancy-export',
             $path,
+            $this->asOf,
             $candidate,
             initial: true,
         );
@@ -888,6 +925,7 @@ class TenantExporterTest extends TestCase
                     $operationUuid,
                     'tenancy-export',
                     $path,
+                    $this->asOf,
                     $candidate,
                 );
             } catch (Throwable $throwable) {
@@ -953,6 +991,7 @@ class TenantExporterTest extends TestCase
                 $operationUuid,
                 'tenancy-export',
                 $path,
+                $this->asOf,
             );
 
             if ($result->manifest !== null) {
@@ -1008,6 +1047,7 @@ class TenantExporterTest extends TestCase
                 $operationUuid,
                 'tenancy-export',
                 $path,
+                $this->asOf,
             ),
         );
 
@@ -1259,6 +1299,7 @@ class TenantExporterTest extends TestCase
                 $operationUuid,
                 'tenancy-export',
                 $path,
+                $this->asOf,
                 $candidate,
                 initial: $deliveries === 0,
             );
@@ -1323,6 +1364,7 @@ class TenantExporterTest extends TestCase
                 $operationUuid,
                 'tenancy-export',
                 $path,
+                $this->asOf,
                 $candidate,
             );
             $this->assertLessThan(100, ++$deliveries);
@@ -1355,6 +1397,7 @@ class TenantExporterTest extends TestCase
                 $operationUuid,
                 'tenancy-export',
                 $path,
+                $this->asOf,
                 $candidate,
             );
             $this->assertFalse($result->completed);

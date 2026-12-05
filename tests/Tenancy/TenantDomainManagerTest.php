@@ -22,6 +22,7 @@ use Hypervel\Tenancy\TenantDomainManager;
 use Hypervel\Tenancy\Testing\FakeDnsResolver;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use Swoole\Coroutine\CanceledException;
 
 class TenantDomainManagerTest extends TestCase
 {
@@ -382,6 +383,17 @@ class TenantDomainManagerTest extends TestCase
         $this->assertFalse(
             $this->app->make(TenancyManager::class)->isBypassed(),
         );
+    }
+
+    public function testCancellationStopsAPlatformDomainRebase(): void
+    {
+        $this->manager()->addPlatform($this->tenant('Acme', 'acme'), 'app', 'acme');
+        $this->app->make(Repository::class)->set('tenancy.domains.platform_domains.app.base_domain', 'new.example.com');
+        $cancelled = new CanceledException('Domain update cancelled');
+        TenantDomain::updating(static fn () => throw $cancelled);
+
+        $this->expectExceptionObject($cancelled);
+        $this->manager()->rebasePlatform('app');
     }
 
     /**

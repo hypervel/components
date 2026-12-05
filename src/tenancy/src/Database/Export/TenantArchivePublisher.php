@@ -8,6 +8,7 @@ use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Filesystem\Filesystem;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Filesystem\ClientPooledFilesystem;
 use Hypervel\Filesystem\FilesystemAdapter;
 use Hypervel\Filesystem\FilesystemPoolProxy;
@@ -177,6 +178,10 @@ class TenantArchivePublisher
             try {
                 $this->events->dispatch(new TenantExported($published));
             } catch (Throwable $throwable) {
+                if (Coroutine::causedByCancellation($throwable)) {
+                    throw $throwable;
+                }
+
                 $this->exceptions->report($throwable);
             }
         }
@@ -207,6 +212,10 @@ class TenantArchivePublisher
 
             return TenantArchiveManifest::fromJson($json);
         } catch (Throwable $throwable) {
+            if (Coroutine::causedByCancellation($throwable)) {
+                throw $throwable;
+            }
+
             throw TenantDataOperationException::invalidArchiveManifestAtPath(
                 $diskName,
                 $path->prefix,
@@ -234,6 +243,10 @@ class TenantArchivePublisher
                 );
             }
         } catch (Throwable $throwable) {
+            if (Coroutine::causedByCancellation($throwable)) {
+                throw $throwable;
+            }
+
             $this->exceptions->report($throwable);
         }
     }

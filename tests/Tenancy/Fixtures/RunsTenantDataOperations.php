@@ -48,6 +48,7 @@ trait RunsTenantDataOperations
     {
         $exporter = $this->app->make(TenantExporter::class);
         $operationUuid = (string) Str::uuid7();
+        $asOf = CarbonImmutable::now();
         $candidate = null;
         $deliveries = 0;
 
@@ -57,6 +58,7 @@ trait RunsTenantDataOperations
                 operationUuid: $operationUuid,
                 diskName: 'tenancy-export',
                 path: $path,
+                asOf: $asOf,
                 candidate: $candidate,
                 initial: $deliveries === 0,
             );

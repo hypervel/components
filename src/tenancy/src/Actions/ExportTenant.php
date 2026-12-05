@@ -7,6 +7,7 @@ namespace Hypervel\Tenancy\Actions;
 use Hypervel\Contracts\Bus\Dispatcher;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Database\DatabaseTransactionsManager;
+use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Database\Archive\TenantArchivePath;
 use Hypervel\Tenancy\Database\DataOperationLocks;
@@ -58,6 +59,7 @@ class ExportTenant
             operationUuid: $operationUuid,
             diskName: $diskName,
             path: $archivePath->prefix,
+            asOf: CarbonImmutable::now(),
             candidate: null,
             initial: true,
             timeout: $this->config->integer(

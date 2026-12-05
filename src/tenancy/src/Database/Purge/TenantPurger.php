@@ -7,6 +7,7 @@ namespace Hypervel\Tenancy\Database\Purge;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Support\CarbonImmutable;
@@ -548,6 +549,10 @@ class TenantPurger
                     $result->tableStats,
                 ));
             } catch (Throwable $throwable) {
+                if (Coroutine::causedByCancellation($throwable)) {
+                    throw $throwable;
+                }
+
                 $this->exceptions->report($throwable);
             }
         }
