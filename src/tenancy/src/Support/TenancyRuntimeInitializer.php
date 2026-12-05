@@ -25,9 +25,7 @@ use Hypervel\Tenancy\Integrations\Sanctum\SanctumIntegration;
 use Hypervel\Tenancy\Integrations\Scout\ScoutIntegration;
 use Hypervel\Tenancy\Integrations\Sentry\SentryIntegration;
 use Hypervel\Tenancy\Integrations\Telescope\TelescopeIntegration;
-use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 use Hypervel\Tenancy\TenancyManager;
-use Hypervel\Tenancy\TenantRepository;
 
 class TenancyRuntimeInitializer
 {
@@ -50,19 +48,6 @@ class TenancyRuntimeInitializer
         protected SentryIntegration $sentry,
         protected ScoutIntegration $scout,
     ) {
-    }
-
-    /**
-     * Initialize a server worker before it accepts requests.
-     */
-    public function initializeWorker(): void
-    {
-        $this->initialize();
-
-        $domain = $this->container->make(SurfaceMatcher::class)->landlordRegistrableDomain();
-        if ($domain !== null) {
-            $this->container->make(TenantRepository::class)->ensureLandlordDomainIsAvailable($domain);
-        }
     }
 
     /**

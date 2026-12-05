@@ -4,17 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Tenancy;
 
-use Closure;
 use Hypervel\Cache\Exceptions\UnsupportedModelCacheStoreException;
 use Hypervel\Cache\SwooleTableManager;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Hypervel\Contracts\Console\Kernel as ConsoleKernel;
-use Hypervel\Contracts\Events\Dispatcher as EventDispatcher;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Http\Kernel as KernelContract;
-use Hypervel\Core\Events\AfterWorkerStart;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\SessionConfigurator;
@@ -96,10 +93,8 @@ use Hypervel\Tenancy\UnconfiguredDnsResolver;
 use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
-use JMac\Testing\Matching\Argument;
 use Monolog\Handler\TestHandler;
 use ReflectionProperty;
-use Swoole\Server as SwooleServer;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 
 use function Hypervel\Coroutine\parallel;
@@ -313,77 +308,6 @@ class TenancyServiceProviderTest extends TestCase
         $this->assertTrue(Blueprint::hasMacro('tenantUuid'));
         $this->assertTrue(Blueprint::hasMacro('tenantUnique'));
         $this->assertTrue(Blueprint::hasMacro('sameTenantForeign'));
-    }
-
-    public function testServerRuntimeInitializationRunsAfterWorkerStart(): void
-    {
-        $listener = null;
-        $resolved = false;
-        $events = Double::for(EventDispatcher::class)->strict();
-        $events->expects('listen')
-            ->with(
-                AfterWorkerStart::class,
-                Argument::capture($listener),
-            );
-        $initializer = Double::for(TenancyRuntimeInitializer::class)->strict();
-        $initializer->expects('initializeWorker');
-        $application = Double::for(Application::class, override: true)->strict();
-        $application->expects('runningInConsole')
-            ->returns(false);
-        $application->expects('make')
-            ->with(TenancyRuntimeInitializer::class)
-            ->resolves(function () use (&$resolved, $initializer): TenancyRuntimeInitializer {
-                $resolved = true;
-
-                return $initializer;
-            });
-        $application->expects('booted')->never();
-        $provider = new InspectableTenancyServiceProvider($application->instance());
-
-        $provider->registerRuntimeInitializationForTest($events);
-
-        $this->assertInstanceOf(Closure::class, $listener);
-        $this->assertFalse($resolved);
-        $listener(new AfterWorkerStart(
-            Double::for(SwooleServer::class)->strict(),
-            1,
-        ));
-        $this->assertTrue($resolved);
-    }
-
-    /**
-     * Assert console runtime initialization resolves at the booted boundary.
-     */
-    public function testConsoleRuntimeInitializationRunsWhenBooted(): void
-    {
-        $booted = null;
-        $resolved = false;
-        $events = Double::for(EventDispatcher::class)->strict();
-        $events->expects('listen')->never();
-        $initializer = Double::for(TenancyRuntimeInitializer::class)->strict();
-        $initializer->expects('initialize');
-        $application = Double::for(Application::class, override: true)->strict();
-        $application->expects('runningInConsole')
-            ->returns(true);
-        $application->expects('booted')
-            ->with(
-                Argument::capture($booted),
-            );
-        $application->expects('make')
-            ->with(TenancyRuntimeInitializer::class)
-            ->resolves(function () use (&$resolved, $initializer): TenancyRuntimeInitializer {
-                $resolved = true;
-
-                return $initializer;
-            });
-        $provider = new InspectableTenancyServiceProvider($application->instance());
-
-        $provider->registerRuntimeInitializationForTest($events);
-
-        $this->assertInstanceOf(Closure::class, $booted);
-        $this->assertFalse($resolved);
-        $booted();
-        $this->assertTrue($resolved);
     }
 
     /**
@@ -819,15 +743,6 @@ class InspectableTenancyServiceProvider extends TenancyServiceProvider
         KernelContract $kernel,
     ): void {
         $this->registerMiddleware($router, $kernel);
-    }
-
-    /**
-     * Register runtime initialization for inspection.
-     */
-    public function registerRuntimeInitializationForTest(
-        EventDispatcher $events,
-    ): void {
-        $this->registerRuntimeInitialization($events);
     }
 }
 
