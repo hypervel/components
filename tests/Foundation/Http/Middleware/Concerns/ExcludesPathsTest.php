@@ -8,6 +8,7 @@ use Hypervel\Context\RequestContext;
 use Hypervel\Foundation\Http\Middleware\Concerns\ExcludesPaths;
 use Hypervel\Http\Request;
 use Hypervel\Tests\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Exception\ConflictingHeadersException;
 use Symfony\Component\HttpFoundation\Exception\SuspiciousOperationException;
 
@@ -40,11 +41,47 @@ class ExcludesPathsTest extends TestCase
     public function testUrlAndPathAreResolvedOnceAcrossMultiplePatterns(): void
     {
         $request = CountingRequest::create('http://example.com/api/users');
-        $excluder = new ExcludesPathsTestExcluder(['missing', 'also-missing', 'api/*']);
+        $excluder = new ExcludesPathsTestExcluder(['http://other.test/*', '*/missing', 'also-missing', 'api/*']);
 
         $this->assertTrue($excluder->check($request));
         $this->assertSame(1, $request->fullUrlCalls);
         $this->assertSame(1, $request->decodedPathCalls);
+    }
+
+    public function testPathPatternsAreMatchedWithoutBuildingTheFullUrl(): void
+    {
+        $request = CountingRequest::create('http://example.com/api/users');
+        $excluder = new ExcludesPathsTestExcluder(['missing', 'horizon/*', 'api/*']);
+
+        $this->assertTrue($excluder->check($request));
+        $this->assertSame(0, $request->fullUrlCalls);
+        $this->assertSame(1, $request->decodedPathCalls);
+    }
+
+    #[DataProvider('patternProvider')]
+    public function testPatternsMatchAsTheFullUrlThenThePathWould(string $pattern): void
+    {
+        foreach (['http://example.com/up', 'https://example.com/horizon/jobs?page=2', 'http://example.com/'] as $url) {
+            $request = Request::create($url);
+            $trimmed = $pattern === '/' ? $pattern : trim($pattern, '/');
+
+            $this->assertSame(
+                $request->fullUrlIs($trimmed) || $request->is($trimmed),
+                (new ExcludesPathsTestExcluder([$pattern]))->check($request),
+                "Pattern [{$pattern}] matched [{$url}] differently."
+            );
+        }
+    }
+
+    /**
+     * @return array<int, array{string}>
+     */
+    public static function patternProvider(): array
+    {
+        return array_map(fn (string $pattern): array => [$pattern], [
+            'up', '/', '*/up', 'http:*', 'https:*', 'https://example.com/horizon/*',
+            'http://example.com/up', 'https://example.com/horizon/jobs?page=2',
+        ]);
     }
 
     public function testFullUrlMatchDoesNotResolveTheDecodedPath(): void

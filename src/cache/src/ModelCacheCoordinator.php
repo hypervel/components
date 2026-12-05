@@ -16,6 +16,7 @@ use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Collection;
+use RuntimeException;
 
 /**
  * Coordinate shared model cache fills and exact invalidations.
@@ -60,8 +61,11 @@ class ModelCacheCoordinator
     /**
      * Create a model cache coordinator.
      */
-    public function __construct(protected Container $container)
-    {
+    public function __construct(
+        protected Container $container,
+        protected bool $allowStackStores = false,
+        protected bool $throwOnFailedWrites = false,
+    ) {
     }
 
     /**
@@ -93,6 +97,7 @@ class ModelCacheCoordinator
         Closure $read,
         bool $cacheNull = true,
         ?Closure $writeCache = null,
+        ?int $nullTtl = null,
     ): mixed {
         if ($this->hasApplicableTransaction($source)) {
             return $read();
@@ -108,7 +113,7 @@ class ModelCacheCoordinator
         $lock = $this->lock($store, $key);
         $acquired = false;
         $result = $lock
-            ->get(function () use ($cache, $store, $key, $ttl, $read, $cacheNull, $writeCache, $lock, &$acquired): mixed {
+            ->get(function () use ($cache, $store, $key, $ttl, $read, $cacheNull, $writeCache, $nullTtl, $lock, &$acquired): mixed {
                 $acquired = true;
 
                 // A memoized read would repeat the miss above and hide a fill that
@@ -136,8 +141,14 @@ class ModelCacheCoordinator
                 }
 
                 $envelope = $this->envelope($value);
-                $published = ($writeCache === null ? $cache : $writeCache())
-                    ->put($key, $envelope, $ttl);
+                $writer = $writeCache === null ? $cache : $writeCache();
+                $published = $writer->put($key, $envelope, $value === null ? ($nullTtl ?? $ttl) : $ttl);
+
+                if (! $published && $this->throwOnFailedWrites) {
+                    $name = $writer instanceof Repository ? $writer->getName() : null;
+
+                    throw new RuntimeException(sprintf('Unable to write model cache key [%s] to store [%s].', $key, $name ?? $writer->getStore()::class));
+                }
 
                 if ($published && $writeCache === null) {
                     $this->rememberEnvelope($store, $key, $envelope);
@@ -257,17 +268,21 @@ class ModelCacheCoordinator
     }
 
     /**
-     * Get a refreshable model cache lock.
+     * Validate the store used for coordinated cache fills.
      *
      * @throws UnsupportedModelCacheStoreException
      */
-    private function lock(Store $store, string $key): RefreshableLock
+    public function ensureSupportedStore(Store $store): LockProvider
     {
         $validatedStore = $store instanceof MemoizedStore
             ? $store->getInnerStore()
             : $store;
 
-        if ($validatedStore instanceof StackStore || $validatedStore instanceof FailoverStore) {
+        if ($this->allowStackStores && $validatedStore instanceof StackStore && ! $validatedStore->supportsCoordinatedFills()) {
+            throw new UnsupportedModelCacheStoreException(sprintf('Coordinated fills for [%s] require a positive TTL cap on each non-memoized upper layer and a stable lock-capable bottom store.', $validatedStore::class));
+        }
+
+        if (($validatedStore instanceof StackStore && ! $this->allowStackStores) || $validatedStore instanceof FailoverStore) {
             throw new UnsupportedModelCacheStoreException(sprintf(
                 'Model caching does not support cache store [%s] because stack and failover stores cannot guarantee that cached values and locks use the same backend.',
                 $validatedStore::class,
@@ -281,6 +296,15 @@ class ModelCacheCoordinator
             ));
         }
 
+        return $validatedStore;
+    }
+
+    /**
+     * Get a refreshable model cache lock.
+     */
+    private function lock(Store $store, string $key): RefreshableLock
+    {
+        $validatedStore = $this->ensureSupportedStore($store);
         $lock = $validatedStore->lock($this->lockKey($key), self::FILL_LOCK_SECONDS);
 
         if (! $lock instanceof RefreshableLock) {

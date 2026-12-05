@@ -525,3 +525,57 @@ jobs:
         run: |
           touch /tmp/testing.sqlite
           bin/run-database-tests.sh sqlite
+
+  tenancy_archives:
+    name: Tenancy archive interoperability
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      image: ghcr.io/hypervel/components-ci:php8.4-swoole-nightly
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: password
+          MYSQL_DATABASE: testing
+        options: >-
+          --health-cmd "mysqladmin ping -h localhost"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: password
+          MARIADB_DATABASE: testing
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg18
+        env:
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: testing
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/log-trigger-context
+      - name: Install dependencies
+        run: COMPOSER_MEMORY_LIMIT=-1 composer install --prefer-dist -n -o
+      - name: Round-trip archives across all database pairs
+        env:
+          MYSQL_HOST: mysql
+          MYSQL_DATABASE: testing
+          MYSQL_USERNAME: root
+          MYSQL_PASSWORD: password
+          MARIADB_HOST: mariadb
+          MARIADB_DATABASE: testing
+          MARIADB_USERNAME: root
+          MARIADB_PASSWORD: password
+          POSTGRES_HOST: postgres
+          POSTGRES_DATABASE: testing
+          POSTGRES_USERNAME: postgres
+          POSTGRES_PASSWORD: password
+        run: vendor/bin/phpunit --fail-on-skipped tests/Integration/Tenancy/CrossDatabase

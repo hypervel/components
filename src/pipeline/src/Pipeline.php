@@ -189,11 +189,23 @@ class Pipeline implements PipelineContract, Transient
                     $method = $this->method;
 
                     if ($pipe instanceof PipeDescriptor) {
-                        $parameters = $pipe->parameters === []
-                            ? [$passable, $stack]
-                            : array_merge([$passable, $stack], $pipe->parameters);
                         $method = $pipe->method ?? $method;
-                        $pipe = $this->getContainer()->make($pipe->name);
+                        $instance = $this->getContainer()->make($pipe->name);
+
+                        // Most middleware take no parameters, so the usual pipe is called without building and unpacking an argument list.
+                        if ($pipe->parameters === []) {
+                            // A pipe that takes its value by reference must not replace the passable handed to handleException().
+                            $value = $passable;
+
+                            return $this->handleCarry(
+                                method_exists($instance, $method)
+                                    ? $instance->{$method}($value, $stack)
+                                    : $instance($value, $stack)
+                            );
+                        }
+
+                        $parameters = array_merge([$passable, $stack], $pipe->parameters);
+                        $pipe = $instance;
                     } elseif (is_callable($pipe)) {
                         // If the pipe is a callable, then we will call it directly, but otherwise we
                         // will resolve the pipes out of the dependency container and call it with

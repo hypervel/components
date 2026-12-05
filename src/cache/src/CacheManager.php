@@ -375,14 +375,20 @@ class CacheManager implements FactoryContract
      */
     protected function createSwooleDriver(array $config): Repository
     {
-        $tableState = $this->app->make(SwooleTableManager::class)->get($config['table']);
-        $store = new SwooleStore(
-            $tableState,
+        $tables = $this->app->make(SwooleTableManager::class);
+        $table = $config['table'];
+        $tables->ensureAvailable($table);
+        $policy = $this->serializableClassPolicy;
+
+        // Console commands may inspect the store without ever using the table.
+        // Keep initialization free of yielding I/O so another coroutine cannot enter it.
+        $store = lazy(SwooleStore::class, static fn (): array => [
+            $tables->get($table),
             $config['memory_limit_buffer'] ?? 0.05,
             $config['eviction_policy'] ?? SwooleStore::EVICTION_POLICY_LRU,
             $config['eviction_proportion'] ?? 0.05,
-            serializableClassPolicy: $this->serializableClassPolicy,
-        );
+            $policy,
+        ]);
 
         return $this->repository($store, $config);
     }

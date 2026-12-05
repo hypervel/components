@@ -6,10 +6,12 @@ namespace Hypervel\Tests\Http\Middleware;
 
 use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
+use Hypervel\Context\RequestContext;
 use Hypervel\Http\Middleware\HandleCors;
 use Hypervel\Http\Request;
 use Hypervel\Http\Response;
 use Hypervel\Tests\TestCase;
+use Symfony\Component\HttpFoundation\Exception\ConflictingHeadersException;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 use function Hypervel\Coroutine\parallel;
@@ -213,7 +215,12 @@ class HandleCorsTest extends TestCase
 
             $this->assertSame('http://custom.example.com', $response->headers->get('Access-Control-Allow-Origin'));
             $this->assertSame(204, $response->getStatusCode());
+            $this->assertContains('Origin', $response->getVary());
             $this->assertSame(1, $resolverCalls);
+
+            $actual = $this->dispatchRequest('GET', 'tenant/ping', ['Origin' => 'http://custom.example.com']);
+            $this->assertContains('Origin', $actual->getVary());
+            $this->assertSame(2, $resolverCalls);
         } finally {
             HandleCors::flushState();
         }
@@ -352,12 +359,27 @@ class HandleCorsTest extends TestCase
         $request->headers->set('Access-Control-Request-Method', 'POST');
 
         $response = $this->makeMiddleware([
-            'paths' => ['missing', 'also-missing', 'api/*'],
+            'paths' => ['http://other.test/*', '*/missing', 'also-missing', 'api/*'],
         ])->handle($request, fn () => new Response('', 200));
 
         $this->assertSame('http://localhost', $response->headers->get('Access-Control-Allow-Origin'));
         $this->assertSame(1, $request->fullUrlCalls);
         $this->assertSame(1, $request->decodedPathCalls);
+    }
+
+    public function testConflictingForwardedHeadersAreRejectedForCorsPathPatterns(): void
+    {
+        $request = Request::create('http://localhost/api/ping', 'GET', [], [], [], [
+            'REMOTE_ADDR' => '10.0.0.1',
+            'HTTP_FORWARDED' => 'for=1.2.3.4;proto=https',
+            'HTTP_X_FORWARDED_PROTO' => 'http',
+        ]);
+        RequestContext::set($request);
+        Request::setTrustedProxies(['10.0.0.1'], Request::HEADER_FORWARDED | Request::HEADER_X_FORWARDED_PROTO);
+
+        $this->expectException(ConflictingHeadersException::class);
+
+        $this->makeMiddleware(['paths' => ['api/*']])->handle($request, fn () => new Response('', 200));
     }
 
     public function testAbsoluteCorsUrlMatchDoesNotResolveTheDecodedPath(): void

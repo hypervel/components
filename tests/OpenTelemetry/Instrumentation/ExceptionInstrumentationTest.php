@@ -20,6 +20,7 @@ use Hypervel\OpenTelemetry\Support\ProcessIdentity;
 use Hypervel\OpenTelemetry\Support\RequestTelemetryState;
 use Hypervel\OpenTelemetry\Support\UserContextResolver;
 use Hypervel\Support\Lottery;
+use Hypervel\Tests\OpenTelemetry\Fixtures\CountsMetricDataPoints;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
@@ -56,6 +57,7 @@ use Throwable;
 
 class ExceptionInstrumentationTest extends TestCase
 {
+    use CountsMetricDataPoints;
     use VerifiesDoubles;
 
     private ContextStorageInterface&ExecutionContextAwareInterface $previousStorage;
@@ -282,7 +284,8 @@ class ExceptionInstrumentationTest extends TestCase
         $this->handler->report(new SelfReportingInstrumentationException);
 
         $this->assertCount(0, $this->records);
-        $this->assertSame([], $this->metric('hypervel.exceptions')->data->dataPoints);
+        $this->metricReader->collect();
+        $this->assertSame(0, $this->pointCount($this->metricExporter->collect(), 'hypervel.exceptions'));
     }
 
     public function testEnrichersRunInOrderAndOrdinaryFailuresDoNotPreventEmission(): void

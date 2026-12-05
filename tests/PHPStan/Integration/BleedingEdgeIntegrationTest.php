@@ -18,7 +18,7 @@ class BleedingEdgeIntegrationTest extends IntegrationTest
         yield [
             __DIR__ . '/data/bleeding-edge/collections.php',
             [
-                27 => ['Parameter #1 ...$values of method Hypervel\Support\Collection<int,int>::push() expects int, string given.'],
+                28 => ["Parameter #1 \$ints of function BleedingEdgeCollectionsIntegration\\takeInts expects Hypervel\\Support\\Collection<int, int>, Hypervel\\Support\\Collection<int, 'one'> given."],
             ],
         ];
     }

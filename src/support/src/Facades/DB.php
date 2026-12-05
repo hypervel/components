@@ -133,7 +133,7 @@ use Hypervel\Support\Attributes\BootOnly;
  * @method static TReturn withoutAffectingStickiness<TReturn>((\Closure(\Hypervel\Database\Connection): TReturn) $callback)
  * @method static TReturn withoutPretending<TReturn>((\Closure(): TReturn) $callback)
  * @method static TReturn withoutTablePrefix<TReturn>((\Closure(\Hypervel\Database\Connection): TReturn) $callback)
- * @method static TReturn withPinnedSession<TReturn>((\Closure(): TReturn) $callback)
+ * @method static TReturn withPinnedSession<TReturn>((\Closure(): TReturn) $callback, bool $reconnect = true)
  * @method static void bindValues(\PDOStatement $statement, array $bindings)
  * @method static void configureSessionUsing(\Hypervel\Database\SessionConfigurator $configurator)
  * @method static \PDO getPdo()

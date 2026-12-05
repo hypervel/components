@@ -3811,10 +3811,22 @@ class Builder implements BuilderContract
      */
     public function ensureLimitedIterationOrdersById(string $column, bool $descending): void
     {
-        $first = ($this->unions ? $this->unionOrders : $this->orders)[0] ?? null;
+        if ($this->getLimit() !== 0 && ($this->getLimit() !== null || $this->getOffset())
+            && ! $this->canIterateById($column, $descending)) {
+            throw new InvalidArgumentException('Cannot limit an ID-based iteration by another order. Select the rows with fromSub() first, then iterate them.');
+        }
+    }
 
-        if ($first === null || $this->getLimit() === 0 || ($this->getLimit() === null && ! $this->getOffset())) {
-            return;
+    /**
+     * Determine whether ID pagination preserves the leading order.
+     *
+     * @internal
+     */
+    public function canIterateById(string $column, bool $descending = false): bool
+    {
+        $first = ($this->unions ? $this->unionOrders : $this->orders)[0] ?? null;
+        if ($first === null) {
+            return true;
         }
 
         $source = fn (string $name): string => Str::chopStart(
@@ -3823,10 +3835,9 @@ class Builder implements BuilderContract
         );
 
         // Compare source names without conflating equally named columns from different joins.
-        if (! is_string($first['column'] ?? null) || $source($first['column']) !== $source($this->resolveKeysetOrderColumn($column))
-            || ($first['direction'] ?? null) !== ($descending ? 'desc' : 'asc')) {
-            throw new InvalidArgumentException('Cannot limit an ID-based iteration by another order. Select the rows with fromSub() first, then iterate them.');
-        }
+        return is_string($first['column'] ?? null)
+            && ($first['direction'] ?? null) === ($descending ? 'desc' : 'asc')
+            && $source($first['column']) === $source($this->resolveKeysetOrderColumn($column));
     }
 
     /**

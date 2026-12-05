@@ -102,9 +102,9 @@ class ConnectionLease implements NonCopyableContext
             $pdo = $physicalConnection->resolveRawPdo($read);
 
             // A PDO-first extension may resolve its constructor argument eagerly.
-            if (isset($this->connection)) { // @phpstan-ignore isset.initializedProperty (PDO resolvers may run during construction.)
+            if (isset($this->connection)) { // @phpstan-ignore property.uninitializedReadonly (@TODO: Remove once the minimum PHPStan version includes the fix for https://github.com/phpstan/phpstan/issues/15961.)
                 /** @var PdoConnection $connection */
-                $connection = $this->connection;
+                $connection = $this->connection; // @phpstan-ignore property.uninitializedReadonly (@TODO: Remove once the minimum PHPStan version includes the fix for https://github.com/phpstan/phpstan/issues/15961.)
                 $connection->attachPdoResources($physicalConnection);
                 $pooledConnection->dispatchConnectionEstablishedEvent();
 
@@ -114,7 +114,7 @@ class ConnectionLease implements NonCopyableContext
 
             return $pdo;
         } catch (Throwable $exception) {
-            if (isset($this->connection)) { // @phpstan-ignore isset.initializedProperty (PDO resolvers may run during construction.)
+            if (isset($this->connection)) { // @phpstan-ignore property.uninitializedReadonly (@TODO: Remove once the minimum PHPStan version includes the fix for https://github.com/phpstan/phpstan/issues/15961.)
                 $this->discardAfterFailure($exception);
             }
 

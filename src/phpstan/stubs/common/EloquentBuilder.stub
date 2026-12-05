@@ -126,12 +126,12 @@ class Builder
     /**
      * Add a polymorphic relationship count / exists condition to the query.
      *
-     * @template TMorphModel of Model
+     * @template TRelatedModel of Model
      * @template TType of string
      *
-     * @param  MorphTo<*, *>|string  $relation
-     * @param  array<int, class-string<TMorphModel>|TType>|class-string<TMorphModel>|TType  $types
-     * @param  null|(Closure(model-query-of<TMorphModel>, string): mixed)  $callback
+     * @param  MorphTo<TRelatedModel, *>|string  $relation
+     * @param  array<int, TType>|TType  $types
+     * @param  null|(Closure((TType is class-string<Model> ? model-query-of<new<TType>> : model-query-of<TRelatedModel>), string): mixed)  $callback
      * @return $this
      */
     public function hasMorph(MorphTo|string $relation, string|array $types, string $operator = '>=', Expression|int $count = 1, string $boolean = 'and', ?Closure $callback = null): static;
@@ -139,12 +139,12 @@ class Builder
     /**
      * Add a polymorphic relationship count / exists condition to the query.
      *
-     * @template TMorphModel of Model
+     * @template TRelatedModel of Model
      * @template TType of string
      *
-     * @param  MorphTo<*, *>|string  $relation
-     * @param  array<int, class-string<TMorphModel>|TType>|class-string<TMorphModel>|TType  $types
-     * @param  null|(Closure(model-query-of<TMorphModel>, string): mixed)  $callback
+     * @param  MorphTo<TRelatedModel, *>|string  $relation
+     * @param  array<int, TType>|TType  $types
+     * @param  null|(Closure((TType is class-string<Model> ? model-query-of<new<TType>> : model-query-of<TRelatedModel>), string): mixed)  $callback
      * @return $this
      */
     public function doesntHaveMorph(MorphTo|string $relation, string|array $types, string $boolean = 'and', ?Closure $callback = null): static;
@@ -152,12 +152,12 @@ class Builder
     /**
      * Add a polymorphic relationship count / exists condition to the query with where clauses.
      *
-     * @template TMorphModel of Model
+     * @template TRelatedModel of Model
      * @template TType of string
      *
-     * @param  MorphTo<*, *>|string  $relation
-     * @param  array<int, class-string<TMorphModel>|TType>|class-string<TMorphModel>|TType  $types
-     * @param  null|(Closure(model-query-of<TMorphModel>, string): mixed)  $callback
+     * @param  MorphTo<TRelatedModel, *>|string  $relation
+     * @param  array<int, TType>|TType  $types
+     * @param  null|(Closure((TType is class-string<Model> ? model-query-of<new<TType>> : model-query-of<TRelatedModel>), string): mixed)  $callback
      * @return $this
      */
     public function whereHasMorph(MorphTo|string $relation, string|array $types, ?Closure $callback = null, string $operator = '>=', Expression|int $count = 1): static;
@@ -165,12 +165,12 @@ class Builder
     /**
      * Add a polymorphic relationship count / exists condition to the query with where clauses and an "or".
      *
-     * @template TMorphModel of Model
+     * @template TRelatedModel of Model
      * @template TType of string
      *
-     * @param  MorphTo<*, *>|string  $relation
-     * @param  array<int, class-string<TMorphModel>|TType>|class-string<TMorphModel>|TType  $types
-     * @param  null|(Closure(model-query-of<TMorphModel>, string): mixed)  $callback
+     * @param  MorphTo<TRelatedModel, *>|string  $relation
+     * @param  array<int, TType>|TType  $types
+     * @param  null|(Closure((TType is class-string<Model> ? model-query-of<new<TType>> : model-query-of<TRelatedModel>), string): mixed)  $callback
      * @return $this
      */
     public function orWhereHasMorph(MorphTo|string $relation, string|array $types, ?Closure $callback = null, string $operator = '>=', Expression|int $count = 1): static;
@@ -178,12 +178,12 @@ class Builder
     /**
      * Add a polymorphic relationship count / exists condition to the query with where clauses.
      *
-     * @template TMorphModel of Model
+     * @template TRelatedModel of Model
      * @template TType of string
      *
-     * @param  MorphTo<*, *>|string  $relation
-     * @param  array<int, class-string<TMorphModel>|TType>|class-string<TMorphModel>|TType  $types
-     * @param  null|(Closure(model-query-of<TMorphModel>, string): mixed)  $callback
+     * @param  MorphTo<TRelatedModel, *>|string  $relation
+     * @param  array<int, TType>|TType  $types
+     * @param  null|(Closure((TType is class-string<Model> ? model-query-of<new<TType>> : model-query-of<TRelatedModel>), string): mixed)  $callback
      * @return $this
      */
     public function whereDoesntHaveMorph(MorphTo|string $relation, string|array $types, ?Closure $callback = null): static;
@@ -191,12 +191,12 @@ class Builder
     /**
      * Add a polymorphic relationship count / exists condition to the query with where clauses and an "or".
      *
-     * @template TMorphModel of Model
+     * @template TRelatedModel of Model
      * @template TType of string
      *
-     * @param  MorphTo<*, *>|string  $relation
-     * @param  array<int, class-string<TMorphModel>|TType>|class-string<TMorphModel>|TType  $types
-     * @param  null|(Closure(model-query-of<TMorphModel>, string): mixed)  $callback
+     * @param  MorphTo<TRelatedModel, *>|string  $relation
+     * @param  array<int, TType>|TType  $types
+     * @param  null|(Closure((TType is class-string<Model> ? model-query-of<new<TType>> : model-query-of<TRelatedModel>), string): mixed)  $callback
      * @return $this
      */
     public function orWhereDoesntHaveMorph(MorphTo|string $relation, string|array $types, ?Closure $callback = null): static;
@@ -252,12 +252,12 @@ class Builder
     /**
      * Add a polymorphic relationship condition to the query with a where clause.
      *
-     * @template TMorphModel of Model
+     * @template TRelatedModel of Model
      * @template TType of string
      *
-     * @param  MorphTo<*, *>|string  $relation
-     * @param  array<int, class-string<TMorphModel>|TType>|class-string<TMorphModel>|TType  $types
-     * @param  array<mixed>|(Closure(model-query-of<TMorphModel>): mixed)|Expression|string  $column
+     * @param  MorphTo<TRelatedModel, *>|string  $relation
+     * @param  array<int, TType>|TType  $types
+     * @param  array<mixed>|(Closure((TType is class-string<Model> ? model-query-of<new<TType>> : model-query-of<TRelatedModel>)): mixed)|Expression|string  $column
      * @return $this
      */
     public function whereMorphRelation(MorphTo|string $relation, string|array $types, Closure|string|array|Expression $column, mixed $operator = null, mixed $value = null): static;
@@ -265,12 +265,12 @@ class Builder
     /**
      * Add a polymorphic relationship condition to the query with an "or where" clause.
      *
-     * @template TMorphModel of Model
+     * @template TRelatedModel of Model
      * @template TType of string
      *
-     * @param  MorphTo<*, *>|string  $relation
-     * @param  array<int, class-string<TMorphModel>|TType>|class-string<TMorphModel>|TType  $types
-     * @param  array<mixed>|(Closure(model-query-of<TMorphModel>): mixed)|Expression|string  $column
+     * @param  MorphTo<TRelatedModel, *>|string  $relation
+     * @param  array<int, TType>|TType  $types
+     * @param  array<mixed>|(Closure((TType is class-string<Model> ? model-query-of<new<TType>> : model-query-of<TRelatedModel>)): mixed)|Expression|string  $column
      * @return $this
      */
     public function orWhereMorphRelation(MorphTo|string $relation, string|array $types, Closure|string|array|Expression $column, mixed $operator = null, mixed $value = null): static;
@@ -278,12 +278,12 @@ class Builder
     /**
      * Add a polymorphic relationship condition to the query with a doesn't have clause.
      *
-     * @template TMorphModel of Model
+     * @template TRelatedModel of Model
      * @template TType of string
      *
-     * @param  MorphTo<*, *>|string  $relation
-     * @param  array<int, class-string<TMorphModel>|TType>|class-string<TMorphModel>|TType  $types
-     * @param  array<mixed>|(Closure(model-query-of<TMorphModel>): mixed)|Expression|string  $column
+     * @param  MorphTo<TRelatedModel, *>|string  $relation
+     * @param  array<int, TType>|TType  $types
+     * @param  array<mixed>|(Closure((TType is class-string<Model> ? model-query-of<new<TType>> : model-query-of<TRelatedModel>)): mixed)|Expression|string  $column
      * @return $this
      */
     public function whereMorphDoesntHaveRelation(MorphTo|string $relation, string|array $types, Closure|string|array|Expression $column, mixed $operator = null, mixed $value = null): static;
@@ -291,12 +291,12 @@ class Builder
     /**
      * Add a polymorphic relationship condition to the query with an "or doesn't have" clause.
      *
-     * @template TMorphModel of Model
+     * @template TRelatedModel of Model
      * @template TType of string
      *
-     * @param  MorphTo<*, *>|string  $relation
-     * @param  array<int, class-string<TMorphModel>|TType>|class-string<TMorphModel>|TType  $types
-     * @param  array<mixed>|(Closure(model-query-of<TMorphModel>): mixed)|Expression|string  $column
+     * @param  MorphTo<TRelatedModel, *>|string  $relation
+     * @param  array<int, TType>|TType  $types
+     * @param  array<mixed>|(Closure((TType is class-string<Model> ? model-query-of<new<TType>> : model-query-of<TRelatedModel>)): mixed)|Expression|string  $column
      * @return $this
      */
     public function orWhereMorphDoesntHaveRelation(MorphTo|string $relation, string|array $types, Closure|string|array|Expression $column, mixed $operator = null, mixed $value = null): static;
