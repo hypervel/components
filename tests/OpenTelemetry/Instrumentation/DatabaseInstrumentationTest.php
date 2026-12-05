@@ -15,6 +15,7 @@ use Hypervel\OpenTelemetry\Instrumentation\DatabaseInstrumentation;
 use Hypervel\OpenTelemetry\Support\ExceptionContextRegistry;
 use Hypervel\OpenTelemetry\Support\OperationOrigin;
 use Hypervel\OpenTelemetry\Support\ProcessIdentity;
+use Hypervel\Tests\OpenTelemetry\Fixtures\CountsMetricDataPoints;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -46,6 +47,7 @@ use RuntimeException;
 
 class DatabaseInstrumentationTest extends TestCase
 {
+    use CountsMetricDataPoints;
     use VerifiesDoubles;
 
     private ContextStorageInterface&ExecutionContextAwareInterface $previousStorage;
@@ -286,7 +288,7 @@ class DatabaseInstrumentationTest extends TestCase
         $this->assertSame(0, $this->clock->calls);
         $this->assertCount(0, $this->spanExporter->getSpans());
         $this->metricReader->collect();
-        $this->assertCount(0, $this->metric(DbMetrics::DB_CLIENT_OPERATION_DURATION)->data->dataPoints);
+        $this->assertSame(0, $this->pointCount($this->metricExporter->collect(), DbMetrics::DB_CLIENT_OPERATION_DURATION));
     }
 
     public function testMetricsOnlyModeSkipsEveryTraceOnlyDetail(): void
