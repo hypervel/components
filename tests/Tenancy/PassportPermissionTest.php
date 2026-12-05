@@ -11,8 +11,6 @@ use Hypervel\Passport\ClientRepository;
 use Hypervel\Passport\Http\Middleware\EnsureClientIsResourceOwner;
 use Hypervel\Passport\Passport;
 use Hypervel\Permission\Middleware\PermissionMiddleware;
-use Hypervel\Permission\Models\Permission;
-use Hypervel\Permission\Models\Role;
 use Hypervel\Permission\PermissionServiceProvider;
 use Hypervel\Permission\Traits\HasRoles;
 use Hypervel\Support\Facades\DB;
@@ -20,6 +18,8 @@ use Hypervel\Support\Facades\Route;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantAccessGrantManager;
 use Hypervel\Tests\Tenancy\Fixtures\Passport\SharedClient;
+use Hypervel\Tests\Tenancy\Fixtures\TenancyPermission;
+use Hypervel\Tests\Tenancy\Fixtures\TenancyRole;
 
 class PassportPermissionTest extends PassportTestCase
 {
@@ -40,6 +40,8 @@ class PassportPermissionTest extends PassportTestCase
         Passport::useClientModel(PassportPermissionClient::class);
         $app->make('config')->set([
             'permission.use_passport_client_credentials' => true,
+            'permission.models.role' => TenancyRole::class,
+            'permission.models.permission' => TenancyPermission::class,
             'permission.cache.store' => 'file',
             'tenancy.cache.store' => 'file',
             'tenancy.urls.origin_role' => null,
@@ -76,8 +78,8 @@ class PassportPermissionTest extends PassportTestCase
         foreach ([$first, $second] as $tenant) {
             $grants->grant($client, $tenant);
             $tenancy->setTenant($tenant);
-            $permission = Permission::create(['name' => 'read-reports', 'guard_name' => 'passport']);
-            $role = Role::create(['name' => 'report-reader', 'guard_name' => 'passport']);
+            $permission = TenancyPermission::create(['name' => 'read-reports', 'guard_name' => 'passport']);
+            $role = TenancyRole::create(['name' => 'report-reader', 'guard_name' => 'passport']);
             $role->givePermissionTo($permission);
 
             if ($tenant->is($first)) {

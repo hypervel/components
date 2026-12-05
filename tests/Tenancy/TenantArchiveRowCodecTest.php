@@ -683,6 +683,24 @@ class TenantArchiveRowCodecTest extends TestCase
         ));
     }
 
+    #[DataProvider('jsonNumbers')]
+    public function testJsonNumbersMatchDestinationPrecision(string $driver, string $left, string $right, bool $equal): void
+    {
+        $node = $this->node($driver, [$this->column('document', 'json', 'json')]);
+
+        $this->assertSame($equal, $this->codec()->matches($node, ['document' => $left], ['document' => $right]));
+    }
+
+    public static function jsonNumbers(): iterable
+    {
+        yield 'PostgreSQL integer' => ['pgsql', '9223372036854775808', '9223372036854775809', false];
+        yield 'PostgreSQL decimal' => ['pgsql', '1.00000000000000001', '1.00000000000000002', false];
+        yield 'MySQL unsigned integer' => ['mysql', '18446744073709551614', '18446744073709551615', false];
+        yield 'MySQL double' => ['mysql', '0.1000000000000000001', '0.1', true];
+        yield 'equivalent decimal' => ['mysql', '10', '1e1', true];
+        yield 'escaped string and number' => ['pgsql', '{"123":"\u0031"}', '{"123":1}', false];
+    }
+
     /**
      * Keep text-fallback JSON comparison exact.
      */

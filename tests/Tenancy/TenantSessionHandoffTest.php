@@ -796,6 +796,7 @@ class TenantSessionHandoffTest extends TestCase
         if (in_array(
             $failure,
             [
+                'impersonation',
                 'host',
                 'role_guard',
                 'role_session',
@@ -837,6 +838,17 @@ class TenantSessionHandoffTest extends TestCase
             },
         );
 
+        $request = Request::create("https://{$currentDomain->hostname}");
+        if ($failure === 'impersonation') {
+            $request->setHypervelSession($this->app->make('session')->driver());
+            $request->session()->put('_tenancy.impersonation.v1', [
+                'source_actor_type' => 'staff',
+                'source_actor_id' => (string) Str::uuid7(),
+                'token_id' => (string) Str::uuid7(),
+            ]);
+            RequestContext::set($request);
+        }
+
         try {
             $this->service(
                 $guards,
@@ -844,7 +856,7 @@ class TenantSessionHandoffTest extends TestCase
                 Double::for(TenantOriginGenerator::class)->strict(),
                 $events,
             )->consume(
-                Request::create("https://{$currentDomain->hostname}"),
+                $request,
                 $token,
             );
             $this->fail("Expected {$failure} validation to reject the token.");
@@ -862,6 +874,7 @@ class TenantSessionHandoffTest extends TestCase
      */
     public static function postClaimRejections(): iterable
     {
+        yield 'impersonated destination' => ['impersonation', 'impersonation_active'];
         yield 'wrong host' => ['host', 'host_mismatch'];
         yield 'current role guard drift' => [
             'role_guard',

@@ -117,7 +117,7 @@ class TenantTableGraphTest extends TestCase
 
         $this->assertTrue($root->rlsExempt);
         $this->assertSame(TenantRootTransformer::class, $root->transformer);
-        $this->assertSame('2', $root->transformerVersion);
+        $this->assertSame('3', $root->transformerVersion);
         $this->assertTrue($domains->rlsExempt);
         $this->assertSame(PurgeStrategy::ViaModel, $domains->purge);
         $this->assertSame(TenantDomain::class, $domains->purgeModel);

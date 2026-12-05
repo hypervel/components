@@ -60,12 +60,7 @@ class PurgeTenant
                         : $query
                             ->where('tenant_id', $tenantKey)
                             ->count();
-                    $tables[] = new TenantPurgePlanTable(
-                        table: $node->table,
-                        strategy: $node->purge,
-                        deferredColumns: $node->deferredColumns(),
-                        estimatedRows: $estimatedRows,
-                    );
+                    $tables[] = TenantPurgePlanTable::fromNode($node, $estimatedRows);
                 }
 
                 return new TenantPurgePlan($tables);
@@ -108,6 +103,7 @@ class PurgeTenant
                 tenantKey: $tenantKey,
                 operationUuid: $operationUuid,
                 initial: true,
+                planFingerprint: $reviewedPlan->fingerprint(),
                 timeout: $this->config->integer(
                     'tenancy.data_operations.timeout',
                 ),
@@ -168,10 +164,7 @@ class PurgeTenant
             if (
                 $reviewed === null
                 || $current === null
-                || $reviewed->table !== $current->table
-                || $reviewed->strategy !== $current->purge
-                || $reviewed->deferredColumns
-                    !== $current->deferredColumns()
+                || $reviewed->definition() !== TenantPurgePlanTable::fromNode($current)->definition()
             ) {
                 throw TenantDataOperationException::purgePlanChanged(
                     $tenantKey,

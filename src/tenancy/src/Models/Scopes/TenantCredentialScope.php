@@ -35,7 +35,7 @@ class TenantCredentialScope implements Scope
         }
 
         $builder->where(
-            $model->qualifyColumn('tenant_id'),
+            $builder->qualifyColumn('tenant_id'),
             $tenantKey,
         );
     }

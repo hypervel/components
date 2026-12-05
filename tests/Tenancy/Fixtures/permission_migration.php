@@ -29,7 +29,7 @@ return new class extends Migration {
         throw_if($teams && $teamForeignKey === '', 'Error: team_foreign_key on config/permission.php not loaded. Run [php artisan config:clear] and try again.');
 
         Schema::create($tableNames['permissions'], static function (Blueprint $table): void {
-            $table->id();
+            $table->uuid('id')->primary();
             $table->tenantUuid();
             $table->tenantUnique('id');
             $table->string('name');
@@ -40,7 +40,7 @@ return new class extends Migration {
         });
 
         Schema::create($tableNames['roles'], static function (Blueprint $table) use ($teams, $teamForeignKey): void {
-            $table->id();
+            $table->uuid('id')->primary();
             $table->tenantUuid();
             $table->tenantUnique('id');
 
@@ -62,7 +62,7 @@ return new class extends Migration {
 
         Schema::create($tableNames['model_has_permissions'], static function (Blueprint $table) use ($tableNames, $modelMorphKey, $pivotPermission, $teams, $teamForeignKey): void {
             $table->tenantUuid();
-            $table->unsignedBigInteger($pivotPermission);
+            $table->uuid($pivotPermission);
             $table->string('model_type');
             $table->uuid($modelMorphKey);
             $table->boolean('is_denied')->default(false);
@@ -83,7 +83,7 @@ return new class extends Migration {
 
         Schema::create($tableNames['model_has_roles'], static function (Blueprint $table) use ($tableNames, $modelMorphKey, $pivotRole, $teams, $teamForeignKey): void {
             $table->tenantUuid();
-            $table->unsignedBigInteger($pivotRole);
+            $table->uuid($pivotRole);
             $table->string('model_type');
             $table->uuid($modelMorphKey);
             $table->index([$modelMorphKey, 'model_type'], 'model_has_roles_model_id_model_type_index');
@@ -103,8 +103,8 @@ return new class extends Migration {
 
         Schema::create($tableNames['role_has_permissions'], static function (Blueprint $table) use ($tableNames, $pivotRole, $pivotPermission): void {
             $table->tenantUuid();
-            $table->unsignedBigInteger($pivotPermission);
-            $table->unsignedBigInteger($pivotRole);
+            $table->uuid($pivotPermission);
+            $table->uuid($pivotRole);
             $table->boolean('is_denied')->default(false);
 
             $table->sameTenantForeign($tableNames['permissions'], $pivotPermission)

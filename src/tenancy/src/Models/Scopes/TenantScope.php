@@ -32,7 +32,7 @@ class TenantScope implements Scope
             ?? throw TenantContextMissingException::forQuery($model::class);
 
         $builder->where(
-            $model->qualifyColumn('tenant_id'),
+            $builder->qualifyColumn('tenant_id'),
             $tenantKey,
         );
     }

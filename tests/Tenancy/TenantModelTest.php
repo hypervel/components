@@ -726,7 +726,7 @@ class TenantModelTest extends TestCase
 
         $this->assertSame(
             [$currentRecord->id],
-            TenantOwnedRecord::query()->get()->modelKeys(),
+            TenantOwnedRecord::query()->from('tenant_owned_records as records')->get()->modelKeys(),
         );
         $this->assertSame(
             [$currentRecord->id],

@@ -220,6 +220,10 @@ class TenantSessionHandoff
             $this->reject($request, null, 'token_unavailable');
         }
 
+        if ($this->impersonation->current() !== null) {
+            $this->reject($request, $handoff->id, 'impersonation_active');
+        }
+
         $resolution = $this->tenancy->resolution();
         $tenant = $this->tenancy->tenant();
 

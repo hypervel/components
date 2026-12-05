@@ -9,7 +9,6 @@ use Closure;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\Validation\CompilableRules;
 use Hypervel\Support\Traits\Conditionable;
-use Hypervel\Tenancy\Contracts\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Validation\ClosureValidationRule;
 use Hypervel\Validation\Rules\Exists;
@@ -26,7 +25,6 @@ abstract class TenantPresenceRule implements CompilableRules
     public function __construct(
         protected TenancyManager $tenancy,
         protected Exists|Unique $rule,
-        protected Tenant|string|null $tenant = null,
     ) {
     }
 
@@ -133,11 +131,7 @@ abstract class TenantPresenceRule implements CompilableRules
         mixed $data = null,
         mixed $context = null,
     ): stdClass {
-        $tenantKey = match (true) {
-            $this->tenant instanceof Tenant => $this->tenant->getTenantKey(),
-            is_string($this->tenant) => $this->tenant,
-            default => $this->tenancy->tenantKey(),
-        };
+        $tenantKey = $this->tenancy->tenantKey();
 
         if ($tenantKey === null) {
             $message = $this->validationMessage();

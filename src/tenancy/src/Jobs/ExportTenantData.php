@@ -38,6 +38,7 @@ class ExportTenantData implements NotTenantAware, ShouldQueue
         public int $timeout,
         public int $tries,
         public array $backoff,
+        public ?string $commitId = null,
     ) {
     }
 
@@ -110,6 +111,7 @@ class ExportTenantData implements NotTenantAware, ShouldQueue
                 asOf: $this->asOf,
                 candidate: $this->candidate,
                 initial: $this->initial,
+                commitId: $this->commitId,
             );
 
             if ($result->completed) {
@@ -136,6 +138,7 @@ class ExportTenantData implements NotTenantAware, ShouldQueue
                     timeout: $this->timeout,
                     tries: $this->tries,
                     backoff: $this->backoff,
+                    commitId: $this->commitId,
                 ))
                     ->onConnection($this->connection)
                     ->onQueue($this->queue),

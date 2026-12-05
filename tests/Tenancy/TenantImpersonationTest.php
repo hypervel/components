@@ -133,6 +133,10 @@ class TenantImpersonationTest extends TestCase
             },
         );
 
+        $tenancy = $this->app->make(TenancyManager::class);
+        ImpersonationToken::creating(function (ImpersonationToken $token) use ($tenancy): void {
+            $this->assertSame($token->tenant_id, $tenancy->tenantKey());
+        });
         $url = $this->service(
             $guards,
             $roles,
@@ -145,7 +149,8 @@ class TenantImpersonationTest extends TestCase
             '/support/tickets/123',
         );
         $token = basename((string) parse_url($url, PHP_URL_PATH));
-        $row = ImpersonationToken::query()->sole();
+        $this->assertTrue($tenancy->isLandlord());
+        $row = $tenancy->forTenant($targetTenant, static fn () => ImpersonationToken::query()->sole());
 
         $this->assertSame(
             "https://tenant.example.com:8443/support-login/{$token}",

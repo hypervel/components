@@ -8,15 +8,16 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Permission\Exceptions\PermissionPartitionNotResolved;
-use Hypervel\Permission\Models\Permission;
-use Hypervel\Permission\Models\Role;
 use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Permission\PermissionServiceProvider;
+use Hypervel\Tenancy\Database\Graph\TenantTableGraph;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Integrations\Permission\PermissionIntegration;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Testbench\Attributes\WithConfig;
+use Hypervel\Tests\Tenancy\Fixtures\TenancyPermission;
+use Hypervel\Tests\Tenancy\Fixtures\TenancyRole;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -59,6 +60,15 @@ class PermissionIntegrationTest extends TestCase
     protected function setUpInCoroutine(): void
     {
         (require __DIR__ . '/Fixtures/permission_migration.php')->up();
+    }
+
+    public function testGraphUsesPermissionAssignmentPrimaryKeys(): void
+    {
+        $nodes = array_column($this->app->make(TenantTableGraph::class)->tables(), null, 'table');
+
+        $this->assertSame(['tenant_id', 'team_id', 'role_id', 'model_id', 'model_type'], $nodes['model_has_roles']->effectivePortableKey());
+        $this->assertSame(['tenant_id', 'team_id', 'permission_id', 'model_id', 'model_type'], $nodes['model_has_permissions']->effectivePortableKey());
+        $this->assertSame(['tenant_id', 'permission_id', 'role_id'], $nodes['role_has_permissions']->effectivePortableKey());
     }
 
     /**
@@ -280,21 +290,6 @@ class PermissionIntegrationTest extends TestCase
     {
         return Tenant::factory()->create(['slug' => $slug]);
     }
-}
-
-/**
- * @property string $tenant_id
- * @property ?string $team_id
- */
-class TenancyRole extends Role
-{
-}
-
-/**
- * @property string $tenant_id
- */
-class TenancyPermission extends Permission
-{
 }
 
 class InvalidPermissionModel extends Model

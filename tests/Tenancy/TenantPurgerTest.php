@@ -21,6 +21,7 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Actions\ActivateTenant;
 use Hypervel\Tenancy\Actions\CreateTenant;
+use Hypervel\Tenancy\Actions\PurgeTenant;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\Database\DataOperationPreflight;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicy;
@@ -544,9 +545,9 @@ class TenantPurgerTest extends TestCase
     }
 
     /**
-     * Assert internal shell discard accepts its archived in-progress state.
+     * Assert discard cannot claim an ordinary archived customer.
      */
-    public function testDiscardImportShellAcceptsArchivedBeforePurgeDeadline(): void
+    public function testDiscardCannotClaimAnOrdinaryArchivedTenant(): void
     {
         CarbonImmutable::setTestNow('2026-07-28 12:00:00');
 
@@ -557,36 +558,13 @@ class TenantPurgerTest extends TestCase
             $tenant->purge_eligible_at = CarbonImmutable::now()->addDay();
             $tenant->save();
         });
-        $externalState = Double::for(TenantExternalStatePurger::class)->strict();
-        $externalState->expects('deleteFiles');
-        $externalState->expects('deleteExternalState');
-        $operationUuid = (string) Str::uuid7();
-        $repository = $this->app->make(TenantRepository::class);
-        $rootCacheKey = $repository->tenantCacheKey(
+        $this->expectException(TenantImportException::class);
+        $this->purger(Double::for(TenantExternalStatePurger::class)->strict())->discardImportShell(
             $tenant->getTenantKey(),
-        );
-        $bindingCacheKey = $repository->bindingCacheKey(
-            'slug',
-            $tenant->slug,
-        );
-        $repository->findByKey($tenant->getTenantKey());
-        $repository->findBySlug($tenant->slug);
-
-        $this->assertNotNull($this->cache()->get($rootCacheKey));
-        $this->assertNotNull($this->cache()->get($bindingCacheKey));
-
-        $result = $this->purger($externalState)->discardImportShell(
-            $tenant->getTenantKey(),
-            $operationUuid,
+            (string) Str::uuid7(),
             str_repeat('a', 32),
             initial: true,
         );
-
-        $this->assertTrue($result->completed);
-        $this->assertNull(Tenant::query()->find($tenant->getTenantKey()));
-        $this->assertNull(TenantPurgeRecord::query()->find($operationUuid));
-        $this->assertNull($this->cache()->get($rootCacheKey));
-        $this->assertNull($this->cache()->get($bindingCacheKey));
     }
 
     /**
@@ -677,6 +655,15 @@ class TenantPurgerTest extends TestCase
             initial: true,
         );
 
+        $this->assertFalse($result->completed);
+        $repository = $this->app->make(TenantRepository::class);
+        $rootCacheKey = $repository->tenantCacheKey($tenant->getTenantKey());
+        $bindingCacheKey = $repository->bindingCacheKey('slug', $tenant->slug);
+        $repository->findByKey($tenant->getTenantKey());
+        $repository->findBySlug($tenant->slug);
+        $this->assertNotNull($this->cache()->get($rootCacheKey));
+        $this->assertNotNull($this->cache()->get($bindingCacheKey));
+
         for ($delivery = 0; ! $result->completed && $delivery < 10; ++$delivery) {
             $result = $purger->discardImportShell(
                 $tenant->getTenantKey(),
@@ -691,6 +678,9 @@ class TenantPurgerTest extends TestCase
             DB::table('tenant_domains')->find($domainKey),
         );
         $this->assertNull(Tenant::query()->find($tenant->getTenantKey()));
+        $this->assertNull(TenantPurgeRecord::query()->find($operationUuid));
+        $this->assertNull($this->cache()->get($rootCacheKey));
+        $this->assertNull($this->cache()->get($bindingCacheKey));
         $this->assertSame(1, $observed);
         $this->assertSame($outer->getTenantKey(), $tenancy->tenantKey());
         $this->assertFalse($tenancy->isBypassed());
@@ -838,6 +828,32 @@ class TenantPurgerTest extends TestCase
         $this->assertSame(2, $record->table_stats['purge_soft_items']);
     }
 
+    public function testQueuedPurgeRefusesNewTablesAfterReview(): void
+    {
+        $tenant = $this->createTenant(TenantStatus::Provisioning);
+        $plan = $this->app->make(PurgeTenant::class)->plan($tenant);
+        Schema::create('later_items', static function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->tenantUuid();
+        });
+        $id = (string) Str::uuid7();
+        DB::table('later_items')->insert(['id' => $id, 'tenant_id' => $tenant->getTenantKey()]);
+
+        try {
+            $this->purger(Double::for(TenantExternalStatePurger::class)->strict())->purge(
+                $tenant->getTenantKey(),
+                (string) Str::uuid7(),
+                true,
+                $plan->fingerprint(),
+            );
+            $this->fail('The worker accepted a different purge plan.');
+        } catch (TenantDataOperationException $exception) {
+            $this->assertStringContainsString('changed after review', $exception->getMessage());
+        }
+
+        $this->assertTrue(DB::table('later_items')->where('id', $id)->exists());
+    }
+
     public function testProgressVetoRollsBackTheDeletionChunk(): void
     {
         Schema::create('purge_items', static function (Blueprint $table): void {
@@ -869,18 +885,20 @@ class TenantPurgerTest extends TestCase
         $key = $tenant->getTenantKey();
         $repository = $this->app->make(TenantRepository::class);
         $snapshot = $repository->tenantCacheKey($key);
-        $repository->findBySlug($tenant->slug);
         DB::table('tenants')->where('id', $key)->update([
             'status' => TenantStatus::Archived->value, 'archived_at' => now(), 'purge_eligible_at' => now(),
         ]);
+
+        $operation = (string) Str::uuid7();
+        $external = Double::for(TenantExternalStatePurger::class)->strict();
+        $this->purger($external)->fenceForDestruction($tenant, $operation, true);
+        $repository->findBySlug($tenant->slug);
 
         $failure = new RuntimeException('Cache unavailable after commit.');
         $unavailable = Double::for($repository)->passthru();
         $unavailable->expects('forgetMany')->with($repository->cacheKeysFor($tenant))->throws($failure);
         $this->app->instance(TenantRepository::class, $unavailable->instance());
-        $external = Double::for(TenantExternalStatePurger::class)->strict();
         $external->expects('deleteExternalState');
-        $operation = (string) Str::uuid7();
         $events = [];
         $this->app->make(Dispatcher::class)->listen(TenantPurged::class, static function (TenantPurged $event) use (&$events): void {
             $events[] = $event->tableStats;

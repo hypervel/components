@@ -67,12 +67,14 @@ class PurgeTenantCommandTest extends TestCase
                 [
                     'Table',
                     'Strategy',
+                    'Purge Model',
                     'Deferred Columns',
                     'Estimated Rows',
                 ],
                 [[
                     'projects',
                     PurgeStrategy::Raw->value,
+                    'none',
                     'parent_id',
                     12,
                 ]],

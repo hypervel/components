@@ -686,12 +686,10 @@ class TenancyServiceProvider extends ServiceProvider
             fn (
                 string $table,
                 string $column = 'NULL',
-                TenantContract|string|null $tenant = null,
             ): UniqueForTenant => new UniqueForTenant(
                 $tenancy,
                 $table,
                 $column,
-                $tenant,
             ),
         );
         Rule::macro(
@@ -699,12 +697,10 @@ class TenancyServiceProvider extends ServiceProvider
             fn (
                 string $table,
                 string $column = 'NULL',
-                TenantContract|string|null $tenant = null,
             ): ExistsForTenant => new ExistsForTenant(
                 $tenancy,
                 $table,
                 $column,
-                $tenant,
             ),
         );
     }

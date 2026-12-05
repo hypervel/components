@@ -12,6 +12,7 @@ use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Database\QueryException;
+use Hypervel\Support\Facades\Validator;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Console\PruneCredentialsCommand;
 use Hypervel\Tenancy\Database\Graph\TenantTableGraph;
@@ -23,6 +24,8 @@ use Hypervel\Tenancy\Database\Rls\RlsSessionConfigurator;
 use Hypervel\Tenancy\Enums\PurgeStrategy;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\Rules\ExistsForTenant;
+use Hypervel\Tenancy\Rules\UniqueForTenant;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantRepository;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
@@ -286,6 +289,17 @@ class RlsManagerTest extends TestCase
             ),
         );
         $this->assertSame(['A'], $values);
+
+        $table = "{$this->runtimeConnection}.protected_records";
+        $errors = $this->tenancy->forTenant($tenant, fn () => Validator::make(
+            ['existing' => 'A', 'duplicate' => 'A', 'available' => 'B'],
+            [
+                'existing' => [new ExistsForTenant($this->tenancy, $table, 'value')],
+                'duplicate' => [new UniqueForTenant($this->tenancy, $table, 'value')],
+                'available' => [new UniqueForTenant($this->tenancy, $table, 'value')],
+            ],
+        )->errors());
+        $this->assertSame(['duplicate'], $errors->keys());
 
         $values = $this->tenancy->withoutTenantScope(
             fn (): array => array_column(
@@ -1103,10 +1117,10 @@ class RlsManagerTest extends TestCase
     }
 
     /**
-     * Assert an inherited runtime privilege on a partition is refused.
+     * Assert a reachable runtime privilege on a partition is refused.
      */
     #[DataProvider('partitionGrants')]
-    public function testRejectsInheritedPartitionPrivileges(string $privilege): void
+    public function testRejectsReachablePartitionPrivileges(string $privilege, string $membership): void
     {
         $this->createPartitionedTable('reachable_partition_records');
         $privilegedRole = $this->createAdditionalRole(
@@ -1116,7 +1130,7 @@ class RlsManagerTest extends TestCase
             "grant {$privilege} on {$this->schema}.reachable_partition_records_low to {$privilegedRole}",
         );
         $this->admin->statement(
-            "grant {$privilegedRole} to {$this->runtimeRole}",
+            "grant {$privilegedRole} to {$this->runtimeRole} {$membership}",
         );
 
         $this->assertMisconfiguration(
@@ -1130,12 +1144,13 @@ class RlsManagerTest extends TestCase
     /**
      * Provide table-level and column-level partition grants.
      *
-     * @return iterable<string, array{string}>
+     * @return iterable<string, array{string, string}>
      */
     public static function partitionGrants(): iterable
     {
-        yield 'table' => ['delete'];
-        yield 'column' => ['select (value)'];
+        yield 'table' => ['delete', 'with inherit true'];
+        yield 'column' => ['select (value)', 'with inherit true'];
+        yield 'assumable role' => ['select (value)', 'with inherit false, set true'];
     }
 
     /**

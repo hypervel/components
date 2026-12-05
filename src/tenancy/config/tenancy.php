@@ -470,7 +470,8 @@ return [
     |
     | Archived tenants remain recoverable for the configured number of days
     | before they may be purged. Tenant exports are written to the selected
-    | filesystem disk.
+    | filesystem disk. Exports read from the primary by default. Before enabling
+    | replica reads, check the replication requirements in the tenancy guide.
     |
     */
 
@@ -480,6 +481,7 @@ return [
 
     'export' => [
         'disk' => env('TENANCY_EXPORT_DISK'),
+        'use_read_replica' => (bool) env('TENANCY_EXPORT_USE_READ_REPLICA', false),
     ],
 
     /*

@@ -240,6 +240,14 @@ class TenantTableGraph
                 }
             }
 
+            $portableKey = $policy->portableKey;
+            if ($portableKey === null && ! $policy->exportExcluded && ! isset($schemas[$table]['columns']['id'])) {
+                $primary = array_find($schemas[$table]['indexes'], static fn (array $index): bool => $index['primary']);
+                $portableKey = $primary['columns'] ?? throw MisconfigurationException::because(
+                    "tenant-owned table [{$table}] has no id column or primary key. Register a portable key for this table.",
+                );
+            }
+
             $nodes[$table] = new TenantTableNode(
                 driver: $driver,
                 table: $table,
@@ -258,7 +266,7 @@ class TenantTableGraph
                 ),
                 rlsExempt: $policy->rlsExempt,
                 exportExcluded: $policy->exportExcluded,
-                portableKey: $policy->portableKey,
+                portableKey: $portableKey,
                 transformer: $policy->transformer,
                 archiveName: $policy->archiveName,
                 transformerVersion: $transformerVersion,

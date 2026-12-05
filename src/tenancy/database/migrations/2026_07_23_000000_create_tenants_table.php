@@ -26,6 +26,7 @@ return new class extends Migration {
             $table->timestamps();
             $table->timestamp('archived_at')->nullable();
             $table->dateTime('purge_eligible_at')->nullable();
+            $table->timestamp('purge_started_at')->nullable();
             $table->char('imported_manifest_hash', 32)->nullable();
         });
 

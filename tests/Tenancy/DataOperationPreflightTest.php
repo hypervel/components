@@ -81,6 +81,21 @@ class DataOperationPreflightTest extends TestCase
         $this->assertInstanceOf(FilesystemAdapter::class, $disk);
     }
 
+    public function testRequiresCommitPositionsOnlyForOptedInSplitConnections(): void
+    {
+        $preflight = $this->preflight();
+        config(['database.connections.testing.read' => []]);
+        $this->assertNull($preflight->exportCommitId());
+
+        config(['tenancy.export.use_read_replica' => true, 'database.connections.testing.read' => null]);
+        $this->assertNull($preflight->exportCommitId());
+
+        config(['database.connections.testing.read' => []]);
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('does not support retrieving the last commit ID');
+        $preflight->exportCommitId();
+    }
+
     /**
      * Assert a captured export disk name survives later configuration changes.
      */

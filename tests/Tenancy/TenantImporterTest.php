@@ -914,6 +914,40 @@ class TenantImporterTest extends TestCase
         );
     }
 
+    public function testRestartedImportFinishesDiscardBeforeRebuildingTheShell(): void
+    {
+        $tenant = $this->createArchivedTenant();
+        $path = TenantArchivePath::from('imports/restarted-discard');
+        $manifest = $this->export($tenant, $path);
+        $oldHash = str_repeat('a', 32);
+        DB::table('tenants')->where('id', $tenant->getTenantKey())->update([
+            'status' => TenantStatus::Provisioning->value,
+            'activated_at' => null,
+            'archived_at' => null,
+            'purge_eligible_at' => null,
+            'imported_manifest_hash' => $oldHash,
+        ]);
+        $this->app->make(TenantPurger::class)->fenceForDestruction($tenant, (string) Str::uuid7(), false, $oldHash);
+        $importer = $this->app->make(TenantImporter::class);
+        $this->assertFalse($importer->completedImport($manifest->tenantKey, $oldHash));
+
+        $operation = (string) Str::uuid7();
+        $cursor = new TenantImportCursor;
+        $stages = [];
+        do {
+            $stages[] = $cursor->stage;
+            $result = $importer->import($manifest->tenantKey, $operation, $manifest->hash(), 'tenancy-export', $path, $cursor);
+            $cursor = $result->cursor;
+            $this->assertLessThan(100, count($stages));
+        } while (! $result->completed);
+
+        $this->assertContains(TenantImportStage::Discard, $stages);
+        $tenant->refresh();
+        $this->assertSame(TenantStatus::Active, $tenant->status);
+        $this->assertNull($tenant->purge_started_at);
+        $this->assertSame($manifest->hash(), $tenant->imported_manifest_hash);
+    }
+
     /**
      * Refuse a manifest replaced after dispatch.
      */
@@ -1021,6 +1055,13 @@ class TenantImporterTest extends TestCase
                 ->update(['label' => $destinationLabel]);
         }
 
+        // The replica has the table but has not received the global dependency yet.
+        $connection = DB::connection();
+        $replica = new PDO('sqlite::memory:');
+        $replica->exec('create table ' . $connection->getQueryGrammar()->wrapTable('import_currencies') . ' (id text, label text)');
+        $split = (new SQLiteConnection($connection->getPdo(), tablePrefix: $connection->getTablePrefix()))->setReadPdo($replica);
+        $preflight = $this->app->make(InspectableTenantImporter::class)->useConnection($split);
+        $importer = $this->app->make(TenantImporter::class);
         $cursor = new TenantImportCursor;
         $operationUuid = (string) Str::uuid7();
         $failure = null;
@@ -1028,16 +1069,15 @@ class TenantImporterTest extends TestCase
 
         for ($delivery = 0; $delivery < 100; ++$delivery) {
             try {
-                $result = $this->app
-                    ->make(TenantImporter::class)
-                    ->import(
-                        tenantKey: $manifest->tenantKey,
-                        operationUuid: $operationUuid,
-                        manifestHash: $manifest->hash(),
-                        diskName: 'tenancy-export',
-                        path: $path,
-                        cursor: $cursor,
-                    );
+                $worker = $cursor->stage === TenantImportStage::Preflight ? $preflight : $importer;
+                $result = $worker->import(
+                    tenantKey: $manifest->tenantKey,
+                    operationUuid: $operationUuid,
+                    manifestHash: $manifest->hash(),
+                    diskName: 'tenancy-export',
+                    path: $path,
+                    cursor: $cursor,
+                );
             } catch (Throwable $throwable) {
                 $failure = $throwable;
 

@@ -94,6 +94,7 @@ class ExportTenantDataTest extends TestCase
         )
             ->onConnection('data')
             ->onQueue('tenancy-data');
+        $job->commitId = 'export-position';
         $locks = Double::for(DataOperationLocks::class)->strict();
         $exporter = Double::for(TenantExporter::class)->strict();
         $publisher = Double::for(TenantArchivePublisher::class)->strict();
@@ -125,6 +126,7 @@ class ExportTenantDataTest extends TestCase
                     && $continuation->path === 'exports/tenant-a'
                     && $continuation->asOf->equalTo($job->asOf)
                     && $continuation->candidate === $manifest
+                    && $continuation->commitId === 'export-position'
                     && ! $continuation->initial
                     && $continuation->timeout === 1800
                     && $continuation->tries === 7

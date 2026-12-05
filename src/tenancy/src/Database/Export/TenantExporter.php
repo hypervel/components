@@ -9,8 +9,10 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Database\Connection;
+use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Support\Collection;
 use Hypervel\Tenancy\Contracts\ConstrainsTenantExport;
 use Hypervel\Tenancy\Contracts\TenantTableTransformer;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveGroup;
@@ -46,6 +48,7 @@ class TenantExporter
     public function __construct(
         protected Repository $config,
         protected Container $container,
+        protected DatabaseManager $database,
         protected DataOperationPreflight $preflight,
         protected TenantArchiveSchemaFingerprint $fingerprint,
         protected TenantArchiveRowCodec $codec,
@@ -65,12 +68,12 @@ class TenantExporter
         string $tenantKey,
         string $diskName,
         TenantArchivePath $path,
-    ): void {
-        $this->tenancy->withoutTenantScope(function () use (
+    ): ?string {
+        return $this->tenancy->withoutTenantScope(function () use (
             $tenantKey,
             $diskName,
             $path,
-        ): void {
+        ): ?string {
             $this->preflight->validate();
             $disk = $this->preflight->exportDisk($diskName);
             $this->sourceTenant($tenantKey);
@@ -79,6 +82,8 @@ class TenantExporter
                 $diskName,
                 $path,
             );
+
+            return $this->preflight->exportCommitId();
         });
     }
 
@@ -93,6 +98,7 @@ class TenantExporter
         CarbonImmutable $asOf,
         ?TenantArchiveManifest $candidate = null,
         bool $initial = false,
+        ?string $commitId = null,
     ): ExportDeliveryResult {
         try {
             return $this->tenancy->withoutTenantScope(
@@ -104,6 +110,7 @@ class TenantExporter
                     path: $path,
                     candidate: $candidate,
                     initial: $initial,
+                    commitId: $commitId,
                 ),
             );
         } catch (TenantImportException $exception) {
@@ -128,6 +135,7 @@ class TenantExporter
         TenantArchivePath $path,
         ?TenantArchiveManifest $candidate,
         bool $initial,
+        ?string $commitId,
     ): ExportDeliveryResult {
         $disk = $this->preflight->exportDisk($diskName);
         $committed = $this->publisher->readCommittedManifest(
@@ -195,6 +203,9 @@ class TenantExporter
         $remainingObjects = $this->config->integer(
             'tenancy.data_operations.chunks_per_delivery',
         );
+        $writer = $this->connection();
+        $replica = $commitId === null ? null : $this->database->connection($writer->getName() . '::read');
+        $source = new TenantExportSource($asOf, $writer, $replica, $commitId);
         $archive = $this->archiveFacts($tenantKey, $nodes);
 
         if (! $this->produceTables(
@@ -203,14 +214,14 @@ class TenantExporter
             $operationUuid,
             $archive['identity'],
             $tenantKey,
-            $asOf,
+            $source,
             $nodes,
             $remainingObjects,
         )) {
             return new ExportDeliveryResult(false);
         }
 
-        $this->validateMorphRows($tenantKey, $asOf, $nodes);
+        $this->validateMorphRows($tenantKey, $source, $nodes);
 
         if (! $this->produceReferences(
             $disk,
@@ -218,7 +229,7 @@ class TenantExporter
             $operationUuid,
             $archive['identity'],
             $tenantKey,
-            $asOf,
+            $source,
             $nodes,
             $remainingObjects,
         )) {
@@ -231,7 +242,7 @@ class TenantExporter
             $operationUuid,
             $archive['identity'],
             $tenantKey,
-            $asOf,
+            $source,
             $nodes,
             $remainingObjects,
         )) {
@@ -265,7 +276,7 @@ class TenantExporter
         string $operationUuid,
         string $archiveIdentity,
         string $tenantKey,
-        CarbonImmutable $asOf,
+        TenantExportSource $source,
         array $nodes,
         int &$remainingObjects,
     ): bool {
@@ -288,7 +299,7 @@ class TenantExporter
                 $operationUuid,
                 $groupIdentity,
                 $tenantKey,
-                $asOf,
+                $source,
                 $node,
                 $remainingObjects,
             )) {
@@ -308,7 +319,7 @@ class TenantExporter
         string $operationUuid,
         string $groupIdentity,
         string $tenantKey,
-        CarbonImmutable $asOf,
+        TenantExportSource $source,
         TenantTableNode $node,
         int &$remainingObjects,
     ): bool {
@@ -344,7 +355,7 @@ class TenantExporter
                     $groupIdentity,
                     $node,
                 );
-                $rows = $this->tableRows($node, $tenantKey, $asOf, $cursor);
+                $rows = $this->tableRows($node, $tenantKey, $source, $cursor);
 
                 if ($rows === []) {
                     $this->deleteTemporaryTail(
@@ -380,7 +391,7 @@ class TenantExporter
         }
 
         while (true) {
-            $rows = $this->tableRows($node, $tenantKey, $asOf, $cursor);
+            $rows = $this->tableRows($node, $tenantKey, $source, $cursor);
 
             if ($rows === []) {
                 return true;
@@ -420,7 +431,7 @@ class TenantExporter
         string $operationUuid,
         string $archiveIdentity,
         string $tenantKey,
-        CarbonImmutable $asOf,
+        TenantExportSource $source,
         array $nodes,
         int &$remainingObjects,
     ): bool {
@@ -449,7 +460,7 @@ class TenantExporter
                     $operationUuid,
                     $identity,
                     $tenantKey,
-                    $asOf,
+                    $source,
                     $node,
                     $reference,
                     $remainingObjects,
@@ -471,7 +482,7 @@ class TenantExporter
         string $operationUuid,
         string $groupIdentity,
         string $tenantKey,
-        CarbonImmutable $asOf,
+        TenantExportSource $source,
         TenantTableNode $node,
         TenantGlobalReference $reference,
         int &$remainingObjects,
@@ -480,7 +491,7 @@ class TenantExporter
             $node,
             $reference,
             $tenantKey,
-            $asOf,
+            $source,
         );
         $group = TenantArchiveGroup::globalReference(
             $reference->table,
@@ -499,7 +510,7 @@ class TenantExporter
                 $node,
                 $reference,
                 $tenantKey,
-                $asOf,
+                $source,
                 $cursor,
             ),
             remainingObjects: $remainingObjects,
@@ -517,7 +528,7 @@ class TenantExporter
         string $operationUuid,
         string $archiveIdentity,
         string $tenantKey,
-        CarbonImmutable $asOf,
+        TenantExportSource $source,
         array $nodes,
         int &$remainingObjects,
     ): bool {
@@ -531,7 +542,7 @@ class TenantExporter
                     $node,
                     $morph,
                     $tenantKey,
-                    $asOf,
+                    $source,
                 );
                 $group = TenantArchiveGroup::globalMorph(
                     $morph->table,
@@ -555,7 +566,7 @@ class TenantExporter
                         $node,
                         $morph,
                         $tenantKey,
-                        $asOf,
+                        $source,
                         $cursor,
                     ),
                     remainingObjects: $remainingObjects,
@@ -680,21 +691,24 @@ class TenantExporter
     protected function tableRows(
         TenantTableNode $node,
         string $tenantKey,
-        CarbonImmutable $asOf,
+        TenantExportSource $source,
         ?array $cursor,
     ): array {
         $portableKey = $node->effectivePortableKey();
-        $query = $this->exportQuery($node, $tenantKey, $asOf, array_keys($node->columns));
+        $records = $source->read(function (Connection $connection) use ($node, $tenantKey, $source, $cursor, $portableKey): Collection {
+            $query = $this->exportQuery($connection, $node, $tenantKey, $source, array_keys($node->columns));
 
-        $this->afterCursor($query, $portableKey, $cursor);
+            $this->afterCursor($query, $portableKey, $cursor);
 
-        foreach ($portableKey as $column) {
-            $query->orderBy($column);
-        }
+            foreach ($portableKey as $column) {
+                $query->orderBy($column);
+            }
 
+            return $query->limit($this->chunkSize())->get();
+        });
         $rows = [];
 
-        foreach ($query->limit($this->chunkSize())->get() as $row) {
+        foreach ($records as $row) {
             $rows[] = $this->transformForExport($node, (array) $row);
         }
 
@@ -707,30 +721,31 @@ class TenantExporter
      * @param list<string> $columns
      */
     protected function exportQuery(
+        Connection $connection,
         TenantTableNode $node,
         string $tenantKey,
-        CarbonImmutable $asOf,
+        TenantExportSource $source,
         array $columns,
         ?string $alias = null,
     ): Builder {
         $transformer = $this->transformer($node);
 
         if ($alias !== null && ! $transformer instanceof ConstrainsTenantExport) {
-            $query = $this->connection()->table($node->table, $alias);
+            $query = $connection->table($node->table, $alias);
             $this->constrainTenant($query, $node->table, $tenantKey, $alias);
 
             return $query;
         }
 
-        $query = $this->connection()->table($node->table)->select($columns);
+        $query = $connection->table($node->table)->select($columns);
         $this->constrainTenant($query, $node->table, $tenantKey);
 
         if ($transformer instanceof ConstrainsTenantExport) {
-            $query = $transformer->exportable($query, $asOf);
+            $query = $transformer->exportable($query, $source->asOf);
         }
 
         // Keep the real source table name available to the transformer's filters.
-        return $alias === null ? $query : $this->connection()->table($query, $alias);
+        return $alias === null ? $query : $connection->table($query, $alias);
     }
 
     /**
@@ -743,27 +758,30 @@ class TenantExporter
         TenantTableNode $node,
         TenantGlobalReference $reference,
         string $tenantKey,
-        CarbonImmutable $asOf,
+        TenantExportSource $source,
         ?array $cursor,
     ): array {
         $identityColumns = array_keys($reference->targetIdentityColumns);
-        $query = $this->referenceQuery($node, $reference, $tenantKey, $asOf);
-        $this->afterCursor(
-            $query,
-            array_map(
-                static fn (string $column): string => "target.{$column}",
-                $identityColumns,
-            ),
-            $cursor,
-        );
+        $records = $source->read(function (Connection $connection) use ($node, $reference, $tenantKey, $source, $cursor, $identityColumns): Collection {
+            $query = $this->referenceQuery($connection, $node, $reference, $tenantKey, $source);
+            $this->afterCursor(
+                $query,
+                array_map(
+                    static fn (string $column): string => "target.{$column}",
+                    $identityColumns,
+                ),
+                $cursor,
+            );
 
-        foreach ($identityColumns as $column) {
-            $query->orderBy("target.{$column}");
-        }
+            foreach ($identityColumns as $column) {
+                $query->orderBy("target.{$column}");
+            }
 
+            return $query->limit($this->chunkSize())->get();
+        });
         $rows = [];
 
-        foreach ($query->limit($this->chunkSize())->get() as $row) {
+        foreach ($records as $row) {
             $values = (array) $row;
             $identity = $this->exportAliases(
                 $node->driver,
@@ -795,16 +813,20 @@ class TenantExporter
         TenantTableNode $node,
         TenantGlobalMorph $morph,
         string $tenantKey,
-        CarbonImmutable $asOf,
+        TenantExportSource $source,
         ?array $cursor,
     ): array {
-        $query = $this->morphQuery($node, $morph, $tenantKey, $asOf);
-        $column = "target.{$morph->targetKey}";
-        $this->afterCursor($query, [$column], $cursor);
-        $query->orderBy($column);
+        $records = $source->read(function (Connection $connection) use ($node, $morph, $tenantKey, $source, $cursor): Collection {
+            $query = $this->morphQuery($connection, $node, $morph, $tenantKey, $source);
+            $column = "target.{$morph->targetKey}";
+            $this->afterCursor($query, [$column], $cursor);
+            $query->orderBy($column);
+
+            return $query->limit($this->chunkSize())->get();
+        });
         $rows = [];
 
-        foreach ($query->limit($this->chunkSize())->get() as $row) {
+        foreach ($records as $row) {
             $values = (array) $row;
             $identity = $this->exportAliases(
                 $node->driver,
@@ -830,13 +852,14 @@ class TenantExporter
      * Create the base query for one global reference.
      */
     protected function referenceQuery(
+        Connection $connection,
         TenantTableNode $node,
         TenantGlobalReference $reference,
         string $tenantKey,
-        CarbonImmutable $asOf,
+        TenantExportSource $source,
         bool $leftJoin = false,
     ): Builder {
-        $query = $this->exportQuery($node, $tenantKey, $asOf, $reference->columns, 'source');
+        $query = $this->exportQuery($connection, $node, $tenantKey, $source, $reference->columns, 'source');
         $join = $leftJoin ? 'leftJoin' : 'join';
         $query->{$join}(
             "{$reference->foreignTable} as target",
@@ -883,13 +906,14 @@ class TenantExporter
      * Create the base query for one global morph.
      */
     protected function morphQuery(
+        Connection $connection,
         TenantTableNode $node,
         TenantGlobalMorph $morph,
         string $tenantKey,
-        CarbonImmutable $asOf,
+        TenantExportSource $source,
         bool $leftJoin = false,
     ): Builder {
-        $query = $this->exportQuery($node, $tenantKey, $asOf, [$morph->typeColumn(), $morph->idColumn()], 'source');
+        $query = $this->exportQuery($connection, $node, $tenantKey, $source, [$morph->typeColumn(), $morph->idColumn()], 'source');
         $join = $leftJoin ? 'leftJoin' : 'join';
         $query->{$join}(
             "{$morph->targetTable} as target",
@@ -926,18 +950,19 @@ class TenantExporter
         TenantTableNode $node,
         TenantGlobalReference $reference,
         string $tenantKey,
-        CarbonImmutable $asOf,
+        TenantExportSource $source,
     ): void {
         $first = array_key_first($reference->targetIdentityColumns);
-        $missing = $this->referenceQuery(
+        $missing = $source->read(fn (Connection $connection) => $this->referenceQuery(
+            $connection,
             $node,
             $reference,
             $tenantKey,
-            $asOf,
+            $source,
             true,
         )
             ->whereNull("target.{$first}")
-            ->first();
+            ->first());
 
         if ($missing !== null) {
             $identity = $this->exportAliases(
@@ -965,17 +990,18 @@ class TenantExporter
         TenantTableNode $node,
         TenantGlobalMorph $morph,
         string $tenantKey,
-        CarbonImmutable $asOf,
+        TenantExportSource $source,
     ): void {
-        $missing = $this->morphQuery(
+        $missing = $source->read(fn (Connection $connection) => $this->morphQuery(
+            $connection,
             $node,
             $morph,
             $tenantKey,
-            $asOf,
+            $source,
             true,
         )
             ->whereNull("target.{$morph->targetKey}")
-            ->first();
+            ->first());
 
         if ($missing !== null) {
             $identity = $this->exportAliases(
@@ -1003,7 +1029,7 @@ class TenantExporter
      */
     protected function validateMorphRows(
         string $tenantKey,
-        CarbonImmutable $asOf,
+        TenantExportSource $source,
         array $nodes,
     ): void {
         $declarations = [];
@@ -1030,39 +1056,41 @@ class TenantExporter
             $aliases = array_values(array_unique(
                 $declaration['aliases'],
             ));
-            $query = $this->exportQuery($node, $tenantKey, $asOf, [$morph->typeColumn()]);
-            $halfNull = (clone $query)->where(
-                function (Builder $query) use ($morph): void {
-                    $query
-                        ->where(function (Builder $query) use ($morph): void {
-                            $query->whereNull($morph->typeColumn())
-                                ->whereNotNull($morph->idColumn());
-                        })
-                        ->orWhere(function (Builder $query) use ($morph): void {
-                            $query->whereNotNull($morph->typeColumn())
-                                ->whereNull($morph->idColumn());
-                        });
-                },
-            )
-                ->exists();
+            $source->read(function (Connection $connection) use ($node, $tenantKey, $source, $morph, $aliases): void {
+                $query = $this->exportQuery($connection, $node, $tenantKey, $source, [$morph->typeColumn()]);
+                $halfNull = (clone $query)->where(
+                    function (Builder $query) use ($morph): void {
+                        $query
+                            ->where(function (Builder $query) use ($morph): void {
+                                $query->whereNull($morph->typeColumn())
+                                    ->whereNotNull($morph->idColumn());
+                            })
+                            ->orWhere(function (Builder $query) use ($morph): void {
+                                $query->whereNotNull($morph->typeColumn())
+                                    ->whereNull($morph->idColumn());
+                            });
+                    },
+                )
+                    ->exists();
 
-            if ($halfNull) {
-                throw MisconfigurationException::because(
-                    "global morph [{$morph->table}.{$morph->morph}] contains a half-null type/key pair. Set both columns or clear both before exporting.",
-                );
-            }
+                if ($halfNull) {
+                    throw MisconfigurationException::because(
+                        "global morph [{$morph->table}.{$morph->morph}] contains a half-null type/key pair. Set both columns or clear both before exporting.",
+                    );
+                }
 
-            $unknown = (clone $query)
-                ->select($morph->typeColumn())
-                ->whereNotNull($morph->typeColumn())
-                ->whereNotIn($morph->typeColumn(), $aliases)
-                ->value($morph->typeColumn());
+                $unknown = (clone $query)
+                    ->select($morph->typeColumn())
+                    ->whereNotNull($morph->typeColumn())
+                    ->whereNotIn($morph->typeColumn(), $aliases)
+                    ->value($morph->typeColumn());
 
-            if ($unknown !== null) {
-                throw MisconfigurationException::because(
-                    "global morph [{$morph->table}.{$morph->morph}] contains undeclared alias [{$unknown}]. Register that stable alias and target before exporting.",
-                );
-            }
+                if ($unknown !== null) {
+                    throw MisconfigurationException::because(
+                        "global morph [{$morph->table}.{$morph->morph}] contains undeclared alias [{$unknown}]. Register that stable alias and target before exporting.",
+                    );
+                }
+            });
         }
     }
 
@@ -1740,6 +1768,7 @@ class TenantExporter
         /** @var null|Tenant $tenant */
         $tenant = $this->tenantModel()
             ->newQuery()
+            ->useWritePdo()
             ->whereKey($tenantKey)
             ->first();
 
@@ -1752,6 +1781,10 @@ class TenantExporter
                 $tenantKey,
                 $tenant->getTenantStatus(),
             );
+        }
+
+        if ($tenant->purge_started_at !== null) {
+            throw new TenantDataOperationException("Tenant [{$tenantKey}] cannot be exported after its purge has started.");
         }
 
         return $tenant;

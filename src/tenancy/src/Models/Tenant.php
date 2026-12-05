@@ -39,6 +39,7 @@ use InvalidArgumentException;
  * @property ?CarbonInterface $activated_at
  * @property ?CarbonInterface $archived_at
  * @property ?CarbonInterface $purge_eligible_at
+ * @property ?CarbonInterface $purge_started_at
  * @property ?string $imported_manifest_hash
  * @property ?CarbonInterface $created_at
  * @property ?CarbonInterface $updated_at
@@ -74,6 +75,7 @@ class Tenant extends Model implements TenantContract
         'settings',
         'archived_at',
         'purge_eligible_at',
+        'purge_started_at',
         'imported_manifest_hash',
     ];
 
@@ -95,6 +97,7 @@ class Tenant extends Model implements TenantContract
             'activated_at' => 'datetime',
             'archived_at' => 'datetime',
             'purge_eligible_at' => 'datetime',
+            'purge_started_at' => 'datetime',
         ];
     }
 
@@ -208,6 +211,17 @@ class Tenant extends Model implements TenantContract
             && $this->status === TenantStatus::Archived
             && $this->purge_eligible_at !== null
             && CarbonImmutable::now()->lt($this->purge_eligible_at);
+    }
+
+    /**
+     * Determine whether a replacement import is discarding this unfinished tenant.
+     */
+    final public function isDiscardingImportShell(): bool
+    {
+        return $this->status === TenantStatus::Archived
+            && $this->purge_started_at !== null
+            && $this->activated_at === null
+            && $this->imported_manifest_hash !== null;
     }
 
     /**

@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Database\Archive;
 
+use Hypervel\Support\Number;
 use Hypervel\Tenancy\Database\Graph\TenantGlobalMorph;
 use Hypervel\Tenancy\Database\Graph\TenantGlobalReference;
 use Hypervel\Tenancy\Database\Graph\TenantTableNode;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 use JsonException;
+use RuntimeException;
 use stdClass;
 
 class TenantArchiveRowCodec
@@ -594,6 +596,7 @@ class TenantArchiveRowCodec
 
         if ($this->isJsonColumn($column)) {
             return $this->jsonMatches(
+                $driver,
                 $label,
                 $column,
                 $expected,
@@ -1237,6 +1240,7 @@ class TenantArchiveRowCodec
      * @param array{name: string, type: string, type_name: string, nullable: bool} $column
      */
     protected function jsonMatches(
+        string $driver,
         string $label,
         array $column,
         mixed $expected,
@@ -1251,25 +1255,64 @@ class TenantArchiveRowCodec
             );
         }
 
-        try {
-            $expectedValue = json_decode(
-                $expected,
-                flags: JSON_THROW_ON_ERROR,
-            );
-            $actualValue = json_decode(
-                $actual,
-                flags: JSON_THROW_ON_ERROR,
-            );
-        } catch (JsonException $exception) {
-            $this->invalidValueFor(
-                $label,
-                $column['name'],
-                "canonical JSON value is invalid ({$exception->getMessage()})",
-                archive: true,
-            );
+        if ($expected === $actual) {
+            return true;
         }
 
-        return $this->jsonValuesMatch($expectedValue, $actualValue);
+        return $this->jsonValuesMatch(
+            $this->decodeJsonForComparison($driver, $label, $column, $expected),
+            $this->decodeJsonForComparison($driver, $label, $column, $actual),
+        );
+    }
+
+    /**
+     * Keep JSON numbers exact while PHP decodes the object and array structure.
+     *
+     * @param array{name: string, type: string, type_name: string, nullable: bool} $column
+     */
+    protected function decodeJsonForComparison(string $driver, string $label, array $column, string $json): mixed
+    {
+        // Tag strings as well as numbers so a quoted identifier can never equal a number.
+        $tagged = preg_replace_callback(
+            '~"(?:[^"\\\]++|\\\.)*+"|-?[0-9]++(?:\.[0-9]++)?(?:[eE][+-]?[0-9]++)?~',
+            function (array $matches) use ($driver, $label, $column): string {
+                $token = $matches[0];
+                if ($token[0] === '"') {
+                    return '"s' . substr($token, 1);
+                }
+
+                if ($driver === 'mysql' && ! $this->isMySqlJsonInteger($token)) {
+                    $value = (float) $token;
+                    if (! is_finite($value)) {
+                        $this->invalidValueFor($label, $column['name'], 'JSON number exceeds the MySQL double range', archive: true);
+                    }
+                    $token = Number::toString($value);
+                }
+
+                return '"n' . $this->canonicalNumberFor($label, $column, $token, archive: true) . '"';
+            },
+            $json,
+        );
+
+        if ($tagged === null) {
+            throw new RuntimeException(preg_last_error_msg());
+        }
+
+        return json_decode($tagged, flags: JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * Determine whether MySQL stores the JSON literal as a signed or unsigned integer.
+     */
+    protected function isMySqlJsonInteger(string $token): bool
+    {
+        $negative = $token[0] === '-';
+        $digits = $negative ? substr($token, 1) : $token;
+        $limit = $negative ? '9223372036854775808' : '18446744073709551615';
+
+        return ctype_digit($digits)
+            && (strlen($digits) < strlen($limit)
+                || (strlen($digits) === strlen($limit) && strcmp($digits, $limit) <= 0));
     }
 
     /**
@@ -1327,26 +1370,6 @@ class TenantArchiveRowCodec
             }
 
             return true;
-        }
-
-        if (
-            (is_int($expected) && is_float($actual))
-            || (is_float($expected) && is_int($actual))
-        ) {
-            $integer = is_int($expected) ? $expected : $actual;
-            $float = is_float($expected) ? $expected : $actual;
-
-            if (
-                ! is_finite($float)
-                || floor($float) !== $float
-                || $float < -self::SIGNED_64_BIT_BOUND
-                || $float >= self::SIGNED_64_BIT_BOUND
-            ) {
-                return false;
-            }
-
-            return (int) $float === $integer
-                && (float) $integer === $float;
         }
 
         return $expected === $actual;

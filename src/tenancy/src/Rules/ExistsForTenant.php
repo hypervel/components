@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Rules;
 
-use Hypervel\Tenancy\Contracts\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Validation\Rules\Exists;
 
@@ -17,12 +16,10 @@ class ExistsForTenant extends TenantPresenceRule
         TenancyManager $tenancy,
         string $table,
         string $column = 'NULL',
-        Tenant|string|null $tenant = null,
     ) {
         parent::__construct(
             $tenancy,
             new Exists($table, $column),
-            $tenant,
         );
     }
 

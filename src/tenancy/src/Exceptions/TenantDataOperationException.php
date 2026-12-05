@@ -196,10 +196,12 @@ class TenantDataOperationException extends TenancyException
      */
     public static function purgePlanChanged(
         string $tenantKey,
-        string $table,
-    ): self {
-        return new self(
-            "The purge plan for tenant [{$tenantKey}] changed at table [{$table}] after review. Generate and review a fresh purge plan before retrying.",
+        ?string $table = null,
+    ): TenantPurgePlanChangedException {
+        $location = $table === null ? '' : " at table [{$table}]";
+
+        return new TenantPurgePlanChangedException(
+            "The purge plan for tenant [{$tenantKey}] changed{$location} after review. Generate and review a fresh purge plan before retrying.",
         );
     }
 

@@ -101,6 +101,7 @@ class PurgeTenantCommand extends Command
             [
                 'Table',
                 'Strategy',
+                'Purge Model',
                 'Deferred Columns',
                 'Estimated Rows',
             ],
@@ -108,6 +109,7 @@ class PurgeTenantCommand extends Command
                 static fn (TenantPurgePlanTable $table): array => [
                     $table->table,
                     $table->strategy->value,
+                    $table->purgeModel ?? 'none',
                     $table->deferredColumns === []
                         ? 'none'
                         : implode(', ', $table->deferredColumns),

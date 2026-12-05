@@ -114,7 +114,7 @@ class TenantBoundTokenTest extends TestCase
 
         $this->assertSame(2, TenantBoundTokenFixture::count());
         $tenancy->setTenant($firstTenant);
-        $this->assertSame([$first->id], TenantBoundTokenFixture::pluck('id')->all());
+        $this->assertSame([$first->id], TenantBoundTokenFixture::query()->from('tenant_bound_token_fixtures', 'tokens')->pluck('tokens.id')->all());
         $this->assertSame(1, TenantBoundTokenFixture::query()->delete());
 
         $tenancy->forgetTenant();

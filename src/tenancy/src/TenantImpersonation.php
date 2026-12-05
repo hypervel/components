@@ -232,7 +232,9 @@ class TenantImpersonation
                 ),
             ),
         ]);
-        ModelPersistence::save($impersonation);
+        $this->tenancy->forTenant($targetTenant, static function () use ($impersonation): void {
+            ModelPersistence::save($impersonation);
+        });
 
         return $url;
     }

@@ -90,7 +90,7 @@ class ExportTenant
                 $operationUuid,
             );
 
-            $this->exporter->preflightExport(
+            $job->commitId = $this->exporter->preflightExport(
                 $tenantKey,
                 $diskName,
                 $archivePath,

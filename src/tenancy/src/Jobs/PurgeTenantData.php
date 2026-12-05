@@ -13,6 +13,7 @@ use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\Database\DataOperationLocks;
 use Hypervel\Tenancy\Database\Purge\TenantPurger;
 use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
+use Hypervel\Tenancy\Exceptions\TenantPurgePlanChangedException;
 use Psr\Log\LoggerInterface;
 
 #[MaxExceptions(5)]
@@ -45,6 +46,7 @@ class PurgeTenantData implements NotTenantAware, ShouldQueue
         public int $timeout,
         public int $tries,
         public array $backoff,
+        public string $planFingerprint,
     ) {
     }
 
@@ -90,11 +92,14 @@ class PurgeTenantData implements NotTenantAware, ShouldQueue
                 );
             }
 
-            $result = $purger->purge(
-                $this->tenantKey,
-                $this->operationUuid,
-                $this->initial,
-            );
+            try {
+                $result = $purger->purge($this->tenantKey, $this->operationUuid, $this->initial, $this->planFingerprint);
+            } catch (TenantPurgePlanChangedException $exception) {
+                $lease->release();
+                $this->fail($exception);
+
+                throw $exception;
+            }
 
             if ($result->completed) {
                 $lease->release();
@@ -118,6 +123,7 @@ class PurgeTenantData implements NotTenantAware, ShouldQueue
                 $this->timeout,
                 $this->tries,
                 $this->backoff,
+                $this->planFingerprint,
             ))
                 ->onConnection($this->connection)
                 ->onQueue($this->queue);

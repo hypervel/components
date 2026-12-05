@@ -142,6 +142,7 @@ class TenantImporter
 
         return $tenant !== null
             && $tenant->getTenantStatus() !== TenantStatus::Provisioning
+            && $tenant->activated_at !== null
             && $tenant->imported_manifest_hash === $manifestHash;
     }
 
@@ -377,6 +378,7 @@ class TenantImporter
         $databaseRow['status'] = TenantStatus::Provisioning->value;
         $databaseRow['archived_at'] = null;
         $databaseRow['purge_eligible_at'] = null;
+        $databaseRow['purge_started_at'] = null;
         $databaseRow['imported_manifest_hash'] = $manifestHash;
 
         try {
@@ -403,8 +405,7 @@ class TenantImporter
                     }
 
                     if (
-                        $tenant->getTenantStatus()
-                            === TenantStatus::Provisioning
+                        ($tenant->getTenantStatus() === TenantStatus::Provisioning || $tenant->isDiscardingImportShell())
                         && $tenant->imported_manifest_hash !== null
                     ) {
                         return new TenantImportCursor(
@@ -674,8 +675,8 @@ class TenantImporter
 
             if (
                 $tenant !== null
-                && $tenant->getTenantStatus()
-                    !== TenantStatus::Provisioning
+                && $tenant->getTenantStatus() !== TenantStatus::Provisioning
+                && $tenant->activated_at !== null
                 && $tenant->imported_manifest_hash === $manifestHash
             ) {
                 return true;
@@ -750,6 +751,7 @@ class TenantImporter
 
         if (
             $tenant !== null
+            && ! $tenant->isDiscardingImportShell()
             && (
                 $tenant->getTenantStatus() !== TenantStatus::Provisioning
                 || $tenant->imported_manifest_hash === null
@@ -944,7 +946,7 @@ class TenantImporter
             ...$identityNames,
             ...$compatibilityNames,
         ]));
-        $query = $this->connection()->table($table)->select($columns);
+        $query = $this->connection()->table($table)->useWritePdo()->select($columns);
         $this->whereIdentities(
             $query,
             $identityNames,
@@ -2014,6 +2016,7 @@ class TenantImporter
     ): ?Tenant {
         $query = $this->tenantModel()
             ->newQuery()
+            ->useWritePdo()
             ->whereKey($tenantKey);
 
         if ($lock) {

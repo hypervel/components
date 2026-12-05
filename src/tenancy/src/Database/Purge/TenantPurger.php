@@ -51,6 +51,7 @@ class TenantPurger
         string $tenantKey,
         string $operationUuid,
         bool $initial = false,
+        ?string $planFingerprint = null,
     ): PurgeDeliveryResult {
         return $this->tenancy->withoutTenantScope(
             fn (): PurgeDeliveryResult => $this->run(
@@ -58,6 +59,7 @@ class TenantPurger
                 operationUuid: $operationUuid,
                 initial: $initial,
                 ordinaryPurge: true,
+                planFingerprint: $planFingerprint,
             ),
         );
     }
@@ -119,6 +121,7 @@ class TenantPurger
         bool $initial,
         bool $ordinaryPurge,
         ?string $expectedStaleManifestHash = null,
+        ?string $planFingerprint = null,
     ): PurgeDeliveryResult {
         if ($ordinaryPurge && ($completed = $this->resumeCompletedPurge($tenantKey, $operationUuid)) !== null) {
             return $completed;
@@ -139,6 +142,13 @@ class TenantPurger
         $nodes = $ordinaryPurge
             ? $this->preflight->validateForPurge()
             : $this->preflight->validateSchemaAndQueue();
+        if ($planFingerprint !== null) {
+            $plan = new TenantPurgePlan(array_map(TenantPurgePlanTable::fromNode(...), $nodes));
+            if ($planFingerprint !== $plan->fingerprint()) {
+                throw TenantDataOperationException::purgePlanChanged($tenantKey);
+            }
+        }
+
         [$tenant, $record] = $this->prepareForDestruction($tenant, $operationUuid, $ordinaryPurge, $expectedStaleManifestHash);
 
         if ($initial) {
@@ -300,55 +310,36 @@ class TenantPurger
                 );
             }
 
-            if ($locked->isLandlord()) {
-                throw TenantDataOperationException::purgeNotAllowed(
-                    $locked->getTenantKey(),
-                    $locked->getTenantStatus(),
-                );
-            }
-
-            if ($locked->getTenantStatus() === TenantStatus::Provisioning) {
-                if (
-                    ! $ordinaryPurge
-                    && (
-                        $expectedStaleManifestHash === null
-                        || $locked->imported_manifest_hash
-                            !== $expectedStaleManifestHash
-                    )
-                ) {
-                    throw TenantImportException::staleShellChanged(
+            if ($ordinaryPurge) {
+                if (! $locked->isOrdinaryPurgeEligible()) {
+                    throw TenantDataOperationException::purgeNotAllowed(
                         $locked->getTenantKey(),
+                        $locked->getTenantStatus(),
                     );
                 }
-
-                $fencedAt = CarbonImmutable::now();
-
-                $locked->withLifecycleMutation(
-                    function () use ($locked, $fencedAt): void {
-                        $locked->status = TenantStatus::Archived;
-                        $locked->archived_at = $fencedAt;
-                        $locked->purge_eligible_at = $fencedAt;
-                        $locked->imported_manifest_hash = null;
-                        ModelPersistence::save($locked);
-                    },
-                );
-            } elseif (! $ordinaryPurge) {
-                if (
-                    $expectedStaleManifestHash === null
-                    || $locked->getTenantStatus()
-                        !== TenantStatus::Archived
-                    || $locked->imported_manifest_hash !== null
-                ) {
-                    throw TenantImportException::staleShellChanged(
-                        $locked->getTenantKey(),
-                    );
-                }
-            } elseif (! $locked->isOrdinaryPurgeEligible()) {
-                throw TenantDataOperationException::purgeNotAllowed(
-                    $locked->getTenantKey(),
-                    $locked->getTenantStatus(),
-                );
+            } elseif ($locked->isLandlord()
+                || $expectedStaleManifestHash === null
+                || $locked->imported_manifest_hash !== $expectedStaleManifestHash
+                || ($locked->status !== TenantStatus::Provisioning && ! $locked->isDiscardingImportShell())) {
+                throw TenantImportException::staleShellChanged($locked->getTenantKey());
             }
+
+            $locked->withLifecycleMutation(static function () use ($locked, $ordinaryPurge): void {
+                if ($ordinaryPurge && ($locked->status === TenantStatus::Provisioning || $locked->isDiscardingImportShell())) {
+                    $locked->imported_manifest_hash = null;
+                }
+
+                $locked->purge_started_at ??= CarbonImmutable::now();
+                if ($locked->status === TenantStatus::Provisioning) {
+                    $locked->status = TenantStatus::Archived;
+                    $locked->archived_at = $locked->purge_started_at;
+                    $locked->purge_eligible_at = $locked->purge_started_at;
+                }
+
+                if ($locked->isDirty()) {
+                    ModelPersistence::save($locked);
+                }
+            });
 
             $record = $ordinaryPurge
                 ? TenantPurgeRecord::on($connection->getName())->firstOrNew(

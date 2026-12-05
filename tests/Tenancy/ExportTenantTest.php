@@ -85,8 +85,10 @@ class ExportTenantTest extends TestCase
             ->with('tenant-a', 'archives', Argument::type(
                 TenantArchivePath::class,
             ))
-            ->resolves(function () use (&$steps): void {
+            ->resolves(function () use (&$steps): string {
                 $steps[] = 'locked-preflight';
+
+                return 'export-position';
             });
         $dispatcher->expects('dispatch')
             ->with(Argument::satisfies(function (ExportTenantData $job) use (
@@ -97,6 +99,7 @@ class ExportTenantTest extends TestCase
                     && $job->diskName === 'archives'
                     && $job->path === 'exports/tenant-a'
                     && $job->candidate === null
+                    && $job->commitId === 'export-position'
                     && $job->initial
                     && $job->timeout === 1800
                     && $job->tries === 7

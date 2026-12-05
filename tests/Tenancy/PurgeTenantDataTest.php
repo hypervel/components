@@ -45,7 +45,7 @@ class PurgeTenantDataTest extends TestCase
             ->returns($lease)
             ->ordered();
         $purger->expects('purge')
-            ->with('tenant-a', 'operation-a', true)
+            ->with('tenant-a', 'operation-a', true, 'reviewed-plan')
             ->returns(new PurgeDeliveryResult(
                 completed: true,
                 initialStageCompleted: true,
@@ -93,6 +93,7 @@ class PurgeTenantDataTest extends TestCase
             ->with(Argument::satisfies(function (PurgeTenantData $continuation): bool {
                 return $continuation->tenantKey === 'tenant-a'
                     && $continuation->operationUuid === 'operation-a'
+                    && $continuation->planFingerprint === 'reviewed-plan'
                     && ! $continuation->initial
                     && $continuation->delay === null
                     && $continuation->timeout === 1800
@@ -109,6 +110,30 @@ class PurgeTenantDataTest extends TestCase
             $dispatcher,
             Double::for(LoggerInterface::class)->strict(),
         );
+    }
+
+    public function testChangedPlanFailsTheJobAndReleasesBothLocks(): void
+    {
+        $job = $this->job()->withFakeQueueInteractions();
+        $locks = Double::for(DataOperationLocks::class)->strict();
+        $purger = Double::for(TenantPurger::class)->strict();
+        $lease = Double::for(RefreshableLock::class)->strict();
+        $delivery = Double::for(Lock::class)->strict();
+        $exception = TenantDataOperationException::purgePlanChanged('tenant-a');
+
+        $locks->expects('acquireDelivery')->returns($delivery);
+        $locks->expects('restore')->returns($lease);
+        $purger->expects('purge')->throws($exception);
+        $lease->expects('release')->returns(true);
+        $delivery->expects('release')->returns(true);
+
+        $this->expectExceptionObject($exception);
+
+        try {
+            $job->handle($locks, $purger, Double::for(Dispatcher::class)->strict(), Double::for(LoggerInterface::class)->strict());
+        } finally {
+            $job->assertFailedWith($exception);
+        }
     }
 
     /**
@@ -379,6 +404,7 @@ class PurgeTenantDataTest extends TestCase
             1800,
             7,
             [$firstBackoff, 480],
+            'reviewed-plan',
         );
     }
 }

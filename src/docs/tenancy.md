@@ -546,8 +546,12 @@ $rules = [
 ```
 
 These rules add the tenant predicate before application constraints and fail
-when no tenant is current. You may pass an explicit tenant as the third
-argument when validating a named target outside a tenant request.
+when no tenant is current. To validate for a customer from a landlord request
+or a command, run the validation inside that customer's context:
+
+```php
+Tenancy::forTenant($tenant, fn () => Validator::make($data, $rules)->validate());
+```
 
 <a name="tenant-resolution"></a>
 ## Tenant Resolution
@@ -1008,7 +1012,7 @@ Session handoff moves an authenticated user to another tenant surface without
 sharing session cookies between the two hosts. Create a short-lived handoff
 link through `TenantSessionHandoff`. Choose a destination that serves requests
 on its own hostname. Redirect-only aliases cannot receive handoffs or
-impersonation links, and an impersonated session cannot issue a handoff.
+impersonation links, and an impersonated session cannot issue or receive a handoff.
 
 ```php
 $url = $handoffs->issue(
@@ -1504,6 +1508,11 @@ determines its ownership. Any model used by a policy must use the
 application's default connection so it participates in the same transaction
 and PostgreSQL RLS session.
 
+By default, exports identify rows by their UUID `id`. A table without an `id`
+column uses its primary key, including composite keys on assignment tables.
+Every column in that key must be stable and non-null. You may specify a
+different unique key in the table policy.
+
 Framework tables such as caches, jobs, migrations, rate limits, sessions, and
 password reset tokens are global by default. If you add a direct `tenant_id` to
 one of these tables, remove it from `global_tables` and configure it like any
@@ -1593,6 +1602,10 @@ chunk commits its counts with the rows it deletes. The record's `completed_at`
 stays null until the tenant row is deleted. An interrupted operation keeps its
 progress, including an empty count if the first job could not be dispatched.
 
+Once a purge starts, the tenant cannot be exported, even if the purge is
+interrupted. A replacement import that stops while removing an unfinished
+import can be restarted with the same import command.
+
 The landlord can never be purged. The tenant row is deleted only after all of
 its other resources have been removed successfully.
 
@@ -1636,6 +1649,17 @@ The archive is append-only and includes checksums, a manifest, and a schema
 fingerprint. It contains tenant-owned database rows and the identifiers needed
 for import. Sessions, single-use credentials, cache entries, files, and search
 documents are not included.
+
+Exports read from the primary database by default. To offload the table scans,
+set `TENANCY_EXPORT_USE_READ_REPLICA=true` when every configured read host
+replicates all tenant tables and their global dependencies. Use physical
+PostgreSQL standbys of the same cluster or MySQL or MariaDB replicas with
+binary logging and replication positions available. MySQL requires GTID mode.
+
+The export records the primary's commit position at the start. Before reading
+a chunk, it checks whether its replica has reached that position. If the
+replica is behind, the primary serves that chunk. If the checked connection
+drops, the queue retries the delivery. Import checks use the primary.
 
 For very wide rows, lower `tenancy.data_operations.chunk_size` before export
 to reduce memory use per object.
@@ -2481,11 +2505,13 @@ When Hypervel Permission is installed, the package configures Permission's row
 partition to use a required `tenant_id`. This is separate from Permission's
 optional teams feature.
 
-Publish Permission's migrations and add a non-null tenant UUID to the
-`permissions`, `roles`, and assignment pivot tables. Permission and role names
-must be unique by `(tenant_id, name, guard_name)`, and assignment keys must
-include `tenant_id`. Your Role and Permission models must extend Permission's
-partition-aware base models.
+Start with Permission's [partitioned schema](/docs/{{version}}/permission#partitioned-schema),
+using `tenant_id` for the partition. Give the Role and Permission models
+UUID keys with `HasUuids`. In their tables use `tenantUuid()` and a unique
+`(tenant_id, id)` index. Use `sameTenantForeign()` for assignment references.
+Keep the tenant in each assignment primary key and include the team column on
+model assignments when teams are enabled. For assignments to global models,
+declare the subject in `tenancy.schema.global_morphs`.
 
 Do not add `TenantScoped` to these models. Permission already applies its
 partition to queries, relationships, pivot tables, caches, and optional teams.

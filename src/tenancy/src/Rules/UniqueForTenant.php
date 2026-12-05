@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Rules;
 
 use Hypervel\Database\Eloquent\Model;
-use Hypervel\Tenancy\Contracts\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Validation\Rules\Unique;
 
@@ -23,14 +22,12 @@ class UniqueForTenant extends TenantPresenceRule
         TenancyManager $tenancy,
         string $table,
         string $column = 'NULL',
-        Tenant|string|null $tenant = null,
     ) {
         $this->uniqueRule = new Unique($table, $column);
 
         parent::__construct(
             $tenancy,
             $this->uniqueRule,
-            $tenant,
         );
     }
 

@@ -29,6 +29,7 @@ use Hypervel\Tenancy\Database\Archive\TenantArchivePath;
 use Hypervel\Tenancy\Database\Export\ExportDeliveryResult;
 use Hypervel\Tenancy\Database\Export\TenantArchivePublisher;
 use Hypervel\Tenancy\Database\Export\TenantExporter;
+use Hypervel\Tenancy\Database\Purge\TenantPurger;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Events\TenantExported;
 use Hypervel\Tenancy\Events\TenantExporting;
@@ -36,6 +37,7 @@ use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\Models\TenantPurgeRecord;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testing\ParallelTesting;
 use JMac\Testing\Double;
@@ -55,6 +57,21 @@ class TenantExporterTest extends TestCase
     private string $tempDir;
 
     private CarbonImmutable $asOf;
+
+    public function testExportChecksTheCurrentRootForAnInterruptedPurge(): void
+    {
+        $tenant = $this->createArchivedTenant();
+        $path = TenantArchivePath::from('exports/interrupted');
+        TenantPurgeRecord::create(['target_tenant_id' => $tenant->getTenantKey(), 'table_stats' => []]);
+        $this->exporter()->preflightExport($tenant->getTenantKey(), 'tenancy-export', $path);
+
+        DB::table('tenants')->where('id', $tenant->getTenantKey())->update(['purge_eligible_at' => now()]);
+        $this->app->make(TenantPurger::class)->fenceForDestruction($tenant, (string) Str::uuid7(), true);
+
+        $this->expectException(TenantDataOperationException::class);
+        $this->expectExceptionMessage('cannot be exported after its purge has started');
+        $this->exporter()->preflightExport($tenant->getTenantKey(), 'tenancy-export', $path);
+    }
 
     /**
      * Configure bounded local export deliveries.

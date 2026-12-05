@@ -105,39 +105,26 @@ class TenantValidationRulesTest extends TestCase
     }
 
     /**
-     * Assert an explicit tenant wins over landlord context.
+     * Validate a customer's records from the landlord context.
      */
-    public function testExplicitTenantWinsOverAmbientContext(): void
+    public function testValidatesInsideTheSelectedTenantContext(): void
     {
         $tenant = $this->tenant('acme');
         $this->record($tenant, 'shared');
-        $this->app->make(TenancyManager::class)->actAsLandlord();
+        $tenancy = $this->app->make(TenancyManager::class);
+        $tenancy->actAsLandlord();
 
-        $validator = Validator::make(
+        $errors = $tenancy->forTenant($tenant, static fn () => Validator::make(
+            ['duplicate' => 'shared', 'present' => 'shared'],
             [
-                'duplicate' => 'shared',
-                'present' => 'shared',
+                'duplicate' => [Rule::uniqueForTenant('tenant_validation_records', 'name')],
+                'present' => [Rule::existsForTenant('tenant_validation_records', 'name')],
             ],
-            [
-                'duplicate' => [
-                    Rule::uniqueForTenant(
-                        'tenant_validation_records',
-                        'name',
-                        tenant: $tenant,
-                    ),
-                ],
-                'present' => [
-                    Rule::existsForTenant(
-                        'tenant_validation_records',
-                        'name',
-                        tenant: $tenant->id,
-                    ),
-                ],
-            ],
-        );
+        )->errors());
 
-        $this->assertTrue($validator->errors()->has('duplicate'));
-        $this->assertFalse($validator->errors()->has('present'));
+        $this->assertTrue($errors->has('duplicate'));
+        $this->assertFalse($errors->has('present'));
+        $this->assertTrue($tenancy->isLandlord());
     }
 
     /**

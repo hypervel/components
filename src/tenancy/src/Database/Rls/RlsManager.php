@@ -481,7 +481,11 @@ class RlsManager
                     select
                         owner.rolname as owner,
                         has_schema_privilege(?, namespace.oid, 'USAGE')::integer as runtime_usage,
-                        has_schema_privilege(?, namespace.oid, 'CREATE')::integer as runtime_create,
+                        exists (
+                            select from pg_roles as role
+                            where pg_has_role(?, role.oid, 'SET')
+                                and has_schema_privilege(role.oid, namespace.oid, 'CREATE')
+                        )::integer as runtime_create,
                         has_schema_privilege(?, namespace.oid, 'USAGE')::integer as owner_usage,
                         has_schema_privilege(?, namespace.oid, 'CREATE')::integer as owner_create,
                         has_schema_privilege(?, namespace.oid, 'USAGE')::integer as management_usage
@@ -1383,64 +1387,36 @@ class RlsManager
         int $serverVersion,
     ): void {
         $maintain = $serverVersion >= self::POSTGRES_MAINTAIN_VERSION
-            ? "has_table_privilege(?, ?::oid, 'MAINTAIN')::integer"
+            ? "bool_or(has_table_privilege(role.oid, input.relation, 'MAINTAIN'))::integer"
             : '0';
-        $bindings = [
-            $runtimeRole,
-            $table['oid'],
-            $runtimeRole,
-            $table['oid'],
-            $runtimeRole,
-            $table['oid'],
-            $runtimeRole,
-            $table['oid'],
-            $runtimeRole,
-            $table['oid'],
-            $runtimeRole,
-            $table['oid'],
-            $runtimeRole,
-            $table['oid'],
-        ];
-
-        if ($serverVersion >= self::POSTGRES_MAINTAIN_VERSION) {
-            $bindings[] = $runtimeRole;
-            $bindings[] = $table['oid'];
-        }
-
-        $bindings = [
-            ...$bindings,
-            $runtimeRole,
-            $table['oid'],
-            $runtimeRole,
-            $table['oid'],
-            $runtimeRole,
-            $table['oid'],
-        ];
         $privileges = $this->row(
             $connection->selectOne(
                 <<<SQL
                     select
-                        has_table_privilege(?, ?::oid, 'SELECT')::integer as can_select,
-                        has_table_privilege(?, ?::oid, 'INSERT')::integer as can_insert,
-                        has_table_privilege(?, ?::oid, 'UPDATE')::integer as can_update,
-                        has_table_privilege(?, ?::oid, 'DELETE')::integer as can_delete,
-                        has_table_privilege(?, ?::oid, 'TRUNCATE')::integer as can_truncate,
-                        has_table_privilege(?, ?::oid, 'REFERENCES')::integer as can_reference,
-                        has_table_privilege(?, ?::oid, 'TRIGGER')::integer as can_trigger,
+                        has_table_privilege(input.runtime_role, input.relation, 'SELECT')::integer as can_select,
+                        has_table_privilege(input.runtime_role, input.relation, 'INSERT')::integer as can_insert,
+                        has_table_privilege(input.runtime_role, input.relation, 'UPDATE')::integer as can_update,
+                        has_table_privilege(input.runtime_role, input.relation, 'DELETE')::integer as can_delete,
+                        bool_or(has_table_privilege(role.oid, input.relation, 'TRUNCATE'))::integer as can_truncate,
+                        bool_or(has_table_privilege(role.oid, input.relation, 'REFERENCES'))::integer as can_reference,
+                        bool_or(has_table_privilege(role.oid, input.relation, 'TRIGGER'))::integer as can_trigger,
                         {$maintain} as can_maintain,
-                        has_table_privilege(
-                            ?,
-                            ?::oid,
+                        bool_or(has_table_privilege(
+                            role.oid,
+                            input.relation,
                             'SELECT WITH GRANT OPTION, INSERT WITH GRANT OPTION, UPDATE WITH GRANT OPTION, DELETE WITH GRANT OPTION'
-                        )::integer as table_grant_option,
-                        has_any_column_privilege(?, ?::oid, 'REFERENCES')::integer as column_references,
-                        has_any_column_privilege(
-                            ?,
-                            ?::oid,
+                        ))::integer as table_grant_option,
+                        bool_or(has_any_column_privilege(role.oid, input.relation, 'REFERENCES'))::integer as column_references,
+                        bool_or(has_any_column_privilege(
+                            role.oid,
+                            input.relation,
                             'SELECT WITH GRANT OPTION, INSERT WITH GRANT OPTION, UPDATE WITH GRANT OPTION'
-                        )::integer as column_grant_option
+                        ))::integer as column_grant_option
+                    from (values (?::name, ?::oid)) as input(runtime_role, relation)
+                    join pg_roles as role on pg_has_role(input.runtime_role, role.oid, 'SET')
+                    group by input.runtime_role, input.relation
                     SQL,
-                $bindings,
+                [$runtimeRole, $table['oid']],
                 false,
             ),
             "effective privileges could not be read for table [{$table['schema']}.{$table['table']}].",
@@ -1530,25 +1506,17 @@ class RlsManager
             $connection->selectOne(
                 <<<'SQL'
                     select
-                        has_sequence_privilege(?, ?::oid, 'USAGE')::integer as can_use,
-                        has_sequence_privilege(?, ?::oid, 'SELECT')::integer as can_select,
-                        has_sequence_privilege(?, ?::oid, 'UPDATE')::integer as can_update,
-                        has_sequence_privilege(
-                            ?,
-                            ?::oid,
-                            'USAGE WITH GRANT OPTION, SELECT WITH GRANT OPTION'
-                        )::integer as grant_option
+                        has_sequence_privilege(input.runtime_role, input.sequence, 'USAGE')::integer as can_use,
+                        has_sequence_privilege(input.runtime_role, input.sequence, 'SELECT')::integer as can_select,
+                        bool_or(has_sequence_privilege(role.oid, input.sequence, 'UPDATE'))::integer as can_update,
+                        bool_or(has_sequence_privilege(
+                            role.oid, input.sequence, 'USAGE WITH GRANT OPTION, SELECT WITH GRANT OPTION'
+                        ))::integer as grant_option
+                    from (values (?::name, ?::oid)) as input(runtime_role, sequence)
+                    join pg_roles as role on pg_has_role(input.runtime_role, role.oid, 'SET')
+                    group by input.runtime_role, input.sequence
                     SQL,
-                [
-                    $runtimeRole,
-                    $sequence['oid'],
-                    $runtimeRole,
-                    $sequence['oid'],
-                    $runtimeRole,
-                    $sequence['oid'],
-                    $runtimeRole,
-                    $sequence['oid'],
-                ],
+                [$runtimeRole, $sequence['oid']],
                 false,
             ),
             "effective privileges could not be read for sequence [{$sequence['schema']}.{$sequence['name']}].",
@@ -1638,9 +1606,11 @@ class RlsManager
                     from pg_class as relation
                     join pg_namespace as namespace on namespace.oid = relation.relnamespace
                     where relation.oid = any(?::oid[])
-                        and (
-                            has_table_privilege(?, relation.oid, ?)
-                            or has_any_column_privilege(?, relation.oid, 'SELECT, INSERT, UPDATE, REFERENCES')
+                        and exists (
+                            select from pg_roles as role
+                            where pg_has_role(?, role.oid, 'SET')
+                                and (has_table_privilege(role.oid, relation.oid, ?)
+                                    or has_any_column_privilege(role.oid, relation.oid, 'SELECT, INSERT, UPDATE, REFERENCES'))
                         )
                     order by partition_name
                     SQL,
@@ -1649,7 +1619,6 @@ class RlsManager
                     $runtimeRole,
                     'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER'
                         . ($serverVersion >= self::POSTGRES_MAINTAIN_VERSION ? ', MAINTAIN' : ''),
-                    $runtimeRole,
                 ],
                 false,
             ),

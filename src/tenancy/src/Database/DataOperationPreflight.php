@@ -111,6 +111,23 @@ class DataOperationPreflight
     }
 
     /**
+     * Capture the minimum replica position for an export on a split connection.
+     */
+    public function exportCommitId(): ?string
+    {
+        if (! $this->config->boolean('tenancy.export.use_read_replica')) {
+            return null;
+        }
+
+        $connection = $this->database->connection($this->tenantModel()->getConnectionName());
+        $name = $connection->getName();
+
+        return $this->config->nullableArray("database.connections.{$name}.read", null) !== null
+            ? $connection->getLastCommitId()
+            : null;
+    }
+
+    /**
      * Return the configured export disk name.
      */
     public function exportDiskName(): string
@@ -197,9 +214,8 @@ class DataOperationPreflight
      */
     protected function validateTenantDomainRows(): void
     {
-        $connection = $this->connection();
-        $table = (new TenantDomain)->getTable();
-        $nilOwner = $connection->table($table)
+        $domains = $this->connection()->table((new TenantDomain)->getTable())->useWritePdo();
+        $nilOwner = (clone $domains)
             ->whereNull('tenant_id')
             ->value('id');
 
@@ -215,7 +231,7 @@ class DataOperationPreflight
             static fn (mixed $role): bool => is_string($role)
                 && $role !== DomainRole::LANDLORD_NAME,
         ));
-        $invalidRoleQuery = $connection->table($table);
+        $invalidRoleQuery = clone $domains;
 
         if ($knownRoles !== []) {
             $invalidRoleQuery->whereNotIn('type', $knownRoles);
@@ -233,7 +249,7 @@ class DataOperationPreflight
             );
         }
 
-        $partial = $connection->table($table)
+        $partial = (clone $domains)
             ->where(function (QueryBuilder $query): void {
                 $query->whereNull('platform_domain_key')
                     ->where(function (QueryBuilder $query): void {
@@ -260,7 +276,7 @@ class DataOperationPreflight
         $knownKeys = array_keys(
             $this->config->array('tenancy.domains.platform_domains'),
         );
-        $unknownQuery = $connection->table($table)
+        $unknownQuery = (clone $domains)
             ->whereNotNull('platform_domain_key');
 
         if ($knownKeys !== []) {
@@ -288,7 +304,7 @@ class DataOperationPreflight
                 continue;
             }
 
-            $mismatchedRole = $connection->table($table)
+            $mismatchedRole = (clone $domains)
                 ->where('platform_domain_key', $key)
                 ->where('type', '!=', $role)
                 ->value('type');
@@ -307,7 +323,7 @@ class DataOperationPreflight
             return;
         }
 
-        $collision = $connection->table($table)
+        $collision = (clone $domains)
             ->where(
                 'registrable_domain',
                 $landlordRegistrableDomain,

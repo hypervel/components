@@ -40,6 +40,7 @@ class SchemaCheckCommand extends Command
             $name = $this->preflight->exportDiskName();
 
             $this->preflight->exportDisk($name);
+            $this->preflight->exportCommitId();
         }
 
         $this->components->info(
