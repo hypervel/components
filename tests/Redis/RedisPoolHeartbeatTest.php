@@ -89,6 +89,13 @@ class RedisPoolHeartbeatTest extends TestCase
 
             $this->assertSame(0, Timer::stats()['num']);
         }
+    }
+
+    public function testBorrowDuringWorkerExitDoesNotStartMaintenance(): void
+    {
+        $pool = $this->createPool(['heartbeat_interval' => 60.0, 'idle_check_interval' => 60.0]);
+        $pool->start();
+        $pool->borrow()->release();
 
         $createdCoroutines = null;
         run(function () use ($pool, &$createdCoroutines): void {
