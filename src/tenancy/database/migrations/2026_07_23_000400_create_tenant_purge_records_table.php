@@ -16,7 +16,7 @@ return new class extends Migration {
             $table->uuid('id')->primary();
             $table->uuid('target_tenant_id')->index();
             $table->jsonb('table_stats');
-            $table->timestamp('completed_at');
+            $table->timestamp('completed_at')->nullable();
         });
     }
 

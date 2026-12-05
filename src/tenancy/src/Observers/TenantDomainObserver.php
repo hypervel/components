@@ -103,17 +103,14 @@ class TenantDomainObserver
             );
         }
 
-        $hostnameChanged = $domain->isDirty('domain');
-        $typeChanged = $domain->isDirty('type');
-
         $this->shape($domain);
 
         if ($domain->isPlatformManaged() && $domain->isRecomposing()) {
             $this->trustPlatformDomain($domain);
         } elseif (! $domain->isPlatformManaged()) {
-            if ($hostnameChanged) {
+            if ($domain->isDirty('domain')) {
                 $this->resetCustomProof($domain, rotateToken: true);
-            } elseif ($typeChanged) {
+            } elseif ($domain->isDirty('type')) {
                 $domain->setAttribute('is_validated', false);
                 $domain->setAttribute('validated_at', null);
                 $domain->setAttribute('validation_outcome', null);
@@ -176,13 +173,6 @@ class TenantDomainObserver
                 DomainCanonicalBehavior::from(
                     (string) $role['canonical_default'],
                 ),
-            );
-        }
-
-        if ($domain->getAttribute('is_primary') === true) {
-            $domain->setAttribute(
-                'canonical_behavior',
-                DomainCanonicalBehavior::Serve,
             );
         }
 

@@ -91,7 +91,6 @@ class PurgeTenantTest extends TestCase
             ): bool {
                 return $job->tenantKey === 'tenant-a'
                     && $job->operationUuid === $operationUuid
-                    && $job->tableStats === []
                     && $job->initial
                     && $job->timeout === 1800
                     && $job->tries === 7

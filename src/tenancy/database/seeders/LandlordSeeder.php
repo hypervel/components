@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Database\Seeders;
 
 use Hypervel\Contracts\Config\Repository;
-use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Seeder;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\TenantRepository;
 use RuntimeException;
 
 class LandlordSeeder extends Seeder
@@ -18,7 +18,7 @@ class LandlordSeeder extends Seeder
      * Create the landlord seeder.
      */
     public function __construct(
-        protected DatabaseManager $database,
+        protected TenantRepository $repository,
         protected Repository $config,
     ) {
     }
@@ -37,7 +37,7 @@ class LandlordSeeder extends Seeder
     public function ensureLandlordExists(): Tenant
     {
         $model = $this->tenantModel();
-        $landlord = $model->newQuery()->whereKey(Tenant::LANDLORD_KEY)->first();
+        $landlord = $model->newQuery()->useWritePdo()->whereKey(Tenant::LANDLORD_KEY)->first();
 
         if ($landlord !== null) {
             if ($landlord->getTenantIdentifier() !== Tenant::LANDLORD_SLUG) {
@@ -54,6 +54,7 @@ class LandlordSeeder extends Seeder
         }
 
         $holder = $model->newQuery()
+            ->useWritePdo()
             ->where('slug', Tenant::LANDLORD_SLUG)
             ->first();
 
@@ -69,8 +70,7 @@ class LandlordSeeder extends Seeder
 
         $now = CarbonImmutable::now();
 
-        $this->database
-            ->connection($model->getConnectionName())
+        $model->getConnection()
             ->table($model->getTable())
             ->insert([
                 'id' => Tenant::LANDLORD_KEY,
@@ -78,11 +78,16 @@ class LandlordSeeder extends Seeder
                 'slug' => Tenant::LANDLORD_SLUG,
                 'status' => TenantStatus::Active->value,
                 'settings' => '{}',
+                'activated_at' => $now->ceilSecond(),
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);
 
-        return $model->newQuery()->whereKey(Tenant::LANDLORD_KEY)->firstOrFail();
+        $landlord = $model->newQuery()->useWritePdo()->whereKey(Tenant::LANDLORD_KEY)->firstOrFail();
+        $keys = $this->repository->cacheKeysFor($landlord);
+        $model->getConnection()->afterCommit(fn () => $this->repository->forgetMany($keys));
+
+        return $landlord;
     }
 
     /**

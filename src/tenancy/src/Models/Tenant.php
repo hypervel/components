@@ -105,7 +105,7 @@ class Tenant extends Model implements TenantContract
      */
     public function domains(): HasMany
     {
-        return $this->hasMany(TenantDomain::class);
+        return $this->hasMany(TenantDomain::class, 'tenant_id');
     }
 
     /**
@@ -284,7 +284,7 @@ class Tenant extends Model implements TenantContract
     protected function performInsert(Builder $query): bool
     {
         if ($query instanceof TenantRootBuilder) {
-            $query->allowInstancePersistence();
+            $query->allowInstancePersistence($this);
         }
 
         return parent::performInsert($query);
@@ -298,7 +298,7 @@ class Tenant extends Model implements TenantContract
     protected function performUpdate(Builder $query): bool
     {
         if ($query instanceof TenantRootBuilder) {
-            $query->allowInstancePersistence();
+            $query->allowInstancePersistence($this);
         }
 
         return parent::performUpdate($query);
@@ -312,7 +312,7 @@ class Tenant extends Model implements TenantContract
         $query = $this->setKeysForSaveQuery($this->newModelQuery());
 
         if ($query instanceof TenantRootBuilder) {
-            $query->allowInstancePersistence();
+            $query->allowInstancePersistence($this);
         }
 
         $query->delete();

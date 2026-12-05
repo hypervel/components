@@ -566,6 +566,47 @@ class TenantImpersonationTest extends TestCase
         $this->assertSame(0, ImpersonationToken::query()->count());
     }
 
+    public function testFailedLoginClearsTheImpersonationSession(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $domain = $this->servingDomain($tenant, 'tenant.example.com');
+        $this->establish($tenant, $this->customerRole(), $domain);
+        $request = $this->requestWithSession('https://tenant.example.com');
+        $user = $this->user([$tenant->id], (string) Str::uuid7());
+        $token = bin2hex(random_bytes(32));
+        $row = ImpersonationToken::factory()->create([
+            'token_hash' => hash('sha256', $token),
+            'tenant_id' => $tenant->id,
+            'target_host' => $domain->hostname,
+            'target_guard' => 'web',
+            'target_provider' => 'users',
+            'user_id' => $user->id,
+        ]);
+
+        $guard = Double::for(StatefulGuard::class)->strict();
+        $failure = new RuntimeException('Login listener failed.');
+        $guard->expects('login')->resolves(function () use ($request, $row, $failure): never {
+            $this->assertSame($row->id, $request->session()->get('_tenancy.impersonation.v1.token_id'));
+            throw $failure;
+        });
+        $guard->expects('logout');
+        $users = Double::for(UserProvider::class)->strict();
+        $users->expects('retrieveById')->with($user->id)->returns($user);
+        $guards = Double::for(StatefulGuardResolver::class)->strict();
+        $guards->expects('resolve')->with('web', 'users')->returns(compact('guard', 'users') + ['provider' => 'users']);
+        $service = $this->service($guards, $this->roleRegistry(), Double::for(SurfaceMatcher::class)->strict(), Double::for(TenantOriginGenerator::class)->strict());
+        $previousSession = $request->session()->getId();
+
+        try {
+            $service->consume($request, $token);
+            $this->fail('A failed login was reported as a successful impersonation.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+        $this->assertNull($service->current());
+        $this->assertNotSame($previousSession, $request->session()->getId());
+    }
+
     /**
      * Assert consume and end expose a typed marker and complete teardown.
      */
@@ -593,10 +634,10 @@ class TenantImpersonationTest extends TestCase
             'user_id' => $targetUser->id,
             'return_path' => '/support/tickets/123',
         ]);
-        $guard = Double::for(StatefulGuard::class)->strict();
-        $guard->expects('login')->with(Argument::same($targetUser));
-        $guard->expects('logout');
+        $targetUser->setRememberToken('customer-remember-token');
         $users = Double::for(UserProvider::class)->strict();
+        $guard = new SessionGuard('web', $users, $request->session(), $this->app);
+        $guard->setCookieJar($this->app->make('cookie'));
         $users->expects('retrieveById')
             ->with($targetUser->id)
             ->returns($targetUser);
@@ -668,6 +709,8 @@ class TenantImpersonationTest extends TestCase
         $sessionId = $request->session()->getId();
 
         $endResponse = $service->end();
+
+        $this->assertSame('customer-remember-token', $targetUser->getRememberToken());
 
         $this->assertSame(
             'https://admin.example.com/support/tickets/123',
@@ -1128,7 +1171,7 @@ class TenantImpersonationTest extends TestCase
         $this->app->make(TenancyManager::class)->forTenant(
             $tenant,
             static fn (): TenantDomain => TenantDomain::factory()
-                ->state(['domain' => $hostname])
+                ->state(['domain' => $hostname, 'canonical_behavior' => 'serve'])
                 ->verified()
                 ->validated()
                 ->activated()

@@ -19,7 +19,7 @@ class TenantBuilderWriteSurfaceTest extends TestCase
 {
     private const string QUERY_BUILDER_PUBLIC_METHODS = <<<'METHODS'
 __call __callStatic __construct addBinding addCursorPaginationConditions addNestedHavingQuery addNestedWhereQuery addSelect addWhereExistsQuery
-afterQuery aggregate applyAfterQueryCallbacks applyBeforeQueryCallbacks average avg beforeQuery castBinding
+afterQuery aggregate applyAfterQueryCallbacks applyBeforeQueryCallbacks average avg beforeQuery canIterateById castBinding
 chunk chunkById chunkByIdDesc chunkMap cleanBindings clone cloneWithout cloneWithoutBindings
 count crossJoin crossJoinSub cursor cursorPaginate dd ddRawSql decrement
 decrementEach delete distinct doesntExist doesntExistOr dump dumpRawSql dynamicWhere

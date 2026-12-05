@@ -717,6 +717,7 @@ class ModelCacheCoordinatorTest extends TestCase
         $coordinator = new ModelCacheCoordinator($this->container, allowStackStores: true);
         foreach ([
             new StackStore([new ArrayStore, new ArrayStore]),
+            new StackStore([new StackStoreProxy(new StackStore([new MemoizedStore('array', new Repository(new ArrayStore))]), 3), new ArrayStore]),
             new StackStore([new StackStoreProxy(new ArrayStore, 3), new StackStore([Double::for(FailoverStore::class)->strict()])]),
         ] as $store) {
             try {

@@ -71,14 +71,6 @@ class TenantContextMissingException extends TenancyException
     }
 
     /**
-     * Create an exception for a raw query.
-     */
-    public static function forRawQuery(string $table): self
-    {
-        return new self("No tenant context is available for a raw query on [{$table}]. Resolve a tenant, wrap the call in Tenancy::forTenant(), or use DB::table() for deliberate unscoped SQL.");
-    }
-
-    /**
      * Create an exception for a tenant disk.
      */
     public static function forDisk(string $baseDisk): self

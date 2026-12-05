@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Cache;
 
-use Hypervel\Cache\AbstractArrayStore;
+use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\RedisStore;
 use Hypervel\Contracts\Cache\Lock;
 use Hypervel\Contracts\Cache\LockProvider;
@@ -18,7 +18,7 @@ class TenantCacheStore implements LockProvider, Store
      * Create a tenant-scoped cache store.
      */
     public function __construct(
-        protected AbstractArrayStore|RedisStore $store,
+        protected ArrayStore|RedisStore $store,
         protected TenancyManager $tenancy,
     ) {
     }

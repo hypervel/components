@@ -25,6 +25,7 @@ use Hypervel\Tenancy\Resolution\DomainNormalizer;
 use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
 use Hypervel\Tenancy\Support\Concerns\ValidatesAuthenticatableIdentifiers;
+use Hypervel\Tenancy\Support\ModelPersistence;
 use Hypervel\Tenancy\Support\RelativePathValidator;
 use Hypervel\Tenancy\Support\StatefulGuardResolver;
 use Hypervel\Tenancy\Urls\TenantOriginGenerator;
@@ -43,6 +44,7 @@ class TenantSessionHandoff
      */
     public function __construct(
         protected TenancyManager $tenancy,
+        protected TenantImpersonation $impersonation,
         protected TenantRepository $tenants,
         protected DomainNormalizer $domains,
         protected DomainRoleRegistry $roles,
@@ -81,6 +83,10 @@ class TenantSessionHandoff
             );
         }
 
+        if ($this->impersonation->current() !== null) {
+            throw SessionHandoffException::because('an impersonated session cannot issue a handoff.');
+        }
+
         $source = $this->guards->resolve($role->guard)
             ?? throw $this->invalidGuard($role->guard);
         $user = $source['guard']->user();
@@ -111,6 +117,7 @@ class TenantSessionHandoff
 
         if (
             $targetRecord === null
+            || $targetRecord->redirectsToPrimary()
             || $targetRecord->tenantKey !== $tenant->getTenantKey()
         ) {
             throw SessionHandoffException::because(
@@ -171,7 +178,7 @@ class TenantSessionHandoff
             $targetRecord->hostname,
             $targetRole,
         );
-        $handoff = SessionHandoffToken::query()->create([
+        $handoff = SessionHandoffToken::query()->make([
             'token_hash' => hash('sha256', $token),
             'tenant_id' => $tenant->getTenantKey(),
             'source_host' => $resolution->domain->hostname,
@@ -184,6 +191,7 @@ class TenantSessionHandoff
                 $this->config->integer('tenancy.handoff.ttl_seconds'),
             ),
         ]);
+        ModelPersistence::save($handoff);
 
         if ($this->events->hasListeners(SessionHandoffIssued::class)) {
             $this->events->dispatch(new SessionHandoffIssued(

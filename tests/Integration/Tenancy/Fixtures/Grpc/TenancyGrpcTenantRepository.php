@@ -44,7 +44,7 @@ class TenancyGrpcTenantRepository extends TenantRepository
      * Accept every landlord boundary in tests.
      */
     public function ensureLandlordDomainIsAvailable(
-        ?string $registrableDomain,
+        string $registrableDomain,
     ): void {
     }
 

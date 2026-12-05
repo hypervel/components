@@ -7,7 +7,10 @@ namespace Hypervel\Tenancy\Models\Builders;
 use Hypervel\Contracts\Database\Query\Expression;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Tenancy\Enums\TenantStatus;
+use Hypervel\Tenancy\Exceptions\TenantArchivedException;
 use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
+use Hypervel\Tenancy\Models\Tenant;
 
 /**
  * Restrict tenant-root writes to lifecycle-owned model persistence.
@@ -34,18 +37,18 @@ class TenantRootBuilder extends Builder
     ];
 
     /**
-     * Whether this exact builder owns one model-instance persistence call.
+     * The tenant whose model-instance write this builder is performing.
      */
-    private bool $allowsInstancePersistence = false;
+    private ?Tenant $persistingTenant = null;
 
     /**
      * Permit this builder's model-instance persistence SQL.
      *
      * @internal
      */
-    public function allowInstancePersistence(): void
+    public function allowInstancePersistence(Tenant $tenant): void
     {
-        $this->allowsInstancePersistence = true;
+        $this->persistingTenant = $tenant;
     }
 
     /**
@@ -53,9 +56,28 @@ class TenantRootBuilder extends Builder
      */
     public function update(array $values): int
     {
-        $this->reject('update');
+        $model = $this->tenantForWrite('update');
+        if ($model->lifecycleMutationAllowed()) {
+            return parent::update($values);
+        }
 
-        return parent::update($values);
+        // Check the stored state in the same statement: a loaded model can predate an archive.
+        $this->where('status', '!=', TenantStatus::Archived)
+            ->where(static function (Builder $query): void {
+                $query->where('status', '!=', TenantStatus::Provisioning)->orWhereNull('imported_manifest_hash');
+            });
+        $affected = parent::update($values);
+
+        if ($affected === 0) {
+            $stored = $model->newModelQuery()->useWritePdo()->find($model->getKey(), ['status', 'imported_manifest_hash']);
+            if ($stored !== null && Tenant::isWriteFrozenState($stored->getTenantStatus(), $stored->imported_manifest_hash)) {
+                throw $stored->getTenantStatus() === TenantStatus::Archived
+                    ? TenantArchivedException::forWrite($model::class)
+                    : TenantLifecycleException::importShellWrite($model::class);
+            }
+        }
+
+        return $affected;
     }
 
     /**
@@ -63,7 +85,7 @@ class TenantRootBuilder extends Builder
      */
     public function updateFrom(array $values): int
     {
-        $this->reject('updateFrom');
+        $this->tenantForWrite('updateFrom');
 
         return parent::updateFrom($values);
     }
@@ -73,7 +95,7 @@ class TenantRootBuilder extends Builder
      */
     public function upsert(array $values, array|string $uniqueBy, ?array $update = null): int
     {
-        $this->reject('upsert');
+        $this->tenantForWrite('upsert');
 
         return parent::upsert($values, $uniqueBy, $update);
     }
@@ -88,7 +110,7 @@ class TenantRootBuilder extends Builder
         float|int $step = 1,
         array $extra = [],
     ): Model {
-        $this->reject('incrementOrCreate');
+        $this->tenantForWrite('incrementOrCreate');
 
         return parent::incrementOrCreate($attributes, $column, $default, $step, $extra);
     }
@@ -98,7 +120,7 @@ class TenantRootBuilder extends Builder
      */
     public function increment(Expression|string $column, mixed $amount = 1, array $extra = []): int
     {
-        $this->reject('increment');
+        $this->tenantForWrite('increment');
 
         return parent::increment($column, $amount, $extra);
     }
@@ -111,7 +133,7 @@ class TenantRootBuilder extends Builder
      */
     public function incrementEach(array $columns, array $extra = []): int
     {
-        $this->reject('incrementEach');
+        $this->tenantForWrite('incrementEach');
 
         return parent::incrementEach($columns, $extra);
     }
@@ -121,7 +143,7 @@ class TenantRootBuilder extends Builder
      */
     public function decrement(Expression|string $column, mixed $amount = 1, array $extra = []): int
     {
-        $this->reject('decrement');
+        $this->tenantForWrite('decrement');
 
         return parent::decrement($column, $amount, $extra);
     }
@@ -134,7 +156,7 @@ class TenantRootBuilder extends Builder
      */
     public function decrementEach(array $columns, array $extra = []): int
     {
-        $this->reject('decrementEach');
+        $this->tenantForWrite('decrementEach');
 
         return parent::decrementEach($columns, $extra);
     }
@@ -144,7 +166,7 @@ class TenantRootBuilder extends Builder
      */
     public function touch(array|string|null $column = null): false|int
     {
-        $this->reject('touch');
+        $this->tenantForWrite('touch');
 
         return parent::touch($column);
     }
@@ -154,7 +176,7 @@ class TenantRootBuilder extends Builder
      */
     public function delete(): mixed
     {
-        $this->reject('delete');
+        $this->tenantForWrite('delete');
 
         return parent::delete();
     }
@@ -164,7 +186,7 @@ class TenantRootBuilder extends Builder
      */
     public function forceDelete(): mixed
     {
-        $this->reject('forceDelete');
+        $this->tenantForWrite('forceDelete');
 
         return parent::forceDelete();
     }
@@ -175,19 +197,17 @@ class TenantRootBuilder extends Builder
     public function __call(string $method, array $parameters): mixed
     {
         if (in_array($method, self::FORWARDED_QUERY_MUTATIONS, true)) {
-            $this->reject($method);
+            $this->tenantForWrite($method);
         }
 
         return parent::__call($method, $parameters);
     }
 
     /**
-     * Reject a root bulk write unless this exact builder belongs to model persistence.
+     * Return the tenant that authorized this instance write.
      */
-    protected function reject(string $method): void
+    protected function tenantForWrite(string $method): Tenant
     {
-        if (! $this->allowsInstancePersistence) {
-            throw TenantLifecycleException::rootBulkWrite($method);
-        }
+        return $this->persistingTenant ?? throw TenantLifecycleException::rootBulkWrite($method);
     }
 }

@@ -10,6 +10,7 @@ use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Events\TenantActivated;
 use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
 use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\Support\ModelPersistence;
 use Hypervel\Tenancy\TenancyManager;
 
 class ActivateTenant
@@ -54,11 +55,11 @@ class ActivateTenant
             $locked->withLifecycleMutation(function () use ($locked): void {
                 $locked->status = TenantStatus::Active;
                 $locked->activated_at = CarbonImmutable::now()->ceilSecond();
-                $locked->save();
+                ModelPersistence::save($locked);
             });
 
             $connection->afterCommit(function () use ($locked): void {
-                $this->tenancy->replaceCurrentTenant($locked);
+                $this->tenancy->refreshTenant($locked);
 
                 if ($this->events->hasListeners(TenantActivated::class)) {
                     $this->events->dispatch(new TenantActivated($locked));

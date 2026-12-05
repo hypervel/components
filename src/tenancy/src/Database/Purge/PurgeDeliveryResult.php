@@ -11,12 +11,10 @@ final readonly class PurgeDeliveryResult
     /**
      * Create a purge-delivery result.
      *
-     * @param array<string, int> $tableStats
      * @param null|class-string<TenantExternalStateCleaner> $blockedBy
      */
     public function __construct(
         public bool $completed,
-        public array $tableStats,
         public bool $initialStageCompleted,
         public ?string $blockedBy = null,
     ) {

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Queue;
 
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Queue\Job;
@@ -22,10 +21,6 @@ use Throwable;
 
 class TenantJobContext
 {
-    protected const string STACK_CONTEXT_KEY = '__tenancy.queue_stack';
-
-    protected const string MALFORMED_STACK_MESSAGE = 'Tenant queue context stack is malformed. Clear the current coroutine context before processing another job.';
-
     /**
      * Create the tenant job-context handler.
      */
@@ -76,7 +71,7 @@ class TenantJobContext
      */
     public function handleProcessing(Job $job, string $connection): void
     {
-        $this->push($job);
+        $this->tenancy->pushState($job);
 
         try {
             $payload = $job->payload();
@@ -154,84 +149,7 @@ class TenantJobContext
      */
     public function handleAttempted(Job $job): void
     {
-        $stack = CoroutineContext::get(self::STACK_CONTEXT_KEY, []);
-
-        if (! is_array($stack) || ! array_is_list($stack)) {
-            throw new TenancyException(self::MALFORMED_STACK_MESSAGE);
-        }
-
-        $jobId = spl_object_id($job);
-        $matchingIndex = null;
-        $hasDuplicateMatch = false;
-
-        foreach ($stack as $index => $entry) {
-            if (
-                ! is_array($entry)
-                || ! array_key_exists('state', $entry)
-                || ! is_int($entry['job'] ?? null)
-                || (
-                    $entry['state'] !== null
-                    && ! $entry['state'] instanceof TenancyState
-                )
-            ) {
-                throw new TenancyException(
-                    'Tenant queue context stack contains a malformed frame. Clear the current coroutine context before processing another job.',
-                );
-            }
-
-            if ($entry['job'] === $jobId) {
-                if ($matchingIndex === null) {
-                    $matchingIndex = $index;
-                } else {
-                    $hasDuplicateMatch = true;
-                }
-            }
-        }
-
-        if ($hasDuplicateMatch) {
-            throw new TenancyException(
-                "Tenant queue context stack contains duplicate restoration frames for job [{$job->resolveName()}]. Ensure each JobProcessing event is paired with one propagated JobAttempted event, then clear the current coroutine context before processing another job.",
-            );
-        }
-
-        if ($matchingIndex === null) {
-            return;
-        }
-
-        if ($matchingIndex !== array_key_last($stack)) {
-            throw new TenancyException(
-                'Tenant queue context stack was restored out of order. Nested jobs must complete in last-in, first-out order.',
-            );
-        }
-
-        $entry = array_pop($stack);
-
-        if ($stack === []) {
-            CoroutineContext::forget(self::STACK_CONTEXT_KEY);
-        } else {
-            CoroutineContext::set(self::STACK_CONTEXT_KEY, $stack);
-        }
-
-        $this->tenancy->restoreState($entry['state']);
-    }
-
-    /**
-     * Push the caller's tenant frame for one delivery.
-     */
-    protected function push(Job $job): void
-    {
-        $stack = CoroutineContext::get(self::STACK_CONTEXT_KEY, []);
-
-        if (! is_array($stack)) {
-            throw new TenancyException(self::MALFORMED_STACK_MESSAGE);
-        }
-
-        $stack[] = [
-            'job' => spl_object_id($job),
-            'state' => $this->tenancy->captureState(),
-        ];
-
-        CoroutineContext::set(self::STACK_CONTEXT_KEY, $stack);
+        $this->tenancy->popState($job);
     }
 
     /**

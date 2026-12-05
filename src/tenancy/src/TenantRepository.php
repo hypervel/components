@@ -12,7 +12,6 @@ use Hypervel\Tenancy\Cache\TenancyCache;
 use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
 use Hypervel\Tenancy\Enums\DomainCanonicalBehavior;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
-use Hypervel\Tenancy\Exceptions\TenancyException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Resolution\DomainRecord;
 use Hypervel\Tenancy\Resolution\TenantBindingFieldFormatter;
@@ -136,35 +135,20 @@ class TenantRepository
      * Ensure no tenant domain occupies the landlord boundary.
      */
     public function ensureLandlordDomainIsAvailable(
-        ?string $registrableDomain,
+        string $registrableDomain,
     ): void {
-        if ($registrableDomain === null) {
-            throw new TenancyException(
-                'A landlord surface matched while the surface matcher held no landlord registrable domain.',
-            );
-        }
+        $occupied = $this->database
+            ->connection($this->tenantModel()->getConnectionName())
+            ->table('tenant_domains')
+            ->useWritePdo()
+            ->where('registrable_domain', $registrableDomain)
+            ->exists();
 
-        if ($this->hasTenantDomainOnRegistrableDomain($registrableDomain)) {
+        if ($occupied) {
             throw MisconfigurationException::because(
                 'the landlord surface registrable domain must not be used by any tenant_domains row. Move the landlord surface to a separate registrable domain or remove the conflicting tenant domains.',
             );
         }
-    }
-
-    /**
-     * Determine whether any tenant domain occupies a registrable domain.
-     *
-     * This security boundary is deliberately uncached because a stale
-     * negative result would let a conflicting landlord surface fail open.
-     */
-    protected function hasTenantDomainOnRegistrableDomain(
-        string $registrableDomain,
-    ): bool {
-        return $this->database
-            ->connection($this->tenantModel()->getConnectionName())
-            ->table('tenant_domains')
-            ->where('registrable_domain', $registrableDomain)
-            ->exists();
     }
 
     /**
@@ -204,6 +188,36 @@ class TenantRepository
         return $includeLandlord
             ? $query
             : $query->whereKeyNot(Tenant::LANDLORD_KEY);
+    }
+
+    /**
+     * Return the snapshot and binding keys affected by saving or removing a tenant.
+     *
+     * @return list<string>
+     */
+    public function cacheKeysFor(Tenant $tenant, bool $changedBindingsOnly = false): array
+    {
+        $keys = [$this->tenantCacheKey($tenant->getTenantKey())];
+        $original = null;
+        /** @var list<string> $fields */
+        $fields = $this->config->array('tenancy.resolvers.path.allowed_binding_fields');
+
+        foreach (array_unique(['slug', ...$fields]) as $field) {
+            if ($field === 'id' || $field === 'short_key' || ($changedBindingsOnly && ! $tenant->isDirty($field))) {
+                continue;
+            }
+
+            if ($changedBindingsOnly && $tenant->getRawOriginal($field) !== null) {
+                $original ??= $tenant->newInstance([], true)->setRawAttributes($tenant->getRawOriginal(), true);
+                $keys[] = $this->bindingCacheKey($field, $this->bindingFields->format($original, $field));
+            }
+
+            if ($tenant->getAttribute($field) !== null) {
+                $keys[] = $this->bindingCacheKey($field, $this->bindingFields->format($tenant, $field));
+            }
+        }
+
+        return $keys;
     }
 
     /**

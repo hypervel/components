@@ -11,6 +11,8 @@ use Hypervel\Foundation\Testing\DatabaseMigrations;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
+use Hypervel\Tenancy\Enums\TenantStatus;
+use Hypervel\Tenancy\Exceptions\TenantArchivedException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tests\Tenancy\TestCase;
 
@@ -85,6 +87,26 @@ class TenancyDatabaseTest extends TestCase
         $this->assertNotNull($landlord);
         $this->assertSame(Tenant::LANDLORD_SLUG, $landlord->slug);
         $this->assertSame('{}', $landlord->settings);
+    }
+
+    public function testStaleTenantRootUpdatesRespectTheStoredLifecycleState(): void
+    {
+        [$key] = $this->tenantKeys();
+        $first = Tenant::query()->findOrFail($key);
+        $stale = Tenant::query()->findOrFail($key);
+
+        // A MySQL update can affect zero rows if another writer saved the same value.
+        Tenant::withoutTimestamps(function () use ($first, $stale): void {
+            $first->update(['name' => 'Shared name']);
+            $this->assertTrue($stale->update(['name' => 'Shared name']));
+        });
+
+        $first->withLifecycleMutation(function () use ($first): void {
+            $first->update(['status' => TenantStatus::Archived, 'archived_at' => now()]);
+        });
+
+        $this->expectException(TenantArchivedException::class);
+        $stale->update(['name' => 'Changed after archive']);
     }
 
     /**

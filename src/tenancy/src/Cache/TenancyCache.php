@@ -28,6 +28,14 @@ class TenancyCache
     }
 
     /**
+     * Validate the configured cache topology before serving requests.
+     */
+    public function validateStore(): void
+    {
+        $this->coordinator->ensureSupportedStore($this->store()->getStore());
+    }
+
+    /**
      * Determine whether the source should bypass the shared cache and request memo.
      */
     public function hasApplicableTransaction(Closure $source): bool

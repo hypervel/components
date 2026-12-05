@@ -259,9 +259,9 @@ class ExportTenantDataTest extends TestCase
     }
 
     /**
-     * Assert an exceptional second restore releases the first lease.
+     * Assert an exceptional second restore preserves the operation lease for a retry.
      */
-    public function testPathRestoreFailureReleasesTheTenantLease(): void
+    public function testPathRestoreFailurePreservesTheTenantLease(): void
     {
         $failure = new RuntimeException('cache unavailable');
         $job = $this->job();
@@ -278,7 +278,7 @@ class ExportTenantDataTest extends TestCase
             ->returns($tenantLease);
         $locks->expects('restoreExportPath')
             ->throws($failure);
-        $tenantLease->expects('release')->returns(true);
+        $tenantLease->expects('release')->never();
         $exporter->expects('export')->never();
         $dispatcher->expects('dispatch')->never();
         $delivery->expects('release')->returns(true);

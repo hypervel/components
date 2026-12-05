@@ -215,7 +215,12 @@ class HandleCorsTest extends TestCase
 
             $this->assertSame('http://custom.example.com', $response->headers->get('Access-Control-Allow-Origin'));
             $this->assertSame(204, $response->getStatusCode());
+            $this->assertContains('Origin', $response->getVary());
             $this->assertSame(1, $resolverCalls);
+
+            $actual = $this->dispatchRequest('GET', 'tenant/ping', ['Origin' => 'http://custom.example.com']);
+            $this->assertContains('Origin', $actual->getVary());
+            $this->assertSame(2, $resolverCalls);
         } finally {
             HandleCors::flushState();
         }

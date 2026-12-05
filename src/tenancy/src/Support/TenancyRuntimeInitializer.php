@@ -11,6 +11,7 @@ use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\PdoConnection;
 use Hypervel\RateLimiter\RateLimiter;
+use Hypervel\Tenancy\Cache\TenancyCache;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Database\Rls\RlsSessionConfigurator;
 use Hypervel\Tenancy\Exceptions\TenancyException;
@@ -24,7 +25,9 @@ use Hypervel\Tenancy\Integrations\Sanctum\SanctumIntegration;
 use Hypervel\Tenancy\Integrations\Scout\ScoutIntegration;
 use Hypervel\Tenancy\Integrations\Sentry\SentryIntegration;
 use Hypervel\Tenancy\Integrations\Telescope\TelescopeIntegration;
+use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 use Hypervel\Tenancy\TenancyManager;
+use Hypervel\Tenancy\TenantRepository;
 
 class TenancyRuntimeInitializer
 {
@@ -50,11 +53,25 @@ class TenancyRuntimeInitializer
     }
 
     /**
+     * Initialize a server worker before it accepts requests.
+     */
+    public function initializeWorker(): void
+    {
+        $this->initialize();
+
+        $domain = $this->container->make(SurfaceMatcher::class)->landlordRegistrableDomain();
+        if ($domain !== null) {
+            $this->container->make(TenantRepository::class)->ensureLandlordDomainIsAvailable($domain);
+        }
+    }
+
+    /**
      * Initialize config-dependent tenancy services.
      */
     public function initialize(): void
     {
         $this->validator->validate();
+        $this->container->make(TenancyCache::class)->validateStore();
         $this->grpc->initialize();
         $this->saloon->initialize();
         $this->sanctum->initialize();

@@ -30,7 +30,6 @@ use Hypervel\Tenancy\Resolution\SurfaceMatch;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 use Hypervel\Tenancy\Resolution\TokenResolver;
 use Hypervel\Tenancy\TenancyManager;
-use Hypervel\Tenancy\TenantRepository;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -89,7 +88,6 @@ class GrpcMiddlewareTest extends TestCase
             $surfaces,
             $resolver,
             $tenancy,
-            Double::for(TenantRepository::class)->strict(),
             $auth,
             $events,
             Double::for(Repository::class)->strict(),
@@ -127,7 +125,6 @@ class GrpcMiddlewareTest extends TestCase
             $surfaces,
             $resolver,
             $tenancy,
-            Double::for(TenantRepository::class)->strict(),
             $auth,
             Double::for(Dispatcher::class)->strict(),
             Double::for(Repository::class)->strict(),
@@ -166,7 +163,6 @@ class GrpcMiddlewareTest extends TestCase
             $surfaces,
             $resolver,
             $tenancy,
-            Double::for(TenantRepository::class)->strict(),
             $auth,
             Double::for(Dispatcher::class)->strict(),
             Double::for(Repository::class)->strict(),
@@ -206,7 +202,6 @@ class GrpcMiddlewareTest extends TestCase
             $surfaces,
             $resolver,
             $tenancy,
-            Double::for(TenantRepository::class)->strict(),
             $auth,
             $this->denialEvents($request, 'header'),
             Double::for(Repository::class)->strict(),
@@ -253,7 +248,6 @@ class GrpcMiddlewareTest extends TestCase
             $surfaces,
             Double::for(HeaderResolver::class)->strict(),
             $tenancy,
-            Double::for(TenantRepository::class)->strict(),
             $auth,
             Double::for(Dispatcher::class)->strict(),
             Double::for(Repository::class)->strict(),
@@ -294,13 +288,6 @@ class GrpcMiddlewareTest extends TestCase
         $surfaces->expects('match')
             ->with('admin.test')
             ->returns(new SurfaceMatch('admin.test', $role));
-        $surfaces->expects('landlordRegistrableDomain')
-            ->returns('admin.test');
-        $repository = Double::for(TenantRepository::class)->strict();
-        $repository
-            ->expects('ensureLandlordDomainIsAvailable')
-            ->with('admin.test')
-            ->returns(null);
         $tenancy = Double::for(TenancyManager::class)->strict();
         $tenancy->expects('landlord')->returns($landlord);
         $tenancy->expects('establish')
@@ -324,7 +311,6 @@ class GrpcMiddlewareTest extends TestCase
             $surfaces,
             Double::for(HeaderResolver::class)->strict(),
             $tenancy,
-            $repository,
             $auth,
             $events,
             $config,
@@ -386,7 +372,6 @@ class GrpcMiddlewareTest extends TestCase
             $surfaces,
             Double::for(HeaderResolver::class)->strict(),
             Double::for(TenancyManager::class)->strict(),
-            Double::for(TenantRepository::class)->strict(),
             Double::for(AuthFactory::class)->strict(),
             $this->denialEvents($request, 'surface'),
             Double::for(Repository::class)->strict(),
@@ -441,7 +426,6 @@ class GrpcMiddlewareTest extends TestCase
             $surfaces,
             Double::for(HeaderResolver::class)->strict(),
             Double::for(TenancyManager::class)->strict(),
-            Double::for(TenantRepository::class)->strict(),
             Double::for(AuthFactory::class)->strict(),
             $this->denialEvents($request, 'surface'),
             $config,
@@ -469,55 +453,6 @@ class GrpcMiddlewareTest extends TestCase
             Tenant::LANDLORD_KEY,
             Tenant::LANDLORD_KEY,
         ]];
-    }
-
-    /**
-     * Assert a landlord-domain collision fails loud through the shared boundary.
-     */
-    public function testRejectsLandlordRegistrableDomainCollision(): void
-    {
-        $request = Request::create('http://admin.test');
-        $role = $this->role(
-            name: DomainRole::LANDLORD_NAME,
-            resolver: 'domain',
-        );
-        $roles = Double::for(DomainRoleRegistry::class)->strict();
-        $roles->expects('get')->returns($role);
-        $surfaces = Double::for(SurfaceMatcher::class)->strict();
-        $surfaces->expects('match')
-            ->returns(new SurfaceMatch('admin.test', $role));
-        $surfaces->expects('landlordRegistrableDomain')
-            ->returns('example.test');
-        $repository = Double::for(TenantRepository::class)->strict();
-        $repository
-            ->expects('ensureLandlordDomainIsAvailable')
-            ->with('example.test')
-            ->throws(MisconfigurationException::because(
-                'the landlord surface registrable domain is occupied.',
-            ));
-
-        $config = Double::for(Repository::class)->strict();
-        $config->expects('string')
-            ->returns('x-tenant');
-        $middleware = new ResolveTenant(
-            $roles,
-            $surfaces,
-            Double::for(HeaderResolver::class)->strict(),
-            Double::for(TenancyManager::class)->strict(),
-            $repository,
-            Double::for(AuthFactory::class)->strict(),
-            Double::for(Dispatcher::class)->strict(),
-            $config,
-        );
-
-        $this->expectException(MisconfigurationException::class);
-        $this->expectExceptionMessage('landlord surface');
-
-        $middleware->handle(
-            $request,
-            static fn (Request $request): string => 'unreachable',
-            DomainRole::LANDLORD_NAME,
-        );
     }
 
     /**

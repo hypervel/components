@@ -48,6 +48,7 @@ class TenantUrlGeneratorTest extends TestCase
      */
     protected function defineRoutes(Router $router): void
     {
+        $router->get('/restricted', fn () => '')->port(8443)->name('restricted');
         $router->get('/billing/{invoice}', fn () => '')
             ->name('billing.show');
         $router->get('/{tenant}/dashboard', fn () => '')
@@ -73,6 +74,7 @@ class TenantUrlGeneratorTest extends TestCase
     {
         $tenant = $this->tenant('acme');
         $this->domain($tenant, 'app.acme.test');
+        $this->app->make(TenancyManager::class)->setTenant($this->tenant('no-domain'));
         $generator = $this->app->make(TenantUrlGenerator::class);
 
         $this->assertSame(
@@ -196,6 +198,21 @@ class TenantUrlGeneratorTest extends TestCase
             "/{$tenant->slug}/dashboard",
             URL::route('tenant.dashboard'),
         );
+        $this->assertStringEndsWith("/{$tenant->id}/settings", URL::route('tenant.settings'));
+    }
+
+    public function testExplicitRouteHonorsDomainlessPortAndRestoresTheOrigin(): void
+    {
+        $tenant = $this->tenant('acme');
+        $this->domain($tenant, 'app.acme.test');
+        URL::useOrigin('https://original.test');
+        try {
+            $this->expectException(TenantUrlUnavailableException::class);
+            $this->app->make(TenantUrlGenerator::class)->route($tenant, 'app', 'restricted');
+        } finally {
+            $this->assertSame('https://original.test', URL::getForcedOrigin());
+            URL::useOrigin(null);
+        }
     }
 
     /**
@@ -431,6 +448,11 @@ class TenantUrlGeneratorTest extends TestCase
         $tenant = $this->tenant('acme');
         $this->domain($tenant, 'app.acme.test');
         $hosts = $this->app->make(InspectableTrustHosts::class);
+
+        $this->assertSame(
+            ['^app\.acme\.test\.$'],
+            $hosts->patterns(Request::create('https://app.acme.test.')),
+        );
 
         $this->assertSame(
             ['^central\.test$'],

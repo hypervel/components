@@ -79,7 +79,6 @@ class ImportTenantDataTest extends TestCase
             seenPlatformDomainKeys: ['app'],
             projectedPrimaryRoleSlots: ['app'],
             expectedStaleManifestHash: str_repeat('b', 32),
-            purgeStats: ['tenant_domains' => 4],
             discardInitial: false,
         );
         $job = $this->job()

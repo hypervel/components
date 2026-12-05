@@ -9,6 +9,7 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Tenancy\Database\Seeders\LandlordSeeder;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\TenantRepository;
 use RuntimeException;
 
 class LandlordSeederTest extends TestCase
@@ -52,12 +53,19 @@ class LandlordSeederTest extends TestCase
     {
         DB::table('tenants')->where('id', Tenant::LANDLORD_KEY)->delete();
 
+        $repository = $this->app->make(TenantRepository::class);
+        $this->assertNull($repository->findByKey(Tenant::LANDLORD_KEY));
+        $this->assertNull($repository->findBySlug(Tenant::LANDLORD_SLUG));
+
         $landlord = $this->landlordSeeder()->ensureLandlordExists();
 
         $this->assertSame(Tenant::LANDLORD_KEY, $landlord->id);
         $this->assertSame(Tenant::LANDLORD_SLUG, $landlord->slug);
         $this->assertSame(TenantStatus::Active, $landlord->status);
         $this->assertSame([], $landlord->settings);
+        $this->assertNotNull($landlord->activated_at);
+        $this->assertSame($landlord->id, $repository->findByKey(Tenant::LANDLORD_KEY)?->getTenantKey());
+        $this->assertSame($landlord->id, $repository->findBySlug(Tenant::LANDLORD_SLUG)?->getTenantKey());
     }
 
     /**

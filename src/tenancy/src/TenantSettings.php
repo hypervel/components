@@ -14,6 +14,7 @@ use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
 use Hypervel\Tenancy\Exceptions\TenantNotFoundException;
 use Hypervel\Tenancy\Filesystem\TenantFilesystemDriver;
 use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\Support\ModelPersistence;
 
 class TenantSettings
 {
@@ -132,7 +133,7 @@ class TenantSettings
                 'settings',
                 $mutator($settings),
             );
-            $locked->save();
+            ModelPersistence::save($locked);
 
             $connection->afterCommit(function () use (
                 $locked,
@@ -142,7 +143,7 @@ class TenantSettings
                     $this->filesystems
                         ->invalidatePooledDisks($pooledDisks);
                 } finally {
-                    $this->tenancy->replaceCurrentTenant($locked);
+                    $this->tenancy->refreshTenant($locked);
                 }
             });
 

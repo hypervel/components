@@ -7,11 +7,13 @@ namespace Hypervel\Tenancy\Database\Archive;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Support\DateFactory;
 use Hypervel\Tenancy\Contracts\TenantTableTransformer;
+use Hypervel\Tenancy\Enums\DomainCanonicalBehavior;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tenancy\Resolution\DomainNormalizer;
 use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\Resolution\NormalizedDomain;
+use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 
 class TenantDomainTransformer implements TenantTableTransformer
 {
@@ -68,6 +70,7 @@ class TenantDomainTransformer implements TenantTableTransformer
         protected Repository $config,
         protected DomainNormalizer $domains,
         protected DateFactory $dates,
+        protected SurfaceMatcher $surfaces,
     ) {
     }
 
@@ -116,6 +119,8 @@ class TenantDomainTransformer implements TenantTableTransformer
      */
     public function import(array $row): array
     {
+        $this->validateCanonicalBehavior($row);
+
         return $this->isPlatform($row)
             ? $this->importPlatform($row)
             : $this->importCustom($row);
@@ -140,6 +145,8 @@ class TenantDomainTransformer implements TenantTableTransformer
      */
     public function platformSurface(array $row): ?array
     {
+        $this->validateCanonicalBehavior($row);
+
         if (! $this->isPlatform($row)) {
             return null;
         }
@@ -174,6 +181,36 @@ class TenantDomainTransformer implements TenantTableTransformer
     }
 
     /**
+     * Validate the stored policy for requests to a non-primary domain.
+     */
+    protected function validateCanonicalBehavior(array $row): void
+    {
+        $behavior = $this->requiredString($row, 'canonical_behavior');
+
+        if (DomainCanonicalBehavior::tryFrom($behavior) === null) {
+            throw TenantImportException::invalidArchive("unknown domain canonical_behavior [{$behavior}]");
+        }
+    }
+
+    /**
+     * Resolve an archived custom domain against the destination's landlord boundary.
+     *
+     * @param array<string, mixed> $row
+     */
+    public function customDomain(array $row): NormalizedDomain
+    {
+        $domain = $this->domains->normalize($this->requiredString($row, 'domain'));
+
+        if ($this->surfaces->isLandlordRegistrableDomain($domain->registrableDomain)) {
+            throw TenantImportException::invalidArchive(
+                "custom domain [{$domain->hostname}] overlaps the destination landlord domain [{$domain->registrableDomain}]",
+            );
+        }
+
+        return $domain;
+    }
+
+    /**
      * Rebuild a custom domain for the destination.
      *
      * @param array<string, mixed> $row
@@ -198,9 +235,7 @@ class TenantDomainTransformer implements TenantTableTransformer
 
         $this->requireConfiguredRole($type, $id);
 
-        $domain = $this->domains->normalize(
-            $this->requiredString($row, 'domain'),
-        );
+        $domain = $this->customDomain($row);
 
         $row['domain'] = $domain->hostname;
         $row['platform_domain_key'] = null;
@@ -276,9 +311,7 @@ class TenantDomainTransformer implements TenantTableTransformer
         array $destinationRow,
     ): void {
         $id = $this->requiredString($archiveRow, 'id');
-        $domain = $this->domains->normalize(
-            $this->requiredString($archiveRow, 'domain'),
-        );
+        $domain = $this->customDomain($archiveRow);
 
         $this->ensureFieldsMatch($destinationRow, $id, [
             'domain' => $domain->hostname,

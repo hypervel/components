@@ -217,7 +217,12 @@ class GrpcIntegrationTest extends TestCase
 
         try {
             [$tenantKey] = parallel([
-                function () use ($client, $engine): string {
+                function () use ($client, $engine, $tenant): string {
+                    $child = $this->app->make(TenancyManager::class)->tenantOrFail();
+                    $this->assertSame($tenant->getTenantKey(), $child->getTenantKey());
+                    $this->assertSame(TenantStatus::Active, $child->getTenantStatus());
+                    $this->assertFalse($child->exists);
+
                     $client->unary(
                         '/testing.Service/Unary',
                         new StringValue,

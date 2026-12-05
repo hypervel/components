@@ -720,9 +720,27 @@ class ConfigurationValidatorTest extends TestCase
 
         $this->expectException(MisconfigurationException::class);
         $this->expectExceptionMessage(
-            'must use the cache driver on the [tenant] store',
+            'must use the cache driver with a tenant-scoped cache store',
         );
 
+        $this->validate();
+    }
+
+    public function testPasswordBrokerUsesTheEffectiveStoreDriver(): void
+    {
+        config()->set([
+            'auth.providers.tenant.model' => TenantOwnedAuthenticatable::class,
+            'auth.guards.web.provider' => 'tenant',
+            'auth.passwords.users' => ['provider' => 'tenant', 'driver' => 'cache'],
+            'cache.default' => 'reset_tokens',
+            'cache.stores.reset_tokens' => ['driver' => 'tenant', 'store' => 'array'],
+        ]);
+        $this->validate();
+
+        config()->set('auth.passwords.users.store', 'tenant');
+        config()->set('cache.stores.tenant', ['driver' => 'array']);
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage('tenant-scoped cache store');
         $this->validate();
     }
 
@@ -1307,7 +1325,7 @@ class ConfigurationValidatorTest extends TestCase
     {
         $this->app->make('config')->set([
             'database.default' => 'pgsql',
-            'database.connections.pgsql.driver' => 'pgsql',
+            'database.connections.pgsql' => ['url' => 'postgresql://localhost/tenancy'],
             'database.connections.pgsql_management.driver' => 'pgsql',
             'tenancy.rls.enabled' => true,
             'tenancy.rls.connection' => 'pgsql',

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Tenancy;
 
 use Closure;
+use Hypervel\Cache\Exceptions\UnsupportedModelCacheStoreException;
+use Hypervel\Cache\SwooleTableManager;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Auth\Middleware\AuthenticatesRequests;
@@ -25,6 +27,7 @@ use Hypervel\Permission\PermissionServiceProvider;
 use Hypervel\Routing\Router;
 use Hypervel\Session\Middleware\StartSession;
 use Hypervel\Support\ServiceProvider;
+use Hypervel\Support\Str;
 use Hypervel\Telescope\Telescope;
 use Hypervel\Telescope\TelescopeServiceProvider;
 use Hypervel\Tenancy\Attributes\CurrentTenant;
@@ -95,8 +98,11 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use Monolog\Handler\TestHandler;
+use ReflectionProperty;
 use Swoole\Server as SwooleServer;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
+
+use function Hypervel\Coroutine\parallel;
 
 class TenancyServiceProviderTest extends TestCase
 {
@@ -320,7 +326,7 @@ class TenancyServiceProviderTest extends TestCase
                 Argument::capture($listener),
             );
         $initializer = Double::for(TenancyRuntimeInitializer::class)->strict();
-        $initializer->expects('initialize');
+        $initializer->expects('initializeWorker');
         $application = Double::for(Application::class, override: true)->strict();
         $application->expects('runningInConsole')
             ->returns(false);
@@ -742,6 +748,32 @@ class TenancyServiceProviderTest extends TestCase
         );
     }
 
+    public function testConsoleBootChecksTheCacheStackWithoutAllocatingItsTable(): void
+    {
+        $tables = $this->app->make(SwooleTableManager::class);
+        $this->assertSame([], (new ReflectionProperty($tables, 'states'))->getValue($tables));
+        config()->set('cache.stores.uncapped', ['driver' => 'stack', 'stores' => ['swoole', 'redis']]);
+        config()->set('tenancy.cache.store', 'uncapped');
+
+        $this->expectException(UnsupportedModelCacheStoreException::class);
+        $this->app->make(TenancyRuntimeInitializer::class)->initialize();
+    }
+
+    public function testConstructorInjectedTenantBelongsToTheExecution(): void
+    {
+        $manager = $this->app->make(TenancyManager::class);
+        $resolve = fn (Tenant $tenant) => $manager->forTenant(
+            $tenant,
+            fn () => $this->app->make(CurrentTenantConsumer::class)->tenant,
+        );
+        $first = (new Tenant)->setRawAttributes(['id' => (string) Str::uuid7()]);
+        $second = (new Tenant)->setRawAttributes(['id' => (string) Str::uuid7()]);
+
+        $resolved = parallel([fn () => $resolve($first), fn () => $resolve($second)]);
+
+        $this->assertSame([$first, $second], $resolved);
+    }
+
     /**
      * Return package-owned scheduled events.
      *
@@ -809,5 +841,12 @@ class InspectableDisabledRlsConnection extends PdoConnection
     public static function sessionConfigurators(): array
     {
         return static::$sessionConfigurators;
+    }
+}
+
+class CurrentTenantConsumer
+{
+    public function __construct(#[CurrentTenant] public Tenant $tenant)
+    {
     }
 }

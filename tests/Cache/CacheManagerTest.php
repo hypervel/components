@@ -477,6 +477,36 @@ class CacheManagerTest extends TestCase
         $this->assertInstanceOf(__PHP_Incomplete_Class::class, $store->get('foo'));
     }
 
+    public function testResolvingSwooleStoresLeavesTheirTableUnallocatedUntilUse(): void
+    {
+        $app = $this->getApp(['cache' => [
+            'stores' => [
+                'local' => ['driver' => 'swoole', 'table' => 'small'],
+                'stack' => ['driver' => 'stack', 'stores' => ['local']],
+                'undefined' => ['driver' => 'swoole', 'table' => 'missing'],
+            ],
+            'swoole_tables' => ['small' => ['rows' => 32, 'bytes' => 256]],
+        ]]);
+        $tables = new SwooleTableManager($app);
+        $app->instance(SwooleTableManager::class, $tables);
+        $cache = new CacheManager($app);
+        $direct = $cache->store('local');
+        $stack = $cache->store('stack');
+        $states = new ReflectionProperty($tables, 'states');
+
+        $this->assertInstanceOf(SwooleStore::class, $direct->getStore());
+        $this->assertSame([], $states->getValue($tables));
+
+        $stack->put('key', 'value', 3);
+        $this->trackSwooleTable($tables->get('small')->table());
+        $this->assertSame('value', $stack->get('key'));
+        $this->assertSame(['small'], array_keys($states->getValue($tables)));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Swoole table [missing] is not defined.');
+        $cache->store('undefined');
+    }
+
     public function testItResolvesMultiWordInternalDriversUsingStudlyNames(): void
     {
         $userConfig = [

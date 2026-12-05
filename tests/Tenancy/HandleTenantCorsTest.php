@@ -77,6 +77,7 @@ class HandleTenantCorsTest extends TestCase
 
         $this->assertFalse($routeCalled);
         $this->assertSame(204, $response->getStatusCode());
+        $this->assertContains('Origin', $response->getVary());
         $this->assertSame(
             'https://app.example.test',
             $response->headers->get('Access-Control-Allow-Origin'),
@@ -105,6 +106,7 @@ class HandleTenantCorsTest extends TestCase
         );
 
         $this->assertSame(202, $response->getStatusCode());
+        $this->assertContains('Origin', $response->getVary());
         $this->assertSame(
             'https://app.example.test',
             $response->headers->get('Access-Control-Allow-Origin'),
@@ -131,10 +133,8 @@ class HandleTenantCorsTest extends TestCase
             fn (): Response => new Response('', 200),
         );
 
-        $this->assertSame(
-            'Access-Control-Request-Method',
-            $response->headers->get('Vary'),
-        );
+        $this->assertContains('Access-Control-Request-Method', $response->getVary());
+        $this->assertContains('Origin', $response->getVary());
     }
 
     /**

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Tenancy;
 
 use Hypervel\Config\Repository;
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Bus\Dispatcher as BusDispatcher;
 use Hypervel\Contracts\Cache\Lock;
 use Hypervel\Contracts\Cache\RefreshableLock;
@@ -33,6 +32,7 @@ use Hypervel\Support\Facades\Queue;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Facades\URL;
 use Hypervel\Support\Str;
+use Hypervel\Tenancy\Actions\EnterMaintenance;
 use Hypervel\Tenancy\Actions\ImportTenant;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Contracts\NotTenantAware;
@@ -127,6 +127,18 @@ class TenantQueueTest extends TestCase
 
         $this->assertSame([$target->id, $caller->id], TenantQueueObservation::$handled);
         $this->assertSame($caller->id, $tenancy->tenantKey());
+    }
+
+    public function testSyncJobRefreshesTheCallersTenantSnapshot(): void
+    {
+        $tenancy = $this->app->make(TenancyManager::class);
+        $tenant = $this->tenant('caller');
+        $tenancy->setTenant($tenant);
+
+        Queue::connection('sync')->push(new EnterTenantMaintenanceJob);
+
+        $this->assertSame($tenant->id, $tenancy->tenantKey());
+        $this->assertSame(TenantStatus::Maintenance, $tenancy->tenantOrFail()->getTenantStatus());
     }
 
     /**
@@ -868,22 +880,6 @@ class TenantQueueTest extends TestCase
     }
 
     /**
-     * Assert malformed attempt frames fail loudly.
-     */
-    public function testAttemptStackRejectsMalformedFrames(): void
-    {
-        CoroutineContext::set('__tenancy.queue_stack', [
-            ['job' => 1],
-        ]);
-
-        $this->expectException(TenancyException::class);
-        $this->expectExceptionMessage('malformed frame');
-
-        $this->app->make(TenantJobContext::class)
-            ->handleAttempted(Double::for(Job::class)->strict());
-    }
-
-    /**
      * Assert one delivery cannot own multiple restoration frames.
      */
     public function testAttemptStackRejectsDuplicateJobIdentities(): void
@@ -891,12 +887,10 @@ class TenantQueueTest extends TestCase
         $job = Double::for(Job::class)->strict();
         $job->expects('resolveName')
             ->returns('ExampleJob');
-        $jobId = spl_object_id($job);
-
-        CoroutineContext::set('__tenancy.queue_stack', [
-            ['job' => $jobId, 'state' => null],
-            ['job' => $jobId, 'state' => null],
-        ]);
+        $job->allows('payload')->returns([]);
+        $jobs = $this->app->make(TenantJobContext::class);
+        $jobs->handleProcessing($job, 'sync');
+        $jobs->handleProcessing($job, 'sync');
 
         $this->expectException(TenancyException::class);
         $this->expectExceptionMessage(
@@ -1022,6 +1016,19 @@ class RequiredTenantJob extends TenantCapturingJob implements TenantRequired
 
 class ContradictoryTenantJob extends TenantCapturingJob implements NotTenantAware, TenantRequired
 {
+}
+
+class EnterTenantMaintenanceJob implements ShouldQueue
+{
+    /**
+     * Put the current tenant into maintenance.
+     */
+    public function handle(EnterMaintenance $maintenance, TenancyManager $tenancy): void
+    {
+        $tenant = $tenancy->tenantOrFail();
+        assert($tenant instanceof Tenant);
+        $maintenance->handle($tenant);
+    }
 }
 
 class NestedTenantJob implements ShouldQueue

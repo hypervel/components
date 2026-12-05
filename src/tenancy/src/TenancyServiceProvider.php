@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy;
 
 use Hypervel\Broadcasting\Broadcasters\Broadcaster;
-use Hypervel\Cache\AbstractArrayStore;
+use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\ModelCacheCoordinator;
 use Hypervel\Cache\RedisStore;
@@ -373,7 +373,7 @@ class TenancyServiceProvider extends ServiceProvider
             function (AfterWorkerStart $event): void {
                 $this->app
                     ->make(TenancyRuntimeInitializer::class)
-                    ->initialize();
+                    ->initializeWorker();
             },
         );
     }
@@ -456,7 +456,7 @@ class TenancyServiceProvider extends ServiceProvider
                 $backing = $cache->store($backingName)->getStore();
 
                 if (
-                    ! $backing instanceof AbstractArrayStore
+                    ! $backing instanceof ArrayStore
                     && ! $backing instanceof RedisStore
                 ) {
                     throw MisconfigurationException::because(
@@ -534,10 +534,11 @@ class TenancyServiceProvider extends ServiceProvider
                 $domains,
                 $tenants,
             ): array {
-                $hostname = strtolower(rtrim($request->getHost(), '.'));
+                $requestHost = $request->getHost();
+                $hostname = strtolower(rtrim($requestHost, '.'));
 
                 if ($surfaces->match($hostname) !== null) {
-                    return ['^' . preg_quote($hostname, '/') . '$'];
+                    return ['^' . preg_quote($requestHost, '/') . '$'];
                 }
 
                 try {
@@ -552,7 +553,7 @@ class TenancyServiceProvider extends ServiceProvider
                     return [];
                 }
 
-                return ['^' . preg_quote($hostname, '/') . '$'];
+                return ['^' . preg_quote($requestHost, '/') . '$'];
             },
         );
     }
@@ -617,11 +618,7 @@ class TenancyServiceProvider extends ServiceProvider
             $parameter = $config->string(
                 'tenancy.resolvers.path.parameter',
             );
-            $field = $bindingFields->resolveField(null);
-
-            return [
-                $parameter => $bindingFields->format($tenant, $field),
-            ];
+            return $bindingFields->routeDefaults($tenant, $parameter);
         });
     }
 

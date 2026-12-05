@@ -87,19 +87,7 @@ class PathResolver implements TenantResolver
             $route->forgetParameter($parameter);
         }
 
-        try {
-            $default = $this->formatter->format($tenant, $field);
-        } catch (MisconfigurationException $exception) {
-            throw $this->unserializableBindingField(
-                $field,
-                $placeholder,
-                $exception,
-            );
-        }
-
-        $this->urls->defaults([
-            $placeholder => $default,
-        ]);
+        $this->urls->defaults($this->formatter->routeDefaults($tenant, $parameter));
 
         return ResolverResult::resolved($tenant);
     }

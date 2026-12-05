@@ -25,7 +25,6 @@ use Hypervel\Tenancy\Resolution\HeaderResolver;
 use Hypervel\Tenancy\Resolution\ResolutionOutcome;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 use Hypervel\Tenancy\TenancyManager;
-use Hypervel\Tenancy\TenantRepository;
 
 class ResolveTenant
 {
@@ -39,7 +38,6 @@ class ResolveTenant
         protected SurfaceMatcher $surfaces,
         protected HeaderResolver $resolver,
         protected TenancyManager $tenancy,
-        protected TenantRepository $repository,
         protected AuthFactory $auth,
         protected Dispatcher $events,
         protected ConfigRepository $config,
@@ -125,10 +123,6 @@ class ResolveTenant
         ) {
             $this->deny($request, 'surface');
         }
-
-        $this->repository->ensureLandlordDomainIsAvailable(
-            $this->surfaces->landlordRegistrableDomain(),
-        );
 
         $this->establishResolvedTenant(new ResolutionOutcome(
             $this->tenancy->landlord(),

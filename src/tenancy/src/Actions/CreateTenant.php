@@ -12,6 +12,7 @@ use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Events\TenantCreated;
 use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
 use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\Support\ModelPersistence;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantDomainManager;
 
@@ -61,7 +62,7 @@ class CreateTenant
                     'status' => $status,
                     'settings' => $attributes['settings'] ?? [],
                 ]);
-                $tenant->save();
+                ModelPersistence::save($tenant);
 
                 foreach (array_keys($this->config->array(
                     'tenancy.domains.platform_domains',
@@ -74,7 +75,7 @@ class CreateTenant
                 }
 
                 $connection->afterCommit(function () use ($tenant): void {
-                    $this->tenancy->replaceCurrentTenant($tenant);
+                    $this->tenancy->refreshTenant($tenant);
 
                     if ($this->events->hasListeners(TenantCreated::class)) {
                         $this->events->dispatch(new TenantCreated($tenant));

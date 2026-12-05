@@ -14,7 +14,7 @@ use Hypervel\Database\Eloquent\Model;
  * @property string $id
  * @property string $target_tenant_id
  * @property array<string, int> $table_stats
- * @property CarbonInterface $completed_at
+ * @property ?CarbonInterface $completed_at
  */
 #[WithoutTimestamps]
 #[Fillable(['id', 'target_tenant_id', 'table_stats', 'completed_at'])]

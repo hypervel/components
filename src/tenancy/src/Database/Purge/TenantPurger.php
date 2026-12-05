@@ -21,7 +21,7 @@ use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantPurgeRecord;
-use Hypervel\Tenancy\Resolution\TenantBindingFieldFormatter;
+use Hypervel\Tenancy\Support\ModelPersistence;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantExternalStateCleanupResult;
 use Hypervel\Tenancy\TenantRepository;
@@ -38,7 +38,6 @@ class TenantPurger
         protected DataOperationPreflight $preflight,
         protected TenantExternalStatePurger $externalState,
         protected TenantRepository $repository,
-        protected TenantBindingFieldFormatter $bindingFields,
         protected TenancyManager $tenancy,
         protected Dispatcher $events,
         protected ExceptionHandler $exceptions,
@@ -47,20 +46,16 @@ class TenantPurger
 
     /**
      * Run one bounded purge delivery.
-     *
-     * @param array<string, int> $tableStats
      */
     public function purge(
         string $tenantKey,
         string $operationUuid,
-        array $tableStats = [],
         bool $initial = false,
     ): PurgeDeliveryResult {
         return $this->tenancy->withoutTenantScope(
             fn (): PurgeDeliveryResult => $this->run(
                 tenantKey: $tenantKey,
                 operationUuid: $operationUuid,
-                tableStats: $tableStats,
                 initial: $initial,
                 ordinaryPurge: true,
             ),
@@ -69,21 +64,17 @@ class TenantPurger
 
     /**
      * Run one bounded stale-import-shell cleanup delivery.
-     *
-     * @param array<string, int> $tableStats
      */
     public function discardImportShell(
         string $tenantKey,
         string $operationUuid,
         string $expectedStaleManifestHash,
-        array $tableStats = [],
         bool $initial = false,
     ): PurgeDeliveryResult {
         return $this->tenancy->withoutTenantScope(
             fn (): PurgeDeliveryResult => $this->run(
                 tenantKey: $tenantKey,
                 operationUuid: $operationUuid,
-                tableStats: $tableStats,
                 initial: $initial,
                 ordinaryPurge: false,
                 expectedStaleManifestHash: $expectedStaleManifestHash,
@@ -101,7 +92,9 @@ class TenantPurger
         $record = (new TenantPurgeRecord)
             ->setConnection($this->connection()->getName())
             ->newQuery()
+            ->useWritePdo()
             ->whereKey($operationUuid)
+            ->whereNotNull('completed_at')
             ->first();
 
         if (
@@ -113,49 +106,44 @@ class TenantPurger
 
         return new PurgeDeliveryResult(
             completed: true,
-            tableStats: $record->table_stats,
             initialStageCompleted: true,
         );
     }
 
     /**
      * Execute one bounded destructive delivery.
-     *
-     * @param array<string, int> $tableStats
      */
     protected function run(
         string $tenantKey,
         string $operationUuid,
-        array $tableStats,
         bool $initial,
         bool $ordinaryPurge,
         ?string $expectedStaleManifestHash = null,
     ): PurgeDeliveryResult {
+        if ($ordinaryPurge && ($completed = $this->resumeCompletedPurge($tenantKey, $operationUuid)) !== null) {
+            return $completed;
+        }
+
         $tenant = $this->findTenant($tenantKey);
 
         if ($tenant === null) {
-            return $ordinaryPurge
-                ? $this->completedPurge($tenantKey, $operationUuid)
-                : new PurgeDeliveryResult(
-                    completed: true,
-                    tableStats: $tableStats,
-                    initialStageCompleted: true,
-                );
+            if ($ordinaryPurge) {
+                throw TenantDataOperationException::purgeStateMissing($tenantKey, $operationUuid);
+            }
+
+            $this->repository->forgetMany([$this->repository->tenantCacheKey($tenantKey)]);
+
+            return new PurgeDeliveryResult(completed: true, initialStageCompleted: true);
         }
 
         $nodes = $ordinaryPurge
             ? $this->preflight->validateForPurge()
             : $this->preflight->validateSchemaAndQueue();
-        $tenant = $this->fenceForDestruction(
-            $tenant,
-            $operationUuid,
-            $ordinaryPurge,
-            $expectedStaleManifestHash,
-        );
+        [$tenant, $record] = $this->prepareForDestruction($tenant, $operationUuid, $ordinaryPurge, $expectedStaleManifestHash);
 
         if ($initial) {
             if ($ordinaryPurge) {
-                $cleanup = $this->cleanExternalState($tenant, $tableStats);
+                $cleanup = $this->cleanExternalState($tenant);
 
                 if ($cleanup !== null) {
                     return $cleanup;
@@ -169,7 +157,6 @@ class TenantPurger
                 $this->events->dispatch(new TenantPurging(
                     $tenantKey,
                     $operationUuid,
-                    $tableStats,
                 ));
             }
 
@@ -201,7 +188,6 @@ class TenantPurger
                 if (--$remainingChunks === 0) {
                     return new PurgeDeliveryResult(
                         completed: false,
-                        tableStats: $tableStats,
                         initialStageCompleted: true,
                     );
                 }
@@ -216,22 +202,15 @@ class TenantPurger
             }
 
             while (true) {
-                $affected = $node->purge === PurgeStrategy::ViaModel
-                    ? $this->purgeModelChunk($node, $tenant)
-                    : $this->purgeRawChunk($node, $tenantKey);
+                $affected = $this->purgeTableChunk($node, $tenant, $record);
 
                 if ($affected === 0) {
                     break;
                 }
 
-                $tableStats[$node->table] = (
-                    $tableStats[$node->table] ?? 0
-                ) + $affected;
-
                 if (--$remainingChunks === 0) {
                     return new PurgeDeliveryResult(
                         completed: false,
-                        tableStats: $tableStats,
                         initialStageCompleted: true,
                     );
                 }
@@ -240,30 +219,19 @@ class TenantPurger
 
         $this->externalState->deleteExternalState($tenant);
 
-        return $ordinaryPurge
-            ? $this->finalizePurge(
-                $tenant,
-                $operationUuid,
-                $tableStats,
-                $rootTable,
-            )
-            : $this->finalizeDiscard(
-                $tenant,
-                $tableStats,
-                $rootTable,
-            );
+        return $record === null
+            ? $this->finalizeDiscard($tenant, $rootTable)
+            : $this->finalizePurge($tenant, $record, $rootTable);
     }
 
     /**
      * Advance every registered external-state cleaner once.
      *
-     * @param array<string, int> $tableStats
      * @return null|PurgeDeliveryResult null when every cleaner completed,
      *                                  otherwise the unfinished delivery
      */
     protected function cleanExternalState(
         Tenant $tenant,
-        array $tableStats,
     ): ?PurgeDeliveryResult {
         foreach ($this->preflight->externalStateCleaners() as $cleaner) {
             $result = $this->tenancy->forTenant(
@@ -278,7 +246,6 @@ class TenantPurger
             if (! $result->completed) {
                 return new PurgeDeliveryResult(
                     completed: false,
-                    tableStats: $tableStats,
                     initialStageCompleted: false,
                     blockedBy: $result->blocked ? $cleaner::class : null,
                 );
@@ -297,6 +264,20 @@ class TenantPurger
         bool $ordinaryPurge,
         ?string $expectedStaleManifestHash = null,
     ): Tenant {
+        return $this->prepareForDestruction($tenant, $operationUuid, $ordinaryPurge, $expectedStaleManifestHash)[0];
+    }
+
+    /**
+     * Fence the tenant and open its durable progress record in the same transaction.
+     *
+     * @return array{Tenant, ?TenantPurgeRecord}
+     */
+    protected function prepareForDestruction(
+        Tenant $tenant,
+        string $operationUuid,
+        bool $ordinaryPurge,
+        ?string $expectedStaleManifestHash = null,
+    ): array {
         $connection = $tenant->getConnection();
 
         return $connection->transaction(function () use (
@@ -304,7 +285,8 @@ class TenantPurger
             $operationUuid,
             $ordinaryPurge,
             $expectedStaleManifestHash,
-        ): Tenant {
+            $connection,
+        ): array {
             /** @var null|Tenant $locked */
             $locked = $tenant->newQuery()
                 ->whereKey($tenant->getTenantKey())
@@ -347,14 +329,10 @@ class TenantPurger
                         $locked->archived_at = $fencedAt;
                         $locked->purge_eligible_at = $fencedAt;
                         $locked->imported_manifest_hash = null;
-                        $locked->save();
+                        ModelPersistence::save($locked);
                     },
                 );
-
-                return $locked;
-            }
-
-            if (! $ordinaryPurge) {
+            } elseif (! $ordinaryPurge) {
                 if (
                     $expectedStaleManifestHash === null
                     || $locked->getTenantStatus()
@@ -365,18 +343,25 @@ class TenantPurger
                         $locked->getTenantKey(),
                     );
                 }
-
-                return $locked;
-            }
-
-            if (! $locked->isOrdinaryPurgeEligible()) {
+            } elseif (! $locked->isOrdinaryPurgeEligible()) {
                 throw TenantDataOperationException::purgeNotAllowed(
                     $locked->getTenantKey(),
                     $locked->getTenantStatus(),
                 );
             }
 
-            return $locked;
+            $record = $ordinaryPurge
+                ? TenantPurgeRecord::on($connection->getName())->firstOrNew(
+                    ['id' => $operationUuid, 'target_tenant_id' => $locked->getTenantKey()],
+                    ['table_stats' => []],
+                )
+                : null;
+
+            if ($record !== null && ! $record->exists) {
+                ModelPersistence::save($record);
+            }
+
+            return [$locked, $record];
         });
     }
 
@@ -405,6 +390,36 @@ class TenantPurger
     }
 
     /**
+     * Persist the deletion count in the same transaction as its rows.
+     */
+    protected function purgeTableChunk(TenantTableNode $node, Tenant $tenant, ?TenantPurgeRecord $record): int
+    {
+        $viaModel = $node->purge === PurgeStrategy::ViaModel;
+        $key = $tenant->getTenantKey();
+
+        if (! $viaModel && $record === null) {
+            return $this->purgeRawChunk($node, $key);
+        }
+
+        $delete = fn (): int => $tenant->getConnection()->transaction(function () use ($viaModel, $node, $key, $record): int {
+            $affected = $viaModel ? $this->purgeModelChunk($node, $key) : $this->purgeRawChunk($node, $key);
+            if ($affected > 0 && $record !== null) {
+                $stats = $record->table_stats;
+                $stats[$node->table] = ($stats[$node->table] ?? 0) + $affected;
+                $record->table_stats = $stats;
+                ModelPersistence::save($record);
+            }
+
+            return $affected;
+        });
+
+        // Commit model observers' work while their tenant is still current.
+        return $viaModel
+            ? $this->tenancy->forTenant($tenant, fn (): int => $this->tenancy->withoutTenantScope($delete))
+            : $delete();
+    }
+
+    /**
      * Delete one bounded raw-query chunk.
      */
     protected function purgeRawChunk(
@@ -423,7 +438,7 @@ class TenantPurger
      */
     protected function purgeModelChunk(
         TenantTableNode $node,
-        Tenant $tenant,
+        string $tenantKey,
     ): int {
         $modelClass = $node->purgeModel;
 
@@ -433,60 +448,45 @@ class TenantPurger
             );
         }
 
-        // Model observers need the target partition even during privileged deletion.
-        return $this->tenancy->forTenant(
-            $tenant,
-            fn (): int => $this->tenancy->withoutTenantScope(function () use ($modelClass, $node, $tenant): int {
-                $model = new $modelClass;
+        $model = new $modelClass;
+        $query = $model->newQuery()
+            ->where('tenant_id', $tenantKey);
+        $query->getQuery()
+            ->orderBy($model->getQualifiedKeyName())
+            ->limit($this->chunkSize());
+        $models = $query->getModels();
+        $deleted = 0;
 
-                return $model->getConnection()->transaction(
-                    function () use ($model, $node, $tenant): int {
-                        $query = $model->newQuery()
-                            ->where('tenant_id', $tenant->getTenantKey());
-                        $query->getQuery()
-                            ->orderBy($model->getQualifiedKeyName())
-                            ->limit($this->chunkSize());
-                        $models = $query->getModels();
-                        $deleted = 0;
+        foreach ($models as $candidate) {
+            if (! $candidate->forceDelete()) {
+                $modelClass = $candidate::class;
 
-                        foreach ($models as $candidate) {
-                            if (! $candidate->delete()) {
-                                $modelClass = $candidate::class;
-
-                                throw new RuntimeException(
-                                    "Deletion of model [{$modelClass}] from tenant table [{$node->table}] was cancelled. Repair its deleting listener or select a raw purge policy before retrying.",
-                                );
-                            }
-
-                            ++$deleted;
-                        }
-
-                        return $deleted;
-                    },
+                throw new RuntimeException(
+                    "Deletion of model [{$modelClass}] from tenant table [{$node->table}] was cancelled. Repair its deleting listener or select a raw purge policy before retrying.",
                 );
-            }),
-        );
+            }
+
+            ++$deleted;
+        }
+
+        return $deleted;
     }
 
     /**
      * Commit the durable purge fact and delete the tenant root.
-     *
-     * @param array<string, int> $tableStats
      */
     protected function finalizePurge(
         Tenant $tenant,
-        string $operationUuid,
-        array $tableStats,
+        TenantPurgeRecord $record,
         string $rootTable,
     ): PurgeDeliveryResult {
         $connection = $tenant->getConnection();
-        $cacheKeys = $this->tenantCacheKeys($tenant);
+        $cacheKeys = $this->repository->cacheKeysFor($tenant);
         $newlyCompleted = false;
 
         $result = $connection->transaction(function () use (
             $tenant,
-            $operationUuid,
-            $tableStats,
+            $record,
             $rootTable,
             $connection,
             &$newlyCompleted,
@@ -498,23 +498,15 @@ class TenantPurger
                 ->first();
 
             if ($locked === null) {
-                return $this->completedPurge(
-                    $tenant->getTenantKey(),
-                    $operationUuid,
-                );
+                return $this->completedResult($tenant->getTenantKey(), $record->id)
+                    ?? throw TenantDataOperationException::purgeStateMissing($tenant->getTenantKey(), $record->id);
             }
 
-            $tableStats[$rootTable] = (
-                $tableStats[$rootTable] ?? 0
-            ) + 1;
-            $record = new TenantPurgeRecord;
-            $record->setConnection($connection->getName());
-            $record->forceFill([
-                'id' => $operationUuid,
-                'target_tenant_id' => $tenant->getTenantKey(),
-                'table_stats' => $tableStats,
-                'completed_at' => CarbonImmutable::now(),
-            ])->save();
+            $tableStats = $record->table_stats;
+            $tableStats[$rootTable] = ($tableStats[$rootTable] ?? 0) + 1;
+            $record->table_stats = $tableStats;
+            $record->completed_at = CarbonImmutable::now();
+            ModelPersistence::save($record);
 
             $deleted = $connection->table($rootTable)
                 ->where($tenant->getKeyName(), $tenant->getTenantKey())
@@ -523,7 +515,7 @@ class TenantPurger
             if ($deleted !== 1) {
                 throw TenantDataOperationException::purgeStateMissing(
                     $tenant->getTenantKey(),
-                    $operationUuid,
+                    $record->id,
                 );
             }
 
@@ -531,12 +523,19 @@ class TenantPurger
 
             return new PurgeDeliveryResult(
                 completed: true,
-                tableStats: $tableStats,
                 initialStageCompleted: true,
             );
         });
 
-        $this->repository->forgetMany($cacheKeys);
+        $cacheFailure = null;
+        try {
+            $this->repository->forgetMany($cacheKeys);
+        } catch (Throwable $exception) {
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
+            }
+            $cacheFailure = $exception;
+        }
 
         if (
             $newlyCompleted
@@ -545,8 +544,8 @@ class TenantPurger
             try {
                 $this->events->dispatch(new TenantPurged(
                     $tenant->getTenantKey(),
-                    $operationUuid,
-                    $result->tableStats,
+                    $record->id,
+                    $record->table_stats,
                 ));
             } catch (Throwable $throwable) {
                 if (Coroutine::causedByCancellation($throwable)) {
@@ -557,22 +556,23 @@ class TenantPurger
             }
         }
 
+        if ($cacheFailure !== null) {
+            throw $cacheFailure;
+        }
+
         return $result;
     }
 
     /**
      * Delete a stale import shell without writing a purge audit fact.
-     *
-     * @param array<string, int> $tableStats
      */
     protected function finalizeDiscard(
         Tenant $tenant,
-        array $tableStats,
         string $rootTable,
     ): PurgeDeliveryResult {
-        $cacheKeys = $this->tenantCacheKeys($tenant);
-        $deleted = $tenant->getConnection()->transaction(
-            function () use ($tenant, $rootTable): int {
+        $cacheKeys = $this->repository->cacheKeysFor($tenant);
+        $tenant->getConnection()->transaction(
+            function () use ($tenant, $rootTable): void {
                 /** @var null|Tenant $locked */
                 $locked = $tenant->newQuery()
                     ->whereKey($tenant->getTenantKey())
@@ -580,10 +580,10 @@ class TenantPurger
                     ->first();
 
                 if ($locked === null) {
-                    return 0;
+                    return;
                 }
 
-                return $tenant->getConnection()
+                $tenant->getConnection()
                     ->table($rootTable)
                     ->where(
                         $tenant->getKeyName(),
@@ -593,35 +593,22 @@ class TenantPurger
             },
         );
 
-        if ($deleted === 1) {
-            $tableStats[$rootTable] = (
-                $tableStats[$rootTable] ?? 0
-            ) + 1;
-        }
-
         $this->repository->forgetMany($cacheKeys);
 
         return new PurgeDeliveryResult(
             completed: true,
-            tableStats: $tableStats,
             initialStageCompleted: true,
         );
     }
 
     /**
-     * Return the durable result of an already-completed purge.
+     * Clear the tenant snapshot before acknowledging an already-completed purge.
      */
-    protected function completedPurge(
-        string $tenantKey,
-        string $operationUuid,
-    ): PurgeDeliveryResult {
+    public function resumeCompletedPurge(string $tenantKey, string $operationUuid): ?PurgeDeliveryResult
+    {
         $result = $this->completedResult($tenantKey, $operationUuid);
-
-        if ($result === null) {
-            throw TenantDataOperationException::purgeStateMissing(
-                $tenantKey,
-                $operationUuid,
-            );
+        if ($result !== null) {
+            $this->repository->forgetMany([$this->repository->tenantCacheKey($tenantKey)]);
         }
 
         return $result;
@@ -632,7 +619,7 @@ class TenantPurger
      */
     protected function findTenant(string $tenantKey): ?Tenant
     {
-        return $this->tenantModel()->newQuery()
+        return $this->tenantModel()->newQuery()->useWritePdo()
             ->whereKey($tenantKey)
             ->first();
     }
@@ -645,39 +632,6 @@ class TenantPurger
         $class = $this->config->string('tenancy.tenant_model');
 
         return new $class;
-    }
-
-    /**
-     * Capture the tenant snapshot and physical binding cache keys.
-     *
-     * @return list<string>
-     */
-    protected function tenantCacheKeys(Tenant $tenant): array
-    {
-        $keys = [
-            $this->repository->tenantCacheKey($tenant->getTenantKey()),
-        ];
-        /** @var list<string> $fields */
-        $fields = $this->config->array(
-            'tenancy.resolvers.path.allowed_binding_fields',
-        );
-
-        foreach ($fields as $field) {
-            if (
-                $field === 'id'
-                || $field === 'short_key'
-                || $tenant->getAttribute($field) === null
-            ) {
-                continue;
-            }
-
-            $keys[] = $this->repository->bindingCacheKey(
-                $field,
-                $this->bindingFields->format($tenant, $field),
-            );
-        }
-
-        return $keys;
     }
 
     /**

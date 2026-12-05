@@ -40,6 +40,7 @@ use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
+use Hypervel\Tenancy\Support\ModelPersistence;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantRepository;
 use LogicException;
@@ -422,7 +423,9 @@ class TenantImporter
                 // replace it with the destination's current time.
                 $tenant->setRawAttributes($databaseRow, false);
                 $tenant->withLifecycleMutation(
-                    static fn (): bool => $tenant->save(),
+                    static function () use ($tenant): void {
+                        ModelPersistence::save($tenant);
+                    },
                 );
 
                 return new TenantImportCursor(
@@ -460,7 +463,6 @@ class TenantImporter
             tenantKey: $tenantKey,
             operationUuid: $operationUuid,
             expectedStaleManifestHash: $cursor->expectedStaleManifestHash,
-            tableStats: $cursor->purgeStats,
             initial: $cursor->discardInitial,
         );
 
@@ -473,7 +475,6 @@ class TenantImporter
         return new ImportDeliveryResult(false, new TenantImportCursor(
             stage: TenantImportStage::Discard,
             expectedStaleManifestHash: $cursor->expectedStaleManifestHash,
-            purgeStats: $result->tableStats,
             discardInitial: false,
         ));
     }
@@ -700,7 +701,9 @@ class TenantImporter
                     // Finalization owns only lifecycle state; the source
                     // root timestamps remain archive-owned.
                     $tenant::withoutTimestamps(
-                        static fn (): bool => $tenant->save(),
+                        static function () use ($tenant): void {
+                            ModelPersistence::save($tenant);
+                        },
                     );
                 },
             );
@@ -785,6 +788,8 @@ class TenantImporter
             $surface = $transformer->platformSurface($row);
 
             if ($surface === null) {
+                $transformer->customDomain($row);
+
                 continue;
             }
 
@@ -803,12 +808,6 @@ class TenantImporter
 
             if (! $surface['primary']) {
                 continue;
-            }
-
-            if (($row['canonical_behavior'] ?? null) !== 'serve') {
-                throw TenantImportException::invalidArchive(
-                    "primary platform domain [{$surface['key']}] must carry canonical_behavior [serve]",
-                );
             }
 
             if (in_array(

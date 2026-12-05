@@ -84,7 +84,7 @@ class TenantDomainCommandsTest extends TestCase
                             $domain->type,
                             $domain->platform_domain_key ?? '',
                             $domain->is_primary ? 'yes' : 'no',
-                            $domain->canonical_behavior->value,
+                            $domain->is_primary ? 'serve' : $domain->canonical_behavior->value,
                             $domain->is_verified ? 'yes' : 'no',
                             $domain->is_validated ? 'yes' : 'no',
                             $domain->activated_at?->toDateTimeString() ?? '',

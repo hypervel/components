@@ -92,6 +92,7 @@ class TenantDomainTest extends TestCase
                     $domain->tenant,
                 );
                 $this->assertSame($tenant->id, $domain->tenant->id);
+                $this->assertTrue($tenant->domains()->sole()->is($domain));
             },
         );
     }
@@ -144,7 +145,7 @@ class TenantDomainTest extends TestCase
         $this->assertNull($domain->verificationToken());
         $this->assertSame('type:app', $domain->primary_slot);
         $this->assertSame(
-            DomainCanonicalBehavior::Serve,
+            DomainCanonicalBehavior::Redirect,
             $domain->canonical_behavior,
         );
     }
@@ -184,7 +185,13 @@ class TenantDomainTest extends TestCase
         });
         $token = $domain->verificationToken();
 
-        $this->forTenant(function () use ($domain): void {
+        $this->forTenant(function () use ($domain, $token): void {
+            $domain->domain = 'old.example.com.';
+            $domain->save();
+
+            $this->assertSame($token, $domain->verificationToken());
+            $this->assertNotNull($domain->activated_at);
+
             $domain->domain = 'new.example.com';
             $domain->save();
         });

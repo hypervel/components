@@ -246,7 +246,10 @@ $this->call(\Hypervel\Tenancy\Database\Seeders\LandlordSeeder::class);
 
 Only a configured landlord surface may select the landlord tenant. Its
 registrable domain must differ from tenant and central surfaces, preventing
-browser cookies from crossing between them.
+browser cookies from crossing between them. Each server worker checks existing
+tenant domains at startup. When changing the landlord domain during a rolling
+deployment, pause tenant domain writes until all servers and queue workers
+are using the new configuration.
 
 <a name="current-tenant-context"></a>
 ## Current Tenant Context
@@ -297,9 +300,10 @@ The returned `TenantBatchResult` contains the attempted and successful counts,
 along with any failures keyed by tenant UUID. Cancelling the current coroutine
 stops the batch immediately. A `null` selection processes every customer
 tenant in every lifecycle state. Pass `includeLandlord: true` to include the
-landlord, or pass your own builder or iterable to use that selection exactly
-as supplied. The `tenants:run` command provides the same behavior for Artisan
-commands.
+landlord. Builders are processed in ascending primary-key order by default.
+A descending primary-key order is honored, as is an explicit order with a
+limit. Pass an iterable to control traversal order yourself. The `tenants:run`
+command provides the same behavior for Artisan commands.
 
 <a name="dependency-injection"></a>
 ### Dependency Injection
@@ -333,10 +337,11 @@ public function show(#[CurrentTenant] Tenant $tenant): array
 
 Both forms fail when no tenant is current.
 
-Hypervel may keep an unbound concrete class for the lifetime of a worker. Do
-not inject the current tenant into its constructor unless the class is scoped
-to the current request or coroutine. Instead, use method injection as shown
-above, or inject `TenancyManager` and read the tenant when the method runs.
+Using `#[CurrentTenant]` in the constructor of an unbound service scopes the
+service to the current execution. Its tenant is the one captured when the
+service was resolved. Use method injection or read the tenant from
+`TenancyManager` in services that switch tenants or live across requests.
+Injecting the plain `Tenant` contract does not scope a service.
 
 <a name="explicit-bypass"></a>
 ### Explicit Bypass
@@ -509,16 +514,16 @@ uses the current context model without an extra query.
 <a name="raw-queries"></a>
 ### Raw Queries
 
-Use `tenant_query()` when a query needs the query builder instead of Eloquent:
+Use a tenant-scoped Eloquent model for ordinary reads and writes. When using
+the raw query builder, your application must constrain the whole query to the
+intended tenant:
 
 ```php
-$rows = tenant_query('projects')
+$rows = DB::table('projects')
+    ->where('tenant_id', Tenancy::tenantOrFail()->getTenantKey())
     ->where('status', 'active')
     ->get();
 ```
-
-The helper adds the current tenant to the query and throws when no tenant is
-available. A direct `DB::table()` query receives no tenant protection.
 
 <a name="validation"></a>
 ### Validation
@@ -618,7 +623,8 @@ require an individual DNS check.
 
 When a tenant has several serving domains for one role, its primary domain is
 the canonical destination. The role's `canonical_default` setting controls
-whether another serving domain is served or redirected by default.
+whether another serving domain is served or redirected by default. Making a
+domain primary preserves its redirect policy for when it ceases to be primary.
 
 <a name="path-resolution"></a>
 ### Path Resolution
@@ -920,9 +926,9 @@ a trusted bypass operation.
 ],
 ```
 
-A password broker for the same model must use Hypervel's cache driver on the
-tenant store. Database password-reset keys contain only the email address and
-would collide when two tenants use the same address.
+A password broker for the same model must use Hypervel's cache driver on a
+store configured with the `tenant` driver. Database password-reset keys contain
+only the email address and would collide when two tenants use the same address.
 
 ```php
 'passwords' => [
@@ -936,9 +942,8 @@ would collide when two tenants use the same address.
 ],
 ```
 
-Configuration validation rejects any other password broker driver or store for
-a tenant-owned user. Cached user lookups also throw without tenant context
-instead of falling back to a global cache key.
+If the broker omits `store`, the default cache store must use the `tenant`
+driver. Cached user lookups also require tenant context.
 
 <a name="tenant-access-grants"></a>
 ### Tenant Access Grants
@@ -1001,7 +1006,9 @@ that cross the landlord trust boundary.
 
 Session handoff moves an authenticated user to another tenant surface without
 sharing session cookies between the two hosts. Create a short-lived handoff
-link through `TenantSessionHandoff`:
+link through `TenantSessionHandoff`. Choose a destination that serves requests
+on its own hostname. Redirect-only aliases cannot receive handoffs or
+impersonation links, and an impersonated session cannot issue a handoff.
 
 ```php
 $url = $handoffs->issue(
@@ -1252,6 +1259,10 @@ stack checks each server's Swoole table before Redis. If you configure your own
 stack, give each local layer a short `ttl` and use Redis or another store that
 supports renewable locks as the shared bottom layer. You can also use Redis alone.
 
+For coordinated fills, each upper layer needs a positive TTL cap and must
+honor expiration. A request-memoized store cannot serve as an upper layer,
+including inside a nested stack.
+
 The shared store caches records for `tenancy.cache.ttl` seconds and missing
 records for `tenancy.cache.negative_ttl` seconds. If the cache is unavailable,
 lookups read the database. If clearing an entry fails after a change commits,
@@ -1264,7 +1275,8 @@ the caller receives the error.
 > decision for the rest of the request. See [Building Cache Stacks](/docs/{{version}}/cache#building-cache-stacks).
 
 For application data, configure a tenant cache store over an array or Redis
-store:
+store. A worker-local store cannot be cleared across workers when a tenant is
+purged.
 
 ```php
 'stores' => [
@@ -1575,6 +1587,12 @@ cleaners run before files or rows are deleted. The command then removes files
 and tenant-owned rows in dependency order, followed by cache entries and raw
 Redis keys. It stops if the schema or purge plan has changed.
 
+Each purge has a `TenantPurgeRecord` keyed by its operation UUID. Its
+`table_stats` records the number of rows deleted from each table. Each deletion
+chunk commits its counts with the rows it deletes. The record's `completed_at`
+stays null until the tenant row is deleted. An interrupted operation keeps its
+progress, including an empty count if the first job could not be dispatched.
+
 The landlord can never be purged. The tenant row is deleted only after all of
 its other resources have been removed successfully.
 
@@ -1658,9 +1676,9 @@ tenant-scoped model because it would erase the shared index.
 <a name="postgresql-row-level-security"></a>
 ### PostgreSQL Row-Level Security
 
-PostgreSQL row-level security may be enabled as an additional safeguard over
-the package's required Eloquent scope. It requires a non-owner runtime role and
-a separate management connection:
+On PostgreSQL 16 or later, row-level security can enforce tenant isolation
+alongside the required Eloquent scope. Configure a non-owner runtime role
+and a separate management connection:
 
 ```env
 TENANCY_RLS_ENABLED=true
@@ -1687,8 +1705,9 @@ protection from the moment they exist. Create and drop them through
 `RlsManager::runPartitionDdl`, which runs your callback with a schema builder in
 one transaction on the management connection, as the owner role. Before the
 transaction commits, it removes the runtime role's and `PUBLIC`'s privileges on
-every partition the callback created, and it fails if the runtime role can
-still reach one:
+new partitions under roots owned by the configured owner in the runtime
+schema. Partitions may live in other schemas. The transaction fails if the
+runtime role still has access to one of those partitions:
 
 ```php
 use Hypervel\Database\Schema\Builder;
@@ -1715,7 +1734,11 @@ if the tenant model uses another connection.
 List any other named runtime pools that access tenant-owned tables in
 `TENANCY_RLS_ADDITIONAL_CONNECTIONS`, separated by commas. Each connection
 must reach the same PostgreSQL cluster, database, schema, and table prefix
-using the same safe runtime role. Do not list the management connection.
+using the same safe runtime role. Read hosts must be physical replicas of the
+same cluster and use the same runtime identity, including through a session
+pooler. Read and write configurations may differ in host, port, password, pool
+sizing, and recognized transport settings such as TLS and keepalives. Keep
+other connection settings consistent. Do not list the management connection.
 
 <a name="optional-integrations"></a>
 ## Optional Integrations
@@ -2968,8 +2991,7 @@ The package protects normal application code, but the following low-level APIs
 remain your application's responsibility:
 
 - `withoutTenantScope()` and `tenancy.bypass` allow global access.
-- Direct `DB::table()` queries and raw SQL do not receive `tenant_query()`
-  protection.
+- Direct query builder calls and raw SQL require explicit tenant constraints.
 - Quiet Eloquent methods and disabled events bypass observer-based cache
   invalidation and ownership diagnostics.
 - Direct Redis, filesystem, Scout engine, search SDK, and gRPC transport calls

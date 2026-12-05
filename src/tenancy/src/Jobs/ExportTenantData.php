@@ -16,7 +16,6 @@ use Hypervel\Tenancy\Database\DataOperationLocks;
 use Hypervel\Tenancy\Database\Export\TenantArchivePublisher;
 use Hypervel\Tenancy\Database\Export\TenantExporter;
 use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
-use Throwable;
 
 #[MaxExceptions(5)]
 class ExportTenantData implements NotTenantAware, ShouldQueue
@@ -64,24 +63,15 @@ class ExportTenantData implements NotTenantAware, ShouldQueue
 
         try {
             $path = TenantArchivePath::from($this->path);
-            $tenantLease = null;
-            $pathLease = null;
-
-            try {
-                $tenantLease = $locks->restore(
-                    $this->tenantKey,
-                    $this->operationUuid,
-                );
-                $pathLease = $locks->restoreExportPath(
-                    $this->diskName,
-                    $path,
-                    $this->operationUuid,
-                );
-            } catch (Throwable $throwable) {
-                $tenantLease?->release();
-
-                throw $throwable;
-            }
+            $tenantLease = $locks->restore(
+                $this->tenantKey,
+                $this->operationUuid,
+            );
+            $pathLease = $locks->restoreExportPath(
+                $this->diskName,
+                $path,
+                $this->operationUuid,
+            );
 
             if ($tenantLease === null || $pathLease === null) {
                 $pathLease?->release();

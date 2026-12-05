@@ -177,7 +177,7 @@ class TenantDomainManagerTest extends TestCase
         $this->assertTrue($domain->is_primary);
         $this->assertTrue($domain->isServing());
         $this->assertSame(
-            DomainCanonicalBehavior::Serve,
+            DomainCanonicalBehavior::Redirect,
             $domain->canonical_behavior,
         );
     }
@@ -504,7 +504,7 @@ class TenantDomainManagerTest extends TestCase
         $this->assertFalse($firstIsPrimary);
         $this->assertTrue($second->is_primary);
         $this->assertSame(
-            DomainCanonicalBehavior::Serve,
+            DomainCanonicalBehavior::Redirect,
             $second->canonical_behavior,
         );
         $this->assertSame(2, $events);

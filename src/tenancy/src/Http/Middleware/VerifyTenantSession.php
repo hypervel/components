@@ -13,6 +13,7 @@ use Hypervel\Tenancy\Events\CrossTenantSessionAttempt;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenantMismatchException;
 use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
+use Hypervel\Tenancy\Support\TenantSession;
 use Hypervel\Tenancy\TenancyManager;
 
 class VerifyTenantSession
@@ -88,7 +89,7 @@ class VerifyTenantSession
         }
 
         try {
-            $this->terminateSession($guard, $request);
+            TenantSession::terminate($session, static fn (): StatefulGuard => $guard);
         } finally {
             $this->events->dispatch(new CrossTenantSessionAttempt(
                 guard: $role->guard,
@@ -100,27 +101,5 @@ class VerifyTenantSession
         }
 
         throw TenantMismatchException::forSession();
-    }
-
-    /**
-     * Terminate a mismatched session independently of guard failures.
-     */
-    private function terminateSession(
-        StatefulGuard $guard,
-        Request $request,
-    ): void {
-        $session = $request->session();
-
-        // Session teardown must not depend on an earlier guard read having
-        // warmed its user state; that incidental ordering can change.
-        try {
-            $guard->logout();
-        } finally {
-            try {
-                $session->invalidate();
-            } finally {
-                $session->regenerateToken();
-            }
-        }
     }
 }

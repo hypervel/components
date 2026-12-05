@@ -21,7 +21,7 @@ class TenantUrlUnavailableException extends TenancyException
      */
     public static function forLandlordHost(): self
     {
-        return new self('The landlord has no configured surface hostname. Configure TENANCY_LANDLORD_HOSTNAMES with the canonical outbound host first, followed by any inbound aliases.');
+        return new self('The landlord has no configured surface hostname. Configure TENANCY_LANDLORD_HOSTNAMES with the canonical landlord hostname.');
     }
 
     /**
@@ -32,6 +32,14 @@ class TenantUrlUnavailableException extends TenancyException
         string $role,
     ): self {
         return new self("Tenant [{$tenantKey}] cannot generate URLs for role [{$role}]. Use the landlord role only with the landlord tenant, and tenant roles only with customer tenants.");
+    }
+
+    /**
+     * Create an exception for a route with incompatible scheme or port requirements.
+     */
+    public static function incompatibleTransport(string $route, string $origin): self
+    {
+        return new self("The scheme or port required by route [{$route}] does not match tenant origin [{$origin}].");
     }
 
     /**

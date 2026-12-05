@@ -7,6 +7,7 @@ namespace Hypervel\Tenancy;
 use Closure;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Contracts\Queue\Job;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
@@ -25,6 +26,8 @@ use Throwable;
 
 class TenancyManager
 {
+    private const string STACK_CONTEXT_KEY = '__tenancy.state_stack';
+
     public const string LOG_CONTEXT_KEY = 'tenancy.tenant_key';
 
     /**
@@ -141,27 +144,16 @@ class TenancyManager
     }
 
     /**
-     * Replace the current tenant snapshot when the same tenant is established.
+     * Refresh this tenant in the current execution and its suspended callers.
      */
-    public function replaceCurrentTenant(TenantContract&Model $tenant): void
+    public function refreshTenant(TenantContract&Model $tenant): void
     {
         $current = $this->captureState();
-
-        if (
-            $current === null
-            || $current->tenantKey !== $tenant->getTenantKey()
-        ) {
-            return;
+        if ($current !== null && $current->tenantKey === $tenant->getTenantKey()) {
+            $this->replaceState($current->withTenant($tenant));
         }
 
-        $this->replaceState(new TenancyState(
-            tenantKey: $current->tenantKey,
-            bypassed: $current->bypassed,
-            role: $current->role,
-            resolution: $current->resolution,
-            externalStateCleanup: $current->externalStateCleanup,
-            tenant: $tenant,
-        ));
+        CoroutineContext::get(self::STACK_CONTEXT_KEY)?->refreshTenant($tenant);
     }
 
     /**
@@ -181,9 +173,9 @@ class TenancyManager
      */
     public function forTenant((TenantContract&Model)|string $tenant, Closure $callback): mixed
     {
-        $saved = $this->captureState();
         $target = is_string($tenant) ? $this->loadTenantByKey($tenant) : $tenant;
 
+        $this->pushState();
         try {
             $this->replaceState(new TenancyState(
                 tenantKey: $target->getTenantKey(),
@@ -192,7 +184,7 @@ class TenancyManager
 
             return $callback();
         } finally {
-            $this->replaceState($saved);
+            $this->popState();
         }
     }
 
@@ -206,14 +198,13 @@ class TenancyManager
      */
     public function withoutTenant(Closure $callback): mixed
     {
-        $saved = $this->captureState();
-
+        $this->pushState();
         try {
             $this->replaceState(null);
 
             return $callback();
         } finally {
-            $this->replaceState($saved);
+            $this->popState();
         }
     }
 
@@ -224,7 +215,6 @@ class TenancyManager
      */
     public function withExternalStateCleanup(Closure $callback): mixed
     {
-        $saved = $this->captureState();
         $current = $this->state();
         $tenant = $current->tenant();
 
@@ -236,6 +226,7 @@ class TenancyManager
             );
         }
 
+        $this->pushState();
         try {
             $this->replaceState(new TenancyState(
                 tenantKey: $current->tenantKey,
@@ -247,7 +238,7 @@ class TenancyManager
 
             return $callback();
         } finally {
-            $this->replaceState($saved);
+            $this->popState();
         }
     }
 
@@ -260,9 +251,9 @@ class TenancyManager
      */
     public function withoutTenantScope(Closure $callback): mixed
     {
-        $saved = $this->captureState();
         $current = $this->state();
 
+        $this->pushState();
         try {
             $this->replaceState(new TenancyState(
                 tenantKey: $current->tenantKey,
@@ -275,7 +266,7 @@ class TenancyManager
 
             return $callback();
         } finally {
-            $this->replaceState($saved);
+            $this->popState();
         }
     }
 
@@ -354,13 +345,17 @@ class TenancyManager
      * Run a callback once for each selected tenant.
      *
      * A null selection enumerates every customer tenant in every lifecycle
-     * status, with optional landlord inclusion. Explicit builders and
-     * iterables are used exactly as supplied.
+     * status, with optional landlord inclusion. Builders page by primary key in
+     * ascending or requested descending order. Limited selections honor their
+     * explicit order, and iterables keep their own order.
      */
     public function runForEach(Builder|iterable|null $tenants, Closure $callback, bool $includeLandlord = false): TenantBatchResult
     {
-        $selection = $tenants ?? $this->repository->tenantSelection($includeLandlord);
-        $selection = $selection instanceof Builder ? $selection->lazyById() : $selection;
+        $selection = match (true) {
+            $tenants === null => $this->repository->tenantSelection($includeLandlord)->lazyById(),
+            $tenants instanceof Builder => $this->iterateSelection($tenants),
+            default => $tenants,
+        };
         $attempted = 0;
         $succeeded = 0;
         $failures = [];
@@ -385,6 +380,25 @@ class TenancyManager
         }
 
         return new TenantBatchResult($attempted, $succeeded, $failures);
+    }
+
+    /**
+     * Preserve bounded selections while paging ordinary batches by primary key.
+     */
+    protected function iterateSelection(Builder $selection): iterable
+    {
+        $query = $selection->toBase();
+        $key = $selection->getModel()->getKeyName();
+
+        if ($query->canIterateById($key)) {
+            return $selection->lazyById();
+        }
+
+        if ($query->canIterateById($key, descending: true)) {
+            return $selection->lazyByIdDesc();
+        }
+
+        return $query->getLimit() === null ? $selection->lazyById() : $selection->get();
     }
 
     /**
@@ -415,6 +429,38 @@ class TenancyManager
         }
 
         $this->replaceState($parent->replicate());
+    }
+
+    /**
+     * Save the caller while tenant context changes for a callback or job.
+     *
+     * @internal
+     */
+    public function pushState(?Job $job = null): void
+    {
+        $stack = CoroutineContext::getOrSet(self::STACK_CONTEXT_KEY, static fn (): TenancyStateStack => new TenancyStateStack);
+        $stack->push($this->captureState(), $job);
+    }
+
+    /**
+     * Restore the caller after a callback or matching job attempt.
+     *
+     * @internal
+     */
+    public function popState(?Job $job = null): void
+    {
+        $stack = CoroutineContext::get(self::STACK_CONTEXT_KEY);
+        if ($stack === null) {
+            return;
+        }
+
+        $saved = $stack->pop($job);
+        if ($saved !== false) {
+            $this->replaceState($saved);
+        }
+        if ($stack->isEmpty()) {
+            CoroutineContext::forget(self::STACK_CONTEXT_KEY);
+        }
     }
 
     /**

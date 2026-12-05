@@ -87,16 +87,13 @@ class TenantUrlGenerator
             $routeDefinition,
             Arr::wrap($parameters),
         );
-        $relative = $this->urls->route($route, $parameters, false);
-
-        if ($routeDefinition->getDomain() !== null) {
-            $this->ensureDeclaredOriginMatches(
-                $route,
-                $routeDefinition,
-                $parameters,
-                $role,
-                $origin,
-            );
+        $previousOrigin = $this->urls->getForcedOrigin();
+        $this->urls->useOrigin($origin);
+        try {
+            $relative = $this->urls->route($route, $parameters, false);
+            $this->ensureDeclaredOriginMatches($route, $routeDefinition, $parameters, $role, $origin);
+        } finally {
+            $this->urls->useOrigin($previousOrigin);
         }
 
         return $absolute ? $origin . $relative : $relative;
@@ -219,25 +216,30 @@ class TenantUrlGenerator
         DomainRole $role,
         string $origin,
     ): void {
+        $routePort = $route->getPort();
+        $hasDomain = $route->getDomain() !== null;
+        if (! $hasDomain && $routePort === null && ! $route->httpOnly() && ! $route->httpsOnly()) {
+            return;
+        }
+
+        $scheme = $this->urls->formatScheme();
+        $defaultPort = $scheme === 'https://' ? 443 : 80;
+        $actualPort = $role->port ?? $defaultPort;
+        $mismatch = ($route->httpOnly() && $scheme !== 'http://')
+            || ($route->httpsOnly() && $scheme !== 'https://')
+            || ($routePort !== null && $routePort !== $actualPort);
+
+        if (! $hasDomain) {
+            if ($mismatch) {
+                throw TenantUrlUnavailableException::incompatibleTransport($routeName, $origin);
+            }
+
+            return;
+        }
+
         $absolute = $this->urls->route($routeName, $parameters);
         $hostname = parse_url($absolute, PHP_URL_HOST);
-        $scheme = $this->urls->formatScheme();
-        $routePort = $route->getPort();
-        $defaultPort = $scheme === 'https://' ? 443 : 80;
-        $normalizedRoutePort = $routePort === $defaultPort
-            ? null
-            : $routePort;
-
-        if (
-            ! is_string($hostname)
-            || $this->origins->generate($hostname, $role) !== $origin
-            || ($route->httpOnly() && $scheme !== 'http://')
-            || ($route->httpsOnly() && $scheme !== 'https://')
-            || (
-                $routePort !== null
-                && $normalizedRoutePort !== $role->port
-            )
-        ) {
+        if ($mismatch || ! is_string($hostname) || $this->origins->generate($hostname, $role) !== $origin) {
             throw TenantUrlUnavailableException::declaredDomainMismatch(
                 $routeName,
                 $this->declaredOrigin($absolute, $routePort),

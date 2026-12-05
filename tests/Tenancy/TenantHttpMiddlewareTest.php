@@ -275,8 +275,7 @@ class TenantHttpMiddlewareTest extends TestCase
             ->returns('user-a');
         $user->expects('getAuthPassword')
             ->returns('password-hash');
-        $user->expects('getRememberToken')
-            ->returns(null);
+        $user->expects('getRememberToken')->never();
         $sessionId = $request->session()->getId();
         $middleware = $this->sessionMiddleware(
             tenantKey: 'tenant-a',

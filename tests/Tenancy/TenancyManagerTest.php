@@ -286,7 +286,7 @@ class TenancyManagerTest extends TestCase
     /**
      * Assert refreshing the current snapshot never switches tenants.
      */
-    public function testReplaceCurrentTenantOnlyRefreshesTheSameTenant(): void
+    public function testRefreshTenantUpdatesOnlyMatchingCurrentAndSavedFrames(): void
     {
         $manager = $this->manager();
         $tenant = $this->tenant('018f89b4-8c37-7af8-a207-cc7ca9781379');
@@ -294,10 +294,16 @@ class TenancyManagerTest extends TestCase
         $other = $this->tenant('018f89b4-8c37-7af8-a207-cc7ca9781380');
         $manager->setTenant($tenant);
 
-        $manager->replaceCurrentTenant($other);
+        $manager->refreshTenant($other);
         $this->assertSame($tenant, $manager->tenant());
 
-        $manager->replaceCurrentTenant($replacement);
+        $manager->forTenant($other, function () use ($manager, $other, $replacement): void {
+            $manager->withoutTenant(function () use ($manager, $replacement): void {
+                $manager->refreshTenant($replacement);
+                $this->assertNull($manager->tenant());
+            });
+            $this->assertSame($other, $manager->tenant());
+        });
         $this->assertSame($replacement, $manager->tenant());
     }
 
@@ -394,31 +400,17 @@ class TenancyManagerTest extends TestCase
     }
 
     /**
-     * Assert explicit batch selections are used exactly as supplied.
+     * Assert an explicit iterable supplies the batch tenants.
      */
-    public function testRunForEachUsesExplicitBuildersAndIterablesExactly(): void
+    public function testRunForEachUsesAnExplicitIterableInOrder(): void
     {
         $repository = Double::for(TenantRepository::class)->strict();
         $repository->expects('tenantSelection')->never();
         $manager = $this->manager($repository);
-        $fromBuilder = $this->tenant(
-            '018f89b4-8c37-7af8-a207-cc7ca9781384',
-        );
         $fromIterable = $this->tenant(
             '018f89b4-8c37-7af8-a207-cc7ca9781385',
         );
-        $builder = Double::for(Builder::class)->strict();
-        $builder->expects('lazyById')
-            ->returns(LazyCollection::make([$fromBuilder]));
         $visited = [];
-
-        $manager->runForEach(
-            $builder,
-            static function (Tenant $tenant) use (&$visited): void {
-                $visited[] = $tenant->id;
-            },
-            includeLandlord: true,
-        );
         $manager->runForEach(
             [$fromIterable],
             static function (Tenant $tenant) use (&$visited): void {
@@ -428,7 +420,7 @@ class TenancyManagerTest extends TestCase
         );
 
         $this->assertSame(
-            [$fromBuilder->id, $fromIterable->id],
+            [$fromIterable->id],
             $visited,
         );
     }

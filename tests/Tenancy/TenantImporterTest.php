@@ -54,6 +54,7 @@ use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tenancy\Jobs\ImportTenantData;
 use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 use Hypervel\Tenancy\TenantDomainManager;
 use Hypervel\Tenancy\TenantRepository;
 use Hypervel\Testbench\Attributes\WithConfig;
@@ -599,6 +600,38 @@ class TenantImporterTest extends TestCase
         $this->assertTrue($budgetedPredecessorRead);
     }
 
+    public function testDomainPreflightUsesTheDestinationLandlordBoundary(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $this->app->make(TenantDomainManager::class)->add($tenant, 'customer.example.net', 'app');
+        $path = TenantArchivePath::from('imports/domain-boundary');
+        $tenant->getConnection()->table('tenants')->where('id', $tenant->id)->update([
+            'status' => TenantStatus::Archived->value,
+            'archived_at' => CarbonImmutable::now(),
+        ]);
+        $manifest = $this->export($tenant->refresh(), $path);
+        DB::table('tenant_domains')->where('tenant_id', $tenant->id)->delete();
+        DB::table('tenants')->where('id', $tenant->id)->delete();
+
+        // The destination uses a different landlord domain from the source.
+        config()->set('tenancy.surfaces.landlord', ['admin.example.net']);
+        $this->app->forgetInstance(SurfaceMatcher::class);
+        $this->app->forgetInstance(TenantDomainTransformer::class);
+        $cursor = new TenantImportCursor;
+        $operation = (string) Str::uuid7();
+        $importer = $this->app->make(TenantImporter::class);
+        try {
+            do {
+                $this->assertSame(TenantImportStage::Preflight, $cursor->stage);
+                $cursor = $importer->import($tenant->id, $operation, $manifest->hash(), 'tenancy-export', $path, $cursor)->cursor;
+            } while ($cursor->stage === TenantImportStage::Preflight);
+            $this->fail('Preflight accepted a domain on the destination landlord boundary.');
+        } catch (TenantImportException $exception) {
+            $this->assertStringContainsString('overlaps the destination landlord domain', $exception->getMessage());
+        }
+        $this->assertNull(Tenant::query()->find($tenant->id));
+    }
+
     /**
      * Assert matched domain rows still request exact cache invalidation.
      */
@@ -787,12 +820,10 @@ class TenantImporterTest extends TestCase
                 $manifest->tenantKey,
                 $operationUuid,
                 $staleHash,
-                [],
                 true,
             )
             ->returns(new PurgeDeliveryResult(
                 completed: false,
-                tableStats: ['tenant_domains' => 1],
                 initialStageCompleted: true,
             ));
         $purger->expects('discardImportShell')
@@ -801,12 +832,10 @@ class TenantImporterTest extends TestCase
                 $manifest->tenantKey,
                 $operationUuid,
                 $staleHash,
-                ['tenant_domains' => 1],
                 false,
             )
             ->returns(new PurgeDeliveryResult(
                 completed: true,
-                tableStats: ['tenant_domains' => 1],
                 initialStageCompleted: true,
             ));
         $this->app->instance(TenantPurger::class, $purger);
@@ -867,10 +896,6 @@ class TenantImporterTest extends TestCase
         $this->assertSame(
             TenantImportStage::Discard,
             $discarded->cursor->stage,
-        );
-        $this->assertSame(
-            ['tenant_domains' => 1],
-            $discarded->cursor->purgeStats,
         );
         $this->assertFalse($discarded->cursor->discardInitial);
 

@@ -13,7 +13,6 @@ final readonly class TenantImportCursor
      *
      * @param list<string> $seenPlatformDomainKeys
      * @param list<string> $projectedPrimaryRoleSlots
-     * @param array<string, int> $purgeStats
      * @param array<string, int> $skippedRows the archive rows the destination did not keep, by table
      */
     public function __construct(
@@ -23,7 +22,6 @@ final readonly class TenantImportCursor
         public array $seenPlatformDomainKeys = [],
         public array $projectedPrimaryRoleSlots = [],
         public ?string $expectedStaleManifestHash = null,
-        public array $purgeStats = [],
         public bool $discardInitial = true,
         public array $skippedRows = [],
     ) {

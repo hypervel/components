@@ -10,6 +10,7 @@ use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\RefreshableLock;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
+use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Redis\RedisConfig;
 use Hypervel\Routing\UrlGenerator;
@@ -734,12 +735,15 @@ class ConfigurationValidator
                 continue;
             }
 
+            $store = $broker['store'] ?? $this->config->string('cache.default');
+
             if (
                 ($broker['driver'] ?? null) !== 'cache'
-                || ($broker['store'] ?? null) !== 'tenant'
+                || ! is_string($store)
+                || $this->config->nullableString("cache.stores.{$store}.driver", null) !== 'tenant'
             ) {
                 throw MisconfigurationException::because(
-                    "password broker [{$name}] serves tenant-owned authenticatable [{$model}] and must use the cache driver on the [tenant] store.",
+                    "password broker [{$name}] serves tenant-owned authenticatable [{$model}] and must use the cache driver with a tenant-scoped cache store.",
                 );
             }
         }
@@ -1093,10 +1097,10 @@ class ConfigurationValidator
             $seen[$additionalConnection] = true;
         }
 
+        $parser = new ConfigurationUrlParser;
         foreach ([$connection, $managementConnection, ...$additionalConnections] as $name) {
-            if (
-                $this->config->nullableString("database.connections.{$name}.driver", null) !== 'pgsql'
-            ) {
+            $settings = $parser->parseConfiguration($this->config->array("database.connections.{$name}", []));
+            if (($settings['driver'] ?? null) !== 'pgsql') {
                 throw MisconfigurationException::because(
                     "RLS connection [{$name}] must name a configured PostgreSQL connection.",
                 );

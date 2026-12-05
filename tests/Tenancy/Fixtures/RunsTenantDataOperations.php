@@ -82,7 +82,7 @@ trait RunsTenantDataOperations
         $deliveries = 1;
 
         while (! $result->completed) {
-            $result = $purger->purge($tenant->getTenantKey(), $operationUuid, $result->tableStats, ! $result->initialStageCompleted);
+            $result = $purger->purge($tenant->getTenantKey(), $operationUuid, initial: ! $result->initialStageCompleted);
             $this->assertLessThan(100, ++$deliveries);
         }
 

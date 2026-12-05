@@ -214,7 +214,11 @@ class RlsManagerTest extends TestCase
             $this->node('registry_records', exempt: true),
         ]);
 
-        $this->assertSame([], $manager->reconcile());
+        $management = $this->database->connection($this->managementConnection);
+        $management->transaction(function () use ($manager, $management): void {
+            $this->assertSame([], $manager->reconcile());
+            $this->assertSame($this->managementRole, $management->scalar('select current_user', useReadPdo: false));
+        });
 
         $protected = $this->relation('protected_records');
         $registry = $this->relation('registry_records');
@@ -404,6 +408,50 @@ class RlsManagerTest extends TestCase
             ),
         );
         $this->assertSame([], $manager->reconcile());
+    }
+
+    public function testRuntimeEndpointOptionsAllowSeparatePoolCapacity(): void
+    {
+        $config = $this->app->make(ConfigRepository::class);
+        $base = "database.connections.{$this->runtimeConnection}";
+        $config->set("{$base}.read", ['pool' => ['max_connections' => 2]]);
+        $manager = $this->manager([]);
+        $this->assertSame([], $manager->reconcile());
+
+        $config->set("{$base}.read", [[], ['server_options' => ['search_path' => 'another_schema']]]);
+        $this->assertMisconfiguration(fn () => $manager->reconcile(), 'matching session settings');
+    }
+
+    public function testRejectsAssumablePrivilegedRolesDuringReconciliation(): void
+    {
+        $role = $this->createAdditionalRole('protected_admin');
+        $this->admin->statement("alter role {$role} bypassrls");
+        $this->admin->statement("grant {$role} to {$this->runtimeRole} with inherit false, set false");
+        $manager = $this->manager([]);
+        $this->assertSame([], $manager->reconcile());
+
+        $this->admin->statement("grant {$role} to {$this->runtimeRole} with set true");
+        $this->assertMisconfiguration(fn () => $manager->reconcile(), "must not be able to assume privileged role [{$role}]");
+    }
+
+    public function testChecksPrivilegesOfNewPartitionsAcrossSchemas(): void
+    {
+        $other = $this->schema . '_partitions';
+        $this->additionalSchemas[] = $other;
+        $this->admin->statement("create schema {$other} authorization {$this->ownerRole}");
+        $this->admin->statement("create table {$this->schema}.events (id integer) partition by range (id)");
+        $this->admin->statement("alter table {$this->schema}.events owner to {$this->ownerRole}");
+
+        $management = $this->database->connection($this->managementConnection);
+        $this->manager([])->runPartitionDdl(function () use ($other, $management): void {
+            $management->statement("create table {$other}.events_1 partition of {$this->schema}.events for values from (1) to (2)");
+            $management->statement("grant select on {$other}.events_1 to {$this->runtimeRole}");
+        });
+
+        $this->assertSame(0, (int) $this->admin->scalar(
+            "select has_table_privilege(?, ?, 'SELECT')::integer",
+            [$this->runtimeRole, "{$other}.events_1"],
+        ));
     }
 
     /**

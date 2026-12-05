@@ -21,7 +21,7 @@ use Hypervel\Tenancy\TenancyManager;
  * @method static bool isBypassed()
  * @method static bool isLandlord()
  * @method static \Hypervel\Tenancy\Contracts\Tenant&\Hypervel\Database\Eloquent\Model landlord()
- * @method static void replaceCurrentTenant(\Hypervel\Tenancy\Contracts\Tenant&\Hypervel\Database\Eloquent\Model $tenant)
+ * @method static void refreshTenant(\Hypervel\Tenancy\Contracts\Tenant&\Hypervel\Database\Eloquent\Model $tenant)
  * @method static \Hypervel\Tenancy\Resolution\ResolutionOutcome|null resolution()
  * @method static \Hypervel\Tenancy\TenantBatchResult runForEach(\Hypervel\Database\Eloquent\Builder|\Traversable|array|null $tenants, Closure $callback, bool $includeLandlord = false)
  * @method static void setRole(\Hypervel\Tenancy\Resolution\DomainRole|null $role)

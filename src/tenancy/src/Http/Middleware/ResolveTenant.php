@@ -12,7 +12,6 @@ use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Redirector;
 use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
-use Hypervel\Tenancy\Enums\DomainCanonicalBehavior;
 use Hypervel\Tenancy\Enums\ResolverResultType;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\RoleMismatchException;
@@ -68,10 +67,6 @@ class ResolveTenant
                     $request->getHost(),
                 );
             }
-
-            $this->repository->ensureLandlordDomainIsAvailable(
-                $this->surfaces->landlordRegistrableDomain(),
-            );
 
             $tenant = $this->tenancy->landlord();
             $outcome = new ResolutionOutcome(
@@ -189,11 +184,7 @@ class ResolveTenant
     ): ?RedirectResponse {
         $domain = $outcome->domain;
 
-        if (
-            $domain === null
-            || $domain->isPrimary
-            || $domain->canonicalBehavior === DomainCanonicalBehavior::Serve
-        ) {
+        if ($domain === null || ! $domain->redirectsToPrimary()) {
             return null;
         }
 

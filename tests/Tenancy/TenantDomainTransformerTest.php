@@ -12,6 +12,7 @@ use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tenancy\Resolution\DomainNormalizer;
 use Hypervel\Tenancy\Resolution\NormalizedDomain;
+use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -299,6 +300,15 @@ class TenantDomainTransformerTest extends TestCase
             ->export($row);
     }
 
+    public function testImportRejectsAnUnknownAliasPolicy(): void
+    {
+        $row = $this->platformRow();
+        $row['canonical_behavior'] = 'unknown';
+        $this->expectException(TenantImportException::class);
+        $this->expectExceptionMessage('unknown domain canonical_behavior');
+        $this->transformer(Double::for(DomainNormalizer::class)->strict())->import($row);
+    }
+
     /**
      * Assert custom archive rows cannot import the landlord role.
      */
@@ -359,6 +369,9 @@ class TenantDomainTransformerTest extends TestCase
         DomainNormalizer $domains,
         string $platformRole = 'app',
     ): TenantDomainTransformer {
+        $surfaces = Double::for(SurfaceMatcher::class)->strict();
+        $surfaces->allows('isLandlordRegistrableDomain')->returns(false);
+
         return new TenantDomainTransformer(
             config: new Repository([
                 'tenancy' => [
@@ -378,6 +391,7 @@ class TenantDomainTransformerTest extends TestCase
             ]),
             domains: $domains,
             dates: new DateFactory,
+            surfaces: $surfaces,
         );
     }
 

@@ -45,10 +45,9 @@ class PurgeTenantDataTest extends TestCase
             ->returns($lease)
             ->ordered();
         $purger->expects('purge')
-            ->with('tenant-a', 'operation-a', ['posts' => 2], true)
+            ->with('tenant-a', 'operation-a', true)
             ->returns(new PurgeDeliveryResult(
                 completed: true,
-                tableStats: ['posts' => 3],
                 initialStageCompleted: true,
             ));
         $lease->expects('release')->returns(true);
@@ -86,7 +85,6 @@ class PurgeTenantDataTest extends TestCase
         $purger->expects('purge')
             ->returns(new PurgeDeliveryResult(
                 completed: false,
-                tableStats: ['posts' => 4],
                 initialStageCompleted: true,
             ));
         $lease->expects('release')->never();
@@ -95,7 +93,6 @@ class PurgeTenantDataTest extends TestCase
             ->with(Argument::satisfies(function (PurgeTenantData $continuation): bool {
                 return $continuation->tenantKey === 'tenant-a'
                     && $continuation->operationUuid === 'operation-a'
-                    && $continuation->tableStats === ['posts' => 4]
                     && ! $continuation->initial
                     && $continuation->delay === null
                     && $continuation->timeout === 1800
@@ -133,7 +130,6 @@ class PurgeTenantDataTest extends TestCase
         $purger->expects('purge')
             ->returns(new PurgeDeliveryResult(
                 completed: false,
-                tableStats: [],
                 initialStageCompleted: false,
             ));
         $lease->expects('release')->never();
@@ -232,11 +228,10 @@ class PurgeTenantDataTest extends TestCase
         $locks->expects('restore')
             ->returns(null)
             ->ordered();
-        $purger->expects('completedResult')
+        $purger->expects('resumeCompletedPurge')
             ->with('tenant-a', 'operation-a')
             ->returns(new PurgeDeliveryResult(
                 completed: true,
-                tableStats: ['tenants' => 1],
                 initialStageCompleted: true,
             ));
         $purger->expects('purge')->never();
@@ -267,7 +262,7 @@ class PurgeTenantDataTest extends TestCase
         $locks->expects('restore')
             ->returns(null)
             ->ordered();
-        $purger->expects('completedResult')->returns(null);
+        $purger->expects('resumeCompletedPurge')->returns(null);
         $delivery->expects('release')->returns(true);
 
         $this->expectException(TenantDataOperationException::class);
@@ -296,7 +291,7 @@ class PurgeTenantDataTest extends TestCase
         $locks->expects('acquireDelivery')->returns(null);
         $locks->expects('restore')->never();
         $purger->expects('purge')->never();
-        $purger->expects('completedResult')->never();
+        $purger->expects('resumeCompletedPurge')->never();
         $dispatcher->expects('dispatch')->never();
 
         $job->handle(
@@ -336,7 +331,6 @@ class PurgeTenantDataTest extends TestCase
         $purger->expects('purge')
             ->returns(new PurgeDeliveryResult(
                 completed: false,
-                tableStats: [],
                 initialStageCompleted: false,
                 blockedBy: TenantExternalStateCleaner::class,
             ));
@@ -381,7 +375,6 @@ class PurgeTenantDataTest extends TestCase
         return new PurgeTenantData(
             'tenant-a',
             'operation-a',
-            ['posts' => 2],
             true,
             1800,
             7,

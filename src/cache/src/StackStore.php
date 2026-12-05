@@ -250,7 +250,9 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
     public function supportsCoordinatedFills(): bool
     {
         foreach (array_slice($this->stores, 0, -1) as $layer) {
-            if (($layer->getTtl() ?? 0) <= 0) {
+            $store = $layer->getStore();
+            if (($layer->getTtl() ?? 0) <= 0 || $store instanceof MemoizedStore
+                || ($store instanceof self && $store->containsMemoizedStore())) {
                 return false;
             }
         }
@@ -260,6 +262,21 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
         return $bottom instanceof self
             ? $bottom->supportsCoordinatedFills()
             : $bottom instanceof LockProvider && ! $bottom instanceof FailoverStore && ! $bottom instanceof MemoizedStore;
+    }
+
+    /**
+     * Determine whether a nested stack can retain reads past its TTL.
+     */
+    protected function containsMemoizedStore(): bool
+    {
+        foreach ($this->stores as $layer) {
+            $store = $layer->getStore();
+            if ($store instanceof MemoizedStore || ($store instanceof self && $store->containsMemoizedStore())) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

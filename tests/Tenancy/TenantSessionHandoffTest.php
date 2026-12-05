@@ -37,6 +37,7 @@ use Hypervel\Tenancy\Resolution\ResolutionOutcome;
 use Hypervel\Tenancy\Support\RelativePathValidator;
 use Hypervel\Tenancy\Support\StatefulGuardResolver;
 use Hypervel\Tenancy\TenancyManager;
+use Hypervel\Tenancy\TenantImpersonation;
 use Hypervel\Tenancy\TenantRepository;
 use Hypervel\Tenancy\TenantSessionHandoff;
 use Hypervel\Tenancy\Urls\TenantOriginGenerator;
@@ -125,6 +126,25 @@ class TenantSessionHandoffTest extends TestCase
         );
         $this->assertInstanceOf(SessionHandoffIssued::class, $issued);
         $this->assertSame($handoff->id, $issued->tokenId);
+    }
+
+    public function testImpersonatedSessionCannotIssueAHandoff(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $source = $this->servingDomain($tenant, 'source.example.com');
+        $this->establish($tenant, $this->role(), $source);
+        $request = Request::create('https://source.example.com');
+        $request->setHypervelSession($this->app->make('session')->driver());
+        $request->session()->put('_tenancy.impersonation.v1', [
+            'source_actor_type' => 'staff',
+            'source_actor_id' => (string) Str::uuid7(),
+            'token_id' => (string) Str::uuid7(),
+        ]);
+        RequestContext::set($request);
+
+        $this->expectException(SessionHandoffException::class);
+        $this->expectExceptionMessage('an impersonated session cannot issue a handoff');
+        $this->app->make(TenantSessionHandoff::class)->issue('target.example.com');
     }
 
     /**
@@ -900,6 +920,7 @@ class TenantSessionHandoffTest extends TestCase
     ): TenantSessionHandoff {
         return new TenantSessionHandoff(
             $this->app->make(TenancyManager::class),
+            $this->app->make(TenantImpersonation::class),
             $this->app->make(TenantRepository::class),
             $this->app->make(DomainNormalizer::class),
             $roles,
@@ -924,7 +945,7 @@ class TenantSessionHandoffTest extends TestCase
         $this->app->make(TenancyManager::class)->forTenant(
             $tenant,
             static fn (): TenantDomain => TenantDomain::factory()
-                ->state(['domain' => $hostname])
+                ->state(['domain' => $hostname, 'canonical_behavior' => 'serve'])
                 ->verified()
                 ->validated()
                 ->activated()

@@ -268,18 +268,18 @@ class ModelCacheCoordinator
     }
 
     /**
-     * Get a refreshable model cache lock.
+     * Validate the store used for coordinated cache fills.
      *
      * @throws UnsupportedModelCacheStoreException
      */
-    private function lock(Store $store, string $key): RefreshableLock
+    public function ensureSupportedStore(Store $store): LockProvider
     {
         $validatedStore = $store instanceof MemoizedStore
             ? $store->getInnerStore()
             : $store;
 
         if ($this->allowStackStores && $validatedStore instanceof StackStore && ! $validatedStore->supportsCoordinatedFills()) {
-            throw new UnsupportedModelCacheStoreException(sprintf('Coordinated fills for [%s] require a positive TTL cap on each upper layer and a stable lock-capable bottom store.', $validatedStore::class));
+            throw new UnsupportedModelCacheStoreException(sprintf('Coordinated fills for [%s] require a positive TTL cap on each non-memoized upper layer and a stable lock-capable bottom store.', $validatedStore::class));
         }
 
         if (($validatedStore instanceof StackStore && ! $this->allowStackStores) || $validatedStore instanceof FailoverStore) {
@@ -296,6 +296,15 @@ class ModelCacheCoordinator
             ));
         }
 
+        return $validatedStore;
+    }
+
+    /**
+     * Get a refreshable model cache lock.
+     */
+    private function lock(Store $store, string $key): RefreshableLock
+    {
+        $validatedStore = $this->ensureSupportedStore($store);
         $lock = $validatedStore->lock($this->lockKey($key), self::FILL_LOCK_SECONDS);
 
         if (! $lock instanceof RefreshableLock) {

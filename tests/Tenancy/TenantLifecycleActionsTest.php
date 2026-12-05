@@ -7,14 +7,17 @@ namespace Hypervel\Tests\Tenancy;
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Config\Repository;
+use Hypervel\Contracts\Bus\Dispatcher;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Foundation\Testing\DatabaseMigrations;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Support\Str;
 use Hypervel\Tenancy\Actions\ActivateTenant;
 use Hypervel\Tenancy\Actions\ArchiveTenant;
 use Hypervel\Tenancy\Actions\CloseRecoveryWindow;
 use Hypervel\Tenancy\Actions\EnterMaintenance;
 use Hypervel\Tenancy\Actions\ExitMaintenance;
+use Hypervel\Tenancy\Actions\PurgeTenant;
 use Hypervel\Tenancy\Actions\RestoreTenant;
 use Hypervel\Tenancy\Actions\SuspendTenant;
 use Hypervel\Tenancy\Database\DataOperationLocks;
@@ -26,8 +29,10 @@ use Hypervel\Tenancy\Events\TenantEnteredMaintenance;
 use Hypervel\Tenancy\Events\TenantExitedMaintenance;
 use Hypervel\Tenancy\Events\TenantRestored;
 use Hypervel\Tenancy\Events\TenantSuspended;
+use Hypervel\Tenancy\Exceptions\TenancyException;
 use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
 use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\Models\TenantPurgeRecord;
 use Hypervel\Tenancy\TenancyManager;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -181,6 +186,45 @@ class TenantLifecycleActionsTest extends TestCase
                 TenantEarlyPurgeAuthorized::class,
             ],
         ];
+    }
+
+    public function testVetoedActivationPreservesTheStoredStatusAndSkipsTheEvent(): void
+    {
+        $tenant = $this->tenant(TenantStatus::Provisioning);
+        Tenant::updating(static fn () => false);
+        $this->app->make('events')->listen(TenantActivated::class, fn () => $this->fail('Activation was vetoed.'));
+
+        try {
+            $this->app->make(ActivateTenant::class)->handle($tenant);
+            $this->fail('Expected activation to stop on the model veto.');
+        } catch (TenancyException $exception) {
+            $this->assertStringContainsString(Tenant::class, $exception->getMessage());
+        }
+        $this->assertSame(TenantStatus::Provisioning, $tenant->refresh()->status);
+    }
+
+    public function testVetoedPurgeFencePreventsJobDispatch(): void
+    {
+        config()->set([
+            'queue.connections.tenancy-test' => ['driver' => 'redis', 'retry_after' => 3900],
+            'tenancy.data_operations.connection' => 'tenancy-test',
+        ]);
+        $tenant = $this->tenant(TenantStatus::Provisioning);
+        $jobs = Double::for(Dispatcher::class)->strict();
+        $jobs->expects('dispatch')->never();
+        $this->app->instance(Dispatcher::class, $jobs->instance());
+        $action = $this->app->make(PurgeTenant::class);
+        $plan = $action->plan($tenant);
+        Tenant::updating(static fn () => false);
+
+        try {
+            $action->handle($tenant, $plan);
+            $this->fail('Expected the purge fence to stop on the model veto.');
+        } catch (TenancyException $exception) {
+            $this->assertStringContainsString(Tenant::class, $exception->getMessage());
+        }
+        $this->assertSame(TenantStatus::Provisioning, $tenant->refresh()->status);
+        $this->assertFalse(TenantPurgeRecord::query()->where('target_tenant_id', $tenant->getTenantKey())->exists());
     }
 
     /**
@@ -628,6 +672,14 @@ class TenantLifecycleActionsTest extends TestCase
         $this->assertTrue(
             $archived->purge_eligible_at?->equalTo($fixture->purge_eligible_at) ?? false,
         );
+    }
+
+    public function testTenantRootKeyCannotChangeAfterCreation(): void
+    {
+        $tenant = $this->tenant(TenantStatus::Active);
+        $this->expectException(TenantLifecycleException::class);
+        $this->expectExceptionMessage('[id]');
+        $tenant->update(['id' => (string) Str::uuid7()]);
     }
 
     /**

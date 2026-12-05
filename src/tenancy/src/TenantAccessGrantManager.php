@@ -16,6 +16,7 @@ use Hypervel\Tenancy\Exceptions\TenantArchivedException;
 use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantAccessGrant;
+use Hypervel\Tenancy\Support\ModelPersistence;
 
 class TenantAccessGrantManager
 {
@@ -70,7 +71,7 @@ class TenantAccessGrantManager
                                 'is_active' => true,
                             ]);
 
-                            $grant->save();
+                            ModelPersistence::save($grant);
 
                             return $grant;
                         });
@@ -122,7 +123,7 @@ class TenantAccessGrantManager
                         return;
                     }
 
-                    $grant->delete();
+                    ModelPersistence::delete($grant);
                 });
             },
         );
@@ -141,7 +142,7 @@ class TenantAccessGrantManager
             $tenant,
             function (TenantAccessGrant $grant) use ($grantType): TenantAccessGrant {
                 $grant->grant_type = $grantType;
-                $grant->save();
+                ModelPersistence::save($grant);
 
                 return $grant;
             },
@@ -160,7 +161,7 @@ class TenantAccessGrantManager
             $tenant,
             function (TenantAccessGrant $grant): TenantAccessGrant {
                 $grant->is_active = true;
-                $grant->save();
+                ModelPersistence::save($grant);
 
                 return $grant;
             },
@@ -179,7 +180,7 @@ class TenantAccessGrantManager
             $tenant,
             function (TenantAccessGrant $grant): TenantAccessGrant {
                 $grant->is_active = false;
-                $grant->save();
+                ModelPersistence::save($grant);
 
                 return $grant;
             },
@@ -200,6 +201,7 @@ class TenantAccessGrantManager
                 while (true) {
                     $query = $this->newGrantModel()
                         ->newQuery()
+                        ->useWritePdo()
                         ->where('subject_type', $subject->getMorphClass())
                         ->where('subject_id', (string) $subject->getKey());
 
@@ -313,6 +315,7 @@ class TenantAccessGrantManager
     ): ?TenantAccessGrant {
         $query = $this->newGrantModel()
             ->newQuery()
+            ->useWritePdo()
             ->where('tenant_id', $tenantKey)
             ->where('subject_type', $subject->getMorphClass())
             ->where('subject_id', (string) $subject->getKey());

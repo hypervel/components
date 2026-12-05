@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 use Hypervel\Contracts\Broadcasting\Broadcaster;
 use Hypervel\Database\Eloquent\Model;
-use Hypervel\Database\Query\Builder;
 use Hypervel\Support\Facades\Broadcast;
 use Hypervel\Tenancy\Broadcasting\TenantChannelPrefixer;
 use Hypervel\Tenancy\Contracts\Tenant;
-use Hypervel\Tenancy\Database\TenantQueryFactory;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\Urls\TenantUrlGenerator;
 
@@ -39,16 +37,6 @@ if (! function_exists('tenant_scoped_key')) {
     function tenant_scoped_key(string $key, Tenant|string|null $tenant = null): string
     {
         return tenancy()->tenantScopedKey($key, $tenant);
-    }
-}
-
-if (! function_exists('tenant_query')) {
-    /**
-     * Begin a fail-closed tenant-scoped raw query.
-     */
-    function tenant_query(string $table): Builder
-    {
-        return app(TenantQueryFactory::class)->table($table);
     }
 }
 

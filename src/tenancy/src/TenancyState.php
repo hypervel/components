@@ -36,12 +36,29 @@ final class TenancyState implements ReplicableContext
     }
 
     /**
+     * Retain the frame's scope and resolution with a refreshed tenant model.
+     */
+    public function withTenant(Tenant&Model $tenant): self
+    {
+        return new self(
+            tenantKey: $tenant->getTenantKey(),
+            bypassed: $this->bypassed,
+            role: $this->role,
+            resolution: $this->resolution,
+            externalStateCleanup: $this->externalStateCleanup,
+            tenant: $tenant,
+        );
+    }
+
+    /**
      * Create a safe frame for a child coroutine.
      */
     public function replicate(): static
     {
-        $tenant = $this->tenant?->newInstance([], true)
-            ->setRawAttributes($this->tenant->getRawOriginal(), true);
+        // A persisted tenant passes its saved lifecycle state to the child.
+        $source = $this->tenant;
+        $tenant = $source?->newInstance([], $source->exists)
+            ->setRawAttributes($source->exists ? $source->getRawOriginal() : $source->getAttributes(), $source->exists);
 
         return new self(
             tenantKey: $this->tenantKey,

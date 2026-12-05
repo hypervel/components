@@ -197,6 +197,8 @@ The `storage` cache driver allows you to store cached values on any of your appl
 
 The `swoole` cache driver stores cache values in a Swoole table. This can be useful for very hot cache values that should be served from memory without a Redis or database round trip. Swoole tables are stored in memory and are cleared when the server restarts. The table is shared by the workers forked from one server, so forgetting a key in one worker removes it for all of them. It is not shared with independently started processes, such as `queue:work`, other server instances, or other machines.
 
+Resolving a Swoole cache store, directly or inside a stack, leaves its table unallocated in a standalone command until the store needs it. Servers allocate their configured tables before forking workers.
+
 Swoole tables are bounded by their configured row count and column size. Hypervel's Swoole cache store supports `lru`, `lfu`, `ttl`, and `noeviction` eviction policies, as well as a memory-limit buffer and eviction proportion:
 
 ```php

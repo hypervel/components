@@ -6,6 +6,7 @@ namespace Hypervel\Tenancy;
 
 use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Auth\Authenticatable;
+use Hypervel\Contracts\Auth\StatefulGuard;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Eloquent\Model;
@@ -30,12 +31,15 @@ use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 use Hypervel\Tenancy\Support\Concerns\ValidatesAuthenticatableIdentifiers;
+use Hypervel\Tenancy\Support\ModelPersistence;
 use Hypervel\Tenancy\Support\RelativePathValidator;
 use Hypervel\Tenancy\Support\StatefulGuardResolver;
+use Hypervel\Tenancy\Support\TenantSession;
 use Hypervel\Tenancy\Urls\TenantOriginGenerator;
 use InvalidArgumentException;
 use SensitiveParameter;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Throwable;
 
 class TenantImpersonation
 {
@@ -142,6 +146,7 @@ class TenantImpersonation
 
         if (
             $targetRecord === null
+            || $targetRecord->redirectsToPrimary()
             || $targetTenant === null
             || ! $targetTenant->isActive()
             || $targetTenant->isLandlord()
@@ -209,7 +214,7 @@ class TenantImpersonation
             $targetRole,
         );
 
-        ImpersonationToken::query()->create([
+        $impersonation = ImpersonationToken::query()->make([
             'token_hash' => hash('sha256', $token),
             'tenant_id' => $targetTenant->getTenantKey(),
             'source_actor_type' => $actor->getMorphClass(),
@@ -227,6 +232,7 @@ class TenantImpersonation
                 ),
             ),
         ]);
+        ModelPersistence::save($impersonation);
 
         return $url;
     }
@@ -321,12 +327,19 @@ class TenantImpersonation
             );
         }
 
-        $target['guard']->login($user);
-        $request->session()->put(self::SESSION_KEY, [
+        $session = $request->session();
+        $session->put(self::SESSION_KEY, [
             'source_actor_type' => $impersonation->source_actor_type,
             'source_actor_id' => $impersonation->source_actor_id,
             'token_id' => $impersonation->id,
         ]);
+
+        try {
+            $target['guard']->login($user);
+        } catch (Throwable $exception) {
+            TenantSession::terminate($session, static fn (): StatefulGuard => $target['guard']);
+            throw $exception;
+        }
 
         if ($this->events->hasListeners(ImpersonationStarted::class)) {
             $this->events->dispatch(new ImpersonationStarted(
@@ -406,7 +419,10 @@ class TenantImpersonation
                 }
             }
         } finally {
-            $this->terminateSession($request, $role);
+            TenantSession::terminate(
+                $request->session(),
+                fn (): ?StatefulGuard => $this->guards->resolve($role->guard)['guard'] ?? null,
+            );
         }
 
         if ($this->events->hasListeners(ImpersonationEnded::class)) {
@@ -426,32 +442,6 @@ class TenantImpersonation
             $this->origins->generate($landlordHost, $landlordRole)
             . $returnPath,
         );
-    }
-
-    /**
-     * Terminate the target-host session independently of guard failures.
-     */
-    private function terminateSession(
-        Request $request,
-        DomainRole $role,
-    ): void {
-        $session = $request->session();
-
-        // A cold guard may fail while loading its user before logout clears
-        // authentication state, so session teardown cannot depend on logout.
-        try {
-            $target = $this->guards->resolve($role->guard);
-
-            if ($target !== null) {
-                $target['guard']->logout();
-            }
-        } finally {
-            try {
-                $session->invalidate();
-            } finally {
-                $session->regenerateToken();
-            }
-        }
     }
 
     /**

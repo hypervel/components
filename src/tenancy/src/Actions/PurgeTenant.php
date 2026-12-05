@@ -107,7 +107,6 @@ class PurgeTenant
             $job = (new PurgeTenantData(
                 tenantKey: $tenantKey,
                 operationUuid: $operationUuid,
-                tableStats: [],
                 initial: true,
                 timeout: $this->config->integer(
                     'tenancy.data_operations.timeout',

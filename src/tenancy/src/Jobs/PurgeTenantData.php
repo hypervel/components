@@ -36,13 +36,11 @@ class PurgeTenantData implements NotTenantAware, ShouldQueue
     /**
      * Create a tenant-purge delivery.
      *
-     * @param array<string, int> $tableStats
      * @param list<int> $backoff
      */
     public function __construct(
         public string $tenantKey,
         public string $operationUuid,
-        public array $tableStats,
         public bool $initial,
         public int $timeout,
         public int $tries,
@@ -78,7 +76,7 @@ class PurgeTenantData implements NotTenantAware, ShouldQueue
 
             if ($lease === null) {
                 if (
-                    $purger->completedResult(
+                    $purger->resumeCompletedPurge(
                         $this->tenantKey,
                         $this->operationUuid,
                     ) !== null
@@ -95,7 +93,6 @@ class PurgeTenantData implements NotTenantAware, ShouldQueue
             $result = $purger->purge(
                 $this->tenantKey,
                 $this->operationUuid,
-                $this->tableStats,
                 $this->initial,
             );
 
@@ -117,7 +114,6 @@ class PurgeTenantData implements NotTenantAware, ShouldQueue
             $next = (new self(
                 $this->tenantKey,
                 $this->operationUuid,
-                $result->tableStats,
                 ! $result->initialStageCompleted,
                 $this->timeout,
                 $this->tries,

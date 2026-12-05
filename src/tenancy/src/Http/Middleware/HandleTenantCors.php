@@ -37,26 +37,16 @@ class HandleTenantCors
             $this->policy->forResolvedRequest($request, $outcome),
         );
 
-        if ($cors->isPreflightRequest($request)) {
-            $response = $cors->handlePreflightRequest($request);
-
-            $cors->varyHeader(
-                $response,
-                'Access-Control-Request-Method',
-            );
-
-            return $response;
-        }
-
-        $response = $next($request);
+        $response = $cors->isPreflightRequest($request)
+            ? $cors->handlePreflightRequest($request)
+            : $cors->addActualRequestHeaders($next($request), $request);
 
         if ($request->getMethod() === 'OPTIONS') {
-            $cors->varyHeader(
-                $response,
-                'Access-Control-Request-Method',
-            );
+            $cors->varyHeader($response, 'Access-Control-Request-Method');
         }
 
-        return $cors->addActualRequestHeaders($response, $request);
+        $cors->varyHeader($response, 'Origin');
+
+        return $response;
     }
 }

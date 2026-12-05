@@ -44,6 +44,31 @@ class TenantBindingFieldFormatter
     }
 
     /**
+     * Build defaults for plain and field-qualified tenant route parameters.
+     *
+     * @return array<string, string>
+     */
+    public function routeDefaults(Tenant&Model $tenant, string $parameter): array
+    {
+        $default = $this->config->string('tenancy.resolvers.path.binding_field');
+        $defaults = [];
+        foreach ($this->config->array('tenancy.resolvers.path.allowed_binding_fields') as $field) {
+            $attribute = $field === 'short_key' ? $tenant->shortKey() : $tenant->getAttribute($field);
+            if ($attribute === null) {
+                continue;
+            }
+
+            $value = $this->formatValue($field, $attribute);
+            $defaults["{$parameter}:{$field}"] = $value;
+            if ($field === $default) {
+                $defaults[$parameter] = $value;
+            }
+        }
+
+        return $defaults;
+    }
+
+    /**
      * Format a tenant binding field for URLs and cache keys.
      */
     public function format(Tenant&Model $tenant, string $field): string
@@ -52,8 +77,14 @@ class TenantBindingFieldFormatter
             return $tenant->shortKey();
         }
 
-        $value = $tenant->getAttribute($field);
+        return $this->formatValue($field, $tenant->getAttribute($field));
+    }
 
+    /**
+     * Convert a supported attribute value to its URL representation.
+     */
+    protected function formatValue(string $field, mixed $value): string
+    {
         return match (true) {
             is_string($value), is_int($value) => (string) $value,
             $value instanceof BackedEnum => (string) $value->value,

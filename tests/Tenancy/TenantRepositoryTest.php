@@ -20,8 +20,6 @@ use Hypervel\Support\Str;
 use Hypervel\Tenancy\Actions\SuspendTenant;
 use Hypervel\Tenancy\Cache\TenancyCache;
 use Hypervel\Tenancy\Enums\TenantStatus;
-use Hypervel\Tenancy\Exceptions\MisconfigurationException;
-use Hypervel\Tenancy\Exceptions\TenancyException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\Resolution\TenantBindingFieldFormatter;
@@ -69,6 +67,23 @@ class TenantRepositoryTest extends TestCase
             $table->string('binding_code')->nullable()->unique();
             $table->integer('binding_number')->nullable()->unique();
         });
+    }
+
+    public function testBatchUsesExplicitOrderingForLimitedSelections(): void
+    {
+        $first = $this->tenant('zulu', 'first-code', 1);
+        $second = $this->tenant('second', 'second-code', 2);
+        $third = $this->tenant('third', 'third-code', 3);
+        $manager = $this->app->make(TenancyManager::class);
+
+        foreach (['id' => [$third->id, $second->id], 'slug' => [$first->id, $third->id]] as $column => $expected) {
+            $selected = Tenant::query()->customers()->orderByDesc($column)->limit(2);
+            $visited = [];
+            $manager->runForEach($selected, static function (Tenant $tenant) use (&$visited): void {
+                $visited[] = $tenant->id;
+            });
+            $this->assertSame($expected, $visited);
+        }
     }
 
     /**
@@ -194,6 +209,20 @@ class TenantRepositoryTest extends TestCase
         );
     }
 
+    public function testRenamingASlugClearsOperatorLookupsWithPathSlugBindingDisabled(): void
+    {
+        config()->set('tenancy.resolvers.path.allowed_binding_fields', ['id']);
+        $tenant = $this->tenant('before', 'code', 1);
+        $repository = $this->repository();
+        $this->assertNull($repository->findBySlug('after'));
+        $this->assertTrue($tenant->is($repository->findBySlug('before')));
+
+        $tenant->slug = 'after';
+        $tenant->save();
+        $this->assertNull($repository->findBySlug('before'));
+        $this->assertTrue($tenant->is($repository->findBySlug('after')));
+    }
+
     /**
      * Assert a physical binding mapping feeds the warm tenant snapshot.
      */
@@ -317,56 +346,6 @@ class TenantRepositoryTest extends TestCase
             config('database.default'),
             $hydrated->getConnectionName(),
         );
-    }
-
-    /**
-     * Assert a matched landlord without a domain fails as an internal contradiction.
-     */
-    public function testLandlordBoundaryRejectsMissingRegistrableDomain(): void
-    {
-        $this->expectException(TenancyException::class);
-        $this->expectExceptionMessage(
-            'surface matcher held no landlord registrable domain',
-        );
-
-        $this->repository()->ensureLandlordDomainIsAvailable(null);
-    }
-
-    /**
-     * Assert landlord-boundary checks always read authoritative domain state.
-     */
-    public function testLandlordBoundaryLookupIsUncached(): void
-    {
-        $tenant = $this->tenant('acme', 'acme-code', 1);
-        $repository = $this->repository();
-
-        $repository->ensureLandlordDomainIsAvailable('example.com');
-
-        DB::table('tenant_domains')->insert([
-            'id' => (string) Str::uuid7(),
-            'tenant_id' => $tenant->id,
-            'domain' => 'acme.example.com',
-            'registrable_domain' => 'example.com',
-            'type' => 'app',
-            'primary_slot' => 'domain:acme',
-            'canonical_behavior' => 'serve',
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-
-        try {
-            $repository->ensureLandlordDomainIsAvailable('example.com');
-            $this->fail('The landlord-domain collision was not rejected.');
-        } catch (MisconfigurationException $exception) {
-            $this->assertStringContainsString(
-                'must not be used by any tenant_domains row',
-                $exception->getMessage(),
-            );
-        }
-
-        DB::table('tenant_domains')->delete();
-
-        $repository->ensureLandlordDomainIsAvailable('example.com');
     }
 
     /**

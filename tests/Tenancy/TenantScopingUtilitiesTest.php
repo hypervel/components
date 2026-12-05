@@ -11,7 +11,6 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
-use Hypervel\Support\Str;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Exceptions\TenantArchivedException;
@@ -52,12 +51,6 @@ class TenantScopingUtilitiesTest extends TestCase
             $table->uuid('parent_id');
             $table->uuid('related_id');
             $table->string('note')->nullable();
-        });
-
-        Schema::create('tenant_query_records', function (Blueprint $table): void {
-            $table->uuid('id')->primary();
-            $table->uuid('tenant_id');
-            $table->string('name');
         });
     }
 
@@ -284,44 +277,6 @@ class TenantScopingUtilitiesTest extends TestCase
                 ->where('tenant_id', $other->id)
                 ->value('note'),
         );
-    }
-
-    /**
-     * Assert tenant raw queries fail closed and retain their tenant predicate.
-     */
-    public function testTenantQueryFactoryScopesRawQueries(): void
-    {
-        $tenant = $this->tenant('acme');
-        $other = $this->tenant('other');
-
-        DB::table('tenant_query_records')->insert([
-            [
-                'id' => (string) Str::uuid7(),
-                'tenant_id' => $tenant->id,
-                'name' => 'Current',
-            ],
-            [
-                'id' => (string) Str::uuid7(),
-                'tenant_id' => $other->id,
-                'name' => 'Other',
-            ],
-        ]);
-
-        $tenancy = $this->app->make(TenancyManager::class);
-        $names = $tenancy->forTenant(
-            $tenant,
-            fn (): array => $tenancy->withoutTenantScope(
-                fn (): array => tenant_query('tenant_query_records')
-                    ->pluck('name')
-                    ->all(),
-            ),
-        );
-
-        $this->assertSame(['Current'], $names);
-
-        $this->expectException(TenantContextMissingException::class);
-
-        tenant_query('tenant_query_records');
     }
 
     /**

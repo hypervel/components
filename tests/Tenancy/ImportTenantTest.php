@@ -122,7 +122,6 @@ class ImportTenantTest extends TestCase
                     && $job->cursor->seenPlatformDomainKeys === []
                     && $job->cursor->projectedPrimaryRoleSlots === []
                     && $job->cursor->expectedStaleManifestHash === null
-                    && $job->cursor->purgeStats === []
                     && $job->cursor->discardInitial
                     && $job->timeout === 1800
                     && $job->tries === 7

@@ -19,4 +19,12 @@ final readonly class DomainRecord
         public DomainCanonicalBehavior $canonicalBehavior,
     ) {
     }
+
+    /**
+     * Determine whether this hostname redirects to its role's primary domain.
+     */
+    public function redirectsToPrimary(): bool
+    {
+        return ! $this->isPrimary && $this->canonicalBehavior === DomainCanonicalBehavior::Redirect;
+    }
 }

@@ -24,6 +24,7 @@ use Hypervel\Tenancy\Events\UntrustedTenantHeaderAttempt;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
+use Hypervel\Tenancy\Support\TenancyRuntimeInitializer;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Testbench\Attributes\WithConfig;
 use LogicException;
@@ -314,6 +315,9 @@ class TenantResolutionTest extends TestCase
      */
     public function testLandlordSurfaceEstablishesLandlordTenant(): void
     {
+        $connection = DB::connection();
+        $connection->enableQueryLog();
+
         $this->getJson('http://admin.test/landlord')
             ->assertOk()
             ->assertJson([
@@ -321,6 +325,10 @@ class TenantResolutionTest extends TestCase
                 'role' => 'landlord',
                 'resolver' => 'surface',
             ]);
+        $this->assertFalse(array_any(
+            $connection->getQueryLog(),
+            static fn (array $entry): bool => str_contains($entry['query'], 'tenant_domains'),
+        ));
     }
 
     /**
@@ -520,21 +528,23 @@ class TenantResolutionTest extends TestCase
     }
 
     /**
-     * Assert the landlord surface refuses a conflicting live tenant domain.
+     * Assert worker startup refuses an existing domain on the landlord boundary.
      */
     #[Group('tenancy-security-invariant-landlord-surface-isolation')]
-    public function testLandlordSurfaceRejectsTenantDomainCollision(): void
+    public function testWorkerStartupRejectsTenantDomainCollision(): void
     {
+        $initializer = $this->app->make(TenancyRuntimeInitializer::class);
+        $initializer->initializeWorker();
+
         $tenant = $this->tenant('acme');
         $this->insertLandlordBoundaryDomain($tenant);
 
-        $this->withoutExceptionHandling();
         $this->expectException(MisconfigurationException::class);
         $this->expectExceptionMessage(
             'landlord surface registrable domain must not be used by any tenant_domains row',
         );
 
-        $this->get('http://admin.test/landlord');
+        $initializer->initializeWorker();
     }
 
     /**

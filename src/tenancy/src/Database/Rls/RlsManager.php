@@ -6,9 +6,11 @@ namespace Hypervel\Tenancy\Database\Rls;
 
 use Closure;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
+use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Schema\Builder;
+use Hypervel\Support\Arr;
 use Hypervel\Tenancy\Database\Graph\TenantTableGraph;
 use Hypervel\Tenancy\Database\Graph\TenantTableNode;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
@@ -16,6 +18,12 @@ use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 class RlsManager
 {
     protected const POLICY_NAME = 'tenancy_isolation';
+
+    protected const ENDPOINT_TRANSPORT_OPTIONS = [
+        'host', 'port', 'connect_via_port', 'password', 'pool', 'connect_timeout',
+        'sslmode', 'sslcert', 'sslkey', 'sslrootcert',
+        'keepalives', 'keepalives_idle', 'keepalives_interval', 'keepalives_count',
+    ];
 
     protected const POSTGRES_MAINTAIN_VERSION = 170000;
 
@@ -75,19 +83,13 @@ class RlsManager
             );
         }
 
+        $serverVersion = $this->requireSupportedVersion($management);
+        $this->validateRuntimeEndpoints($this->config->string('tenancy.rls.connection'));
         $ownerRole = $this->config->string(
             'tenancy.rls.owner_role',
         );
         $nodes = $this->graph->tables();
-        $schema = $runtime
-            ->getSchemaBuilder()
-            ->getCurrentSchemaName();
-
-        if ($schema === null || $schema === '') {
-            throw MisconfigurationException::because(
-                'the active PostgreSQL schema could not be resolved from the runtime connection.',
-            );
-        }
+        $schema = $this->runtimeSchema($runtime);
 
         $runtimeIdentity = $this->connectionIdentity($runtime);
         $managementIdentity = $this->connectionIdentity($management);
@@ -108,10 +110,6 @@ class RlsManager
             $runtime->getTablePrefix(),
         );
 
-        $serverVersion = (int) $management->scalar(
-            "select current_setting('server_version_num')::integer",
-            useReadPdo: false,
-        );
         $tables = $this->tableFacts(
             $management,
             $nodes,
@@ -138,6 +136,7 @@ class RlsManager
         );
         $expectedExpression = "CASE WHEN (current_setting({$bypassVariable}::text, true))::boolean THEN true ELSE (tenant_id = (current_setting({$tenantVariable}::text))::uuid) END";
         $warnings = [];
+        $callerRole = $this->callerRole($management);
 
         foreach ($tables as $table) {
             $warnings = [
@@ -151,6 +150,7 @@ class RlsManager
                         $ownerRole,
                         $expectedExpression,
                         $serverVersion,
+                        $callerRole,
                     ),
                 ),
             ];
@@ -182,34 +182,107 @@ class RlsManager
         $management = $this->database->connection(
             $this->config->string('tenancy.rls.management_connection'),
         );
-        // Inside a transaction this one is a savepoint, whose release keeps a local role.
-        $callerRole = $management->transactionLevel() > 0
-            ? (string) $management->scalar("select current_setting('role')", useReadPdo: false)
-            : null;
+        $serverVersion = $this->requireSupportedVersion($management);
+        $runtime = $this->database->connection($this->config->string('tenancy.rls.connection'));
+        $schema = $this->runtimeSchema($runtime);
+        $owner = $this->config->string('tenancy.rls.owner_role');
+        $callerRole = $this->callerRole($management);
 
-        return $management->transaction(function () use ($management, $callback, $callerRole): mixed {
+        return $management->transaction(function () use ($management, $callback, $callerRole, $schema, $owner, $serverVersion): mixed {
             $management->statement(
                 'set local role '
-                . $this->quoteIdentifier($this->config->string('tenancy.rls.owner_role')),
+                . $this->quoteIdentifier($owner),
             );
-            $existing = $this->schemaPartitions($management);
+            $existing = $this->schemaPartitions($management, $schema, $owner);
             $result = $callback($management->getSchemaBuilder());
-            $created = array_diff_key($this->schemaPartitions($management), $existing);
+            $created = array_diff_key($this->schemaPartitions($management, $schema, $owner), $existing);
 
             if ($created !== []) {
-                $this->protectPartitions($management, array_values($created));
+                $this->protectPartitions($management, array_values($created), $serverVersion);
             }
 
-            // A failure rolls the savepoint back, which restores the role by itself.
-            if ($callerRole !== null) {
-                $management->statement(
-                    'set local role '
-                    . ($callerRole === 'none' ? 'none' : $this->quoteIdentifier($callerRole)),
-                );
-            }
+            $this->restoreCallerRole($management, $callerRole);
 
             return $result;
         });
+    }
+
+    /**
+     * Check the PostgreSQL version before using membership-level SET privileges.
+     */
+    protected function requireSupportedVersion(ConnectionInterface $management): int
+    {
+        $version = (int) $management->scalar("select current_setting('server_version_num')::integer", useReadPdo: false);
+        if ($version < 160000) {
+            throw MisconfigurationException::because('Tenancy row-level security requires PostgreSQL 16 or later.');
+        }
+
+        return $version;
+    }
+
+    /**
+     * Return the schema containing the managed root tables.
+     */
+    protected function runtimeSchema(ConnectionInterface $runtime): string
+    {
+        $schema = $runtime
+            ->getSchemaBuilder()
+            ->getCurrentSchemaName();
+
+        if ($schema === null || $schema === '') {
+            throw MisconfigurationException::because(
+                'the active PostgreSQL schema could not be resolved from the runtime connection.',
+            );
+        }
+
+        return $schema;
+    }
+
+    /**
+     * Capture the caller's role when the transaction will only release a savepoint.
+     */
+    protected function callerRole(ConnectionInterface $management): ?string
+    {
+        return $management->transactionLevel() > 0
+            ? (string) $management->scalar("select current_setting('role')", useReadPdo: false)
+            : null;
+    }
+
+    /**
+     * Restore the caller's role before releasing a successful savepoint.
+     */
+    protected function restoreCallerRole(ConnectionInterface $management, ?string $role): void
+    {
+        if ($role !== null) {
+            $management->statement('set local role ' . ($role === 'none' ? 'none' : $this->quoteIdentifier($role)));
+        }
+    }
+
+    /**
+     * Require all replica configurations to establish the same runtime session.
+     */
+    protected function validateRuntimeEndpoints(string $name): void
+    {
+        $parser = new ConfigurationUrlParser;
+        $base = $parser->parseConfiguration($this->config->array("database.connections.{$name}"));
+        if (! isset($base['read'])) {
+            return;
+        }
+
+        $expected = null;
+        foreach (['write', 'read'] as $side) {
+            $variants = $base[$side];
+            foreach (isset($variants[0]) ? $variants : [$variants] as $variant) {
+                $settings = $parser->parseConfiguration(Arr::except(array_merge($base, $variant), ['read', 'write']));
+                $settings = Arr::except($settings, self::ENDPOINT_TRANSPORT_OPTIONS);
+                ksort($settings);
+
+                if ($expected !== null && $settings !== $expected) {
+                    throw MisconfigurationException::because("RLS connection [{$name}] must use matching session settings on every read and write endpoint.");
+                }
+                $expected = $settings;
+            }
+        }
     }
 
     /**
@@ -286,6 +359,7 @@ class RlsManager
         string $runtimePrefix,
     ): void {
         foreach ($this->config->array('tenancy.rls.additional_connections') as $name) {
+            $this->validateRuntimeEndpoints((string) $name);
             $connection = $this->database->connection((string) $name);
             $identity = $this->connectionIdentity($connection);
 
@@ -373,6 +447,15 @@ class RlsManager
             throw MisconfigurationException::because(
                 "RLS management role [{$managementRole}] must be a login role.",
             );
+        }
+
+        $privilegedRole = $connection->scalar(
+            "select rolname from pg_roles where (rolsuper or rolbypassrls) and pg_has_role(?, oid, 'SET') order by rolname limit 1",
+            [$runtimeRole],
+            false,
+        );
+        if ($privilegedRole !== null) {
+            throw MisconfigurationException::because("RLS runtime role [{$runtimeRole}] must not be able to assume privileged role [{$privilegedRole}].");
         }
 
         if ($this->hasRole($connection, $runtimeRole, $ownerRole, 'MEMBER')) {
@@ -676,13 +759,13 @@ class RlsManager
     }
 
     /**
-     * Return every table partition in the connection's current schema, keyed by oid.
+     * Return the descendants of partitioned roots owned by the managed role in the runtime schema.
      *
      * Partition indexes are partitions too, so the relation kind is checked.
      *
      * @return array<int, array{oid: int, schema: string, name: string, owner: string}>
      */
-    protected function schemaPartitions(ConnectionInterface $connection): array
+    protected function schemaPartitions(ConnectionInterface $connection, string $schema, string $owner): array
     {
         $partitions = [];
         $rows = $connection->select(
@@ -692,13 +775,16 @@ class RlsManager
                     namespace.nspname as schema_name,
                     relation.relname as partition_name,
                     pg_get_userbyid(relation.relowner) as owner
-                from pg_class as relation
+                from pg_class as root
+                join pg_namespace as root_namespace on root_namespace.oid = root.relnamespace
+                cross join lateral pg_partition_tree(root.oid) as tree
+                join pg_class as relation on relation.oid = tree.relid
                 join pg_namespace as namespace on namespace.oid = relation.relnamespace
-                where relation.relispartition
-                    and relation.relkind in ('r', 'p')
-                    and namespace.nspname = current_schema()
+                where root.relkind = 'p' and not root.relispartition
+                    and root_namespace.nspname = ? and root.relowner = ?::regrole
+                    and tree.level > 0 and relation.relkind in ('r', 'p')
                 SQL,
-            [],
+            [$schema, $this->quoteIdentifier($owner)],
             false,
         );
 
@@ -793,6 +879,7 @@ class RlsManager
         string $ownerRole,
         string $expectedExpression,
         int $serverVersion,
+        ?string $callerRole,
     ): array {
         $qualifiedTable = $this->qualified(
             $table['schema'],
@@ -851,6 +938,8 @@ class RlsManager
             $runtimeRole,
             $serverVersion,
         );
+
+        $this->restoreCallerRole($management, $callerRole);
 
         return $warnings;
     }
@@ -1240,6 +1329,7 @@ class RlsManager
     protected function protectPartitions(
         ConnectionInterface $connection,
         array $partitions,
+        int $serverVersion,
     ): void {
         $runtimeRole = (string) $this->database
             ->connection($this->config->string('tenancy.rls.connection'))
@@ -1259,10 +1349,7 @@ class RlsManager
             $connection,
             $partitions,
             $runtimeRole,
-            (int) $connection->scalar(
-                "select current_setting('server_version_num')::integer",
-                useReadPdo: false,
-            ),
+            $serverVersion,
         );
 
         if ($reachable !== []) {

@@ -72,6 +72,10 @@ class TenantObserver
      */
     public function updating(Tenant $tenant): void
     {
+        if ($tenant->isDirty($tenant->getKeyName())) {
+            throw TenantLifecycleException::directWrite($tenant->getKeyName());
+        }
+
         if ($tenant->lifecycleMutationAllowed()) {
             return;
         }
