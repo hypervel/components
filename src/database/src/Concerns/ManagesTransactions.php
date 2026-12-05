@@ -235,7 +235,7 @@ trait ManagesTransactions
      */
     protected function handleBeginTransactionException(Throwable $e): void
     {
-        if ($this->causedByLostConnection($e)) {
+        if ($this->canReconnect() && $this->causedByLostConnection($e)) {
             $this->reconnect();
 
             $this->executeBeginTransactionStatement();

@@ -290,7 +290,6 @@ class Lexer
             $this->count(1);
             $this->spaces(true);
             $this->flowKey = false;
-            // @phpstan-ignore nullCoalesce.initializedProperty (Consuming a trailing comma can advance the offset to EOF.)
             $character = $this->source[$this->position] ?? '';
         }
 

@@ -1,0 +1,128 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hypervel\Tenancy\Jobs;
+
+use Hypervel\Contracts\Bus\Dispatcher;
+use Hypervel\Contracts\Queue\ShouldQueue;
+use Hypervel\Foundation\Queue\Queueable;
+use Hypervel\Queue\Attributes\MaxExceptions;
+use Hypervel\Tenancy\Contracts\NotTenantAware;
+use Hypervel\Tenancy\Database\Archive\TenantArchivePath;
+use Hypervel\Tenancy\Database\DataOperationLocks;
+use Hypervel\Tenancy\Database\Import\TenantImportCursor;
+use Hypervel\Tenancy\Database\Import\TenantImporter;
+use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
+
+#[MaxExceptions(5)]
+class ImportTenantData implements NotTenantAware, ShouldQueue
+{
+    use Queueable;
+
+    /**
+     * Create a tenant-import delivery.
+     *
+     * @param list<int> $backoff
+     */
+    public function __construct(
+        public string $tenantKey,
+        public string $operationUuid,
+        public string $manifestHash,
+        public string $diskName,
+        public string $path,
+        public TenantImportCursor $cursor,
+        public int $timeout,
+        public int $tries,
+        public array $backoff,
+    ) {
+    }
+
+    /**
+     * Run one bounded tenant-import delivery.
+     */
+    public function handle(
+        DataOperationLocks $locks,
+        TenantImporter $importer,
+        Dispatcher $dispatcher,
+    ): void {
+        $delivery = $locks->acquireDelivery(
+            $this->tenantKey,
+            $this->operationUuid,
+        );
+
+        if ($delivery === null) {
+            $this->release($this->releaseDelay());
+
+            return;
+        }
+
+        try {
+            $lease = $locks->restore(
+                $this->tenantKey,
+                $this->operationUuid,
+            );
+
+            if ($lease === null) {
+                if ($importer->completedImport(
+                    $this->tenantKey,
+                    $this->manifestHash,
+                )) {
+                    return;
+                }
+
+                throw TenantDataOperationException::leaseLost(
+                    $this->tenantKey,
+                    $this->operationUuid,
+                );
+            }
+
+            $path = TenantArchivePath::from($this->path);
+            $result = $importer->import(
+                tenantKey: $this->tenantKey,
+                operationUuid: $this->operationUuid,
+                manifestHash: $this->manifestHash,
+                diskName: $this->diskName,
+                path: $path,
+                cursor: $this->cursor,
+            );
+
+            if ($result->completed) {
+                $lease->release();
+
+                return;
+            }
+
+            $dispatcher->dispatch(
+                (new self(
+                    tenantKey: $this->tenantKey,
+                    operationUuid: $this->operationUuid,
+                    manifestHash: $this->manifestHash,
+                    diskName: $this->diskName,
+                    path: $path->prefix,
+                    cursor: $result->cursor,
+                    timeout: $this->timeout,
+                    tries: $this->tries,
+                    backoff: $this->backoff,
+                ))
+                    ->onConnection($this->connection)
+                    ->onQueue($this->queue),
+            );
+        } finally {
+            $delivery->release();
+        }
+    }
+
+    /**
+     * Return the configured delay for this delivery attempt.
+     */
+    protected function releaseDelay(): int
+    {
+        $index = min(
+            $this->attempts() - 1,
+            count($this->backoff) - 1,
+        );
+
+        return $this->backoff[$index];
+    }
+}

@@ -63,13 +63,17 @@ class SwooleTableManager
             return $this->states[$name];
         }
 
-        if ($this->sealed) {
-            throw new LogicException(
-                "Swoole cache table [{$name}] was not initialized before the server fork."
-            );
-        }
-
         return $this->states[$name] = $this->resolve($name);
+    }
+
+    /**
+     * Check that a store may use its table without allocating it.
+     */
+    public function ensureAvailable(string $name): void
+    {
+        if (! isset($this->states[$name])) {
+            $this->configurationForCreation($name);
+        }
     }
 
     /**
@@ -89,11 +93,7 @@ class SwooleTableManager
      */
     protected function resolve(string $name): SwooleTableState
     {
-        $config = $this->getConfig($name);
-
-        if (is_null($config)) {
-            throw new InvalidArgumentException("Swoole table [{$name}] is not defined.");
-        }
+        $config = $this->configurationForCreation($name);
 
         return $this->createState(
             $config['rows'] ?? 1024,
@@ -103,14 +103,24 @@ class SwooleTableManager
     }
 
     /**
+     * Validate the table definition before an allocation.
+     */
+    protected function configurationForCreation(string $name): array
+    {
+        if ($this->sealed) {
+            throw new LogicException(
+                "Swoole cache table [{$name}] was not initialized before the server fork."
+            );
+        }
+
+        return $this->getConfig($name) ?? throw new InvalidArgumentException("Swoole table [{$name}] is not defined.");
+    }
+
+    /**
      * Get the Swoole table configuration.
      */
     protected function getConfig(string $name): ?array
     {
-        if ($name !== 'null') {
-            return $this->app->make('config')->nullableArray("cache.swoole_tables.{$name}", null);
-        }
-
-        return null;
+        return $name === 'null' ? null : $this->app->make('config')->nullableArray("cache.swoole_tables.{$name}", null);
     }
 }

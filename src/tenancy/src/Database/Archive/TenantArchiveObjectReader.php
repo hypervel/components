@@ -1,0 +1,316 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hypervel\Tenancy\Database\Archive;
+
+use Closure;
+use Hypervel\Contracts\Filesystem\Filesystem;
+use Hypervel\Tenancy\Exceptions\TenantImportException;
+use JsonException;
+use RuntimeException;
+
+class TenantArchiveObjectReader
+{
+    /**
+     * Read and verify one archive object through a local spool.
+     *
+     * @param Closure(TenantArchiveObjectHeader, resource): mixed $callback
+     */
+    public function read(
+        Filesystem $disk,
+        string $path,
+        TenantArchiveObject $object,
+        string $operationUuid,
+        string $groupIdentity,
+        Closure $callback,
+        ?TenantArchiveObjectHeader $previous = null,
+    ): mixed {
+        $remote = $disk->readStream($path);
+
+        if (! is_resource($remote)) {
+            throw TenantImportException::invalidArchive(
+                "archive object [{$path}] could not be read",
+            );
+        }
+
+        $local = fopen('php://temp', 'w+b');
+
+        if (! is_resource($local)) {
+            fclose($remote);
+
+            throw new RuntimeException(
+                'Unable to create the tenant archive object spool.',
+            );
+        }
+
+        try {
+            try {
+                $headerLine = $this->readExactly(
+                    $remote,
+                    TenantArchiveObjectHeader::BYTE_LENGTH,
+                    $path,
+                );
+                $this->writeAll($local, $headerLine);
+
+                $header = $this->decodeHeader(
+                    object: $object,
+                    operationUuid: $operationUuid,
+                    groupIdentity: $groupIdentity,
+                    header: $headerLine,
+                );
+                $this->ensureObjectIdentityMatches($header, $object, $previous);
+
+                $hash = hash_init('xxh128');
+                $rowCount = 0;
+                $lastByte = null;
+
+                while (! feof($remote)) {
+                    $chunk = fread($remote, 8192);
+
+                    if ($chunk === false) {
+                        throw TenantImportException::invalidArchive(
+                            "archive object [{$path}] could not be read completely",
+                        );
+                    }
+
+                    if ($chunk === '') {
+                        if (feof($remote)) {
+                            break;
+                        }
+
+                        throw TenantImportException::invalidArchive(
+                            "archive object [{$path}] stopped before end-of-file",
+                        );
+                    }
+
+                    $this->writeAll($local, $chunk);
+                    hash_update($hash, $chunk);
+                    $rowCount += substr_count($chunk, "\n");
+                    $lastByte = $chunk[strlen($chunk) - 1];
+                }
+
+                if ($lastByte !== "\n") {
+                    throw TenantImportException::invalidArchive(
+                        "archive object [{$path}] has an incomplete final row",
+                    );
+                }
+
+                $header->ensureBodyMatches($rowCount, hash_final($hash));
+            } finally {
+                fclose($remote);
+            }
+
+            if (fseek($local, TenantArchiveObjectHeader::BYTE_LENGTH) !== 0) {
+                throw new RuntimeException(
+                    'Unable to rewind the tenant archive object spool.',
+                );
+            }
+
+            return $callback($header, $local);
+        } finally {
+            fclose($local);
+        }
+    }
+
+    /**
+     * Read and verify one archive-object header.
+     */
+    public function readHeader(
+        Filesystem $disk,
+        string $path,
+        TenantArchiveObject $object,
+        string $operationUuid,
+        string $groupIdentity,
+    ): TenantArchiveObjectHeader {
+        $remote = $disk->readStream($path);
+
+        if (! is_resource($remote)) {
+            throw TenantImportException::invalidArchive(
+                "archive object [{$path}] could not be read",
+            );
+        }
+
+        try {
+            $header = $this->decodeHeader(
+                object: $object,
+                operationUuid: $operationUuid,
+                groupIdentity: $groupIdentity,
+                header: $this->readExactly(
+                    $remote,
+                    TenantArchiveObjectHeader::BYTE_LENGTH,
+                    $path,
+                ),
+            );
+            $this->ensureObjectIdentityMatches($header, $object, null);
+
+            return $header;
+        } finally {
+            fclose($remote);
+        }
+    }
+
+    /**
+     * Yield strict NDJSON rows from a verified archive-object body.
+     *
+     * @param resource $stream
+     * @return iterable<array<string, mixed>>
+     */
+    public function rows(mixed $stream, string $path): iterable
+    {
+        while (($line = fgets($stream)) !== false) {
+            if (
+                $line === "\n"
+                || ! str_ends_with($line, "\n")
+                || str_ends_with($line, "\r\n")
+            ) {
+                throw TenantImportException::invalidArchive(
+                    "archive object [{$path}] contains an invalid NDJSON row",
+                );
+            }
+
+            $json = substr($line, 0, -1);
+
+            try {
+                $row = json_decode(
+                    $json,
+                    true,
+                    512,
+                    JSON_THROW_ON_ERROR,
+                );
+            } catch (JsonException) {
+                throw TenantImportException::invalidArchive(
+                    "archive object [{$path}] contains malformed NDJSON",
+                );
+            }
+
+            if (
+                ! str_starts_with($json, '{')
+                || ! str_ends_with($json, '}')
+                || ! is_array($row)
+            ) {
+                throw TenantImportException::invalidArchive(
+                    "archive object [{$path}] rows must be JSON objects",
+                );
+            }
+
+            yield $row;
+        }
+
+        if (! feof($stream)) {
+            throw TenantImportException::invalidArchive(
+                "archive object [{$path}] could not be decoded completely",
+            );
+        }
+    }
+
+    /**
+     * Decode a header against its expected archive identity.
+     */
+    protected function decodeHeader(
+        TenantArchiveObject $object,
+        string $operationUuid,
+        string $groupIdentity,
+        string $header,
+    ): TenantArchiveObjectHeader {
+        return TenantArchiveObjectHeader::decode(
+            $object->group,
+            $operationUuid,
+            $groupIdentity,
+            $header,
+        );
+    }
+
+    /**
+     * Ensure the header agrees with its object path and predecessor.
+     */
+    protected function ensureObjectIdentityMatches(
+        TenantArchiveObjectHeader $header,
+        TenantArchiveObject $object,
+        ?TenantArchiveObjectHeader $previous,
+    ): void {
+        if (
+            $header->sequence !== $object->sequence
+            || (
+                $previous !== null
+                && (
+                    $previous->group !== $header->group
+                    || ! hash_equals(
+                        $previous->operationUuid,
+                        $header->operationUuid,
+                    )
+                    || ! hash_equals(
+                        $previous->groupIdentity,
+                        $header->groupIdentity,
+                    )
+                    || $previous->sequence === PHP_INT_MAX
+                    || $previous->sequence + 1 !== $header->sequence
+                    || $previous->cumulativeRowCount
+                        > PHP_INT_MAX - $header->rowCount
+                    || $previous->cumulativeRowCount + $header->rowCount
+                        !== $header->cumulativeRowCount
+                )
+            )
+        ) {
+            throw TenantImportException::invalidArchive(
+                "archive object [{$object->path}] does not continue its declared sequence",
+            );
+        }
+    }
+
+    /**
+     * Read exactly the requested number of bytes.
+     *
+     * @param resource $stream
+     */
+    protected function readExactly(
+        mixed $stream,
+        int $length,
+        string $path,
+    ): string {
+        $contents = '';
+
+        while (strlen($contents) < $length && ! feof($stream)) {
+            $chunk = fread($stream, $length - strlen($contents));
+
+            if ($chunk === false) {
+                throw TenantImportException::invalidArchive(
+                    "archive object [{$path}] could not be read completely",
+                );
+            }
+
+            $contents .= $chunk;
+        }
+
+        if (strlen($contents) !== $length) {
+            throw TenantImportException::invalidArchive(
+                "archive object [{$path}] has an incomplete header",
+            );
+        }
+
+        return $contents;
+    }
+
+    /**
+     * Write every byte to a local stream.
+     *
+     * @param resource $stream
+     */
+    protected function writeAll(mixed $stream, string $contents): void
+    {
+        $offset = 0;
+        $length = strlen($contents);
+
+        while ($offset < $length) {
+            $written = fwrite($stream, substr($contents, $offset));
+
+            if ($written === false || $written === 0) {
+                throw new RuntimeException(
+                    'Unable to write the tenant archive object spool.',
+                );
+            }
+
+            $offset += $written;
+        }
+    }
+}

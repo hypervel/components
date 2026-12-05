@@ -1,0 +1,257 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hypervel\Tests\Tenancy;
+
+use Hypervel\Contracts\Config\Repository;
+use Hypervel\Database\Connection;
+use Hypervel\Database\DatabaseManager;
+use Hypervel\Tenancy\Integrations\TenantConnectionCompatibility;
+use Hypervel\Tenancy\Models\Tenant;
+use JMac\Testing\Double;
+use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Swoole\Coroutine\CanceledException;
+
+class TenantConnectionCompatibilityTest extends TestCase
+{
+    use VerifiesDoubles;
+
+    /**
+     * Reject separate private in-memory SQLite databases.
+     */
+    public function testItRejectsSeparatePrivateSqliteDatabases(): void
+    {
+        $this->configureConnections(
+            ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''],
+            ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''],
+        );
+
+        $errors = $this->checker()->errors('Workflow', 'workflow-check');
+
+        $this->assertSame([
+            'Workflow database connection [workflow-check] and tenant connection [tenant-check] differ in [write endpoint].',
+        ], $errors);
+    }
+
+    /**
+     * Report the exact configured location property that differs.
+     *
+     * @param array<string, mixed> $tenant
+     * @param array<string, mixed> $workflow
+     */
+    #[DataProvider('configuredLocationMismatchProvider')]
+    public function testItReportsTheExactConfiguredLocationMismatch(
+        array $tenant,
+        array $workflow,
+        string $property,
+    ): void {
+        $this->configureConnections($tenant, $workflow);
+
+        $this->assertSame([
+            "Workflow database connection [workflow-check] and tenant connection [tenant-check] differ in [{$property}].",
+        ], $this->checker()->errors('Workflow', 'workflow-check'));
+    }
+
+    /**
+     * Provide configured authoritative-location mismatches.
+     *
+     * @return iterable<string, array{array<string, mixed>, array<string, mixed>, string}>
+     */
+    public static function configuredLocationMismatchProvider(): iterable
+    {
+        yield 'driver' => [
+            ['driver' => 'mysql', 'host' => 'database.internal', 'database' => 'application'],
+            ['driver' => 'pgsql', 'host' => 'database.internal', 'database' => 'application'],
+            'database driver',
+        ];
+        yield 'endpoint' => [
+            ['driver' => 'mysql', 'host' => 'first.internal', 'database' => 'application'],
+            ['driver' => 'mysql', 'host' => 'second.internal', 'database' => 'application'],
+            'write endpoint',
+        ];
+        yield 'database' => [
+            ['driver' => 'mysql', 'host' => 'database.internal', 'database' => 'tenant'],
+            ['driver' => 'mysql', 'host' => 'database.internal', 'database' => 'workflow'],
+            'database',
+        ];
+        yield 'prefix' => [
+            ['driver' => 'mysql', 'host' => 'database.internal', 'database' => 'application', 'prefix' => 'tenant_'],
+            ['driver' => 'mysql', 'host' => 'database.internal', 'database' => 'application', 'prefix' => 'workflow_'],
+            'table prefix',
+        ];
+    }
+
+    /**
+     * Accept an identical named shared-cache SQLite database.
+     */
+    public function testItAcceptsSharedMemorySqliteDatabases(): void
+    {
+        $database = 'file:workflow-check?mode=memory&cache=shared';
+        $this->configureConnections(
+            ['driver' => 'sqlite', 'database' => $database, 'prefix' => ''],
+            ['driver' => 'sqlite', 'database' => $database, 'prefix' => ''],
+        );
+
+        $this->assertSame([], $this->checker()->errors('Workflow', 'workflow-check'));
+    }
+
+    /**
+     * Compare the live MySQL database selected by both write sessions.
+     */
+    public function testItChecksLiveMysqlDatabaseSelection(): void
+    {
+        $configuration = [
+            'driver' => 'mysql',
+            'host' => 'database.internal',
+            'port' => 3306,
+            'database' => 'application',
+            'prefix' => '',
+        ];
+        $this->configureConnections($configuration, $configuration);
+        $database = Double::for(DatabaseManager::class)->strict();
+        $workflow = $this->serverConnection('', [
+            'database_name' => 'workflow',
+        ]);
+        $tenant = $this->serverConnection('', [
+            'database_name' => 'application',
+        ]);
+        $database->expects('connection')
+            ->with('workflow-check')
+            ->returns($workflow);
+        $database->expects('connection')
+            ->with('tenant-check')
+            ->returns($tenant);
+
+        $this->assertSame([
+            'The Workflow and tenant connections use different MySQL or MariaDB databases.',
+        ], $this->checker($database)->errors('Workflow', 'workflow-check'));
+    }
+
+    /**
+     * Fail closed when a live database identity cannot be read.
+     */
+    public function testItRejectsAnIncompleteLiveDatabaseIdentity(): void
+    {
+        $configuration = [
+            'driver' => 'mysql',
+            'host' => 'database.internal',
+            'port' => 3306,
+            'database' => 'application',
+            'prefix' => '',
+        ];
+        $this->configureConnections($configuration, $configuration);
+        $database = Double::for(DatabaseManager::class)->strict();
+        $workflow = Double::for(Connection::class)->strict();
+        $tenant = Double::for(Connection::class)->strict();
+        $workflow->expects('selectOne')
+            ->returns(null);
+        $database->expects('connection')
+            ->with('workflow-check')
+            ->returns($workflow);
+        $database->expects('connection')
+            ->with('tenant-check')
+            ->returns($tenant);
+
+        $this->assertSame([
+            'Workflow database connection [workflow-check] and tenant connection [tenant-check] could not be inspected through their authoritative write sessions.',
+        ], $this->checker($database)->errors('Workflow', 'workflow-check'));
+    }
+
+    public function testCancellationPropagatesDuringLiveConnectionInspection(): void
+    {
+        $configuration = ['driver' => 'mysql', 'host' => 'db', 'database' => 'app'];
+        $this->configureConnections($configuration, $configuration);
+        $database = Double::for(DatabaseManager::class)->strict();
+        $cancelled = new CanceledException('Connection cancelled');
+        $database->expects('connection')->with('workflow-check')->throws($cancelled);
+
+        $this->expectExceptionObject($cancelled);
+        $this->checker($database)->errors('Workflow', 'workflow-check');
+    }
+
+    /**
+     * Compare PostgreSQL cluster lineage, database, schema, and prefix.
+     */
+    public function testItChecksLivePostgresIdentity(): void
+    {
+        $configuration = [
+            'driver' => 'pgsql',
+            'host' => 'database.internal',
+            'port' => 5432,
+            'database' => 'application',
+            'prefix' => '',
+        ];
+        $this->configureConnections($configuration, $configuration);
+        $database = Double::for(DatabaseManager::class)->strict();
+        $workflow = $this->serverConnection('workflow_', [
+            'database_name' => 'application',
+            'schema_name' => 'workflow',
+            'system_identifier' => 'first',
+        ]);
+        $tenant = $this->serverConnection('', [
+            'database_name' => 'application',
+            'schema_name' => 'public',
+            'system_identifier' => 'second',
+        ]);
+        $database->expects('connection')
+            ->with('workflow-check')
+            ->returns($workflow);
+        $database->expects('connection')
+            ->with('tenant-check')
+            ->returns($tenant);
+
+        $this->assertSame([
+            'The Workflow and tenant connections belong to different PostgreSQL cluster lineages.',
+            'The Workflow and tenant connections use different PostgreSQL schemas.',
+            'The Workflow and tenant connections use different table prefixes.',
+        ], $this->checker($database)->errors('Workflow', 'workflow-check'));
+    }
+
+    /**
+     * Configure dedicated tenant and Workflow connections.
+     *
+     * @param array<string, mixed> $tenant
+     * @param array<string, mixed> $workflow
+     */
+    protected function configureConnections(
+        array $tenant,
+        array $workflow,
+    ): void {
+        config()->set('database.default', 'tenant-check');
+        config()->set('database.connections.tenant-check', $tenant);
+        config()->set('database.connections.workflow-check', $workflow);
+        config()->set('tenancy.tenant_model', Tenant::class);
+    }
+
+    /**
+     * Create the connection compatibility check.
+     */
+    protected function checker(
+        ?DatabaseManager $database = null,
+    ): TenantConnectionCompatibility {
+        return new TenantConnectionCompatibility(
+            $database ?? Double::for(DatabaseManager::class)->strict(),
+            $this->app->make(Repository::class),
+        );
+    }
+
+    /**
+     * Create one live server-connection mock.
+     *
+     * @param array<string, string> $identity
+     */
+    protected function serverConnection(
+        string $prefix,
+        array $identity,
+    ): Connection {
+        $connection = Double::for(Connection::class)->strict();
+        $connection->expects('selectOne')
+            ->returns((object) $identity);
+        $connection->expects('getTablePrefix')
+            ->returns($prefix);
+
+        return $connection;
+    }
+}

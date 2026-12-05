@@ -2,6 +2,8 @@
 
 ## Release preparation
 
+- After December 5, 2026, remove the cooldown exception for `web-token/jwt-library` 4.3.1 from the root `composer.json`. Keep the `^4.3.1` minimum.
+
 - Replace `psy/psysh` `dev-main` in the root and `src/tinker` manifests with the first stable release containing PsySH #951–#954 and #972. The latest stable release, v0.12.24, predates those changes.
 
 ## Authentication
@@ -9,6 +11,10 @@
 - Create hypervel/react-starter-kit. Include the standard skeleton pieces that currently only exist as follow-ups: a `composer dev` script for running the Hypervel development server and frontend asset watcher together, plus explicit Hypervel Vite refresh paths instead of the Laravel plugin's `refresh: true` shortcut.
 
 ## Framework-wide
+
+- Investigate whether packages would benefit from a dedicated hook for validation before a server worker accepts requests. Compare it with listening to `AfterWorkerStart`, using Tenancy’s landlord-domain check as a potential consumer.
+
+- Align PHPDoc type ordering with native PHP types: keep the declared order and put `null` last. Apply the formatter change across the framework, regenerate affected facade docblocks, and verify that both the formatter and facade checks pass. [PHP CS Fixer #9895](https://github.com/PHP-CS-Fixer/PHP-CS-Fixer/pull/9895) fixes formatting of static methods with nullable intersection return types. Remove the Tenancy facade’s formatter exception once the installed release includes that fix.
 
 - Audit the entire codebase for behavior missing from its contracts, designing them as complete greenfield framework interfaces rather than copying Laravel's omissions. Add methods every conforming implementation must provide, based on real consumers and implementation semantics; keep internal helpers and implementation- or driver-specific capabilities off general contracts. Update implementations, tests and public-contract documentation together.
 
@@ -45,3 +51,7 @@
 ## Notifications
 
 - Design a provider-agnostic first-party SMS notification API before adding an SMS provider. Keep Horizon's existing `Horizon::routeSmsNotificationsTo(...)`, but have Horizon target the generic channel and message contract rather than a vendor class; provider packages should adapt that contract to Vonage or other services. Decide routing, provider selection, message construction, per-message client overrides, and failure reporting, then implement the first adapter and update the notification and Horizon documentation, stubs, and Boost references. Keep mutable third-party SDK clients isolated per send—Vonage's client caches resources that mutate request and response state around yielding HTTP calls—while reusing only immutable configuration and the coroutine-safe transport. Add standalone package, provider, direct-construction, routing, failure, Horizon mail/Slack/SMS, and deterministic concurrent-send coverage. Do not add obsolete Nexmo names or compatibility aliases.
+
+## Tenancy
+
+- Investigate what the framework development application would need to register `TenancyServiceProvider` in the root `composer.json` alongside Sanctum, Passport and the other providers. Decide whether sharing that setup across framework tooling would justify the changes, compared with maintaining the Tenancy models and provider registration used only for source analysis.

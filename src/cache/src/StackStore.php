@@ -243,6 +243,43 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
     }
 
     /**
+     * Determine whether a caller accepting short-lived local copies can coordinate fills at the bottom layer.
+     *
+     * @internal
+     */
+    public function supportsCoordinatedFills(): bool
+    {
+        foreach (array_slice($this->stores, 0, -1) as $layer) {
+            $store = $layer->getStore();
+            if (($layer->getTtl() ?? 0) <= 0 || $store instanceof MemoizedStore
+                || ($store instanceof self && $store->containsMemoizedStore())) {
+                return false;
+            }
+        }
+
+        $bottom = $this->bottomStore();
+
+        return $bottom instanceof self
+            ? $bottom->supportsCoordinatedFills()
+            : $bottom instanceof LockProvider && ! $bottom instanceof FailoverStore && ! $bottom instanceof MemoizedStore;
+    }
+
+    /**
+     * Determine whether a nested stack can retain reads past its TTL.
+     */
+    protected function containsMemoizedStore(): bool
+    {
+        foreach ($this->stores as $layer) {
+            $store = $layer->getStore();
+            if ($store instanceof MemoizedStore || ($store instanceof self && $store->containsMemoizedStore())) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Restore a lock instance using the owner identifier.
      *
      * @throws NotSupportedException when the bottom layer is not a lock provider

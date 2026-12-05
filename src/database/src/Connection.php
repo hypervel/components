@@ -133,6 +133,11 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     protected int $sessionPinDepth = 0;
 
     /**
+     * Whether a pinned operation permits replacing a lost session.
+     */
+    protected bool $reconnectAllowed = true;
+
+    /**
      * The transaction manager instance.
      */
     protected ?DatabaseTransactionsManager $transactionsManager = null;
@@ -990,7 +995,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      */
     protected function handleQueryException(QueryException $e, string $query, array $bindings, Closure $callback): mixed
     {
-        if ($this->transactions >= 1) {
+        if ($this->transactions >= 1 || ! $this->canReconnect()) {
             throw $e;
         }
 
@@ -1033,6 +1038,10 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      */
     public function reconnect(): mixed
     {
+        if (! $this->canReconnect()) {
+            throw new LostConnectionException('Cannot replace the database session during this operation.');
+        }
+
         if (is_callable($this->reconnector)) {
             return call_user_func($this->reconnector, $this);
         }
@@ -1235,15 +1244,30 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      * @param Closure(): TReturn $callback
      * @return TReturn
      */
-    public function withPinnedSession(Closure $callback): mixed
+    public function withPinnedSession(Closure $callback, bool $reconnect = true): mixed
     {
+        $previous = $this->reconnectAllowed;
+        if (! $reconnect && $previous) {
+            $this->reconnectIfMissingConnection();
+            $this->reconnectAllowed = false;
+        }
+
         ++$this->sessionPinDepth;
 
         try {
             return $callback();
         } finally {
             --$this->sessionPinDepth;
+            $this->reconnectAllowed = $previous;
         }
+    }
+
+    /**
+     * Determine whether replacing the physical session would preserve the current operation.
+     */
+    protected function canReconnect(): bool
+    {
+        return $this->reconnectAllowed && $this->foreignKeyConstraintSuppressionDepth === 0;
     }
 
     /**
@@ -1267,6 +1291,10 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      */
     public function beginForeignKeyConstraintSuppression(): bool
     {
+        if ($this->foreignKeyConstraintSuppressionDepth === 0 && ! $this->pretending()) {
+            $this->reconnectIfMissingConnection();
+        }
+
         return ++$this->foreignKeyConstraintSuppressionDepth === 1;
     }
 

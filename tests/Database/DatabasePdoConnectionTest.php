@@ -788,6 +788,27 @@ class DatabasePdoConnectionTest extends TestCase
         $connection->statement('foo');
     }
 
+    public function testStrictPinPreservesTheFailedSessionAcrossNestedPins(): void
+    {
+        $failure = new PDOException('server has gone away');
+        $pdo = Double::for(PDO::class)->strict();
+        $pdo->expects('prepare')->times(2)->throws($failure);
+        $connection = new SQLiteConnection($pdo);
+        $connection->setReconnector(static fn (Connection $connection) => $connection->setPdo(new PDO('sqlite::memory:')));
+
+        try {
+            $connection->withPinnedSession(
+                fn () => $connection->withPinnedSession(fn () => $connection->scalar('select 42')),
+                reconnect: false,
+            );
+            $this->fail('A read from a lost pinned session must fail.');
+        } catch (QueryException $exception) {
+            $this->assertSame($failure, $exception->getPrevious());
+        }
+
+        $this->assertSame(42, $connection->withPinnedSession(fn () => $connection->scalar('select 42')));
+    }
+
     public function testQueryExceptionEmbedsBindingsByDefault(): void
     {
         foreach ([[], ['mask_bindings_in_exception_messages' => null]] as $config) {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Passport;
 
 use Hypervel\Auth\AuthManager;
+use Hypervel\Auth\Events\CurrentDeviceLogout;
 use Hypervel\Auth\Events\Login;
 use Hypervel\Auth\Events\Logout;
 use Hypervel\Cache\CacheManager;
@@ -203,7 +204,7 @@ class PassportServiceProvider extends ServiceProvider
      */
     protected function deleteCookieOnLogout(): void
     {
-        Event::listen(Logout::class, function (): void {
+        Event::listen([Logout::class, CurrentDeviceLogout::class], function (): void {
             if (Request::hasCookie(Passport::cookie())) {
                 Cookie::queue($this->app->make(ApiTokenCookieFactory::class)->forget());
             }
