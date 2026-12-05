@@ -13,6 +13,7 @@ use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\RoleMismatchException;
 use Hypervel\Tenancy\Exceptions\TenancyException;
 use Hypervel\Tenancy\Http\Middleware\ResolveTenant;
+use Hypervel\Tenancy\Resolution\ResolutionOutcome;
 use Hypervel\Tenancy\TenancyManager;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\HttpFoundation\Response;
@@ -164,14 +165,14 @@ class ExplainHostCommand extends Command
         ?int $status = null,
         ?string $message = null,
     ): array {
-        $outcome = $this->tenancy->resolution();
+        $outcome = $this->tenancy->resolution() ?? $request->attributes->get(ResolutionOutcome::class);
         $role = $outcome->role ?? $this->tenancy->currentRole();
 
         return [
             'host' => $request->getHost(),
             'scheme' => $request->getScheme(),
             'result' => $result,
-            'tenant' => $this->tenancy->tenantKey(),
+            'tenant' => $outcome?->tenant->getTenantKey() ?? $this->tenancy->tenantKey(),
             'role' => $role?->name,
             'resolver' => $outcome->resolver ?? $role?->resolver,
             'domain' => $outcome?->domain?->hostname,

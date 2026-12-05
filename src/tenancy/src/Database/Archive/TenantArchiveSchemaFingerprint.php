@@ -10,7 +10,7 @@ use LogicException;
 
 class TenantArchiveSchemaFingerprint
 {
-    private const FORMAT_VERSION = 1;
+    private const int FORMAT_VERSION = 2;
 
     /**
      * Create a tenant archive schema fingerprint.
@@ -56,6 +56,31 @@ class TenantArchiveSchemaFingerprint
         foreach ($tables as $table => $node) {
             $columns = $this->codec->schemaColumns($node);
             $this->add($context, 'table', $table, (string) count($columns));
+
+            $this->add(
+                $context,
+                'projection',
+                $node->archiveName ?? '',
+                $node->transformerVersion ?? '',
+                'portable-key',
+                (string) count($node->effectivePortableKey()),
+                ...$node->effectivePortableKey(),
+            );
+
+            $groups = [];
+            foreach ($node->globalReferences as $reference) {
+                $group = TenantArchiveGroup::globalReference($table, $reference->columns, $reference->foreignTable, $reference->foreignColumns);
+                $groups[$group] = $this->codec->globalReferenceDescriptors($node, $reference);
+            }
+            foreach ($node->globalMorphs as $morph) {
+                $group = TenantArchiveGroup::globalMorph($table, $morph->morph, $morph->alias);
+                $groups[$group] = ['target' => $morph->targetTable, ...$this->codec->globalMorphDescriptors($node, $morph)];
+            }
+            ksort($groups, SORT_STRING);
+            $this->add($context, 'global-dependencies', (string) count($groups));
+            foreach ($groups as $group => $descriptors) {
+                $this->add($context, $group, json_encode($descriptors, JSON_THROW_ON_ERROR));
+            }
 
             foreach ($columns as $column) {
                 $this->add(

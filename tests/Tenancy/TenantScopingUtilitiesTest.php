@@ -14,12 +14,15 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Enums\TenantStatus;
+use Hypervel\Tenancy\Exceptions\TenantArchivedException;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
+use Hypervel\Tenancy\Exceptions\TenantMismatchException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Tenancy\TestCase;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 
 #[WithConfig('database.default', 'testing')]
 class TenantScopingUtilitiesTest extends TestCase
@@ -41,6 +44,7 @@ class TenantScopingUtilitiesTest extends TestCase
             $table->uuid('id')->primary();
             $table->foreignUuid('tenant_id')->constrained('tenants');
             $table->string('name');
+            $table->timestamps();
         });
 
         Schema::create('tenant_scoping_pivot', function (Blueprint $table): void {
@@ -84,6 +88,105 @@ class TenantScopingUtilitiesTest extends TestCase
                 $exception->getMessage(),
             );
         }
+    }
+
+    #[TestWith(['attach'])]
+    #[TestWith(['detach'])]
+    #[TestWith(['update'])]
+    #[TestWith(['sync'])]
+    public function testFrozenTenantCannotMutatePivots(string $operation): void
+    {
+        $tenant = $this->tenant('acme');
+        $this->app->make(TenancyManager::class)->setTenant($tenant);
+        $relation = PivotParent::create(['name' => 'Parent'])->relatedRecords();
+        $id = PivotRelated::create(['name' => 'Related'])->getKey();
+        $relation->attach($id);
+        $tenant->status = TenantStatus::Archived;
+
+        $this->expectException(TenantArchivedException::class);
+        match ($operation) {
+            'attach' => $relation->attach($id),
+            'detach' => $relation->detach($id),
+            'update' => $relation->updateExistingPivot($id, ['note' => 'changed']),
+            'sync' => $relation->sync([]),
+        };
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testHeldPivotRelationRequiresItsOriginalTenantContext(bool $switchTenant): void
+    {
+        $tenancy = $this->app->make(TenancyManager::class);
+        $tenancy->setTenant($this->tenant('first'));
+        $relation = PivotParent::create(['name' => 'Parent'])->relatedRecords();
+        if ($switchTenant) {
+            $tenancy->setTenant($this->tenant('second'));
+            $this->expectException(TenantMismatchException::class);
+            $this->expectExceptionMessage('pivot relation was opened for tenant');
+        } else {
+            $tenancy->forgetTenant();
+            $this->expectException(TenantContextMissingException::class);
+        }
+        $relation->detach();
+    }
+
+    public function testBypassKeepsTheCapturedPivotOwner(): void
+    {
+        $tenancy = $this->app->make(TenancyManager::class);
+        $owner = $this->tenant('first');
+        $other = $this->tenant('second');
+        $tenancy->setTenant($owner);
+        $relation = PivotParent::create(['name' => 'Parent'])->relatedRecords();
+        $id = PivotRelated::create(['name' => 'Related'])->getKey();
+        $tenancy->setTenant($other);
+
+        $tenancy->withoutTenantScope(fn () => $relation->attach($id));
+        $this->assertDatabaseHas('tenant_scoping_pivot', ['tenant_id' => $owner->id, 'related_id' => $id]);
+
+        $this->expectException(TenantMismatchException::class);
+        $this->expectExceptionMessage('tenant_scoping_pivot');
+        $tenancy->withoutTenantScope(fn () => $relation->updateExistingPivot($id, ['tenant_id' => $other->id]));
+    }
+
+    #[TestWith(['attach'])]
+    #[TestWith(['update'])]
+    public function testPivotAttributesCannotChangeTheCapturedOwner(string $operation): void
+    {
+        $tenant = $this->tenant('first');
+        $this->app->make(TenancyManager::class)->setTenant($tenant);
+        $relation = PivotParent::create(['name' => 'Parent'])->relatedRecords();
+        $id = PivotRelated::create(['name' => 'Related'])->getKey();
+        $relation->attach($id, ['tenant_id' => $tenant->id]);
+        $other = $this->tenant('second');
+
+        $this->expectException(TenantMismatchException::class);
+        if ($operation === 'attach') {
+            $relation->attach([$id => ['tenant_id' => $other->id]]);
+        } else {
+            $relation->updateExistingPivot($id, ['tenant_scoping_pivot.TENANT_ID' => $other->id]);
+        }
+    }
+
+    public function testTenantPivotSyncReadsOnlyScopedKeys(): void
+    {
+        $tenant = $this->tenant('first');
+        $this->app->make(TenancyManager::class)->setTenant($tenant);
+        $parent = PivotParent::create(['name' => 'Parent']);
+        $relation = $parent->relatedRecords();
+        $parent->setTouchedRelations(['relatedRecords']);
+        $related = PivotRelated::create(['name' => 'Related']);
+        $id = $related->getKey();
+        $this->travel(1)->day();
+        $relation->attach($id);
+        $this->assertTrue($related->fresh()->updated_at->greaterThan($related->updated_at));
+
+        $connection = DB::connection();
+        $connection->enableQueryLog();
+        $relation->sync([$id]);
+        $queries = $connection->getQueryLog();
+        $this->assertCount(1, $queries);
+        $this->assertStringStartsWith('select "related_id" from "tenant_scoping_pivot"', $queries[0]['query']);
+        $this->assertContains($tenant->id, $queries[0]['bindings']);
     }
 
     /**
@@ -271,8 +374,6 @@ class PivotRelated extends Model
 {
     use HasUuids;
     use TenantScoped;
-
-    public bool $timestamps = false;
 
     protected ?string $table = 'tenant_scoping_related';
 

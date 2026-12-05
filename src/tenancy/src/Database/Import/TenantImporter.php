@@ -1176,13 +1176,20 @@ class TenantImporter
         string $tenantKey,
         array $canonicalRow,
     ): void {
+        $globalTargets = array_column($node->globalReferences, 'foreignTable');
+
         foreach ($node->deferredReferences as $columns) {
             $foreignKeys = array_values(array_filter(
                 $node->foreignKeys,
                 function (array $foreignKey) use (
                     $node,
                     $columns,
+                    $globalTargets,
                 ): bool {
+                    if (in_array($foreignKey['foreign_table'], $globalTargets, true)) {
+                        return false;
+                    }
+
                     $nullable = array_values(array_filter(
                         $foreignKey['columns'],
                         static fn (string $column): bool => $column !== 'tenant_id'
@@ -1662,16 +1669,6 @@ class TenantImporter
         TenantArchiveManifest $manifest,
         array $nodes,
     ): void {
-        if (
-            $manifest->rootTable !== $this->rootTable()
-            || $manifest->schemaFingerprint
-                !== $this->fingerprint->fingerprint($nodes)
-        ) {
-            throw TenantImportException::invalidArchive(
-                'the destination portable schema does not match manifest.json',
-            );
-        }
-
         $tables = 0;
         $references = 0;
         $morphs = 0;
@@ -1694,37 +1691,14 @@ class TenantImporter
 
             foreach ($node->globalReferences as $reference) {
                 ++$references;
-                $manifest->ensureGlobalReferenceMatches(
-                    $reference,
-                    $this->codec->schemaColumnsFor(
-                        $node->driver,
-                        $reference->targetIdentityColumns,
-                        $reference->label(),
-                    ),
-                    $this->codec->schemaColumnsFor(
-                        $node->driver,
-                        $reference->targetCompatibilityColumns,
-                        $reference->label() . ' compatibility',
-                    ),
-                );
+                $descriptors = $this->codec->globalReferenceDescriptors($node, $reference);
+                $manifest->ensureGlobalReferenceMatches($reference, $descriptors['identity'], $descriptors['compatibility']);
             }
 
             foreach ($node->globalMorphs as $morph) {
                 ++$morphs;
-                $identity = $this->codec->schemaColumnsFor(
-                    $node->driver,
-                    [$morph->targetKey => $morph->targetKeyMetadata],
-                    $morph->label(),
-                );
-                $manifest->ensureGlobalMorphMatches(
-                    $morph,
-                    $identity[0],
-                    $this->codec->schemaColumnsFor(
-                        $node->driver,
-                        $morph->targetCompatibilityColumns,
-                        $morph->label() . ' compatibility',
-                    ),
-                );
+                $descriptors = $this->codec->globalMorphDescriptors($node, $morph);
+                $manifest->ensureGlobalMorphMatches($morph, $descriptors['identity'], $descriptors['compatibility']);
             }
         }
 
@@ -1735,6 +1709,16 @@ class TenantImporter
         ) {
             throw TenantImportException::invalidArchive(
                 'the destination table or dependency declarations do not match manifest.json',
+            );
+        }
+
+        if (
+            $manifest->rootTable !== $this->rootTable()
+            || $manifest->schemaFingerprint
+                !== $this->fingerprint->fingerprint($nodes)
+        ) {
+            throw TenantImportException::invalidArchive(
+                'the destination portable schema does not match manifest.json',
             );
         }
 

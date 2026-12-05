@@ -8,7 +8,6 @@ use Hypervel\Console\Command;
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Tenancy\Concerns\TenantAwareCommand;
 use Symfony\Component\Console\Attribute\AsCommand;
-use Symfony\Component\Console\Input\StringInput;
 
 #[AsCommand(name: 'tenants:run')]
 class RunForTenantsCommand extends Command
@@ -27,8 +26,11 @@ class RunForTenantsCommand extends Command
      */
     public function handle(Kernel $kernel): int
     {
-        return $kernel->handle(
-            new StringInput((string) $this->argument('command_line')),
+        $command = (string) $this->argument('command_line');
+
+        return $kernel->call(
+            $this->input->isInteractive() ? $command : "--no-interaction {$command}",
+            [],
             $this->output,
         );
     }

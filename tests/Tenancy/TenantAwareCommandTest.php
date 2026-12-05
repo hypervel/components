@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Tenancy;
 
+use Closure;
 use Hypervel\Console\Command;
 use Hypervel\Console\CommandMutex;
 use Hypervel\Console\Events\AfterExecute;
@@ -25,6 +26,8 @@ use JMac\Testing\Matching\Argument;
 use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Tester\CommandTester;
+
+use function Hypervel\Support\defer;
 
 class TenantAwareCommandTest extends TestCase
 {
@@ -175,6 +178,21 @@ class TenantAwareCommandTest extends TestCase
             ->returns($builder);
         $manager->setTenant($caller);
         $command = $this->newCommand($manager);
+        $deferred = [];
+        defer(function () use (&$deferred, $manager): void {
+            $deferred[] = ['outer', $manager->tenantKey()];
+        }, 'ordinary');
+        $command->onTenant = static function () use (&$deferred, $manager): void {
+            defer(function () use (&$deferred, $manager): void {
+                $deferred[] = ['ordinary', $manager->tenantKey()];
+                defer(function () use (&$deferred, $manager): void {
+                    $deferred[] = ['nested', $manager->tenantKey()];
+                });
+            }, 'ordinary');
+            defer(function () use (&$deferred, $manager): void {
+                $deferred[] = ['always', $manager->tenantKey()];
+            })->always();
+        };
         $command->statuses[$first->id] = 7;
         $command->throwFor = $second->id;
         $tester = new CommandTester($command);
@@ -182,6 +200,15 @@ class TenantAwareCommandTest extends TestCase
         $status = $tester->execute(['--all-tenants' => true]);
         $display = $tester->getDisplay();
 
+        defer()->invoke();
+        $this->assertSame([
+            ['always', $first->id],
+            ['always', $second->id],
+            ['ordinary', $third->id],
+            ['always', $third->id],
+            ['nested', $third->id],
+            ['outer', $caller->id],
+        ], $deferred);
         $this->assertSame(Command::FAILURE, $status);
         $this->assertSame(
             [$first->id, $second->id, $third->id],
@@ -365,6 +392,8 @@ class TenantAwareCommandFixture extends Command
     /** @var array<string, int> */
     public array $statuses = [];
 
+    public ?Closure $onTenant = null;
+
     public ?string $throwFor = null;
 
     public ?string $failFor = null;
@@ -377,6 +406,9 @@ class TenantAwareCommandFixture extends Command
         $tenantKey = $tenancy->tenantKey()
             ?? throw new RuntimeException('Tenant context was not established.');
         $this->visited[] = $tenantKey;
+        if ($this->onTenant !== null) {
+            ($this->onTenant)();
+        }
 
         if ($tenantKey === $this->throwFor) {
             throw new RuntimeException('Tenant command failed.');

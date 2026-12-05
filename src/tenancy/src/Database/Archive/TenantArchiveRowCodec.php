@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Database\Archive;
 
+use Hypervel\Tenancy\Database\Graph\TenantGlobalMorph;
+use Hypervel\Tenancy\Database\Graph\TenantGlobalReference;
 use Hypervel\Tenancy\Database\Graph\TenantTableNode;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
@@ -66,6 +68,60 @@ class TenantArchiveRowCodec
         }
 
         return $schema;
+    }
+
+    /**
+     * Return one global reference's portable target descriptors.
+     *
+     * @return array{
+     *     identity: list<array{name: string, kind: string, nullable: bool}>,
+     *     compatibility: list<array{name: string, kind: string, nullable: bool}>
+     * }
+     */
+    public function globalReferenceDescriptors(
+        TenantTableNode $node,
+        TenantGlobalReference $reference,
+    ): array {
+        return [
+            'identity' => $this->schemaColumnsFor(
+                $node->driver,
+                $reference->targetIdentityColumns,
+                $reference->label(),
+            ),
+            'compatibility' => $this->schemaColumnsFor(
+                $node->driver,
+                $reference->targetCompatibilityColumns,
+                $reference->label() . ' compatibility',
+            ),
+        ];
+    }
+
+    /**
+     * Return one global morph's portable target descriptors.
+     *
+     * @return array{
+     *     identity: array{name: string, kind: string, nullable: bool},
+     *     compatibility: list<array{name: string, kind: string, nullable: bool}>
+     * }
+     */
+    public function globalMorphDescriptors(
+        TenantTableNode $node,
+        TenantGlobalMorph $morph,
+    ): array {
+        $identity = $this->schemaColumnsFor(
+            $node->driver,
+            [$morph->targetKey => $morph->targetKeyMetadata],
+            $morph->label(),
+        );
+
+        return [
+            'identity' => $identity[0],
+            'compatibility' => $this->schemaColumnsFor(
+                $node->driver,
+                $morph->targetCompatibilityColumns,
+                $morph->label() . ' compatibility',
+            ),
+        ];
     }
 
     /**

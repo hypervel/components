@@ -338,10 +338,31 @@ class TenantImporterTest extends TestCase
      */
     public function testExportsOnlyKeptRowsAndCountsRowsTheImportSkips(): void
     {
+        Schema::create('catalog_entries', static function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->string('state');
+        });
+        $this->addGlobalTable('catalog_entries');
+        config()->set('tenancy.schema.global_references', [[
+            'table' => 'retained_items', 'columns' => ['catalog_id'],
+            'foreign_table' => 'catalog_entries', 'foreign_columns' => ['id'],
+        ]]);
+        config()->set('tenancy.schema.global_morphs', [[
+            'table' => 'retained_items', 'morph' => 'actor', 'alias' => 'catalog',
+            'target_table' => 'catalog_entries', 'target_key' => 'id',
+        ]]);
+        $keptTarget = (string) Str::uuid7();
+        $expiredTarget = (string) Str::uuid7();
+        DB::table('catalog_entries')->insert([
+            ['id' => $keptTarget, 'state' => 'current'],
+            ['id' => $expiredTarget, 'state' => 'current'],
+        ]);
         $this->createOwnedTable(
             'retained_items',
             static function (Blueprint $table): void {
                 $table->string('state');
+                $table->foreignUuid('catalog_id')->constrained('catalog_entries');
+                $table->nullableUuidMorphs('actor');
             },
         );
         $this->app->make(TenantTablePolicyRegistrar::class)->register(
@@ -359,6 +380,9 @@ class TenantImporterTest extends TestCase
                 'id' => (string) Str::uuid7(),
                 'tenant_id' => $tenant->getTenantKey(),
                 'state' => $state,
+                'catalog_id' => $state === 'expired' ? $expiredTarget : $keptTarget,
+                'actor_type' => $state === 'expired' ? 'unregistered' : 'catalog',
+                'actor_id' => $state === 'expired' ? $expiredTarget : $keptTarget,
             ]);
         }
 
@@ -368,6 +392,7 @@ class TenantImporterTest extends TestCase
         $this->assertSame(5, $manifest->tableOrFail('retained_items')['row_count']);
 
         DB::table('retained_items')->where('tenant_id', $tenant->getTenantKey())->delete();
+        DB::table('catalog_entries')->where('id', $expiredTarget)->delete();
         DB::table('tenant_domains')->where('tenant_id', $tenant->getTenantKey())->delete();
         DB::table('tenants')->where('id', $tenant->getTenantKey())->delete();
         $reported = [];
@@ -413,6 +438,29 @@ class TenantImporterTest extends TestCase
         $this->assertSame(
             ['kept', 'kept', 'kept'],
             DB::table('retained_items')->where('tenant_id', $tenant->getTenantKey())->pluck('state')->all(),
+        );
+    }
+
+    public function testImportIdentifiesTheTableWithADifferentProjection(): void
+    {
+        $this->createOwnedTable('retained_items', static fn (Blueprint $table) => $table->string('state'));
+        $tenant = $this->createArchivedTenant();
+        $path = TenantArchivePath::from('imports/projection-mismatch');
+        $manifest = $this->export($tenant, $path);
+        $this->app->make(TenantTablePolicyRegistrar::class)->register(
+            'tests',
+            new TenantTablePolicy(table: 'retained_items', transformer: RetainingImportTransformer::class),
+        );
+
+        $this->expectException(TenantImportException::class);
+        $this->expectExceptionMessage('table [retained_items] has a different archive projection');
+        $this->app->make(TenantImporter::class)->import(
+            $manifest->tenantKey,
+            (string) Str::uuid7(),
+            $manifest->hash(),
+            'tenancy-export',
+            $path,
+            new TenantImportCursor,
         );
     }
 
@@ -1300,10 +1348,17 @@ class TenantImporterTest extends TestCase
      */
     public function testDeferredTargetsMustResolveInsideTheImportTenant(): void
     {
+        Schema::create('node_catalog', static fn (Blueprint $table) => $table->uuid('id')->primary());
+        $this->addGlobalTable('node_catalog');
+        config()->set('tenancy.schema.global_references', [[
+            'table' => 'import_nodes', 'columns' => ['parent_id'],
+            'foreign_table' => 'node_catalog', 'foreign_columns' => ['id'],
+        ]]);
         $this->createOwnedTable(
             'import_nodes',
             static function (Blueprint $table): void {
                 $table->uuid('parent_id')->nullable();
+                $table->foreign('parent_id')->references('id')->on('node_catalog');
                 $table->foreign(['tenant_id', 'parent_id'])
                     ->references(['tenant_id', 'id'])
                     ->on('import_nodes');
@@ -1324,6 +1379,13 @@ class TenantImporterTest extends TestCase
                 === 'import_nodes',
         );
         $this->assertInstanceOf(TenantTableNode::class, $node);
+
+        $parent = (string) Str::uuid7();
+        DB::table('node_catalog')->insert(['id' => $parent]);
+        DB::table('import_nodes')->insert(['id' => $parent, 'tenant_id' => $tenant->getTenantKey(), 'parent_id' => null]);
+        $this->app->make(InspectableTenantImporter::class)->assertDeferredRows($node, $tenant->getTenantKey(), [
+            'id' => (string) Str::uuid7(), 'tenant_id' => $tenant->getTenantKey(), 'parent_id' => $parent,
+        ]);
 
         $this->expectException(TenantImportException::class);
         $this->expectExceptionMessage(

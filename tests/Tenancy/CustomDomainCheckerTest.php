@@ -26,6 +26,7 @@ use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class CustomDomainCheckerTest extends TestCase
 {
@@ -67,6 +68,38 @@ class CustomDomainCheckerTest extends TestCase
         );
         $this->assertSame(DnsVerificationOutcome::Verified, $second->verification_outcome);
         $this->assertSame(1, $events);
+    }
+
+    public function testRoutingValidationDoesNotPostponeOwnershipReverification(): void
+    {
+        [$tenant, $domain] = $this->domain();
+        $validated = $this->checkFor($tenant, fn () => $this->checker(new RecordingDnsResolver)->validate($domain));
+
+        $this->assertTrue($validated->is_validated);
+        $this->assertNull($validated->verification_checked_at);
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testScheduledChecksContinueWhenADomainOrItsTenantIsDeletedDuringDns(bool $deleteOwner): void
+    {
+        [, $deleted] = $this->domain();
+        [, $surviving] = $this->domain('surviving.example.com');
+        $resolver = new RecordingDnsResolver;
+        $resolver->beforeVerify = static function (string $hostname) use ($resolver, $deleted, $deleteOwner): void {
+            if ($hostname !== $deleted->domain) {
+                return;
+            }
+
+            $resolver->beforeVerify = null;
+            TenantDomain::query()->whereKey($deleted->getKey())->delete();
+            if ($deleteOwner) {
+                $deleted->getConnection()->table('tenants')->where('id', $deleted->tenant_id)->delete();
+            }
+        };
+
+        $this->assertSame(1, $this->checker($resolver)->checkDue());
+        $this->assertDatabaseHas('tenant_domains', ['id' => $surviving->id, 'is_verified' => true]);
     }
 
     /**
@@ -589,12 +622,12 @@ class CustomDomainCheckerTest extends TestCase
      *
      * @return array{Tenant, TenantDomain}
      */
-    protected function domain(): array
+    protected function domain(string $hostname = 'customer.example.com'): array
     {
         $tenant = $this->tenant();
-        $domain = $this->checkFor($tenant, function (): TenantDomain {
+        $domain = $this->checkFor($tenant, static function () use ($hostname): TenantDomain {
             return TenantDomain::create([
-                'domain' => 'customer.example.com',
+                'domain' => $hostname,
                 'type' => 'app',
             ]);
         });
@@ -714,7 +747,7 @@ class RecordingDnsResolver implements DnsResolver
         string $token,
     ): DnsVerificationOutcome {
         ++$this->verificationCalls;
-        ($this->beforeVerify ?? static fn (): null => null)();
+        ($this->beforeVerify ?? static fn (): null => null)($hostname);
 
         return $this->verification;
     }

@@ -158,6 +158,9 @@ class ResolveTenant
             );
 
             if ($redirect = $this->canonicalRedirect($request, $outcome)) {
+                // Keep the match available to diagnostics without establishing a tenant for the redirect.
+                $request->attributes->set(ResolutionOutcome::class, $outcome);
+
                 return $redirect;
             }
 

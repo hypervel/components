@@ -41,6 +41,7 @@ use Hypervel\Testing\ParallelTesting;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Throwable;
 
@@ -138,13 +139,16 @@ class TenantExporterTest extends TestCase
             'id' => $user,
             'email' => 'owner@example.com',
         ]);
-        DB::table('export_orders')->insert([
-            'id' => (string) Str::uuid7(),
-            'tenant_id' => $tenant->getTenantKey(),
-            'currency_id' => $currency,
-            'actor_type' => 'user',
-            'actor_id' => $user,
-        ]);
+        // Two single-row objects give a resumed export a predecessor to validate.
+        foreach ([Str::uuid7(), Str::uuid7()] as $orderId) {
+            DB::table('export_orders')->insert([
+                'id' => (string) $orderId,
+                'tenant_id' => $tenant->getTenantKey(),
+                'currency_id' => $currency,
+                'actor_type' => 'user',
+                'actor_id' => $user,
+            ]);
+        }
 
         CarbonImmutable::setTestNow(
             CarbonImmutable::parse(
@@ -216,6 +220,12 @@ class TenantExporterTest extends TestCase
             $path,
             $morphGroup,
         ));
+
+        // Resume from the written objects without a carried manifest.
+        config()->set('tenancy.schema.global_references.0.compatibility_columns', ['label']);
+        $this->expectException(TenantDataOperationException::class);
+        $this->expectExceptionMessage('archive object header for [tables/t-export_orders] failed verification');
+        $this->produceCandidate($tenant, $operationUuid, $path);
     }
 
     /**
@@ -329,9 +339,11 @@ class TenantExporterTest extends TestCase
     }
 
     /**
-     * Assert half-null morph validation cannot see another tenant's rows.
+     * Assert morph validation reports only invalid values belonging to the export tenant.
      */
-    public function testScopesHalfNullMorphValidationToTheExportTenant(): void
+    #[TestWith(['user', null, 'contains a half-null type/key pair'])]
+    #[TestWith(['unknown', '019bf92f-b6dc-789d-a287-124a68b10538', 'contains undeclared alias [unknown]'])]
+    public function testScopesMorphValidationToTheExportTenant(string $alias, ?string $actorId, string $expectedMessage): void
     {
         $this->createTable('export_actors', function (Blueprint $table): void {
             $table->uuid('id')->primary();
@@ -367,14 +379,12 @@ class TenantExporterTest extends TestCase
         DB::table('export_notes')->insert([
             'id' => (string) Str::uuid7(),
             'tenant_id' => $tenant->getTenantKey(),
-            'actor_type' => 'user',
-            'actor_id' => null,
+            'actor_type' => $alias,
+            'actor_id' => $actorId,
         ]);
 
         $this->expectException(MisconfigurationException::class);
-        $this->expectExceptionMessage(
-            'contains a half-null type/key pair',
-        );
+        $this->expectExceptionMessage($expectedMessage);
 
         $this->produceCandidate(
             $tenant,

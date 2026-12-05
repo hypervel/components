@@ -268,7 +268,7 @@ Hypervel provides a multi-tier caching architecture. The `stack` driver allows y
 ],
 ```
 
-This configuration aggregates two other cache stores: `swoole` and `redis`. When caching data, both stores are written sequentially. The `ttl` option may be used to override the time to live for a specific layer.
+This configuration aggregates two other cache stores: `swoole` and `redis`. When caching data, both stores are written sequentially. Set a layer's `ttl` to a positive number of seconds to cap its lifetime, or omit it to inherit the item's lifetime.
 
 When retrieving data, if there is a cache hit in the `swoole` layer, the data will be returned immediately and the Redis cache will not be queried. If there is a cache miss in the `swoole` layer, the stack driver will check the Redis layer. If Redis contains the value, the value will be returned and backfilled into the Swoole layer for future requests.
 

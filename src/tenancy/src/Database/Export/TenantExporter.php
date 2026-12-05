@@ -665,15 +665,7 @@ class TenantExporter
         ?array $cursor,
     ): array {
         $portableKey = $node->effectivePortableKey();
-        $query = $this->connection()
-            ->table($node->table)
-            ->select(array_keys($node->columns));
-        $this->constrainTenant($query, $node->table, $tenantKey);
-        $transformer = $this->transformer($node);
-
-        if ($transformer instanceof ConstrainsTenantExport) {
-            $query = $transformer->exportable($query);
-        }
+        $query = $this->exportQuery($node, $tenantKey);
 
         $this->afterCursor($query, $portableKey, $cursor);
 
@@ -688,6 +680,31 @@ class TenantExporter
         }
 
         return $rows;
+    }
+
+    /**
+     * Select the exportable tenant rows before joining any global dependency.
+     */
+    protected function exportQuery(TenantTableNode $node, string $tenantKey, ?string $alias = null): Builder
+    {
+        $transformer = $this->transformer($node);
+
+        if ($alias !== null && ! $transformer instanceof ConstrainsTenantExport) {
+            $query = $this->connection()->table($node->table, $alias);
+            $this->constrainTenant($query, $node->table, $tenantKey, $alias);
+
+            return $query;
+        }
+
+        $query = $this->connection()->table($node->table)->select(array_keys($node->columns));
+        $this->constrainTenant($query, $node->table, $tenantKey);
+
+        if ($transformer instanceof ConstrainsTenantExport) {
+            $query = $transformer->exportable($query);
+        }
+
+        // Keep the real source table name available to the transformer's filters.
+        return $alias === null ? $query : $this->connection()->table($query, $alias);
     }
 
     /**
@@ -790,9 +807,7 @@ class TenantExporter
         string $tenantKey,
         bool $leftJoin = false,
     ): Builder {
-        $query = $this->connection()->table(
-            "{$reference->table} as source",
-        );
+        $query = $this->exportQuery($node, $tenantKey, 'source');
         $join = $leftJoin ? 'leftJoin' : 'join';
         $query->{$join}(
             "{$reference->foreignTable} as target",
@@ -805,12 +820,6 @@ class TenantExporter
                     );
                 }
             },
-        );
-        $this->constrainTenant(
-            $query,
-            $reference->table,
-            $tenantKey,
-            'source',
         );
 
         foreach ($reference->columns as $column) {
@@ -850,21 +859,13 @@ class TenantExporter
         string $tenantKey,
         bool $leftJoin = false,
     ): Builder {
-        $query = $this->connection()->table(
-            "{$morph->table} as source",
-        );
+        $query = $this->exportQuery($node, $tenantKey, 'source');
         $join = $leftJoin ? 'leftJoin' : 'join';
         $query->{$join}(
             "{$morph->targetTable} as target",
             "source.{$morph->idColumn()}",
             '=',
             "target.{$morph->targetKey}",
-        );
-        $this->constrainTenant(
-            $query,
-            $morph->table,
-            $tenantKey,
-            'source',
         );
         $query->where(
             "source.{$morph->typeColumn()}",
@@ -994,12 +995,7 @@ class TenantExporter
             $aliases = array_values(array_unique(
                 $declaration['aliases'],
             ));
-            $query = $this->connection()->table($morph->table);
-            $this->constrainTenant(
-                $query,
-                $morph->table,
-                $tenantKey,
-            );
+            $query = $this->exportQuery($node, $tenantKey);
             $halfNull = (clone $query)->where(
                 function (Builder $query) use ($morph): void {
                     $query
@@ -1022,6 +1018,7 @@ class TenantExporter
             }
 
             $unknown = (clone $query)
+                ->select($morph->typeColumn())
                 ->whereNotNull($morph->typeColumn())
                 ->whereNotIn($morph->typeColumn(), $aliases)
                 ->value($morph->typeColumn());
@@ -1471,7 +1468,7 @@ class TenantExporter
             ];
 
             foreach ($node->globalReferences as $reference) {
-                $descriptors = $this->globalReferenceDescriptors(
+                $descriptors = $this->codec->globalReferenceDescriptors(
                     $node,
                     $reference,
                 );
@@ -1506,7 +1503,7 @@ class TenantExporter
             }
 
             foreach ($node->globalMorphs as $morph) {
-                $descriptors = $this->globalMorphDescriptors(
+                $descriptors = $this->codec->globalMorphDescriptors(
                     $node,
                     $morph,
                 );
@@ -1553,60 +1550,6 @@ class TenantExporter
             globalReferences: $references,
             globalMorphs: $morphs,
         );
-    }
-
-    /**
-     * Return one global reference's portable target descriptors.
-     *
-     * @return array{
-     *     identity: list<array{name: string, kind: string, nullable: bool}>,
-     *     compatibility: list<array{name: string, kind: string, nullable: bool}>
-     * }
-     */
-    protected function globalReferenceDescriptors(
-        TenantTableNode $node,
-        TenantGlobalReference $reference,
-    ): array {
-        return [
-            'identity' => $this->codec->schemaColumnsFor(
-                $node->driver,
-                $reference->targetIdentityColumns,
-                $reference->label(),
-            ),
-            'compatibility' => $this->codec->schemaColumnsFor(
-                $node->driver,
-                $reference->targetCompatibilityColumns,
-                $reference->label() . ' compatibility',
-            ),
-        ];
-    }
-
-    /**
-     * Return one global morph's portable target descriptors.
-     *
-     * @return array{
-     *     identity: array{name: string, kind: string, nullable: bool},
-     *     compatibility: list<array{name: string, kind: string, nullable: bool}>
-     * }
-     */
-    protected function globalMorphDescriptors(
-        TenantTableNode $node,
-        TenantGlobalMorph $morph,
-    ): array {
-        $identity = $this->codec->schemaColumnsFor(
-            $node->driver,
-            [$morph->targetKey => $morph->targetKeyMetadata],
-            $morph->label(),
-        );
-
-        return [
-            'identity' => $identity[0],
-            'compatibility' => $this->codec->schemaColumnsFor(
-                $node->driver,
-                $morph->targetCompatibilityColumns,
-                $morph->label() . ' compatibility',
-            ),
-        ];
     }
 
     /**
@@ -1687,7 +1630,7 @@ class TenantExporter
             );
 
             foreach ($node->globalReferences as $reference) {
-                $descriptors = $this->globalReferenceDescriptors(
+                $descriptors = $this->codec->globalReferenceDescriptors(
                     $node,
                     $reference,
                 );
@@ -1700,7 +1643,7 @@ class TenantExporter
             }
 
             foreach ($node->globalMorphs as $morph) {
-                $descriptors = $this->globalMorphDescriptors(
+                $descriptors = $this->codec->globalMorphDescriptors(
                     $node,
                     $morph,
                 );

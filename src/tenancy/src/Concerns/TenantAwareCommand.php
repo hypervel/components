@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Concerns;
 
 use Hypervel\Console\Command;
+use Hypervel\Coroutine\Coroutine;
+use Hypervel\Support\Defer\DeferredCallback;
+use Hypervel\Support\Defer\DeferredCallbackCollection;
 use Hypervel\Tenancy\Contracts\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantRepository;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
+use Throwable;
 
 /**
  * @phpstan-require-extends Command
@@ -135,6 +139,26 @@ trait TenantAwareCommand
         // carry a previous tenant's status into this handler lifecycle.
         $this->exitCode = self::SUCCESS;
 
-        return parent::executeCommand($input, $output);
+        $callbacks = $this->getHypervel()->make(DeferredCallbackCollection::class);
+
+        return $callbacks->withScope(function () use ($callbacks, $input, $output): int {
+            try {
+                $status = parent::executeCommand($input, $output);
+            } catch (Throwable $exception) {
+                if (! Coroutine::causedByCancellation($exception)) {
+                    try {
+                        $callbacks->invokeWhen(static fn (DeferredCallback $callback): bool => $callback->always);
+                    } catch (Throwable $cleanupFailure) {
+                        throw Coroutine::preferCancellation($exception, $cleanupFailure);
+                    }
+                }
+
+                throw $exception;
+            }
+
+            $callbacks->invokeWhen(static fn (DeferredCallback $callback): bool => $status === self::SUCCESS || $callback->always);
+
+            return $status;
+        });
     }
 }

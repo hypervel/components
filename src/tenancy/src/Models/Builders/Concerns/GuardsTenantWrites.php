@@ -13,6 +13,7 @@ use Hypervel\Support\Collection;
 use Hypervel\Tenancy\Exceptions\TenancyException;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Exceptions\TenantMismatchException;
+use Hypervel\Tenancy\Support\TenantColumn;
 
 /**
  * Enforce tenant ownership and frozen-state rules on bulk Eloquent writes.
@@ -411,8 +412,7 @@ trait GuardsTenantWrites
                 continue;
             }
 
-            $segments = explode('.', explode('->', $name, 2)[0]);
-            if (strcasecmp(end($segments), $this->tenantColumn()) === 0) {
+            if (TenantColumn::isOwnershipColumn($name)) {
                 throw TenantMismatchException::onOwnershipColumnWrite(
                     $this->getModel()::class,
                     $this->tenantColumn(),

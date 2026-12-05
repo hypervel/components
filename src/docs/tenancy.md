@@ -493,6 +493,10 @@ public function tags(): BelongsToMany
 }
 ```
 
+Pivot writes use the tenant captured by the relationship. If you switch tenants,
+obtain a new relationship before writing. The normal tenant lifecycle checks
+also apply when attaching, updating, or detaching pivot rows.
+
 The related and pivot tables should still use composite tenant foreign keys.
 Each tenant-owned row requires its own `tenant_id`; ownership is not inferred
 through a relationship.
@@ -1523,12 +1527,13 @@ public function exportable(Builder $query): Builder
 }
 ```
 
-The constraint is applied to the tenant's rows as they are read, so expired
-rows are never exported. To skip rows the destination does not keep, return
-`null` from `import`. Skipped rows are counted separately from inserted ones,
-and a resumed import treats them as done. The counts, by table, are available
-on the `TenantImported` event's `skippedRows` property. Never skip a row that
-other imported rows reference through a foreign key.
+The constraint applies to the tenant rows and to their global dependencies.
+Rows excluded by the filter do not add dependencies to the archive. To skip
+rows the destination does not keep, return `null` from `import`. Skipped rows
+are counted separately from inserted ones, and a resumed import treats them as
+done. The counts, by table, are available on the `TenantImported` event's
+`skippedRows` property. Never skip a row that other imported rows reference
+through a foreign key.
 
 <a name="schema-checks"></a>
 ### Schema Checks
@@ -2855,7 +2860,8 @@ php artisan tenants:run 'scout:import App\\Models\\Deploy' --all-tenants
 ```
 
 Double any backslashes because the console parses the quoted value a second
-time.
+time. Pass `--no-interaction` to `tenants:run` to run the nested command
+without prompts.
 
 <a name="tenant-aware-application-commands"></a>
 ### Tenant-Aware Application Commands
@@ -2885,6 +2891,8 @@ The trait adds the `--tenant` and `--all-tenants` options and requires exactly
 one of them. A tenant may be selected by UUID or slug. When using
 `--all-tenants`, the command continues after an individual tenant fails,
 displays a summary, and returns a failing exit status if any tenant failed.
+Deferred callbacks run in the context of the tenant that registered them,
+before the command moves on to another tenant.
 
 <a name="testing"></a>
 ## Testing

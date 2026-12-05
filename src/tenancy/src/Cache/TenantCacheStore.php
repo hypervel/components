@@ -149,7 +149,7 @@ class TenantCacheStore implements LockProvider, Store
         }
 
         foreach (array_keys($this->store->all(unserialize: false)) as $key) {
-            if (str_starts_with($key, $prefix)) {
+            if (is_string($key) && str_starts_with($key, $prefix)) {
                 $this->store->forget($key);
             }
         }

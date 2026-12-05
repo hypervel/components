@@ -91,6 +91,7 @@ class ExplainHostCommandTest extends TestCase
             'host' => 'alternate.test',
         ])
             ->expectsOutputToContain('redirect')
+            ->expectsOutputToContain($tenant->id)
             ->expectsOutputToContain('https://primary.test/')
             ->expectsOutputToContain('301')
             ->assertSuccessful();

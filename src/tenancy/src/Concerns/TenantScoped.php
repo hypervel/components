@@ -16,6 +16,7 @@ use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Models\Builders\TenantEloquentBuilder;
+use Hypervel\Tenancy\Models\Relations\TenantBelongsToMany;
 use Hypervel\Tenancy\Models\Scopes\TenantScope;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Observers\TenantScopedObserver;
@@ -76,7 +77,7 @@ trait TenantScoped
      *
      * @param class-string<TRelatedModel> $related
      * @param null|class-string<Model>|string $table
-     * @return BelongsToMany<TRelatedModel, $this, \Hypervel\Database\Eloquent\Relations\Pivot>
+     * @return TenantBelongsToMany<TRelatedModel, $this>
      */
     public function tenantBelongsToMany(
         string $related,
@@ -87,22 +88,23 @@ trait TenantScoped
         ?string $relatedKey = null,
         ?string $relation = null,
     ): BelongsToMany {
-        $tenantKey = Container::getInstance()
-            ->make(TenancyManager::class)
-            ->tenantKey()
-            ?? throw TenantContextMissingException::forPivotRelation(
-                static::class,
-            );
+        $tenancy = Container::getInstance()->make(TenancyManager::class);
+        $tenantKey = $tenancy->tenantKey() ?? throw TenantContextMissingException::forPivotRelation(static::class);
+        $instance = $this->newRelatedInstance($related);
+        $relation ??= debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 2)[1]['function'] ?? null;
 
-        return $this->belongsToMany(
-            $related,
-            $table,
-            $foreignPivotKey,
-            $relatedPivotKey,
-            $parentKey,
-            $relatedKey,
+        return new TenantBelongsToMany(
+            $instance->newQuery(),
+            $this,
+            $table ?? $this->joiningTable($related, $instance),
+            $foreignPivotKey ?: $this->getForeignKey(),
+            $relatedPivotKey ?: $instance->getForeignKey(),
+            $parentKey ?: $this->getKeyName(),
+            $relatedKey ?: $instance->getKeyName(),
             $relation,
-        )->withPivotValue('tenant_id', $tenantKey);
+            $tenancy,
+            $tenantKey,
+        );
     }
 
     /**

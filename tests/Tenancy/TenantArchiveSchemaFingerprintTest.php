@@ -35,6 +35,8 @@ class TenantArchiveSchemaFingerprintTest extends TestCase
             $this->node(
                 table: 'tenants',
                 driver: 'pgsql',
+                transformer: TenantRootTransformer::class,
+                transformerVersion: '2',
                 columns: [
                     'id' => $this->column('id', 'uuid', 'uuid'),
                     'name' => $this->column('name', 'varchar', 'varchar'),

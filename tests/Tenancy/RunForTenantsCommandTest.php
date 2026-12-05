@@ -18,10 +18,8 @@ use Hypervel\Tenancy\TenantRepository;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\StringInput;
 use Symfony\Component\Console\Output\BufferedOutput;
-use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
 
 class RunForTenantsCommandTest extends TestCase
@@ -48,24 +46,17 @@ class RunForTenantsCommandTest extends TestCase
         $repository->expects('findByKeyOrSlug')
             ->with('acme')
             ->returns($target);
-        $kernel = Double::for(Kernel::class)->strict();
-        $kernel->expects('handle')
-            ->resolves(function (
-                InputInterface $input,
-                OutputInterface $output,
-            ) use ($manager, $target): int {
-                $this->assertSame('cache:clear', $input->getFirstArgument());
-                $this->assertSame(
-                    'tenant',
-                    $input->getParameterOption('--store'),
-                );
-                $this->assertSame($target, $manager->tenant());
+        $kernel = $this->app->make(Kernel::class);
+        $observed = [];
+        $kernel->command('tenancy:test-input {phrase} {literal}', function () use ($manager, &$observed): int {
+            $observed = [$manager->tenantKey(), $this->input->isInteractive(), $this->argument('phrase'), $this->argument('literal')];
 
-                return 9;
-            });
+            return 9;
+        });
+        $startedAt = $kernel->commandStartedAt();
         $this->app->instance(TenancyManager::class, $manager);
         $this->app->instance(TenantRepository::class, $repository);
-        $this->app->instance(Kernel::class, $kernel);
+        $commandLine = 'tenancy:test-input "two words" -- -literal';
         $command = new RunForTenantsCommand;
 
         if ($registered) {
@@ -76,18 +67,20 @@ class RunForTenantsCommandTest extends TestCase
             );
             $application->addCommand($command);
             $status = $application->run(
-                new StringInput('tenants:run "cache:clear --store=tenant" --tenant=acme'),
+                new StringInput("tenants:run '{$commandLine}' --tenant=acme --no-interaction"),
                 new BufferedOutput,
             );
         } else {
             $command->setHypervel($this->app);
             $status = (new CommandTester($command))->execute([
-                'command_line' => 'cache:clear --store=tenant',
+                'command_line' => $commandLine,
                 '--tenant' => 'acme',
-            ]);
+            ], ['interactive' => false]);
         }
 
         $this->assertSame(9, $status);
+        $this->assertSame([$target->getTenantKey(), false, 'two words', '-literal'], $observed);
+        $this->assertSame($startedAt, $kernel->commandStartedAt());
         $this->assertSame($caller, $manager->tenant());
     }
 

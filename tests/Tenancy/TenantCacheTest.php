@@ -124,7 +124,10 @@ class TenantCacheTest extends TestCase
 
         $tenancy->setTenant($first);
 
+        $backing = $this->cache()->store('tenant-backing');
+        $backing->put('123', 'central', 60);
         $this->assertTrue($cache->flush());
+        $this->assertSame('central', $backing->get('123'));
         $this->assertSame(
             ['one' => null, 'two' => null],
             $cache->many(['one', 'two']),

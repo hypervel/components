@@ -171,18 +171,23 @@ class TenantDomainCommandsTest extends TestCase
         $domain = (new TenantDomain)->newInstance([], true);
         $domain->setRawAttributes([
             'id' => '019bf92f-b6dc-789d-a287-124a68b10538',
+            'disabled_at' => '2026-01-01 00:00:00',
             'is_verified' => false,
             'is_validated' => false,
         ], true);
         $domains = Double::for(TenantDomainManager::class, override: true)->strict();
         $domains->expects('find')
-            ->times(2)
+            ->times(3)
             ->with($domain->id)
             ->returns($domain);
+        $domains->expects('enable')->returns($domain);
         $domains->expects('verify')->returns($domain);
         $domains->expects('validate')->returns($domain);
         $this->app->instance(TenantDomainManager::class, $domains->instance());
 
+        $this->artisan('tenants:domains:enable', ['domain' => $domain->id])
+            ->expectsOutputToContain("Domain [{$domain->id}] remains disabled")
+            ->assertFailed();
         $this->artisan('tenants:domains:verify', [
             'domain' => $domain->id,
         ])

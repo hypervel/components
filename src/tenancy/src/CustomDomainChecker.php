@@ -8,6 +8,7 @@ use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\Eloquent\Builder;
+use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Hypervel\Tenancy\Contracts\DnsResolver;
@@ -192,7 +193,18 @@ class CustomDomainChecker
                         function (Collection $domains) use (&$checked): void {
                             foreach ($domains as $domain) {
                                 /** @var TenantDomain $domain */
-                                $this->check($domain);
+                                try {
+                                    $this->check($domain);
+                                } catch (ModelNotFoundException $exception) {
+                                    // A domain, or its tenant, may be deleted while a DNS lookup is in flight.
+                                    if (($exception->getModel() === $domain::class && $exception->getIds() === [$domain->getKey()])
+                                        || ($exception->getModel() === $domain->tenant()->getRelated()::class && $exception->getIds() === [$domain->tenant_id])) {
+                                        continue;
+                                    }
+
+                                    throw $exception;
+                                }
+
                                 ++$checked;
                             }
                         },
@@ -214,8 +226,7 @@ class CustomDomainChecker
     ): array {
         /** @var TenantDomain $current */
         $current = $domain->newQuery()
-            ->whereKey($domain->getKey())
-            ->firstOrFail();
+            ->findOrFail($domain->getKey());
 
         if ($current->isPlatformManaged()) {
             throw InvalidDomainException::customOnly($operation);
@@ -277,15 +288,13 @@ class CustomDomainChecker
             $owner = $domain->tenant()
                 ->getRelated()
                 ->newQuery()
-                ->whereKey($domain->tenant_id)
                 ->lockForUpdate()
-                ->firstOrFail();
+                ->findOrFail($domain->tenant_id);
 
             /** @var TenantDomain $locked */
             $locked = $domain->newQuery()
-                ->whereKey($domain->getKey())
                 ->lockForUpdate()
-                ->firstOrFail();
+                ->findOrFail($domain->getKey());
 
             if (
                 Tenant::isWriteFrozenState(
@@ -302,9 +311,8 @@ class CustomDomainChecker
             $wasDisabled = $locked->disabled_at !== null;
             $now = CarbonImmutable::now();
 
-            $locked->verification_checked_at = $now;
-
             if ($verification !== null) {
+                $locked->verification_checked_at = $now;
                 $locked->verification_outcome = $verification;
 
                 if ($verification === DnsVerificationOutcome::Verified) {

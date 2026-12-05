@@ -38,6 +38,14 @@ class EnableTenantDomainCommand extends Command
         $domain = $this->domainArgument();
 
         $enabled = $this->domains->enable($domain);
+        if ($enabled->disabled_at !== null) {
+            $verification = $enabled->verification_outcome->value ?? 'unknown';
+            $validation = $enabled->validation_outcome->value ?? 'unknown';
+            $this->components->error("Domain [{$enabled->id}] remains disabled (verification: {$verification}, validation: {$validation}).");
+
+            return self::FAILURE;
+        }
+
         $this->components->info("Enabled domain [{$enabled->id}].");
 
         return self::SUCCESS;

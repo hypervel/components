@@ -47,6 +47,14 @@ class TenantMismatchException extends TenancyException
     }
 
     /**
+     * Create an exception for a pivot relation used under another tenant.
+     */
+    public static function forPivotRelation(string $model, string $captured, string $current): self
+    {
+        return new self("The [{$model}] pivot relation was opened for tenant [{$captured}], but tenant [{$current}] is current. Get the relation again inside the intended tenant context.");
+    }
+
+    /**
      * Create an exception for an ownership-column write.
      */
     public static function onOwnershipColumnWrite(
