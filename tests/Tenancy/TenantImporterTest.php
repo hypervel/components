@@ -914,8 +914,33 @@ class TenantImporterTest extends TestCase
         );
     }
 
+    public function testReplaysNativeSqliteJsonNumbersWithoutAcceptingAChangedRow(): void
+    {
+        $this->createOwnedTable('import_amounts', static function (Blueprint $table): void {
+            $table->rawColumn('amount', 'json');
+        });
+        $tenantKey = $this->createArchivedTenant()->getTenantKey();
+        $node = array_find($this->app->make(TenantTableGraph::class)->tables(), static fn (TenantTableNode $node): bool => $node->table === 'import_amounts');
+        $this->assertInstanceOf(TenantTableNode::class, $node);
+
+        $rows = [
+            ['id' => (string) Str::uuid7(), 'tenant_id' => $tenantKey, 'amount' => '0.1000000000000000001'],
+            ['id' => (string) Str::uuid7(), 'tenant_id' => $tenantKey, 'amount' => '1.0000000000000002'],
+        ];
+        $importer = $this->app->make(InspectableTenantImporter::class);
+        $importer->insertRows($node, $tenantKey, $rows);
+        $importer->insertRows($node, $tenantKey, $rows);
+        $this->assertSame(2, DB::table('import_amounts')->count());
+
+        DB::table('import_amounts')->where('id', $rows[1]['id'])->update(['amount' => '1.0000000000000004']);
+        $this->expectException(TenantImportException::class);
+        $this->expectExceptionMessage('conflicts with the archive-owned projection');
+        $importer->insertRows($node, $tenantKey, $rows);
+    }
+
     public function testRestartedImportFinishesDiscardBeforeRebuildingTheShell(): void
     {
+        config(['tenancy.redis.purge_connections' => []]);
         $tenant = $this->createArchivedTenant();
         $path = TenantArchivePath::from('imports/restarted-discard');
         $manifest = $this->export($tenant, $path);

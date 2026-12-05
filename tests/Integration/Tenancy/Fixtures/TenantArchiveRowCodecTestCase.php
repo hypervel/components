@@ -8,6 +8,7 @@ use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\Schema\Builder;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveRowCodec;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveSQLiteNumbers;
 use Hypervel\Tenancy\Database\Graph\TenantTableNode;
 use Hypervel\Tenancy\Enums\PurgeStrategy;
 use Hypervel\Testbench\TestCase;
@@ -83,9 +84,12 @@ abstract class TenantArchiveRowCodecTestCase extends TestCase
                 (array) $destinationRow,
             );
 
+            $expected = $destinationDriver === 'sqlite'
+                ? TenantArchiveSQLiteNumbers::project($destination, $codec, $destinationNode->columns, [$archiveRow], $destinationTable)[0]
+                : $archiveRow;
             $this->assertTrue($codec->matches(
                 $destinationNode,
-                $archiveRow,
+                $expected,
                 $destinationArchiveRow,
             ));
             $this->assertDestinationNormalization(

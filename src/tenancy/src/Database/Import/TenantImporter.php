@@ -25,6 +25,7 @@ use Hypervel\Tenancy\Database\Archive\TenantArchiveObjectReader;
 use Hypervel\Tenancy\Database\Archive\TenantArchivePath;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveRowCodec;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveSchemaFingerprint;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveSQLiteNumbers;
 use Hypervel\Tenancy\Database\Archive\TenantDomainTransformer;
 use Hypervel\Tenancy\Database\DataOperationPreflight;
 use Hypervel\Tenancy\Database\Graph\TenantGlobalMorph;
@@ -970,7 +971,18 @@ class TenantImporter
             )] = $databaseRow;
         }
 
-        foreach ($facts as $fact) {
+        $compatibilityRows = [];
+        if ($node->driver === 'sqlite' && $compatibilityColumns !== []) {
+            $compatibilityRows = TenantArchiveSQLiteNumbers::project(
+                $this->connection(),
+                $this->codec,
+                $compatibilityColumns,
+                array_column($facts, 'compatibility'),
+                "{$label} compatibility",
+            );
+        }
+
+        foreach ($facts as $index => $fact) {
             $key = $this->codec->columnsIdentity(
                 $node->driver,
                 $identityColumns,
@@ -1007,7 +1019,7 @@ class TenantImporter
             if (! $this->codec->matchesColumns(
                 $node->driver,
                 $compatibilityColumns,
-                $fact['compatibility'],
+                $compatibilityRows[$index] ?? $fact['compatibility'],
                 $actual,
                 "{$label} compatibility",
             )) {
@@ -1045,6 +1057,7 @@ class TenantImporter
                 continue;
             }
 
+            $transformed['identity'] = $this->codec->portableKeyIdentity($node, $transformed['canonical']);
             $prepared[] = $transformed;
         }
 
@@ -1052,12 +1065,18 @@ class TenantImporter
         $inserts = [];
         $cacheKeys = [];
 
-        foreach ($prepared as $row) {
-            $identity = $this->codec->portableKeyIdentity(
-                $node,
-                $row['canonical'],
-            );
-            $actual = $existing[$identity] ?? null;
+        $comparisons = [];
+        if ($node->driver === 'sqlite' && $existing !== []) {
+            foreach ($prepared as $index => $row) {
+                if (isset($existing[$row['identity']])) {
+                    $comparisons[$index] = array_diff_key($row['canonical'], array_flip($row['destination_owned']));
+                }
+            }
+            $comparisons = TenantArchiveSQLiteNumbers::project($this->connection(), $this->codec, $node->columns, $comparisons, $node->table);
+        }
+
+        foreach ($prepared as $index => $row) {
+            $actual = $existing[$row['identity']] ?? null;
 
             if ($node->table === $this->domainTable()) {
                 $cacheKeys[] = $this->repository->domainCacheKey(
@@ -1068,6 +1087,8 @@ class TenantImporter
                     (string) $row['canonical']['type'],
                 );
             }
+
+            $row['canonical'] = $comparisons[$index] ?? $row['canonical'];
 
             // Restore writes all deferred columns together. A replay may see the
             // initial nulls or the exact values already restored from this archive.

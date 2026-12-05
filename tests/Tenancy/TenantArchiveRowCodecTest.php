@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Tenancy;
 
+use Hypervel\Database\SQLiteConnection;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveRowCodec;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveSQLiteNumbers;
 use Hypervel\Tenancy\Database\Graph\TenantTableNode;
 use Hypervel\Tenancy\Enums\PurgeStrategy;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tests\TestCase;
+use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 class TenantArchiveRowCodecTest extends TestCase
@@ -767,36 +770,72 @@ class TenantArchiveRowCodecTest extends TestCase
         ];
     }
 
-    /**
-     * Compare SQLite decimal families through integer-or-binary64 storage.
-     */
-    public function testSQLiteDecimalFamilyUsesPhysicalStorageSemantics(): void
+    public function testExportedFloatsKeepTheirPrecisionRegardlessOfPhpSerializationSettings(): void
     {
-        $numeric = $this->node('sqlite', [
-            $this->column('value', 'numeric', 'numeric'),
-        ]);
-        $decimal = $this->node('sqlite', [
-            $this->column('value', 'decimal(30, 10)', 'decimal'),
-        ]);
-        $postgres = $this->node('pgsql', [
-            $this->column('value', 'numeric', 'numeric'),
-        ]);
+        $node = $this->node('sqlite', [$this->column('value', 'real', 'real')]);
+        $precision = ini_set('serialize_precision', '5');
 
-        $this->assertFalse($this->codec()->matches(
-            $numeric,
-            ['value' => '9223372036854775807'],
-            ['value' => '9223372036854775806'],
-        ));
-        $this->assertTrue($this->codec()->matches(
-            $numeric,
-            ['value' => '9223372036854775809'],
-            ['value' => '9223372036854775808'],
-        ));
-        $this->assertTrue($this->codec()->matches(
-            $decimal,
-            ['value' => '10000000000000001e-16'],
-            ['value' => '1'],
-        ));
+        try {
+            $row = $this->codec()->export($node, ['value' => 8226956836.053617]);
+            $this->assertSame('8226956836053617e-6', $row['value']);
+        } finally {
+            ini_set('serialize_precision', $precision);
+        }
+    }
+
+    public function testSqliteArchivePreservesIntegerDigitsAcrossNumericAndJsonColumns(): void
+    {
+        $database = new PDO('sqlite::memory:');
+        $database->exec('create table records (amount numeric, document json)');
+        $node = $this->node('sqlite', [
+            $this->column('amount', 'numeric', 'numeric'),
+            $this->column('document', 'json', 'json'),
+        ]);
+        $integer = 1234567890123456780;
+        $codec = $this->codec();
+        $row = $codec->export($node, ['amount' => $integer, 'document' => $integer]);
+        $this->assertSame(['amount' => '123456789012345678e1', 'document' => (string) $integer], $row);
+
+        $database->prepare('insert into records values (:amount, :document)')->execute($codec->import($node, $row));
+        $this->assertSame([$integer, $integer], $database->query('select * from records')->fetch(PDO::FETCH_NUM));
+    }
+
+    #[DataProvider('sqliteStorageComparisons')]
+    public function testSqliteComparisonUsesTheStoredNumber(string $type, string $expected, string $destinationInput, bool $matches): void
+    {
+        $pdo = new PDO('sqlite::memory:');
+        $pdo->exec("create table records (value {$type})");
+        $pdo->prepare('insert into records values (?)')->execute([$destinationInput]);
+        $node = $this->node('sqlite', [$this->column('value', $type, $type)]);
+        $codec = $this->codec();
+        [$projection] = TenantArchiveSQLiteNumbers::project(
+            new SQLiteConnection($pdo),
+            $codec,
+            $node->columns,
+            [['value' => $expected]],
+            'records',
+        );
+        $actual = $codec->export($node, $pdo->query('select value from records')->fetch(PDO::FETCH_ASSOC));
+        $this->assertSame($matches, $codec->matches($node, $projection, $actual));
+    }
+
+    public static function sqliteStorageComparisons(): iterable
+    {
+        yield 'adjacent int64 values' => ['numeric', '9223372036854775807', '9223372036854775806', false];
+        yield 'integer overflow to REAL' => ['numeric', '9223372036854775809', '9223372036854775808', true];
+        yield 'decimal rounds to one' => ['decimal', '10000000000000001e-16', '1', true];
+        yield 'SQLite real parser' => ['real', '8226956836053617e-6', '8226956836053617e-6', true];
+        yield 'neighboring doubles' => ['real', '10000000000000002e-16', '1.0000000000000004', false];
+        yield 'padded top-level JSON number' => ['json', " 0.1000000000000000001\n", '0.1', true];
+        yield 'unrounded nested JSON number' => ['jsonb', '[0.1000000000000000001]', '[0.1]', false];
+        yield 'JSON integer after the binary64 boundary' => ['json', '9007199254740993', '9007199254740992', false];
+        yield 'JSON decimal stored as an integer' => ['json', '9007199254740993.0', '9007199254740992', true];
+        yield 'int64 minimum in both storage classes' => ['jsonb', '-9223372036854775808.0', '-9223372036854775808', true];
+    }
+
+    public function testPostgresNumericKeepsAdjacentLargeIntegersDistinct(): void
+    {
+        $postgres = $this->node('pgsql', [$this->column('value', 'numeric', 'numeric')]);
         $this->assertFalse($this->codec()->matches(
             $postgres,
             ['value' => '9223372036854775809'],

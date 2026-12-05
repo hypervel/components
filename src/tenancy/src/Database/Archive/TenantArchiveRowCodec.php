@@ -232,6 +232,34 @@ class TenantArchiveRowCodec
     }
 
     /**
+     * Return the SQLite affinity when a comparison needs native text-to-number conversion.
+     *
+     * @param array{name: string, type: string, type_name: string, nullable: bool} $column
+     * @return null|'numeric'|'real'
+     */
+    public function sqliteComparisonAffinity(array $column, mixed $value, string $label): ?string
+    {
+        if (! is_string($value) || ! is_numeric($value)) {
+            return null;
+        }
+
+        if ($this->isJsonColumn($column)) {
+            $literal = trim($this->importJson($label, $column, $value));
+
+            return $this->signedInt64($literal) === $literal ? null : 'numeric';
+        }
+
+        $kind = $this->portableKindFor('sqlite', $label, $column);
+        if ($kind !== 'float' && $kind !== 'decimal') {
+            return null;
+        }
+
+        $this->importNumber($label, $column, $value);
+
+        return $kind === 'float' ? 'real' : ($this->signedInt64($value) === null ? 'numeric' : null);
+    }
+
+    /**
      * Compare equally projected canonical rows using destination semantics.
      *
      * @param array<string, mixed> $expected
@@ -439,7 +467,7 @@ class TenantArchiveRowCodec
      *
      * @param array{name: string, type: string, type_name: string, nullable: bool} $column
      */
-    protected function exportValue(
+    public function exportValue(
         string $driver,
         string $label,
         array $column,
@@ -455,6 +483,13 @@ class TenantArchiveRowCodec
             }
 
             return null;
+        }
+
+        if ($driver === 'sqlite' && is_float($value) && floor($value) === $value
+            && $value >= -self::SIGNED_64_BIT_BOUND && $value < self::SIGNED_64_BIT_BOUND
+            && ($this->isJsonColumn($column) || $this->portableKindFor($driver, $label, $column) === 'decimal')) {
+            // NUMERIC affinity may return the same integral value as either INTEGER or REAL.
+            $value = (int) $value;
         }
 
         if ($this->isJsonColumn($column)) {
@@ -511,13 +546,16 @@ class TenantArchiveRowCodec
             return $this->importJson($label, $column, $value);
         }
 
-        return match ($this->portableKindFor($driver, $label, $column)) {
+        $kind = $this->portableKindFor($driver, $label, $column);
+
+        return match ($kind) {
             'boolean' => $this->importBoolean($label, $column, $value),
             'integer' => $this->importInteger($label, $column, $value),
             'decimal', 'float' => $this->importNumber(
                 $label,
                 $column,
                 $value,
+                expandInteger: $driver === 'sqlite' && $kind === 'decimal',
             ),
             'binary' => $this->importBinary(
                 $driver,
@@ -606,19 +644,8 @@ class TenantArchiveRowCodec
 
         $kind = $this->portableKindFor($driver, $label, $column);
 
-        if ($kind === 'integer') {
+        if ($kind === 'integer' || $kind === 'decimal') {
             return $expected === $actual;
-        }
-
-        if ($kind === 'decimal') {
-            return $driver === 'sqlite'
-                ? $this->sqliteNumericMatches(
-                    $label,
-                    $column,
-                    $expected,
-                    $actual,
-                )
-                : $expected === $actual;
         }
 
         if ($kind === 'float') {
@@ -924,10 +951,7 @@ class TenantArchiveRowCodec
                 );
             }
 
-            $value = json_encode(
-                $value,
-                JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR,
-            );
+            $value = Number::toString($value);
         }
 
         if (! is_string($value)) {
@@ -955,6 +979,7 @@ class TenantArchiveRowCodec
         string $label,
         array $column,
         mixed $value,
+        bool $expandInteger = false,
     ): string {
         if (! is_string($value)) {
             $this->invalidValueFor(
@@ -981,7 +1006,8 @@ class TenantArchiveRowCodec
             );
         }
 
-        return $value;
+        // SQLite parses exponent notation through binary64 even for an exact int64.
+        return $expandInteger ? ($this->signedInt64($value) ?? $value) : $value;
     }
 
     /**
@@ -1157,11 +1183,14 @@ class TenantArchiveRowCodec
         array $column,
         mixed $value,
     ): string {
-        if (
-            $driver === 'sqlite'
-            && (is_int($value) || is_float($value))
-        ) {
-            return $this->exportNumber($label, $column, $value);
+        if ($driver === 'sqlite') {
+            if (is_int($value)) {
+                return (string) $value;
+            }
+
+            if (is_float($value)) {
+                return $this->exportNumber($label, $column, $value);
+            }
         }
 
         if (! is_string($value)) {
@@ -1373,46 +1402,6 @@ class TenantArchiveRowCodec
         }
 
         return $expected === $actual;
-    }
-
-    /**
-     * Compare two SQLite NUMERIC-affinity values.
-     *
-     * @param array{name: string, type: string, type_name: string, nullable: bool} $column
-     */
-    protected function sqliteNumericMatches(
-        string $label,
-        array $column,
-        mixed $expected,
-        mixed $actual,
-    ): bool {
-        if (! is_string($expected) || ! is_string($actual)) {
-            $this->invalidValueFor(
-                $label,
-                $column['name'],
-                'canonical numeric values must be strings',
-                archive: true,
-            );
-        }
-
-        $expectedInteger = $this->signedInt64($expected);
-        $actualInteger = $this->signedInt64($actual);
-
-        if ($expectedInteger !== null && $actualInteger !== null) {
-            return $expectedInteger === $actualInteger;
-        }
-
-        return $this->floatKey(
-            $label,
-            $column,
-            $expected,
-            binary32: false,
-        ) === $this->floatKey(
-            $label,
-            $column,
-            $actual,
-            binary32: false,
-        );
     }
 
     /**

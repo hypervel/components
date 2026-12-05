@@ -31,7 +31,8 @@ function test(?string $key, array $keys, array $someKeys, array $named, array $t
     assertType('(array|string)', trans(...$someKeys));
     assertType('array|string|null', __(...$keys));
     assertType('(array|string)', __(...$someKeys));
-    assertType('array|Hypervel\Translation\Translator|string', trans(...$keys, replace: []));
+    // @TODO: Restore Translator in the expected type once the minimum PHPStan version includes the fix for https://github.com/phpstan/phpstan/issues/15962.
+    assertType('array|string', trans(...$keys, replace: []));
 
     // The key is omitted only when every leading unpacked list is empty.
     assertType('array|Hypervel\Translation\Translator|string', trans(...$keys, ...$keys));
