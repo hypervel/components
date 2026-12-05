@@ -20,7 +20,7 @@ use Hypervel\Contracts\Events\Dispatcher as EventDispatcher;
 use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Contracts\Http\Kernel as KernelContract;
 use Hypervel\Contracts\Security\SecurityEvent;
-use Hypervel\Core\Events\AfterWorkerStart;
+use Hypervel\Core\Events\BeforeMainServerStart;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Filesystem\FilesystemManager;
 use Hypervel\Http\Middleware\HandleCors;
@@ -200,7 +200,16 @@ class TenancyServiceProvider extends ServiceProvider
         Router $router,
         KernelContract $kernel,
     ): void {
-        $this->registerRuntimeInitialization($events);
+        $this->app->booted(fn () => $this->app->make(TenancyRuntimeInitializer::class)->initialize());
+
+        $events->listen(BeforeMainServerStart::class, function (): void {
+            $domain = $this->app->make(SurfaceMatcher::class)->landlordRegistrableDomain();
+
+            if ($domain !== null) {
+                $this->app->make(TenantRepository::class)->ensureLandlordDomainIsAvailable($domain);
+            }
+        });
+
         $events->listen([
             CrossTenantSessionAttempt::class,
             CrossTenantTokenAttempt::class,
@@ -350,32 +359,6 @@ class TenancyServiceProvider extends ServiceProvider
         }
 
         $this->registerSchedule($config);
-    }
-
-    /**
-     * Register config-dependent runtime initialization.
-     */
-    protected function registerRuntimeInitialization(
-        EventDispatcher $events,
-    ): void {
-        if ($this->app->runningInConsole()) {
-            $this->app->booted(
-                fn () => $this->app
-                    ->make(TenancyRuntimeInitializer::class)
-                    ->initialize(),
-            );
-
-            return;
-        }
-
-        $events->listen(
-            AfterWorkerStart::class,
-            function (AfterWorkerStart $event): void {
-                $this->app
-                    ->make(TenancyRuntimeInitializer::class)
-                    ->initializeWorker();
-            },
-        );
     }
 
     /**

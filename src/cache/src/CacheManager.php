@@ -687,11 +687,8 @@ class CacheManager implements FactoryContract
     /**
      * Register classes that cache stores may unserialize.
      *
-     * The resolver contributes to the worker-lifetime cache policy and is
-     * evaluated when the application finishes booting in console processes, when
-     * a Swoole worker starts, or before a custom server process
-     * starts handling work. An earlier cache read evaluates the current
-     * contributions without memoizing them.
+     * The resolver is evaluated after the providers boot. Earlier cache reads
+     * evaluate the current contributions without memoizing them.
      *
      * @param Closure(): array<array-key, class-string> $resolver
      * @return $this

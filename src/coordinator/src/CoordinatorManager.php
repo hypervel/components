@@ -22,6 +22,14 @@ class CoordinatorManager
     }
 
     /**
+     * Determine whether the coordinator has been initialized.
+     */
+    public static function has(string $identifier): bool
+    {
+        return isset(static::$container[$identifier]);
+    }
+
+    /**
      * Get a coordinator by its identifier, creating one if it doesn't exist.
      */
     public static function until(string $identifier): Coordinator

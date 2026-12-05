@@ -12,6 +12,8 @@ use Hypervel\Contracts\ConnectionPool\Connection;
 use Hypervel\Contracts\ConnectionPool\ConnectionPool;
 use Hypervel\Contracts\Debug\ExceptionHandler as ExceptionHandlerContract;
 use Hypervel\Contracts\Log\StdoutLoggerInterface;
+use Hypervel\Coordinator\Constants;
+use Hypervel\Coordinator\CoordinatorManager;
 use Hypervel\Coordinator\Timer;
 use Hypervel\Coroutine\Coroutine as FrameworkCoroutine;
 use Hypervel\Engine\Channel;
@@ -32,6 +34,7 @@ use Redis;
 use RedisCluster;
 use ReflectionProperty;
 use RuntimeException;
+use Swoole\Coroutine as SwooleCoroutine;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
@@ -58,6 +61,54 @@ class RedisPoolHeartbeatTest extends TestCase
         }
 
         parent::tearDown();
+    }
+
+    public function testSynchronousPoolStartsMaintenanceWhenBorrowedByACommand(): void
+    {
+        $pool = $this->createPool(['heartbeat_interval' => 60.0, 'idle_check_interval' => 60.0]);
+        $pool->start();
+        $pool->borrow()->release();
+        $this->assertSame(0, Timer::stats()['num']);
+
+        for ($invocation = 0; $invocation < 2; ++$invocation) {
+            try {
+                run(function () use ($pool): void {
+                    CoordinatorManager::initialize(Constants::COMMAND_EXIT);
+                    try {
+                        $pool->borrow()->release();
+                        $this->assertSame(2, Timer::stats()['num']);
+                    } finally {
+                        CoordinatorManager::until(Constants::COMMAND_EXIT)->resume();
+                    }
+
+                    $pool->borrow()->release();
+                });
+            } finally {
+                CoordinatorManager::clear(Constants::COMMAND_EXIT);
+            }
+
+            $this->assertSame(0, Timer::stats()['num']);
+        }
+    }
+
+    public function testBorrowDuringWorkerExitDoesNotStartMaintenance(): void
+    {
+        $pool = $this->createPool(['heartbeat_interval' => 60.0, 'idle_check_interval' => 60.0]);
+        $pool->start();
+        $pool->borrow()->release();
+
+        $createdCoroutines = null;
+        run(function () use ($pool, &$createdCoroutines): void {
+            CoordinatorManager::until(Constants::WORKER_EXIT)->resume();
+            try {
+                $lastCoroutine = SwooleCoroutine::stats()['coroutine_last_cid'];
+                $pool->borrow()->release();
+                $createdCoroutines = SwooleCoroutine::stats()['coroutine_last_cid'] - $lastCoroutine;
+            } finally {
+                CoordinatorManager::clear(Constants::WORKER_EXIT);
+            }
+        });
+        $this->assertSame(0, $createdCoroutines);
     }
 
     public function testDisabledHeartbeatDoesNotStartTimer(): void

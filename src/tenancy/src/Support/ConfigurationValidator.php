@@ -52,7 +52,7 @@ class ConfigurationValidator
     }
 
     /**
-     * Validate configuration that is safe to inspect at worker boot.
+     * Validate configuration that is safe to inspect when the application boots.
      */
     public function validate(): void
     {

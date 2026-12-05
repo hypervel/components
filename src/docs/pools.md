@@ -461,7 +461,7 @@ The base pool enforces `max_connections` and `wait_timeout`, and uses `min_retai
 
 Connections are created when first needed, up to `max_connections`. The retained minimum controls trimming; it does not prewarm the pool or replenish discarded connections.
 
-Database and Redis managers call `start()` after pool initialization succeeds. When constructing a pool yourself, call `start()` to enable its configured background maintenance. You may borrow and release connections before starting it. Repeated calls do not create duplicate timers.
+Database and Redis managers call `start()` after pool initialization succeeds. When constructing a pool yourself, call `start()` to enable its configured background maintenance. You may borrow and release connections before starting it. If started outside a coroutine, the pool defers its background timers until a coroutine borrows a connection. Repeated calls do not create duplicate timers.
 
 When customizing pool resolution, ensure the container returns an open pool; throw an exception if initialization fails.
 

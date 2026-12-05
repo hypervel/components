@@ -16,6 +16,7 @@ use Hypervel\Contracts\ConnectionPool\ConnectionPool as ConnectionPoolContract;
 use Hypervel\Contracts\ConnectionPool\UsageTracker;
 use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Log\StdoutLoggerInterface;
+use Hypervel\Coordinator\Constants;
 use Hypervel\Coordinator\Timer;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Coroutine\PoolChannel;
@@ -225,7 +226,7 @@ class ConnectionPoolTest extends TestCase
         $connection = $pool->borrow();
         $pool->release($connection);
         $timer = Double::for(Timer::class)->strict();
-        $timer->expects('tick')->with(1.0, Argument::type('callable'))->returns(1);
+        $timer->expects('tick')->with(1.0, Argument::type('callable'), Constants::WORKER_EXIT)->returns(1);
         $timer->expects('clear')->with(1)->throws(new RuntimeException('monitor cleanup failed'));
         $monitor = new IdleConnectionMonitor($pool, 1.0, $timer);
         $monitor->start();

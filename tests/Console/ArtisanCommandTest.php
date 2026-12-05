@@ -669,6 +669,28 @@ class ArtisanCommandTest extends TestCase
         $this->artisan('silent-command')->assertSuccessful();
     }
 
+    public function testOwnedCommandStopsPoolMaintenanceAndLetsApplicationTimersFinish(): void
+    {
+        $directory = ParallelTesting::tempDir('CommandPoolMaintenance');
+        $files = new Filesystem;
+        $files->ensureDirectoryExists($directory);
+        $database = $directory . '/database.sqlite';
+        touch($database);
+
+        try {
+            $process = new Process(
+                [PHP_BINARY, __DIR__ . '/Fixtures/CommandPoolMaintenance.php', BASE_PATH, $database],
+                timeout: 15,
+            );
+            $process->mustRun();
+
+            $this->assertStringContainsString('maintenance timers: 1', $process->getOutput());
+            $this->assertStringContainsString('application timer completed', $process->getOutput());
+        } finally {
+            $files->deleteDirectory($directory);
+        }
+    }
+
     public function testDdCapturesOutputAndExecutesTheCommandOnce(): void
     {
         $directory = ParallelTesting::tempDir('PendingCommandDdFixture');
