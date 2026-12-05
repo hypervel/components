@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Oidc;
 
+use Hypervel\Cache\CacheManager;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Foundation\Application;
@@ -44,6 +45,7 @@ class ServiceProviderTest extends TestCase
      */
     protected function defineEnvironment(Application $app): void
     {
+        $app->make('config')->set(['passport.cache.enabled' => true, 'passport.cache.store' => 'file']);
         Passport::useClientModel(ApplicationClient::class);
         Passport::inheritGrantAttributes(['organization_id']);
         Passport::tokensCan(['profile' => 'Application profile description', '123' => 'Numeric application scope']);
@@ -57,6 +59,16 @@ class ServiceProviderTest extends TestCase
             'response' => Passport::useAuthorizationServerResponseType(new BearerTokenResponse),
             default => null,
         };
+    }
+
+    public function testCacheRestoresTheConfiguredPassportModels(): void
+    {
+        $store = $this->app->make(CacheManager::class)->build(['driver' => 'array', 'serialize' => true]);
+        $store->put('client', Passport::client(), 60);
+        $store->put('token', Passport::token(), 60);
+
+        $this->assertInstanceOf(ApplicationClient::class, $store->get('client'));
+        $this->assertInstanceOf(Token::class, $store->get('token'));
     }
 
     #[TestWith([null, '* * * * *'])]
