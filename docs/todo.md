@@ -12,8 +12,6 @@
 
 ## Framework-wide
 
-- Investigate whether packages would benefit from a dedicated hook for validation before a server worker accepts requests. Compare it with listening to `AfterWorkerStart`, using Tenancy’s landlord-domain check as a potential consumer.
-
 - Align PHPDoc type ordering with native PHP types: keep the declared order and put `null` last. Apply the formatter change across the framework, regenerate affected facade docblocks, and verify that both the formatter and facade checks pass. [PHP CS Fixer #9895](https://github.com/PHP-CS-Fixer/PHP-CS-Fixer/pull/9895) fixes formatting of static methods with nullable intersection return types. Remove the Tenancy facade’s formatter exception once the installed release includes that fix.
 
 - Audit the entire codebase for behavior missing from its contracts, designing them as complete greenfield framework interfaces rather than copying Laravel's omissions. Add methods every conforming implementation must provide, based on real consumers and implementation semantics; keep internal helpers and implementation- or driver-specific capabilities off general contracts. Update implementations, tests and public-contract documentation together.
