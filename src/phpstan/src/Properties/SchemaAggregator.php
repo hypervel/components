@@ -732,7 +732,7 @@ class SchemaAggregator
      * Apply a body of statements, following branches and early returns.
      *
      * Each outcome of a branch applies to its own copy of the facts, and the copies merge
-     * where the outcomes join. Other control flow makes the facts it could affect unknown.
+     * where the outcomes join. Control flow that cannot be followed makes the facts it could affect unknown.
      *
      * @param PhpParser\Node\Stmt[] $stmts
      * @param Scope $scope
@@ -759,7 +759,11 @@ class SchemaAggregator
                 return [false, $this->mergeStates($returned, $this->snapshot())];
             }
 
-            // A switch that a case leaves partway, such as through a break in an if, is not followed, as loops are not.
+            if ($stmt instanceof PhpParser\Node\Stmt\Foreach_ && $scope['table'] === null && $this->applyTableLoop($stmt, $scope)) {
+                continue;
+            }
+
+            // A switch that a case leaves partway, such as through a break in an if, is not followed.
             if ($stmt instanceof PhpParser\Node\Stmt\If_ || ($stmt instanceof PhpParser\Node\Stmt\Switch_ && ! $this->leavesSwitchPartway($stmt))) {
                 [$continuing, $branchReturned] = $this->applyBranches($stmt, $scope);
                 $returned = $this->mergeStates($returned, $branchReturned);
@@ -775,6 +779,49 @@ class SchemaAggregator
         }
 
         return [true, $returned];
+    }
+
+    /**
+     * Apply a single schema operation repeated over a literal list of table names.
+     *
+     * @param Scope $scope
+     * @return bool false when the loop must be handled as unknown and no table changes have been applied
+     */
+    private function applyTableLoop(PhpParser\Node\Stmt\Foreach_ $loop, array $scope): bool
+    {
+        if (! $loop->expr instanceof PhpParser\Node\Expr\Array_ || $loop->byRef || $loop->keyVar !== null
+            || ! $loop->valueVar instanceof PhpParser\Node\Expr\Variable || ! is_string($loop->valueVar->name)
+            || count($loop->stmts) !== 1 || ! $loop->stmts[0] instanceof PhpParser\Node\Stmt\Expression) {
+            return false;
+        }
+
+        $call = $this->getSchemaCall($loop->stmts[0]->expr, $scope);
+
+        if ($call === null || $call['connection'] === null || ! in_array($call['method'], ['create', 'table'], true)) {
+            return false;
+        }
+
+        $table = $this->getArgument($call['call'], 0, 'table');
+
+        if (! $table instanceof PhpParser\Node\Expr\Variable || $table->name !== $loop->valueVar->name) {
+            return false;
+        }
+
+        $names = [];
+
+        foreach ($loop->expr->items as $item) {
+            if ($item->key !== null || $item->byRef || $item->unpack || ($name = $this->resolveName($item->value)) === null) {
+                return false;
+            }
+
+            $names[] = $name;
+        }
+
+        foreach ($names as $name) {
+            $this->alterTable($call['call'], $call['connection'], $call['method'] === 'create', $scope, tableName: $name);
+        }
+
+        return true;
     }
 
     /**
@@ -1945,11 +1992,12 @@ class SchemaAggregator
      *
      * @param Scope $scope
      * @param int $callbackPosition the position of the Blueprint callback parameter
+     * @param null|string $tableName the known table name when the call takes a loop variable
      */
-    private function alterTable(PhpParser\Node\Expr\CallLike $call, ConnectionConfig $connection, bool $creating, array $scope, int $callbackPosition = 1): void
+    private function alterTable(PhpParser\Node\Expr\CallLike $call, ConnectionConfig $connection, bool $creating, array $scope, int $callbackPosition = 1, ?string $tableName = null): void
     {
         $owner = $this->owner($connection);
-        $tableName = $this->getNameArgument($call, 0, 'table');
+        $tableName ??= $this->getNameArgument($call, 0, 'table');
 
         if ($tableName === null) {
             $owner->forget();

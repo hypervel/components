@@ -1152,6 +1152,53 @@ class SchemaAggregatorTest extends PHPStanTestCase
     }
 
     #[Test]
+    public function itAppliesSchemaCallsToEachTableInALiteralList(): void
+    {
+        $aggregator = $this->aggregate(<<<'PHP'
+            Schema::create('tenants', fn (Blueprint $table) => $table->string('slug'));
+
+            foreach (['access_tokens', 'refresh_tokens'] as $name) {
+                Schema::create($name, fn (Blueprint $table) => $table->string('token'));
+            }
+
+            foreach (['access_tokens', 'refresh_tokens'] as $name) {
+                Schema::table($name, fn (Blueprint $table) => $table->string('issuer')->nullable());
+            }
+        PHP);
+
+        foreach (['access_tokens', 'refresh_tokens'] as $name) {
+            $this->assertSame(['token' => ['string', false], 'issuer' => ['string', true]], $this->columns($aggregator, $name));
+            $this->assertTrue($this->table($aggregator, $name)->complete);
+        }
+
+        $this->assertSame(['slug' => ['string', false]], $this->columns($aggregator, 'tenants'));
+        $this->assertTrue($this->table($aggregator, 'tenants')->complete);
+    }
+
+    #[Test]
+    #[DataProvider('unknownTableLoops')]
+    public function itForgetsSchemaChangesInUnknownTableLoops(string $iteration, string $extraStatement = ''): void
+    {
+        $aggregator = $this->aggregate(<<<PHP
+            foreach ({$iteration}) {
+                {$extraStatement}
+                Schema::table(\$name, fn (Blueprint \$table) => \$table->string('issuer'));
+            }
+        PHP);
+
+        $this->assertFalse($this->schema($aggregator)->complete);
+    }
+
+    /** @return iterable<string, array{string, 1?: string}> */
+    public static function unknownTableLoops(): iterable
+    {
+        yield 'dynamic name' => ["['orders', \$this->table] as \$name"];
+        yield 'duplicate key' => ["[0 => 'orders', 0 => 'invoices'] as \$name"];
+        yield 'by reference' => ["['orders'] as &\$name"];
+        yield 'reassigned name' => ["['orders'] as \$name", '$name = $this->table;'];
+    }
+
+    #[Test]
     public function itForgetsWhatASwitchLeftPartwayChanges(): void
     {
         $members = 'public bool $flag = true; public array $items = [];';
