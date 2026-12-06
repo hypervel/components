@@ -32,7 +32,7 @@
         "php": "^8.4",
         "ext-filter": "*",
         "ext-posix": "*",
-        "ext-swoole": "^6.3.0",
+        "ext-swoole": "^6.3.0-stable",
         "hypervel/attributes": "^0.4",
         "hypervel/console": "^0.4",
         "hypervel/contracts": "^0.4",

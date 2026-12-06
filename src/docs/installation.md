@@ -66,9 +66,9 @@ You may install Swoole using [PIE](https://github.com/php/pie):
 pie install "swoole/swoole:^6.3.0" --enable-swoole-curl --enable-swoole-sqlite --enable-swoole-pgsql
 ```
 
-Swoole must be built with OpenSSL and native cURL support. The SQLite and PostgreSQL options are required to use those databases. Each option needs the matching development library (OpenSSL, libcurl, SQLite, or libpq) when Swoole is compiled. Applications using FTP disks also need `--enable-swoole-ftp`; see [FTP configuration](/docs/{{version}}/filesystem#ftp-driver-configuration).
+Building Swoole requires the OpenSSL development library. For Hypervel, enable native cURL support and install the libcurl development library. To use SQLite or PostgreSQL, enable its build option and install the corresponding SQLite or libpq development library. Applications using FTP disks also need `--enable-swoole-ftp`; see [FTP configuration](/docs/{{version}}/filesystem#ftp-driver-configuration).
 
-Once the Homebrew formula provides a Swoole version that meets the requirement above, macOS developers may install Swoole via Homebrew instead. The formula already includes the required build options. Replace `8.4` with your installed PHP version:
+On macOS, you may also install Swoole via Homebrew. The formula already includes the required build options. Replace `8.4` with your installed PHP version:
 
 ```shell
 brew tap shivammathur/extensions
@@ -81,7 +81,7 @@ You should also ensure that `swoole.use_shortname` is disabled in your `php.ini`
 swoole.use_shortname=Off
 ```
 
-Hypervel will not start while Swoole short function names are enabled. Disabling them ensures Hypervel's namespaced coroutine helpers and exception handling work correctly. Hypervel also will not start if Swoole was built without OpenSSL or native cURL support, and SQLite or PostgreSQL connections fail if Swoole was built without support for that database.
+Hypervel will not start while Swoole short function names are enabled. Disabling them ensures Hypervel's namespaced coroutine helpers and exception handling work correctly. Hypervel also will not start if Swoole was built without native cURL support, and SQLite or PostgreSQL connections fail if Swoole was built without support for that database.
 
 <a name="incompatible-extensions"></a>
 #### Incompatible Extensions

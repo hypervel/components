@@ -24,7 +24,6 @@ use Symfony\Component\Console\Output\NullOutput;
 
 use function array_filter;
 use function array_replace;
-use function defined;
 
 class ServerStartCommandTest extends TestCase
 {
@@ -246,7 +245,7 @@ class ServerStartCommandTest extends TestCase
      */
     public static function hostAndPortProvider(): array
     {
-        $cases = [
+        return [
             'hostname with port' => ['localhost:8888', 'localhost', 8888],
             'IPv4 address with port' => ['127.0.0.1:8888', '127.0.0.1', 8888],
             'IPv6 address with port' => ['[::1]:8888', '::1', 8888, null, SWOOLE_SOCK_TCP, SWOOLE_SOCK_TCP6],
@@ -257,13 +256,8 @@ class ServerStartCommandTest extends TestCase
             'port without host' => [null, '0.0.0.0', 9000, '9000'],
             'IPv4 replaces IPv6 socket' => ['127.0.0.1', '127.0.0.1', 8123, null, SWOOLE_SOCK_TCP6],
             'hostname preserves socket family' => ['localhost', 'localhost', 8123, null, SWOOLE_SOCK_TCP6, SWOOLE_SOCK_TCP6],
+            'IPv6 preserves TLS' => ['[::1]', '::1', 8123, null, SWOOLE_SOCK_TCP | SWOOLE_SSL, SWOOLE_SOCK_TCP6 | SWOOLE_SSL],
         ];
-
-        if (defined('SWOOLE_SSL')) {
-            $cases['IPv6 preserves TLS'] = ['[::1]', '::1', 8123, null, SWOOLE_SOCK_TCP | SWOOLE_SSL, SWOOLE_SOCK_TCP6 | SWOOLE_SSL];
-        }
-
-        return $cases;
     }
 
     #[DataProvider('invalidServePorts')]

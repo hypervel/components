@@ -139,7 +139,7 @@ $logger = Double::for(LoggerInterface::class);
 <a name="runtime-requirements"></a>
 ### Runtime Requirements
 
-Since PHPStan boots your application, the PHP CLI that runs it needs the same Swoole setup as your application: Swoole (not OpenSwoole) built with OpenSSL and native cURL support, with `swoole.use_shortname` set to `Off`. If the application cannot boot, PHPStan stops and displays the exception that prevented it.
+Since PHPStan boots your application, the PHP CLI that runs it needs the same Swoole setup as your application: Swoole (not OpenSwoole) built with native cURL support, with `swoole.use_shortname` set to `Off`. If the application cannot boot, PHPStan stops and displays the exception that prevented it.
 
 <a name="configuration"></a>
 ## Configuration
