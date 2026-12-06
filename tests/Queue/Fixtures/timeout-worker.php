@@ -3,7 +3,9 @@
 declare(strict_types=1);
 
 use Hypervel\Bus\Dispatcher as BusDispatcher;
+use Hypervel\Bus\Queueable;
 use Hypervel\Container\Container;
+use Hypervel\Contracts\Bus\Dispatcher as BusDispatcherContract;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Events\Dispatcher as DispatcherContract;
 use Hypervel\Contracts\Queue\Factory;
@@ -15,6 +17,7 @@ use Hypervel\Events\Dispatcher;
 use Hypervel\Queue\CallQueuedHandler;
 use Hypervel\Queue\DatabaseQueue;
 use Hypervel\Queue\Events\JobFailed;
+use Hypervel\Queue\Events\JobProcessed;
 use Hypervel\Queue\Events\JobTimedOut;
 use Hypervel\Queue\Events\WorkerStopping;
 use Hypervel\Queue\Failed\DatabaseUuidFailedJobProvider;
@@ -23,6 +26,8 @@ use Hypervel\Queue\Worker;
 use Hypervel\Queue\WorkerOptions;
 use JMac\Testing\Double;
 use Swoole\Coroutine;
+use Swoole\Coroutine\CanceledException;
+use Swoole\Coroutine\Channel;
 use Swoole\Runtime;
 
 require dirname(__DIR__, 3) . '/vendor/autoload.php';
@@ -32,6 +37,8 @@ require dirname(__DIR__, 3) . '/vendor/autoload.php';
  */
 class TimeoutWorkerJob
 {
+    public static ?Channel $neighborInterrupted = null;
+
     /**
      * Time out or block the loop on the first attempt and complete a subsequent delivery.
      */
@@ -83,7 +90,33 @@ class TimeoutWorkerJob
             return;
         }
 
-        if (in_array($data['mode'], ['blocked-unwind', 'blocked-after-nested-recovery'], true)) {
+        if ($data['mode'] === 'failed-blocks') {
+            throw new RuntimeException('Job failed before its timeout.');
+        }
+
+        if ($data['mode'] === 'processed-blocks') {
+            $job->delete();
+
+            return;
+        }
+
+        if ($data['mode'] === 'blocked-return') {
+            try {
+                while (true);
+            } catch (CanceledException) {
+                return;
+            }
+        }
+
+        if ($data['mode'] === 'cleanup-blocks') {
+            try {
+                Coroutine::sleep(30);
+            } finally {
+                while (true);
+            }
+        }
+
+        if ($data['mode'] === 'blocked-unwind') {
             try {
                 while (true);
             } finally {
@@ -100,11 +133,11 @@ class TimeoutWorkerJob
         }
 
         if ($data['mode'] === 'blocked-pair') {
-            // Become runnable only once the neighbor that blocks the loop is interrupted.
-            Coroutine::sleep(0.05);
+            // Start the second PHP loop only after recovery has interrupted the first.
+            self::$neighborInterrupted->pop();
         }
 
-        if (in_array($data['mode'], ['blocked', 'blocked-pair'], true)) {
+        if (in_array($data['mode'], ['blocked', 'blocked-pair', 'blocked-slow-failure'], true)) {
             while (true);
         }
 
@@ -117,7 +150,15 @@ class TimeoutWorkerJob
     public function failed(array $data, Throwable $exception, string $uuid, Job $job): void
     {
         echo "failed-start\n";
-        Coroutine::sleep($data['mode'] === 'yielding' ? 4 : 0.02);
+        if ($data['mode'] === 'failed-blocks') {
+            while (true);
+        }
+
+        Coroutine::sleep(match ($data['mode']) {
+            'blocked-slow-failure' => 8,
+            'yielding' => 4,
+            default => 0.02,
+        });
         echo "failed-finished\n";
     }
 }
@@ -128,15 +169,21 @@ class TimeoutWorkerJob
 class TimeoutWorkerCommand implements Interruptible, ShouldQueue
 {
     use InteractsWithQueue;
+    use Queueable;
 
     /**
-     * Block the event loop.
+     * Catch a timeout and return as if processing had succeeded.
      */
     public function handle(): void
     {
         echo 'attempt:', $this->job->attempts(), "\n";
 
-        while (true);
+        try {
+            while (true);
+        } catch (CanceledException) {
+            // Returning normally would advance the chain unless the worker coordinates notification.
+            TimeoutWorkerJob::$neighborInterrupted?->push(true);
+        }
     }
 
     /**
@@ -146,6 +193,19 @@ class TimeoutWorkerCommand implements Interruptible, ShouldQueue
     {
         $this->release(30);
         echo "released\n";
+    }
+}
+
+class YieldingCommandLookup extends CallQueuedHandler
+{
+    /**
+     * Simulate a lookup that lets other coroutines run.
+     */
+    public function getRunningCommand(): mixed
+    {
+        Coroutine::sleep(0.02);
+
+        return parent::getRunningCommand();
     }
 }
 
@@ -165,6 +225,10 @@ $exceptions->allows('report')->resolves(static function (Throwable $exception): 
 $worker = new Worker($manager, $events, $exceptions, static fn (): bool => false);
 
 $run = static fn () => Coroutine\run(static function () use ($container, $events, $manager, $worker, $databasePath, $mode): void {
+    if ($mode === 'blocked-pair') {
+        TimeoutWorkerJob::$neighborInterrupted = new Channel(1);
+    }
+
     $database = new Manager($container);
     $database->addConnection(['driver' => 'sqlite', 'database' => $databasePath]);
     $connection = $database->getConnection();
@@ -182,6 +246,15 @@ $run = static fn () => Coroutine\run(static function () use ($container, $events
         $failures->log($event->connectionName, $event->job->getQueue(), $event->job->getRawBody(), $event->exception);
         echo "failure-recorded\n";
     });
+    if (in_array($mode, ['processed-blocks', 'blocked-return'], true)) {
+        $events->listen(JobProcessed::class, static function () use ($mode): void {
+            echo "processed\n";
+
+            if ($mode === 'processed-blocks') {
+                while (true);
+            }
+        });
+    }
     $events->listen(JobTimedOut::class, static function () use ($mode): void {
         echo "timed-out\n";
 
@@ -199,9 +272,13 @@ $run = static fn () => Coroutine\run(static function () use ($container, $events
     Worker::$restartable = false;
 
     // A queued command runs through the handler that tracks it for worker notifications.
-    $container->instance(CallQueuedHandler::class, new CallQueuedHandler(new BusDispatcher($container), $container));
+    $bus = new BusDispatcher($container, static fn () => $queue);
+    $container->instance(BusDispatcherContract::class, $bus);
+    $container->instance(CallQueuedHandler::class, new YieldingCommandLookup($bus, $container));
+    $command = (new TimeoutWorkerCommand)->chain([new TimeoutWorkerCommand]);
+    $commandData = ['commandName' => TimeoutWorkerCommand::class, 'command' => serialize($command)];
     [$handler, $data] = $mode === 'blocked-command'
-        ? [CallQueuedHandler::class . '@call', ['commandName' => TimeoutWorkerCommand::class, 'command' => serialize(new TimeoutWorkerCommand)]]
+        ? [CallQueuedHandler::class . '@call', $commandData]
         : [TimeoutWorkerJob::class . '@fire', ['mode' => $mode]];
 
     if ($mode !== 'finish') {
@@ -209,33 +286,31 @@ $run = static fn () => Coroutine\run(static function () use ($container, $events
             'uuid' => 'timeout-worker-job',
             'job' => $handler,
             'data' => $data,
-            'maxTries' => 3,
+            'maxTries' => $mode === 'failed-blocks' ? 1 : 3,
             'timeout' => 1,
             'failOnTimeout' => $mode !== 'retry',
         ], JSON_THROW_ON_ERROR));
     }
 
+    $concurrency = 1;
     $jobs = 1;
 
-    if (in_array($mode, ['blocked-neighbor', 'blocked-pair'], true)) {
-        // A second attempt with time to spare keeps the loop from the first one's timeout.
+    if (in_array($mode, ['blocked-neighbor', 'blocked-pair', 'processed-blocks', 'failed-blocks'], true)) {
+        // With one worker slot this job must stay queued. With two it can block its neighbor's timeout.
         $queue->pushRaw(json_encode([
             'uuid' => 'neighbor-job',
-            'job' => TimeoutWorkerJob::class . '@fire',
-            'data' => ['mode' => 'blocked'],
+            'job' => CallQueuedHandler::class . '@call',
+            'data' => $commandData,
             'maxTries' => 3,
             'timeout' => 30,
         ], JSON_THROW_ON_ERROR));
         $jobs = 2;
+        $concurrency = in_array($mode, ['blocked-neighbor', 'blocked-pair'], true) ? 2 : 1;
     }
 
-    $worker->daemon('database', 'default', new WorkerOptions(memory: 0, sleep: 0.01, maxTries: 3, maxJobs: $jobs, concurrency: $jobs));
+    $worker->daemon('database', 'default', new WorkerOptions(memory: 0, sleep: 0.01, maxTries: 3, maxJobs: $jobs, concurrency: $concurrency));
     echo "finished\n";
 });
 
 // Like the work command, start blocked-loop recovery before entering the coroutine runtime.
-$worker->withBlockedLoopRecovery($mode !== 'blocked-after-nested-recovery' ? $run : static function () use ($worker, $run): void {
-    // Another worker's recovery ends inside this one before the daemon starts.
-    (clone $worker)->withBlockedLoopRecovery(static fn (): null => null);
-    $run();
-});
+$worker->withBlockedLoopRecovery($run);

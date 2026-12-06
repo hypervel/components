@@ -67,7 +67,8 @@ class WorkerTimeoutTest extends TestCase
         return [
             'CPU-bound job' => ['blocked', ''],
             'CPU-bound job cleanup finishes before failure handling' => ['blocked-unwind', "unwind-start\nunwind-finished\n"],
-            'CPU-bound job after a nested recovery has ended' => ['blocked-after-nested-recovery', "unwind-start\nunwind-finished\n"],
+            'CPU-bound job catches cancellation' => ['blocked-return', ''],
+            'cleanup blocks after ordinary timeout notification' => ['cleanup-blocks', ''],
             'slow failure cleanup' => ['yielding', ''],
             'manually suspended job' => ['suspended', ''],
             'job cleanup finishes before failure handling' => ['unwind', "unwind-start\nunwind-finished\n"],
@@ -172,6 +173,32 @@ class WorkerTimeoutTest extends TestCase
         $this->assertCount(1, $jobs);
         $this->assertSame(1, (int) $jobs[0]['attempts']);
         $this->assertNotNull($jobs[0]['reserved_at']);
+    }
+
+    #[TestWith(['processed-blocks', 'processed'])]
+    #[TestWith(['failed-blocks', 'failed-start'])]
+    public function testBlockingAfterTheJobBodyStopsTheWorkerBeforeItReservesAnotherJob(string $mode, string $lastJobEvent): void
+    {
+        $process = $this->runWorker($mode);
+
+        $this->assertSame(SIGKILL, $process->getTermSignal());
+        $this->assertSame("attempt:1\n{$lastJobEvent}\ntimed-out\nstopping\nkill-callback\n", $process->getOutput());
+
+        $database = new PDO('sqlite:' . $this->directory . '/queue.sqlite');
+        $this->assertSame(0, (int) $database->query('SELECT COUNT(*) FROM failed_jobs')->fetchColumn());
+        $jobs = $database->query('SELECT payload, attempts, reserved_at FROM jobs')->fetchAll(PDO::FETCH_ASSOC);
+        $this->assertCount(1, $jobs);
+        $this->assertSame('neighbor-job', json_decode($jobs[0]['payload'], true)['uuid']);
+        $this->assertSame(0, (int) $jobs[0]['attempts']);
+        $this->assertNull($jobs[0]['reserved_at']);
+    }
+
+    public function testYieldingFailureHandlingCannotOutliveBlockedLoopRecovery(): void
+    {
+        $process = $this->runWorker('blocked-slow-failure');
+
+        $this->assertSame(SIGKILL, $process->getTermSignal());
+        $this->assertSame("attempt:1\nfailed-start\n", $process->getOutput());
     }
 
     public function testWorkerTerminatesWhenTimeoutHandlingBlocksTheLoop(): void
