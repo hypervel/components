@@ -9,7 +9,7 @@ use Hypervel\Foundation\Vite as FoundationVite;
 /**
  * @method static string asset(string $asset, string|null $buildDirectory = null)
  * @method static string content(string $asset, string|null $buildDirectory = null)
- * @method static \Hypervel\Foundation\Vite createAssetPathsUsing(callable|null $resolver)
+ * @method static \Hypervel\Foundation\Vite createAssetPathsUsing(null|(callable(string, ?bool): string) $resolver)
  * @method static string|null cspNonce()
  * @method static string|null devServerUrl()
  * @method static void flush()

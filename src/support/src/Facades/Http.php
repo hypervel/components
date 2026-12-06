@@ -84,7 +84,7 @@ use Hypervel\Support\Attributes\TestsOnly;
  * @method static \Hypervel\Http\Client\Response|\GuzzleHttp\Promise\PromiseInterface head(string $url, \Hypervel\Contracts\Support\Arrayable|\JsonSerializable|array|string|null $query = null)
  * @method static bool isAllowedRequestUrl(string $url)
  * @method static \Hypervel\Http\Client\PendingRequest maxRedirects(int $max)
- * @method static array mergeOptions(mixed ...$options)
+ * @method static array mergeOptions(array ...$options)
  * @method static \Hypervel\Http\Client\Response|\GuzzleHttp\Promise\PromiseInterface patch(string $url, \Hypervel\Contracts\Support\Arrayable|\JsonSerializable|array $data = [])
  * @method static \Hypervel\Http\Client\Response|\GuzzleHttp\Promise\PromiseInterface post(string $url, \Hypervel\Contracts\Support\Arrayable|\JsonSerializable|array $data = [])
  * @method static \Hypervel\Http\Client\PendingRequest prependMiddleware(callable $middleware)
