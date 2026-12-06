@@ -1,0 +1,368 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hypervel\Tenancy\Database\Archive;
+
+use Hypervel\Support\Str;
+use Hypervel\Tenancy\Exceptions\TenantImportException;
+use JsonException;
+use LogicException;
+
+final readonly class TenantArchiveObjectHeader
+{
+    public const FORMAT_VERSION = 1;
+
+    public const BYTE_LENGTH = 335;
+
+    private const INTEGER_WIDTH = 19;
+
+    private const FIELDS = [
+        'format',
+        'operation_uuid',
+        'group_identity',
+        'sequence',
+        'row_count',
+        'body_xxh128',
+        'cumulative_row_count',
+        'header_xxh128',
+    ];
+
+    /**
+     * Create a validated archive-object header.
+     */
+    private function __construct(
+        public string $group,
+        public string $operationUuid,
+        public string $groupIdentity,
+        public int $sequence,
+        public int $rowCount,
+        public string $bodyChecksum,
+        public int $cumulativeRowCount,
+        public string $headerChecksum,
+    ) {
+    }
+
+    /**
+     * Create the next archive-object header.
+     */
+    public static function create(
+        string $group,
+        string $operationUuid,
+        string $groupIdentity,
+        int $sequence,
+        int $rowCount,
+        string $bodyChecksum,
+        ?self $previous = null,
+    ): self {
+        TenantArchiveObject::ensureGroupIsValid($group);
+        self::ensureOperationUuidIsValid($operationUuid);
+        self::ensureChecksumIsValid($groupIdentity, 'group identity');
+        self::ensureChecksumIsValid($bodyChecksum, 'body checksum');
+
+        if (
+            $sequence < 1
+            || $rowCount < 1
+            || ($sequence === 1) !== ($previous === null)
+            || (
+                $previous !== null
+                && (
+                    $previous->group !== $group
+                    || ! hash_equals(
+                        $previous->operationUuid,
+                        $operationUuid,
+                    )
+                    || ! hash_equals(
+                        $previous->groupIdentity,
+                        $groupIdentity,
+                    )
+                    || $previous->sequence === PHP_INT_MAX
+                    || $previous->sequence + 1 !== $sequence
+                    || $previous->cumulativeRowCount > PHP_INT_MAX - $rowCount
+                )
+            )
+        ) {
+            throw TenantImportException::invalidArchive(
+                "archive object header facts are invalid for [{$group}]",
+            );
+        }
+
+        $cumulativeRowCount = (
+            $previous === null ? 0 : $previous->cumulativeRowCount
+        ) + $rowCount;
+        $headerChecksum = self::headerChecksum(
+            $operationUuid,
+            $groupIdentity,
+            $sequence,
+            $rowCount,
+            $bodyChecksum,
+            $cumulativeRowCount,
+        );
+
+        return new self(
+            group: $group,
+            operationUuid: $operationUuid,
+            groupIdentity: $groupIdentity,
+            sequence: $sequence,
+            rowCount: $rowCount,
+            bodyChecksum: $bodyChecksum,
+            cumulativeRowCount: $cumulativeRowCount,
+            headerChecksum: $headerChecksum,
+        );
+    }
+
+    /**
+     * Decode and validate a fixed-width archive-object header.
+     */
+    public static function decode(
+        string $group,
+        string $operationUuid,
+        string $groupIdentity,
+        string $header,
+    ): self {
+        TenantArchiveObject::ensureGroupIsValid($group);
+        self::ensureOperationUuidIsValid($operationUuid);
+        self::ensureChecksumIsValid($groupIdentity, 'group identity');
+
+        if (
+            strlen($header) !== self::BYTE_LENGTH
+            || ! str_ends_with($header, "\n")
+        ) {
+            throw TenantImportException::invalidArchive(
+                "archive object header for [{$group}] has an invalid length",
+            );
+        }
+
+        try {
+            $facts = json_decode(
+                substr($header, 0, -1),
+                true,
+                512,
+                JSON_THROW_ON_ERROR,
+            );
+        } catch (JsonException $exception) {
+            throw TenantImportException::invalidArchive(
+                "archive object header for [{$group}] is not valid JSON",
+            );
+        }
+
+        if (
+            ! is_array($facts)
+            || array_keys($facts) !== self::FIELDS
+            || $facts['format'] !== (string) self::FORMAT_VERSION
+            || ! is_string($facts['operation_uuid'])
+            || ! is_string($facts['group_identity'])
+            || ! is_string($facts['sequence'])
+            || ! is_string($facts['row_count'])
+            || ! is_string($facts['body_xxh128'])
+            || ! is_string($facts['cumulative_row_count'])
+            || ! is_string($facts['header_xxh128'])
+        ) {
+            throw TenantImportException::invalidArchive(
+                "archive object header for [{$group}] has an invalid shape",
+            );
+        }
+
+        $sequence = self::parseInteger($facts['sequence'], 'sequence');
+        $rowCount = self::parseInteger($facts['row_count'], 'row count');
+        $cumulativeRowCount = self::parseInteger(
+            $facts['cumulative_row_count'],
+            'cumulative row count',
+        );
+
+        self::ensureOperationUuidIsValid($facts['operation_uuid']);
+        self::ensureChecksumIsValid($facts['group_identity'], 'group identity');
+        self::ensureChecksumIsValid($facts['body_xxh128'], 'body checksum');
+        self::ensureChecksumIsValid($facts['header_xxh128'], 'header checksum');
+
+        if (
+            $cumulativeRowCount < $rowCount
+            || ! hash_equals(
+                $operationUuid,
+                $facts['operation_uuid'],
+            )
+            || ! hash_equals(
+                $groupIdentity,
+                $facts['group_identity'],
+            )
+            || (
+                $sequence === 1
+                && $cumulativeRowCount !== $rowCount
+            )
+            || ! hash_equals(
+                self::headerChecksum(
+                    $facts['operation_uuid'],
+                    $facts['group_identity'],
+                    $sequence,
+                    $rowCount,
+                    $facts['body_xxh128'],
+                    $cumulativeRowCount,
+                ),
+                $facts['header_xxh128'],
+            )
+        ) {
+            throw TenantImportException::invalidArchive(
+                "archive object header for [{$group}] failed verification",
+            );
+        }
+
+        return new self(
+            group: $group,
+            operationUuid: $facts['operation_uuid'],
+            groupIdentity: $groupIdentity,
+            sequence: $sequence,
+            rowCount: $rowCount,
+            bodyChecksum: $facts['body_xxh128'],
+            cumulativeRowCount: $cumulativeRowCount,
+            headerChecksum: $facts['header_xxh128'],
+        );
+    }
+
+    /**
+     * Return the fixed-width JSON header line.
+     */
+    public function encode(): string
+    {
+        $header = json_encode([
+            'format' => (string) self::FORMAT_VERSION,
+            'operation_uuid' => $this->operationUuid,
+            'group_identity' => $this->groupIdentity,
+            'sequence' => self::formatInteger($this->sequence),
+            'row_count' => self::formatInteger($this->rowCount),
+            'body_xxh128' => $this->bodyChecksum,
+            'cumulative_row_count' => self::formatInteger(
+                $this->cumulativeRowCount,
+            ),
+            'header_xxh128' => $this->headerChecksum,
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES) . "\n";
+
+        if (strlen($header) !== self::BYTE_LENGTH) {
+            throw new LogicException(
+                'The archive object header no longer has its fixed width.',
+            );
+        }
+
+        return $header;
+    }
+
+    /**
+     * Ensure the streamed body matches this header.
+     */
+    public function ensureBodyMatches(int $rowCount, string $checksum): void
+    {
+        if (
+            $rowCount !== $this->rowCount
+            || ! hash_equals($this->bodyChecksum, $checksum)
+        ) {
+            throw TenantImportException::invalidArchive(
+                "archive object body for [{$this->group}] failed verification",
+            );
+        }
+    }
+
+    /**
+     * Return the checksum for one fixed archive-object header.
+     */
+    private static function headerChecksum(
+        string $operationUuid,
+        string $groupIdentity,
+        int $sequence,
+        int $rowCount,
+        string $bodyChecksum,
+        int $cumulativeRowCount,
+    ): string {
+        return self::hashParts(
+            'tenant-archive-object-header',
+            (string) self::FORMAT_VERSION,
+            $operationUuid,
+            $groupIdentity,
+            (string) $sequence,
+            (string) $rowCount,
+            $bodyChecksum,
+            (string) $cumulativeRowCount,
+        );
+    }
+
+    /**
+     * Hash one length-delimited archive-format fact.
+     */
+    private static function hashParts(string ...$parts): string
+    {
+        $context = hash_init('xxh128');
+
+        foreach ($parts as $part) {
+            hash_update($context, pack('N', strlen($part)));
+            hash_update($context, $part);
+        }
+
+        return hash_final($context);
+    }
+
+    /**
+     * Format an integer at the protocol-defined width.
+     */
+    private static function formatInteger(int $value): string
+    {
+        return sprintf('%0' . self::INTEGER_WIDTH . 'd', $value);
+    }
+
+    /**
+     * Parse a positive fixed-width protocol integer.
+     */
+    private static function parseInteger(
+        string $value,
+        string $description,
+    ): int {
+        if (
+            preg_match('/^[0-9]{19}$/D', $value) !== 1
+            || $value === str_repeat('0', self::INTEGER_WIDTH)
+        ) {
+            throw TenantImportException::invalidArchive(
+                "archive object header {$description} is invalid",
+            );
+        }
+
+        $maximum = (string) PHP_INT_MAX;
+        $normalized = ltrim($value, '0');
+
+        if (
+            strlen($normalized) > strlen($maximum)
+            || (
+                strlen($normalized) === strlen($maximum)
+                && strcmp($normalized, $maximum) > 0
+            )
+        ) {
+            throw TenantImportException::invalidArchive(
+                "archive object header {$description} exceeds the supported integer range",
+            );
+        }
+
+        return (int) $normalized;
+    }
+
+    /**
+     * Ensure an operation UUID has the fixed protocol width.
+     */
+    private static function ensureOperationUuidIsValid(string $operationUuid): void
+    {
+        if (! Str::isUuid($operationUuid)) {
+            throw TenantImportException::invalidArchive(
+                'archive object header operation UUID is invalid',
+            );
+        }
+    }
+
+    /**
+     * Ensure a checksum is lowercase xxh128.
+     */
+    private static function ensureChecksumIsValid(
+        string $checksum,
+        string $description,
+    ): void {
+        if (preg_match('/^[a-f0-9]{32}$/D', $checksum) !== 1) {
+            throw TenantImportException::invalidArchive(
+                "archive object header {$description} is invalid",
+            );
+        }
+    }
+}

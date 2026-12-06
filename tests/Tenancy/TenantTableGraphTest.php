@@ -1,0 +1,1764 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hypervel\Tests\Tenancy\TenantTableGraphTest;
+
+use Closure;
+use Hypervel\Contracts\Config\Repository;
+use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\DatabaseManager;
+use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Foundation\Testing\RefreshDatabase;
+use Hypervel\Support\Facades\DB;
+use Hypervel\Support\Facades\Schema;
+use Hypervel\Tenancy\Contracts\TenantTableTransformer;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveSchemaFingerprint;
+use Hypervel\Tenancy\Database\Archive\TenantDomainTransformer;
+use Hypervel\Tenancy\Database\Archive\TenantRootTransformer;
+use Hypervel\Tenancy\Database\Graph\TenantGlobalMorph;
+use Hypervel\Tenancy\Database\Graph\TenantGlobalReference;
+use Hypervel\Tenancy\Database\Graph\TenantTableGraph;
+use Hypervel\Tenancy\Database\Graph\TenantTableNode;
+use Hypervel\Tenancy\Database\Graph\TenantTablePolicy;
+use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
+use Hypervel\Tenancy\Enums\PurgeStrategy;
+use Hypervel\Tenancy\Exceptions\MisconfigurationException;
+use Hypervel\Tenancy\Exceptions\UnclassifiedTablesException;
+use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\Models\TenantDomain;
+use Hypervel\Testbench\Attributes\WithConfig;
+use Hypervel\Tests\Tenancy\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
+use stdClass;
+use UnitEnum;
+
+#[WithConfig('database.default', 'testing')]
+class TenantTableGraphTest extends TestCase
+{
+    use RefreshDatabase;
+
+    /**
+     * Assert owned tables are returned parent-first without duplicate edges.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testOwnedTablesAreOrderedParentFirst(): void
+    {
+        $this->createOwnedTable('graph_accounts', function (Blueprint $table): void {
+            $table->unique(['tenant_id', 'id']);
+        });
+        $this->createOwnedTable('graph_transfers', function (Blueprint $table): void {
+            $table->uuid('from_account_id');
+            $table->uuid('to_account_id');
+            $table->sameTenantForeign(
+                'graph_accounts',
+                'from_account_id',
+            );
+            $table->sameTenantForeign(
+                'graph_accounts',
+                'to_account_id',
+            );
+        });
+
+        $tables = array_column($this->graph()->tables(), 'table');
+
+        $this->assertLessThan(
+            array_search('graph_accounts', $tables, true),
+            array_search('tenants', $tables, true),
+        );
+        $this->assertLessThan(
+            array_search('graph_transfers', $tables, true),
+            array_search('graph_accounts', $tables, true),
+        );
+    }
+
+    /**
+     * Assert graph nodes retain canonical archive column metadata.
+     */
+    public function testNodesRetainCanonicalColumnMetadata(): void
+    {
+        $this->createOwnedTable('graph_column_metadata', function (Blueprint $table): void {
+            $table->string('zeta')->nullable();
+            $table->boolean('alpha');
+        });
+
+        $node = $this->node('graph_column_metadata');
+        $columns = $node->columns;
+        $names = array_keys($columns);
+        $sortedNames = $names;
+        sort($sortedNames);
+
+        $this->assertSame('sqlite', $node->driver);
+        $this->assertSame($sortedNames, $names);
+
+        foreach ($columns as $name => $column) {
+            $this->assertSame(
+                ['name', 'type', 'type_name', 'nullable'],
+                array_keys($column),
+            );
+            $this->assertSame($name, $column['name']);
+        }
+
+        $this->assertTrue($columns['zeta']['nullable']);
+        $this->assertFalse($columns['alpha']['nullable']);
+    }
+
+    /**
+     * Assert core table policies and global tables are registered by their owning module.
+     */
+    public function testCoreTablePoliciesAreRegistered(): void
+    {
+        $root = $this->node('tenants');
+        $domains = $this->node('tenant_domains');
+        $handoffs = $this->node('session_handoff_tokens');
+        $impersonation = $this->node('impersonation_tokens');
+
+        $this->assertTrue($root->rlsExempt);
+        $this->assertSame(TenantRootTransformer::class, $root->transformer);
+        $this->assertSame('3', $root->transformerVersion);
+        $this->assertTrue($domains->rlsExempt);
+        $this->assertSame(PurgeStrategy::ViaModel, $domains->purge);
+        $this->assertSame(TenantDomain::class, $domains->purgeModel);
+        $this->assertSame(
+            TenantDomainTransformer::class,
+            $domains->transformer,
+        );
+        $this->assertSame('2', $domains->transformerVersion);
+        $this->assertTrue($handoffs->exportExcluded);
+        $this->assertTrue($impersonation->exportExcluded);
+        $this->assertNotContains(
+            'tenant_purge_records',
+            config('tenancy.schema.global_tables'),
+        );
+        $this->assertNotContains(
+            'tenant_purge_records',
+            $this->graph()->unclassifiedTables(),
+        );
+    }
+
+    /**
+     * Assert unclassified tables are reported and block graph consumers.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testUnclassifiedTablesFailClosed(): void
+    {
+        $this->createTable('graph_unclassified', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+        });
+
+        $this->assertContains(
+            'graph_unclassified',
+            $this->graph()->unclassifiedTables(),
+        );
+
+        $this->expectException(UnclassifiedTablesException::class);
+        $this->expectExceptionMessage('graph_unclassified');
+
+        $this->graph()->tables();
+    }
+
+    /**
+     * Assert the framework rate limit table is classified as global.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testRateLimitTableIsClassifiedAsGlobal(): void
+    {
+        $this->createTable('rate_limits', function (Blueprint $table): void {
+            $table->char('key', 32)->primary();
+            $table->unsignedBigInteger('value')->default(0);
+            $table->unsignedBigInteger('secondary_value')->default(0);
+            $table->unsignedBigInteger('expires_at')->index();
+        });
+
+        $this->assertNotContains(
+            'rate_limits',
+            $this->graph()->unclassifiedTables(),
+        );
+    }
+
+    /**
+     * Assert a nullable ownership column is rejected.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testTenantOwnershipMustBeNonNull(): void
+    {
+        $this->createTable('graph_nullable_ownership', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->uuid('tenant_id')->nullable();
+            $table->foreign('tenant_id')->references('id')->on('tenants');
+        });
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            '[graph_nullable_ownership.tenant_id] must be non-null',
+        );
+
+        $this->graph()->tables();
+    }
+
+    /**
+     * Assert an ownership column must be tied to the configured tenant root.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testTenantOwnershipRequiresAnAnchor(): void
+    {
+        $this->createTable('graph_unbound_ownership', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->uuid('tenant_id')->index();
+        });
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            '[graph_unbound_ownership] is not tied to [tenants.id]',
+        );
+
+        $this->graph()->tables();
+    }
+
+    /**
+     * Assert non-null same-tenant keys anchor tables through anchored parents.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testSameTenantKeysAnchorTablesTransitively(): void
+    {
+        $this->createOwnedTable('graph_anchor_parents', function (Blueprint $table): void {
+            $table->unique(['tenant_id', 'id']);
+        });
+        $this->createTable('graph_anchor_children', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->uuid('tenant_id');
+            $table->sameTenantForeign('graph_anchor_parents', 'parent_id');
+            $table->unique(['tenant_id', 'id']);
+        });
+        $this->createTable('graph_anchor_grandchildren', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->uuid('tenant_id');
+            $table->sameTenantForeign('graph_anchor_children', 'child_id')
+                ->cascadeOnDelete();
+            $table->index(['tenant_id', 'child_id']);
+        });
+
+        $tables = array_column($this->graph()->tables(), 'table');
+
+        $this->assertContains('graph_anchor_children', $tables);
+        $this->assertContains('graph_anchor_grandchildren', $tables);
+    }
+
+    /**
+     * Assert keys that can be detached or redirected do not anchor a table.
+     */
+    #[DataProvider('detachableKeys')]
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testDetachableSameTenantKeysDoNotAnchor(Closure $key): void
+    {
+        $this->createOwnedTable('graph_anchor_parents', function (Blueprint $table): void {
+            $table->unique(['tenant_id', 'id']);
+        });
+        $this->createTable('graph_detached_children', function (Blueprint $table) use ($key): void {
+            $table->uuid('id')->primary();
+            $table->uuid('tenant_id')->index();
+            $key($table);
+        });
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            '[graph_detached_children] is not tied to [tenants.id]',
+        );
+
+        $this->graph()->tables();
+    }
+
+    /**
+     * Provide same-tenant keys that cannot anchor their table.
+     *
+     * @return iterable<string, array{Closure(Blueprint): void}>
+     */
+    public static function detachableKeys(): iterable
+    {
+        yield 'nullable key' => [static function (Blueprint $table): void {
+            $table->uuid('parent_id')->nullable();
+            $table->sameTenantForeign('graph_anchor_parents', 'parent_id');
+        }];
+        yield 'set null on delete' => [static function (Blueprint $table): void {
+            $table->sameTenantForeign('graph_anchor_parents', 'parent_id')
+                ->nullOnDelete();
+        }];
+        yield 'set default on delete' => [static function (Blueprint $table): void {
+            $table->sameTenantForeign('graph_anchor_parents', 'parent_id')
+                ->onDelete('set default');
+        }];
+        yield 'set null on update' => [static function (Blueprint $table): void {
+            $table->sameTenantForeign('graph_anchor_parents', 'parent_id')
+                ->nullOnUpdate();
+        }];
+    }
+
+    /**
+     * Assert tables that only reference each other never anchor themselves.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testCycleWithoutTenantForeignKeyIsNotAnchored(): void
+    {
+        $this->createTable('graph_unanchored_alpha', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->uuid('tenant_id');
+            $table->unique(['tenant_id', 'id']);
+            $table->sameTenantForeign('graph_unanchored_beta', 'beta_id');
+        });
+        $this->createTable('graph_unanchored_beta', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->uuid('tenant_id');
+            $table->unique(['tenant_id', 'id']);
+            $table->sameTenantForeign('graph_unanchored_alpha', 'alpha_id');
+        });
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage('is not tied to [tenants.id]');
+
+        $this->graph()->tables();
+    }
+
+    /**
+     * Assert exempt tables may keep or leave out the tenant foreign key.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testForeignKeyExemptTablesAreAccepted(): void
+    {
+        $this->createTable('graph_exempt_unkeyed', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->uuid('tenant_id');
+            $table->index(['tenant_id', 'id']);
+        });
+        $this->createOwnedTable('graph_exempt_keyed');
+
+        foreach (['graph_exempt_unkeyed', 'graph_exempt_keyed'] as $table) {
+            $this->policies()->register('test', new TenantTablePolicy(
+                table: $table,
+                tenantForeignKeyExempt: true,
+            ));
+        }
+
+        $tables = array_column($this->graph()->tables(), 'table');
+
+        $this->assertContains('graph_exempt_unkeyed', $tables);
+        $this->assertContains('graph_exempt_keyed', $tables);
+    }
+
+    /**
+     * Assert every tenant-owned table needs an index that finds all of a tenant's rows.
+     */
+    #[DataProvider('tablesWithoutATenantIndex')]
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testTenantOwnedTablesRequireATenantIndex(Closure $ownership): void
+    {
+        $this->createOwnedTable('graph_anchor_parents', function (Blueprint $table): void {
+            $table->unique(['tenant_id', 'id']);
+        });
+        $this->createTable('graph_unindexed_records', function (Blueprint $table) use ($ownership): void {
+            $table->uuid('id')->primary();
+            $table->timestamp('pending_at')->nullable();
+            $ownership($table);
+        });
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            '[graph_unindexed_records] has no non-partial index starting with tenant_id',
+        );
+
+        $this->graph()->tables();
+    }
+
+    /**
+     * Provide tenant-owned tables whose indexes cannot find all of a tenant's rows.
+     *
+     * @return iterable<string, array{Closure(Blueprint): void}>
+     */
+    public static function tablesWithoutATenantIndex(): iterable
+    {
+        yield 'tenant key, tenant not first' => [static function (Blueprint $table): void {
+            $table->tenantUuid(indexed: false);
+            $table->index(['id', 'tenant_id']);
+        }];
+        yield 'same-tenant key' => [static function (Blueprint $table): void {
+            $table->uuid('tenant_id');
+            $table->sameTenantForeign('graph_anchor_parents', 'parent_id');
+        }];
+        yield 'partial index' => [static function (Blueprint $table): void {
+            $table->tenantUuid(indexed: false);
+            $table->index(['tenant_id', 'id'])->whereNotNull('pending_at');
+        }];
+        yield 'expression before tenant key' => [static function (Blueprint $table): void {
+            $table->tenantUuid(indexed: false);
+            $table->rawIndex('lower(id), tenant_id', 'expression_leading');
+        }];
+    }
+
+    public function testTenantLeadingExpressionIndexIsAccepted(): void
+    {
+        $this->createTable('graph_expression_records', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->tenantUuid(indexed: false);
+            $table->rawIndex('tenant_id, lower(id)', 'tenant_leading_expression');
+        });
+
+        $this->assertContains('graph_expression_records', array_column($this->graph()->tables(), 'table'));
+    }
+
+    /**
+     * Assert an owned table cannot also be declared global.
+     */
+    #[DataProvider('globalDeclarations')]
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testOwnedAndGlobalClassificationIsRejected(bool $registered): void
+    {
+        $this->createOwnedTable('graph_contradiction');
+
+        if ($registered) {
+            $this->policies()->registerGlobal('test', 'graph_contradiction');
+        } else {
+            $this->addGlobalTable('graph_contradiction');
+        }
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            '[graph_contradiction] has tenant ownership but is also declared as a global table',
+        );
+
+        $this->graph()->tables();
+    }
+
+    /**
+     * Provide configured and registered global declarations.
+     *
+     * @return iterable<string, array{bool}>
+     */
+    public static function globalDeclarations(): iterable
+    {
+        yield 'configured' => [false];
+        yield 'registered' => [true];
+    }
+
+    /**
+     * Assert declared global references become typed node metadata.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testGlobalReferencesAreValidatedAndAttached(): void
+    {
+        $this->createTable('graph_currencies', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->unsignedSmallInteger('code')->unique();
+            $table->string('label');
+            $table->string('symbol')->nullable();
+        });
+        $this->createOwnedTable('graph_invoices', function (Blueprint $table): void {
+            $table->unsignedSmallInteger('currency_code');
+            $table->foreign('currency_code')
+                ->references('code')
+                ->on('graph_currencies');
+        });
+        $this->addGlobalTable('graph_currencies');
+        config()->set('tenancy.schema.global_references', [[
+            'table' => 'graph_invoices',
+            'columns' => ['currency_code'],
+            'foreign_table' => 'graph_currencies',
+            'foreign_columns' => ['code'],
+            'compatibility_columns' => ['symbol', 'label'],
+        ]]);
+
+        $node = $this->node('graph_invoices');
+
+        $this->assertEquals([
+            new TenantGlobalReference(
+                table: 'graph_invoices',
+                columns: ['currency_code'],
+                foreignTable: 'graph_currencies',
+                foreignColumns: ['code'],
+                compatibilityColumns: ['label', 'symbol'],
+                targetIdentityColumns: [
+                    'code' => [
+                        'name' => 'code',
+                        'type' => 'integer',
+                        'type_name' => 'integer',
+                        'nullable' => false,
+                    ],
+                ],
+                targetCompatibilityColumns: [
+                    'label' => [
+                        'name' => 'label',
+                        'type' => 'varchar',
+                        'type_name' => 'varchar',
+                        'nullable' => false,
+                    ],
+                    'symbol' => [
+                        'name' => 'symbol',
+                        'type' => 'varchar',
+                        'type_name' => 'varchar',
+                        'nullable' => true,
+                    ],
+                ],
+            ),
+        ], $node->globalReferences);
+    }
+
+    /**
+     * Assert an integration-registered global table is classified and referenceable.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testRegisteredGlobalTablesAreClassifiedAndReferenceable(): void
+    {
+        $this->createTable('graph_registered_catalogs', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+        });
+        $this->createOwnedTable('graph_registered_items', function (Blueprint $table): void {
+            $table->uuid('catalog_id');
+            $table->foreign('catalog_id')
+                ->references('id')
+                ->on('graph_registered_catalogs');
+        });
+        $this->policies()->registerGlobal('test', 'graph_registered_catalogs');
+        config()->set('tenancy.schema.global_references', [[
+            'table' => 'graph_registered_items',
+            'columns' => ['catalog_id'],
+            'foreign_table' => 'graph_registered_catalogs',
+            'foreign_columns' => ['id'],
+        ]]);
+
+        $this->assertNotContains(
+            'graph_registered_catalogs',
+            $this->graph()->unclassifiedTables(),
+        );
+        $this->assertSame(
+            ['graph_registered_catalogs'],
+            array_column(
+                $this->node('graph_registered_items')->globalReferences,
+                'foreignTable',
+            ),
+        );
+    }
+
+    /**
+     * Assert an owned-to-global foreign key needs a declaration.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testUndeclaredGlobalReferenceIsRejected(): void
+    {
+        $this->createTable('graph_catalogs', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+        });
+        $this->createOwnedTable('graph_catalog_items', function (Blueprint $table): void {
+            $table->uuid('catalog_id');
+            $table->foreign('catalog_id')
+                ->references('id')
+                ->on('graph_catalogs');
+        });
+        $this->addGlobalTable('graph_catalogs');
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            '[graph_catalog_items] references global table [graph_catalogs] without a matching',
+        );
+
+        $this->graph()->tables();
+    }
+
+    /**
+     * Assert nullable UUID morphs become typed dependency metadata.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testGlobalMorphsAreValidatedAndAttached(): void
+    {
+        $this->createTable('graph_users', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->string('display_name');
+            $table->string('email')->nullable();
+        });
+        $this->createOwnedTable('graph_approvals', function (Blueprint $table): void {
+            $table->nullableUuidMorphs('approver');
+        });
+        $this->addGlobalTable('graph_users');
+        config()->set('tenancy.schema.global_morphs', [[
+            'table' => 'graph_approvals',
+            'morph' => 'approver',
+            'alias' => 'user',
+            'target_table' => 'graph_users',
+            'target_key' => 'id',
+            'compatibility_columns' => ['email', 'display_name'],
+        ]]);
+
+        $node = $this->node('graph_approvals');
+
+        $this->assertEquals([
+            new TenantGlobalMorph(
+                table: 'graph_approvals',
+                morph: 'approver',
+                alias: 'user',
+                targetTable: 'graph_users',
+                targetKey: 'id',
+                compatibilityColumns: ['display_name', 'email'],
+                targetKeyMetadata: [
+                    'name' => 'id',
+                    'type' => 'varchar',
+                    'type_name' => 'varchar',
+                    'nullable' => false,
+                ],
+                targetCompatibilityColumns: [
+                    'display_name' => [
+                        'name' => 'display_name',
+                        'type' => 'varchar',
+                        'type_name' => 'varchar',
+                        'nullable' => false,
+                    ],
+                    'email' => [
+                        'name' => 'email',
+                        'type' => 'varchar',
+                        'type_name' => 'varchar',
+                        'nullable' => true,
+                    ],
+                ],
+            ),
+        ], $node->globalMorphs);
+    }
+
+    /**
+     * Assert shared morph aliases compare canonical compatibility sets.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testSharedMorphAliasesAcceptOppositeCompatibilityOrder(): void
+    {
+        $this->createTable('graph_members', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->string('display_name');
+            $table->string('email');
+        });
+        $this->createOwnedTable('graph_comments', function (Blueprint $table): void {
+            $table->uuidMorphs('author');
+        });
+        $this->createOwnedTable('graph_revisions', function (Blueprint $table): void {
+            $table->uuidMorphs('author');
+        });
+        $this->addGlobalTable('graph_members');
+        config()->set('tenancy.schema.global_morphs', [
+            [
+                'table' => 'graph_comments',
+                'morph' => 'author',
+                'alias' => 'member',
+                'target_table' => 'graph_members',
+                'target_key' => 'id',
+                'compatibility_columns' => ['email', 'display_name'],
+            ],
+            [
+                'table' => 'graph_revisions',
+                'morph' => 'author',
+                'alias' => 'member',
+                'target_table' => 'graph_members',
+                'target_key' => 'id',
+                'compatibility_columns' => ['display_name', 'email'],
+            ],
+        ]);
+
+        $nodes = $this->graph()->tables();
+
+        foreach (['graph_comments', 'graph_revisions'] as $table) {
+            $morph = $this->findNode($nodes, $table)->globalMorphs[0];
+
+            $this->assertSame(
+                ['display_name', 'email'],
+                $morph->compatibilityColumns,
+            );
+            $this->assertSame(
+                ['display_name', 'email'],
+                array_keys($morph->targetCompatibilityColumns),
+            );
+        }
+    }
+
+    /**
+     * Assert morph columns use a coherent nullable UUID pair.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testGlobalMorphColumnsMustHaveMatchingNullability(): void
+    {
+        $this->createTable('graph_actors', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+        });
+        $this->createOwnedTable('graph_reviews', function (Blueprint $table): void {
+            $table->string('reviewer_type')->nullable();
+            $table->uuid('reviewer_id');
+            $table->index(['reviewer_type', 'reviewer_id']);
+        });
+        $this->addGlobalTable('graph_actors');
+        config()->set('tenancy.schema.global_morphs', [[
+            'table' => 'graph_reviews',
+            'morph' => 'reviewer',
+            'alias' => 'actor',
+            'target_table' => 'graph_actors',
+            'target_key' => 'id',
+        ]]);
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            'must both be nullable or both be non-null',
+        );
+
+        $this->graph()->tables();
+    }
+
+    /**
+     * Assert portable keys support stable natural integer components.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testDeclaredPortableNaturalKeyIsAccepted(): void
+    {
+        $this->createTable('graph_codes', function (Blueprint $table): void {
+            $table->tenantUuid();
+            $table->unsignedSmallInteger('code');
+            $table->primary(['tenant_id', 'code']);
+        });
+        $this->policies()->register(
+            'test',
+            new TenantTablePolicy(
+                table: 'graph_codes',
+                portableKey: ['tenant_id', 'code'],
+            ),
+        );
+
+        $node = $this->node('graph_codes');
+
+        $this->assertSame(['tenant_id', 'code'], $node->portableKey);
+        $this->assertSame(
+            ['tenant_id', 'code'],
+            $node->effectivePortableKey(),
+        );
+    }
+
+    /**
+     * Assert portable-key uniqueness is independent of index column order.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testPortableKeyAcceptsReversedUniqueIndexOrder(): void
+    {
+        $this->createOwnedTable('graph_reversed_codes', function (Blueprint $table): void {
+            $table->string('code');
+            $table->unique(['code', 'tenant_id']);
+        });
+        $this->policies()->register(
+            'test',
+            new TenantTablePolicy(
+                table: 'graph_reversed_codes',
+                portableKey: ['tenant_id', 'code'],
+            ),
+        );
+
+        $this->assertSame(['tenant_id', 'code'], $this->node('graph_reversed_codes')->portableKey);
+    }
+
+    /**
+     * Assert portable-key indexes cannot carry extra columns.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testPortableKeyRejectsUniqueIndexWithExtraColumns(): void
+    {
+        $this->createOwnedTable('graph_extended_codes', function (Blueprint $table): void {
+            $table->string('code');
+            $table->string('region');
+            $table->unique(['tenant_id', 'code', 'region']);
+        });
+        $this->policies()->register(
+            'test',
+            new TenantTablePolicy(
+                table: 'graph_extended_codes',
+                portableKey: ['tenant_id', 'code'],
+            ),
+        );
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            'unique or primary index over exactly the same column set',
+        );
+
+        $this->graph()->tables();
+    }
+
+    /**
+     * Assert a unique index limited to live rows is not a portable identity.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testPortableKeyRejectsPartialUniqueIndex(): void
+    {
+        $this->createOwnedTable('graph_live_codes', function (Blueprint $table): void {
+            $table->string('code');
+            $table->softDeletes();
+        });
+        DB::statement(
+            'create unique index graph_live_codes_code_unique on graph_live_codes (tenant_id, code) where deleted_at is null',
+        );
+        $this->policies()->register(
+            'test',
+            new TenantTablePolicy(
+                table: 'graph_live_codes',
+                portableKey: ['tenant_id', 'code'],
+            ),
+        );
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            'must have a non-partial unique or primary index over exactly the same column set',
+        );
+
+        $this->graph()->tables();
+    }
+
+    /**
+     * Assert an implicit portable key must be a UUID.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testImplicitPortableKeyRejectsIncrementingId(): void
+    {
+        $this->createTable('graph_legacy_rows', function (Blueprint $table): void {
+            $table->id();
+            $table->tenantUuid();
+        });
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            '[graph_legacy_rows.id] must be a non-null UUID column',
+        );
+
+        $this->graph()->tables();
+    }
+
+    /**
+     * Assert nullable self-reference metadata excludes tenant ownership.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testNullableSelfReferencesRecordOnlyClearableColumns(): void
+    {
+        $this->createOwnedTable('graph_categories', function (Blueprint $table): void {
+            $table->uuid('parent_id')->nullable();
+            $table->unique(['tenant_id', 'id']);
+            $table->sameTenantForeign(
+                'graph_categories',
+                'parent_id',
+            );
+        });
+
+        $node = $this->node('graph_categories');
+
+        $this->assertSame('sqlite', $node->driver);
+        $this->assertSame(
+            [['parent_id']],
+            $node->deferredReferences,
+        );
+        $this->assertSame(['parent_id'], $node->deferredColumns());
+    }
+
+    /**
+     * Assert a nullable cross-table direction breaks a dependency cycle.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testNullableCrossTableReferenceBreaksCycle(): void
+    {
+        $this->createOwnedTable('graph_cycle_users', function (Blueprint $table): void {
+            $table->uuid('current_team_id')->nullable();
+            $table->unique(['tenant_id', 'id']);
+            $table->sameTenantForeign(
+                'graph_cycle_teams',
+                'current_team_id',
+            );
+        });
+        $this->createOwnedTable('graph_cycle_teams', function (Blueprint $table): void {
+            $table->uuid('owner_id');
+            $table->unique(['tenant_id', 'id']);
+            $table->sameTenantForeign(
+                'graph_cycle_users',
+                'owner_id',
+            );
+        });
+
+        $nodes = $this->graph()->tables();
+
+        $this->assertLessThan(
+            array_search('graph_cycle_teams', array_column($nodes, 'table'), true),
+            array_search('graph_cycle_users', array_column($nodes, 'table'), true),
+        );
+        $this->assertSame(
+            [['current_team_id']],
+            $this->findNode($nodes, 'graph_cycle_users')->deferredReferences,
+        );
+        $this->assertSame(
+            [],
+            $this->findNode($nodes, 'graph_cycle_teams')->deferredReferences,
+        );
+    }
+
+    /**
+     * Assert overlapping deferred references produce one execution union.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testOverlappingDeferredReferencesProduceUniqueColumnUnion(): void
+    {
+        $this->createOwnedTable('graph_union_alpha', function (Blueprint $table): void {
+            $table->uuid('beta_id')->nullable();
+            $table->uuid('beta_kind_id')->nullable();
+            $table->unique(['tenant_id', 'id']);
+            $table->foreign(['tenant_id', 'beta_id'])
+                ->references(['tenant_id', 'id'])
+                ->on('graph_union_beta');
+            $table->foreign([
+                'tenant_id',
+                'beta_id',
+                'beta_kind_id',
+            ])->references([
+                'tenant_id',
+                'id',
+                'kind_id',
+            ])->on('graph_union_beta');
+        });
+        $this->createOwnedTable('graph_union_beta', function (Blueprint $table): void {
+            $table->uuid('kind_id');
+            $table->uuid('alpha_id');
+            $table->unique(['tenant_id', 'id']);
+            $table->unique(['tenant_id', 'id', 'kind_id']);
+            $table->sameTenantForeign('graph_union_alpha', 'alpha_id');
+        });
+
+        $node = $this->node('graph_union_alpha');
+
+        $this->assertSame(
+            [
+                ['beta_id'],
+                ['beta_id', 'beta_kind_id'],
+            ],
+            $node->deferredReferences,
+        );
+        $this->assertSame(
+            ['beta_id', 'beta_kind_id'],
+            $node->deferredColumns(),
+        );
+    }
+
+    /**
+     * Assert a deferred column may also participate in an ordered FK.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testDeferredColumnMayBeSharedWithNonDeferredForeignKey(): void
+    {
+        $this->createOwnedTable('graph_shared_parents', function (Blueprint $table): void {
+            $table->unique(['tenant_id', 'id']);
+        });
+        $this->createOwnedTable('graph_shared_nodes', function (Blueprint $table): void {
+            $table->uuid('parent_id')->nullable();
+            $table->unique(['tenant_id', 'id']);
+            $table->sameTenantForeign('graph_shared_nodes', 'parent_id');
+            $table->sameTenantForeign('graph_shared_parents', 'parent_id');
+        });
+
+        $nodes = $this->graph()->tables();
+        $node = $this->findNode($nodes, 'graph_shared_nodes');
+
+        $this->assertSame([['parent_id']], $node->deferredReferences);
+        $this->assertSame(['parent_id'], $node->deferredColumns());
+        $this->assertLessThan(
+            array_search(
+                'graph_shared_nodes',
+                array_column($nodes, 'table'),
+                true,
+            ),
+            array_search(
+                'graph_shared_parents',
+                array_column($nodes, 'table'),
+                true,
+            ),
+        );
+    }
+
+    /**
+     * Assert an all-non-null cross-table cycle is rejected.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testNonNullCrossTableCycleIsRejected(): void
+    {
+        $this->createOwnedTable('graph_cycle_alpha', function (Blueprint $table): void {
+            $table->uuid('beta_id');
+            $table->unique(['tenant_id', 'id']);
+            $table->sameTenantForeign('graph_cycle_beta', 'beta_id');
+        });
+        $this->createOwnedTable('graph_cycle_beta', function (Blueprint $table): void {
+            $table->uuid('alpha_id');
+            $table->unique(['tenant_id', 'id']);
+            $table->sameTenantForeign('graph_cycle_alpha', 'alpha_id');
+        });
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            'Make every foreign key in one cycle direction nullable',
+        );
+
+        $this->graph()->tables();
+    }
+
+    /**
+     * Assert every parallel foreign key in a deferred direction is nullable.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testParallelNonNullReferencePreventsCycleBreak(): void
+    {
+        $this->createOwnedTable('graph_parallel_alpha', function (Blueprint $table): void {
+            $table->uuid('optional_beta_id')->nullable();
+            $table->uuid('required_beta_id');
+            $table->unique(['tenant_id', 'id']);
+            $table->sameTenantForeign(
+                'graph_parallel_beta',
+                'optional_beta_id',
+            );
+            $table->sameTenantForeign(
+                'graph_parallel_beta',
+                'required_beta_id',
+            );
+        });
+        $this->createOwnedTable('graph_parallel_beta', function (Blueprint $table): void {
+            $table->uuid('alpha_id');
+            $table->unique(['tenant_id', 'id']);
+            $table->sameTenantForeign(
+                'graph_parallel_alpha',
+                'alpha_id',
+            );
+        });
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            'Make every foreign key in one cycle direction nullable',
+        );
+
+        $this->graph()->tables();
+    }
+
+    /**
+     * Assert overlapping cycles derive the same deferred set every time.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testCycleDeferralIsDeterministic(): void
+    {
+        $this->createOwnedTable('graph_deterministic_alpha', function (Blueprint $table): void {
+            $table->uuid('beta_id')->nullable();
+            $table->unique(['tenant_id', 'id']);
+            $table->sameTenantForeign(
+                'graph_deterministic_beta',
+                'beta_id',
+            );
+        });
+        $this->createOwnedTable('graph_deterministic_beta', function (Blueprint $table): void {
+            $table->uuid('alpha_id');
+            $table->uuid('gamma_id')->nullable();
+            $table->unique(['tenant_id', 'id']);
+            $table->sameTenantForeign(
+                'graph_deterministic_alpha',
+                'alpha_id',
+            );
+            $table->sameTenantForeign(
+                'graph_deterministic_gamma',
+                'gamma_id',
+            );
+        });
+        $this->createOwnedTable('graph_deterministic_gamma', function (Blueprint $table): void {
+            $table->uuid('beta_id');
+            $table->unique(['tenant_id', 'id']);
+            $table->sameTenantForeign(
+                'graph_deterministic_beta',
+                'beta_id',
+            );
+        });
+
+        $first = $this->graphFacts($this->graph()->tables());
+        $second = $this->graphFacts($this->reorderedGraph()->tables());
+
+        $this->assertSame($first, $second);
+        $this->assertSame(
+            [
+                'graph_deterministic_alpha' => [['beta_id']],
+                'graph_deterministic_beta' => [['gamma_id']],
+                'graph_deterministic_gamma' => [],
+            ],
+            array_filter(
+                $first['deferred'],
+                static fn (string $table): bool => str_starts_with(
+                    $table,
+                    'graph_deterministic_',
+                ),
+                ARRAY_FILTER_USE_KEY,
+            ),
+        );
+    }
+
+    public function testGeneratedColumnsAreLeftOutOfArchives(): void
+    {
+        $this->createOwnedTable('graph_generated_labels', function (Blueprint $table): void {
+            $table->string('label');
+            $table->string('label_key')->storedAs('lower(label)');
+        });
+        $withGenerated = $this->node('graph_generated_labels');
+
+        Schema::drop('graph_generated_labels');
+        $this->createOwnedTable('graph_generated_labels', function (Blueprint $table): void {
+            $table->string('label');
+        });
+        $fingerprint = $this->app->make(TenantArchiveSchemaFingerprint::class);
+
+        $this->assertSame(['id', 'label', 'tenant_id'], array_keys($withGenerated->columns));
+        $this->assertSame(
+            $fingerprint->fingerprint([$this->node('graph_generated_labels')]),
+            $fingerprint->fingerprint([$withGenerated]),
+        );
+    }
+
+    public function testGeneratedDefaultIdentityIsRejected(): void
+    {
+        $this->createTable('graph_generated_identities', function (Blueprint $table): void {
+            $table->uuid('source_id');
+            $table->uuid('id')->storedAs('source_id');
+            $table->tenantUuid();
+            $table->unique('id');
+        });
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            'portable key column [graph_generated_identities.id] must not be generated',
+        );
+
+        $this->graph()->tables();
+    }
+
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testCycleIsBrokenThroughAWritableReferenceInsteadOfAGeneratedOne(): void
+    {
+        $this->createOwnedTable('graph_generated_alpha', function (Blueprint $table): void {
+            $table->uuid('beta_id')->nullable();
+            $table->unique(['tenant_id', 'id']);
+            $table->sameTenantForeign('graph_generated_beta', 'beta_id');
+        });
+        $this->createOwnedTable('graph_generated_beta', function (Blueprint $table): void {
+            $table->uuid('alpha_source_id')->nullable();
+            $table->uuid('alpha_id')->nullable()->storedAs('alpha_source_id');
+            $table->unique(['tenant_id', 'id']);
+            $table->sameTenantForeign('graph_generated_alpha', 'alpha_id');
+        });
+
+        $nodes = $this->graph()->tables();
+
+        $this->assertSame([['beta_id']], $this->findNode($nodes, 'graph_generated_alpha')->deferredReferences);
+        $this->assertSame([], $this->findNode($nodes, 'graph_generated_beta')->deferredReferences);
+    }
+
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testCycleBreakableOnlyThroughAGeneratedReferenceIsRejected(): void
+    {
+        $this->createOwnedTable('graph_generated_alpha', function (Blueprint $table): void {
+            $table->uuid('beta_id');
+            $table->unique(['tenant_id', 'id']);
+            $table->sameTenantForeign('graph_generated_beta', 'beta_id');
+        });
+        $this->createOwnedTable('graph_generated_beta', function (Blueprint $table): void {
+            $table->uuid('alpha_source_id')->nullable();
+            $table->uuid('alpha_id')->nullable()->storedAs('alpha_source_id');
+            $table->unique(['tenant_id', 'id']);
+            $table->sameTenantForeign('graph_generated_alpha', 'alpha_id');
+        });
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            'Make every foreign key in one cycle direction nullable and free of generated columns',
+        );
+
+        $this->graph()->tables();
+    }
+
+    /**
+     * Assert non-null self-references cannot enter data operations.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testNonNullSelfReferenceIsRejected(): void
+    {
+        $this->createOwnedTable('graph_nodes', function (Blueprint $table): void {
+            $table->uuid('parent_id');
+            $table->unique(['tenant_id', 'id']);
+            $table->sameTenantForeign('graph_nodes', 'parent_id');
+        });
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            'self-reference on tenant-owned table [graph_nodes] must be nullable',
+        );
+
+        $this->graph()->tables();
+    }
+
+    /**
+     * Assert owned business references carry tenant identity.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testSimpleOwnedForeignKeyIsRejected(): void
+    {
+        $this->createOwnedTable('graph_projects', function (Blueprint $table): void {
+            $table->unique(['tenant_id', 'id']);
+        });
+        $this->createOwnedTable('graph_tasks', function (Blueprint $table): void {
+            $table->uuid('project_id');
+            $table->foreign('project_id')
+                ->references('id')
+                ->on('graph_projects');
+        });
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage('Use sameTenantForeign()');
+
+        $this->graph()->tables();
+    }
+
+    /**
+     * Assert exported rows cannot depend on omitted tenant-owned rows.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testExportedSourceCannotReferenceExportExcludedTarget(): void
+    {
+        $this->createOwnedTable('graph_excluded_targets', function (Blueprint $table): void {
+            $table->unique(['tenant_id', 'id']);
+        });
+        $this->createOwnedTable('graph_exported_sources', function (Blueprint $table): void {
+            $table->uuid('target_id');
+            $table->sameTenantForeign(
+                'graph_excluded_targets',
+                'target_id',
+            );
+        });
+        $this->policies()->register(
+            'test',
+            new TenantTablePolicy(
+                table: 'graph_excluded_targets',
+                exportExcluded: true,
+            ),
+        );
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            'Export [graph_excluded_targets], exclude [graph_exported_sources]',
+        );
+
+        $this->graph()->tables();
+    }
+
+    /**
+     * Assert omitted source rows may reference either archive class.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testExportExcludedSourceMayReferenceAnyOwnedTarget(): void
+    {
+        $this->createOwnedTable('graph_exported_targets', function (Blueprint $table): void {
+            $table->unique(['tenant_id', 'id']);
+        });
+        $this->createOwnedTable('graph_other_excluded_targets', function (Blueprint $table): void {
+            $table->unique(['tenant_id', 'id']);
+        });
+        $this->createOwnedTable('graph_excluded_sources', function (Blueprint $table): void {
+            $table->uuid('exported_target_id');
+            $table->uuid('excluded_target_id');
+            $table->sameTenantForeign(
+                'graph_exported_targets',
+                'exported_target_id',
+            );
+            $table->sameTenantForeign(
+                'graph_other_excluded_targets',
+                'excluded_target_id',
+            );
+        });
+
+        foreach ([
+            'graph_other_excluded_targets',
+            'graph_excluded_sources',
+        ] as $table) {
+            $this->policies()->register(
+                'test',
+                new TenantTablePolicy(
+                    table: $table,
+                    exportExcluded: true,
+                ),
+            );
+        }
+
+        $node = $this->node('graph_excluded_sources');
+        $foreignTables = array_column($node->foreignKeys, 'foreign_table');
+
+        $this->assertTrue($node->exportExcluded);
+        $this->assertContains('graph_exported_targets', $foreignTables);
+        $this->assertContains('graph_other_excluded_targets', $foreignTables);
+    }
+
+    /**
+     * Assert policy registration has one owner.
+     */
+    public function testTablePolicyRejectsDuplicateOwners(): void
+    {
+        $policy = new TenantTablePolicy('tenant_domains');
+        $registrar = new TenantTablePolicyRegistrar;
+        $registrar->register('core', $policy);
+
+        try {
+            $registrar->register('application', $policy);
+
+            $this->fail('The duplicate table-policy owner should have thrown.');
+        } catch (MisconfigurationException $exception) {
+            $this->assertStringContainsString(
+                '[core]',
+                $exception->getMessage(),
+            );
+            $this->assertStringContainsString(
+                '[application]',
+                $exception->getMessage(),
+            );
+        }
+    }
+
+    /**
+     * Assert global table registration has one owner.
+     */
+    public function testGlobalTableRegistrationRejectsDuplicateOwners(): void
+    {
+        $registrar = new TenantTablePolicyRegistrar;
+        $registrar->registerGlobal('core', 'graph_shared_registry');
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            'global table [graph_shared_registry] is registered by both [core] and [application]',
+        );
+
+        $registrar->registerGlobal('application', 'graph_shared_registry');
+    }
+
+    /**
+     * Assert a policy for a missing table names the migration remedy.
+     */
+    public function testTablePolicyRequiresAnExistingTable(): void
+    {
+        $this->policies()->register(
+            'test',
+            new TenantTablePolicy('graph_missing_policy_table'),
+        );
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            '[graph_missing_policy_table] names a table that does not exist',
+        );
+        $this->expectExceptionMessage('Run the migration');
+
+        $this->graph()->tables();
+    }
+
+    public function testOptionalPoliciesSkipMissingTablesButValidateInstalledTables(): void
+    {
+        $this->policies()->register(
+            'test',
+            new TenantTablePolicy('graph_optional_table', optional: true),
+        );
+        $this->assertNotContains('graph_optional_table', array_column($this->graph()->tables(), 'table'));
+
+        $this->createOwnedTable('graph_optional_table');
+        $this->assertContains('graph_optional_table', array_column($this->graph()->tables(), 'table'));
+        Schema::drop('graph_optional_table');
+        $this->createTable('graph_optional_table', fn (Blueprint $table) => $table->uuid('id')->primary());
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage('[graph_optional_table] names a table without direct tenant ownership');
+
+        $this->graph()->tables();
+    }
+
+    /**
+     * Assert a policy for a global table names the tenant-ownership remedy.
+     */
+    public function testTablePolicyRequiresDirectTenantOwnership(): void
+    {
+        $this->createTable('graph_unowned_policy_table', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+        });
+        $this->policies()->register(
+            'test',
+            new TenantTablePolicy('graph_unowned_policy_table'),
+        );
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            '[graph_unowned_policy_table] names a table without direct tenant ownership',
+        );
+        $this->expectExceptionMessage(
+            'non-null tenant_id foreign key',
+        );
+
+        $this->graph()->tables();
+    }
+
+    /**
+     * Assert via-model policies name a model for the same table.
+     */
+    public function testViaModelPolicyIsValidated(): void
+    {
+        $this->createOwnedTable('graph_via_model');
+        $this->policies()->register(
+            'test',
+            new TenantTablePolicy(
+                table: 'graph_via_model',
+                purge: PurgeStrategy::ViaModel,
+                purgeModel: GraphWrongTableModel::class,
+            ),
+        );
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            'uses table [graph_wrong_table], not registered table [graph_via_model]',
+        );
+
+        $this->graph()->tables();
+    }
+
+    /**
+     * Assert via-model policies use the connection whose schema was inspected.
+     */
+    public function testViaModelPolicyRequiresTheGraphConnection(): void
+    {
+        $this->createOwnedTable('graph_via_model_connection');
+        $this->policies()->register(
+            'test',
+            new TenantTablePolicy(
+                table: 'graph_via_model_connection',
+                purge: PurgeStrategy::ViaModel,
+                purgeModel: GraphWrongConnectionModel::class,
+            ),
+        );
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            'effective connection [tenant-registry] does not match inspected graph connection [testing]',
+        );
+
+        $this->graph()->tables();
+    }
+
+    /**
+     * Assert transformer policies implement the public contract.
+     */
+    public function testTransformerPolicyIsValidated(): void
+    {
+        $this->createOwnedTable('graph_transformer');
+        $this->policies()->register(
+            'test',
+            new TenantTablePolicy(
+                table: 'graph_transformer',
+                transformer: stdClass::class,
+            ),
+        );
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(TenantTableTransformer::class);
+
+        $this->graph()->tables();
+    }
+
+    /**
+     * Assert transformer policies declare a non-empty archive version.
+     */
+    public function testTransformerPolicyRequiresVersion(): void
+    {
+        $this->createOwnedTable('graph_unversioned_transformer');
+        $this->policies()->register(
+            'test',
+            new TenantTablePolicy(
+                table: 'graph_unversioned_transformer',
+                transformer: GraphUnversionedTransformer::class,
+            ),
+        );
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(
+            'must return a non-empty archive projection version',
+        );
+
+        $this->graph()->tables();
+    }
+
+    /**
+     * Assert schema inspection handles connection table prefixes once.
+     */
+    #[Group('tenancy-security-invariant-table-ownership-classification')]
+    public function testPrefixedConnectionUsesLogicalTableNames(): void
+    {
+        $defaultConnection = config('database.default');
+        $database = $this->app->make(DatabaseManager::class);
+        $database->purge('graph_prefixed');
+
+        try {
+            // The tenant model and application default must name the same connection.
+            config()->set([
+                'database.default' => 'graph_prefixed',
+                'database.connections.graph_prefixed' => [
+                    'driver' => 'sqlite',
+                    'database' => ':memory:',
+                    'prefix' => 'graph_prefix_',
+                    'foreign_key_constraints' => true,
+                ],
+                'tenancy.tenant_model' => GraphPrefixedTenant::class,
+                'tenancy.schema.global_tables' => [],
+            ]);
+            $schema = $database
+                ->connection('graph_prefixed')
+                ->getSchemaBuilder();
+            $schema->create('tenants', function (Blueprint $table): void {
+                $table->uuid('id')->primary();
+            });
+            $schema->create('records', function (Blueprint $table): void {
+                $table->uuid('id')->primary();
+                $table->foreignUuid('tenant_id')->index();
+                $table->foreign('tenant_id')
+                    ->references('id')
+                    ->on('tenants');
+            });
+
+            $this->assertSame(
+                ['tenants', 'records'],
+                array_column(
+                    (new TenantTableGraph(
+                        $database,
+                        $this->app->make(Repository::class),
+                        new TenantTablePolicyRegistrar,
+                        $this->app,
+                    ))->tables(),
+                    'table',
+                ),
+            );
+        } finally {
+            config()->set('database.default', $defaultConnection);
+            $database->purge('graph_prefixed');
+        }
+    }
+
+    /**
+     * Create a schema fixture table.
+     */
+    protected function createTable(string $name, Closure $callback): void
+    {
+        Schema::create($name, $callback);
+    }
+
+    /**
+     * Create a directly tenant-owned schema fixture table.
+     */
+    protected function createOwnedTable(
+        string $name,
+        ?Closure $callback = null,
+    ): void {
+        $this->createTable(
+            $name,
+            static function (Blueprint $table) use ($callback): void {
+                $table->uuid('id')->primary();
+                $table->tenantUuid();
+
+                if ($callback !== null) {
+                    $callback($table);
+                }
+            },
+        );
+    }
+
+    /**
+     * Add a global table declaration.
+     */
+    protected function addGlobalTable(string $table): void
+    {
+        $tables = config()->array(
+            'tenancy.schema.global_tables',
+        );
+        $tables[] = $table;
+        config()->set(
+            'tenancy.schema.global_tables',
+            $tables,
+        );
+    }
+
+    /**
+     * Return one node from the validated graph.
+     */
+    protected function node(string $table): TenantTableNode
+    {
+        return $this->findNode($this->graph()->tables(), $table);
+    }
+
+    /**
+     * Find one node in an already-derived graph.
+     *
+     * @param list<TenantTableNode> $nodes
+     */
+    protected function findNode(array $nodes, string $table): TenantTableNode
+    {
+        foreach ($nodes as $node) {
+            if ($node->table === $table) {
+                return $node;
+            }
+        }
+
+        $this->fail("Graph node [{$table}] was not found.");
+    }
+
+    /**
+     * Return deterministic graph facts for comparison.
+     *
+     * @param list<TenantTableNode> $nodes
+     * @return array{tables: list<string>, deferred: array<string, list<list<string>>>}
+     */
+    protected function graphFacts(array $nodes): array
+    {
+        $deferred = [];
+
+        foreach ($nodes as $node) {
+            $deferred[$node->table] = $node->deferredReferences;
+        }
+
+        ksort($deferred);
+
+        return [
+            'tables' => array_column($nodes, 'table'),
+            'deferred' => $deferred,
+        ];
+    }
+
+    /**
+     * Return the tenant table graph.
+     */
+    protected function graph(): TenantTableGraph
+    {
+        return $this->app->make(TenantTableGraph::class);
+    }
+
+    /**
+     * Return a graph with reversed schema-introspection facts.
+     */
+    protected function reorderedGraph(): TenantTableGraph
+    {
+        return new ReorderedInspectionTenantTableGraph(
+            $this->app->make(DatabaseManager::class),
+            $this->app->make(Repository::class),
+            $this->policies(),
+            $this->app,
+        );
+    }
+
+    /**
+     * Return the policy registrar.
+     */
+    protected function policies(): TenantTablePolicyRegistrar
+    {
+        return $this->app->make(TenantTablePolicyRegistrar::class);
+    }
+}
+
+class GraphWrongTableModel extends Model
+{
+    protected ?string $table = 'graph_wrong_table';
+}
+
+class GraphWrongConnectionModel extends Model
+{
+    protected UnitEnum|string|null $connection = 'tenant-registry';
+
+    protected ?string $table = 'graph_via_model_connection';
+}
+
+class GraphPrefixedTenant extends Tenant
+{
+    protected UnitEnum|string|null $connection = 'graph_prefixed';
+
+    protected ?string $table = 'tenants';
+}
+
+class GraphUnversionedTransformer implements TenantTableTransformer
+{
+    /**
+     * Return the archive projection version.
+     */
+    public function version(): string
+    {
+        return '';
+    }
+
+    /**
+     * Transform a canonical source row for archive export.
+     *
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    public function export(array $row): array
+    {
+        return $row;
+    }
+
+    /**
+     * Transform an archive row for destination import.
+     *
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    public function import(array $row): array
+    {
+        return $row;
+    }
+
+    /**
+     * Return destination-owned fields excluded from equality.
+     *
+     * @param array<string, mixed> $row
+     * @return list<string>
+     */
+    public function destinationOwnedFields(array $row): array
+    {
+        return [];
+    }
+
+    /**
+     * Assert that rebuilt destination-owned state is valid.
+     *
+     * @param array<string, mixed> $archiveRow
+     * @param array<string, mixed> $destinationRow
+     */
+    public function ensureDestinationStateIsValid(array $archiveRow, array $destinationRow): void
+    {
+    }
+}
+
+class ReorderedInspectionTenantTableGraph extends TenantTableGraph
+{
+    /**
+     * Inspect the schema with deliberately reversed fact ordering.
+     */
+    protected function inspect(
+        Tenant $tenant,
+        ConnectionInterface $connection,
+    ): array {
+        $inspection = parent::inspect($tenant, $connection);
+        $inspection['nodes'] = array_reverse(
+            $inspection['nodes'],
+            preserve_keys: true,
+        );
+        $inspection['schemas'] = array_reverse(
+            $inspection['schemas'],
+            preserve_keys: true,
+        );
+
+        foreach ($inspection['schemas'] as &$schema) {
+            $schema['foreign_keys'] = array_reverse(
+                $schema['foreign_keys'],
+            );
+        }
+
+        unset($schema);
+
+        return $inspection;
+    }
+}

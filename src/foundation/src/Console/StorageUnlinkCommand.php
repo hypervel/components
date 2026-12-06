@@ -28,7 +28,7 @@ class StorageUnlinkCommand extends Command
             }
 
             if (! $files->delete($link)) {
-                if (is_link($link)) { // @phpstan-ignore if.alwaysTrue (delete may have changed the link state)
+                if (is_link($link)) {
                     throw new RuntimeException("Unable to delete the link [{$link}].");
                 }
             }

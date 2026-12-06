@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Database\DatabaseEloquentBelongsToManySyncReturnValueTy
 use Hypervel\Database\Capsule\Manager as DB;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\Eloquent\Model as Eloquent;
+use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\Schema\Builder;
@@ -115,6 +116,20 @@ class DatabaseEloquentBelongsToManySyncReturnValueTypeTest extends TestCase
 
         $this->assertSame(['attached' => [], 'detached' => [], 'updated' => []], $relation->sync(['1']));
         $this->assertSame(['select "article_id" from "article_user" where "article_user"."user_id" = ?'], array_column($connection->getQueryLog(), 'query'));
+    }
+
+    #[TestWith([CustomArticleRelation::class, '*'])]
+    #[TestWith([DirectArticleKeyRelation::class, '"article_id"'])]
+    public function testCustomRelationCanOptIntoDirectKeyReads(string $class, string $columns): void
+    {
+        $this->seedData();
+        $relation = new $class(Article::query(), User::firstOrFail(), 'article_user', 'user_id', 'article_id', 'id', 'id', 'articles');
+        $relation->attach('1');
+        $connection = DB::connection();
+        $connection->enableQueryLog();
+
+        $relation->sync(['1']);
+        $this->assertSame(['select ' . $columns . ' from "article_user" where "article_user"."user_id" = ?'], array_column($connection->getQueryLog(), 'query'));
     }
 
     public function testSyncWithoutDetachingRetainsLooseKeyMatching(): void
@@ -239,5 +254,20 @@ class ArticleWithCustomPivot extends Article
     public function newPivot(Eloquent $parent, array $attributes, string $table, bool $exists, ?string $using = null): Eloquent
     {
         return parent::newPivot($parent, $attributes, $table, $exists, $using ?? VisibleArticlePivot::class);
+    }
+}
+
+class CustomArticleRelation extends BelongsToMany
+{
+}
+
+class DirectArticleKeyRelation extends CustomArticleRelation
+{
+    /**
+     * Read the unmodified pivot key directly.
+     */
+    protected function canReadPivotKeysDirectly(): bool
+    {
+        return true;
     }
 }

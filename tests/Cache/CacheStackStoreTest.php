@@ -222,6 +222,14 @@ class CacheStackStoreTest extends TestCase
         $this->assertSame('bar', (new StackStore([$top, $middle, $bottom]))->get('foo'));
     }
 
+    #[TestWith([0])]
+    #[TestWith([-1])]
+    public function testLayerLifetimeMustBePositive(int $seconds): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new StackStoreProxy(new ArrayStore, $seconds);
+    }
+
     public function testConstructorRequiresAtLeastOneStore(): void
     {
         $this->expectException(InvalidArgumentException::class);

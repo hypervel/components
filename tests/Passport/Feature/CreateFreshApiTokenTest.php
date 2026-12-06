@@ -81,9 +81,10 @@ class CreateFreshApiTokenTest extends PassportTestCase
         $this->actingAs($this->user, 'web')->get('/fresh-api')->assertOk()->assertCookieMissing(Passport::cookie());
     }
 
-    #[TestWith([true])]
-    #[TestWith([false])]
-    public function testLogoutExpiresTheExistingApiCookie(bool $hasCookie): void
+    #[TestWith([true, 'logout'])]
+    #[TestWith([false, 'logout'])]
+    #[TestWith([true, 'logoutCurrentDevice'])]
+    public function testLogoutExpiresTheExistingApiCookie(bool $hasCookie, string $method): void
     {
         config(['session.domain' => '.example.com']);
         StartSession::configureSessionCookieUsing(fn (Request $request, array $config): array => [
@@ -91,8 +92,8 @@ class CreateFreshApiTokenTest extends PassportTestCase
             'path' => '/organization',
             'domain' => '',
         ]);
-        Route::post('/organization/logout', function (): string {
-            auth('web')->logout();
+        Route::post('/organization/logout', function () use ($method): string {
+            auth('web')->{$method}();
 
             return 'logged out';
         })->middleware('web');

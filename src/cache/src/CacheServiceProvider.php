@@ -16,7 +16,6 @@ use Hypervel\Cache\Redis\Console\DoctorCommand;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Core\Events\AfterWorkerStart;
 use Hypervel\Core\Events\BeforeServerStart;
-use Hypervel\ServerProcess\Events\BeforeProcessHandle;
 use Hypervel\Support\ServiceProvider;
 
 class CacheServiceProvider extends ServiceProvider
@@ -81,18 +80,7 @@ class CacheServiceProvider extends ServiceProvider
             $this->app->make(RegisterSwooleMaintenanceTimers::class)->handle($event);
         });
 
-        if ($this->app->runningInConsole()) {
-            $cache = $this->app->make(CacheManager::class);
-
-            $this->app->booted(
-                fn () => $cache->finalizeSerializableClasses(),
-            );
-
-            return;
-        }
-
-        $events->listen([AfterWorkerStart::class, BeforeProcessHandle::class], function (): void {
-            $this->app->make(CacheManager::class)->finalizeSerializableClasses();
-        });
+        $cache = $this->app->make(CacheManager::class);
+        $this->app->booted(fn () => $cache->finalizeSerializableClasses());
     }
 }

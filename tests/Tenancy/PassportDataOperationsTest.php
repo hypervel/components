@@ -1,0 +1,235 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hypervel\Tests\Tenancy;
+
+use Hypervel\Config\Repository;
+use Hypervel\Context\RequestContext;
+use Hypervel\Contracts\Cache\Factory as CacheFactory;
+use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Filesystem\Filesystem;
+use Hypervel\Http\Request;
+use Hypervel\Passport\ClientRepository;
+use Hypervel\Passport\Passport;
+use Hypervel\Passport\SigningKeyRepository;
+use Hypervel\Support\CarbonImmutable;
+use Hypervel\Support\Facades\DB;
+use Hypervel\Support\Facades\Queue;
+use Hypervel\Support\Str;
+use Hypervel\Tenancy\Actions\ArchiveTenant;
+use Hypervel\Tenancy\Database\Archive\TenantArchivePath;
+use Hypervel\Tenancy\Database\DataOperationLocks;
+use Hypervel\Tenancy\Database\Export\TenantExporter;
+use Hypervel\Tenancy\Database\Import\TenantImportCursor;
+use Hypervel\Tenancy\Database\Import\TenantImporter;
+use Hypervel\Tenancy\Database\Purge\TenantExternalStatePurger;
+use Hypervel\Tenancy\Database\Purge\TenantPurger;
+use Hypervel\Tenancy\Jobs\ProvisionPassportKeys;
+use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\TenancyManager;
+use Hypervel\Tenancy\TenantAccessGrantManager;
+use Hypervel\Tests\Tenancy\Fixtures\Passport\Consent;
+use Hypervel\Tests\Tenancy\Fixtures\Passport\PushedAuthorizationRequest;
+use Hypervel\Tests\Tenancy\Fixtures\Passport\SharedClient;
+use Hypervel\Tests\Tenancy\Fixtures\Passport\SigningKey;
+use Hypervel\Tests\Tenancy\Fixtures\Passport\Token;
+use Hypervel\Tests\Tenancy\Fixtures\Passport\User;
+use JMac\Testing\Double;
+use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+class PassportDataOperationsTest extends PassportTestCase
+{
+    use VerifiesDoubles;
+
+    /**
+     * Configure the two independently supported schema layouts.
+     */
+    protected function defineEnvironment(Application $app): void
+    {
+        parent::defineEnvironment($app);
+        $shared = $this->providedData()[0];
+        if ($shared) {
+            Passport::useClientModel(SharedClient::class);
+        } else {
+            Passport::useSigningKeyModel(SigningKey::class);
+            Passport::usePushedAuthorizationRequestModel(PushedAuthorizationRequest::class);
+        }
+        $config = $app->make('config');
+        $config->set([
+            'tenancy.passport.servers' => $shared ? 'shared' : 'tenant',
+            'passport.key_store' => $shared ? 'files' : 'database',
+            'cache.default' => 'file',
+            'tenancy.cache.store' => 'file',
+            'tenancy.purge.grace_days' => 1,
+            'tenancy.schema.global_tables' => [
+                ...$config->array('tenancy.schema.global_tables'), 'users',
+                ...($shared ? ['oauth_clients', 'oauth_signing_keys', 'oauth_pushed_authorization_requests'] : []),
+            ],
+            'tenancy.schema.global_morphs' => [
+                ['table' => 'tenant_access_grants', 'morph' => 'subject', 'alias' => User::class,
+                    'target_table' => 'users', 'target_key' => 'id', 'compatibility_columns' => ['email']],
+                $shared
+                    ? ['table' => 'tenant_access_grants', 'morph' => 'subject', 'alias' => SharedClient::class,
+                        'target_table' => 'oauth_clients', 'target_key' => 'id', 'compatibility_columns' => ['name']]
+                    : ['table' => 'oauth_clients', 'morph' => 'owner', 'alias' => User::class,
+                        'target_table' => 'users', 'target_key' => 'id', 'compatibility_columns' => ['email']],
+            ],
+            'tenancy.schema.global_references' => $shared ? array_map(static fn (string $table): array => [
+                'table' => $table, 'columns' => ['client_id'], 'foreign_table' => 'oauth_clients',
+                'foreign_columns' => ['id'], 'compatibility_columns' => ['name'],
+            ], ['oauth_auth_codes', 'oauth_access_tokens', 'oauth_device_codes']) : [],
+            'queue.connections.tenancy-test' => ['driver' => 'redis', 'retry_after' => 3900],
+            'tenancy.data_operations.connection' => 'tenancy-test',
+            'tenancy.data_operations.queue' => 'tenancy-data',
+            'filesystems.disks.tenancy-export' => ['driver' => 'local', 'root' => $app->storagePath('passport-export')],
+            'tenancy.export.disk' => 'tenancy-export',
+        ]);
+    }
+
+    /**
+     * Remove the archive written under Testbench's isolated runtime.
+     */
+    protected function tearDownInCoroutine(): void
+    {
+        (new Filesystem)->deleteDirectory($this->app->storagePath('passport-export'));
+        parent::tearDownInCoroutine();
+    }
+
+    #[DataProvider('clientLayouts')]
+    public function testArchivesExcludeCredentialsAndPurgeInvalidatesOnlyTheirOwner(bool $shared): void
+    {
+        Queue::fake();
+        $this->app->instance(DataOperationLocks::class, new DataOperationLocks(
+            new Repository(['tenancy' => ['data_operations' => [
+                ...config('tenancy.data_operations'),
+                'lock_store' => 'array',
+            ]]]),
+            $this->app->make(CacheFactory::class),
+        ));
+        $tenancy = $this->app->make(TenancyManager::class);
+        $clients = $this->app->make(ClientRepository::class);
+        $grants = $this->app->make(TenantAccessGrantManager::class);
+        $tenants = [$this->tenant('first'), $this->tenant('second')];
+        $sharedClient = $shared ? $clients->createClientCredentialsGrantClient('Shared') : null;
+        $credentials = [];
+
+        foreach ($tenants as $tenant) {
+            $credentials[] = $tenancy->forTenant($tenant, function () use ($tenant, $sharedClient, $clients, $grants): array {
+                $client = $sharedClient ?? $clients->createClientCredentialsGrantClient('Owned');
+                if ($sharedClient !== null) {
+                    $grants->grant($client, $tenant);
+                } else {
+                    $this->app->make(SigningKeyRepository::class)->create(2048);
+                }
+                $token = Token::create([
+                    'id' => Str::random(80), 'client_id' => $client->id, 'revoked' => false, 'scopes' => [],
+                ]);
+                $consent = Consent::create([
+                    'client_id' => $client->id, 'provider' => 'users', 'user_id' => (string) Str::uuid7(),
+                    'scopes' => [], 'permissions' => [],
+                ]);
+                $pushed = Passport::pushedAuthorizationRequest()->newQuery()->create([
+                    'id' => hash('sha256', Str::random(64)), 'client_id' => $client->id,
+                    'parameters' => ['client_id' => $client->id, 'response_type' => 'code'], 'scopes' => [],
+                    'redirect_uri' => 'https://app.example/callback', 'expires_at' => now()->addMinute(),
+                ]);
+                $this->assertNotNull(Token::findToken($token->id));
+                $this->assertNotNull($clients->find($client->id));
+
+                return [$client, $token, $consent, $pushed];
+            });
+        }
+
+        $owner = $this->app->make(ArchiveTenant::class)->handle($tenants[0]);
+        $path = TenantArchivePath::from('passport');
+        $operation = (string) Str::uuid7();
+        $asOf = CarbonImmutable::now();
+        $candidate = null;
+        $deliveries = 0;
+        do {
+            $export = $this->app->make(TenantExporter::class)->export(
+                $owner->id,
+                $operation,
+                'tenancy-export',
+                $path,
+                $asOf,
+                $candidate,
+                $deliveries === 0,
+            );
+            $candidate = $export->manifest;
+            $this->assertLessThan(100, ++$deliveries);
+        } while (! $export->completed);
+        $manifest = $export->manifest;
+        $tables = array_column($manifest->tables, 'name');
+        $this->assertSame($shared ? [] : ['oauth_clients'], array_values(array_filter(
+            $tables,
+            static fn (string $table): bool => str_starts_with($table, 'oauth_'),
+        )));
+
+        $externalState = Double::for(TenantExternalStatePurger::class)->strict();
+        $externalState->expects('deleteFiles');
+        $externalState->expects('deleteExternalState');
+        $this->app->instance(TenantExternalStatePurger::class, $externalState);
+        $this->travelTo($owner->purge_eligible_at->addSecond());
+        RequestContext::set(Request::create('/before-purge'));
+        foreach ($credentials as [$client, $token]) {
+            $this->assertNotNull(Token::findToken($token->id));
+            $this->assertNotNull($clients->find($client->id));
+        }
+        $purge = $this->app->make(TenantPurger::class)->purge($owner->id, (string) Str::uuid7(), initial: true);
+        $this->assertTrue($purge->completed);
+        RequestContext::set(Request::create('/after-purge'));
+        $this->assertNull(Token::findToken($credentials[0][1]->id));
+        $this->assertNotNull(Token::findToken($credentials[1][1]->id));
+        $this->assertNull(Consent::find($credentials[0][2]->id));
+        $this->assertNotNull(Consent::find($credentials[1][2]->id));
+        $this->assertSame($shared, Passport::pushedAuthorizationRequest()->newQuery()->whereKey($credentials[0][3]->id)->exists());
+        $this->assertNotNull(Passport::pushedAuthorizationRequest()->newQuery()->find($credentials[1][3]->id));
+        if ($shared) {
+            $this->assertNotNull($clients->find($sharedClient->id));
+            $this->assertFalse($sharedClient->belongsToTenant($owner));
+            $this->assertTrue($sharedClient->belongsToTenant($tenants[1]));
+        } else {
+            $this->assertNull($clients->find($credentials[0][0]->id));
+            $this->assertNotNull($clients->find($credentials[1][0]->id));
+        }
+
+        $cursor = new TenantImportCursor;
+        $operation = (string) Str::uuid7();
+        $deliveries = 0;
+        do {
+            $import = $this->app->make(TenantImporter::class)->import(
+                $owner->id,
+                $operation,
+                $manifest->hash(),
+                'tenancy-export',
+                $path,
+                $cursor,
+            );
+            $cursor = $import->cursor;
+            $this->assertLessThan(100, ++$deliveries);
+        } while (! $import->completed);
+
+        $this->assertTrue(Tenant::findOrFail($owner->id)->isActive());
+        RequestContext::set(Request::create('/after-import'));
+        $this->assertNull(Token::findToken($credentials[0][1]->id));
+        $this->assertNotNull(Token::findToken($credentials[1][1]->id));
+        $restored = $clients->find($credentials[0][0]->id);
+        $this->assertNotNull($restored);
+        $this->assertSame($credentials[0][0]->secret, $restored->secret);
+        if (! $shared) {
+            $this->assertSame(0, DB::table('oauth_signing_keys')->where('tenant_id', $owner->id)->count());
+            Queue::assertPushed(ProvisionPassportKeys::class, 1);
+        }
+    }
+
+    /**
+     * Cover tenant-owned and shared client registration lifecycles.
+     */
+    public static function clientLayouts(): array
+    {
+        return ['tenant clients and keys' => [false], 'shared clients and keys' => [true]];
+    }
+}

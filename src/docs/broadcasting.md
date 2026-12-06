@@ -251,7 +251,7 @@ Hypervel publishes to a standalone Mercure hub over HTTP.
 To install Mercure support manually, you should install the Symfony Mercure component, the Symfony HTTP client, and the JWT library:
 
 ```shell
-composer require symfony/mercure:^0.8 symfony/http-client:^8.1 web-token/jwt-library:^4.2.3
+composer require symfony/mercure:^0.8 symfony/http-client:^8.1 web-token/jwt-library:^4.3.1
 ```
 
 Next, you should configure the Mercure connection in your application's `.env` file:

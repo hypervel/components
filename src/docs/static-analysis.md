@@ -88,7 +88,7 @@ Hypervel's `hypervel/phpstan` package extends [PHPStan](https://phpstan.org) wit
 <a name="installation"></a>
 ## Installation
 
-New applications include the package already, so you may run `composer analyse` right away. To add it to an existing application or package, install it as a development dependency. The package requires PHPStan 2.3.6 or later:
+New applications include the package already, so you may run `composer analyse` right away. To add it to an existing application or package, install it as a development dependency. The package requires PHPStan 2.4.0 or later:
 
 ```shell
 composer require hypervel/phpstan --dev

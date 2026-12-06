@@ -15,6 +15,7 @@ use Hypervel\Cache\MemoizedStore;
 use Hypervel\Cache\ModelCacheCoordinator;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\StackStore;
+use Hypervel\Cache\StackStoreProxy;
 use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Cache\Lock as LockContract;
@@ -25,11 +26,14 @@ use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Engine\Channel;
+use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Sleep;
+use Hypervel\Tests\Cache\Fixtures\FailingWriteCoordinatorArrayStore;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
 use function Hypervel\Coroutine\parallel;
@@ -542,13 +546,19 @@ class ModelCacheCoordinatorTest extends TestCase
         $this->assertLessThanOrEqual(64, strlen($lockNames[0][0]));
     }
 
-    public function testFillPublicationAndInvalidationAreOrderedUnderTheSameLock(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testFillPublicationAndInvalidationAreOrderedUnderTheSameLock(bool $stacked): void
     {
         $sourceRead = new Channel(1);
         $contention = new Channel(1);
         $store = new ContendedCoordinatorWorkerArrayStore($contention);
-        $repository = new Repository($store);
-        $coordinator = new ModelCacheCoordinator($this->container);
+        $node = static fn (): Repository => new Repository($stacked
+            ? new StackStore([new StackStoreProxy(new WorkerArrayStore, 3), $store])
+            : $store);
+        $repository = $node();
+        $other = $node();
+        $coordinator = new ModelCacheCoordinator($this->container, allowStackStores: $stacked);
 
         parallel([
             'fill' => function () use ($contention, $coordinator, $repository, $sourceRead): void {
@@ -568,17 +578,26 @@ class ModelCacheCoordinatorTest extends TestCase
                     },
                 );
             },
-            'invalidate' => function () use ($coordinator, $repository, $sourceRead): void {
+            'invalidate' => function () use ($coordinator, $other, $sourceRead): void {
                 if ($sourceRead->pop(1) !== true) {
                     throw new RuntimeException('The fill did not reach its source read.');
                 }
 
-                $coordinator->invalidate($repository, 'user:1');
+                $coordinator->invalidate($other, 'user:1');
             },
         ]);
 
         $this->assertSame(['put', 'forget'], $store->operations);
         $this->assertGreaterThan(0, $store->failedAcquisitions);
+        $this->assertNull($other->get('user:1'));
+        if ($stacked) {
+            $this->assertNotNull($repository->get('user:1'));
+            CarbonImmutable::withTestNow(CarbonImmutable::now()->addSeconds(4), function () use ($repository): void {
+                $this->assertNull($repository->get('user:1'));
+            });
+
+            return;
+        }
         $this->assertNull($repository->get('user:1'));
     }
 
@@ -693,6 +712,23 @@ class ModelCacheCoordinatorTest extends TestCase
         }
     }
 
+    public function testStackOptInRequiresCappedUpperStoresAndAStableBottom(): void
+    {
+        $coordinator = new ModelCacheCoordinator($this->container, allowStackStores: true);
+        foreach ([
+            new StackStore([new ArrayStore, new ArrayStore]),
+            new StackStore([new StackStoreProxy(new StackStore([new MemoizedStore('array', new Repository(new ArrayStore))]), 3), new ArrayStore]),
+            new StackStore([new StackStoreProxy(new ArrayStore, 3), new StackStore([Double::for(FailoverStore::class)->strict()])]),
+        ] as $store) {
+            try {
+                $coordinator->invalidate(new Repository($store), 'key');
+                $this->fail('Expected unsupported topology to be rejected.');
+            } catch (UnsupportedModelCacheStoreException $exception) {
+                $this->assertStringContainsString('positive TTL cap', $exception->getMessage());
+            }
+        }
+    }
+
     public function testNonRefreshableLockIsRejectedOnlyAfterAMiss(): void
     {
         $coordinator = new ModelCacheCoordinator($this->container);
@@ -754,17 +790,6 @@ class CoordinatorTestLock extends Lock implements RefreshableLock
     protected function getCurrentOwner(): ?string
     {
         return $this->owner;
-    }
-}
-
-class FailingWriteCoordinatorArrayStore extends ArrayStore
-{
-    /**
-     * Report a failed write without storing the item.
-     */
-    public function put(string $key, mixed $value, int $seconds): bool
-    {
-        return false;
     }
 }
 

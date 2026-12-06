@@ -34,6 +34,7 @@ use Hypervel\Queue\QueueManager;
 use Hypervel\Queue\SyncQueue;
 use Hypervel\Queue\TimeoutExceededException;
 use Hypervel\Tests\OpenTelemetry\Fixtures\CapturingAlwaysOffSampler;
+use Hypervel\Tests\OpenTelemetry\Fixtures\CountsMetricDataPoints;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -78,6 +79,7 @@ use UnitEnum;
 
 class QueueInstrumentationTest extends TestCase
 {
+    use CountsMetricDataPoints;
     use VerifiesDoubles;
 
     private const string SENT_MESSAGES_METRIC = 'messaging.client.sent.messages';
@@ -513,7 +515,7 @@ class QueueInstrumentationTest extends TestCase
         $this->assertSame($span->getSpanId(), Span::fromContext($handoff->context)->getContext()->getSpanId());
 
         $this->metricReader->collect();
-        $this->assertCount(0, $this->metric(self::SENT_MESSAGES_METRIC)->data->dataPoints);
+        $this->assertSame(0, $this->pointCount($this->metricExporter->collect(), self::SENT_MESSAGES_METRIC));
         $this->assertSame(
             RuntimeException::class,
             $this->histogramPoint(self::SEND_DURATION_METRIC)->attributes->get(ErrorAttributes::ERROR_TYPE),
@@ -548,7 +550,7 @@ class QueueInstrumentationTest extends TestCase
 
         $this->assertNull($this->exceptionContexts->take($cancellation));
         $this->metricReader->collect();
-        $this->assertCount(0, $this->metric(self::SENT_MESSAGES_METRIC)->data->dataPoints);
+        $this->assertSame(0, $this->pointCount($this->metricExporter->collect(), self::SENT_MESSAGES_METRIC));
         $this->assertFalse($this->histogramPoint(self::SEND_DURATION_METRIC)->attributes->has(ErrorAttributes::ERROR_TYPE));
     }
 
@@ -587,7 +589,7 @@ class QueueInstrumentationTest extends TestCase
         $this->assertNull(QueueProducerStateStore::current()->take($event->payload));
         $this->metricReader->collect();
         $this->assertSame($expectedError, $this->histogramPoint(self::SEND_DURATION_METRIC)->attributes->get(ErrorAttributes::ERROR_TYPE));
-        $this->assertCount($sendAttempted ? 1 : 0, $this->metric(self::SENT_MESSAGES_METRIC)->data->dataPoints);
+        $this->assertSame($sendAttempted ? 1 : 0, $this->pointCount($this->metricExporter->collect(), self::SENT_MESSAGES_METRIC));
     }
 
     public function testTraceDisabledPropagationFailureCommitsNoMetricState(): void
@@ -612,7 +614,7 @@ class QueueInstrumentationTest extends TestCase
         $this->assertNull(QueueProducerStateStore::current()->take($originalPayload));
         $this->assertSame([], $this->spanExporter->getSpans());
         $this->metricReader->collect();
-        $this->assertCount(0, $this->metric(self::SENT_MESSAGES_METRIC)->data->dataPoints);
+        $this->assertSame(0, $this->pointCount($this->metricExporter->collect(), self::SENT_MESSAGES_METRIC));
     }
 
     public function testLaterFinalizerRewriteFallsBackToTheFrameworkUuid(): void
@@ -689,7 +691,7 @@ class QueueInstrumentationTest extends TestCase
         $this->assertFalse($queue->stored);
         $this->assertNull(QueueProducerStateStore::current()->takeUuid('job-uuid'));
         $this->metricReader->collect();
-        $this->assertCount(0, $this->metric(self::SENT_MESSAGES_METRIC)->data->dataPoints);
+        $this->assertSame(0, $this->pointCount($this->metricExporter->collect(), self::SENT_MESSAGES_METRIC));
         $this->assertSame(
             RuntimeException::class,
             $this->histogramPoint(self::SEND_DURATION_METRIC)->attributes->get(ErrorAttributes::ERROR_TYPE),
@@ -778,7 +780,7 @@ class QueueInstrumentationTest extends TestCase
         $this->assertSame(StatusCode::STATUS_ERROR, $spans[0]->getStatus()->getCode());
         $this->assertNotNull(QueueProducerStateStore::current()->take($first->payload));
         $this->metricReader->collect();
-        $this->assertCount(0, $this->metric(self::SENT_MESSAGES_METRIC)->data->dataPoints);
+        $this->assertSame(0, $this->pointCount($this->metricExporter->collect(), self::SENT_MESSAGES_METRIC));
     }
 
     public function testConsumerSpanUsesTheExtractedProducerAsParentAndRecordsMetrics(): void

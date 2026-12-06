@@ -999,8 +999,8 @@ class Application extends Container implements ApplicationContract, CachesConfig
     /**
      * Register a new registered listener.
      *
-     * The callback persists in the Application's registeredCallbacks array and
-     * fires once per service provider registration during boot.
+     * Listeners run after all configured providers have registered. Adding one later
+     * retains it on the worker without running it.
      */
     #[BootOnly(whenShared: true)]
     public function registered(callable $callback): void

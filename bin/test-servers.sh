@@ -13,7 +13,7 @@
 #   engine  — HTTP (19501), TCP (19502), WebSocket (19503), HTTP v2 (19505),
 #             Hypervel HTTP Server (19506), mTLS (19507), SNI-only TLS (19508)
 #   grpc    — Hypervel plaintext (19520), grpc-go plaintext (19521),
-#             Hypervel TLS (19522), grpc-go TLS (19523)
+#             Hypervel TLS (19522), grpc-go TLS (19523), tenancy (19530)
 #   reverb  — Single-worker (19510), Redis scaling (19511), multi-worker (19512),
 #             cross-server A (19513), cross-server B (19514),
 #             scaling+multi-worker (19515)
@@ -161,6 +161,10 @@ start_grpc() {
     PIDS+=($!)
     echo "  Hypervel TLS gRPC server starting on port 19522 (PID: $!)..."
     wait_for_tcp 19522 "Hypervel TLS gRPC"
+
+    setsid php "$PROJECT_DIR/tests/Integration/Tenancy/Fixtures/Grpc/server.php" &
+    PIDS+=($!)
+    wait_for_tcp 19530 "Hypervel tenancy gRPC"
 
     setsid sh -c "GRPC_GO_SERVER_PORT=19521 exec '$PROJECT_DIR/.tmp/grpc-interop/server'" &
     PIDS+=($!)
