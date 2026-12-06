@@ -7,9 +7,11 @@ namespace Hypervel\Horizon\Console;
 use Hypervel\Console\Command;
 use Hypervel\Console\ConfirmableTrait;
 use Hypervel\Contracts\Queue\ClearableQueue;
+use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\Horizon\Contracts\JobRepository;
 use Hypervel\Horizon\RedisQueue;
 use Hypervel\Queue\QueueManager;
+use Hypervel\Queue\QueuePoolProxy;
 use Hypervel\Support\Str;
 use ReflectionClass;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -58,13 +60,10 @@ class ClearCommand extends Command
             return 1;
         }
 
-        if ($queueConnection instanceof RedisQueue) {
-            // Horizon records the forwarded destination; clear still needs the original
-            // queue name so the destination is not forwarded a second time.
-            $jobRepository->purge(
-                Str::replaceFirst('queues:', '', $queueConnection->getQueue($queue)),
-                $queueConnection->getConnectionName(),
-            );
+        // Horizon records the forwarded destination; clear still needs the original
+        // queue name so the destination is not forwarded a second time.
+        if (($purgeQueue = $this->resolveHorizonPurgeQueue($queueConnection, $queue)) !== null) {
+            $jobRepository->purge($purgeQueue, $queueConnection->getConnectionName());
         }
 
         $count = $queueConnection->clear($queue);
@@ -72,6 +71,20 @@ class ClearCommand extends Command
         $this->components->info('Cleared ' . $count . ' jobs from the [' . $queue . '] queue.');
 
         return 0;
+    }
+
+    /**
+     * Resolve the Horizon queue name to purge when backed by Horizon's Redis queue.
+     */
+    protected function resolveHorizonPurgeQueue(QueueContract $queueConnection, string $queue): ?string
+    {
+        $resolveQueue = static fn (QueueContract $connection): ?string => $connection instanceof RedisQueue
+            ? Str::replaceFirst('queues:', '', $connection->getQueue($queue))
+            : null;
+
+        return $queueConnection instanceof QueuePoolProxy
+            ? $queueConnection->withBorrowedQueue($resolveQueue)
+            : $resolveQueue($queueConnection);
     }
 
     /**

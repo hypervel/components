@@ -14,6 +14,7 @@ use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Queue\ClearableQueue;
 use Hypervel\Contracts\Queue\IndexAwareQueue;
 use Hypervel\Contracts\Queue\Job as JobContract;
+use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\ObjectPool\PoolDefinition;
 use Hypervel\ObjectPool\PoolManager;
 use Hypervel\ObjectPool\PoolOptions;
@@ -149,6 +150,71 @@ class QueuePoolProxyTest extends TestCase
         }
 
         $this->assertFalse($pools->has($proxy->getPoolName()));
+    }
+
+    public function testWithBorrowedQueueConfiguresAndReleasesNonSqsPool(): void
+    {
+        $queue = new QueuePoolProxyTestQueue;
+        $cleanupObservedClearedDispatcher = false;
+        [$proxy, $pools] = $this->proxy(
+            fn () => $queue,
+            function (QueuePoolProxyTestQueue $released) use (&$cleanupObservedClearedDispatcher): void {
+                $cleanupObservedClearedDispatcher = ! $released->hasAfterCommitDispatcher();
+            },
+            resourceType: 'redis',
+        );
+        $proxy->setConnectionName('logical');
+
+        $this->assertSame('result', $proxy->withBorrowedQueue(function (BaseQueue $borrowed) use ($queue): string {
+            $this->assertSame($queue, $borrowed);
+            $this->assertSame('logical', $borrowed->getConnectionName());
+            $this->assertTrue($queue->hasAfterCommitDispatcher());
+
+            return 'result';
+        }));
+
+        $pool = $pools->get($proxy->getPoolName());
+        $this->assertTrue($cleanupObservedClearedDispatcher);
+        $this->assertFalse($queue->hasAfterCommitDispatcher());
+        $this->assertSame(0, $pool->getBorrowedCount());
+        $this->assertSame(1, $pool->getIdleCount());
+    }
+
+    public function testAfterCommitDispatcherBorrowsThroughTheProxyOnCommit(): void
+    {
+        $borrowedDuringEnqueue = null;
+        $pool = null;
+        $queue = new QueuePoolProxyTestEnqueueingQueue(
+            onEnqueue: function () use (&$pool, &$borrowedDuringEnqueue): void {
+                $borrowedDuringEnqueue = $pool->getBorrowedCount();
+            },
+        );
+        [$proxy, $pools] = $this->proxy(fn () => $queue, resourceType: 'sqs');
+        $proxy->setConnectionName('logical');
+
+        $container = Container::getInstance();
+        $queue->setContainer($container);
+        $transactions = new DatabaseTransactionsManager;
+        $container->instance('db.transactions', $transactions);
+        $transactions->begin('testing', 1);
+
+        $this->assertNull($proxy->push('DeferredJob', ['id' => 1], 'emails'));
+
+        $pool = $pools->get($proxy->getPoolName());
+        $this->assertSame([], $queue->enqueued);
+        $this->assertSame(0, $pool->getBorrowedCount());
+        $this->assertSame(1, $pool->getIdleCount());
+
+        $transactions->commit('testing', 1, 0);
+
+        $this->assertCount(1, $queue->enqueued);
+        $this->assertSame($queue, $queue->enqueued[0]['owner']);
+        $this->assertSame('logical', $queue->enqueued[0]['connection']);
+        $this->assertSame('emails', $queue->enqueued[0]['queue']);
+        $this->assertSame(1, $borrowedDuringEnqueue);
+        $this->assertFalse($queue->hasAfterCommitDispatcher());
+        $this->assertSame(0, $pool->getBorrowedCount());
+        $this->assertSame(1, $pool->getIdleCount());
     }
 
     public function testPopDoesNotForwardTheQueueIndexToAnOrdinaryConnectionAndPinsItUntilTheJobTerminates(): void
@@ -668,6 +734,49 @@ class QueuePoolProxyTestClearableQueue extends QueuePoolProxyTestQueue implement
         $this->lastClearedQueue = $queue;
 
         return 3;
+    }
+}
+
+class QueuePoolProxyTestEnqueueingQueue extends QueuePoolProxyTestQueue
+{
+    protected bool $dispatchAfterCommit = true;
+
+    /** @var list<array{owner: BaseQueue, connection: string, queue: ?string, payload: string}> */
+    public array $enqueued = [];
+
+    /**
+     * Create a queue that routes push() through enqueueUsing().
+     */
+    public function __construct(
+        private ?Closure $onEnqueue = null,
+    ) {
+        parent::__construct();
+    }
+
+    /**
+     * Push a job through Queue::enqueueUsing() so after-commit deferral runs.
+     */
+    public function push(object|string $job, mixed $data = '', UnitEnum|string|null $queue = null): mixed
+    {
+        $queueName = $this->normalizeQueue($queue);
+
+        return $this->enqueueUsing(
+            $job,
+            $this->createPayload($job, $queueName ?? 'default', $data),
+            $queueName,
+            null,
+            function (BaseQueue $owner, string $payload, ?string $queue): string {
+                $this->onEnqueue?->__invoke();
+                $this->enqueued[] = [
+                    'owner' => $owner,
+                    'connection' => $owner->getConnectionName(),
+                    'queue' => $queue,
+                    'payload' => $payload,
+                ];
+
+                return 'enqueued';
+            },
+        );
     }
 }
 
