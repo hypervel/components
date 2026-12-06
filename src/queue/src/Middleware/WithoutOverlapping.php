@@ -11,7 +11,11 @@ use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Support\InteractsWithTime;
 use UnitEnum;
 
+use function get_class;
+use function hash;
 use function Hypervel\Support\enum_value;
+use function is_null;
+use function method_exists;
 
 class WithoutOverlapping
 {

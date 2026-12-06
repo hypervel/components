@@ -14,7 +14,11 @@ use Hypervel\Tests\TestCase;
 use Symfony\Component\HttpFoundation\Exception\ConflictingHeadersException;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
+use function array_merge;
+use function array_replace;
 use function Hypervel\Coroutine\parallel;
+use function ltrim;
+use function usleep;
 
 class HandleCorsTest extends TestCase
 {

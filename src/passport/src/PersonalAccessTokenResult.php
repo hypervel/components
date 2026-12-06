@@ -10,6 +10,8 @@ use Hypervel\Contracts\Support\Jsonable;
 use Hypervel\Support\Str;
 use JsonSerializable;
 
+use function json_encode;
+
 /**
  * @template TValue
  *

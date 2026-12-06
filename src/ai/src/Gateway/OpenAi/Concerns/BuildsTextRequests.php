@@ -13,6 +13,13 @@ use Hypervel\Ai\Responses\Data\ToolResult;
 use Hypervel\Ai\ToolChoice;
 use Hypervel\Support\Arr;
 
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function end;
+use function filter_var;
+use function str_starts_with;
+
 trait BuildsTextRequests
 {
     /**

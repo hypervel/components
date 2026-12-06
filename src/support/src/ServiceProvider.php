@@ -20,6 +20,24 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\View\Compilers\CompilerInterface;
 use RuntimeException;
 
+use function array_intersect_key;
+use function array_key_exists;
+use function array_keys;
+use function array_merge;
+use function array_replace_recursive;
+use function array_unique;
+use function clearstatcache;
+use function file_exists;
+use function func_get_args;
+use function function_exists;
+use function get_class;
+use function is_array;
+use function is_dir;
+use function is_null;
+use function is_string;
+use function opcache_invalidate;
+use function realpath;
+
 abstract class ServiceProvider
 {
     /**

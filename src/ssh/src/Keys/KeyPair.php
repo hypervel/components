@@ -8,6 +8,11 @@ use Hypervel\Ssh\Keys\Exceptions\InvalidKeyException;
 use phpseclib3\Crypt\EC;
 use phpseclib3\Crypt\RSA;
 
+use function count;
+use function is_array;
+use function preg_split;
+use function trim;
+
 class KeyPair
 {
     public function __construct(

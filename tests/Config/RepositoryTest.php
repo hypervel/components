@@ -15,6 +15,8 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function sprintf;
+
 class RepositoryTest extends TestCase
 {
     protected Repository $repository;

@@ -12,7 +12,13 @@ use Hypervel\Http\Request;
 use Hypervel\Support\Str;
 use UnitEnum;
 
+use function debug_backtrace;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_string;
+use function str_contains;
 
 trait AuthorizesRequests
 {

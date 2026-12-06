@@ -8,6 +8,12 @@ use GuzzleHttp\RequestOptions;
 use Hypervel\Support\Arr;
 use SensitiveParameter;
 
+use function array_merge;
+use function array_push;
+use function implode;
+use function in_array;
+use function json_decode;
+
 class LinkedInProvider extends AbstractProvider implements ProviderInterface
 {
     /**

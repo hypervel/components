@@ -7,7 +7,16 @@ namespace Hypervel\Ssh\Algorithms;
 use InvalidArgumentException;
 use UnitEnum;
 
+use function array_filter;
+use function array_key_exists;
+use function array_map;
+use function hash;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function is_array;
+use function is_string;
+use function json_encode;
+use function str_contains;
 
 class SshAlgorithms
 {

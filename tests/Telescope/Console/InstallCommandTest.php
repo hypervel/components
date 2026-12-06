@@ -16,6 +16,9 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 
+use function clearstatcache;
+use function glob;
+
 class InstallCommandTest extends TestCase
 {
     use VerifiesDoubles;

@@ -15,6 +15,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JsonException;
 use PDO;
 
+use function array_unique;
+
 class DatabasePostgresQueryGrammarTest extends TestCase
 {
     use VerifiesDoubles;

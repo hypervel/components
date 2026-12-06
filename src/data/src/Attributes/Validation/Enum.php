@@ -10,6 +10,10 @@ use Hypervel\Data\Support\Validation\References\ExternalReference;
 use Hypervel\Data\Support\Validation\ValidationPath;
 use Hypervel\Validation\Rules\Enum as EnumRule;
 
+use function get_debug_type;
+use function is_string;
+use function sprintf;
+
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 class Enum extends ObjectValidationAttribute
 {

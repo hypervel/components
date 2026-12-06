@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Routing;
 
+use function in_array;
+
 trait FiltersControllerMiddleware
 {
     /**

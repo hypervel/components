@@ -25,7 +25,20 @@ use Hypervel\Support\StrCache;
 use InvalidArgumentException;
 use UnitEnum;
 
+use function array_all;
+use function call_user_func;
 use function Hypervel\Support\enum_value;
+use function is_a;
+use function is_array;
+use function is_int;
+use function is_string;
+use function method_exists;
+use function preg_match;
+use function preg_replace;
+use function preg_split;
+use function sprintf;
+use function strlen;
+use function trim;
 
 class AuthServiceProvider extends ServiceProvider
 {

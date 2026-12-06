@@ -21,6 +21,17 @@ use Nette\PhpGenerator\Method;
 use Nette\PhpGenerator\PhpNamespace;
 use SensitiveParameter;
 
+use function array_any;
+use function array_filter;
+use function array_keys;
+use function array_unique;
+use function implode;
+use function rawurlencode;
+use function str_replace;
+use function str_starts_with;
+use function strpos;
+use function uksort;
+
 class ParameterRenderer
 {
     /** @var array<int, string> */

@@ -29,6 +29,9 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 use UnitEnum;
 
+use function array_keys;
+use function func_get_args;
+
 class QueuePoolProxy extends PoolProxy implements QueueContract, EnqueuesBatchJobs, IndexAwareQueue, PublishesOutboxMessages
 {
     use PublishesOutboxMessagesSequentially;

@@ -16,6 +16,8 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Integration\Database\Sqlite\SqliteTestCase;
 use UnitEnum;
 
+use function touch;
+
 class EloquentCreateOrFirstReadWriteTest extends SqliteTestCase
 {
     protected static string $databaseDirectory;

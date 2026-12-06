@@ -13,6 +13,8 @@ use ReflectionException;
 use ReflectionProperty;
 use RuntimeException;
 
+use function array_map;
+
 class ClassMetadataCacheTest extends TestCase
 {
     public function testReflectClassReturnsCachedReflection(): void

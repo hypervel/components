@@ -7,6 +7,9 @@ namespace Hypervel\Container;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Container\ContextualBindingBuilder as ContextualBindingBuilderContract;
 
+use function is_array;
+use function iterator_to_array;
+
 class ContextualBindingBuilder implements ContextualBindingBuilderContract
 {
     /**

@@ -19,6 +19,16 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Throwable;
 
+use function call_user_func;
+use function count;
+use function explode;
+use function floor;
+use function getmypid;
+use function max;
+use function memory_get_usage;
+use function posix_getppid;
+use function sleep;
+
 class Supervisor implements Pausable, Restartable, Terminable
 {
     use ListensForSignals;

@@ -17,6 +17,9 @@ use ReflectionProperty;
 use Swoole\Http\Request as SwooleRequest;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 
+use function base64_encode;
+use function file_put_contents;
+
 class RequestBridgeTest extends TestCase
 {
     use VerifiesDoubles;

@@ -10,6 +10,10 @@ use Hypervel\Database\Query\Builder;
 use Hypervel\Support\Facades\Date;
 use Throwable;
 
+use function is_int;
+use function is_null;
+use function mb_convert_encoding;
+
 class DatabaseFailedJobProvider implements CountableFailedJobProvider, FailedJobProviderInterface, PrunableFailedJobProvider
 {
     /**

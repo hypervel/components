@@ -6,6 +6,8 @@ namespace Hypervel\Ai\Files\Concerns;
 
 use InvalidArgumentException;
 
+use function base64_decode;
+
 trait HasBase64Content
 {
     /**

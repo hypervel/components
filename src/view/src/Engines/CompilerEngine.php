@@ -16,6 +16,9 @@ use Hypervel\View\ViewException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
+use function array_pop;
+use function realpath;
+
 class CompilerEngine extends PhpEngine
 {
     /**

@@ -8,6 +8,8 @@ use Closure;
 use JsonException;
 use Throwable;
 
+use function json_decode;
+
 class JobQueueingFailed
 {
     /**

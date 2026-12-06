@@ -43,6 +43,20 @@ use Hypervel\Pagination\LengthAwarePaginator;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 
+use function array_intersect_key;
+use function array_key_exists;
+use function array_merge;
+use function array_replace;
+use function count;
+use function get_debug_type;
+use function get_object_vars;
+use function is_a;
+use function is_array;
+use function is_iterable;
+use function is_object;
+use function ltrim;
+use function spl_object_id;
+
 class DataTransformer
 {
     protected readonly ?DateTimeZone $dateTimezone;

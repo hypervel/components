@@ -23,6 +23,29 @@ use SessionHandlerInterface;
 use Throwable;
 use UnexpectedValueException;
 
+use function array_fill_keys;
+use function array_key_exists;
+use function count;
+use function hash;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_object;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function mb_convert_encoding;
+use function mb_substr;
+use function preg_match;
+use function property_exists;
+use function session_create_id;
+use function spl_object_id;
+use function sprintf;
+use function str_starts_with;
+use function strlen;
+use function substr;
+use function usort;
+
 class RedisSessionHandler implements CanManageUserSessions, SessionHandlerInterface
 {
     use InteractsWithTime;

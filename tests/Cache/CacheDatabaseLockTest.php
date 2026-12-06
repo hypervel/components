@@ -25,6 +25,9 @@ use PDO;
 use PDOException;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function is_array;
+use function is_int;
+
 class CacheDatabaseLockTest extends TestCase
 {
     use VerifiesDoubles;

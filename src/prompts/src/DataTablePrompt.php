@@ -9,6 +9,24 @@ use Hypervel\Prompts\Support\Utils;
 use Hypervel\Support\Collection;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 
+use function array_fill;
+use function array_filter;
+use function array_key_last;
+use function array_keys;
+use function array_map;
+use function array_slice;
+use function array_values;
+use function ceil;
+use function implode;
+use function is_array;
+use function max;
+use function mb_strtolower;
+use function mb_strwidth;
+use function min;
+use function preg_split;
+use function sort;
+use function str_contains;
+
 class DataTablePrompt extends Prompt
 {
     use Concerns\Scrolling;
@@ -92,7 +110,7 @@ class DataTablePrompt extends Prompt
      */
     protected function handleBrowseKey(string $key): void
     {
-        $total = count($this->filteredRows());
+        $total = \count($this->filteredRows());
 
         match ($key) {
             Key::UP, Key::UP_ARROW, Key::CTRL_P => $this->highlightPrevious($total),
@@ -175,7 +193,7 @@ class DataTablePrompt extends Prompt
         }
 
         $rowColumns = $this->rows === [] ? 0 : max(array_map(count(...), $this->rows));
-        $columns = max(count($this->headers), $rowColumns);
+        $columns = max(\count($this->headers), $rowColumns);
 
         if ($columns === 0) {
             return $this->naturalColumnMetrics = ['columns' => 0, 'widths' => []];
@@ -229,7 +247,7 @@ class DataTablePrompt extends Prompt
             }
 
             sort($widths, SORT_NUMERIC);
-            $percentileIndex = max(0, (int) ceil(count($widths) * 0.90) - 1);
+            $percentileIndex = max(0, (int) ceil(\count($widths) * 0.90) - 1);
             $percentile = $widths[$percentileIndex];
             $maximum = $widths[array_key_last($widths)];
 

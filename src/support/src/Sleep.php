@@ -15,6 +15,15 @@ use Hypervel\Support\Traits\Macroable;
 use PHPUnit\Framework\Assert as PHPUnit;
 use RuntimeException;
 
+use function array_shift;
+use function count;
+use function date_default_timezone_get;
+use function is_numeric;
+use function round;
+use function sleep;
+use function usleep;
+use function vsprintf;
+
 class Sleep
 {
     use Macroable;

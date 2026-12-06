@@ -16,6 +16,9 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function is_int;
+use function strlen;
+
 class CustomBuilderForwardingTest extends TestCase
 {
     use VerifiesDoubles;

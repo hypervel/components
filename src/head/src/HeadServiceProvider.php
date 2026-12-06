@@ -17,6 +17,8 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
+use function is_callable;
+
 class HeadServiceProvider extends ServiceProvider
 {
     /**

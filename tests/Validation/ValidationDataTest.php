@@ -8,6 +8,8 @@ use Hypervel\Tests\TestCase;
 use Hypervel\Validation\ValidationData;
 use ReflectionProperty;
 
+use function array_map;
+
 class ValidationDataTest extends TestCase
 {
     /**

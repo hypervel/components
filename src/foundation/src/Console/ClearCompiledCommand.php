@@ -8,6 +8,9 @@ use Hypervel\Console\Command;
 use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function clearstatcache;
+use function is_file;
+
 #[AsCommand(name: 'clear-compiled')]
 class ClearCompiledCommand extends Command
 {

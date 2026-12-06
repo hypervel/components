@@ -50,7 +50,10 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function array_map;
 use function Hypervel\Coroutine\parallel;
+use function sort;
+use function usleep;
 
 class SchedulerInstrumentationTest extends TestCase
 {

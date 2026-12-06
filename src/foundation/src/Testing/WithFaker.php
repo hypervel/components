@@ -7,6 +7,8 @@ namespace Hypervel\Foundation\Testing;
 use Faker\Factory;
 use Faker\Generator;
 
+use function is_null;
+
 trait WithFaker
 {
     /**

@@ -14,6 +14,9 @@ use Hypervel\SdkGenerator\OpenApi\SourceKind;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 use InvalidArgumentException;
 
+use function array_values;
+use function count;
+
 class MediaNormalizer
 {
     /**

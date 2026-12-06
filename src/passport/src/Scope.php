@@ -8,6 +8,8 @@ use Hypervel\Contracts\Container\Transient;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\Support\Jsonable;
 
+use function json_encode;
+
 /**
  * @implements Arrayable<array<string, string>>
  */

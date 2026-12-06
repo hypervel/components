@@ -6,6 +6,19 @@ namespace Hypervel\Http\Concerns;
 
 use Hypervel\Support\Str;
 
+use function count;
+use function explode;
+use function in_array;
+use function is_null;
+use function preg_match;
+use function preg_quote;
+use function str_starts_with;
+use function strpos;
+use function strtok;
+use function strtolower;
+use function substr;
+use function trim;
+
 trait InteractsWithContentTypes
 {
     /**

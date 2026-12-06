@@ -9,6 +9,13 @@ use Hypervel\Doctor\Results\DiagnosticOutcome;
 use Hypervel\Doctor\Results\DiagnosticReport;
 use Hypervel\Doctor\Results\Status;
 
+use function array_column;
+use function array_fill_keys;
+use function array_filter;
+use function array_map;
+use function array_sum;
+use function json_encode;
+
 class AgentRenderer
 {
     /**

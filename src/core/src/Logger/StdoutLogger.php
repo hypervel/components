@@ -19,6 +19,26 @@ use Symfony\Component\Console\Output\ConsoleOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
+use function array_key_exists;
+use function array_map;
+use function date;
+use function get_debug_type;
+use function get_resource_type;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_float;
+use function is_int;
+use function is_object;
+use function is_resource;
+use function is_string;
+use function json_encode;
+use function sprintf;
+use function str_contains;
+use function str_ends_with;
+use function strtoupper;
+use function strtr;
+
 /**
  * Low-level PSR-3 logger that writes directly to stdout.
  *

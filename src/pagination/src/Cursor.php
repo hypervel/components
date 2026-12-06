@@ -10,6 +10,18 @@ use InvalidArgumentException;
 use JsonException;
 use UnexpectedValueException;
 
+use function array_key_exists;
+use function array_merge;
+use function base64_decode;
+use function base64_encode;
+use function is_array;
+use function is_bool;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function json_last_error;
+use function str_replace;
+
 /** @implements Arrayable<array<array-key, mixed>> */
 class Cursor implements Arrayable
 {

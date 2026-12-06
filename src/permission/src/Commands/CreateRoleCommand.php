@@ -9,6 +9,11 @@ use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Support\Collection;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function explode;
+use function is_null;
+use function is_string;
+use function trim;
+
 #[AsCommand(name: 'permission:create-role')]
 class CreateRoleCommand extends Command
 {

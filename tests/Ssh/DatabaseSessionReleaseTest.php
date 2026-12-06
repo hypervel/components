@@ -34,6 +34,16 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Swoole\Coroutine\CanceledException;
 
+use function fwrite;
+use function is_resource;
+use function rewind;
+use function str_repeat;
+use function stream_socket_client;
+use function stream_socket_pair;
+use function stream_wrapper_unregister;
+use function strlen;
+use function usleep;
+
 #[WithConfig('ssh.governance.per_target_concurrency', 0)]
 #[WithConfig('ssh.governance.per_group_concurrency', 0)]
 class DatabaseSessionReleaseTest extends TestCase

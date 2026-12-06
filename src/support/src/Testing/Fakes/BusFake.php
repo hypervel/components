@@ -19,6 +19,19 @@ use Hypervel\Support\Traits\ReflectsClosures;
 use PHPUnit\Framework\Assert as PHPUnit;
 use RuntimeException;
 
+use function array_keys;
+use function array_merge;
+use function array_slice;
+use function count;
+use function get_class;
+use function implode;
+use function is_array;
+use function is_numeric;
+use function is_string;
+use function serialize;
+use function sprintf;
+use function unserialize;
+
 class BusFake implements Fake, QueueingDispatcher
 {
     use MatchesProperties;

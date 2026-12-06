@@ -35,6 +35,7 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class UnaryCallTest extends TestCase
 {

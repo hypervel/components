@@ -17,6 +17,12 @@ use Hypervel\Yaml\Position;
 use PHPUnit\Framework\Attributes\DataProvider;
 use WeakReference;
 
+use function array_map;
+use function implode;
+use function iterator_to_array;
+use function strlen;
+use function strpos;
+
 class ParserTest extends TestCase
 {
     public function testBuildsTypedMappingsSequencesAndSourceProperties(): void

@@ -14,6 +14,9 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpFoundation\IpUtils;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_replace;
+use function end;
+
 class TrustProxiesTest extends TestCase
 {
     /**

@@ -14,6 +14,9 @@ use Hypervel\Tests\Redis\Fixtures\PhpRedisClusterConnectionStub;
 use JMac\Testing\Matching\Argument;
 use RedisCluster;
 
+use function array_shift;
+use function sha1;
+
 class PruneTest extends RedisCacheTestCase
 {
     public function testPruneReturnsEmptyStatsWhenNoActiveTagsRemain(): void

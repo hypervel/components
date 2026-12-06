@@ -10,6 +10,9 @@ use InvalidArgumentException;
 use SensitiveParameter;
 use SensitiveParameterValue;
 
+use function array_map;
+use function implode;
+
 class CommandBuilder
 {
     /**

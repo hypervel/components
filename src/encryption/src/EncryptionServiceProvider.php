@@ -10,6 +10,10 @@ use Hypervel\Support\Str;
 use Laravel\SerializableClosure\SerializableClosure;
 use SensitiveParameter;
 
+use function array_map;
+use function base64_decode;
+use function class_exists;
+
 class EncryptionServiceProvider extends ServiceProvider
 {
     /**

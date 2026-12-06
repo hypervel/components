@@ -6,6 +6,14 @@ namespace Hypervel\Saloon\Traits\RequestProperties;
 
 use Hypervel\Saloon\Repositories\ArrayRepository;
 
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function array_merge_recursive;
+use function in_array;
+use function strcasecmp;
+use function trim;
+
 trait HasHeaders
 {
     /**
@@ -73,7 +81,7 @@ trait HasHeaders
 
         foreach ([$this->headers(), $headers] as $headerSet) {
             foreach ($headerSet as $name => $value) {
-                $normalizedName = strtolower($name);
+                $normalizedName = \strtolower($name);
 
                 if (isset($headerNames[$normalizedName])) {
                     unset($resolvedHeaders[$headerNames[$normalizedName]]);
@@ -111,7 +119,7 @@ trait HasHeaders
 
         $this->headerRepository()->set(array_filter(
             $this->headers(),
-            static fn (string $header): bool => ! in_array(strtolower($header), $names, true),
+            static fn (string $header): bool => ! in_array(\strtolower($header), $names, true),
             ARRAY_FILTER_USE_KEY,
         ));
 

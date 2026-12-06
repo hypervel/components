@@ -10,6 +10,11 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 
+use function count;
+use function is_array;
+use function is_string;
+use function ucfirst;
+
 trait PaginatesList
 {
     protected ?string $cursor = null;

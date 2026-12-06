@@ -20,6 +20,7 @@ use Hypervel\Tests\Ai\Fixtures\Agents\AssistantAgent;
 use Hypervel\Tests\Ai\TestCase;
 
 use function Hypervel\Tests\Ai\Fixtures\requiresApiKey;
+use function strtolower;
 
 require_once __DIR__ . '/../../Ai/Fixtures/helpers.php';
 

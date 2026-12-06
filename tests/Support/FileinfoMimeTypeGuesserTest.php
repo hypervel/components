@@ -13,6 +13,10 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use RuntimeException;
 
+use function array_column;
+use function array_fill;
+use function array_map;
+use function array_unique;
 use function Hypervel\Coroutine\parallel;
 
 #[RequiresPhpExtension('fileinfo')]

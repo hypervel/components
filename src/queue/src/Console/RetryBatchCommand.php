@@ -9,6 +9,12 @@ use Hypervel\Console\Command;
 use Hypervel\Contracts\Console\Isolatable;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function array_filter;
+use function array_unique;
+use function array_values;
+use function count;
+use function implode;
+
 #[AsCommand(name: 'queue:retry-batch')]
 class RetryBatchCommand extends Command implements Isolatable
 {

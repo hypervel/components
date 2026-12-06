@@ -16,6 +16,14 @@ use PHPStan\PhpDocParser\ParserConfig;
 use ReflectionClass;
 use Throwable;
 
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function explode;
+use function is_array;
+use function ltrim;
+use function strtolower;
+
 class BindingResolver
 {
     protected static array $booted = [];

@@ -15,6 +15,9 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function array_merge;
+use function get_class;
+
 class NotificationDatabaseChannelTest extends TestCase
 {
     use VerifiesDoubles;

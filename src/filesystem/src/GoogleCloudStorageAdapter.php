@@ -16,6 +16,8 @@ use League\Flysystem\UnableToReadFile;
 use RuntimeException;
 use Throwable;
 
+use function ltrim;
+
 class GoogleCloudStorageAdapter extends FilesystemAdapter
 {
     public const string DEFAULT_API_ENDPOINT = 'https://storage.googleapis.com';

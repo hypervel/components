@@ -12,6 +12,13 @@ use Hypervel\Support\Collection;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Terminal;
 
+use function call_user_func;
+use function is_null;
+use function max;
+use function mb_strlen;
+use function sprintf;
+use function str_repeat;
+
 #[AsCommand(name: 'channel:list')]
 class ChannelListCommand extends Command
 {

@@ -15,6 +15,8 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Process\Process;
 
 use function Hypervel\Coroutine\parallel;
+use function str_contains;
+use function trim;
 
 class HttpClientConcurrencyTest extends TestCase
 {

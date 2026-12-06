@@ -38,6 +38,14 @@ use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Throwable;
 
+use function abs;
+use function intdiv;
+use function microtime;
+use function posix_getpid;
+use function round;
+use function spl_object_id;
+use function sprintf;
+
 #[AsCommand(name: 'schedule:run')]
 class ScheduleRunCommand extends Command
 {

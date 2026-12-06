@@ -44,6 +44,11 @@ use ReflectionProperty;
 use RuntimeException;
 use stdClass;
 
+use function array_keys;
+use function array_unique;
+use function array_values;
+use function count;
+
 class CacheManagerTest extends TestCase
 {
     use InteractsWithSwooleTables;

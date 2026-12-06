@@ -8,6 +8,8 @@ use Hypervel\Support\Collection;
 use Hypervel\Tests\TestCase;
 use Stringable;
 
+use function array_keys;
+
 class CollectionTest extends TestCase
 {
     public function testGroupByWithStringKey(): void

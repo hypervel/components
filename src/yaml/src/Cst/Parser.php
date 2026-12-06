@@ -14,6 +14,15 @@ use Hypervel\Yaml\Yaml;
 use InvalidArgumentException;
 use LogicException;
 
+use function array_key_last;
+use function array_pop;
+use function array_splice;
+use function count;
+use function in_array;
+use function str_starts_with;
+use function strcspn;
+use function strlen;
+
 class Parser
 {
     protected bool $atNewLine = true;

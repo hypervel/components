@@ -13,6 +13,11 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 
+use function json_decode;
+use function json_encode;
+use function method_exists;
+use function var_export;
+
 class SupportCarbonTest extends TestCase
 {
     protected Carbon $now;

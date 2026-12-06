@@ -15,6 +15,7 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function date;
 use function Hypervel\Prompts\datepicker;
 
 class DatePickerPromptTest extends TestCase

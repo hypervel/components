@@ -9,6 +9,11 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 
+use function preg_match;
+use function rewind;
+use function str_repeat;
+use function stream_get_contents;
+
 class UtilsTest extends TestCase
 {
     public function testItWritesAnEntirePayloadToAStream(): void

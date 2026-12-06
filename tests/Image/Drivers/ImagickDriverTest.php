@@ -32,6 +32,15 @@ use ImagickPixel;
 use Intervention\Image\Interfaces\ImageInterface;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
+use function array_slice;
+use function getimagesizefromstring;
+use function sprintf;
+use function str_contains;
+use function str_starts_with;
+use function strlen;
+use function strtoupper;
+use function substr;
+
 #[RequiresPhpExtension('imagick')]
 class ImagickDriverTest extends TestCase
 {

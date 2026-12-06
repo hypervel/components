@@ -21,6 +21,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PDO;
 
+use function strlen;
+
 class AuthDatabaseTokenRepositoryTest extends TestCase
 {
     use VerifiesDoubles;

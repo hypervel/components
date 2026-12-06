@@ -9,6 +9,8 @@ use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_keys;
+
 /**
  * @method bool isFull()
  * @method bool isEmpty()

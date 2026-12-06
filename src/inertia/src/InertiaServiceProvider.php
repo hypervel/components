@@ -23,6 +23,9 @@ use Hypervel\View\Compilers\BladeCompiler;
 use Hypervel\View\FileViewFinder;
 use LogicException;
 
+use function array_filter;
+use function class_exists;
+
 class InertiaServiceProvider extends ServiceProvider
 {
     /**

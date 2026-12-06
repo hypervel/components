@@ -29,6 +29,11 @@ use OpenTelemetry\SemConv\Attributes\ErrorAttributes;
 use Throwable;
 use UnexpectedValueException;
 
+use function array_filter;
+use function count;
+use function is_string;
+use function mb_substr;
+
 class CacheInstrumentation extends AbstractInstrumentation
 {
     use LogsMessagesTrait;

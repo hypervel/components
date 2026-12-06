@@ -7,6 +7,10 @@ namespace Hypervel\Foundation\Testing\Concerns;
 use GuzzleHttp\Client;
 use Hypervel\Support\Env;
 
+use function bin2hex;
+use function json_decode;
+use function random_bytes;
+
 trait InteractsWithMailpit
 {
     protected string $mailpitDomain;

@@ -14,6 +14,10 @@ use Hypervel\Tests\Ai\Fixtures\Mcp\FakeMcpToolResult;
 use Hypervel\Tests\TestCase;
 use stdClass;
 
+use function array_flip;
+use function array_intersect_key;
+use function json_decode;
+
 class McpToolTest extends TestCase
 {
     public function testItDetectsMcpClientToolPrimitives(): void

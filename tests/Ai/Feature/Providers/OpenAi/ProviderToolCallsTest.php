@@ -13,6 +13,9 @@ use Hypervel\Tests\Ai\Fixtures\Agents\OpenAiAgent;
 use Hypervel\Tests\Ai\Fixtures\OpenAiHelpers;
 use Hypervel\Tests\Ai\TestCase;
 
+use function array_map;
+use function iterator_to_array;
+
 class ProviderToolCallsTest extends TestCase
 {
     use OpenAiHelpers;

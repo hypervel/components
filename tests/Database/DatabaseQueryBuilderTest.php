@@ -61,6 +61,13 @@ use stdClass;
 use Stringable as BaseStringable;
 use TypeError;
 
+use function count;
+use function error_reporting;
+use function json_encode;
+use function restore_error_handler;
+use function set_error_handler;
+use function substr_count;
+
 class DatabaseQueryBuilderTest extends TestCase
 {
     use VerifiesDoubles;

@@ -14,6 +14,9 @@ use Hypervel\Support\Env;
 use RuntimeException;
 use Throwable;
 
+use function is_string;
+use function str_starts_with;
+
 /**
  * Add Algolia support to an integration test.
  *

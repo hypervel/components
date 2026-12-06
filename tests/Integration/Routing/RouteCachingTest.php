@@ -14,6 +14,9 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Laravel\SerializableClosure\SerializableClosure;
 use ReflectionProperty;
 
+use function dirname;
+use function serialize;
+
 class RouteCachingTest extends RoutingTestCase
 {
     use VerifiesDoubles;

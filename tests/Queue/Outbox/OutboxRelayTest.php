@@ -29,6 +29,9 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function count;
+use function end;
+
 class OutboxRelayTest extends TestCase
 {
     use VerifiesDoubles;

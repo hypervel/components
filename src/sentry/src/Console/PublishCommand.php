@@ -14,6 +14,8 @@ use Sentry\Dsn;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Throwable;
 
+use function array_keys;
+
 #[AsCommand(name: 'sentry:publish')]
 class PublishCommand extends Command
 {

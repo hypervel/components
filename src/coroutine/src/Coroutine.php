@@ -17,6 +17,16 @@ use Hypervel\Support\Attributes\BootOnly;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_any;
+use function array_flip;
+use function array_keys;
+use function count;
+use function error_log;
+use function hrtime;
+use function intval;
+use function swoole_last_error;
+use function usleep;
+
 class Coroutine
 {
     public const string DETACHED_CONTEXT_KEY = '__coroutine.detached';

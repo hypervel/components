@@ -17,6 +17,10 @@ use Hypervel\Passport\Database\Factories\ClientFactory;
 use SensitiveParameter;
 use Symfony\Component\Uid\Uuid;
 
+use function hash;
+use function hash_equals;
+use function in_array;
+
 /**
  * @property string $id
  * @property null|string $registration_id

@@ -7,6 +7,13 @@ namespace Hypervel\Cache\Redis\Operations\AnyTag;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
+use function array_keys;
+use function count;
+use function is_array;
+use function is_int;
+use function max;
+use function time;
+
 /**
  * Prune orphaned fields and registry entries from any-mode tag hashes.
  *

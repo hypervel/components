@@ -10,6 +10,9 @@ use Hypervel\Data\Optional;
 use Hypervel\Data\Support\Types\NamedType;
 use Hypervel\Data\Support\Types\Type;
 
+use function count;
+use function is_a;
+
 class DataPropertyType extends DataType
 {
     /**

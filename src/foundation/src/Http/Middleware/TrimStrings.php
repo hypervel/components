@@ -10,6 +10,11 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Str;
 
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function is_string;
+
 class TrimStrings extends TransformsRequest
 {
     /**

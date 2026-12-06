@@ -24,6 +24,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Throwable;
 
+use function count;
+use function gc_collect_cycles;
+
 class DatabaseSessionConfiguratorTest extends TestCase
 {
     public function testUnconfiguredConnectionsDoNotAllocateOrSynchronizeSessionState(): void

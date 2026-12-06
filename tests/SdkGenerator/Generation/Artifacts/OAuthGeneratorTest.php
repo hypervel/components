@@ -35,6 +35,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
 use SensitiveParameter;
 
+use function array_map;
+use function basename;
+use function hash;
+use function method_exists;
+
 class OAuthGeneratorTest extends TestCase
 {
     use VerifiesDoubles;

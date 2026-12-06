@@ -17,6 +17,9 @@ use InvalidArgumentException;
 use JsonException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_keys;
+use function json_encode;
+
 class CursorPaginatorTest extends TestCase
 {
     public function testReturnsRelevantContextInformation(): void

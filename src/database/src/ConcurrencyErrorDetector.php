@@ -9,6 +9,8 @@ use Hypervel\Support\Str;
 use PDOException;
 use Throwable;
 
+use function in_array;
+
 class ConcurrencyErrorDetector implements ConcurrencyErrorDetectorContract
 {
     /**

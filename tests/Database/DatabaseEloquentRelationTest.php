@@ -18,6 +18,9 @@ use Hypervel\Tests\TestCase;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function count;
+use function range;
+
 class DatabaseEloquentRelationTest extends TestCase
 {
     public function testSetRelationFail(): void

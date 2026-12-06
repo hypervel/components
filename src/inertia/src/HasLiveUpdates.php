@@ -16,7 +16,21 @@ use LogicException;
 use ReflectionClass;
 use Throwable;
 
+use function array_map;
+use function array_push;
+use function array_values;
+use function class_exists;
+use function count;
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function is_array;
+use function is_object;
+use function is_string;
+use function method_exists;
+use function str_contains;
+use function str_starts_with;
+use function strlen;
+use function substr;
 
 trait HasLiveUpdates
 {

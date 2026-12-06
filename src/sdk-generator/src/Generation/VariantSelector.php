@@ -9,6 +9,10 @@ use Hypervel\SdkGenerator\Exceptions\InvalidDefinitionException;
 use Hypervel\SdkGenerator\Generation\Concerns\SelectsQualifiedRules;
 use Hypervel\SdkGenerator\OpenApi\Model\OperationMetadata;
 
+use function array_column;
+use function array_values;
+use function ksort;
+
 class VariantSelector
 {
     use SelectsQualifiedRules;

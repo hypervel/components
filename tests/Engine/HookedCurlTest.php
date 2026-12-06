@@ -8,6 +8,10 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use WeakReference;
 
+use function curl_init;
+use function curl_reset;
+use function curl_setopt;
+
 class HookedCurlTest extends TestCase
 {
     #[DataProvider('callbackOptions')]

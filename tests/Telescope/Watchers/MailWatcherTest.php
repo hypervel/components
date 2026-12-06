@@ -12,6 +12,8 @@ use Hypervel\Telescope\Watchers\MailWatcher;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Telescope\FeatureTestCase;
 
+use function array_keys;
+
 #[WithConfig('mail.default', 'array')]
 #[WithConfig('telescope.watchers', [
     MailWatcher::class => true,

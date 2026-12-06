@@ -8,6 +8,8 @@ use Hypervel\Cache\TaggableStore;
 use Hypervel\Contracts\Cache\Repository as CacheContract;
 use Hypervel\Jwt\Contracts\StorageContract;
 
+use function hash;
+
 class CacheStorage implements StorageContract
 {
     /**

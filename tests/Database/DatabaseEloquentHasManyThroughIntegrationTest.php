@@ -20,6 +20,8 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function array_keys;
+
 class DatabaseEloquentHasManyThroughIntegrationTest extends TestCase
 {
     protected function setUp(): void

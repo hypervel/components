@@ -48,6 +48,10 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_map;
+use function array_replace;
+use function sort;
+
 class RedisInstrumentationTest extends TestCase
 {
     use VerifiesDoubles;

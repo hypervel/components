@@ -29,6 +29,10 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Process\Process;
 
+use function array_map;
+use function str_contains;
+use function trim;
+
 class McpClientTransportTest extends TestCase
 {
     use VerifiesDoubles;

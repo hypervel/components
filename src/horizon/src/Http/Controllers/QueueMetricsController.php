@@ -7,6 +7,8 @@ namespace Hypervel\Horizon\Http\Controllers;
 use Hypervel\Horizon\Contracts\MetricsRepository;
 use Hypervel\Support\Collection;
 
+use function round;
+
 class QueueMetricsController extends Controller
 {
     /**

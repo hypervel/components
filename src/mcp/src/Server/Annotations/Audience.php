@@ -9,6 +9,9 @@ use Hypervel\Mcp\Enums\Role;
 use Hypervel\Support\Arr;
 use InvalidArgumentException;
 
+use function array_map;
+use function array_values;
+
 #[Attribute(Attribute::TARGET_CLASS)]
 class Audience extends Annotation
 {

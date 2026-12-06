@@ -31,6 +31,20 @@ use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Console\Output\StreamOutput;
 use Throwable;
 
+use function error_clear_last;
+use function error_get_last;
+use function error_reporting;
+use function get_error_handler;
+use function get_exception_handler;
+use function ini_get;
+use function ini_set;
+use function restore_error_handler;
+use function restore_exception_handler;
+use function set_error_handler;
+use function set_exception_handler;
+use function sprintf;
+use function stream_get_meta_data;
+
 class HandleExceptionsTest extends TestCase
 {
     use VerifiesDoubles;

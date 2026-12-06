@@ -16,6 +16,11 @@ use Hypervel\Support\Facades\ParallelTesting;
 use Hypervel\Support\Facades\Schema;
 use InvalidArgumentException;
 
+use function array_key_exists;
+use function get_class;
+use function is_array;
+use function str_ends_with;
+
 trait TestDatabases
 {
     /**

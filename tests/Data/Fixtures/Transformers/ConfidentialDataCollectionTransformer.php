@@ -9,6 +9,8 @@ use Hypervel\Data\Support\DataProperty;
 use Hypervel\Data\Support\Transformation\TransformationContext;
 use Hypervel\Data\Transformers\Transformer;
 
+use function array_map;
+
 class ConfidentialDataCollectionTransformer implements Transformer
 {
     /**

@@ -16,6 +16,13 @@ use SensitiveParameter;
 use Throwable;
 use UnexpectedValueException;
 
+use function array_is_list;
+use function http_build_query;
+use function is_array;
+use function json_decode;
+use function rtrim;
+use function strlen;
+
 abstract class OpenIdProvider extends AbstractProvider
 {
     use InteractsWithJwks;

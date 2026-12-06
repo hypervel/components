@@ -8,6 +8,8 @@ use Closure;
 use Hypervel\SdkGenerator\Generation\GeneratedType;
 use Hypervel\SdkGenerator\OpenApi\MediaType;
 
+use function str_replace;
+
 readonly class DefinitionConfiguration
 {
     /**

@@ -6,6 +6,24 @@ namespace Hypervel\Grpc\Client;
 
 use InvalidArgumentException;
 
+use function array_key_exists;
+use function array_key_last;
+use function ctype_digit;
+use function explode;
+use function filter_var;
+use function is_array;
+use function is_int;
+use function is_string;
+use function parse_url;
+use function preg_match;
+use function str_contains;
+use function str_ends_with;
+use function str_starts_with;
+use function strcspn;
+use function strlen;
+use function strtolower;
+use function substr;
+
 /**
  * @internal
  */

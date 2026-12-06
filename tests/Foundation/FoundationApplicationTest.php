@@ -34,6 +34,12 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
 
+use function dirname;
+use function file_put_contents;
+use function get_class;
+use function json_encode;
+use function sprintf;
+
 class FoundationApplicationTest extends TestCase
 {
     use VerifiesDoubles;

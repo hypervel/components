@@ -13,6 +13,8 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Str;
 use SensitiveParameter;
 
+use function hash_hmac;
+
 class DatabaseTokenRepository implements TokenRepositoryInterface
 {
     /**

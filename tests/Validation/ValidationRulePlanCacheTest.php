@@ -23,6 +23,8 @@ use stdClass;
 use WeakMap;
 use WeakReference;
 
+use function array_slice;
+
 class ValidationRulePlanCacheTest extends TestCase
 {
     private const array NUMERIC_RULES = ['Numeric', 'Integer', 'Decimal'];

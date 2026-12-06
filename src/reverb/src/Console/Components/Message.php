@@ -7,6 +7,11 @@ namespace Hypervel\Reverb\Console\Components;
 use Hypervel\Console\View\Components\Component;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function extract;
+use function ob_end_clean;
+use function ob_get_contents;
+use function ob_start;
+
 class Message extends Component
 {
     /**

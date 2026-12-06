@@ -18,7 +18,22 @@ use InvalidArgumentException;
 use Throwable;
 use UnitEnum;
 
+use function array_combine;
+use function array_key_exists;
+use function array_key_last;
+use function array_keys;
+use function array_map;
+use function array_reduce;
+use function array_reverse;
+use function array_unique;
+use function array_values;
+use function compact;
+use function count;
+use function func_get_args;
 use function Hypervel\Support\enum_value;
+use function is_array;
+use function is_null;
+use function sprintf;
 
 class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvider
 {

@@ -10,6 +10,16 @@ use Hypervel\SdkGenerator\OpenApi\Model\CompiledOperation;
 use Hypervel\SdkGenerator\OpenApi\Model\CompiledPagination;
 use Hypervel\Support\Str;
 
+use function array_any;
+use function array_keys;
+use function array_map;
+use function is_string;
+use function max;
+use function serialize;
+use function sort;
+use function str_contains;
+use function strcmp;
+
 class PaginationSelector
 {
     /** @var array<int, true> */

@@ -10,6 +10,11 @@ use Hypervel\SdkGenerator\OpenApi\Model\MediaContent;
 use Hypervel\SdkGenerator\OpenApi\Model\OperationMetadata;
 use Hypervel\Support\Str;
 
+use function array_keys;
+use function array_map;
+use function str_contains;
+use function strcmp;
+
 class RequestMediaSelector
 {
     /** @var array<array-key, true> */

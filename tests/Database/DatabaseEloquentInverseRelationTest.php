@@ -22,6 +22,10 @@ use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionFunction;
 
+use function array_map;
+use function array_values;
+use function range;
+
 class DatabaseEloquentInverseRelationTest extends TestCase
 {
     use VerifiesDoubles;

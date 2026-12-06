@@ -29,6 +29,10 @@ use stdClass;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function json_decode;
+use function json_encode;
+use function md5;
+
 class QueueSqsJobTest extends TestCase
 {
     use VerifiesDoubles;

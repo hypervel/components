@@ -9,6 +9,8 @@ use Hypervel\Passport\Client;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function hash;
+
 final class ClientTest extends TestCase
 {
     /**

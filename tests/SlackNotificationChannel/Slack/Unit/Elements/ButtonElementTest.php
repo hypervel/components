@@ -10,6 +10,9 @@ use Hypervel\Notifications\Slack\BlockKit\Elements\ButtonElement;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 
+use function str_repeat;
+use function strlen;
+
 class ButtonElementTest extends TestCase
 {
     public function testItIsArrayable(): void

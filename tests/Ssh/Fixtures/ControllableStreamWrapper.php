@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Ssh\Fixtures;
 
+use function min;
+use function str_contains;
+use function strlen;
+use function substr;
+
 class ControllableStreamWrapper
 {
     /**

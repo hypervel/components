@@ -17,6 +17,11 @@ use RuntimeException;
 use stdClass;
 use ValueError;
 
+use function array_unique;
+use function array_values;
+use function in_array;
+use function sort;
+
 class WireGenerator
 {
     /**

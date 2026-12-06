@@ -13,6 +13,11 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpFoundation\File\File as SymfonyFile;
 use Symfony\Component\HttpFoundation\File\UploadedFile as SymfonyUploadedFile;
 
+use function implode;
+use function sprintf;
+use function str_repeat;
+use function str_replace;
+
 class FileValidationTest extends TestCase
 {
     #[TestWith(['0'])]

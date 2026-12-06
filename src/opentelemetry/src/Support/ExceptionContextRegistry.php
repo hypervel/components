@@ -9,6 +9,8 @@ use OpenTelemetry\Context\ContextInterface;
 use Throwable;
 use WeakMap;
 
+use function method_exists;
+
 class ExceptionContextRegistry
 {
     protected bool $enabled = false;

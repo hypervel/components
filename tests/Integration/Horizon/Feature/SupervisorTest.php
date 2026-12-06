@@ -35,6 +35,10 @@ use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function realpath;
+use function spl_object_id;
+use function usleep;
+
 class SupervisorTest extends IntegrationTestCase
 {
     use VerifiesDoubles;

@@ -8,6 +8,9 @@ use Hypervel\Mcp\Transport\JsonRpcResponse;
 use Hypervel\Tests\TestCase;
 use JsonException;
 
+use function json_decode;
+use function json_encode;
+
 class JsonRpcResponseTest extends TestCase
 {
     public function testCanReturnResponseAsArray(): void

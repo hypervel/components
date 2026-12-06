@@ -15,6 +15,7 @@ use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 
 use function Hypervel\Filesystem\join_paths;
+use function sprintf;
 
 class EnsureDirectoryExistsTest extends TestCase
 {

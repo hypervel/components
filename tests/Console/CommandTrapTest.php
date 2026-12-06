@@ -11,6 +11,10 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Symfony\Component\Process\Process;
 
+use function dirname;
+use function posix_getpid;
+use function usleep;
+
 #[RunTestsInSeparateProcesses]
 class CommandTrapTest extends TestCase
 {

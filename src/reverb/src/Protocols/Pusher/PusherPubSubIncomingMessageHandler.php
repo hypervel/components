@@ -9,6 +9,8 @@ use Hypervel\Reverb\Contracts\ApplicationProvider;
 use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubIncomingMessageHandler;
 
+use function json_decode;
+
 class PusherPubSubIncomingMessageHandler implements PubSubIncomingMessageHandler
 {
     /**

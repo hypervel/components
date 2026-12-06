@@ -16,6 +16,11 @@ use LogicException;
 use stdClass;
 use UnitEnum;
 
+use function array_key_exists;
+use function array_map;
+use function range;
+use function spl_object_id;
+
 class ModelHydrationTest extends TestCase
 {
     use InteractsWithInMemoryConnection;

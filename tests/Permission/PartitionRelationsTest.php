@@ -26,6 +26,13 @@ use Hypervel\Tests\Permission\Fixtures\Models\PartitionedRole;
 use Hypervel\Tests\Permission\Fixtures\Models\PartitionedUser;
 use Hypervel\Tests\Permission\Fixtures\PartitionContext;
 
+use function array_filter;
+use function array_keys;
+use function implode;
+use function sprintf;
+use function str_starts_with;
+use function strtolower;
+
 class PartitionRelationsTest extends PartitionTestCase
 {
     public function testGlobalSubjectHasIndependentAssignmentsInEachPartition(): void

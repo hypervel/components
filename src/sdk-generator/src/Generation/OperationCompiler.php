@@ -21,6 +21,12 @@ use Hypervel\SdkGenerator\OpenApi\Normalization\ServerNormalizer;
 use Hypervel\SdkGenerator\OpenApi\ReferenceResolver;
 use Hypervel\SdkGenerator\OpenApi\SourceNode;
 
+use function array_filter;
+use function array_values;
+use function in_array;
+use function is_string;
+use function spl_object_id;
+
 class OperationCompiler
 {
     /**

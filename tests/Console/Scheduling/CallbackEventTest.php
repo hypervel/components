@@ -19,7 +19,9 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function hash;
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class CallbackEventTest extends TestCase
 {

@@ -31,6 +31,11 @@ use Sentry\SentrySdk;
 use Sentry\State\Scope;
 use Throwable;
 
+use function array_filter;
+use function array_key_exists;
+use function method_exists;
+use function strtolower;
+
 class EventHandler
 {
     /**

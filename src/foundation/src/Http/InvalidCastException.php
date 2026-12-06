@@ -6,6 +6,8 @@ namespace Hypervel\Foundation\Http;
 
 use RuntimeException;
 
+use function get_class;
+
 class InvalidCastException extends RuntimeException
 {
     /**

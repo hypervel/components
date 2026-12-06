@@ -9,6 +9,8 @@ use Sentry\Client;
 use Sentry\Options;
 use Sentry\State\HubInterface;
 
+use function number_format;
+
 class AboutCommandIntegration
 {
     /**

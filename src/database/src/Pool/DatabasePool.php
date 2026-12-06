@@ -24,6 +24,18 @@ use PDO;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_key_exists;
+use function array_map;
+use function array_replace;
+use function array_values;
+use function count;
+use function hrtime;
+use function in_array;
+use function is_int;
+use function json_encode;
+use function min;
+use function sprintf;
+
 /**
  * Database connection pool.
  *

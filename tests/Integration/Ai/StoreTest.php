@@ -23,6 +23,7 @@ use RuntimeException;
 use function Hypervel\Ai\agent;
 use function Hypervel\Support\days;
 use function Hypervel\Tests\Ai\Fixtures\requiresApiKey;
+use function trim;
 
 require_once __DIR__ . '/../../Ai/Fixtures/helpers.php';
 

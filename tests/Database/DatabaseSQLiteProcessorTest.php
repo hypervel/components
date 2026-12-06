@@ -9,6 +9,11 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use UnexpectedValueException;
 
+use function array_column;
+use function array_is_list;
+use function bin2hex;
+use function strtolower;
+
 class DatabaseSQLiteProcessorTest extends TestCase
 {
     public function testProcessColumns(): void

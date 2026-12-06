@@ -8,6 +8,12 @@ use Hypervel\Mcp\Exceptions\ClientException;
 use Hypervel\Support\Arr;
 use Stringable;
 
+use function array_filter;
+use function array_values;
+use function implode;
+use function is_null;
+use function is_string;
+
 class PromptResult implements Stringable
 {
     /**
@@ -34,7 +40,7 @@ class PromptResult implements Stringable
         $description = Arr::get($result, 'description');
         $meta = Arr::get($result, '_meta');
 
-        if (! is_array($messages)
+        if (! \is_array($messages)
             || (! is_null($description) && ! is_string($description))) {
             throw new ClientException('Invalid prompts/get result from server.');
         }
@@ -42,7 +48,7 @@ class PromptResult implements Stringable
         return new self(
             messages: array_values(array_filter($messages, is_array(...))),
             description: $description,
-            meta: is_array($meta) ? $meta : null,
+            meta: \is_array($meta) ? $meta : null,
         );
     }
 
@@ -56,7 +62,7 @@ class PromptResult implements Stringable
         foreach ($this->messages as $message) {
             $content = Arr::get($message, 'content');
 
-            if (! is_array($content)) {
+            if (! \is_array($content)) {
                 continue;
             }
 

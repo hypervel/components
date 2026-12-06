@@ -25,6 +25,8 @@ use LogicException;
 use PHPUnit\Framework\Attributes\TestWith;
 use Swoole\Server as SwooleServer;
 
+use function array_key_last;
+
 class CacheServiceProviderTest extends TestCase
 {
     use VerifiesDoubles;

@@ -7,6 +7,8 @@ namespace Hypervel\Cache\Redis\Console\Benchmark;
 use Hypervel\Console\Command;
 use Hypervel\Support\Number;
 
+use function sprintf;
+
 /**
  * Formats and displays benchmark results.
  */

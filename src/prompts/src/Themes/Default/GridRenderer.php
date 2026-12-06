@@ -11,6 +11,17 @@ use Symfony\Component\Console\Helper\Table as SymfonyTable;
 use Symfony\Component\Console\Helper\TableSeparator;
 use Symfony\Component\Console\Helper\TableStyle;
 
+use function array_chunk;
+use function array_map;
+use function array_pad;
+use function ceil;
+use function count;
+use function explode;
+use function floor;
+use function max;
+use function mb_strwidth;
+use function trim;
+
 class GridRenderer extends Renderer
 {
     use Concerns\InteractsWithStrings;

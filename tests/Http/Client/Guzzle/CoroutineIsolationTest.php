@@ -25,6 +25,7 @@ use Swoole\Http\Request as ServerRequest;
 use Swoole\Http\Response as ServerResponse;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class CoroutineIsolationTest extends TestCase
 {

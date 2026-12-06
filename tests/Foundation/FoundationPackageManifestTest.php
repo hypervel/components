@@ -12,6 +12,9 @@ use JsonException;
 use RuntimeException;
 use UnexpectedValueException;
 
+use function class_exists;
+use function json_encode;
+
 class FoundationPackageManifestTest extends TestCase
 {
     private string $basePath;

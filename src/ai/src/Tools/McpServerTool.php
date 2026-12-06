@@ -19,6 +19,10 @@ use Hypervel\Mcp\Response;
 use Hypervel\Mcp\ResponseFactory;
 use Hypervel\Mcp\Server\Tool as ServerTool;
 
+use function is_array;
+use function is_string;
+use function iterator_to_array;
+
 class McpServerTool implements Approvable, Tool
 {
     use InteractsWithApprovals;

@@ -98,7 +98,21 @@ use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 use UnitEnum;
 
+use function array_intersect;
+use function array_shift;
+use function array_slice;
+use function array_values;
+use function count;
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function ini_set;
+use function is_float;
+use function is_numeric;
+use function json_encode;
+use function sprintf;
+use function str_contains;
+use function substr_count;
+use function time;
 
 class QueueWorkerTest extends TestCase
 {

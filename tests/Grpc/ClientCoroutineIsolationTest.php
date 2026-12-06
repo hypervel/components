@@ -19,6 +19,8 @@ use Hypervel\Tests\Grpc\Fixtures\TestServiceClient;
 use Hypervel\Tests\TestCase;
 
 use function Hypervel\Coroutine\parallel;
+use function iterator_to_array;
+use function usleep;
 
 class ClientCoroutineIsolationTest extends TestCase
 {

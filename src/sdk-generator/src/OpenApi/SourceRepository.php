@@ -8,6 +8,9 @@ use Hypervel\SdkGenerator\Definition\SourceConfiguration;
 use Hypervel\SdkGenerator\Exceptions\InvalidOpenApiException;
 use InvalidArgumentException;
 
+use function array_keys;
+use function sort;
+
 class SourceRepository
 {
     /** @var array<string, SourceDocument> */

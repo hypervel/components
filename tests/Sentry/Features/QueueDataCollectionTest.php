@@ -15,6 +15,8 @@ use Override;
 use Sentry\Tracing\Span;
 use Sentry\Tracing\Transaction;
 
+use function array_map;
+
 class QueueDataCollectionTest extends TestCase
 {
     protected array $defaultSetupConfig = [

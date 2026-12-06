@@ -26,6 +26,8 @@ use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\NullOutput;
 
+use function substr_count;
+
 class SeedCommandTest extends TestCase
 {
     use VerifiesDoubles;

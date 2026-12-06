@@ -8,6 +8,8 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
+use function array_merge;
+
 /**
  * Verify startup values through libpq's connection-string parser and the
  * server's options parser; DSN-only assertions cannot catch lost escaping.

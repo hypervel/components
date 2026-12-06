@@ -9,6 +9,13 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\TestComponent;
 use Hypervel\View\Component;
 
+use function array_diff;
+use function get_class;
+use function glob;
+use function reset;
+use function str_replace;
+use function sys_get_temp_dir;
+
 class InteractsWithViewsTest extends TestCase
 {
     use InteractsWithViews;

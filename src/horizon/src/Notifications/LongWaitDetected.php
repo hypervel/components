@@ -15,6 +15,11 @@ use Hypervel\Notifications\Slack\BlockKit\Blocks\SectionBlock;
 use Hypervel\Notifications\Slack\SlackMessage as ChannelIdSlackMessage;
 use Hypervel\Support\Str;
 
+use function array_filter;
+use function hash;
+use function is_string;
+use function sprintf;
+
 class LongWaitDetected extends Notification implements LongWaitDetectedNotification
 {
     use Queueable;

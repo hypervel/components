@@ -15,6 +15,13 @@ use RuntimeException;
 use Swoole\Coroutine as SwooleCoroutine;
 use Swoole\Coroutine\CanceledException;
 
+use function file_put_contents;
+use function min;
+use function stream_wrapper_unregister;
+use function strlen;
+use function substr;
+use function usleep;
+
 class LockableFileTest extends TestCase
 {
     private const string STREAM_SCHEME = 'hypervel-lockable-file-test';

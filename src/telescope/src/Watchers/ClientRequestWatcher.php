@@ -24,7 +24,24 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Throwable;
 use UnitEnum;
 
+use function array_combine;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function floor;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function in_array;
+use function is_array;
+use function json_decode;
+use function json_encode;
+use function json_last_error;
+use function parse_str;
+use function str_contains;
+use function strlen;
+use function strspn;
+use function strtolower;
+use function substr;
 
 class ClientRequestWatcher extends Watcher
 {

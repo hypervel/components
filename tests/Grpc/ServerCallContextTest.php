@@ -13,6 +13,7 @@ use Hypervel\Tests\TestCase;
 use LogicException;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class ServerCallContextTest extends TestCase
 {

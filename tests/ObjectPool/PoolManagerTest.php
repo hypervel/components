@@ -20,6 +20,7 @@ use stdClass;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_fill;
 use function Hypervel\Coroutine\parallel;
 
 class PoolManagerTest extends TestCase

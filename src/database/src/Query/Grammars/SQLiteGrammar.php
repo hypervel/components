@@ -12,6 +12,20 @@ use Hypervel\Support\Str;
 use InvalidArgumentException;
 use Override;
 
+use function array_chunk;
+use function array_key_first;
+use function array_map;
+use function array_merge;
+use function array_values;
+use function count;
+use function explode;
+use function implode;
+use function is_numeric;
+use function preg_match;
+use function reset;
+use function str_replace;
+use function strtolower;
+
 class SQLiteGrammar extends Grammar
 {
     /**

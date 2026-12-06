@@ -16,6 +16,14 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Throwable;
 
+use function base64_decode;
+use function base64_encode;
+use function clearstatcache;
+use function file_put_contents;
+use function preg_match;
+use function str_repeat;
+use function strlen;
+
 class KeyGenerateCommandTest extends TestCase
 {
     private string $envDir;

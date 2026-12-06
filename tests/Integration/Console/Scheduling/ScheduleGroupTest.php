@@ -16,6 +16,9 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Queue\Fixtures\JobToTestWithSchedule;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_keys;
+use function mt_rand;
+
 class ScheduleGroupTest extends TestCase
 {
     protected function setUp(): void

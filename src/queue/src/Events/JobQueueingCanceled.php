@@ -8,6 +8,8 @@ use Closure;
 use JsonException;
 use Throwable;
 
+use function json_decode;
+
 /**
  * Dispatched when coroutine cancellation stops a job's queueing, or interrupts
  * the notification of its outcome.

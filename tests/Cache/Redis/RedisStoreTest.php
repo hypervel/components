@@ -21,6 +21,10 @@ use ReflectionNamedType;
 use ReflectionProperty;
 use stdClass;
 
+use function array_keys;
+use function serialize;
+use function sort;
+
 class RedisStoreTest extends RedisCacheTestCase
 {
     public function testSerializableClassesControlRedisValues(): void

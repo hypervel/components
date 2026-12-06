@@ -7,6 +7,9 @@ namespace Hypervel\Scout\Traits;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Scout\Contracts\SearchableInterface;
 
+use function hash;
+use function json_encode;
+
 trait UniqueByScoutKeys
 {
     /**

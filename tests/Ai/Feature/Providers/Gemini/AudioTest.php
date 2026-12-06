@@ -13,7 +13,12 @@ use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 use RuntimeException;
 
+use function array_filter;
+use function array_merge;
+use function base64_encode;
 use function Hypervel\Tests\Ai\Fixtures\sentRequest;
+use function substr;
+use function unpack;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';
 

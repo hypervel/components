@@ -10,6 +10,8 @@ use Hypervel\Validation\Rules\Exists;
 use Hypervel\Validation\ValidationRuleParser;
 use ReflectionClass;
 
+use function count;
+
 class ValidationParserCacheTest extends TestCase
 {
     protected function setUp(): void

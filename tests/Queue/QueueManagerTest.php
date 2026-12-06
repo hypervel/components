@@ -37,6 +37,9 @@ use ReflectionProperty;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function array_key_last;
+use function str_repeat;
+
 class QueueManagerTest extends TestCase
 {
     use VerifiesDoubles;

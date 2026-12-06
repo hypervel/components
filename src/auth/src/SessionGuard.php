@@ -37,6 +37,12 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\UnauthorizedHttpException;
 
+use function array_merge;
+use function hash;
+use function hash_equals;
+use function hash_hmac;
+use function is_null;
+
 class SessionGuard implements StatefulGuard, SupportsBasicAuth
 {
     use GuardHelpers;

@@ -24,8 +24,46 @@ use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Exception\InvalidArgumentException;
 
+use function array_combine;
+use function array_fill_keys;
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function array_pop;
+use function array_slice;
+use function array_unique;
+use function array_unshift;
+use function array_values;
+use function class_exists;
+use function count;
+use function dirname;
+use function explode;
+use function file;
+use function hash;
 use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Prompts\info;
+use function implode;
+use function in_array;
+use function intval;
+use function is_array;
+use function is_scalar;
+use function json_encode;
+use function ksort;
+use function octdec;
+use function realpath;
+use function sprintf;
+use function str_contains;
+use function str_repeat;
+use function str_replace;
+use function strcasecmp;
+use function stripcslashes;
+use function strncasecmp;
+use function strrpos;
+use function strtolower;
+use function strtoupper;
+use function substr;
+use function substr_count;
+use function token_get_all;
 
 #[AsCommand(name: 'wayfinder:generate')]
 class GenerateCommand extends Command

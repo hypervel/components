@@ -9,6 +9,10 @@ use Hypervel\Doctor\DoctorServiceProvider;
 use Hypervel\Testbench\TestCase as Testbench;
 use Laravel\AgentDetector\AgentDetector;
 
+use function array_keys;
+use function getenv;
+use function putenv;
+
 // REMOVED: Feature/Diagnostics/ApplicationTimezoneIsValidTest.php; Hypervel rejects invalid timezones during boot, before Doctor can run.
 
 abstract class TestCase extends Testbench

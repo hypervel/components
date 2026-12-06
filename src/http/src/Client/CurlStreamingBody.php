@@ -27,6 +27,23 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_replace;
+use function curl_getinfo;
+use function curl_multi_add_handle;
+use function curl_multi_exec;
+use function curl_multi_info_read;
+use function curl_multi_remove_handle;
+use function curl_multi_select;
+use function curl_multi_strerror;
+use function curl_pause;
+use function hrtime;
+use function min;
+use function stripos;
+use function strlen;
+use function substr;
+use function swoole_clear_error;
+use function swoole_last_error;
+
 /**
  * Drive one transfer from the response consumer, including across coroutine handoff.
  *

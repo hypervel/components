@@ -42,6 +42,8 @@ use Hypervel\Database\Schema\SchemaProxy;
 use Hypervel\Support\ServiceProvider;
 use Swoole\Constant;
 
+use function class_exists;
+
 class DatabaseServiceProvider extends ServiceProvider
 {
     /**

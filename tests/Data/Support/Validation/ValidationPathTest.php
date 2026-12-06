@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Data\Support\Validation;
 use Hypervel\Data\Support\Validation\ValidationPath;
 use Hypervel\Tests\TestCase;
 
+use function array_map;
+
 class ValidationPathTest extends TestCase
 {
     public function testExpandsGlobSegmentsInValidationPaths(): void

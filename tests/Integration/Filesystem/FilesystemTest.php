@@ -9,6 +9,15 @@ use Hypervel\Support\Facades\File;
 use Hypervel\Testbench\TestCase;
 use Symfony\Component\Process\Process;
 
+use function clearstatcache;
+use function in_array;
+use function min;
+use function str_repeat;
+use function stream_get_wrappers;
+use function stream_wrapper_unregister;
+use function strlen;
+use function substr;
+
 class FilesystemTest extends TestCase
 {
     protected $stubFile;

@@ -8,6 +8,8 @@ use Hypervel\Notifications\Slack\BlockKit\Blocks\ContextBlock;
 use Hypervel\Tests\TestCase;
 use LogicException;
 
+use function str_repeat;
+
 class ContextBlockTest extends TestCase
 {
     public function testItIsArrayable(): void

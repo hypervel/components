@@ -17,6 +17,8 @@ use Hypervel\Support\Str;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function strtolower;
+
 class BedrockException
 {
     /**

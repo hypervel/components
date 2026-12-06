@@ -56,6 +56,14 @@ use LogicException;
 use RuntimeException;
 use WeakReference;
 
+use function array_intersect;
+use function array_is_list;
+use function array_keys;
+use function array_slice;
+use function count;
+use function is_array;
+use function method_exists;
+
 trait Promptable
 {
     use SerializesModels;

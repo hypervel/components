@@ -16,6 +16,13 @@ use Hypervel\Support\Collection;
 use Stringable;
 use Throwable;
 
+use function array_diff_key;
+use function array_flip;
+use function array_merge;
+use function get_object_vars;
+use function is_array;
+use function is_numeric;
+
 abstract class Provider implements Stringable, ProviderContract
 {
     /**

@@ -34,6 +34,12 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 use Traversable;
 
+use function array_key_exists;
+use function implode;
+use function is_object;
+use function mb_convert_encoding;
+use function next;
+
 class SupportHelpersTest extends TestCase
 {
     protected string $tempDirectory;

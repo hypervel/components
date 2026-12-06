@@ -13,6 +13,12 @@ use Hypervel\Yaml\Enums\Severity;
 use Hypervel\Yaml\Enums\TokenType;
 use Hypervel\Yaml\Exceptions\ParseException;
 
+use function in_array;
+use function str_contains;
+use function str_ends_with;
+use function strlen;
+use function substr;
+
 class NodeProperties
 {
     /**

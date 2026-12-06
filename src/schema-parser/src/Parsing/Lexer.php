@@ -6,6 +6,21 @@ namespace Hypervel\SchemaParser\Parsing;
 
 use Hypervel\SchemaParser\ParseException;
 
+use function count;
+use function max;
+use function preg_last_error_msg;
+use function preg_match;
+use function preg_match_all;
+use function str_replace;
+use function strcspn;
+use function strlen;
+use function strpos;
+use function strrev;
+use function strspn;
+use function strtoupper;
+use function substr;
+use function substr_count;
+
 /**
  * Split SQL into statements and tokens located in the original source.
  *

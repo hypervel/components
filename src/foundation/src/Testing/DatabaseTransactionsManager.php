@@ -10,6 +10,8 @@ use Hypervel\Database\DatabaseTransactionRecord;
 use Hypervel\Database\DatabaseTransactionsManager as BaseManager;
 use Hypervel\Support\Collection;
 
+use function in_array;
+
 /**
  * Testing-aware transaction manager that properly handles RefreshDatabase's wrapper transaction.
  *

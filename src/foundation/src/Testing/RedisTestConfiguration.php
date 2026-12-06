@@ -8,6 +8,12 @@ use Hypervel\Contracts\Config\Repository;
 use Hypervel\Support\Env;
 use RuntimeException;
 
+use function array_map;
+use function explode;
+use function in_array;
+use function is_array;
+use function is_string;
+
 class RedisTestConfiguration
 {
     /**
@@ -38,7 +44,7 @@ class RedisTestConfiguration
         // @phpstan-ignore hypervel.noEnvCallsOutsideOfConfig (Redis integration tests are configured through the test process environment)
         $value = Env::get('REDIS_CLUSTER_HOSTS_AND_PORTS');
 
-        if (! is_string($value) || trim($value) === '') {
+        if (! is_string($value) || \trim($value) === '') {
             throw new RuntimeException('REDIS_CLUSTER_HOSTS_AND_PORTS must be a comma-separated list of non-empty Redis Cluster seeds.');
         }
 

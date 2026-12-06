@@ -12,6 +12,8 @@ use Hypervel\Horizon\SupervisorCommands\Terminate;
 use Override;
 use Symfony\Component\Process\Process;
 
+use function in_array;
+
 class SupervisorProcess extends WorkerProcess
 {
     /**

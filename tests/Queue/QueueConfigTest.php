@@ -26,6 +26,11 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Pheanstalk\Pheanstalk;
 
+use function array_key_exists;
+use function dirname;
+use function getenv;
+use function putenv;
+
 class QueueConfigTest extends TestCase
 {
     use VerifiesDoubles;

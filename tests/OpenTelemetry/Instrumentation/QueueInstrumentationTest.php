@@ -76,6 +76,17 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 use UnitEnum;
 
+use function array_column;
+use function array_filter;
+use function array_map;
+use function array_replace;
+use function array_sum;
+use function array_values;
+use function count;
+use function json_decode;
+use function json_encode;
+use function strlen;
+
 class QueueInstrumentationTest extends TestCase
 {
     use VerifiesDoubles;

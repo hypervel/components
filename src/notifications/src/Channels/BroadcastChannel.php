@@ -10,6 +10,9 @@ use Hypervel\Notifications\Messages\BroadcastMessage;
 use Hypervel\Notifications\Notification;
 use RuntimeException;
 
+use function is_array;
+use function method_exists;
+
 class BroadcastChannel
 {
     /**

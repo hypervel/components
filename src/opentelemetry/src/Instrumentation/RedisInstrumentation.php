@@ -29,6 +29,12 @@ use OpenTelemetry\SemConv\Metrics\DbMetrics;
 use Throwable;
 use UnexpectedValueException;
 
+use function array_filter;
+use function is_string;
+use function mb_substr;
+use function round;
+use function strtoupper;
+
 class RedisInstrumentation extends AbstractInstrumentation
 {
     use LogsMessagesTrait;

@@ -9,6 +9,10 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function file_put_contents;
+use function getenv;
+use function is_string;
+
 class UnpreparedCleanupFixture extends TestCase
 {
     /**

@@ -47,7 +47,17 @@ use SensitiveParameter;
 use SplFileInfo;
 use Throwable;
 
+use function array_map;
+use function basename;
+use function bin2hex;
+use function count;
+use function hrtime;
 use function Hypervel\Coroutine\parallel;
+use function is_finite;
+use function is_string;
+use function preg_match;
+use function random_bytes;
+use function rtrim;
 
 class PendingConnection implements SshTarget
 {

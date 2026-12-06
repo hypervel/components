@@ -10,6 +10,12 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Symfony\Component\Process\Process;
 
+use function array_slice;
+use function array_splice;
+use function call_user_func;
+use function count;
+use function max;
+
 class ProcessPool implements Countable
 {
     /**

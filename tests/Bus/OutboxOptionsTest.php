@@ -17,6 +17,9 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 
+use function serialize;
+use function unserialize;
+
 class OutboxOptionsTest extends TestCase
 {
     use VerifiesDoubles;

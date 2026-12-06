@@ -13,6 +13,8 @@ use Hypervel\SdkGenerator\OpenApi\Normalization\RequestBodyNormalizer;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+
 class RequestBodyNormalizerTest extends TestCase
 {
     #[DataProvider('declaredBodyMethods')]

@@ -19,7 +19,29 @@ use Hypervel\Support\Fluent;
 use Hypervel\Support\Traits\Macroable;
 use InvalidArgumentException;
 
+use function array_filter;
+use function array_find_key;
+use function array_map;
+use function array_merge;
+use function array_reverse;
+use function array_slice;
+use function array_values;
+use function count;
+use function func_get_args;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_string;
+use function method_exists;
+use function spl_object_id;
+use function str_contains;
+use function str_replace;
+use function strrpos;
+use function strtolower;
+use function substr_replace;
+use function ucfirst;
 
 /**
  * @template TColumnDefinition of ColumnDefinition = ColumnDefinition

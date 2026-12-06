@@ -26,6 +26,19 @@ use RuntimeException;
 use Throwable;
 use UnitEnum;
 
+use function array_keys;
+use function array_merge;
+use function array_values;
+use function count;
+use function intdiv;
+use function is_int;
+use function is_null;
+use function json_decode;
+use function preg_match;
+use function str_ends_with;
+use function strlen;
+use function substr;
+
 class RedisQueue extends Queue implements QueueContract, ClearableQueue, IndexAwareQueue, PublishesOutboxMessages
 {
     use EnqueuesPreparedBatches;

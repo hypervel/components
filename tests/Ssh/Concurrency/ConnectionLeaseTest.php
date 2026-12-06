@@ -25,6 +25,10 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 use WeakReference;
 
+use function array_shift;
+use function gc_collect_cycles;
+use function hrtime;
+
 class ConnectionLeaseTest extends TestCase
 {
     use VerifiesDoubles;

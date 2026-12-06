@@ -23,7 +23,12 @@ use Swoole\Coroutine\CanceledException;
 use Swoole\Coroutine\Channel;
 use Throwable;
 
+use function array_map;
+use function array_sum;
 use function Hypervel\Coroutine\parallel;
+use function microtime;
+use function spl_object_id;
+use function usleep;
 
 class CoroutineSafetyTest extends TestCase
 {

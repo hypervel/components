@@ -7,6 +7,11 @@ namespace Hypervel\Process;
 use Hypervel\Contracts\Process\ProcessResult as ProcessResultContract;
 use OutOfBoundsException;
 
+use function array_shift;
+use function count;
+use function is_array;
+use function is_string;
+
 class FakeProcessSequence
 {
     /**

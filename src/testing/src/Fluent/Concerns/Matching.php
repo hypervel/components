@@ -9,7 +9,15 @@ use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Support\Collection;
 use PHPUnit\Framework\Assert as PHPUnit;
 
+use function array_values;
+use function explode;
+use function gettype;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function is_array;
+use function ksort;
+use function sprintf;
+use function strtolower;
 
 trait Matching
 {

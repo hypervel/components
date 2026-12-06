@@ -8,6 +8,11 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Tests\TestCase;
 use Swoole\Coroutine\Channel;
 
+use function file_put_contents;
+use function getenv;
+use function getmypid;
+use function pcntl_signal_dispatch;
+
 class TimeLimitAlarmFixture extends TestCase
 {
     public function testAlarmAtCancellationIsReportedAsTimeout(): void

@@ -10,6 +10,9 @@ use Hypervel\Scout\Builder;
 use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
 
+use function count;
+use function is_countable;
+
 /**
  * No-op engine for disabling search functionality.
  *

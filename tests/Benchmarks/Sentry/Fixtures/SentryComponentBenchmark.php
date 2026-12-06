@@ -25,6 +25,24 @@ use Sentry\Tracing\Transaction;
 use Sentry\Tracing\TransactionContext;
 use Swoole\Coroutine as SwooleCoroutine;
 
+use function array_fill;
+use function array_filter;
+use function array_key_exists;
+use function array_replace;
+use function array_values;
+use function class_alias;
+use function class_exists;
+use function count;
+use function dirname;
+use function file_put_contents;
+use function gc_collect_cycles;
+use function getenv;
+use function hrtime;
+use function intdiv;
+use function json_encode;
+use function memory_get_usage;
+use function sort;
+
 // The baseline's Sentry test base has the same helpers under its old name.
 if (! class_exists(TestCase::class)) {
     class_alias(\Hypervel\Tests\Sentry\SentryTestCase::class, TestCase::class);

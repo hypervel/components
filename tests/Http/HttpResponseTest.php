@@ -29,6 +29,11 @@ use Symfony\Component\HttpFoundation\HeaderBag;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use TypeError;
 
+use function array_map;
+use function restore_error_handler;
+use function set_error_handler;
+use function str_contains;
+
 class HttpResponseTest extends TestCase
 {
     use VerifiesDoubles;

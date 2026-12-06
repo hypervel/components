@@ -26,6 +26,8 @@ use Swoole\Http\Response as SwooleResponse;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Throwable;
 
+use function strtoupper;
+
 class Server implements OnRequestInterface, BootstrapsForServer
 {
     protected ?KernelContract $kernel = null;

@@ -17,6 +17,11 @@ use Hypervel\Yaml\Schema;
 use Hypervel\Yaml\Yaml;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function mb_convert_encoding;
+use function strlen;
+use function strpos;
+use function strrpos;
+
 class YamlTest extends TestCase
 {
     public function testDumpConstructsNativeValuesWithTheRequestedSchemaAndFormatting(): void

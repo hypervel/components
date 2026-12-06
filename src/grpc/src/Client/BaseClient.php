@@ -28,6 +28,26 @@ use InvalidArgumentException;
 use LogicException;
 use Throwable;
 
+use function array_filter;
+use function array_intersect;
+use function array_key_exists;
+use function array_keys;
+use function array_replace;
+use function array_values;
+use function count;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_file;
+use function is_finite;
+use function is_float;
+use function is_int;
+use function is_readable;
+use function is_string;
+use function rtrim;
+use function spl_object_id;
+
 abstract class BaseClient
 {
     private const float DEFAULT_WRITE_TIMEOUT = 60.0;

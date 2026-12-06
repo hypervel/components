@@ -11,6 +11,12 @@ use Hypervel\Database\Eloquent\Model;
 use JsonSerializable;
 use Traversable;
 
+use function in_array;
+use function is_array;
+use function is_null;
+use function iterator_to_array;
+use function json_last_error_msg;
+
 class AsArrayObject implements Castable
 {
     /**

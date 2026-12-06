@@ -22,6 +22,24 @@ use Symfony\Component\ErrorHandler\Error\FatalError;
 use Throwable;
 use WeakReference;
 
+use function class_exists;
+use function error_get_last;
+use function error_log;
+use function error_reporting;
+use function get_error_handler;
+use function get_exception_handler;
+use function in_array;
+use function ini_get;
+use function ini_set;
+use function is_null;
+use function register_shutdown_function;
+use function restore_error_handler;
+use function restore_exception_handler;
+use function set_error_handler;
+use function set_exception_handler;
+use function sprintf;
+use function str_repeat;
+
 class HandleExceptions
 {
     /**

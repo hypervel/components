@@ -9,6 +9,12 @@ use DateInterval;
 use DateTimeInterface;
 use Hypervel\Support\Facades\Date;
 
+use function is_int;
+use function is_null;
+use function max;
+use function microtime;
+use function number_format;
+
 trait InteractsWithTime
 {
     /**

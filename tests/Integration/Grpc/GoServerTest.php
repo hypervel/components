@@ -23,7 +23,10 @@ use Hypervel\Tests\Grpc\Fixtures\TestReply;
 use Hypervel\Tests\Grpc\Fixtures\TestRequest;
 use RuntimeException;
 
+use function array_map;
+use function count;
 use function Hypervel\Coroutine\parallel;
+use function iterator_to_array;
 
 class GoServerTest extends GrpcIntegrationTestCase
 {

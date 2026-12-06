@@ -4,6 +4,16 @@ declare(strict_types=1);
 
 namespace Hypervel\Http\Client\Destinations;
 
+use function constant;
+use function curl_version;
+use function defined;
+use function function_exists;
+use function is_array;
+use function is_int;
+use function is_string;
+use function sprintf;
+use function version_compare;
+
 class CurlCapabilities
 {
     protected const string MINIMUM_PINNING_VERSION = '7.75.0';

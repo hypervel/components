@@ -12,9 +12,12 @@ use Hypervel\Tests\Testbench\TestCase;
 use Override;
 use PHPUnit\Framework\Attributes\Test;
 
+use function dirname;
 use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Testbench\package_path;
 use function Hypervel\Testbench\transform_realpath_to_relative;
+use function sprintf;
+use function uniqid;
 
 class VendorPublishCommandTest extends TestCase
 {

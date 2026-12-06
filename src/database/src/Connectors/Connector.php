@@ -13,6 +13,9 @@ use SensitiveParameter;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_diff_key;
+use function is_int;
+
 class Connector
 {
     use DetectsLostConnections;

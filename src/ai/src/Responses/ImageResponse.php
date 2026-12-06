@@ -15,6 +15,9 @@ use RuntimeException;
 use Stringable;
 use UnitEnum;
 
+use function count;
+use function sprintf;
+
 class ImageResponse implements Stringable, Countable, Htmlable
 {
     use HasRawResponse;

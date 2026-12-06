@@ -13,6 +13,12 @@ use Hypervel\SdkGenerator\OpenApi\ReferenceResolver;
 use Hypervel\SdkGenerator\OpenApi\SourceKind;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 
+use function in_array;
+use function ksort;
+use function preg_match;
+use function str_starts_with;
+use function strtoupper;
+
 class OperationDiscovery
 {
     private const array METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch'];

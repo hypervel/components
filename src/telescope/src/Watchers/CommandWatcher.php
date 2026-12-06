@@ -12,6 +12,10 @@ use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Telescope;
 use Symfony\Component\Console\Input\InputInterface;
 
+use function array_map;
+use function array_merge;
+use function in_array;
+
 class CommandWatcher extends Watcher
 {
     /**

@@ -9,6 +9,8 @@ use Hypervel\Data\Casts\Cast;
 use Hypervel\Data\Casts\Castable;
 use Hypervel\Data\Exceptions\CannotCreateCastAttribute;
 
+use function is_a;
+
 #[Attribute(Attribute::TARGET_CLASS | Attribute::TARGET_PROPERTY)]
 class WithCastable implements GetsCast
 {

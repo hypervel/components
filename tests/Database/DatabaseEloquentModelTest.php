@@ -103,7 +103,36 @@ use Symfony\Component\Uid\Uuid;
 use UnitEnum;
 use WeakMap;
 
+use function array_diff;
+use function array_diff_assoc;
+use function array_key_exists;
+use function array_keys;
+use function array_replace;
+use function array_values;
+use function count;
+use function explode;
+use function get_class;
+use function get_debug_type;
 use function Hypervel\Coroutine\parallel;
+use function in_array;
+use function intdiv;
+use function is_null;
+use function is_string;
+use function iterator_to_array;
+use function json_decode;
+use function json_encode;
+use function json_last_error;
+use function ltrim;
+use function serialize;
+use function sha1;
+use function str_ends_with;
+use function str_repeat;
+use function str_starts_with;
+use function strstr;
+use function strtolower;
+use function strtoupper;
+use function unserialize;
+use function usleep;
 
 class DatabaseEloquentModelTest extends TestCase
 {

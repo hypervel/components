@@ -6,6 +6,8 @@ namespace Hypervel\Tests\Mcp\Fixtures\Client\OAuth;
 
 use Hypervel\Mcp\Client\OAuth\OAuthDestinationPolicy;
 
+use function filter_var;
+
 class FakeDestinationPolicy extends OAuthDestinationPolicy
 {
     /**

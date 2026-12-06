@@ -69,6 +69,22 @@ use Sentry\State\Layer;
 use Sentry\State\Scope;
 use Throwable;
 
+use function array_diff;
+use function array_filter;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function extension_loaded;
+use function implode;
+use function is_array;
+use function is_callable;
+use function is_string;
+use function sprintf;
+use function str_starts_with;
+use function strlen;
+use function substr;
+
 class SentryServiceProvider extends ServiceProvider
 {
     /**

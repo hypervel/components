@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Integration\Routing;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Tests\Routing\Fixtures\RouteNameEnum;
 
+use function route;
+
 class SimpleRouteTest extends RoutingTestCase
 {
     public function testSimpleRouteThroughTheFramework(): void
@@ -32,7 +34,7 @@ class SimpleRouteTest extends RoutingTestCase
             return 'Hello World';
         })->name(RouteNameEnum::UserIndex);
 
-        $response = $this->get(\route(RouteNameEnum::UserIndex, ['foo' => 'bar']));
+        $response = $this->get(route(RouteNameEnum::UserIndex, ['foo' => 'bar']));
 
         $this->assertSame('Hello World', $response->content());
 

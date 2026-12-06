@@ -19,6 +19,9 @@ use Sentry\HttpClient\Response;
 use Sentry\Transport\ResultStatus;
 use Stringable;
 
+use function array_filter;
+use function str_starts_with;
+
 class HttpTransportPoolTest extends TestCase
 {
     use VerifiesDoubles;

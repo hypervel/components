@@ -16,6 +16,8 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 
+use function dirname;
+
 class ActivityLogConfigurationTest extends TestCase
 {
     public function testReturnsEveryTypedDefault(): void

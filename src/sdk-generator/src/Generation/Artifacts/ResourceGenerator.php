@@ -23,6 +23,15 @@ use Nette\PhpGenerator\ClassType;
 use Nette\PhpGenerator\Parameter;
 use Nette\PhpGenerator\PhpNamespace;
 
+use function array_fill_keys;
+use function array_keys;
+use function array_map;
+use function array_values;
+use function implode;
+use function is_string;
+use function strrpos;
+use function substr;
+
 class ResourceGenerator
 {
     /**
@@ -102,7 +111,7 @@ class ResourceGenerator
      */
     private function ensureMethodAvailable(array &$methods, ClassType $class, string $name, SourceNode $source): void
     {
-        $key = strtolower($name);
+        $key = \strtolower($name);
 
         if (isset($methods[$key])) {
             throw new GenerationException("Resource method [{$name}] on [{$class->getName()}] collides at [{$source->location}]. Configure distinct operation or resource names.");

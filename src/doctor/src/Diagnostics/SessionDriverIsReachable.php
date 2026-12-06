@@ -17,6 +17,10 @@ use Hypervel\Support\Facades\Schema;
 use RuntimeException;
 use Throwable;
 
+use function is_dir;
+use function is_writable;
+use function sprintf;
+
 class SessionDriverIsReachable extends Diagnostic
 {
     public string $name = 'Session connects';

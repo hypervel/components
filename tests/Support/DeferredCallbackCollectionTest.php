@@ -8,6 +8,8 @@ use Hypervel\Support\Defer\DeferredCallback;
 use Hypervel\Support\Defer\DeferredCallbackCollection;
 use Hypervel\Tests\TestCase;
 
+use function count;
+
 class DeferredCallbackCollectionTest extends TestCase
 {
     public function testForgetRemovesCallbacksByName(): void

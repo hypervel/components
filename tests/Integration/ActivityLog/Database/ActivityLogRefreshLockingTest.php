@@ -21,7 +21,12 @@ use Hypervel\Tests\Integration\ActivityLog\Fixtures\InteractsWithActivityLogData
 use RuntimeException;
 use Swoole\Coroutine\Channel;
 
+use function dirname;
 use function Hypervel\Coroutine\parallel;
+use function ltrim;
+use function str_contains;
+use function str_starts_with;
+use function strtolower;
 
 #[RequiresDatabase(['mysql', 'mariadb', 'pgsql'])]
 class ActivityLogRefreshLockingTest extends TestCase

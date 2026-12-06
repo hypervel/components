@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 namespace Workbench\App\Support;
 
+use function preg_replace;
+use function str_ends_with;
+use function str_repeat;
+use function strlen;
+use function substr;
+
 class StreamingMarkdown
 {
     private string $pending = '';

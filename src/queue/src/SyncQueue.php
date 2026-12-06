@@ -23,6 +23,9 @@ use Hypervel\Support\FailureReporter;
 use Throwable;
 use UnitEnum;
 
+use function hrtime;
+use function round;
+
 class SyncQueue extends Queue implements QueueContract
 {
     /**

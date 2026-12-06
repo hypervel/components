@@ -9,6 +9,12 @@ use Hypervel\Support\Collection;
 use Override;
 use Symfony\Component\Process\Process;
 
+use function array_map;
+use function array_merge;
+use function is_array;
+use function str_ends_with;
+use function str_replace;
+
 class PostgresSchemaState extends SchemaState
 {
     /**

@@ -12,6 +12,8 @@ use Hypervel\Database\Connection;
 use Hypervel\Support\Facades\Date;
 use LogicException;
 
+use function hash;
+
 class ReplayCache
 {
     /**

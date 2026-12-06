@@ -13,6 +13,9 @@ use Hypervel\Support\Arr;
 use LogicException;
 use Throwable;
 
+use function sprintf;
+use function var_export;
+
 class ConfigurationCanBeCached extends Diagnostic
 {
     public string $name = 'Config can be cached';

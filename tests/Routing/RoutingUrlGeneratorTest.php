@@ -27,7 +27,16 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
 
+use function hash_hmac;
 use function Hypervel\Coroutine\parallel;
+use function parse_url;
+use function rawurldecode;
+use function restore_error_handler;
+use function set_error_handler;
+use function sprintf;
+use function str_replace;
+use function urldecode;
+use function usleep;
 
 class RoutingUrlGeneratorTest extends RoutingTestCase
 {

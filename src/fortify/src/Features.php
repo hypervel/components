@@ -8,6 +8,8 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Config\Repository as Config;
 use Hypervel\Support\Attributes\BootOnly;
 
+use function in_array;
+
 class Features
 {
     /**

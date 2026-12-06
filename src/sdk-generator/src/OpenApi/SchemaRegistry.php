@@ -7,6 +7,12 @@ namespace Hypervel\SdkGenerator\OpenApi;
 use Generator;
 use Hypervel\SdkGenerator\Exceptions\InvalidOpenApiException;
 
+use function str_contains;
+use function str_starts_with;
+use function strlen;
+use function strtr;
+use function substr;
+
 readonly class SchemaRegistry
 {
     private ?SourceTarget $source;

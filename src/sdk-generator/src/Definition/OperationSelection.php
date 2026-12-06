@@ -13,6 +13,12 @@ use Hypervel\SdkGenerator\OpenApi\SourcePointer;
 use Hypervel\Yaml\BigInteger;
 use stdClass;
 
+use function array_map;
+use function preg_match;
+use function str_starts_with;
+use function strlen;
+use function trim;
+
 class OperationSelection
 {
     /** @var array<'method'|'operation'|'path'|'source'|'tag', list<string>> */

@@ -8,6 +8,11 @@ use Hypervel\Prompts\Concerns\HasSpinner;
 use Hypervel\Prompts\Task;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 
+use function array_slice;
+use function count;
+use function str_repeat;
+use function strlen;
+
 class TaskRenderer extends Renderer
 {
     use HasSpinner;

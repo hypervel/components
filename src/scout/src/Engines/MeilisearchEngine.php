@@ -27,6 +27,31 @@ use Meilisearch\Contracts\IndexesQuery;
 use Meilisearch\Exceptions\ApiException;
 use Meilisearch\Search\SearchResult;
 
+use function addcslashes;
+use function array_chunk;
+use function array_filter;
+use function array_flip;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_sum;
+use function array_values;
+use function call_user_func;
+use function class_exists;
+use function count;
+use function filter_var;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_numeric;
+use function is_string;
+use function key;
+use function method_exists;
+use function sprintf;
+use function str_starts_with;
+use function trim;
+
 /**
  * Meilisearch search engine implementation.
  *

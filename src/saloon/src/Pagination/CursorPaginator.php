@@ -10,6 +10,9 @@ use Hypervel\Support\Attributes\Unsupported;
 use LogicException;
 use Throwable;
 
+use function hash;
+use function serialize;
+
 /**
  * @template TItem
  * @extends Paginator<TItem>

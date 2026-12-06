@@ -13,6 +13,10 @@ use Hypervel\Tests\Database\Fixtures\Models\Integration\Post;
 use Hypervel\Tests\Integration\Database\DatabaseTestCase;
 use Hypervel\Tests\Integration\Database\Fixtures\PostStringyKey;
 
+use function in_array;
+use function str_replace;
+use function version_compare;
+
 class EloquentDeleteTest extends DatabaseTestCase
 {
     /**

@@ -41,6 +41,12 @@ use Nette\PhpGenerator\PhpNamespace;
 use PhpParser\ParserFactory;
 use ReflectionMethod;
 
+use function array_push;
+use function array_values;
+use function basename;
+use function hash;
+use function usort;
+
 class ParameterRendererTest extends TestCase
 {
     use VerifiesDoubles;

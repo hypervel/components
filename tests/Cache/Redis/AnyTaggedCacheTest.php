@@ -36,6 +36,16 @@ use stdClass;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function array_slice;
+use function array_values;
+use function is_string;
+use function iterator_to_array;
+use function serialize;
+use function unserialize;
+
 /**
  * Tests for AnyTaggedCache behavior.
  *

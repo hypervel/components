@@ -9,6 +9,16 @@ use Hypervel\SdkGenerator\Definition\ResourcePath;
 use Hypervel\SdkGenerator\Exceptions\InvalidDefinitionException;
 use Hypervel\SdkGenerator\OpenApi\Model\OperationMetadata;
 
+use function array_key_exists;
+use function array_map;
+use function array_unique;
+use function array_unshift;
+use function array_values;
+use function explode;
+use function in_array;
+use function ksort;
+use function str_contains;
+
 class OperationGrouper
 {
     /**

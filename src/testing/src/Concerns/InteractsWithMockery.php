@@ -7,6 +7,8 @@ namespace Hypervel\Testing\Concerns;
 use Mockery;
 use PHPUnit\Framework\TestCase as PHPUnitTestCase;
 
+use function class_exists;
+
 trait InteractsWithMockery
 {
     /**

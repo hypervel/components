@@ -11,6 +11,10 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Doctor\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function file_put_contents;
+use function is_array;
+use function json_encode;
+
 class ComposerAuditPassesTest extends TestCase
 {
     private string $basePath;

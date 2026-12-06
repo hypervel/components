@@ -12,6 +12,11 @@ use Hypervel\Testbench\Contracts\Config as ConfigContract;
 use Hypervel\Testbench\Workbench\Workbench;
 use Hypervel\Workbench\AuthServiceProvider;
 
+use function class_exists;
+use function in_array;
+use function is_bool;
+use function property_exists;
+
 /**
  * @internal
  */
@@ -39,7 +44,7 @@ trait InteractsWithWorkbench
      */
     public function ignorePackageDiscoveriesFromUsingWorkbench(): ?array
     {
-        if (property_exists($this, 'enablesPackageDiscoveries') && \is_bool($this->enablesPackageDiscoveries)) {
+        if (property_exists($this, 'enablesPackageDiscoveries') && is_bool($this->enablesPackageDiscoveries)) {
             return $this->enablesPackageDiscoveries === false ? ['*'] : [];
         }
 

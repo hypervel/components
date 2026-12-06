@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Reverb\Protocols\Pusher;
 use Hypervel\Reverb\Protocols\Pusher\PusherPubSubIncomingMessageHandler;
 use Hypervel\Tests\Reverb\ReverbTestCase;
 
+use function json_encode;
+
 class PusherPubSubIncomingMessageHandlerTest extends ReverbTestCase
 {
     public function testListenerOnlyEventWithoutAppIdDoesNotThrow(): void

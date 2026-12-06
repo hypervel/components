@@ -14,6 +14,12 @@ use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Queue\Fixtures\IntegerQueueName;
 
+use function array_map;
+use function range;
+use function str_contains;
+use function str_starts_with;
+use function strtolower;
+
 #[RequiresDatabase('sqlite')]
 #[WithConfig('queue.default', 'database')]
 #[WithMigration('hypervel', 'queue')]

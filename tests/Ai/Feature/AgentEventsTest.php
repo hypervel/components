@@ -83,11 +83,17 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function count;
 use function Hypervel\Tests\Ai\Fixtures\fakeGroqResponse;
 use function Hypervel\Tests\Ai\Fixtures\fakeGroqStreamErrorResponse;
 use function Hypervel\Tests\Ai\Fixtures\fakeGroqStreamResponse;
 use function Hypervel\Tests\Ai\Fixtures\fakeGroqStreamToolCallResponse;
 use function Hypervel\Tests\Ai\Fixtures\fakeGroqToolCallResponse;
+use function iterator_to_array;
+use function json_decode;
+use function str_contains;
+use function str_repeat;
+use function time;
 
 require_once __DIR__ . '/../Fixtures/helpers.php';
 

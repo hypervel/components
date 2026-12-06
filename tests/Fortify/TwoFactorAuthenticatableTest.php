@@ -17,6 +17,8 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Tests\Fortify\Fixtures\UserWithTwoFactor;
 use UnexpectedValueException;
 
+use function json_encode;
+
 class TwoFactorAuthenticatableTest extends TestCase
 {
     use RefreshDatabase;

@@ -24,6 +24,12 @@ use Hypervel\SdkGenerator\Rendering\PackageValidator;
 use Hypervel\SdkGenerator\Rendering\PhpRenderer;
 use Throwable;
 
+use function count;
+use function hash;
+use function is_dir;
+use function is_file;
+use function realpath;
+
 class SdkGenerator
 {
     /**

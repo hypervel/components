@@ -10,6 +10,8 @@ use Hypervel\Data\Contracts\BaseData;
 use Hypervel\Data\DataCollection;
 use InvalidArgumentException;
 
+use function is_a;
+
 class AsDataCollection implements CastsRequestInput, RequestCastable
 {
     /**

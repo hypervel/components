@@ -23,6 +23,8 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function usleep;
+
 class ConcurrentImportRunnerTest extends TestCase
 {
     use VerifiesDoubles;

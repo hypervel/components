@@ -24,7 +24,18 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function array_column;
+use function array_intersect;
+use function array_map;
+use function array_merge;
+use function array_values;
+use function dirname;
 use function Hypervel\Coroutine\parallel;
+use function in_array;
+use function range;
+use function sort;
+use function str_contains;
+use function str_starts_with;
 
 #[ResetRefreshDatabaseState]
 abstract class OutboxClaimTestCase extends TestCase

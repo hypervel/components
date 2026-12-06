@@ -20,7 +20,11 @@ use Hypervel\Tests\Ai\Fixtures\Tools\RandomNumberGenerator;
 use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 
+use function array_key_exists;
 use function Hypervel\Ai\agent;
+use function in_array;
+use function json_decode;
+use function str_contains;
 
 class ToolMappingTest extends TestCase
 {

@@ -24,6 +24,24 @@ use Hypervel\Validation\Rules\Unique;
 use stdClass;
 use Stringable;
 
+use function array_filter;
+use function array_key_exists;
+use function array_merge;
+use function array_merge_recursive;
+use function array_reverse;
+use function array_slice;
+use function count;
+use function explode;
+use function in_array;
+use function is_array;
+use function is_object;
+use function is_string;
+use function preg_match;
+use function str_contains;
+use function str_getcsv;
+use function strtolower;
+use function trim;
+
 class ValidationRuleParser
 {
     /** @var array<string, array{0: string, 1: array<int, mixed>}> */

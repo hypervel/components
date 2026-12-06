@@ -14,6 +14,10 @@ use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\EnvironmentConfiguration;
 use Hypervel\Support\Env;
 
+use function is_file;
+use function is_writable;
+use function sprintf;
+
 class DebugModeMatchesEnvironment extends Diagnostic implements Fixable
 {
     public string $name = 'Debug matches environment';

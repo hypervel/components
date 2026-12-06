@@ -16,6 +16,8 @@ use PHPUnit\Framework\Attributes\TestWith;
 
 use function Hypervel\Tests\Ai\Fixtures\multipartField;
 use function Hypervel\Tests\Ai\Fixtures\sentRequest;
+use function serialize;
+use function unserialize;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';
 

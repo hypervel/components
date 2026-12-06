@@ -8,6 +8,13 @@ use Hypervel\Prompts\Support\Utils;
 use Hypervel\Prompts\Themes\Default\Concerns\InteractsWithAnsi;
 use Hypervel\Tests\TestCase;
 
+use function count;
+use function explode;
+use function implode;
+use function str_repeat;
+use function strlen;
+use function wordwrap;
+
 class MultiByteWordWrapTest extends TestCase
 {
     public function testWillMatchWordwrap(): void

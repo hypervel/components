@@ -14,6 +14,8 @@ use OpenTelemetry\API\Metrics\ObservableUpDownCounterInterface;
 use Override;
 use WeakReference;
 
+use function array_shift;
+
 /**
  * Keep one detachable observable callback active across worker rebinding.
  *

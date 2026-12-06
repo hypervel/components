@@ -11,6 +11,8 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 
+use function trim;
+
 #[AsCommand(name: 'inertia:start-ssr')]
 class StartSsr extends Command
 {

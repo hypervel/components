@@ -20,6 +20,12 @@ use JsonException;
 use JsonSerializable;
 use ReflectionClass;
 
+use function array_key_exists;
+use function is_array;
+use function is_null;
+use function json_encode;
+use function property_exists;
+
 class JsonResource implements ArrayAccess, JsonSerializable, Responsable, UrlRoutable
 {
     use ConditionallyLoadsAttributes;

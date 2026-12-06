@@ -7,6 +7,16 @@ namespace Hypervel\SdkGenerator\OpenApi;
 use Hypervel\Yaml\BigInteger;
 use stdClass;
 
+use function array_is_list;
+use function count;
+use function implode;
+use function is_array;
+use function is_bool;
+use function is_float;
+use function is_int;
+use function is_string;
+use function json_encode;
+
 readonly class SourceNode
 {
     /**

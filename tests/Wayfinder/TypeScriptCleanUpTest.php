@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Wayfinder;
 use Hypervel\Tests\TestCase;
 use Hypervel\Wayfinder\TypeScript;
 
+use function implode;
+
 class TypeScriptCleanUpTest extends TestCase
 {
     public function testMultiLineArgumentsWithParenthesesAreCollapsed(): void

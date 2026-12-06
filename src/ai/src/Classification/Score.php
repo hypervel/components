@@ -7,6 +7,9 @@ namespace Hypervel\Ai\Classification;
 use Hypervel\Ai\Contracts\Question;
 use InvalidArgumentException;
 
+use function array_is_list;
+use function count;
+
 final readonly class Score implements Question
 {
     /**

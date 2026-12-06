@@ -22,6 +22,16 @@ use Lcobucci\JWT\Token\Builder;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_diff_key;
+use function array_flip;
+use function base64_decode;
+use function base64_encode;
+use function explode;
+use function json_decode;
+use function json_encode;
+use function rtrim;
+use function strtr;
+
 class IdTokenValidatorTest extends TestCase
 {
     use VerifiesDoubles;

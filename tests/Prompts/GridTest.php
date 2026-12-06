@@ -13,6 +13,15 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Formatter\OutputFormatterStyle;
 
+use function array_filter;
+use function array_map;
+use function array_unique;
+use function array_values;
+use function explode;
+use function max;
+use function rtrim;
+use function str_repeat;
+
 class GridTest extends TestCase
 {
     public function testPreservesLiteralTagsAndMeasuresCustomStyles(): void
@@ -291,7 +300,7 @@ class GridTest extends TestCase
         (new Grid([str_repeat('a', 200)], maxWidth: 80))->display();
 
         $widest = max(array_map(
-            fn (string $line): int => mb_strwidth(rtrim($line)),
+            fn (string $line): int => \mb_strwidth(rtrim($line)),
             explode(PHP_EOL, Prompt::strippedContent()),
         ));
 

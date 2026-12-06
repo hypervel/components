@@ -8,6 +8,11 @@ use Hypervel\Session\SessionManager;
 use Hypervel\Support\Env;
 use Hypervel\Testbench\TestCase;
 
+use function array_key_exists;
+use function dirname;
+use function getenv;
+use function putenv;
+
 class SessionConfigTest extends TestCase
 {
     public function testBooleanOptionsAreLoadedAsBooleansFromEnvironment(): void

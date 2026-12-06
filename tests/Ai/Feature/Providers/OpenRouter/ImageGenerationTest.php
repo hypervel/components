@@ -17,6 +17,9 @@ use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function base64_encode;
+use function json_decode;
+
 class ImageGenerationTest extends TestCase
 {
     /**

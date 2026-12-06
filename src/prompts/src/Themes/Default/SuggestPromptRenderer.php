@@ -7,6 +7,13 @@ namespace Hypervel\Prompts\Themes\Default;
 use Hypervel\Prompts\SuggestPrompt;
 use Hypervel\Prompts\Themes\Contracts\Scrolling;
 
+use function array_keys;
+use function array_map;
+use function count;
+use function implode;
+use function min;
+use function preg_replace;
+
 class SuggestPromptRenderer extends Renderer implements Scrolling
 {
     use Concerns\DrawsBoxes;

@@ -8,6 +8,10 @@ use Hypervel\Doctor\Results\DiagnosticOutcome;
 use Hypervel\Doctor\Results\DiagnosticReport;
 use Hypervel\Doctor\Results\Status;
 
+use function implode;
+use function sprintf;
+use function str_replace;
+
 class GithubRenderer
 {
     /**

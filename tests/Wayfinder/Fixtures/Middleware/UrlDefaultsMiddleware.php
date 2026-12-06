@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Wayfinder\Fixtures\Middleware;
 use Closure;
 use Hypervel\Support\Facades\URL;
 
+use function strtoupper;
+
 class UrlDefaultsMiddleware
 {
     public function handle(mixed $request, Closure $next): mixed

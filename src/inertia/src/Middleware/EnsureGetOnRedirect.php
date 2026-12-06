@@ -9,6 +9,8 @@ use Hypervel\Http\Request;
 use Hypervel\Inertia\Support\Header;
 use Symfony\Component\HttpFoundation\Response;
 
+use function in_array;
+
 class EnsureGetOnRedirect
 {
     /**

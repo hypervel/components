@@ -6,6 +6,10 @@ namespace Hypervel\Queue;
 
 use Throwable;
 
+use function array_diff;
+use function array_keys;
+use function array_values;
+
 /** @internal */
 class BatchEnqueueResult
 {

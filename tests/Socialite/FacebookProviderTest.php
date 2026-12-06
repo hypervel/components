@@ -15,6 +15,9 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use ReflectionMethod;
 
+use function hash_hmac;
+use function json_encode;
+
 class FacebookProviderTest extends TestCase
 {
     use VerifiesDoubles;

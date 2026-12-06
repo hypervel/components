@@ -14,6 +14,8 @@ use Hypervel\Testing\ParallelTesting;
 
 use function Hypervel\Coroutine\parallel;
 use function Hypervel\Coroutine\run;
+use function touch;
+use function usleep;
 
 class QueryDurationThresholdPooledTest extends TestCase
 {

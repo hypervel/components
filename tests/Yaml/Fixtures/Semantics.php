@@ -11,6 +11,11 @@ use Hypervel\Yaml\Nodes\Scalar;
 use Hypervel\Yaml\Nodes\Sequence;
 use LogicException;
 
+use function bin2hex;
+use function is_float;
+use function is_nan;
+use function pack;
+
 class Semantics
 {
     /**

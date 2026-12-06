@@ -7,6 +7,8 @@ namespace Hypervel\Ai\Files;
 use Closure;
 use Hypervel\Http\Client\Destinations\PublicDestinationPolicy;
 
+use function filter_var;
+
 class RemoteFileDestinationPolicy extends PublicDestinationPolicy
 {
     /**

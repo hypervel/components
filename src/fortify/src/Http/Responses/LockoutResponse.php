@@ -11,6 +11,8 @@ use Hypervel\Http\Request;
 use Hypervel\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
+use function ceil;
+
 class LockoutResponse implements LockoutResponseContract
 {
     /**

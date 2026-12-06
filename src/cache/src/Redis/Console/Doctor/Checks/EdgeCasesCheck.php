@@ -7,6 +7,8 @@ namespace Hypervel\Cache\Redis\Console\Doctor\Checks;
 use Hypervel\Cache\Redis\Console\Doctor\CheckResult;
 use Hypervel\Cache\Redis\Console\Doctor\DoctorContext;
 
+use function is_array;
+
 /**
  * Tests edge cases: null, zero, empty string, special characters, complex data.
  *

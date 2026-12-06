@@ -11,6 +11,8 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Scope;
 use Hypervel\Tests\TestCase;
 
+use function array_key_first;
+
 class DatabaseEloquentGlobalScopesTest extends TestCase
 {
     protected function setUp(): void

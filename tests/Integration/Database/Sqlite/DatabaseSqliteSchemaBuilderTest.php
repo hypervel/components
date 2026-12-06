@@ -17,6 +17,13 @@ use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function array_column;
+use function chdir;
+use function fileinode;
+use function filesize;
+use function getcwd;
+use function json_encode;
+
 class DatabaseSqliteSchemaBuilderTest extends SqliteTestCase
 {
     protected function defineEnvironment(ApplicationContract $app): void

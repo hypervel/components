@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Horizon;
 
+use function in_array;
+use function json_encode;
+
 class SupervisorOptions
 {
     /**

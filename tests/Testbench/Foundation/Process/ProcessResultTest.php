@@ -12,6 +12,11 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Symfony\Component\Process\Process;
 
+use function base64_encode;
+use function hash_hmac;
+use function json_encode;
+use function serialize;
+
 class ProcessResultTest extends TestCase
 {
     use VerifiesDoubles;

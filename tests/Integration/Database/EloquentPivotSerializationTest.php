@@ -20,6 +20,9 @@ use Hypervel\Tests\Integration\Database\DatabaseTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function serialize;
+use function unserialize;
+
 class EloquentPivotSerializationTest extends DatabaseTestCase
 {
     protected function afterRefreshingDatabase(): void

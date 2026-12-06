@@ -7,6 +7,9 @@ namespace Hypervel\Support;
 use ArrayAccess;
 use Hypervel\Support\Traits\Macroable;
 
+use function is_array;
+use function is_object;
+
 /**
  * @template TValue
  */

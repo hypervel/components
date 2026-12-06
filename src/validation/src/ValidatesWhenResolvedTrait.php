@@ -6,6 +6,8 @@ namespace Hypervel\Validation;
 
 use Hypervel\Foundation\Precognition;
 
+use function method_exists;
+
 /**
  * Provides default implementation of ValidatesWhenResolved contract.
  */

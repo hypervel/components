@@ -28,6 +28,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use stdClass;
 
+use function count;
+use function gc_collect_cycles;
+
 class AuthAccessGateTest extends TestCase
 {
     use VerifiesDoubles;

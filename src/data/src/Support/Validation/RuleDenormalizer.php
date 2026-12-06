@@ -16,6 +16,20 @@ use Hypervel\Data\Support\Validation\References\FieldReference;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Number;
 
+use function array_map;
+use function array_push;
+use function count;
+use function explode;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_float;
+use function is_numeric;
+use function is_string;
+use function str_replace;
+use function strpbrk;
+
 class RuleDenormalizer
 {
     /**

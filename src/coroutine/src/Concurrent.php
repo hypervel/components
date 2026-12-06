@@ -11,6 +11,9 @@ use Hypervel\Engine\Channel;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function in_array;
+use function sprintf;
+
 /**
  * @method bool isFull()
  * @method bool isEmpty()

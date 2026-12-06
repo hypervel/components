@@ -17,6 +17,11 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function count;
+use function hrtime;
+use function spl_object_id;
+use function sprintf;
+
 /**
  * Manage reusable connections with explicit ownership and terminal teardown.
  */

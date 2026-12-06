@@ -12,6 +12,10 @@ use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
 use UnexpectedValueException;
 
+use function array_column;
+use function end;
+use function is_int;
+
 class SwooleStore implements Store
 {
     use CalculatesRateLimits;

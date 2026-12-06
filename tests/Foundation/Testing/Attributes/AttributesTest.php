@@ -25,6 +25,8 @@ use Hypervel\Testbench\Contracts\Attributes\Resolvable;
 use Hypervel\Testbench\TestCase;
 use ReflectionClass;
 
+use function constant;
+
 class AttributesTest extends TestCase
 {
     public function testDefineEnvironmentImplementsActionable(): void

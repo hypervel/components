@@ -8,6 +8,8 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Context\ReplicableContext;
 use Hypervel\Database\DatabaseTransactionRecord;
 
+use function spl_object_id;
+
 /**
  * Feature values held for the current coroutine.
  *

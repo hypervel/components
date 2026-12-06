@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Saloon\Traits\RequestProperties;
 
+use function array_replace;
+
 trait HasUrlParameters
 {
     /**

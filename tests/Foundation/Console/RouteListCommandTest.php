@@ -17,6 +17,16 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function array_column;
+use function array_filter;
+use function array_values;
+use function explode;
+use function json_decode;
+use function mb_strwidth;
+use function str_contains;
+use function str_repeat;
+use function trim;
+
 class RouteListCommandTest extends TestCase
 {
     protected Application $consoleApp;

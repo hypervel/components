@@ -10,6 +10,9 @@ use Hypervel\Support\Facades\Cache;
 use Hypervel\Testbench\TestCase;
 use Redis;
 
+use function array_merge;
+use function defined;
+
 /**
  * Tests that Cache::funnel() works correctly under various phpredis serializer
  * and compression configurations.

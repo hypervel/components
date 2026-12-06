@@ -14,6 +14,8 @@ use Hypervel\Reverb\Servers\Hypervel\Scaling\RedisSharedState;
 use Hypervel\Support\Facades\Redis;
 use Hypervel\Testbench\TestCase;
 
+use function iterator_count;
+
 class ClearStateCommandTest extends TestCase
 {
     use InteractsWithRedis;

@@ -28,6 +28,14 @@ use JsonException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 
+use function array_fill_keys;
+use function array_keys;
+use function date_default_timezone_get;
+use function date_default_timezone_set;
+use function get_debug_type;
+use function json_encode;
+use function str_repeat;
+
 class FormRequestCastingTest extends TestCase
 {
     /**

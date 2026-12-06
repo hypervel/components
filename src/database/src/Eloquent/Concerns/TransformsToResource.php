@@ -10,6 +10,10 @@ use Hypervel\Http\Resources\Json\JsonResource;
 use Hypervel\Support\Str;
 use ReflectionClass;
 
+use function class_exists;
+use function is_string;
+use function sprintf;
+
 /**
  * Provides the ability to transform a model to a JSON resource.
  */

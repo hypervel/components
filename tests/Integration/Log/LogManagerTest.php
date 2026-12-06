@@ -39,6 +39,14 @@ use Stringable;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_keys;
+use function array_map;
+use function date;
+use function file_put_contents;
+use function get_class;
+use function rtrim;
+use function strlen;
+
 class LogManagerTest extends TestCase
 {
     protected string $logDirectory;

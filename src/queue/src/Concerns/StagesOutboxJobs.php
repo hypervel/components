@@ -19,6 +19,16 @@ use JsonException;
 use LogicException;
 use Throwable;
 
+use function array_fill_keys;
+use function array_keys;
+use function array_values;
+use function is_array;
+use function is_object;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function max;
+
 trait StagesOutboxJobs
 {
     protected const string OUTBOX_FORWARDED_CONTEXT_KEY = '__queue.outbox.forwarded';

@@ -23,6 +23,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use stdClass;
 
+use function str_repeat;
+
 class EloquentModelEncryptedCastingTest extends DatabaseTestCase
 {
     use VerifiesDoubles;

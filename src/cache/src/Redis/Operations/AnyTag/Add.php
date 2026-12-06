@@ -8,6 +8,9 @@ use Hypervel\Cache\Redis\Support\Serialization;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
+use function max;
+use function time;
+
 /**
  * Store an item in the cache if it doesn't exist, with tags support.
  *

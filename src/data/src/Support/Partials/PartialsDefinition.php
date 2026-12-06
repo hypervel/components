@@ -7,6 +7,8 @@ namespace Hypervel\Data\Support\Partials;
 use Closure;
 use InvalidArgumentException;
 
+use function is_string;
+
 class PartialsDefinition
 {
     /** @var list<PartialDefinition> */

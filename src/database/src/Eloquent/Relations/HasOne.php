@@ -13,6 +13,8 @@ use Hypervel\Database\Eloquent\Relations\Concerns\ComparesRelatedModels;
 use Hypervel\Database\Eloquent\Relations\Concerns\SupportsDefaultModels;
 use Hypervel\Database\Query\JoinClause;
 
+use function is_null;
+
 /**
  * @template TRelatedModel of Model
  * @template TDeclaringModel of Model

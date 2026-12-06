@@ -14,6 +14,8 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Symfony\Component\VarDumper\Caster\Caster;
 
+use function array_values;
+
 class TinkerCasterTest extends TestCase
 {
     use VerifiesDoubles;

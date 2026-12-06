@@ -43,6 +43,9 @@ use Hypervel\Tests\Saloon\Fixtures\Requests\PagedSuperheroRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\QueryParameterConnectorRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 
+use function json_decode;
+use function json_encode;
+
 // The first use of a missing fixture sends a real request, which Http::fake() answers in place of upstream's test API;
 // the response still comes from the transport, so it is not mocked. Connectors take no mock client, so the global
 // fake stands in for upstream's connector client, and connector middleware is registered from boot().

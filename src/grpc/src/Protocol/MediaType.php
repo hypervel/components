@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Grpc\Protocol;
 
+use function explode;
+use function preg_match;
+use function strtolower;
+use function trim;
+
 /**
  * @internal
  */

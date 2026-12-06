@@ -11,8 +11,13 @@ use Hypervel\Support\Facades\Process;
 use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function dirname;
 use function Hypervel\Support\artisan_binary;
 use function Hypervel\Support\php_binary;
+use function octdec;
+use function preg_match;
+use function str_contains;
+use function str_replace;
 
 #[AsCommand(name: 'install:api')]
 class ApiInstallCommand extends Command

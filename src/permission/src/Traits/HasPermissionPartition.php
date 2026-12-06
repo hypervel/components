@@ -10,6 +10,8 @@ use Hypervel\Permission\Exceptions\PermissionPartitionViolation;
 use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Permission\Scopes\PermissionPartitionScope;
 
+use function array_key_exists;
+
 trait HasPermissionPartition
 {
     /**

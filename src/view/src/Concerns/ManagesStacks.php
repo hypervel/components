@@ -7,6 +7,12 @@ namespace Hypervel\View\Concerns;
 use Hypervel\Context\CoroutineContext;
 use InvalidArgumentException;
 
+use function array_pop;
+use function array_reverse;
+use function implode;
+use function ob_get_clean;
+use function ob_start;
+
 trait ManagesStacks
 {
     /**

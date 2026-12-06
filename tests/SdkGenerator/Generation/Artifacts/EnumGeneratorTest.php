@@ -21,6 +21,9 @@ use Hypervel\Tests\SdkGenerator\TestCase;
 use PhpParser\ParserFactory;
 use ValueError;
 
+use function array_keys;
+use function str_repeat;
+
 class EnumGeneratorTest extends TestCase
 {
     public function testGeneratedStringEnumKeepsExactWireValuesAndSanitizedDocumentation(): void

@@ -6,6 +6,9 @@ namespace Hypervel\Prompts;
 
 use Closure;
 
+use function mb_strlen;
+use function str_repeat;
+
 class PasswordPrompt extends Prompt
 {
     use Concerns\TypedValue;

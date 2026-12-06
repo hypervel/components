@@ -11,6 +11,16 @@ use Hypervel\SdkGenerator\OpenApi\SourceNode;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 use Nette\PhpGenerator\Helpers as PhpHelpers;
 
+use function array_change_key_case;
+use function array_key_exists;
+use function array_keys;
+use function implode;
+use function is_string;
+use function preg_match;
+use function serialize;
+use function str_starts_with;
+use function strtolower;
+
 class Naming
 {
     /** @var list<array{schema: string, name: string, source: ?string}> */

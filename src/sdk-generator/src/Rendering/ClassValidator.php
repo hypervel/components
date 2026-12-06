@@ -12,6 +12,12 @@ use Override;
 use ReflectionClass;
 use ReflectionException;
 
+use function array_fill_keys;
+use function array_keys;
+use function ltrim;
+use function strcasecmp;
+use function strtolower;
+
 class ClassValidator
 {
     /**

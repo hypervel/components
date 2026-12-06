@@ -10,6 +10,9 @@ use Hypervel\Support\Traits\Conditionable;
 use InvalidArgumentException;
 use Psr\Http\Message\StreamInterface;
 
+use function is_null;
+use function is_resource;
+
 class StreamBodyRepository implements BodyRepository
 {
     use Conditionable;

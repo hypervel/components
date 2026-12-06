@@ -8,6 +8,15 @@ use Hypervel\Engine\Http\V2\Client as Http2Client;
 use Hypervel\Engine\Http\V2\Request as Http2Request;
 use Swoole\Coroutine\Socket;
 
+use function fgets;
+use function fread;
+use function fsockopen;
+use function fwrite;
+use function is_string;
+use function strlen;
+use function strtolower;
+use function usleep;
+
 class ResponseStreamingTest extends HttpServerIntegrationTestCase
 {
     protected const string BINARY_CONTENTS = '0123456789abcdefghijklmnopqrstuvwxyz';

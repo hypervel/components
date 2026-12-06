@@ -39,7 +39,9 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function func_get_args;
 use function Hypervel\Coroutine\run;
+use function json_encode;
 
 class QueueBackgroundQueueTest extends TestCase
 {

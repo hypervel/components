@@ -11,6 +11,11 @@ use Hypervel\SdkGenerator\OpenApi\Model\OperationMetadata;
 use Hypervel\SdkGenerator\OpenApi\Model\Parameter;
 use Hypervel\SdkGenerator\OpenApi\SourceNode;
 
+use function array_key_first;
+use function count;
+use function in_array;
+use function strcasecmp;
+
 class ParameterSelector
 {
     use SelectsQualifiedRules;

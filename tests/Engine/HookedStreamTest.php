@@ -6,6 +6,17 @@ namespace Hypervel\Tests\Engine;
 
 use Hypervel\Tests\TestCase;
 
+use function feof;
+use function fwrite;
+use function is_resource;
+use function stream_get_contents;
+use function stream_set_timeout;
+use function stream_socket_accept;
+use function stream_socket_client;
+use function stream_socket_get_name;
+use function stream_socket_server;
+use function stream_socket_shutdown;
+
 class HookedStreamTest extends TestCase
 {
     public function testSocketShutdownReportsTheNativeResult(): void

@@ -35,6 +35,13 @@ use Webauthn\PublicKeyCredentialDescriptor;
 use Webauthn\PublicKeyCredentialRequestOptions;
 use Webauthn\TrustPath\EmptyTrustPath;
 
+use function hash_hmac;
+use function json_decode;
+use function mb_convert_encoding;
+use function mb_substitute_character;
+use function random_bytes;
+use function str_repeat;
+
 class VerifyPasskeyTest extends TestCase
 {
     use VerifiesDoubles;

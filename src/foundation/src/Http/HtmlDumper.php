@@ -13,6 +13,12 @@ use Symfony\Component\VarDumper\Cloner\VarCloner;
 use Symfony\Component\VarDumper\Dumper\HtmlDumper as BaseHtmlDumper;
 use Symfony\Component\VarDumper\VarDumper;
 
+use function fwrite;
+use function is_null;
+use function sprintf;
+use function str_contains;
+use function str_replace;
+
 class HtmlDumper extends BaseHtmlDumper
 {
     use ResolvesDumpSource;

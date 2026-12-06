@@ -8,6 +8,9 @@ use Hypervel\Ai\Contracts\Tool;
 use Hypervel\Ai\Tools\Request;
 use Hypervel\Contracts\JsonSchema\JsonSchema;
 
+use function crc32;
+use function strtolower;
+
 class Weather implements Tool
 {
     /**

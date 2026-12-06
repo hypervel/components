@@ -16,6 +16,12 @@ use Hypervel\Telescope\Telescope;
 use Hypervel\View\Factory;
 use ReflectionFunction;
 
+use function array_filter;
+use function array_key_exists;
+use function in_array;
+use function strlen;
+use function substr;
+
 class ViewWatcher extends Watcher
 {
     use FormatsClosure;

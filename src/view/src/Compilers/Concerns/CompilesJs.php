@@ -6,6 +6,8 @@ namespace Hypervel\View\Compilers\Concerns;
 
 use Hypervel\Support\Js;
 
+use function sprintf;
+
 trait CompilesJs
 {
     /**

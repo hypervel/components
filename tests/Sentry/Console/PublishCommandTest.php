@@ -12,6 +12,8 @@ use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
 
+use function implode;
+
 class PublishCommandTest extends TestCase
 {
     private string $environmentPath;

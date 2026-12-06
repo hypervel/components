@@ -23,6 +23,16 @@ use Hypervel\Testing\TestResponse;
 use Hypervel\Tests\Passport\Fixtures\UserFactory;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function base64_encode;
+use function hash;
+use function http_build_query;
+use function json_decode;
+use function parse_str;
+use function parse_url;
+use function rtrim;
+use function strtr;
+use function time;
+
 #[WithConfig('passport.issuer', 'https://auth.example')]
 class TokenManagementTest extends PassportTestCase
 {

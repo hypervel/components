@@ -14,7 +14,9 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function hash;
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class AuthTokenGuardTest extends TestCase
 {

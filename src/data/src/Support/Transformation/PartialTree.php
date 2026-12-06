@@ -6,6 +6,19 @@ namespace Hypervel\Data\Support\Transformation;
 
 use Hypervel\Data\Exceptions\CannotPerformPartialOnDataField;
 
+use function array_key_last;
+use function array_map;
+use function array_shift;
+use function array_unique;
+use function array_values;
+use function explode;
+use function in_array;
+use function str_contains;
+use function str_ends_with;
+use function str_starts_with;
+use function substr;
+use function trim;
+
 final readonly class PartialTree
 {
     /**

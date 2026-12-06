@@ -10,6 +10,11 @@ use PHPUnit\Framework\ExpectationFailedException;
 use ReflectionProperty;
 use Throwable;
 
+use function implode;
+use function is_string;
+use function json_encode;
+use function str_contains;
+
 /**
  * @mixin Assert
  */

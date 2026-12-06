@@ -13,6 +13,9 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
+use function file_put_contents;
+use function json_encode;
+
 class RecommendedPhpExtensionsAreLoadedTest extends TestCase
 {
     use VerifiesDoubles;

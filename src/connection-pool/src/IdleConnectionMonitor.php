@@ -8,6 +8,8 @@ use Hypervel\Coordinator\Timer;
 use InvalidArgumentException;
 use Throwable;
 
+use function is_finite;
+
 /**
  * Check one idle connection at each interval, independently of borrowing activity.
  */

@@ -8,6 +8,11 @@ use Closure;
 use Hypervel\Routing\Route;
 use Hypervel\Support\Arr;
 
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function array_values;
+
 readonly class PendingGrpcRegistration
 {
     /**

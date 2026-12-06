@@ -13,6 +13,8 @@ use Hypervel\Tests\Server\Fixtures\InitProcessTitleListenerStub;
 use Hypervel\Tests\Server\Fixtures\InitProcessTitleListenerStub2;
 use Hypervel\Tests\TestCase;
 
+use function uniqid;
+
 class InitProcessTitleListenerTest extends TestCase
 {
     public function testProcessDefaultName(): void

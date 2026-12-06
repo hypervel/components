@@ -16,6 +16,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function json_encode;
+
 class ParserTest extends TestCase
 {
     use VerifiesDoubles;

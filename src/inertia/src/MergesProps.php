@@ -7,6 +7,12 @@ namespace Hypervel\Inertia;
 use Hypervel\Support\Arr;
 use LogicException;
 
+use function count;
+use function is_array;
+use function is_bool;
+use function is_numeric;
+use function is_string;
+
 trait MergesProps
 {
     /**

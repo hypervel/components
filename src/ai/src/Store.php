@@ -18,6 +18,9 @@ use Hypervel\Http\UploadedFile;
 use Hypervel\Support\LazyCollection;
 use LogicException;
 
+use function is_string;
+use function method_exists;
+
 class Store
 {
     /**

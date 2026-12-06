@@ -13,6 +13,9 @@ use Hypervel\Testbench\TestCase;
 use RuntimeException;
 
 use function Hypervel\Coroutine\go;
+use function str_replace;
+use function uniqid;
+use function usleep;
 
 /**
  * Integration tests for Redis subscribe/psubscribe and subscriber() wiring.

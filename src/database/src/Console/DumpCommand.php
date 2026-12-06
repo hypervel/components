@@ -17,6 +17,8 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\Config;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function dirname;
+
 #[AsCommand(name: 'schema:dump')]
 class DumpCommand extends Command
 {

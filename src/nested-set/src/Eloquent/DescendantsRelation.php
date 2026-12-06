@@ -8,6 +8,15 @@ use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Query\Builder;
 
+use function array_fill_keys;
+use function array_keys;
+use function array_multisort;
+use function count;
+use function intdiv;
+use function max;
+use function spl_object_id;
+use function sprintf;
+
 /**
  * @template TModel of Model
  *

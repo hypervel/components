@@ -33,6 +33,13 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
 
+use function array_key_exists;
+use function is_string;
+use function str_contains;
+use function str_starts_with;
+use function strtolower;
+use function trim;
+
 /**
  * Serve the isolated gRPC router on its dedicated HTTP/2 listener.
  *

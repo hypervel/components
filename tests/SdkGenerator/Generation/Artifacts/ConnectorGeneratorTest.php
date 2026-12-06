@@ -36,6 +36,10 @@ use PhpParser\ParserFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
 
+use function array_map;
+use function array_replace;
+use function hash;
+
 class ConnectorGeneratorTest extends TestCase
 {
     use VerifiesDoubles;

@@ -15,6 +15,8 @@ use InvalidArgumentException;
 use LogicException;
 use RuntimeException;
 
+use function method_exists;
+
 class GrpcRouteRegistrarTest extends TestCase
 {
     public function testRegistersCanonicalUnaryAndServerStreamingRoutes(): void

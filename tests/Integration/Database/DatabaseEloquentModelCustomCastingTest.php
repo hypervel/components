@@ -18,6 +18,19 @@ use Hypervel\Support\Carbon;
 use Hypervel\Support\Facades\Schema;
 use RuntimeException;
 
+use function explode;
+use function hash;
+use function is_array;
+use function is_null;
+use function json_decode;
+use function json_encode;
+use function serialize;
+use function str_replace;
+use function strlen;
+use function strtoupper;
+use function substr_replace;
+use function unserialize;
+
 class DatabaseEloquentModelCustomCastingTest extends DatabaseTestCase
 {
     protected function afterRefreshingDatabase(): void

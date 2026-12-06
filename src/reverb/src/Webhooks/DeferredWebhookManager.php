@@ -9,6 +9,8 @@ use Hypervel\Reverb\Application;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\SharedState;
 use Hypervel\Reverb\Webhooks\Contracts\WebhookDispatcher;
 
+use function array_keys;
+
 class DeferredWebhookManager
 {
     /**

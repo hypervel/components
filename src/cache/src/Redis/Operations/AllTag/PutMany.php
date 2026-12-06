@@ -9,6 +9,10 @@ use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 use Redis;
 
+use function array_keys;
+use function in_array;
+use function max;
+
 /**
  * Store multiple items in the cache with all tag tracking.
  *

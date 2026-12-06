@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Routing;
 
+use function func_get_args;
+use function is_array;
+
 class ControllerMiddlewareOptions
 {
     /**

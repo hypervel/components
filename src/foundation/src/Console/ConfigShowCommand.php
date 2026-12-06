@@ -13,6 +13,20 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Output\OutputInterface;
 use UnitEnum;
 
+use function array_map;
+use function get_class;
+use function is_array;
+use function is_bool;
+use function is_null;
+use function is_numeric;
+use function is_object;
+use function is_string;
+use function json_encode;
+use function preg_replace_callback;
+use function print_r;
+use function sprintf;
+use function str_replace;
+
 #[AsCommand(name: 'config:show')]
 class ConfigShowCommand extends Command
 {

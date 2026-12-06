@@ -27,6 +27,14 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_diff_key;
+use function array_fill;
+use function array_flip;
+use function array_map;
+use function array_replace;
+use function count;
+use function crc32;
+
 function fakeCohereEmbedding(string $text): array
 {
     return [crc32($text), 0.5];

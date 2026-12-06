@@ -8,6 +8,8 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\Schema\ColumnDefinition;
 use Hypervel\Database\Schema\ForeignKeyDefinition;
 
+use function array_any;
+
 class BillingSchema
 {
     /**

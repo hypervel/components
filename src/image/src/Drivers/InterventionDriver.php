@@ -37,6 +37,11 @@ use Intervention\Image\ImageManager;
 use Intervention\Image\Interfaces\ImageInterface;
 use Intervention\Image\Interfaces\ImageManagerInterface;
 
+use function class_exists;
+use function get_class;
+use function in_array;
+use function substr;
+
 abstract class InterventionDriver implements Driver
 {
     /**

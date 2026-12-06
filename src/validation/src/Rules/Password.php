@@ -23,6 +23,14 @@ use InvalidArgumentException;
 use IteratorAggregate;
 use Traversable;
 
+use function array_merge;
+use function implode;
+use function is_callable;
+use function is_null;
+use function is_string;
+use function max;
+use function preg_match;
+
 // @phpstan-ignore class.implementsDeprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.), class.implementsDeprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.)
 class Password implements DataAwareRule, ImplicitRule, IteratorAggregate, Rule, ValidatorAwareRule, Transient
 {

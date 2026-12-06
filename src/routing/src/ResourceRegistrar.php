@@ -7,6 +7,27 @@ namespace Hypervel\Routing;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Str;
 
+use function array_diff;
+use function array_fill_keys;
+use function array_intersect;
+use function array_intersect_key;
+use function array_map;
+use function array_merge;
+use function array_replace;
+use function array_slice;
+use function array_values;
+use function end;
+use function explode;
+use function implode;
+use function in_array;
+use function is_string;
+use function preg_match_all;
+use function sprintf;
+use function str_contains;
+use function str_replace;
+use function trim;
+use function ucfirst;
+
 class ResourceRegistrar
 {
     /**

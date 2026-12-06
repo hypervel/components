@@ -8,6 +8,9 @@ use Hypervel\Mcp\Server\Completions\DirectCompletionResponse;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 
+use function array_map;
+use function range;
+
 class DirectCompletionResponseTest extends TestCase
 {
     public function testReturnsSelfWhenResolved(): void

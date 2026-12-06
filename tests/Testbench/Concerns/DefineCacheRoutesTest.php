@@ -14,6 +14,11 @@ use Override;
 use RuntimeException;
 use Throwable;
 
+use function array_key_exists;
+use function file_put_contents;
+use function in_array;
+use function is_array;
+
 class DefineCacheRoutesTest extends TestCase
 {
     protected bool $failApplicationReload = false;

@@ -9,6 +9,9 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
+use function ini_get;
+use function ini_set;
+
 class SupportNumberTest extends TestCase
 {
     public function testDefaultLocale(): void

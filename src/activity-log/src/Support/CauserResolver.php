@@ -12,6 +12,10 @@ use Hypervel\Contracts\Auth\UserProvider;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Eloquent\Model;
 
+use function is_int;
+use function is_string;
+use function method_exists;
+
 class CauserResolver
 {
     protected const string RESOLVING_CONTEXT_KEY = '__activity-log.resolving-causer';

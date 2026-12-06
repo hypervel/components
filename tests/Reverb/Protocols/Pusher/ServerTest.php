@@ -31,6 +31,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function hash_hmac;
+use function json_decode;
+use function json_encode;
+use function str_repeat;
+
 class ServerTest extends ReverbTestCase
 {
     protected Server $server;

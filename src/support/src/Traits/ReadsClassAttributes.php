@@ -7,6 +7,9 @@ namespace Hypervel\Support\Traits;
 use Hypervel\Support\ClassMetadataCache;
 use ReflectionClass;
 
+use function get_object_vars;
+use function reset;
+
 trait ReadsClassAttributes
 {
     /**

@@ -30,7 +30,9 @@ return (new Config)
         'global_namespace_import' => [
             'import_classes' => true,
             'import_constants' => true,
-            'import_functions' => null,
+            // Imported native functions resolve at compile time like qualified calls, while call
+            // sites stay identical to upstream code. See bin/native-functions/README.md.
+            'import_functions' => true,
         ],
         'blank_line_before_statement' => [
             'statements' => [
@@ -103,6 +105,16 @@ return (new Config)
         'ordered_types' => [
             'null_adjustment' => 'always_last',
             'sort_algorithm' => 'none',
+        ],
+        // Qualifies the listed native functions in namespaced files, which global_namespace_import
+        // then turns into `use function` imports. Calls without a namespace already resolve at
+        // compile time. The pinned list keeps the rewrite independent of local extensions; see
+        // bin/native-functions/README.md.
+        'native_function_invocation' => [
+            'include' => require __DIR__ . '/bin/native-functions/functions.php',
+            'exclude' => require __DIR__ . '/bin/native-functions/excluded.php',
+            'scope' => 'namespaced',
+            'strict' => false,
         ],
     ])
     ->setFinder(

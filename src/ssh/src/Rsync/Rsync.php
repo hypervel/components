@@ -23,6 +23,33 @@ use Hypervel\Ssh\Support\DispatchesSshEvents;
 use Hypervel\Ssh\Testing\SshFake;
 use Throwable;
 
+use function addcslashes;
+use function array_filter;
+use function array_map;
+use function array_pad;
+use function array_values;
+use function ceil;
+use function dirname;
+use function explode;
+use function filter_var;
+use function fwrite;
+use function hrtime;
+use function implode;
+use function is_dir;
+use function is_file;
+use function is_resource;
+use function is_string;
+use function is_writable;
+use function realpath;
+use function str_contains;
+use function str_ends_with;
+use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function strpbrk;
+use function substr;
+use function sys_get_temp_dir;
+
 class Rsync
 {
     use DispatchesSshEvents;

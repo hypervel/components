@@ -11,6 +11,12 @@ use Hypervel\SdkGenerator\OpenApi\Normalization\ArrayNormalizer;
 use Hypervel\SdkGenerator\OpenApi\Normalization\ObjectNormalizer;
 use Hypervel\SdkGenerator\OpenApi\SchemaResolver;
 
+use function array_diff;
+use function array_values;
+use function count;
+use function in_array;
+use function strtr;
+
 class SchemaPathCompiler
 {
     /**

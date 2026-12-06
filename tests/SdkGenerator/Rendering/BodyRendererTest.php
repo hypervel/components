@@ -39,6 +39,10 @@ use PhpParser\ParserFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Message\RequestInterface;
 
+use function array_push;
+use function dirname;
+use function hash;
+
 class BodyRendererTest extends TestCase
 {
     public function testJsonBodiesKeepOmissionNullAndContainerKindsSeparate(): void

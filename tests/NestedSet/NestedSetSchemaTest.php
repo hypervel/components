@@ -12,6 +12,12 @@ use Hypervel\NestedSet\NestedSetServiceProvider;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\TestCase;
 
+use function array_column;
+use function array_filter;
+use function array_map;
+use function array_values;
+use function implode;
+
 class NestedSetSchemaTest extends TestCase
 {
     use DatabaseMigrations;

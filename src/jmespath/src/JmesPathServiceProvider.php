@@ -7,6 +7,8 @@ namespace Hypervel\JmesPath;
 use Hypervel\JmesPath\Console\SearchCommand;
 use Hypervel\Support\ServiceProvider;
 
+use function dirname;
+
 class JmesPathServiceProvider extends ServiceProvider
 {
     /**

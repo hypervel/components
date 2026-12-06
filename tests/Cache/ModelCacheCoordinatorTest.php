@@ -32,7 +32,10 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use RuntimeException;
 
+use function count;
 use function Hypervel\Coroutine\parallel;
+use function is_array;
+use function strlen;
 
 class ModelCacheCoordinatorTest extends TestCase
 {

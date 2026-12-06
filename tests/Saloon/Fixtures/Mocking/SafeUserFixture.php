@@ -6,6 +6,8 @@ namespace Hypervel\Tests\Saloon\Fixtures\Mocking;
 
 use Hypervel\Saloon\Http\Faking\Fixture;
 
+use function substr_replace;
+
 class SafeUserFixture extends Fixture
 {
     /**

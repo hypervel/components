@@ -24,6 +24,12 @@ use Hypervel\Support\Facades\Route;
 use Hypervel\Support\ServiceProvider;
 use InvalidArgumentException;
 
+use function array_filter;
+use function array_replace;
+use function is_a;
+use function is_array;
+use function is_string;
+
 class SanctumServiceProvider extends ServiceProvider
 {
     /**

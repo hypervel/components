@@ -17,6 +17,11 @@ use Hypervel\Doctor\Support\Details;
 use Hypervel\Support\Facades\Artisan;
 use Throwable;
 
+use function array_map;
+use function array_unique;
+use function array_values;
+use function is_dir;
+
 class MigrationsAreUpToDate extends Diagnostic implements Fixable
 {
     public string $name = 'Migrations are current';

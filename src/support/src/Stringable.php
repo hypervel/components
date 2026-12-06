@@ -19,6 +19,27 @@ use Hypervel\Support\Traits\Tappable;
 use JsonSerializable;
 use Stringable as BaseStringable;
 
+use function array_merge;
+use function base64_decode;
+use function base64_encode;
+use function basename;
+use function dirname;
+use function explode;
+use function filter_var;
+use function func_get_args;
+use function hash;
+use function implode;
+use function intval;
+use function is_null;
+use function mb_str_split;
+use function preg_replace;
+use function preg_replace_callback;
+use function preg_split;
+use function sscanf;
+use function str_repeat;
+use function strip_tags;
+use function strtr;
+
 class Stringable implements JsonSerializable, ArrayAccess, BaseStringable, Transient
 {
     use Conditionable;

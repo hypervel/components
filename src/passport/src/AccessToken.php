@@ -14,6 +14,10 @@ use Hypervel\Support\Traits\ForwardsCalls;
 use JsonSerializable;
 use Psr\Http\Message\ServerRequestInterface;
 
+use function array_key_exists;
+use function in_array;
+use function json_encode;
+
 /**
  * @template TValue
  *

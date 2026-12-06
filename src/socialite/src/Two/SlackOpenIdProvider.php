@@ -8,6 +8,8 @@ use GuzzleHttp\RequestOptions;
 use Hypervel\Support\Arr;
 use SensitiveParameter;
 
+use function json_decode;
+
 class SlackOpenIdProvider extends AbstractProvider implements ProviderInterface
 {
     /**

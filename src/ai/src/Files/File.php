@@ -11,6 +11,9 @@ use Hypervel\Ai\Enums\Lab;
 use InvalidArgumentException;
 use Laravel\SerializableClosure\SerializableClosure;
 
+use function array_key_exists;
+use function is_string;
+
 abstract class File implements HasName, HasProviderOptions
 {
     public ?string $name = null;

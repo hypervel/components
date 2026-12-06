@@ -14,6 +14,10 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 
+use function array_map;
+use function array_unique;
+use function count;
+
 class ScalarTagTest extends TestCase
 {
     public function testExplicitOnlyTagsDoNotRequireNativeValueIdentification(): void

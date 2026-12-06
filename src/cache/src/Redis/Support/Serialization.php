@@ -8,6 +8,13 @@ use Hypervel\Cache\SerializableClassPolicy;
 use Hypervel\Redis\RedisConnection;
 use Redis;
 
+use function in_array;
+use function is_float;
+use function is_nan;
+use function is_numeric;
+use function serialize;
+use function unserialize;
+
 /**
  * Handles serialization for cache values.
  *

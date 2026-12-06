@@ -7,6 +7,11 @@ namespace Hypervel\Mcp\Client\Primitives;
 use Hypervel\Mcp\Exceptions\ClientException;
 use Hypervel\Support\Arr;
 
+use function is_array;
+use function is_int;
+use function is_null;
+use function is_string;
+
 class Resource
 {
     /**

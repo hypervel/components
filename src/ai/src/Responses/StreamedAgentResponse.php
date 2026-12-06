@@ -18,6 +18,10 @@ use Hypervel\Ai\Streaming\Events\ToolCall;
 use Hypervel\Ai\Streaming\Events\ToolResult;
 use Hypervel\Support\Collection;
 
+use function array_values;
+use function implode;
+use function trim;
+
 class StreamedAgentResponse extends AgentResponse
 {
     use JoinsReasoning;

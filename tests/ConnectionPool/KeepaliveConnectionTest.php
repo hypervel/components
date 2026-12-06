@@ -31,6 +31,13 @@ use stdClass;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function count;
+use function hrtime;
+use function ini_set;
+use function str_contains;
+use function str_repeat;
+use function uniqid;
+
 class KeepaliveConnectionTest extends TestCase
 {
     use VerifiesDoubles;

@@ -29,6 +29,11 @@ use OpenTelemetry\Context\Context;
 use OpenTelemetry\SemConv\Attributes\ErrorAttributes;
 use Throwable;
 
+use function array_key_last;
+use function array_pop;
+use function preg_split;
+use function trim;
+
 class SchedulerInstrumentation extends AbstractInstrumentation
 {
     protected const string STATE_CONTEXT_KEY = '__opentelemetry.scheduler_states';

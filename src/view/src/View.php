@@ -23,6 +23,14 @@ use Hypervel\Support\ViewErrorBag;
 use Stringable;
 use Throwable;
 
+use function array_key_exists;
+use function array_merge;
+use function is_array;
+use function is_null;
+use function sprintf;
+use function str_starts_with;
+use function substr;
+
 /**
  * @implements ArrayAccess<array-key, mixed>
  */

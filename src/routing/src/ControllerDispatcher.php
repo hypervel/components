@@ -13,6 +13,10 @@ use Hypervel\Support\Collection;
 use ReflectionMethod;
 use ReflectionParameter;
 
+use function array_values;
+use function get_class;
+use function method_exists;
+
 class ControllerDispatcher implements ControllerDispatcherContract
 {
     use FiltersControllerMiddleware;

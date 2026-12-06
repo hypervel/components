@@ -24,6 +24,9 @@ use ReflectionClass;
 use Workbench\App\Models\User;
 use Workbench\Database\Factories\UserFactory;
 
+use function array_filter;
+use function range;
+
 #[WithMigration]
 class AuthenticatedSessionControllerTest extends TestCase
 {

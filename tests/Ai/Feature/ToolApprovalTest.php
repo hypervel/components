@@ -32,6 +32,9 @@ use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function json_decode;
+use function json_encode;
+
 class ToolApprovalTest extends TestCase
 {
     use RefreshDatabase;

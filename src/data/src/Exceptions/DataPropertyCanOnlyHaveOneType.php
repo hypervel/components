@@ -7,6 +7,8 @@ namespace Hypervel\Data\Exceptions;
 use Exception;
 use Hypervel\Data\Support\DataProperty;
 
+use function sprintf;
+
 class DataPropertyCanOnlyHaveOneType extends Exception
 {
     /**

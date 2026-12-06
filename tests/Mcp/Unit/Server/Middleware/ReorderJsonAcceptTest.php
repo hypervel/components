@@ -10,6 +10,9 @@ use Hypervel\Mcp\Server\Middleware\ReorderJsonAccept;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_map;
+use function explode;
+
 class ReorderJsonAcceptTest extends TestCase
 {
     public function testLeavesSingleAcceptHeaderUnchanged(): void

@@ -15,6 +15,8 @@ use Hypervel\SdkGenerator\OpenApi\SourcePointer;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 use Hypervel\Tests\SdkGenerator\TestCase;
 
+use function array_reverse;
+
 class VariantSelectorTest extends TestCase
 {
     public function testSourceSpecificVariantsReplaceOnlyTheSameName(): void

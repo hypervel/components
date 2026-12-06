@@ -17,7 +17,9 @@ use Hypervel\Tests\Integration\Ai\Fixtures\Providers;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
 
+use function array_sum;
 use function Hypervel\Tests\Ai\Fixtures\requiresApiKey;
+use function round;
 
 require_once __DIR__ . '/../../Ai/Fixtures/helpers.php';
 

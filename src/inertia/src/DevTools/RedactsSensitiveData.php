@@ -6,6 +6,26 @@ namespace Hypervel\Inertia\DevTools;
 
 use Hypervel\Support\Arr;
 
+use function array_intersect;
+use function array_map;
+use function array_pad;
+use function array_replace;
+use function array_unique;
+use function array_values;
+use function explode;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_object;
+use function is_resource;
+use function is_string;
+use function json_encode;
+use function preg_split;
+use function rawurlencode;
+use function str_contains;
+use function strtolower;
+use function urldecode;
+
 trait RedactsSensitiveData
 {
     protected const string REDACTED = '[REDACTED]';

@@ -4,6 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\SdkGenerator\Exceptions;
 
+use function array_slice;
+use function array_unique;
+use function array_values;
+use function implode;
+use function levenshtein;
+use function strcmp;
+use function usort;
+
 class InvalidDefinitionException extends GenerationException
 {
     /**

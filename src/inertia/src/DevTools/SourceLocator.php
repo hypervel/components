@@ -13,6 +13,24 @@ use ReflectionFunctionAbstract;
 use ReflectionMethod;
 use Throwable;
 
+use function array_key_exists;
+use function class_exists;
+use function count;
+use function debug_backtrace;
+use function dirname;
+use function explode;
+use function file;
+use function is_array;
+use function is_file;
+use function is_object;
+use function is_readable;
+use function method_exists;
+use function min;
+use function preg_match;
+use function preg_quote;
+use function str_contains;
+use function str_starts_with;
+
 /**
  * Resolves source-code locations for devtools: the caller frame of a share()/render()
  * call, the line a prop key is defined on, the share() method body, and a route

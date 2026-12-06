@@ -32,6 +32,12 @@ use Hypervel\SdkGenerator\OpenApi\YamlLoader;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_filter;
+use function array_keys;
+use function array_reverse;
+use function array_values;
+
 class SchemaCompositionResolverTest extends TestCase
 {
     public function testSingletonGroupsRespectRootAndMemberMappings(): void

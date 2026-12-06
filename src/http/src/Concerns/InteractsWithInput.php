@@ -16,6 +16,18 @@ use Stringable;
 use Symfony\Component\HttpFoundation\File\UploadedFile as SymfonyUploadedFile;
 use Symfony\Component\HttpFoundation\InputBag;
 
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function func_get_args;
+use function is_array;
+use function is_null;
+use function str_contains;
+use function strripos;
+use function strstr;
+use function substr;
+
 trait InteractsWithInput
 {
     use Dumpable;

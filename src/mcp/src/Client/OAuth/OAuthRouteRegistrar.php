@@ -15,6 +15,14 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Facades\Route as Router;
 
+use function array_map;
+use function array_unique;
+use function array_values;
+use function is_array;
+use function is_string;
+use function rtrim;
+use function trim;
+
 class OAuthRouteRegistrar
 {
     /**

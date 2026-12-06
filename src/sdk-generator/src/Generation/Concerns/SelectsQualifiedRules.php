@@ -6,6 +6,9 @@ namespace Hypervel\SdkGenerator\Generation\Concerns;
 
 use Generator;
 
+use function array_keys;
+use function array_map;
+
 trait SelectsQualifiedRules
 {
     /** @var array<string, array<int, true>> */

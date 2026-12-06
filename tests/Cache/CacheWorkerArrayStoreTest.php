@@ -12,7 +12,11 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tests\TestCase;
 use stdClass;
 
+use function array_keys;
 use function Hypervel\Coroutine\parallel;
+use function next;
+use function reset;
+use function serialize;
 
 class CacheWorkerArrayStoreTest extends TestCase
 {

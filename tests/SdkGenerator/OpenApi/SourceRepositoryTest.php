@@ -12,6 +12,8 @@ use Hypervel\SdkGenerator\OpenApi\SourceRepository;
 use Hypervel\SdkGenerator\OpenApi\YamlLoader;
 use Hypervel\Tests\SdkGenerator\TestCase;
 
+use function hash;
+
 class SourceRepositoryTest extends TestCase
 {
     /**

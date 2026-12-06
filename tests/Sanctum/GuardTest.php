@@ -31,7 +31,18 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function array_filter;
+use function count;
+use function get_class;
+use function hash;
 use function Hypervel\Coroutine\parallel;
+use function is_string;
+use function password_hash;
+use function str_contains;
+use function str_starts_with;
+use function strtolower;
+use function urlencode;
+use function usleep;
 
 class GuardTest extends TestCase
 {

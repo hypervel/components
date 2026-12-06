@@ -24,6 +24,12 @@ use Symfony\Component\Process\Process;
 use Throwable;
 use Traversable;
 
+use function getcwd;
+use function is_array;
+use function is_int;
+use function is_iterable;
+use function is_string;
+
 class PendingProcess
 {
     use Conditionable;

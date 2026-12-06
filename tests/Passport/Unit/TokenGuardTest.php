@@ -30,6 +30,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function hash_hkdf;
+use function str_repeat;
+use function time;
+
 class TokenGuardTest extends TestCase
 {
     use VerifiesDoubles;

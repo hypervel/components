@@ -12,6 +12,9 @@ use Hypervel\Support\CarbonImmutable;
 use League\OAuth2\Server\ResourceServer;
 use LogicException;
 
+use function array_map;
+use function array_values;
+
 /**
  * Keep parsed keys and reusable servers together for one immutable settings set.
  */

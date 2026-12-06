@@ -12,6 +12,8 @@ use Hypervel\Foundation\Testing\Concerns\InteractsWithParallelDatabase;
 use Hypervel\Foundation\Testing\Traits\CanConfigureMigrationCommands;
 use LogicException;
 
+use function property_exists;
+
 trait RefreshDatabase
 {
     use CanConfigureMigrationCommands;

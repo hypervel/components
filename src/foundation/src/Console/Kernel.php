@@ -44,7 +44,21 @@ use Symfony\Component\Finder\Finder;
 use Throwable;
 use WeakMap;
 
+use function array_filter;
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function define;
+use function defined;
+use function file_exists;
+use function func_get_args;
+use function get_class;
 use function Hypervel\Support\throw_with_previous;
+use function in_array;
+use function is_dir;
+use function is_null;
+use function realpath;
+use function str_replace;
 
 class Kernel implements KernelContract
 {

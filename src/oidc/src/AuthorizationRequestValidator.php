@@ -9,6 +9,15 @@ use Hypervel\Passport\Client;
 use Hypervel\Routing\Router;
 use League\OAuth2\Server\Exception\OAuthServerException;
 
+use function array_any;
+use function array_filter;
+use function array_key_exists;
+use function array_values;
+use function explode;
+use function filter_var;
+use function in_array;
+use function is_string;
+
 class AuthorizationRequestValidator
 {
     /**

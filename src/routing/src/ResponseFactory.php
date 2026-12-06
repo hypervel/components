@@ -25,6 +25,16 @@ use Symfony\Component\HttpFoundation\StreamedJsonResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
+use function array_merge;
+use function is_array;
+use function is_null;
+use function is_numeric;
+use function is_string;
+use function mb_strlen;
+use function str_repeat;
+use function str_replace;
+use function strpbrk;
+
 class ResponseFactory implements FactoryContract
 {
     use Macroable;

@@ -17,6 +17,8 @@ use Hypervel\Tests\Permission\Fixtures\Models\WildcardPermission;
 use Hypervel\Tests\Permission\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function strtr;
+
 class WildcardHasPermissionsTest extends TestCase
 {
     protected function defineEnvironment(ApplicationContract $app): void

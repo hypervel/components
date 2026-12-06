@@ -22,6 +22,14 @@ use Hypervel\Support\Str;
 use Symfony\Component\Mailer\Header\MetadataHeader;
 use Symfony\Component\Mailer\Header\TagHeader;
 
+use function array_merge;
+use function class_implements;
+use function get_class;
+use function in_array;
+use function is_null;
+use function is_numeric;
+use function is_string;
+
 class MailChannel
 {
     /**

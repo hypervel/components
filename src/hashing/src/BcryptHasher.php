@@ -11,6 +11,11 @@ use InvalidArgumentException;
 use RuntimeException;
 use SensitiveParameter;
 
+use function is_int;
+use function password_hash;
+use function password_needs_rehash;
+use function strlen;
+
 class BcryptHasher extends AbstractHasher implements HasherContract
 {
     /**

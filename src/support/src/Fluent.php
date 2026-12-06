@@ -18,6 +18,13 @@ use JsonException;
 use JsonSerializable;
 use Traversable;
 
+use function array_first;
+use function array_key_exists;
+use function count;
+use function func_get_args;
+use function is_array;
+use function json_encode;
+
 /**
  * @template TKey of array-key
  * @template TValue

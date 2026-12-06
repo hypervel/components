@@ -44,6 +44,11 @@ use Sentry\Transport\Result;
 use Sentry\Transport\ResultStatus;
 use Symfony\Component\HttpFoundation\Response;
 
+use function dirname;
+use function realpath;
+use function str_contains;
+use function symlink;
+
 class ServiceProviderTest extends TestCase
 {
     use VerifiesDoubles;

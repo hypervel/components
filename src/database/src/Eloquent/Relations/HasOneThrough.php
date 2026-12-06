@@ -16,6 +16,9 @@ use Hypervel\Database\Eloquent\Relations\Concerns\SupportsDefaultModels;
 use Hypervel\Database\Query\JoinClause;
 use Hypervel\Support\Str;
 
+use function is_null;
+use function reset;
+
 /**
  * @template TRelatedModel of Model
  * @template TIntermediateModel of Model

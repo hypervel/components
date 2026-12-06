@@ -13,6 +13,9 @@ use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Fortify\Fixtures\Admin;
 
+use function dirname;
+use function implode;
+
 class FortifyRouteTest extends TestCase
 {
     #[WithConfig('fortify.guard', 'admin')]

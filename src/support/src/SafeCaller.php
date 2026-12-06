@@ -10,6 +10,8 @@ use Hypervel\Contracts\Debug\ExceptionHandler as ExceptionHandlerContract;
 use Hypervel\Coroutine\Coroutine;
 use Throwable;
 
+use function error_log;
+
 class SafeCaller
 {
     public function __construct(private Container $container)

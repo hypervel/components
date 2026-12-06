@@ -28,7 +28,14 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_filter;
+use function array_values;
+use function fwrite;
 use function Hypervel\Coroutine\wait;
+use function rand;
+use function str_repeat;
+use function stream_socket_pair;
+use function uniqid;
 
 class WaiterTest extends TestCase
 {
@@ -198,7 +205,7 @@ class WaiterTest extends TestCase
         $canceller = EngineCoroutine::create(static function () use ($reportStarted, &$parentCoroutineId): void {
             $reportStarted->pop();
 
-            if (is_int($parentCoroutineId)) {
+            if (\is_int($parentCoroutineId)) {
                 EngineCoroutine::cancelById($parentCoroutineId, throwException: true);
             }
         });
@@ -232,7 +239,7 @@ class WaiterTest extends TestCase
         } finally {
             $releaseReport->push(true, 0.001);
 
-            if (is_int($childCoroutineId) && Coroutine::exists($childCoroutineId)) {
+            if (\is_int($childCoroutineId) && Coroutine::exists($childCoroutineId)) {
                 EngineCoroutine::cancelById($childCoroutineId, throwException: true);
                 Coroutine::join([$childCoroutineId], 1);
             }
@@ -292,7 +299,7 @@ class WaiterTest extends TestCase
             $this->assertIsInt($childCoroutineId);
             $this->assertFalse(Coroutine::exists($childCoroutineId));
         } finally {
-            if (is_int($childCoroutineId) && Coroutine::exists($childCoroutineId)) {
+            if (\is_int($childCoroutineId) && Coroutine::exists($childCoroutineId)) {
                 EngineCoroutine::cancelById($childCoroutineId, throwException: true);
             }
         }
@@ -333,7 +340,7 @@ class WaiterTest extends TestCase
             $this->assertIsInt($childCoroutineId);
             $this->assertFalse(Coroutine::exists($childCoroutineId));
         } finally {
-            if (is_int($childCoroutineId) && Coroutine::exists($childCoroutineId)) {
+            if (\is_int($childCoroutineId) && Coroutine::exists($childCoroutineId)) {
                 EngineCoroutine::cancelById($childCoroutineId, throwException: true);
             }
         }
@@ -577,7 +584,7 @@ class WaiterTest extends TestCase
             $this->assertIsInt($childCoroutineId);
             $this->assertFalse(Coroutine::exists($childCoroutineId));
         } finally {
-            if (is_int($childCoroutineId) && Coroutine::exists($childCoroutineId)) {
+            if (\is_int($childCoroutineId) && Coroutine::exists($childCoroutineId)) {
                 EngineCoroutine::cancelById($childCoroutineId, throwException: true);
                 Coroutine::join([$childCoroutineId]);
             }
@@ -609,7 +616,7 @@ class WaiterTest extends TestCase
             // Closing the reader fails a write that ignored the cancellation.
             fclose($reader);
 
-            if (is_int($childCoroutineId)) {
+            if (\is_int($childCoroutineId)) {
                 Coroutine::join([$childCoroutineId]);
             }
 
@@ -698,7 +705,7 @@ class WaiterTest extends TestCase
         } finally {
             $releaseTrailingWork->push(true);
 
-            if (is_int($childCoroutineId)) {
+            if (\is_int($childCoroutineId)) {
                 Coroutine::join([$childCoroutineId]);
             }
         }

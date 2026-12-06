@@ -9,6 +9,11 @@ use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Tests\TestCase;
 use stdClass;
 
+use function serialize;
+use function sprintf;
+use function strlen;
+use function unserialize;
+
 class ModelIdentifierTest extends TestCase
 {
     public function testFlushStateRestoresRawClassSerialization(): void

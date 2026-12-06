@@ -28,6 +28,10 @@ use Workbench\App\Support\StreamingMarkdown;
 
 use function Hypervel\Prompts\note;
 use function Hypervel\Prompts\table;
+use function str_split;
+use function str_starts_with;
+use function strlen;
+use function substr;
 
 class DemoTest extends TestCase
 {

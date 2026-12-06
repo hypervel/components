@@ -8,6 +8,14 @@ use Stringable;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 
+use function basename;
+use function is_file;
+use function is_scalar;
+use function is_string;
+use function preg_match;
+use function rtrim;
+use function trim;
+
 class Skill
 {
     /**

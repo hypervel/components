@@ -15,6 +15,10 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Tests\Permission\Fixtures\Models\HasPermissionsOnlyUser;
 use UnitEnum;
 
+use function array_filter;
+use function str_contains;
+use function str_starts_with;
+
 class DeletionTest extends TestCase
 {
     public function testHardDeletingAHasPermissionsOnlySubjectDeletesItsDirectAssignments(): void

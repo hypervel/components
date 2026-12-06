@@ -16,6 +16,13 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use UnexpectedValueException;
 
+use function array_combine;
+use function array_keys;
+use function array_map;
+use function getenv;
+use function putenv;
+use function str_contains;
+
 class PackageManifestTest extends TestCase
 {
     private string $basePath;

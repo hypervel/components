@@ -7,6 +7,20 @@ namespace Hypervel\Support;
 use Hypervel\Support\Attributes\BootOnly;
 use InvalidArgumentException;
 
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function is_array;
+use function is_null;
+use function is_string;
+use function json_decode;
+use function json_last_error;
+use function parse_str;
+use function parse_url;
+use function preg_replace;
+use function rawurldecode;
+use function substr;
+
 class ConfigurationUrlParser
 {
     /**

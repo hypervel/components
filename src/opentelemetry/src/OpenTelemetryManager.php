@@ -45,6 +45,8 @@ use OpenTelemetry\SDK\Trace\NoopTracerProvider;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function in_array;
+
 class OpenTelemetryManager
 {
     /** @var array<string, Closure> */

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Testing\Profile;
 
+use function array_slice;
+use function usort;
+
 class ProfileTracker
 {
     /**

@@ -11,6 +11,8 @@ use Hypervel\Routing\Router;
 use Hypervel\Tests\Oidc\Fixtures\FeatureTestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function str_repeat;
+
 class DiscoveryTest extends FeatureTestCase
 {
     #[TestWith(['https://issuer.example', '/.well-known/openid-configuration'])]

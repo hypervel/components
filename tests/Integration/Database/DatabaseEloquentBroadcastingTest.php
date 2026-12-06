@@ -22,6 +22,9 @@ use LogicException;
 use PHPUnit\Framework\ExpectationFailedException;
 use UnitEnum;
 
+use function count;
+use function is_null;
+
 class DatabaseEloquentBroadcastingTest extends DatabaseTestCase
 {
     /**

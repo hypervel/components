@@ -8,6 +8,10 @@ use Hypervel\SdkGenerator\Exceptions\InvalidDefinitionException;
 use ReflectionClass;
 use ReflectionException;
 
+use function array_unique;
+use function array_values;
+use function sort;
+
 class ExternalType
 {
     /** @var list<string> */

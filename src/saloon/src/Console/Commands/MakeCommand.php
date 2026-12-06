@@ -13,7 +13,24 @@ use LogicException;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Filesystem\Path;
 
+use function array_filter;
+use function array_map;
+use function array_values;
+use function basename;
+use function dirname;
+use function file_exists;
 use function Hypervel\Prompts\suggest;
+use function is_string;
+use function ltrim;
+use function mb_strlen;
+use function mb_strtolower;
+use function rtrim;
+use function str_contains;
+use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function substr;
+use function trim;
 
 abstract class MakeCommand extends GeneratorCommand
 {

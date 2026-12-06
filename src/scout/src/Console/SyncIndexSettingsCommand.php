@@ -14,6 +14,11 @@ use Hypervel\Scout\Scout;
 use Hypervel\Support\Str;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function class_exists;
+use function count;
+use function in_array;
+use function is_array;
+
 /**
  * Sync configured index settings with the search engine.
  */

@@ -11,6 +11,9 @@ use Hypervel\Foundation\Testing\Concerns\InteractsWithRedis;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Tests\Integration\Cache\CacheFunnelTestCase;
 
+use function array_fill;
+use function usleep;
+
 class RedisCacheFunnelTest extends CacheFunnelTestCase
 {
     use InteractsWithRedis;

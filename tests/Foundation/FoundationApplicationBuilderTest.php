@@ -21,6 +21,9 @@ use Hypervel\Tests\TestCase;
 use ReflectionClass;
 use ReflectionProperty;
 
+use function count;
+use function dirname;
+
 class FoundationApplicationBuilderTest extends TestCase
 {
     /**

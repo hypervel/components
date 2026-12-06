@@ -7,6 +7,8 @@ namespace Hypervel\Engine;
 use Hypervel\Contracts\Engine\DefaultOptionInterface;
 use Hypervel\Engine\Exceptions\RuntimeException;
 
+use function defined;
+
 class DefaultOption implements DefaultOptionInterface
 {
     /**

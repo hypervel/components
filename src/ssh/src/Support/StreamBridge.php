@@ -8,6 +8,16 @@ use Closure;
 use Hypervel\Ssh\Exceptions\SshException;
 use Hypervel\Support\Sleep;
 
+use function feof;
+use function fread;
+use function fwrite;
+use function is_resource;
+use function min;
+use function stream_set_blocking;
+use function stream_socket_shutdown;
+use function strlen;
+use function substr;
+
 class StreamBridge
 {
     protected const READ_CHUNK_BYTES = 8192;

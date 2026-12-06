@@ -32,7 +32,17 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 use UnexpectedValueException;
 
+use function array_key_exists;
+use function array_slice;
+use function count;
+use function hash;
 use function Hypervel\Coroutine\parallel;
+use function json_decode;
+use function json_encode;
+use function str_repeat;
+use function strlen;
+use function substr;
+use function usleep;
 
 class RedisSessionHandlerTest extends TestCase
 {

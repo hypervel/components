@@ -26,6 +26,8 @@ use Sentry\Options;
 use Sentry\SentrySdk;
 use Swoole\Server;
 
+use function array_column;
+
 class ServerForkTest extends TestCase
 {
     use VerifiesDoubles;

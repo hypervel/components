@@ -9,6 +9,11 @@ use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Engine\Signal;
 use Throwable;
 
+use function array_keys;
+use function array_reverse;
+use function compact;
+use function is_int;
+
 /**
  * Resolve one shared instance per process through the container. Separate instances
  * create competing native waits for the same signal and lose earlier handlers.

@@ -8,6 +8,14 @@ use Hypervel\Database\Concerns\ParsesSearchPath;
 use PDO;
 use RuntimeException;
 
+use function array_key_exists;
+use function ceil;
+use function defined;
+use function extract;
+use function implode;
+use function is_null;
+use function str_replace;
+
 class PostgresConnector extends Connector implements ConnectorInterface
 {
     use ParsesSearchPath;

@@ -21,6 +21,13 @@ use Hypervel\Testbench\TestCase;
 use ReflectionProperty;
 use RuntimeException;
 
+use function array_any;
+use function array_filter;
+use function array_map;
+use function count;
+use function range;
+use function str_contains;
+
 class WithScheduleTest extends TestCase
 {
     protected function setUp(): void

@@ -7,6 +7,9 @@ namespace Hypervel\Socialite;
 use ArrayAccess;
 use Hypervel\Socialite\Contracts\User;
 
+use function array_key_exists;
+use function property_exists;
+
 abstract class AbstractUser implements ArrayAccess, User
 {
     /**

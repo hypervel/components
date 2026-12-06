@@ -19,6 +19,9 @@ use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Throwable;
 
+use function is_int;
+use function usleep;
+
 class WatcherTest extends TestCase
 {
     use VerifiesDoubles;

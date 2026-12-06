@@ -8,6 +8,11 @@ use Hypervel\Http\JsonResponse;
 use Hypervel\Http\Request;
 use Hypervel\Support\Arr;
 
+use function array_merge_recursive;
+use function is_array;
+use function is_object;
+use function method_exists;
+
 class PaginatedResourceResponse extends ResourceResponse
 {
     /**

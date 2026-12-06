@@ -7,6 +7,8 @@ namespace Hypervel\Console\Concerns;
 use Hypervel\Support\Collection;
 use Symfony\Component\Finder\Finder;
 
+use function is_dir;
+
 trait FindsAvailableModels
 {
     /**

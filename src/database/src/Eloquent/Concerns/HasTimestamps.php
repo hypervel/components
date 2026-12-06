@@ -13,6 +13,11 @@ use Hypervel\Database\Eloquent\Attributes\WithoutTimestamps;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Facades\Date;
 
+use function array_merge;
+use function array_values;
+use function is_null;
+use function is_subclass_of;
+
 trait HasTimestamps
 {
     /**

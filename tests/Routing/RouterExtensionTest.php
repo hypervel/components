@@ -26,6 +26,8 @@ use ReflectionProperty;
 use RuntimeException;
 use WeakMap;
 
+use function array_unshift;
+
 class RouterExtensionTest extends RoutingTestCase
 {
     public function testBothDispatchPathsUseThePipelineAndMiddlewareHooks(): void

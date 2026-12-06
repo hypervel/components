@@ -23,6 +23,10 @@ use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
+use function is_null;
+use function method_exists;
+use function random_int;
+
 class StartSession
 {
     /**

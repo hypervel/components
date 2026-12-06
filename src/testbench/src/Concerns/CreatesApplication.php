@@ -52,10 +52,19 @@ use Hypervel\Testing\ParallelTesting;
 use PHPUnit\Framework\TestCase as PHPUnitTestCase;
 use Throwable;
 
+use function array_key_exists;
+use function date_default_timezone_get;
+use function date_default_timezone_set;
+use function getenv;
 use function Hypervel\Testbench\after_resolving;
 use function Hypervel\Testbench\default_skeleton_path;
 use function Hypervel\Testbench\package_path;
 use function Hypervel\Testbench\refresh_router_lookups;
+use function is_string;
+use function method_exists;
+use function property_exists;
+use function putenv;
+use function str_starts_with;
 
 /**
  * Creates and bootstraps the application for testbench tests.

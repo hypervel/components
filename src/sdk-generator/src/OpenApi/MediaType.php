@@ -7,6 +7,18 @@ namespace Hypervel\SdkGenerator\OpenApi;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 
+use function array_key_exists;
+use function array_shift;
+use function array_values;
+use function count;
+use function explode;
+use function ksort;
+use function preg_match;
+use function str_contains;
+use function strlen;
+use function strtolower;
+use function trim;
+
 readonly class MediaType
 {
     private const string TOKEN = '[!#$%&\'*+.^_`|~0-9A-Za-z-]++';

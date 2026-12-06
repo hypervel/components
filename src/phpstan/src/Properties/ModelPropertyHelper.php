@@ -39,6 +39,7 @@ use function array_unique;
 use function array_values;
 use function in_array;
 use function method_exists;
+use function realpath;
 use function spl_object_id;
 use function strtolower;
 use function strtoupper;

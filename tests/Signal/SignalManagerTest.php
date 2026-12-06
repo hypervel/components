@@ -27,6 +27,10 @@ use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use RuntimeException;
 use Swoole\Coroutine as SwooleCoroutine;
 
+use function getmypid;
+use function posix_getpid;
+use function usleep;
+
 class SignalManagerTest extends TestCase
 {
     use VerifiesDoubles;

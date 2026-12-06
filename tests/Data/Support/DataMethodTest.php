@@ -29,6 +29,11 @@ use Hypervel\Tests\TestCase;
 use ReflectionClass;
 use ReflectionMethod;
 
+use function array_column;
+use function array_map;
+use function array_slice;
+use function is_string;
+
 class DataMethodTest extends TestCase
 {
     // Spatie's accepts() is matchPayloads() returning a match, and its constructor method keeps only data properties

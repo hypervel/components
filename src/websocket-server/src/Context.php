@@ -8,6 +8,9 @@ use Closure;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Support\Arr;
 
+use function sprintf;
+use function strval;
+
 class Context
 {
     public const string FD = 'ws.fd';

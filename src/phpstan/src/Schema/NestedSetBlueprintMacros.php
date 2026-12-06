@@ -8,6 +8,8 @@ use Hypervel\NestedSet\NestedSet;
 use Hypervel\NestedSet\NestedSetServiceProvider;
 use PHPStan\DependencyInjection\AutowiredService;
 
+use function array_fill_keys;
+
 #[AutowiredService]
 class NestedSetBlueprintMacros implements BlueprintMacroExtensionWithInputs
 {

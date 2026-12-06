@@ -19,6 +19,14 @@ use Stringable;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag as SymfonyResponseHeaderBag;
 
+use function gmdate;
+use function is_array;
+use function is_scalar;
+use function is_string;
+use function json_encode;
+use function json_last_error_msg;
+use function time;
+
 class Response extends SymfonyResponse implements Transient
 {
     use Macroable {

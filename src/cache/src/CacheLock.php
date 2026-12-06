@@ -6,6 +6,9 @@ namespace Hypervel\Cache;
 
 use Hypervel\Contracts\Cache\Store;
 
+use function is_null;
+use function method_exists;
+
 class CacheLock extends Lock
 {
     /**

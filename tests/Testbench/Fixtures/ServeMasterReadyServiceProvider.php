@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Testbench\Fixtures;
 use Hypervel\Core\Events\OnStart;
 use Hypervel\Support\ServiceProvider;
 
+use function fwrite;
+
 class ServeMasterReadyServiceProvider extends ServiceProvider
 {
     /**

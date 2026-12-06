@@ -7,6 +7,17 @@ namespace Hypervel\Prompts\Themes\Default;
 use Hypervel\Prompts\MultiSearchPrompt;
 use Hypervel\Prompts\Themes\Contracts\Scrolling;
 
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function array_search;
+use function count;
+use function implode;
+use function in_array;
+use function max;
+use function min;
+use function preg_replace;
+
 class MultiSearchPromptRenderer extends Renderer implements Scrolling
 {
     use Concerns\DrawsBoxes;

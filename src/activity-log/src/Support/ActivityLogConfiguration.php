@@ -14,6 +14,11 @@ use Hypervel\Database\Eloquent\Model;
 use InvalidArgumentException;
 use ReflectionClass;
 
+use function array_all;
+use function array_is_list;
+use function is_a;
+use function is_string;
+
 class ActivityLogConfiguration
 {
     /** @var null|class-string<ActivityContract&Model> */

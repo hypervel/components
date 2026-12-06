@@ -34,6 +34,8 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Symfony\Component\Process\PhpProcess;
 use Throwable;
 
+use function json_encode;
+
 class ExceptionHandlerTest extends TestCase
 {
     public function testItRendersAuthorizationExceptions(): void

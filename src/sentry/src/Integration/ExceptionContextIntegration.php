@@ -10,6 +10,10 @@ use Sentry\Integration\IntegrationInterface;
 use Sentry\SentrySdk;
 use Sentry\State\Scope;
 
+use function array_replace;
+use function is_array;
+use function method_exists;
+
 class ExceptionContextIntegration implements IntegrationInterface
 {
     /**

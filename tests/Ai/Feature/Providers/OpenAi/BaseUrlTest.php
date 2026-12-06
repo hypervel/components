@@ -12,6 +12,7 @@ use Hypervel\Http\Client\Request;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 
+use function array_filter;
 use function Hypervel\Ai\agent;
 
 class BaseUrlTest extends TestCase

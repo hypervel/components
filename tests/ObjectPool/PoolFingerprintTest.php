@@ -9,6 +9,10 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use stdClass;
 
+use function array_map;
+use function array_unique;
+use function count;
+
 enum FingerprintBackedEnum: string
 {
     case First = 'value';

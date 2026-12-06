@@ -15,6 +15,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 
+use function file_put_contents;
+use function json_encode;
+
 class BroadcastingInstallCommandTest extends TestCase
 {
     protected string $basePath;

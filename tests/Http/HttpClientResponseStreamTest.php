@@ -14,6 +14,10 @@ use JsonException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Message\StreamInterface;
 
+use function iterator_to_array;
+use function min;
+use function str_repeat;
+
 class HttpClientResponseStreamTest extends TestCase
 {
     #[DataProvider('lineBodies')]

@@ -15,6 +15,8 @@ use Hypervel\Tests\TestCase;
 use LogicException;
 use Redis;
 
+use function iterator_to_array;
+
 /**
  * Tests for SafeScan - memory-efficient SCAN with OPT_PREFIX handling.
  */

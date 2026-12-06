@@ -36,6 +36,8 @@ use InvalidArgumentException;
 use League\OAuth2\Server\AuthorizationServer;
 use League\OAuth2\Server\ResourceServer;
 
+use function array_intersect;
+
 class PassportServiceProvider extends ServiceProvider
 {
     /**

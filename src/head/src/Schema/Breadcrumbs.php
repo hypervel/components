@@ -6,6 +6,8 @@ namespace Hypervel\Head\Schema;
 
 use Hypervel\Head\SchemaType;
 
+use function count;
+
 #[SchemaType('BreadcrumbList')]
 class Breadcrumbs extends SchemaObject
 {

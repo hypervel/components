@@ -21,6 +21,9 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_fill;
+use function range;
+
 /**
  * The fixtures are intentionally smaller than Laravel's because this suite
  * enforces a 60-second per-test limit and runs concurrently under ParaTest.

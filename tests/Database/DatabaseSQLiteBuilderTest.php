@@ -23,6 +23,8 @@ use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function trim;
+
 class DatabaseSQLiteBuilderTest extends TestCase
 {
     use VerifiesDoubles;

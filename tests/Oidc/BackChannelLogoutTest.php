@@ -22,6 +22,12 @@ use JMac\Testing\Matching\Argument;
 use LogicException;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function base64_decode;
+use function explode;
+use function json_decode;
+use function openssl_verify;
+use function strtr;
+
 class BackChannelLogoutTest extends TestCase
 {
     use VerifiesDoubles;

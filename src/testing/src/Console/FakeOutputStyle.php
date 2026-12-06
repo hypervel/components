@@ -11,6 +11,11 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Question\ChoiceQuestion;
 use Symfony\Component\Console\Question\Question;
 
+use function array_is_list;
+use function array_key_first;
+use function array_values;
+use function reset;
+
 /**
  * @internal
  */

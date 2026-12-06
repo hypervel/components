@@ -18,6 +18,19 @@ use Hypervel\Support\Collection;
 use InvalidArgumentException;
 use ReflectionClass;
 
+use function array_diff;
+use function array_filter;
+use function array_merge;
+use function array_unique;
+use function class_exists;
+use function func_get_args;
+use function get_parent_class;
+use function is_array;
+use function is_null;
+use function is_object;
+use function is_subclass_of;
+use function method_exists;
+
 trait HasEvents
 {
     /**

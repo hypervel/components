@@ -10,6 +10,12 @@ use Hypervel\SdkGenerator\OpenApi\SchemaResolver;
 use Hypervel\SdkGenerator\OpenApi\SchemaTypeResolver;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 
+use function array_fill_keys;
+use function array_intersect_key;
+use function array_map;
+use function array_pop;
+use function array_push;
+
 class SchemaImplicationResolver
 {
     /**

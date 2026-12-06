@@ -20,6 +20,14 @@ use Hypervel\Support\Traits\TransformsToResourceCollection;
 use Stringable;
 use Traversable;
 
+use function array_replace;
+use function call_user_func;
+use function count;
+use function is_array;
+use function is_null;
+use function range;
+use function str_contains;
+
 /**
  * @template TKey of array-key
  *

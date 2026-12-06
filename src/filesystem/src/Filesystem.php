@@ -23,6 +23,46 @@ use Symfony\Component\Mime\MimeTypes;
 use Throwable;
 use UnexpectedValueException;
 
+use function basename;
+use function class_exists;
+use function clearstatcache;
+use function copy;
+use function dirname;
+use function escapeshellarg;
+use function exec;
+use function extract;
+use function file_exists;
+use function file_put_contents;
+use function filemtime;
+use function filesize;
+use function filetype;
+use function finfo_file;
+use function finfo_open;
+use function func_get_args;
+use function function_exists;
+use function glob;
+use function hash_equals;
+use function is_array;
+use function is_dir;
+use function is_file;
+use function is_link;
+use function is_readable;
+use function is_writable;
+use function iterator_to_array;
+use function json_decode;
+use function pathinfo;
+use function realpath;
+use function rtrim;
+use function sprintf;
+use function str_replace;
+use function str_starts_with;
+use function stream_get_contents;
+use function strlen;
+use function strncasecmp;
+use function substr;
+use function symlink;
+use function umask;
+
 class Filesystem
 {
     use Conditionable;

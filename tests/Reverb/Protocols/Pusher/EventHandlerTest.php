@@ -29,6 +29,9 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Swoole\Server;
 
+use function array_replace;
+use function json_encode;
+
 class EventHandlerTest extends ReverbTestCase
 {
     protected FakeConnection $connection;

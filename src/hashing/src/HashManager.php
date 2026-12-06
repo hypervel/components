@@ -8,6 +8,8 @@ use Hypervel\Contracts\Hashing\Hasher;
 use Hypervel\Support\Manager;
 use SensitiveParameter;
 
+use function method_exists;
+
 /**
  * @mixin Hasher
  */

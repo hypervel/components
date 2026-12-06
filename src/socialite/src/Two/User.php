@@ -7,6 +7,8 @@ namespace Hypervel\Socialite\Two;
 use Hypervel\Socialite\AbstractUser;
 use SensitiveParameter;
 
+use function array_merge;
+
 class User extends AbstractUser
 {
     /**

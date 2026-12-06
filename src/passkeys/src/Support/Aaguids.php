@@ -6,6 +6,8 @@ namespace Hypervel\Passkeys\Support;
 
 use InvalidArgumentException;
 
+use function in_array;
+
 /**
  * AAGUID to authenticator name mapping.
  *

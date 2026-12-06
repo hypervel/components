@@ -8,6 +8,9 @@ use Hypervel\Saloon\Enums\Method;
 use Hypervel\Saloon\Http\Request;
 use Hypervel\Saloon\Traits\Body\HasStreamBody;
 
+use function fwrite;
+use function rewind;
+
 class HasStreamBodyRequest extends Request
 {
     use HasStreamBody;

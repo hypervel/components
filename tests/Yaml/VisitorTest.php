@@ -22,6 +22,10 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function array_key_last;
+use function array_map;
+use function count;
+
 class VisitorTest extends TestCase
 {
     public function testReturningTheCurrentNodeOrPairContinuesThroughItsChildren(): void

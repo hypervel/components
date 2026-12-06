@@ -19,6 +19,9 @@ use Hypervel\Core\Events\BeforeServerStart;
 use Hypervel\ServerProcess\Events\BeforeProcessHandle;
 use Hypervel\Support\ServiceProvider;
 
+use function array_unique;
+use function array_values;
+
 class CacheServiceProvider extends ServiceProvider
 {
     /**

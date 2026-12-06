@@ -16,6 +16,13 @@ use Hypervel\Data\Support\DataProperty;
 use Hypervel\Data\Support\Types\NamedType;
 use Traversable;
 
+use function array_filter;
+use function array_find;
+use function array_key_exists;
+use function array_values;
+use function count;
+use function is_a;
+
 class EmptyDataResolver
 {
     /**

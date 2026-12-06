@@ -17,6 +17,9 @@ use Hypervel\Support\Facades\File;
 use Hypervel\Tests\Doctor\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function file_put_contents;
+use function is_file;
+
 class DebugModeMatchesEnvironmentTest extends TestCase
 {
     private string $environmentPath;

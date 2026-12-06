@@ -7,6 +7,8 @@ namespace Hypervel\Sentry\Features\Concerns;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Sentry\Tracing\BacktraceHelper;
 
+use function debug_backtrace;
+
 trait ResolvesEventOrigin
 {
     /**

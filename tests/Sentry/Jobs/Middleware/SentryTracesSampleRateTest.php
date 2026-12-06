@@ -18,6 +18,8 @@ use Sentry\EventType;
 use Sentry\Tracing\Transaction;
 use stdClass;
 
+use function json_encode;
+
 class SentryTracesSampleRateTest extends TestCase
 {
     private SyncJob $job;

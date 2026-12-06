@@ -32,6 +32,10 @@ use OpenTelemetry\SDK\Metrics\MetricReader\ExportingReader;
 use Swoole\Coroutine\Channel;
 use WeakReference;
 
+use function array_keys;
+use function gc_collect_cycles;
+use function in_array;
+
 class PoolInstrumentationTest extends TestCase
 {
     use VerifiesDoubles;

@@ -25,6 +25,10 @@ use Hypervel\Mcp\Transport\JsonRpcRequest;
 use Hypervel\Mcp\Transport\JsonRpcResponse;
 use InvalidArgumentException;
 
+use function array_merge;
+use function is_iterable;
+use function is_string;
+
 class ReadResource implements Method
 {
     use InteractsWithResponses;

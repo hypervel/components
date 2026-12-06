@@ -53,7 +53,19 @@ use RuntimeException;
 use stdClass;
 use Swoole\Coroutine\CanceledException;
 
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function array_search;
+use function array_values;
 use function Hypervel\Support\defer;
+use function in_array;
+use function method_exists;
+use function random_int;
+use function range;
+use function serialize;
+use function sys_get_temp_dir;
+use function unserialize;
 
 class CacheRepositoryTest extends TestCase
 {

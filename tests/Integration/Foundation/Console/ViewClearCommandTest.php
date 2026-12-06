@@ -12,6 +12,9 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
 
+use function file_put_contents;
+use function hash;
+
 class ViewClearCommandTest extends TestCase
 {
     use VerifiesDoubles;

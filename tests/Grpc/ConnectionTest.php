@@ -39,7 +39,15 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_keys;
+use function array_shift;
+use function compact;
+use function count;
 use function Hypervel\Coroutine\parallel;
+use function is_int;
+use function max;
+use function str_repeat;
+use function usleep;
 
 class ConnectionTest extends TestCase
 {

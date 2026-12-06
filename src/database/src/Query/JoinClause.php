@@ -11,6 +11,8 @@ use Hypervel\Database\Query\Grammars\Grammar;
 use Hypervel\Database\Query\Processors\Processor;
 use InvalidArgumentException;
 
+use function get_class;
+
 class JoinClause extends Builder
 {
     /**

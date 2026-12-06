@@ -7,6 +7,16 @@ namespace Hypervel\SdkGenerator\Definition;
 use Hypervel\SdkGenerator\Exceptions\InvalidDefinitionException;
 use Nette\PhpGenerator\Helpers as PhpHelpers;
 
+use function array_change_key_case;
+use function array_is_list;
+use function array_key_exists;
+use function array_keys;
+use function array_values;
+use function implode;
+use function ksort;
+use function serialize;
+use function strtolower;
+
 class Authentication
 {
     private ?AuthRequirement $defaultRequirement = null;

@@ -9,6 +9,8 @@ use Hypervel\Server\Event;
 use Hypervel\Support\ServiceProvider;
 use Swoole\Server;
 
+use function getmypid;
+
 class ServeWorkerConfigurationServiceProvider extends ServiceProvider
 {
     /**

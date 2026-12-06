@@ -13,6 +13,11 @@ use Hypervel\Support\Stringable;
 use Symfony\Component\VarDumper\Caster\Caster;
 use Throwable;
 
+use function array_diff;
+use function array_flip;
+use function array_keys;
+use function array_merge;
+
 class TinkerCaster
 {
     /**

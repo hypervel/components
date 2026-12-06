@@ -30,6 +30,35 @@ use RedisException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_is_list;
+use function array_key_exists;
+use function array_map;
+use function array_merge;
+use function array_pop;
+use function array_replace;
+use function array_shift;
+use function array_slice;
+use function array_values;
+use function count;
+use function defined;
+use function end;
+use function explode;
+use function hrtime;
+use function in_array;
+use function is_array;
+use function is_float;
+use function is_int;
+use function is_string;
+use function max;
+use function method_exists;
+use function sha1;
+use function sprintf;
+use function str_contains;
+use function strpos;
+use function strtolower;
+use function swoole_clear_error;
+use function ucfirst;
+
 /**
  * Abstract base class for pooled Redis connections with Laravel-style method transformations.
  *

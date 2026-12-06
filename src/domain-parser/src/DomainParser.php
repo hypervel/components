@@ -15,6 +15,14 @@ use Pdp\SyntaxError;
 use Pdp\TopLevelDomainList;
 use Stringable;
 
+use function count;
+use function filter_var;
+use function strlen;
+use function strncasecmp;
+use function strrpos;
+use function strspn;
+use function substr;
+
 class DomainParser
 {
     public function __construct(

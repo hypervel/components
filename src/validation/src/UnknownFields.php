@@ -6,6 +6,15 @@ namespace Hypervel\Validation;
 
 use Hypervel\Contracts\Validation\Validator;
 
+use function array_keys;
+use function array_replace;
+use function count;
+use function in_array;
+use function is_array;
+use function str_replace;
+use function strlen;
+use function substr;
+
 class UnknownFields
 {
     /**

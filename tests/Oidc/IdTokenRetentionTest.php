@@ -21,6 +21,8 @@ use Lcobucci\JWT\Encoding\JoseEncoder;
 use Lcobucci\JWT\Token\Parser;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function max;
+
 class IdTokenRetentionTest extends FeatureTestCase
 {
     use VerifiesDoubles;

@@ -30,6 +30,22 @@ use RuntimeException;
 use Throwable;
 use WeakMap;
 
+use function array_any;
+use function array_key_exists;
+use function array_shift;
+use function array_values;
+use function assert;
+use function count;
+use function function_exists;
+use function get_object_vars;
+use function is_array;
+use function is_null;
+use function is_object;
+use function is_string;
+use function round;
+use function serialize;
+use function unserialize;
+
 class Batch implements Arrayable, JsonSerializable
 {
     /**

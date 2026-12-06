@@ -7,6 +7,9 @@ namespace Hypervel\Saloon\Http\OAuth2;
 use Hypervel\Saloon\Contracts\Authenticator;
 use Hypervel\Saloon\Http\Auth\BasicAuthenticator;
 
+use function implode;
+use function urlencode;
+
 class GetClientCredentialsTokenBasicAuthRequest extends GetClientCredentialsTokenRequest
 {
     /**

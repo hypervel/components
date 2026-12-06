@@ -7,6 +7,10 @@ namespace Hypervel\Session;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 
+use function ctype_alnum;
+use function is_string;
+use function strlen;
+
 final class SessionId
 {
     public const int LENGTH = 40;

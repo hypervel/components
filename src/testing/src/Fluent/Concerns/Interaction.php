@@ -7,6 +7,11 @@ namespace Hypervel\Testing\Fluent\Concerns;
 use Hypervel\Support\Str;
 use PHPUnit\Framework\Assert as PHPUnit;
 
+use function array_diff;
+use function array_keys;
+use function in_array;
+use function sprintf;
+
 trait Interaction
 {
     /**

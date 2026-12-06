@@ -20,7 +20,10 @@ use Hypervel\Support\Traits\Conditionable;
 use Laravel\SerializableClosure\SerializableClosure;
 use UnitEnum;
 
+use function array_push;
+use function array_unshift;
 use function Hypervel\Support\enum_value;
+use function is_string;
 use function value;
 
 class PendingChain

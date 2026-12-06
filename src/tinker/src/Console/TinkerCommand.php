@@ -16,6 +16,9 @@ use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputOption;
 use Throwable;
 
+use function array_merge;
+use function in_array;
+
 #[AsCommand(name: 'tinker')]
 class TinkerCommand extends Command
 {

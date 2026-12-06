@@ -13,6 +13,11 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use RuntimeException;
 
+use function bin2hex;
+use function random_bytes;
+use function strrpos;
+use function substr;
+
 class ClassMapManagerTest extends TestCase
 {
     private ClassLoader $originalLoader;

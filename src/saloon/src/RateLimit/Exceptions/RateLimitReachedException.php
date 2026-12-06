@@ -9,6 +9,8 @@ use Hypervel\RateLimiter\Contracts\Decision;
 use Hypervel\RateLimiter\Cooldown;
 use Hypervel\Saloon\Exceptions\SaloonException;
 
+use function sprintf;
+
 class RateLimitReachedException extends SaloonException
 {
     /**

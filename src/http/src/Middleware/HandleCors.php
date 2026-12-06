@@ -12,6 +12,9 @@ use Hypervel\Http\Request;
 use Hypervel\Support\Attributes\BootOnly;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_filter;
+use function is_string;
+
 class HandleCors
 {
     use MatchesRequestPaths;

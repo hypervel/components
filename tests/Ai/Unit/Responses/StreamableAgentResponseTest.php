@@ -23,6 +23,9 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function iterator_to_array;
+use function time;
+
 class StreamableAgentResponseTest extends TestCase
 {
     public function testTopLevelTextAndUsageIgnoreTheOutputAStillRunningToolReported(): void

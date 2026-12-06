@@ -22,6 +22,9 @@ use Hypervel\Yaml\Serialization\Stringifier;
 use Hypervel\Yaml\Yaml;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function count;
+use function substr_count;
+
 class StringifierTest extends TestCase
 {
     #[DataProvider('documents')]

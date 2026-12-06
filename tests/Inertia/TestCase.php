@@ -12,6 +12,10 @@ use Hypervel\Support\Facades\View;
 use Hypervel\Testbench\TestCase as Testbench;
 use Hypervel\Testing\TestResponse;
 
+use function is_array;
+use function is_callable;
+use function realpath;
+
 abstract class TestCase extends Testbench
 {
     /**

@@ -10,6 +10,8 @@ use PHPStan\Analyser\Analyser;
 use PHPStan\Testing\PHPStanTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function in_array;
+
 class NoUntypedConfigReadsRuleTest extends PHPStanTestCase
 {
     #[DataProvider('analysisModes')]

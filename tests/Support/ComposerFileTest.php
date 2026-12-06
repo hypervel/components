@@ -12,6 +12,10 @@ use Hypervel\Tests\TestCase;
 use JsonException;
 use RuntimeException;
 
+use function file_put_contents;
+use function json_decode;
+use function json_encode;
+
 class ComposerFileTest extends TestCase
 {
     protected string $tempDirectory;

@@ -11,6 +11,8 @@ use Hypervel\Saloon\Http\PendingRequest;
 use Hypervel\Saloon\Http\Request;
 use Hypervel\Saloon\Traits\Body\HasJsonBody;
 
+use function json_encode;
+
 class BodyCacheKeyRequest extends Request implements Cacheable
 {
     use HasCaching;

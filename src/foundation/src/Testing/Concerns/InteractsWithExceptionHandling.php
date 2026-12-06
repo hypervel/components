@@ -18,6 +18,9 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
 
+use function get_class;
+use function sprintf;
+
 trait InteractsWithExceptionHandling
 {
     use ReflectsClosures;

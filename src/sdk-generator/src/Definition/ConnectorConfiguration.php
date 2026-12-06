@@ -9,6 +9,14 @@ use Hypervel\SdkGenerator\OpenApi\SourceUri;
 use InvalidArgumentException;
 use Nette\PhpGenerator\Helpers as PhpHelpers;
 
+use function array_change_key_case;
+use function in_array;
+use function is_array;
+use function is_scalar;
+use function is_string;
+use function strtolower;
+use function trim;
+
 class ConnectorConfiguration
 {
     private ?string $connection = null;

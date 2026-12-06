@@ -9,6 +9,9 @@ use Hypervel\Http\Client\RequestException;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 
+use function serialize;
+use function unserialize;
+
 class RemoteFileTest extends TestCase
 {
     public function testMimeTypeFallsBackToTheResponseContentType(): void

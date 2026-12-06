@@ -28,6 +28,8 @@ use Hypervel\Support\Enumerable;
 use Hypervel\Support\LazyCollection;
 use Traversable;
 
+use function count;
+
 trait BaseData
 {
     use RequestCastableData;

@@ -20,7 +20,12 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Formatter\OutputFormatterStyle;
 
+use function array_filter;
+use function array_map;
+use function array_unique;
+use function explode;
 use function Hypervel\Prompts\callout;
+use function str_repeat;
 
 class CalloutTest extends TestCase
 {
@@ -370,7 +375,7 @@ class CalloutTest extends TestCase
         $this->assertStringContainsString('K  value', $content);
 
         foreach (explode(PHP_EOL, $content) as $line) {
-            $this->assertLessThanOrEqual(20, mb_strwidth($line), "Callout line exceeded the terminal width: [{$line}]");
+            $this->assertLessThanOrEqual(20, \mb_strwidth($line), "Callout line exceeded the terminal width: [{$line}]");
         }
     }
 

@@ -11,7 +11,12 @@ use Hypervel\Testing\ParallelTesting;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 
+use function array_diff;
+use function array_values;
+use function dirname;
 use function Hypervel\Testbench\join_paths;
+use function in_array;
+use function is_array;
 
 class AssertPublishedFilesTest extends TestCase
 {

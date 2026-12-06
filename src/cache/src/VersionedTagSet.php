@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Cache;
 
+use function str_replace;
+use function uniqid;
+
 /**
  * Generic namespaced tag set for stores without a native tag index.
  *

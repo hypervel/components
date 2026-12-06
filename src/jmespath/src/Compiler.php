@@ -8,6 +8,11 @@ use Closure;
 use Hypervel\JmesPath\Exceptions\EvaluationException;
 use stdClass;
 
+use function array_key_first;
+use function array_map;
+use function count;
+use function is_array;
+
 /**
  * Compiles a JMESPath AST into a program of closures, one for each node.
  *

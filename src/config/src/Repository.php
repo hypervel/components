@@ -16,7 +16,21 @@ use InvalidArgumentException;
 use stdClass;
 use UnitEnum;
 
+use function array_unshift;
+use function call_user_func;
+use function func_num_args;
+use function get_debug_type;
+use function gettype;
 use function Hypervel\Support\enum_try_from;
+use function is_array;
+use function is_bool;
+use function is_float;
+use function is_int;
+use function is_numeric;
+use function is_string;
+use function is_subclass_of;
+use function sprintf;
+use function var_export;
 
 class Repository implements ArrayAccess, ConfigContract
 {

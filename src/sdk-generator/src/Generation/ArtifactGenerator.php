@@ -19,6 +19,15 @@ use Hypervel\SdkGenerator\Generation\Artifacts\ResourceGenerator;
 use Hypervel\SdkGenerator\Generation\Artifacts\WireGenerator;
 use Hypervel\SdkGenerator\OpenApi\SourceNode;
 
+use function array_map;
+use function array_values;
+use function count;
+use function str_ends_with;
+use function strcasecmp;
+use function strcmp;
+use function substr;
+use function uasort;
+
 class ArtifactGenerator
 {
     /**

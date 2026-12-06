@@ -15,6 +15,12 @@ use Hypervel\View\View;
 use RuntimeException;
 use Throwable;
 
+use function file_put_contents;
+use function in_array;
+use function pathinfo;
+use function strlen;
+use function sys_get_temp_dir;
+
 trait InteractsWithViews
 {
     /**

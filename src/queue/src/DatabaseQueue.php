@@ -34,6 +34,14 @@ use LogicException;
 use Throwable;
 use UnitEnum;
 
+use function array_any;
+use function array_column;
+use function array_keys;
+use function array_values;
+use function count;
+use function is_object;
+use function max;
+
 class DatabaseQueue extends Queue implements QueueContract, ClearableQueue, PublishesOutboxMessages
 {
     use EnqueuesPreparedBatches;

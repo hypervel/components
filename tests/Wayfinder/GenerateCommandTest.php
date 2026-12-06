@@ -24,6 +24,7 @@ use Hypervel\Wayfinder\WayfinderServiceProvider;
 use Symfony\Component\Console\Exception\InvalidArgumentException;
 
 use function Hypervel\Filesystem\join_paths;
+use function preg_match;
 
 class GenerateCommandTest extends TestCase
 {

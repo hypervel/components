@@ -32,6 +32,10 @@ use Hypervel\Support\Traits\Macroable;
 use SensitiveParameter;
 use stdClass;
 
+use function array_merge;
+use function hash;
+use function is_string;
+
 class JwtGuard implements Guard
 {
     use GuardHelpers;

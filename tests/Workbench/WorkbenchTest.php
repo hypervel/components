@@ -14,6 +14,8 @@ use PHPUnit\Framework\Attributes\Test;
 use Workbench\App\Providers\WorkbenchServiceProvider;
 
 use function Hypervel\Testbench\package_path;
+use function realpath;
+use function rtrim;
 
 class WorkbenchTest extends TestCase
 {

@@ -13,6 +13,10 @@ use Hypervel\Engine\Exceptions\RuntimeException;
 use Hypervel\Support\Attributes\BootOnly;
 use Swoole\Coroutine as SwooleCo;
 
+use function is_null;
+use function max;
+use function sprintf;
+
 class Coroutine implements CoroutineInterface
 {
     /**

@@ -17,8 +17,11 @@ use Hypervel\Testing\ParallelTesting;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function array_column;
 use function Hypervel\Coroutine\parallel;
 use function Hypervel\Coroutine\run;
+use function touch;
+use function usleep;
 
 class TransactionDurationThresholdPooledTest extends TestCase
 {

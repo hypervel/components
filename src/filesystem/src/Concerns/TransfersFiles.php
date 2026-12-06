@@ -13,6 +13,12 @@ use League\Flysystem\UnableToReadFile;
 use League\Flysystem\WhitespacePathNormalizer;
 use UnitEnum;
 
+use function is_resource;
+use function is_string;
+use function rewind;
+use function stream_copy_to_stream;
+use function stream_get_meta_data;
+
 trait TransfersFiles
 {
     /**

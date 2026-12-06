@@ -8,7 +8,19 @@ use Hypervel\Engine\Channel;
 use RuntimeException;
 use Throwable;
 
+use function fread;
 use function Hypervel\Coroutine\go;
+use function is_int;
+use function is_resource;
+use function is_string;
+use function parse_url;
+use function sprintf;
+use function str_starts_with;
+use function stream_context_create;
+use function stream_socket_accept;
+use function stream_socket_get_name;
+use function stream_socket_server;
+use function strlen;
 
 class RespServer
 {

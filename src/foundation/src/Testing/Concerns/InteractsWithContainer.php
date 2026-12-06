@@ -12,6 +12,9 @@ use Hypervel\Support\HtmlString;
 use Mockery;
 use Mockery\MockInterface;
 
+use function array_filter;
+use function func_get_args;
+
 trait InteractsWithContainer
 {
     /**

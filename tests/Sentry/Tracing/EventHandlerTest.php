@@ -32,6 +32,13 @@ use Swoole\Coroutine\Channel;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
+use function array_map;
+use function array_unique;
+use function array_values;
+use function end;
+use function method_exists;
+use function spl_object_id;
+
 class EventHandlerTest extends TestCase
 {
     use VerifiesDoubles;

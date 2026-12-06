@@ -4,6 +4,16 @@ declare(strict_types=1);
 
 namespace Hypervel\Validation;
 
+use function array_chunk;
+use function array_diff_key;
+use function array_fill_keys;
+use function array_key_first;
+use function array_keys;
+use function array_push;
+use function array_values;
+use function count;
+use function is_array;
+
 /**
  * Query database-presence candidates in groups.
  *

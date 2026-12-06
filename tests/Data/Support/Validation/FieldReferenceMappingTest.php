@@ -48,6 +48,8 @@ use Hypervel\Validation\Rules\RequiredWith as RequiredWithRule;
 use Hypervel\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_keys;
+
 class FieldReferenceMappingTest extends TestCase
 {
     /**

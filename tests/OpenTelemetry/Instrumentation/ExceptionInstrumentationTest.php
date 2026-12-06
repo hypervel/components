@@ -54,6 +54,8 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_replace;
+
 class ExceptionInstrumentationTest extends TestCase
 {
     use VerifiesDoubles;

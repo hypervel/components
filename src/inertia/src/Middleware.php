@@ -19,6 +19,16 @@ use Hypervel\Support\Facades\Redirect;
 use Hypervel\Support\MessageBag;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_any;
+use function array_filter;
+use function array_unique;
+use function file_exists;
+use function hash;
+use function implode;
+use function in_array;
+use function str_contains;
+use function strcasecmp;
+
 class Middleware
 {
     /**

@@ -27,6 +27,11 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Throwable;
 
+use function get_class;
+use function is_null;
+use function method_exists;
+use function property_exists;
+
 class SendQueuedNotifications implements ShouldQueue
 {
     use InteractsWithQueue;

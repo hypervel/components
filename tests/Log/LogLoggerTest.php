@@ -25,7 +25,11 @@ use Monolog\Processor\PsrLogMessageProcessor;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 
+use function array_map;
 use function Hypervel\Coroutine\parallel;
+use function sort;
+use function spl_object_id;
+use function str_contains;
 
 class LogLoggerTest extends TestCase
 {

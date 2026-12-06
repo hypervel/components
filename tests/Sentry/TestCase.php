@@ -22,6 +22,11 @@ use Sentry\State\Scope;
 use Sentry\Tracing\Transaction;
 use Sentry\Tracing\TransactionContext;
 
+use function array_filter;
+use function array_values;
+use function end;
+use function in_array;
+
 abstract class TestCase extends HypervelTestCase
 {
     private static bool $hasSetupGlobalEventProcessor = false;

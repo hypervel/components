@@ -21,6 +21,11 @@ use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionMethod;
 
+use function in_array;
+use function is_array;
+use function preg_replace;
+use function token_get_all;
+
 /**
  * A stub docblock replaces the source's, so these stubs repeat the source docblocks verbatim.
  */

@@ -15,7 +15,23 @@ use Hypervel\Support\Collection as BaseCollection;
 use ReflectionMethod;
 use Throwable;
 
+use function array_diff;
+use function array_diff_key;
+use function array_flip;
+use function array_intersect;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_values;
+use function count;
+use function func_get_args;
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_null;
+use function is_string;
+use function strtolower;
 
 trait InteractsWithPivotTable
 {

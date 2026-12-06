@@ -10,6 +10,9 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Support\Str;
 
+use function is_null;
+use function is_string;
+
 class RouteBinding
 {
     /**

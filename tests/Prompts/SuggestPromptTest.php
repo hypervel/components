@@ -10,7 +10,15 @@ use Hypervel\Prompts\Prompt;
 use Hypervel\Prompts\SuggestPrompt;
 use Hypervel\Tests\TestCase;
 
+use function array_filter;
 use function Hypervel\Prompts\suggest;
+use function str_contains;
+use function strlen;
+use function strrpos;
+use function strtolower;
+use function strtoupper;
+use function substr;
+use function trim;
 
 class SuggestPromptTest extends TestCase
 {

@@ -13,6 +13,10 @@ use Hypervel\Ssh\Exceptions\ConcurrencyLimitException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_pop;
+use function hrtime;
+use function min;
+
 class ConnectionLease
 {
     protected bool $released = false;

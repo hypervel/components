@@ -13,6 +13,13 @@ use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Support\Collection as SupportCollection;
 use LogicException;
 
+use function count;
+use function get_class;
+use function is_a;
+use function is_array;
+use function is_null;
+use function sprintf;
+
 trait SerializesAndRestoresModelIdentifiers
 {
     /**

@@ -48,6 +48,13 @@ use OpenTelemetry\SemConv\Attributes\ErrorAttributes;
 use Throwable;
 use WeakMap;
 
+use function array_filter;
+use function is_array;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function strlen;
+
 class QueueInstrumentation extends AbstractInstrumentation
 {
     use LogsMessagesTrait;

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\JsonSchema\Types;
 
+use function array_values;
+
 class AnyOfType extends Type
 {
     /**

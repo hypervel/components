@@ -6,6 +6,8 @@ namespace Hypervel\Tests\Mcp\Fixtures;
 
 use UnitEnum;
 
+use function strtolower;
+
 class CustomPassportClient extends PassportClient
 {
     protected UnitEnum|string|null $connection = 'clients';

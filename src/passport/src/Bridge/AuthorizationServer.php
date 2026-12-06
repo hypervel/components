@@ -20,6 +20,8 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use SensitiveParameter;
 
+use function array_key_exists;
+
 class AuthorizationServer extends LeagueAuthorizationServer
 {
     /**

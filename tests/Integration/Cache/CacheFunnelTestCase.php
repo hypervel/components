@@ -17,6 +17,8 @@ use Hypervel\Redis\RedisConnection;
 use Hypervel\Testbench\TestCase;
 use Throwable;
 
+use function usleep;
+
 abstract class CacheFunnelTestCase extends TestCase
 {
     abstract protected function cache(): Repository;

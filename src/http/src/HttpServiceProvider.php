@@ -14,6 +14,9 @@ use Hypervel\Http\Client\Guzzle\CoroutineTaskQueue;
 use Hypervel\Http\Discovery\GuzzlePsr18Strategy;
 use Hypervel\Support\ServiceProvider;
 
+use function class_exists;
+use function in_array;
+
 class HttpServiceProvider extends ServiceProvider
 {
     /**

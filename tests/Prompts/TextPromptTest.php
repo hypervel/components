@@ -13,6 +13,10 @@ use Hypervel\Prompts\TextPrompt;
 use Hypervel\Tests\TestCase;
 
 use function Hypervel\Prompts\text;
+use function strlen;
+use function strrpos;
+use function substr;
+use function trim;
 
 class TextPromptTest extends TestCase
 {

@@ -10,6 +10,8 @@ use Hypervel\Saloon\Http\Request;
 use Hypervel\Saloon\Traits\Body\HasFormBody;
 use Hypervel\Saloon\Traits\Plugins\AcceptsJson;
 
+use function implode;
+
 class GetClientCredentialsTokenRequest extends Request
 {
     use AcceptsJson;

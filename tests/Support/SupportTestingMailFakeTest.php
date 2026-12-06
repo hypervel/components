@@ -20,6 +20,8 @@ use LogicException;
 use PHPUnit\Framework\ExpectationFailedException;
 use UnitEnum;
 
+use function preg_quote;
+
 class SupportTestingMailFakeTest extends TestCase
 {
     use VerifiesDoubles;

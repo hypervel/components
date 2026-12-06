@@ -9,6 +9,9 @@ use Hypervel\Foundation\Testing\Concerns\InteractsWithServer;
 use Hypervel\Tests\TestCase;
 use Psr\Http\Message\ResponseInterface;
 
+use function json_decode;
+use function sprintf;
+
 abstract class HttpServerIntegrationTestCase extends TestCase
 {
     use InteractsWithServer;

@@ -33,7 +33,15 @@ use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use TypeError;
 
+use function basename;
+use function dirname;
+use function file_put_contents;
+use function fwrite;
 use function Hypervel\Coroutine\parallel;
+use function is_resource;
+use function method_exists;
+use function rewind;
+use function usleep;
 
 class ScopedFilesystemProxyTest extends TestCase
 {

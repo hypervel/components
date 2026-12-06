@@ -12,6 +12,15 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Telescope;
 
+use function get_debug_type;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_scalar;
+use function number_format;
+use function strtolower;
+
 class RedisWatcher extends Watcher
 {
     /**

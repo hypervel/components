@@ -22,6 +22,10 @@ use LogicException;
 use PDO;
 use PDOException;
 
+use function array_key_exists;
+use function array_merge;
+use function call_user_func;
+
 class ConnectionFactory
 {
     /**

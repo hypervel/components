@@ -12,6 +12,19 @@ use ReflectionException;
 use ReflectionFunction;
 use ReflectionParameter;
 
+use function array_key_exists;
+use function array_merge;
+use function array_values;
+use function count;
+use function explode;
+use function get_class;
+use function is_array;
+use function is_null;
+use function is_object;
+use function is_string;
+use function method_exists;
+use function str_contains;
+
 class BoundMethod
 {
     /**

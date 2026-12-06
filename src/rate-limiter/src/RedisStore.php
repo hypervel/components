@@ -11,6 +11,15 @@ use Hypervel\Redis\RedisConnection;
 use Hypervel\Support\CarbonImmutable;
 use UnexpectedValueException;
 
+use function array_column;
+use function array_is_list;
+use function array_map;
+use function count;
+use function intdiv;
+use function is_array;
+use function is_int;
+use function sprintf;
+
 class RedisStore implements Store
 {
     // @TODO Benchmark INCREX against this script once Redis and Valkey support

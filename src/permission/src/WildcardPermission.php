@@ -9,6 +9,11 @@ use Hypervel\Permission\Contracts\Wildcard;
 use Hypervel\Permission\Exceptions\WildcardPermissionNotProperlyFormatted;
 use Hypervel\Support\Collection;
 
+use function array_key_exists;
+use function array_shift;
+use function explode;
+use function strval;
+
 class WildcardPermission implements Wildcard
 {
     public const string WILDCARD_TOKEN = '*';

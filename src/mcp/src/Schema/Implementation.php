@@ -8,6 +8,11 @@ use Hypervel\Mcp\Enums\IconTheme;
 use Hypervel\Support\Arr;
 use InvalidArgumentException;
 
+use function array_filter;
+use function array_map;
+use function array_values;
+use function is_array;
+
 class Implementation
 {
     /**
@@ -86,7 +91,7 @@ class Implementation
     {
         $value = Arr::get($array, $key, $default);
 
-        if (! is_string($value)) {
+        if (! \is_string($value)) {
             throw new InvalidArgumentException("The [{$key}] value must be a string.");
         }
 

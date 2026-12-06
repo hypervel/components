@@ -25,6 +25,13 @@ use OpenTelemetry\SDK\Trace\SpanExporterInterface;
 use Psr\Http\Client\ClientInterface;
 use RuntimeException;
 
+use function extension_loaded;
+use function hash;
+use function in_array;
+use function is_readable;
+use function serialize;
+use function strtolower;
+
 /**
  * Create OTLP/HTTP exporters with coroutine-compatible Guzzle transports.
  */

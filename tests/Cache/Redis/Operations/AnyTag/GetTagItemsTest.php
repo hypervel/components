@@ -6,6 +6,9 @@ namespace Hypervel\Tests\Cache\Redis\Operations\AnyTag;
 
 use Hypervel\Tests\Cache\Redis\RedisCacheTestCase;
 
+use function iterator_to_array;
+use function serialize;
+
 /**
  * Tests for the GetTagItems operation (union tags).
  */

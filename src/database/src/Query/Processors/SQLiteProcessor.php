@@ -8,6 +8,22 @@ use Hypervel\Support\Arr;
 use Override;
 use UnexpectedValueException;
 
+use function array_filter;
+use function array_map;
+use function array_values;
+use function ctype_xdigit;
+use function explode;
+use function hex2bin;
+use function in_array;
+use function is_null;
+use function preg_match;
+use function preg_quote;
+use function rtrim;
+use function strlen;
+use function strpos;
+use function strtolower;
+use function substr;
+
 class SQLiteProcessor extends Processor
 {
     #[Override]

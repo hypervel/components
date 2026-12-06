@@ -22,6 +22,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use function Hypervel\Ai\agent;
 use function Hypervel\Tests\Ai\Fixtures\fakeOpenRouterResponse;
 use function Hypervel\Tests\Ai\Fixtures\fakeOpenRouterToolCallResponse;
+use function json_decode;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';
 

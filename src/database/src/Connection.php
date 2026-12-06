@@ -40,7 +40,23 @@ use Throwable;
 use UnitEnum;
 use WeakMap;
 
+use function array_first;
+use function array_map;
+use function array_shift;
+use function call_user_func;
+use function count;
+use function hrtime;
 use function Hypervel\Support\enum_value;
+use function is_array;
+use function is_bool;
+use function is_callable;
+use function is_float;
+use function is_int;
+use function is_null;
+use function preg_match;
+use function round;
+use function sprintf;
+use function str_contains;
 
 abstract class Connection implements ConnectionInterface, NonCopyableContext
 {

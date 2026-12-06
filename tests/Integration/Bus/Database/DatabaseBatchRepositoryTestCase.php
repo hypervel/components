@@ -19,7 +19,12 @@ use Hypervel\Tests\Integration\Bus\Fixtures\TestsBatchReopening;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function dirname;
 use function Hypervel\Coroutine\parallel;
+use function in_array;
+use function str_contains;
+use function str_repeat;
+use function str_starts_with;
 
 #[ResetRefreshDatabaseState]
 abstract class DatabaseBatchRepositoryTestCase extends TestCase

@@ -14,6 +14,9 @@ use ReflectionClass;
 use ReflectionMethod;
 use ReflectionParameter;
 
+use function array_map;
+use function str_starts_with;
+
 class DataMethodFactory
 {
     /**

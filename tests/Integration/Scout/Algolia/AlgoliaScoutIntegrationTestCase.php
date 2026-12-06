@@ -9,6 +9,8 @@ use Hypervel\Scout\EngineManager;
 use Hypervel\Scout\Engines\AlgoliaEngine;
 use Hypervel\Tests\Support\AlgoliaIntegrationTestCase;
 
+use function dirname;
+
 /**
  * Base test case for Algolia Scout integration tests.
  *

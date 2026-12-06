@@ -13,6 +13,13 @@ use Hypervel\Support\Arr;
 use InvalidArgumentException;
 use Override;
 
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function get_class;
+use function in_array;
+use function is_null;
+
 /**
  * @template TRelatedModel of Model
  * @template TDeclaringModel of Model

@@ -10,6 +10,11 @@ use Hypervel\Bus\PendingBatch;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Traits\ReflectsClosures;
 
+use function count;
+use function get_class;
+use function is_string;
+use function serialize;
+
 class PendingBatchFake extends PendingBatch
 {
     use ReflectsClosures;

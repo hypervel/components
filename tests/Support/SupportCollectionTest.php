@@ -50,7 +50,40 @@ use UnexpectedValueException;
 use ValueError;
 use WeakMap;
 
+use function array_intersect_assoc;
+use function array_keys;
+use function array_values;
+use function chunk_split;
+use function collator_create;
+use function count;
+use function get_class;
+use function gettype;
 use function Hypervel\Testbench\php_version_compare;
+use function implode;
+use function ini_get;
+use function ini_set;
+use function is_null;
+use function is_numeric;
+use function is_string;
+use function json_encode;
+use function json_last_error;
+use function lcfirst;
+use function max;
+use function method_exists;
+use function min;
+use function range;
+use function round;
+use function rsort;
+use function setlocale;
+use function sort;
+use function sprintf;
+use function str_starts_with;
+use function strrev;
+use function strtolower;
+use function strtoupper;
+use function substr;
+use function trim;
+use function usort;
 
 class SupportCollectionTest extends TestCase
 {

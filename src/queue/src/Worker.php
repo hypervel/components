@@ -57,6 +57,27 @@ use Swoole\Coroutine\CanceledException;
 use Swoole\Event;
 use Throwable;
 
+use function array_diff;
+use function array_flip;
+use function array_shift;
+use function call_user_func;
+use function compact;
+use function error_log;
+use function explode;
+use function getmypid;
+use function hrtime;
+use function is_array;
+use function is_callable;
+use function is_int;
+use function is_null;
+use function max;
+use function memory_get_peak_usage;
+use function memory_get_usage;
+use function method_exists;
+use function register_shutdown_function;
+use function round;
+use function sprintf;
+
 class Worker
 {
     use DetectsLostConnections;

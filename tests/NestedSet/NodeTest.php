@@ -21,6 +21,14 @@ use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
 
+use function array_column;
+use function array_filter;
+use function array_keys;
+use function array_values;
+use function count;
+use function sprintf;
+use function str_contains;
+
 class NodeTest extends NodeTestBase
 {
     protected string $category = Category::class;

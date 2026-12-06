@@ -15,7 +15,9 @@ use Hypervel\Tests\Ai\Fixtures\Agents\OpenAiToolSearchAgent;
 use Hypervel\Tests\Ai\TestCase;
 use LogicException;
 
+use function array_key_exists;
 use function Hypervel\Tests\Ai\Fixtures\fakeOpenAiResponse;
+use function json_decode;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';
 

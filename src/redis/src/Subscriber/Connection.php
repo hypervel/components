@@ -7,6 +7,30 @@ namespace Hypervel\Redis\Subscriber;
 use Hypervel\Redis\Subscriber\Exceptions\ServerException;
 use Hypervel\Redis\Subscriber\Exceptions\SocketException;
 
+use function array_key_exists;
+use function fgets;
+use function filter_var;
+use function fread;
+use function fwrite;
+use function in_array;
+use function is_array;
+use function is_resource;
+use function is_string;
+use function ltrim;
+use function parse_url;
+use function preg_match;
+use function sprintf;
+use function str_contains;
+use function str_ends_with;
+use function str_starts_with;
+use function strcasecmp;
+use function strcmp;
+use function stream_context_create;
+use function stream_socket_client;
+use function strlen;
+use function strtolower;
+use function substr;
+
 class Connection
 {
     /**

@@ -18,6 +18,8 @@ use Hypervel\Redis\RedisConnection;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function hrtime;
+
 class RedisPool extends ConnectionPool
 {
     protected array $config;

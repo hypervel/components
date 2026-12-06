@@ -11,6 +11,12 @@ use Hypervel\Http\Client\LineReader;
 use Psr\Http\Message\StreamInterface;
 use WeakMap;
 
+use function json_decode;
+use function json_last_error;
+use function str_starts_with;
+use function substr;
+use function trim;
+
 trait ParsesServerSentEvents
 {
     /**

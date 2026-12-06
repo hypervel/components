@@ -8,6 +8,10 @@ use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
 use Throwable;
 
+use function count;
+use function microtime;
+use function usleep;
+
 /**
  * Integration tests for Algolia where/whereIn/whereNotIn filtering.
  */

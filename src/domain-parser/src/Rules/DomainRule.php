@@ -10,6 +10,8 @@ use Hypervel\Contracts\Validation\ValidationRule;
 use Hypervel\DomainParser\DomainParser;
 use Stringable;
 
+use function is_string;
+
 abstract class DomainRule implements ValidationRule
 {
     public function __construct(

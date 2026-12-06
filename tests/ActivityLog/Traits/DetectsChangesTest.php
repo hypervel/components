@@ -18,6 +18,11 @@ use Hypervel\Tests\ActivityLog\Models\Article;
 use Hypervel\Tests\ActivityLog\Models\User;
 use Hypervel\Tests\ActivityLog\TestCase;
 
+use function in_array;
+use function json_decode;
+use function json_encode;
+use function strtoupper;
+
 class DetectsChangesTest extends TestCase
 {
     /**

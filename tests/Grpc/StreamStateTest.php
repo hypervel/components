@@ -24,6 +24,10 @@ use Throwable;
 use WeakReference;
 
 use function Hypervel\Coroutine\parallel;
+use function pack;
+use function str_repeat;
+use function substr;
+use function usleep;
 
 class StreamStateTest extends TestCase
 {

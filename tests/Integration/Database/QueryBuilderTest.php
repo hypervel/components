@@ -20,6 +20,14 @@ use PDO;
 use PDOException;
 use RuntimeException;
 
+use function array_filter;
+use function array_first;
+use function array_keys;
+use function array_values;
+use function json_encode;
+use function str_contains;
+use function substr;
+
 class QueryBuilderTest extends DatabaseTestCase
 {
     protected function afterRefreshingDatabase(): void

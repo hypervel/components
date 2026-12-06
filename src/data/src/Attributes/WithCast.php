@@ -8,6 +8,8 @@ use Attribute;
 use Hypervel\Data\Casts\Cast;
 use Hypervel\Data\Exceptions\CannotCreateCastAttribute;
 
+use function is_a;
+
 #[Attribute(Attribute::TARGET_CLASS | Attribute::TARGET_PROPERTY)]
 class WithCast implements GetsCast
 {

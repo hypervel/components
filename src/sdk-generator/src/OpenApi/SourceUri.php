@@ -7,6 +7,8 @@ namespace Hypervel\SdkGenerator\OpenApi;
 use GuzzleHttp\Psr7\Uri;
 use InvalidArgumentException;
 
+use function preg_match;
+
 class SourceUri
 {
     /**

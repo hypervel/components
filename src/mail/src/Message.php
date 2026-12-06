@@ -14,6 +14,15 @@ use Symfony\Component\Mime\Header\MailboxListHeader;
 use Symfony\Component\Mime\Part\DataPart;
 use Symfony\Component\Mime\Part\File;
 
+use function array_map;
+use function array_values;
+use function implode;
+use function is_array;
+use function is_null;
+use function is_string;
+use function lcfirst;
+use function preg_match;
+
 /**
  * @mixin Email
  */

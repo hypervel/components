@@ -14,7 +14,9 @@ use Hypervel\Testbench\TestCase;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
 
+use function array_fill;
 use function Hypervel\Coroutine\run;
+use function spl_object_id;
 
 class CommandEventContextTest extends TestCase
 {

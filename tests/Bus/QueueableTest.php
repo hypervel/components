@@ -16,6 +16,8 @@ use JMac\Testing\Matching\Argument;
 use Laravel\SerializableClosure\SerializableClosure;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function unserialize;
+
 class QueueableTest extends TestCase
 {
     use VerifiesDoubles;

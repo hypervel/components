@@ -11,6 +11,14 @@ use Hypervel\Support\Str;
 use LogicException;
 use UnexpectedValueException;
 
+use function is_array;
+use function is_null;
+use function is_numeric;
+use function is_object;
+use function is_string;
+use function method_exists;
+use function str_contains;
+
 class RouteAction
 {
     /**

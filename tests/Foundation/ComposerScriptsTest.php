@@ -11,6 +11,9 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use RuntimeException;
 
+use function file_put_contents;
+use function is_file;
+
 class ComposerScriptsTest extends TestCase
 {
     protected string $tempDir;

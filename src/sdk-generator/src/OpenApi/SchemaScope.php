@@ -6,6 +6,10 @@ namespace Hypervel\SdkGenerator\OpenApi;
 
 use Psr\Http\Message\UriInterface;
 
+use function in_array;
+use function str_ends_with;
+use function substr;
+
 readonly class SchemaScope
 {
     /**

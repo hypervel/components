@@ -6,6 +6,9 @@ namespace Hypervel\Prompts\Themes\Default;
 
 use Hypervel\Prompts\Note;
 
+use function array_map;
+use function explode;
+
 class NoteRenderer extends Renderer
 {
     use Concerns\InteractsWithStrings;

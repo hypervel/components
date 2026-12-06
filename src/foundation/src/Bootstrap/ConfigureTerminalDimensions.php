@@ -8,6 +8,9 @@ use Hypervel\Contracts\Foundation\Application;
 use ReflectionProperty;
 use Symfony\Component\Console\Terminal;
 
+use function defined;
+use function stream_isatty;
+
 /**
  * Prevent Symfony Terminal from repeatedly spawning `stty` when headless.
  *

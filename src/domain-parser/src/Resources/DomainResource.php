@@ -9,6 +9,10 @@ use Pdp\Rules as PublicSuffixRules;
 use Pdp\TopLevelDomains;
 use UnexpectedValueException;
 
+use function preg_match;
+use function str_ends_with;
+use function strcmp;
+
 enum DomainResource
 {
     private const string NON_COMMENT_RULE_PATTERN

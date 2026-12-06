@@ -11,6 +11,9 @@ use Hypervel\Tinker\ClassAliasAutoloader;
 use Psy\Shell;
 use Symfony\Component\Console\Output\BufferedOutput;
 
+use function class_exists;
+use function dirname;
+
 class ClassAliasAutoloaderTest extends TestCase
 {
     protected string $classmapPath;

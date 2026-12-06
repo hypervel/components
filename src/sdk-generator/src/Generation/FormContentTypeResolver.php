@@ -14,6 +14,12 @@ use Hypervel\SdkGenerator\OpenApi\SchemaResolver;
 use Hypervel\SdkGenerator\OpenApi\SourceKind;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 
+use function array_diff;
+use function array_unique;
+use function array_values;
+use function count;
+use function in_array;
+
 class FormContentTypeResolver
 {
     /**

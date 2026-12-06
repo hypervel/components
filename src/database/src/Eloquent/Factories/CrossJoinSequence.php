@@ -6,6 +6,9 @@ namespace Hypervel\Database\Eloquent\Factories;
 
 use Hypervel\Support\Arr;
 
+use function array_map;
+use function array_merge;
+
 class CrossJoinSequence extends Sequence
 {
     /**

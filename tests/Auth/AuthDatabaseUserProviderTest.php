@@ -21,6 +21,7 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PDO;
 
 use function Hypervel\Coroutine\parallel;
+use function sort;
 
 class AuthDatabaseUserProviderTest extends TestCase
 {

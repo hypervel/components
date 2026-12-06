@@ -14,6 +14,8 @@ use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function intdiv;
+
 class TrimMonitoredJobsTest extends IntegrationTestCase
 {
     use VerifiesDoubles;

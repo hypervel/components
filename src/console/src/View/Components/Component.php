@@ -10,6 +10,11 @@ use ReflectionClass;
 use Symfony\Component\Console\Helper\SymfonyQuestionHelper;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function extract;
+use function is_iterable;
+use function ob_end_clean;
+use function ob_get_contents;
+use function ob_start;
 use function Termwind\render;
 use function Termwind\renderUsing;
 

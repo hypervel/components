@@ -25,6 +25,8 @@ use Nette\PhpGenerator\PhpNamespace;
 use Psr\Http\Message\StreamInterface;
 use SensitiveParameter;
 
+use function array_any;
+
 class BodyRenderer
 {
     private readonly string $property;

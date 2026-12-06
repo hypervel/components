@@ -20,6 +20,8 @@ use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use Psr\Http\Client\ClientInterface;
 use Symfony\Component\Process\Process;
 
+use function realpath;
+
 class OtlpExporterFactoryTest extends TestCase
 {
     use VerifiesDoubles;

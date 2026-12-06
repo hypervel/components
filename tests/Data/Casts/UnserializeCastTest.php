@@ -30,6 +30,8 @@ use ReflectionClass;
 use Swoole\Coroutine\CanceledException;
 use TypeError;
 
+use function serialize;
+
 class UnserializeCastTest extends TestCase
 {
     /**

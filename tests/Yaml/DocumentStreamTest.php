@@ -17,6 +17,11 @@ use Hypervel\Yaml\Options\DumpOptions;
 use Hypervel\Yaml\Options\ParseOptions;
 use Hypervel\Yaml\Yaml;
 
+use function array_fill;
+use function array_map;
+use function iterator_to_array;
+use function substr_count;
+
 class DocumentStreamTest extends TestCase
 {
     public function testEmissionSeparatesDocumentsWithoutChangingTheirMetadata(): void

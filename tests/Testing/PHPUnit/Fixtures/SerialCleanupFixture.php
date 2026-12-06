@@ -12,6 +12,8 @@ use Hypervel\Testing\ParallelRunner;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\Depends;
 
+use function class_exists;
+
 class SerialCleanupFixture extends TestCase
 {
     public function testRegisterStateWithoutLoadingTheWrappers(): void

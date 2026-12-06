@@ -13,6 +13,18 @@ use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function explode;
+use function in_array;
+use function is_array;
+use function is_object;
+use function is_string;
+use function ltrim;
+use function spl_object_id;
+use function str_contains;
+use function strtolower;
+use function swoole_clear_error;
+use function swoole_last_error;
+
 /**
  * Keep a shared credential provider's pending work in the coroutine invoking it.
  */

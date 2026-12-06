@@ -15,6 +15,9 @@ use JsonException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Message\StreamInterface;
 
+use function json_encode;
+use function strlen;
+
 class ApiRequestTest extends TestCase
 {
     use VerifiesDoubles;

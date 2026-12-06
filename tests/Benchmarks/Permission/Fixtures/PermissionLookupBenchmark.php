@@ -10,6 +10,19 @@ use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Tests\Permission\TestCase;
 
+use function array_chunk;
+use function fwrite;
+use function gc_collect_cycles;
+use function getenv;
+use function hrtime;
+use function json_encode;
+use function memory_get_peak_usage;
+use function memory_get_usage;
+use function memory_reset_peak_usage;
+use function round;
+use function sort;
+use function str_starts_with;
+
 class PermissionLookupBenchmark extends TestCase
 {
     public function testItMeasuresLookupTimeAndRetainedMemory(): void

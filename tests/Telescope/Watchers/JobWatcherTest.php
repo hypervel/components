@@ -34,6 +34,9 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Throwable;
 
+use function get_class;
+use function sprintf;
+
 #[WithMigration('queue')]
 #[WithConfig('queue.failed.database', 'testing')]
 #[WithConfig('logging.default', 'null')]

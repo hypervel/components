@@ -19,6 +19,8 @@ use Hypervel\Support\ServiceProvider;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 
+use function array_key_exists;
+
 /**
  * Prove base application tests bootstrap the app during setUp().
  *

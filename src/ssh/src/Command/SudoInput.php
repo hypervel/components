@@ -10,6 +10,12 @@ use InvalidArgumentException;
 use SensitiveParameter;
 use SensitiveParameterValue;
 
+use function str_starts_with;
+use function strlen;
+use function strpbrk;
+use function strpos;
+use function substr;
+
 /**
  * Keep sudo authentication separate from the privileged command's stdin.
  */

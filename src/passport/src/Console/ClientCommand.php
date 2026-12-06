@@ -10,6 +10,8 @@ use Hypervel\Passport\ClientRepository;
 use Hypervel\Passport\Passport;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function explode;
+
 #[AsCommand(name: 'passport:client')]
 class ClientCommand extends Command
 {

@@ -39,6 +39,11 @@ use ReflectionMethod;
 use Sentry\Breadcrumb;
 use Sentry\Tracing\Span;
 
+use function array_map;
+use function array_slice;
+use function sort;
+use function stream_get_contents;
+
 class StorageIntegrationTest extends TestCase
 {
     protected array $defaultSetupConfig = [

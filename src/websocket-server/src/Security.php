@@ -4,6 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\WebSocketServer;
 
+use function base64_decode;
+use function base64_encode;
+use function preg_match;
+use function sha1;
+use function strlen;
+use function trim;
+
 class Security
 {
     public const string VERSION = '13';

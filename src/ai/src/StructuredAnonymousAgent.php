@@ -9,6 +9,8 @@ use Hypervel\Ai\Contracts\HasStructuredOutput;
 use Hypervel\Contracts\JsonSchema\JsonSchema;
 use Laravel\SerializableClosure\SerializableClosure;
 
+use function call_user_func;
+
 class StructuredAnonymousAgent extends AnonymousAgent implements HasStructuredOutput
 {
     public ?SerializableClosure $schema;

@@ -15,6 +15,9 @@ use Hypervel\Testbench\TestCase;
 use ReflectionProperty;
 use stdClass;
 
+use function class_exists;
+use function hash;
+
 /**
  * Verify that queue cache keys, payload values, and class aliases match Laravel's
  * conventions so that Hypervel workers can process jobs dispatched by Laravel and

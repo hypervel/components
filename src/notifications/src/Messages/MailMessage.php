@@ -13,6 +13,12 @@ use Hypervel\Mail\Markdown;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Traits\Conditionable;
 
+use function array_merge;
+use function is_array;
+use function is_int;
+use function is_iterable;
+use function is_numeric;
+
 class MailMessage extends SimpleMessage implements Renderable
 {
     use Conditionable;

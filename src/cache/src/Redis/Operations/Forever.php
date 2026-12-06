@@ -9,6 +9,13 @@ use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 use Redis;
 
+use function array_combine;
+use function array_fill;
+use function array_keys;
+use function array_map;
+use function count;
+use function is_array;
+
 /**
  * Store an item in the cache indefinitely (no expiration).
  */

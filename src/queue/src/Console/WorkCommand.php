@@ -28,6 +28,22 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
+use function array_filter;
+use function defined;
+use function explode;
+use function is_float;
+use function is_null;
+use function json_encode;
+use function max;
+use function mb_strlen;
+use function memory_get_usage;
+use function microtime;
+use function round;
+use function rtrim;
+use function sprintf;
+use function str_contains;
+use function str_repeat;
+use function stream_isatty;
 use function Termwind\terminal;
 
 #[AsCommand(name: 'queue:work')]

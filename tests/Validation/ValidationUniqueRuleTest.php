@@ -14,6 +14,8 @@ use Hypervel\Validation\Rules\Unique;
 use Hypervel\Validation\Validator;
 use UnitEnum;
 
+use function str_getcsv;
+
 class ValidationUniqueRuleTest extends TestCase
 {
     use RefreshDatabase;

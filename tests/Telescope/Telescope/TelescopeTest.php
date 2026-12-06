@@ -34,6 +34,10 @@ use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Console\Input\ArrayInput;
 use Throwable;
 
+use function array_column;
+use function count;
+use function strlen;
+
 #[WithConfig('telescope.watchers', [
     QueryWatcher::class => [
         'enabled' => true,

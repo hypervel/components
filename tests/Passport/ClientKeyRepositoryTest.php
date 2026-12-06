@@ -18,6 +18,8 @@ use PHPUnit\Framework\Attributes\TestWith;
 use UnexpectedValueException;
 
 use function Hypervel\Coroutine\parallel;
+use function str_repeat;
+use function usleep;
 
 class ClientKeyRepositoryTest extends TestCase
 {

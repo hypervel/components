@@ -12,6 +12,11 @@ use Hypervel\SdkGenerator\Generation\Concerns\SelectsQualifiedRules;
 use Hypervel\SdkGenerator\OpenApi\Model\OperationMetadata;
 use Hypervel\SdkGenerator\OpenApi\Model\SecurityScheme;
 
+use function array_filter;
+use function array_keys;
+use function array_values;
+use function in_array;
+
 class AuthenticationSelector
 {
     use SelectsQualifiedRules;

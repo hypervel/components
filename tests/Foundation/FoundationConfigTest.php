@@ -19,6 +19,14 @@ use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Swoole\Constant;
 
+use function array_diff;
+use function array_intersect;
+use function array_keys;
+use function bin2hex;
+use function dirname;
+use function random_bytes;
+use function sys_get_temp_dir;
+
 class FoundationConfigTest extends TestCase
 {
     public function testAppConfigReadsForceHttpsFromForceHttpsEnvironmentVariable(): void

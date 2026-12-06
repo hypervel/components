@@ -8,6 +8,8 @@ use Attribute;
 use Hypervel\Container\Container;
 use Hypervel\Tests\TestCase;
 
+use function method_exists;
+
 class AfterResolvingAttributeCallbackTest extends TestCase
 {
     public function testCallbackIsCalledAfterDependencyResolutionWithAttribute(): void

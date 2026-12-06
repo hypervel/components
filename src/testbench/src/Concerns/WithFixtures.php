@@ -7,6 +7,7 @@ namespace Hypervel\Testbench\Concerns;
 use Hypervel\Support\Str;
 
 use function Hypervel\Testbench\filename_from_classname;
+use function is_file;
 
 /**
  * @api

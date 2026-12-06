@@ -16,6 +16,8 @@ use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function array_key_exists;
+
 class DatabaseConnectionLeaseLifecycleTest extends TestCase
 {
     protected bool $runTestsInCoroutine = false;

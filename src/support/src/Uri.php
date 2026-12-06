@@ -24,6 +24,17 @@ use League\Uri\Uri as LeagueUri;
 use SensitiveParameter;
 use Stringable as BaseStringable;
 
+use function array_is_list;
+use function array_unique;
+use function array_values;
+use function call_user_func;
+use function explode;
+use function is_array;
+use function is_null;
+use function preg_replace_callback;
+use function str_contains;
+use function trim;
+
 class Uri implements Htmlable, JsonSerializable, Responsable, BaseStringable
 {
     use Conditionable;

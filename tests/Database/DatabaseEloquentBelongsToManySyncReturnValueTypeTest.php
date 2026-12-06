@@ -13,6 +13,9 @@ use Hypervel\Database\Schema\Builder;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_column;
+use function gettype;
+
 class DatabaseEloquentBelongsToManySyncReturnValueTypeTest extends TestCase
 {
     /**

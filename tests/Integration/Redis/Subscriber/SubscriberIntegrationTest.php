@@ -10,6 +10,10 @@ use Hypervel\Testbench\TestCase;
 use Redis;
 
 use function Hypervel\Coroutine\go;
+use function is_string;
+use function str_replace;
+use function uniqid;
+use function usleep;
 
 /**
  * Integration tests for the coroutine-native Redis Subscriber.

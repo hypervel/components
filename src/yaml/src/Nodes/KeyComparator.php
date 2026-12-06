@@ -11,6 +11,12 @@ use Hypervel\Yaml\Yaml;
 use InvalidArgumentException;
 use SplObjectStorage;
 
+use function count;
+use function is_scalar;
+use function iterator_to_array;
+use function spl_object_id;
+use function strlen;
+
 class KeyComparator
 {
     /**

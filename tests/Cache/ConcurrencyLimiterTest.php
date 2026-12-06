@@ -27,6 +27,9 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function is_callable;
+use function range;
+
 class ConcurrencyLimiterTest extends TestCase
 {
     use VerifiesDoubles;

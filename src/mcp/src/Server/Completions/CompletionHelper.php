@@ -6,6 +6,9 @@ namespace Hypervel\Mcp\Server\Completions;
 
 use Hypervel\Support\Str;
 
+use function array_filter;
+use function array_values;
+
 class CompletionHelper
 {
     /**

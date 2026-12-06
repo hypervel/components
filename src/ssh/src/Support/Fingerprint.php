@@ -6,6 +6,9 @@ namespace Hypervel\Ssh\Support;
 
 use InvalidArgumentException;
 
+use function hash_equals;
+use function str_starts_with;
+
 abstract readonly class Fingerprint
 {
     public function __construct(

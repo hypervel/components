@@ -8,6 +8,8 @@ use Exception;
 use Hypervel\ActivityLog\Contracts\Activity;
 use Hypervel\Database\Eloquent\Model;
 
+use function get_debug_type;
+
 class InvalidConfiguration extends Exception
 {
     /**

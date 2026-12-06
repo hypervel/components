@@ -6,6 +6,8 @@ namespace Hypervel\Scout\Console\Traits;
 
 use Hypervel\Scout\Exceptions\ScoutException;
 
+use function class_exists;
+
 /**
  * Resolves a model argument to a fully-qualified class name.
  *

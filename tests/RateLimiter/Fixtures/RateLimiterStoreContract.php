@@ -14,6 +14,10 @@ use Hypervel\RateLimiter\Limiter;
 use Hypervel\RateLimiter\SlidingWindow;
 use Hypervel\Support\CarbonImmutable;
 
+use function ceil;
+use function microtime;
+use function usleep;
+
 trait RateLimiterStoreContract
 {
     public function testStoreContractConsumesMixedPoliciesTogetherAndSharesScalarState(): void

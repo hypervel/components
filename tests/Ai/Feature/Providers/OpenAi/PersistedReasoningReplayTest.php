@@ -11,6 +11,9 @@ use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\Fixtures\Agents\RememberingToolUsingAgent;
 use Hypervel\Tests\Ai\TestCase;
 
+use function json_decode;
+use function uniqid;
+
 function openAiReasoningToolTurn(): PromiseInterface
 {
     return Http::response([

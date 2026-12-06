@@ -8,6 +8,8 @@ use Hypervel\Contracts\Support\HasOnceHash;
 use Hypervel\Support\Onceable;
 use Hypervel\Tests\TestCase;
 
+use function debug_backtrace;
+
 class OnceableTest extends TestCase
 {
     public function testTryFromTraceCapturesCallingObject(): void

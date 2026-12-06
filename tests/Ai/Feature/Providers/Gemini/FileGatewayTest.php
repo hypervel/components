@@ -16,6 +16,7 @@ use InvalidArgumentException;
 use function Hypervel\Tests\Ai\Fixtures\multipartField;
 use function Hypervel\Tests\Ai\Fixtures\multipartNestedField;
 use function Hypervel\Tests\Ai\Fixtures\sentRequest;
+use function str_contains;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';
 

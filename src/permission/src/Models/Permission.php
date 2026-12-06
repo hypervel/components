@@ -23,6 +23,7 @@ use Hypervel\Permission\Traits\HasRoles;
 use Hypervel\Permission\Traits\RefreshesPermissionCache;
 use UnitEnum;
 
+use function array_key_exists;
 use function Hypervel\Support\enum_value;
 
 /**

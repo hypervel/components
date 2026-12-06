@@ -28,7 +28,18 @@ use ReflectionException;
 use RuntimeException;
 use UnitEnum;
 
+use function array_pop;
+use function array_push;
+use function array_reverse;
+use function array_search;
+use function array_slice;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_string;
+use function method_exists;
 
 /**
  * @mixin Repository

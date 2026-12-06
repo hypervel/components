@@ -6,6 +6,8 @@ namespace Hypervel\SdkGenerator\OpenApi;
 
 use Hypervel\SdkGenerator\Exceptions\InvalidOpenApiException;
 
+use function preg_match;
+
 enum OpenApiVersion: string
 {
     case Swagger20 = '2.0';

@@ -11,6 +11,15 @@ use Hypervel\SdkGenerator\OpenApi\Model\Schema;
 use Hypervel\SdkGenerator\OpenApi\SourcePointer;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 
+use function array_fill_keys;
+use function array_intersect_key;
+use function array_key_last;
+use function array_keys;
+use function array_map;
+use function array_values;
+use function ksort;
+use function sort;
+
 class ObjectNormalizer
 {
     /**

@@ -26,6 +26,15 @@ use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function basename;
+use function bin2hex;
+use function dirname;
+use function extension_loaded;
+use function json_decode;
+use function random_bytes;
+use function str_replace;
+use function sys_get_temp_dir;
+
 class DatabaseConnectorTest extends TestCase
 {
     use VerifiesDoubles;

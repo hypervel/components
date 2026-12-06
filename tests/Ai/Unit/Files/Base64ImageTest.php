@@ -8,6 +8,9 @@ use Hypervel\Ai\Files\Base64Image;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 
+use function base64_encode;
+use function chunk_split;
+
 class Base64ImageTest extends TestCase
 {
     public function testContentDecodesBinaryDataWithWhitespace(): void

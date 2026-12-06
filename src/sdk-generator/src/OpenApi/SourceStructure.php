@@ -6,6 +6,9 @@ namespace Hypervel\SdkGenerator\OpenApi;
 
 use Generator;
 
+use function in_array;
+use function str_starts_with;
+
 class SourceStructure
 {
     private const array SCHEMA_MEMBERS = [

@@ -28,6 +28,8 @@ use Hypervel\Support\Collection;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_keys;
+
 class DiscriminatorCaseResolverTest extends TestCase
 {
     public function testExplicitExternalMappingsSelectTheRequestedSubtree(): void

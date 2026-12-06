@@ -20,6 +20,12 @@ use RuntimeException;
 use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Process\Process;
 
+use function array_slice;
+use function basename;
+use function json_decode;
+use function microtime;
+use function usleep;
+
 class HorizonRestartStrategyTest extends TestCase
 {
     use VerifiesDoubles;

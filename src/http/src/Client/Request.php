@@ -16,6 +16,19 @@ use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\StreamInterface;
 use Stringable;
 
+use function array_all;
+use function array_diff;
+use function array_replace;
+use function explode;
+use function http_build_query;
+use function is_array;
+use function is_null;
+use function is_string;
+use function parse_str;
+use function str_contains;
+use function strtolower;
+use function trim;
+
 class Request implements ArrayAccess
 {
     use Macroable;

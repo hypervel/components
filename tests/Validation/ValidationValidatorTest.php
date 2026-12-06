@@ -65,6 +65,25 @@ use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile as SymfonyUploadedFile;
 use UnitEnum;
 
+use function array_keys;
+use function array_slice;
+use function base64_encode;
+use function basename;
+use function date;
+use function date_default_timezone_get;
+use function date_default_timezone_set;
+use function func_get_args;
+use function get_debug_type;
+use function get_object_vars;
+use function implode;
+use function in_array;
+use function is_null;
+use function json_encode;
+use function preg_match;
+use function sprintf;
+use function str_replace;
+use function strtolower;
+
 class ValidationValidatorTest extends TestCase
 {
     use VerifiesDoubles;

@@ -7,6 +7,13 @@ namespace Hypervel\Reverb\Servers\Hypervel\Scaling;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\SharedState;
 
+use function array_map;
+use function array_slice;
+use function hash;
+use function implode;
+use function max;
+use function strlen;
+
 class RedisSharedState implements SharedState
 {
     /**

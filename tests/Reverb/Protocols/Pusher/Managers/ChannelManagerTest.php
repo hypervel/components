@@ -16,6 +16,9 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_keys;
+use function json_encode;
+
 class ChannelManagerTest extends ReverbTestCase
 {
     protected FakeConnection $connection;

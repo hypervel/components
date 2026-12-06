@@ -17,8 +17,16 @@ use Sentry\Breadcrumb;
 use Sentry\Tracing\SpanContext;
 use UnitEnum;
 
+use function array_merge;
+use function compact;
+use function count;
+use function func_get_args;
 use function Hypervel\Support\enum_value;
+use function is_array;
+use function is_string;
 use function Sentry\trace;
+use function sprintf;
+use function strlen;
 
 /**
  * Decorates the underlying filesystem by wrapping all calls to it with tracing.

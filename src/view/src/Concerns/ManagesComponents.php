@@ -11,6 +11,15 @@ use Hypervel\Contracts\View\View;
 use Hypervel\Support\Arr;
 use Hypervel\View\ComponentSlot;
 
+use function array_key_exists;
+use function array_merge;
+use function array_pop;
+use function count;
+use function func_num_args;
+use function ob_get_clean;
+use function ob_start;
+use function trim;
+
 trait ManagesComponents
 {
     /**

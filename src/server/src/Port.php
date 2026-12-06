@@ -7,6 +7,8 @@ namespace Hypervel\Server;
 use Hypervel\Server\Exceptions\InvalidArgumentException;
 use Swoole\Constant;
 
+use function array_merge;
+
 class Port
 {
     protected string $name = 'http';

@@ -18,6 +18,16 @@ use Hypervel\Telescope\JsonNormalizer;
 use Hypervel\Telescope\Telescope;
 use ReflectionFunction;
 
+use function class_exists;
+use function class_implements;
+use function get_class;
+use function in_array;
+use function is_array;
+use function is_callable;
+use function is_object;
+use function is_string;
+use function str_starts_with;
+
 class EventWatcher extends Watcher
 {
     use FormatsClosure;

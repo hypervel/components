@@ -44,6 +44,24 @@ use Symfony\Component\Process\Process;
 use Throwable;
 use TypeError;
 
+use function array_replace;
+use function array_shift;
+use function constant;
+use function count;
+use function defined;
+use function fgets;
+use function fwrite;
+use function hrtime;
+use function realpath;
+use function serialize;
+use function sha1;
+use function str_starts_with;
+use function stream_get_contents;
+use function strlen;
+use function strtolower;
+use function strtoupper;
+use function substr;
+
 class RedisConnectionTest extends TestCase
 {
     use VerifiesDoubles;

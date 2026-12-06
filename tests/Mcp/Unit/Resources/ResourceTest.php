@@ -9,6 +9,8 @@ use Hypervel\Mcp\Schema\Icon;
 use Hypervel\Mcp\Server\Resource;
 use Hypervel\Tests\Mcp\TestCase;
 
+use function base64_encode;
+
 class ResourceTest extends TestCase
 {
     public function testReturnsAValidResourceResultForTextResources(): void

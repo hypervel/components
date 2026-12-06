@@ -8,6 +8,10 @@ use Hypervel\Tests\TestCase;
 use Hypervel\Yaml\BigInteger;
 use Symfony\Component\Process\Process;
 
+use function dirname;
+use function ini_get;
+use function json_decode;
+
 class StandaloneTest extends TestCase
 {
     public function testPackageRunsWithoutTheMonopackageAutoloaderOrFramework(): void

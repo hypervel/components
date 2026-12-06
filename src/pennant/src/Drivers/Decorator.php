@@ -53,7 +53,24 @@ use RuntimeException;
 use Symfony\Component\Finder\Finder;
 use UnitEnum;
 
+use function array_flip;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function class_exists;
+use function func_num_args;
 use function Hypervel\Pennant\enum_value;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_callable;
+use function is_float;
+use function is_int;
+use function is_iterable;
+use function is_object;
+use function is_string;
+use function method_exists;
+use function strtolower;
 
 /**
  * @mixin PendingScopedFeatureInteraction

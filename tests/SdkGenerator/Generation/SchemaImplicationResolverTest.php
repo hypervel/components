@@ -23,6 +23,8 @@ use Hypervel\SdkGenerator\OpenApi\YamlLoader;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_reverse;
+
 class SchemaImplicationResolverTest extends TestCase
 {
     public function testCyclesNeedAProvedExitAndDoNotCacheFailedQueries(): void

@@ -17,6 +17,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
 use Symfony\Component\VarDumper\VarDumper;
 
+use function method_exists;
+use function preg_match_all;
+use function ucfirst;
+use function var_export;
+
 class SupportCarbonImmutableTest extends TestCase
 {
     public function testSqlTimestampParsingPreservesWarningsAndMicroseconds(): void

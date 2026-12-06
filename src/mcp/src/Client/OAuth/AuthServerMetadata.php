@@ -6,6 +6,9 @@ namespace Hypervel\Mcp\Client\OAuth;
 
 use Hypervel\Mcp\Client\Exceptions\OAuthException;
 
+use function array_map;
+use function array_values;
+
 class AuthServerMetadata
 {
     /**

@@ -21,6 +21,33 @@ use stdClass;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_slice;
+use function dirname;
+use function feof;
+use function fread;
+use function fseek;
+use function fstat;
+use function ftell;
+use function fwrite;
+use function gc_collect_cycles;
+use function in_array;
+use function is_resource;
+use function json_decode;
+use function proc_close;
+use function proc_open;
+use function realpath;
+use function rewind;
+use function str_replace;
+use function stream_get_contents;
+use function stream_get_wrappers;
+use function stream_select;
+use function stream_set_blocking;
+use function stream_set_read_buffer;
+use function stream_set_timeout;
+use function stream_set_write_buffer;
+use function stream_socket_pair;
+use function var_export;
+
 class LeasedStreamTest extends TestCase
 {
     use VerifiesDoubles;

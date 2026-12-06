@@ -30,6 +30,31 @@ use RuntimeException;
 use stdClass;
 use WeakMap;
 
+use function array_diff_key;
+use function array_fill_keys;
+use function array_filter;
+use function array_is_list;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_push;
+use function count;
+use function explode;
+use function get_object_vars;
+use function is_array;
+use function is_int;
+use function is_null;
+use function is_object;
+use function json_decode;
+use function json_encode;
+use function max;
+use function method_exists;
+use function serialize;
+use function sprintf;
+use function str_starts_with;
+use function strlen;
+use function substr;
+
 trait ResolvesJsonApiElements
 {
     /**

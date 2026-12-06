@@ -15,7 +15,15 @@ use Hypervel\Support\Str;
 use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function base64_decode;
+use function dirname;
 use function Hypervel\Prompts\password;
+use function is_string;
+use function ltrim;
+use function octdec;
+use function preg_split;
+use function strpos;
+use function substr;
 
 #[AsCommand(name: 'env:decrypt')]
 class EnvironmentDecryptCommand extends Command

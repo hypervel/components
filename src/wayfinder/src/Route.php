@@ -21,6 +21,19 @@ use Laravel\SerializableClosure\UnsignedSerializableClosure;
 use ReflectionClass;
 use ReflectionParameter;
 
+use function class_exists;
+use function is_scalar;
+use function ltrim;
+use function parse_url;
+use function rtrim;
+use function str_contains;
+use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function substr;
+use function trim;
+use function unserialize;
+
 class Route
 {
     private ?array $parsedRoot = null;

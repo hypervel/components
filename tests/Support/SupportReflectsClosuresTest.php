@@ -10,6 +10,8 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function array_values;
+
 class SupportReflectsClosuresTest extends TestCase
 {
     public function testReflectsClosures(): void

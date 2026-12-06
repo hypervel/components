@@ -8,6 +8,13 @@ use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Str;
 
+use function array_first;
+use function array_key_exists;
+use function array_merge;
+use function array_unique;
+use function explode;
+use function is_array;
+
 /**
  * @template TRelatedModel of Model
  * @template TDeclaringModel of Model

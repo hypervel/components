@@ -36,6 +36,12 @@ use RuntimeException;
 use SimpleXMLElement;
 use Symfony\Component\DomCrawler\Crawler;
 
+use function fwrite;
+use function is_resource;
+use function iterator_to_array;
+use function json_encode;
+use function stream_get_contents;
+
 class ResponseTest extends TestCase
 {
     use VerifiesDoubles;

@@ -12,6 +12,8 @@ use Hypervel\Ai\Providers\Provider;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
 
+use function md5;
+
 class Stores
 {
     /**

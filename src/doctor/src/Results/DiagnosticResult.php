@@ -6,6 +6,9 @@ namespace Hypervel\Doctor\Results;
 
 use Hypervel\Doctor\EnvironmentMode;
 
+use function array_values;
+use function in_array;
+
 /**
  * @phpstan-consistent-constructor
  */

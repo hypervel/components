@@ -11,6 +11,11 @@ use InvalidArgumentException;
 use ReflectionClass;
 use ReflectionException;
 
+use function array_values;
+use function in_array;
+use function ksort;
+use function preg_match;
+
 class ResponseMapping
 {
     /** @var list<int|string> */

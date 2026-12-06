@@ -45,6 +45,17 @@ use PhpParser\ParserFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
 
+use function array_any;
+use function array_fill_keys;
+use function array_map;
+use function array_push;
+use function dirname;
+use function hash;
+use function iterator_to_array;
+use function preg_match_all;
+use function strrpos;
+use function substr;
+
 class RequestGeneratorTest extends TestCase
 {
     use VerifiesDoubles;

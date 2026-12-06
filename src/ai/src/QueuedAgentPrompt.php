@@ -11,6 +11,8 @@ use Hypervel\Ai\Providers\Provider;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 
+use function is_string;
+
 class QueuedAgentPrompt
 {
     public Agent $agent;

@@ -18,7 +18,18 @@ use RuntimeException;
 use Throwable;
 use UnitEnum;
 
+use function array_all;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_shift;
+use function class_exists;
+use function get_class;
 use function Hypervel\Support\enum_value;
+use function is_array;
+use function is_object;
+use function serialize;
+use function unserialize;
 
 trait Queueable
 {

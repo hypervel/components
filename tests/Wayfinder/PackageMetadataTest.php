@@ -9,6 +9,8 @@ use Hypervel\Tests\TestCase;
 use Hypervel\Wayfinder\WayfinderServiceProvider;
 use JsonException;
 
+use function json_decode;
+
 class PackageMetadataTest extends TestCase
 {
     /**

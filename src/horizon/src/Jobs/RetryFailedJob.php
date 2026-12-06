@@ -9,6 +9,13 @@ use Hypervel\Horizon\Contracts\JobRepository;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Str;
 
+use function array_merge;
+use function ceil;
+use function is_null;
+use function json_decode;
+use function json_encode;
+use function microtime;
+
 class RetryFailedJob
 {
     /**

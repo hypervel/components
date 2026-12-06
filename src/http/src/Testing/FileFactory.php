@@ -6,6 +6,19 @@ namespace Hypervel\Http\Testing;
 
 use LogicException;
 
+use function call_user_func;
+use function fstat;
+use function function_exists;
+use function fwrite;
+use function imagecreatetruecolor;
+use function in_array;
+use function is_string;
+use function ob_get_clean;
+use function ob_start;
+use function pathinfo;
+use function strtolower;
+use function tmpfile;
+
 class FileFactory
 {
     /**

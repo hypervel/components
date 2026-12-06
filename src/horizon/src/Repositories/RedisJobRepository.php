@@ -15,6 +15,15 @@ use Hypervel\Support\Collection;
 use stdClass;
 use Throwable;
 
+use function array_combine;
+use function array_values;
+use function is_array;
+use function json_decode;
+use function json_encode;
+use function method_exists;
+use function microtime;
+use function str_replace;
+
 class RedisJobRepository implements JobRepository
 {
     use UsesClusterAwarePipeline;

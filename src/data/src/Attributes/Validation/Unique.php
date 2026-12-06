@@ -13,6 +13,10 @@ use Hypervel\Data\Support\Validation\References\ExternalReference;
 use Hypervel\Data\Support\Validation\ValidationPath;
 use Hypervel\Validation\Rules\Unique as BaseUnique;
 
+use function count;
+use function is_bool;
+use function is_string;
+
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 class Unique extends ObjectValidationAttribute
 {

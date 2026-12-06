@@ -11,7 +11,9 @@ use Hypervel\Foundation\Console\AboutCommand;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Workbench\Http\Middleware\CatchDefaultRoute;
 
+use function array_filter;
 use function Hypervel\Filesystem\join_paths;
+use function realpath;
 
 class WorkbenchServiceProvider extends ServiceProvider
 {

@@ -10,6 +10,9 @@ use chillerlan\QRCode\QRCode;
 use chillerlan\QRCode\QROptions;
 use RuntimeException;
 
+use function is_string;
+use function trim;
+
 class TwoFactorQrCodeRenderer
 {
     private const string DARK = '#2d3748';

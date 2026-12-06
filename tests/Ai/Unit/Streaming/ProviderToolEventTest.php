@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Ai\Unit\Streaming;
 use Hypervel\Ai\Streaming\Events\ProviderToolEvent;
 use Hypervel\Tests\TestCase;
 
+use function json_decode;
+
 class ProviderToolEventTest extends TestCase
 {
     public function testAProviderToolEventIncludesTheInvocationItBelongsTo(): void

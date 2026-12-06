@@ -23,6 +23,14 @@ use RedisException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_replace;
+use function fread;
+use function fwrite;
+use function is_string;
+use function sprintf;
+use function str_contains;
+use function usleep;
+
 class RedisCancellationLifecycleTest extends TestCase
 {
     #[TestWith([true], 'throwing cancellation')]

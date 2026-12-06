@@ -44,6 +44,10 @@ use OpenTelemetry\SemConv\Metrics\DbMetrics;
 use PDOException;
 use RuntimeException;
 
+use function array_replace;
+use function array_values;
+use function count;
+
 class DatabaseInstrumentationTest extends TestCase
 {
     use VerifiesDoubles;

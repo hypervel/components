@@ -18,6 +18,13 @@ use Swoole\Http\Response as SwooleResponse;
 use Swoole\WebSocket\Frame as SwooleFrame;
 use Swoole\WebSocket\Server;
 
+use function array_shift;
+use function bin2hex;
+use function chr;
+use function defined;
+use function ord;
+use function str_repeat;
+
 /**
  * Unit tests for WebSocket components.
  */

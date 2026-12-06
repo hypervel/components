@@ -7,6 +7,9 @@ namespace Hypervel\Cache\Redis\Operations\AllTag;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
+use function array_map;
+use function max;
+
 /**
  * Adjust the expiration time of a tagged cache item and its tag entries.
  *

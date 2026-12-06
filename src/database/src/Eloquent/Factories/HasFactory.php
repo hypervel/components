@@ -7,6 +7,10 @@ namespace Hypervel\Database\Eloquent\Factories;
 use Hypervel\Database\Eloquent\Attributes\UseFactory;
 use ReflectionClass;
 
+use function is_array;
+use function is_callable;
+use function is_numeric;
+
 /**
  * @template TFactory of Factory
  */

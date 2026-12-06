@@ -21,6 +21,8 @@ use Hypervel\Scout\Engines\MeilisearchRetryPolicy;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_map;
+
 /**
  * Behavior tests for the Guzzle retry middleware produced by
  * MeilisearchRetryPolicy::middleware().

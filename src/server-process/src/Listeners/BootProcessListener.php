@@ -9,6 +9,10 @@ use Hypervel\Contracts\ServerProcess\ProcessInterface;
 use Hypervel\Core\Events\BeforeMainServerStart;
 use Hypervel\ServerProcess\ProcessManager;
 
+use function array_merge;
+use function is_string;
+use function spl_object_id;
+
 class BootProcessListener
 {
     public function __construct(private Container $container)

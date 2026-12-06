@@ -9,6 +9,14 @@ use Doctrine\Inflector\Inflector;
 use Doctrine\Inflector\InflectorFactory;
 use Hypervel\Support\Attributes\BootOnly;
 
+use function abs;
+use function count;
+use function in_array;
+use function is_countable;
+use function is_null;
+use function preg_match;
+use function strtolower;
+
 class Pluralizer
 {
     /**

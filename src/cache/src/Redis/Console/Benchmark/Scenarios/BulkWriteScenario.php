@@ -7,6 +7,9 @@ namespace Hypervel\Cache\Redis\Console\Benchmark\Scenarios;
 use Hypervel\Cache\Redis\Console\Benchmark\BenchmarkContext;
 use Hypervel\Cache\Redis\Console\Benchmark\ScenarioResult;
 
+use function count;
+use function hrtime;
+
 /**
  * Tests bulk write (putMany) performance with tags.
  */

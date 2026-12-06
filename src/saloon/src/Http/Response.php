@@ -32,6 +32,15 @@ use Psr\Http\Message\StreamInterface;
 use SimpleXMLElement;
 use Symfony\Component\DomCrawler\Crawler;
 
+use function base64_encode;
+use function ftruncate;
+use function is_int;
+use function is_resource;
+use function is_string;
+use function mb_strtolower;
+use function simplexml_load_string;
+use function str_contains;
+
 /** @template TDto */
 class Response extends HttpResponse
 {

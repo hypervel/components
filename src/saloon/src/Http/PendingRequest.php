@@ -33,6 +33,20 @@ use Psr\Http\Message\UriInterface;
 use SensitiveParameter;
 use UnitEnum;
 
+use function array_diff_key;
+use function array_filter;
+use function array_keys;
+use function array_merge;
+use function array_replace;
+use function class_exists;
+use function implode;
+use function in_array;
+use function is_a;
+use function sprintf;
+use function strcasecmp;
+use function stripos;
+use function strtolower;
+
 /** @template TDto */
 class PendingRequest
 {

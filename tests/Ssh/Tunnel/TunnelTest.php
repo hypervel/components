@@ -11,6 +11,9 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function rewind;
+use function serialize;
+
 class TunnelTest extends TestCase
 {
     /**

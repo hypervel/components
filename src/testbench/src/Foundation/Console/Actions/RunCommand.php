@@ -10,6 +10,8 @@ use Hypervel\Console\View\Components\Factory as ComponentsFactory;
 use Hypervel\Testbench\Console\Task;
 use RuntimeException;
 
+use function sprintf;
+
 class RunCommand extends Action
 {
     /**

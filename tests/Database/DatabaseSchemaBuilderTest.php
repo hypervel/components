@@ -20,6 +20,12 @@ use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function array_column;
+use function array_map;
+use function array_values;
+use function preg_grep;
+use function range;
+
 class DatabaseSchemaBuilderTest extends TestCase
 {
     use VerifiesDoubles;

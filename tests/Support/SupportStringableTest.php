@@ -20,6 +20,13 @@ use League\CommonMark\Environment\EnvironmentBuilderInterface;
 use League\CommonMark\Extension\ExtensionInterface;
 use Symfony\Component\VarDumper\VarDumper;
 
+use function base64_encode;
+use function chr;
+use function hash;
+use function json_encode;
+use function str_repeat;
+use function strtoupper;
+
 class SupportStringableTest extends TestCase
 {
     protected Container $container;

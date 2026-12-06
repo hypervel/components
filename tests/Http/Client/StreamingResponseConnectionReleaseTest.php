@@ -14,6 +14,8 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Swoole\Coroutine\Channel;
 use Swoole\Coroutine\Socket;
 
+use function usleep;
+
 #[WithConfig('database.connections.wait', [
     'driver' => 'sqlite',
     'database' => ':memory:',

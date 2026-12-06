@@ -8,7 +8,11 @@ use Hypervel\Testing\TestingServiceProvider;
 use Hypervel\Tests\TestCase;
 use JsonException;
 
+use function array_merge;
+use function dirname;
+use function glob;
 use function Hypervel\Filesystem\glob_quote;
+use function json_decode;
 
 class PackageMetadataTest extends TestCase
 {

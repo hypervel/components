@@ -17,6 +17,8 @@ use PHPStan\Type\ObjectType;
 use PHPStan\Type\StaticType;
 use PHPStan\Type\Type;
 
+use function count;
+
 /**
  * Resolve the builder macros that model traits add through their global scopes.
  *

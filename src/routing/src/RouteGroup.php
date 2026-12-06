@@ -6,6 +6,12 @@ namespace Hypervel\Routing;
 
 use Hypervel\Support\Arr;
 
+use function array_merge;
+use function array_merge_recursive;
+use function is_array;
+use function str_starts_with;
+use function trim;
+
 class RouteGroup
 {
     /**

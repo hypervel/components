@@ -6,6 +6,8 @@ namespace Hypervel\Cache;
 
 use Hypervel\Contracts\Cache\Store;
 
+use function is_null;
+
 class StackStoreProxy implements Store
 {
     public function __construct(protected Store $store, protected ?int $ttl = null)

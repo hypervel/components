@@ -15,6 +15,8 @@ use Hypervel\Yaml\Nodes\Pair;
 use Hypervel\Yaml\Nodes\Pairs;
 use Hypervel\Yaml\Nodes\Sequence;
 
+use function count;
+
 class PairsTag extends CollectionTag
 {
     protected const bool UNIQUE_KEYS = false;

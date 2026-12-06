@@ -9,6 +9,9 @@ use Hypervel\Horizon\Contracts\HorizonCommandQueue;
 use Hypervel\Horizon\Repositories\UsesClusterAwarePipeline;
 use Hypervel\Redis\RedisProxy;
 
+use function json_decode;
+use function json_encode;
+
 class RedisHorizonCommandQueue implements HorizonCommandQueue
 {
     use UsesClusterAwarePipeline;

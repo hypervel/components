@@ -8,6 +8,18 @@ use Hypervel\Contracts\Database\Query\Expression;
 use Hypervel\Support\Traits\Macroable;
 use RuntimeException;
 
+use function array_map;
+use function count;
+use function explode;
+use function implode;
+use function is_array;
+use function preg_split;
+use function str_contains;
+use function str_replace;
+use function stripos;
+use function strrpos;
+use function substr_replace;
+
 abstract class Grammar
 {
     use Macroable;

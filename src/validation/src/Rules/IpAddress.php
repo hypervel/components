@@ -8,6 +8,10 @@ use Hypervel\Contracts\Container\Transient;
 use InvalidArgumentException;
 use Stringable;
 
+use function implode;
+use function in_array;
+use function sprintf;
+
 class IpAddress implements Stringable, Transient
 {
     /**

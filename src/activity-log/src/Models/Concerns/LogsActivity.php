@@ -21,6 +21,24 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use UnitEnum;
 
+use function array_diff;
+use function array_diff_key;
+use function array_fill_keys;
+use function array_flip;
+use function array_intersect_key;
+use function array_key_exists;
+use function array_keys;
+use function array_merge;
+use function array_replace;
+use function array_values;
+use function explode;
+use function in_array;
+use function method_exists;
+use function str_contains;
+use function str_replace;
+use function strrpos;
+use function substr;
+
 /**
  * @phpstan-require-extends Model
  */

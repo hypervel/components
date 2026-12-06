@@ -14,7 +14,10 @@ use Hypervel\Tests\Ai\Fixtures\Tools\NonStrictTool;
 use Hypervel\Tests\Ai\Fixtures\Tools\RandomNumberGenerator;
 use Hypervel\Tests\Ai\TestCase;
 
+use function array_key_exists;
 use function Hypervel\Ai\agent;
+use function in_array;
+use function json_decode;
 
 class ToolMappingTest extends TestCase
 {

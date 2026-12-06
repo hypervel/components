@@ -26,6 +26,10 @@ use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function dirname;
+use function json_decode;
+use function unserialize;
+
 class OutboxProducerTest extends TestCase
 {
     use RefreshDatabase;

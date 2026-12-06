@@ -8,6 +8,9 @@ use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function file_exists;
+use function trim;
+
 #[AsCommand(name: 'make:job')]
 class JobMakeCommand extends GeneratorCommand
 {

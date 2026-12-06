@@ -16,6 +16,8 @@ use Hypervel\Reverb\Webhooks\Contracts\WebhookDispatcher;
 use Hypervel\Reverb\Webhooks\DeferredWebhookManager;
 use Throwable;
 
+use function json_encode;
+
 trait InteractsWithPresenceChannels
 {
     use InteractsWithPrivateChannels;

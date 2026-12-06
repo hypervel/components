@@ -8,6 +8,8 @@ use Closure;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Validation\Rule;
 
+use function count;
+
 class Scenarios
 {
     /**

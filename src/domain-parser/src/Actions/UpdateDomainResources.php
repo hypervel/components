@@ -13,6 +13,9 @@ use Hypervel\Http\Client\Response;
 use Throwable;
 use UnexpectedValueException;
 
+use function array_map;
+use function rtrim;
+
 class UpdateDomainResources
 {
     protected const int CONNECT_TIMEOUT_SECONDS = 10;

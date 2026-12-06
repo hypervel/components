@@ -22,6 +22,9 @@ use Swoole\Coroutine\CanceledException;
 use Swoole\Coroutine\Channel;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_map;
+use function str_starts_with;
+
 class MiddlewareTest extends TestCase
 {
     use VerifiesDoubles;

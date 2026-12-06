@@ -16,6 +16,8 @@ use Hypervel\Queue\Events\JobAttempted;
 use Hypervel\Queue\Jobs\SyncJob;
 use Hypervel\Support\ServiceProvider;
 
+use function dirname;
+
 class ActivityLogServiceProvider extends ServiceProvider
 {
     /**

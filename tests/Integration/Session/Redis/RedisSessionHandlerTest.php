@@ -30,6 +30,22 @@ use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Redis as PhpRedis;
 
+use function abs;
+use function array_fill_keys;
+use function defined;
+use function hash;
+use function hrtime;
+use function json_decode;
+use function json_encode;
+use function serialize;
+use function sort;
+use function str_repeat;
+use function str_starts_with;
+use function strlen;
+use function substr;
+use function time;
+use function usleep;
+
 class RedisSessionHandlerTest extends TestCase
 {
     use InteractsWithRedis;

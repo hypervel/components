@@ -12,6 +12,14 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use Symfony\Component\Process\Process;
 
+use function array_key_exists;
+use function dirname;
+use function getenv;
+use function is_array;
+use function json_decode;
+use function ksort;
+use function putenv;
+
 class PublishedConfigurationTest extends TestCase
 {
     protected function getPackageProviders(ApplicationContract $app): array

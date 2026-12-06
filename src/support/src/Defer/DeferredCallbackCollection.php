@@ -8,6 +8,11 @@ use ArrayAccess;
 use Closure;
 use Countable;
 
+use function array_reverse;
+use function array_search;
+use function count;
+use function is_null;
+
 /**
  * @implements ArrayAccess<int, DeferredCallback>
  */

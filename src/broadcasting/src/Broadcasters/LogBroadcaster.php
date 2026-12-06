@@ -7,6 +7,9 @@ namespace Hypervel\Broadcasting\Broadcasters;
 use Hypervel\Http\Request;
 use Psr\Log\LoggerInterface;
 
+use function implode;
+use function json_encode;
+
 class LogBroadcaster extends Broadcaster
 {
     /**

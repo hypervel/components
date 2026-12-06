@@ -20,6 +20,8 @@ use Hypervel\Http\JsonResponse;
 use Hypervel\Http\Request;
 use Hypervel\Support\Collection;
 
+use function iterator_to_array;
+
 trait ResponsableData
 {
     /**

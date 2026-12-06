@@ -18,6 +18,7 @@ use RuntimeException;
 use stdClass;
 
 use function Hypervel\Coroutine\parallel;
+use function uniqid;
 
 class ContextCoroutineTest extends TestCase
 {

@@ -6,6 +6,9 @@ namespace Hypervel\Mail\Mailables;
 
 use Hypervel\Support\Traits\Conditionable;
 
+use function array_merge;
+use function is_array;
+
 class Content
 {
     use Conditionable;

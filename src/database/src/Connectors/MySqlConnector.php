@@ -8,6 +8,13 @@ use InvalidArgumentException;
 use PDO;
 use Pdo\Mysql;
 
+use function array_key_exists;
+use function ceil;
+use function implode;
+use function sprintf;
+use function str_replace;
+use function version_compare;
+
 class MySqlConnector extends Connector implements ConnectorInterface
 {
     /**

@@ -17,6 +17,12 @@ use Hypervel\Support\Traits\Macroable;
 use Hypervel\Validation\Rules\Concerns\ClonesCustomRules;
 use InvalidArgumentException;
 
+use function array_filter;
+use function array_merge;
+use function implode;
+use function is_callable;
+use function is_null;
+
 // @phpstan-ignore class.implementsDeprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.)
 class Email implements Rule, DataAwareRule, ValidatorAwareRule, Transient
 {

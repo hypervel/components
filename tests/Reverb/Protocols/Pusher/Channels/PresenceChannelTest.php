@@ -17,6 +17,9 @@ use Hypervel\Tests\Reverb\ReverbTestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 
+use function array_replace;
+use function json_encode;
+
 class PresenceChannelTest extends ReverbTestCase
 {
     protected FakeConnection $connection;

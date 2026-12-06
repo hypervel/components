@@ -17,6 +17,10 @@ use Hypervel\Foundation\Http\FormRequest;
 use Hypervel\Http\Exceptions\HttpResponseException;
 use RuntimeException;
 
+use function hash_equals;
+use function is_string;
+use function method_exists;
+
 class TwoFactorLoginRequest extends FormRequest
 {
     protected ?Authenticatable $challengedUser = null;

@@ -7,6 +7,8 @@ namespace Hypervel\Foundation\Testing\Concerns;
 use Hypervel\Support\Env;
 use Typesense\Client as TypesenseClient;
 
+use function str_starts_with;
+
 /**
  * Add Typesense support to an integration test.
  *

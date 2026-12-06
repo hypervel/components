@@ -23,6 +23,23 @@ use ReflectionClass;
 use ReflectionFunction;
 use ReflectionProperty;
 
+use function array_filter;
+use function array_key_exists;
+use function array_values;
+use function class_alias;
+use function class_exists;
+use function count;
+use function dirname;
+use function file_put_contents;
+use function getenv;
+use function is_array;
+use function is_object;
+use function is_string;
+use function json_encode;
+use function ksort;
+use function preg_match;
+use function str_starts_with;
+
 // The baseline's Sentry test base has the same helpers under its old name.
 if (! class_exists(TestCase::class)) {
     class_alias(\Hypervel\Tests\Sentry\SentryTestCase::class, TestCase::class);

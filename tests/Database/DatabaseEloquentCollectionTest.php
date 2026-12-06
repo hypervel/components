@@ -20,6 +20,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function get_class;
+
 class DatabaseEloquentCollectionTest extends TestCase
 {
     use VerifiesDoubles;

@@ -19,6 +19,15 @@ use Hypervel\SdkGenerator\OpenApi\SourceKind;
 use Hypervel\SdkGenerator\OpenApi\SourceNode;
 use Hypervel\Yaml\BigInteger;
 
+use function array_any;
+use function array_diff;
+use function in_array;
+use function is_array;
+use function is_finite;
+use function is_float;
+use function str_ends_with;
+use function strtolower;
+
 class ParameterCompiler
 {
     /**

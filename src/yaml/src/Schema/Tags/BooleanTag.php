@@ -9,6 +9,11 @@ use Hypervel\Yaml\Nodes\Scalar;
 use Hypervel\Yaml\Parsing\ParseContext;
 use Hypervel\Yaml\Serialization\StringifyContext;
 
+use function in_array;
+use function is_bool;
+use function sprintf;
+use function strtolower;
+
 class BooleanTag extends ScalarTag
 {
     protected const string PATTERN = '/\A(?:true|True|TRUE|false|False|FALSE)\z/';

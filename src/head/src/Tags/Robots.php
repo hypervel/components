@@ -8,6 +8,13 @@ use Hypervel\Head\Enums\RobotsRule;
 use Hypervel\Head\Rendering\ResolvedHead;
 use Hypervel\Head\Rendering\TagRenderer;
 
+use function array_filter;
+use function array_map;
+use function array_values;
+use function implode;
+use function is_array;
+use function is_string;
+
 class Robots extends StringTagBuilder
 {
     /**

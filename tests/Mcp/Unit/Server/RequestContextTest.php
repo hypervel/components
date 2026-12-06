@@ -13,6 +13,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
 use function Hypervel\Coroutine\parallel;
+use function iterator_to_array;
+use function usleep;
 
 class RequestContextTest extends TestCase
 {

@@ -15,6 +15,10 @@ use Hypervel\SdkGenerator\OpenApi\SourcePointer;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 use Hypervel\Tests\TestCase;
 
+use function array_map;
+use function array_unique;
+use function count;
+
 class SchemaUseTest extends TestCase
 {
     public function testDirectionVocabularyAndLocalOverridesCannotShareGraphEntries(): void

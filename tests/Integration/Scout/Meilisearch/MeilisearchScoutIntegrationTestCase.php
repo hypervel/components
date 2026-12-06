@@ -9,6 +9,8 @@ use Hypervel\Scout\EngineManager;
 use Hypervel\Scout\Engines\MeilisearchEngine;
 use Hypervel\Tests\Support\MeilisearchIntegrationTestCase;
 
+use function dirname;
+
 /**
  * Base test case for Meilisearch Scout integration tests.
  *

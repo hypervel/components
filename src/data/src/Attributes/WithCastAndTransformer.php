@@ -10,6 +10,8 @@ use Hypervel\Data\Exceptions\CannotCreateCastAttribute;
 use Hypervel\Data\Exceptions\CannotCreateTransformerAttribute;
 use Hypervel\Data\Transformers\Transformer;
 
+use function is_a;
+
 #[Attribute(Attribute::TARGET_CLASS | Attribute::TARGET_PROPERTY)]
 class WithCastAndTransformer implements GetsCast
 {

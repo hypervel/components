@@ -8,6 +8,8 @@ use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\RetrievesMultipleKeys;
 use Hypervel\Tests\TestCase;
 
+use function in_array;
+
 class CacheRetrievesMultipleKeysTest extends TestCase
 {
     public function testManyNormalizesEnumKeysOnTheStore(): void

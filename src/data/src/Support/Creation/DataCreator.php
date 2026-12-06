@@ -49,8 +49,23 @@ use Hypervel\Support\Enumerable;
 use Hypervel\Support\LazyCollection;
 use Traversable;
 
+use function array_diff_key;
+use function array_intersect_key;
+use function array_is_list;
+use function array_key_exists;
+use function array_key_first;
+use function array_keys;
+use function array_replace;
+use function array_values;
+use function count;
 use function data_set;
+use function get_debug_type;
 use function Hypervel\Support\enum_try_from;
+use function in_array;
+use function is_a;
+use function is_array;
+use function is_int;
+use function is_object;
 
 /**
  * Creates data objects by filling, validating, and constructing them over one ConstructionState.

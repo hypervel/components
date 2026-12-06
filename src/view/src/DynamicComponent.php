@@ -13,7 +13,13 @@ use Hypervel\View\Compilers\BladeCompiler;
 use Hypervel\View\Compilers\ComponentTagCompiler;
 use InvalidArgumentException;
 
+use function array_key_exists;
+use function array_keys;
+use function class_exists;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function preg_match;
+use function str_replace;
 
 class DynamicComponent extends Component
 {

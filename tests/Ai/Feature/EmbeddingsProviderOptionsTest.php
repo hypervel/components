@@ -14,6 +14,10 @@ use Hypervel\Http\Client\Request;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 
+use function json_decode;
+use function serialize;
+use function unserialize;
+
 class EmbeddingsProviderOptionsTest extends TestCase
 {
     /**

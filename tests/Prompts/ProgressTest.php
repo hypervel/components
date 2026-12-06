@@ -17,7 +17,13 @@ use ReflectionProperty;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function array_key_last;
+use function count;
 use function Hypervel\Prompts\progress;
+use function strtolower;
+use function strtoupper;
+use function substr_count;
+use function usleep;
 
 class ProgressTest extends TestCase
 {

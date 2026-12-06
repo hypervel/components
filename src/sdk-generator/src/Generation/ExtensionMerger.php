@@ -8,6 +8,13 @@ use Hypervel\SdkGenerator\Exceptions\GenerationException;
 use Hypervel\SdkGenerator\OpenApi\SourceKind;
 use Hypervel\SdkGenerator\OpenApi\SourceNode;
 
+use function array_values;
+use function is_array;
+use function is_float;
+use function ksort;
+use function pack;
+use function serialize;
+
 class ExtensionMerger
 {
     /**

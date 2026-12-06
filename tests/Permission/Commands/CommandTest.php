@@ -17,6 +17,12 @@ use Hypervel\Tests\Permission\Fixtures\Models\UserWithoutHasRoles;
 use Hypervel\Tests\Permission\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_diff;
+use function array_values;
+use function file_put_contents;
+use function glob;
+use function str_replace;
+
 class CommandTest extends TestCase
 {
     /**
