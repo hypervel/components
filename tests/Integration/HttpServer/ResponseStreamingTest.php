@@ -8,6 +8,11 @@ use Hypervel\Engine\Http\V2\Client as Http2Client;
 use Hypervel\Engine\Http\V2\Request as Http2Request;
 use Swoole\Coroutine\Socket;
 
+use function curl_exec;
+use function curl_getinfo;
+use function curl_init;
+use function curl_setopt;
+use function curl_setopt_array;
 use function fgets;
 use function fread;
 use function fsockopen;
@@ -124,6 +129,25 @@ class ResponseStreamingTest extends HttpServerIntegrationTestCase
         $this->assertSame('abcde', $range->getBody());
         $this->assertSame('bytes 10-14/36', $range->getHeaders()['content-range']);
         $this->assertSame('5', $range->getHeaders()['content-length']);
+    }
+
+    public function testShortFileResponseLeavesTheHttpTwoConnectionUsable(): void
+    {
+        $origin = 'http://' . $this->getServerHost() . ':' . $this->getServerPort();
+        $client = curl_init($origin . '/shrinking-binary');
+        curl_setopt_array($client, [
+            CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_2_PRIOR_KNOWLEDGE,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 5,
+        ]);
+
+        $this->assertFalse(curl_exec($client));
+        $this->assertSame(200, curl_getinfo($client, CURLINFO_RESPONSE_CODE));
+        $this->assertSame(5, curl_getinfo($client, CURLINFO_SIZE_DOWNLOAD_T));
+
+        curl_setopt($client, CURLOPT_URL, $origin . '/binary');
+        $this->assertSame(self::BINARY_CONTENTS, curl_exec($client));
+        $this->assertSame(0, curl_getinfo($client, CURLINFO_NUM_CONNECTS));
     }
 
     public function testHttpTwoPingWhileALargeResponseWaitsForTheClientDoesNotKillTheWorker(): void
