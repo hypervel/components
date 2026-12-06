@@ -15,6 +15,7 @@ use IteratorAggregate;
 use JsonSerializable;
 use Traversable;
 
+use function array_first;
 use function count;
 
 class RerankingResponse implements Arrayable, Countable, IteratorAggregate, JsonSerializable
@@ -38,7 +39,7 @@ class RerankingResponse implements Arrayable, Countable, IteratorAggregate, Json
      */
     public function first(): ?RankedDocument
     {
-        return $this->results[0] ?? null;
+        return array_first($this->results);
     }
 
     /**

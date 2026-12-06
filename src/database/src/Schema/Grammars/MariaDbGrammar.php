@@ -6,6 +6,7 @@ namespace Hypervel\Database\Schema\Grammars;
 
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Fluent;
+use Override;
 
 use function in_array;
 use function sprintf;
@@ -13,6 +14,32 @@ use function strtolower;
 
 class MariaDbGrammar extends MySqlGrammar
 {
+    /**
+     * Compile the query to determine the columns.
+     *
+     * MariaDB stores JSON columns as LONGTEXT with a JSON_VALID check constraint.
+     */
+    #[Override]
+    public function compileColumns(?string $schema, string $table): string
+    {
+        $isJson = "c.data_type = 'longtext' and exists (select 1 from information_schema.check_constraints k "
+            . 'where k.constraint_schema = c.table_schema and k.table_name = c.table_name '
+            . "and k.check_clause in (concat('json_valid(`', replace(c.column_name, '`', '``'), '`)'), "
+            . "concat('json_valid(\"', replace(c.column_name, '\"', '\"\"'), '\")')))";
+
+        return sprintf(
+            "select c.column_name as `name`, if({$isJson}, 'json', c.data_type) as `type_name`, "
+            . "if({$isJson}, 'json', c.column_type) as `type`, "
+            . 'c.collation_name as `collation`, c.is_nullable as `nullable`, '
+            . 'c.column_default as `default`, c.column_comment as `comment`, '
+            . 'c.generation_expression as `expression`, c.extra as `extra` '
+            . 'from information_schema.columns c where c.table_schema = %s and c.table_name = %s '
+            . 'order by c.ordinal_position asc',
+            $schema !== null ? $this->quoteString($schema) : 'schema()',
+            $this->quoteString($table)
+        );
+    }
+
     /**
      * Create the column definition for a uuid type.
      */

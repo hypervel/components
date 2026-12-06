@@ -170,7 +170,128 @@ class StdioTransportTest extends TestCase
         }
     }
 
-    public function testIncompleteOutputReportsABoundedDiagnosticTailAndDisconnects(): void
+    public function testTimesAResponseFromItsRequestNotFromTheLastOutputOfTheServer(): void
+    {
+        $transport = new StdioTransport(PHP_BINARY, ['-r', 'while (($line = fgets(STDIN)) !== false) { echo $line; }']);
+        $transport->setTimeoutSeconds(10.0);
+
+        try {
+            $transport->connect();
+            $transport->send('first');
+
+            $this->assertSame("first\n", $transport->receive());
+
+            $transport->setTimeoutSeconds(0.5);
+            usleep(1_000_000);
+
+            $transport->send('second');
+
+            $this->assertSame("second\n", $transport->receive());
+        } finally {
+            $transport->disconnect();
+        }
+    }
+
+    /**
+     * @param array<int, string> $args
+     */
+    #[TestWith([['-r', 'sleep(5);']], 'silent')]
+    #[TestWith([['-r', 'for ($i = 0; $i < 50; $i++) { fwrite(STDERR, PHP_EOL); usleep(100000); }']], 'writing to stderr')]
+    #[TestWith([['-r', 'for ($i = 0; $i < 50; $i++) { echo "x"; usleep(100000); }']], 'writing an unfinished line')]
+    public function testTimesOutAServerThatDoesNotAnswer(array $args): void
+    {
+        $transport = new StdioTransport(PHP_BINARY, $args);
+        $transport->setTimeoutSeconds(0.5);
+        $caught = null;
+
+        try {
+            $transport->connect();
+            $transport->send('anybody there?');
+            $startedAt = microtime(true);
+
+            try {
+                $transport->receive();
+            } catch (TimeoutException $exception) {
+                $caught = $exception;
+            }
+
+            $elapsed = microtime(true) - $startedAt;
+        } finally {
+            $transport->disconnect();
+        }
+
+        $this->assertInstanceOf(TimeoutException::class, $caught);
+        $this->assertSame('Timed out while waiting for server response.', $caught->getMessage());
+        $this->assertGreaterThanOrEqual(0.5, $elapsed);
+        $this->assertLessThan(2.0, $elapsed);
+    }
+
+    public function testWaitsForAsLongAsItTakesWhenTheTimeoutIsZero(): void
+    {
+        $transport = new StdioTransport(PHP_BINARY, ['-r', 'fwrite(STDERR, "preparing response\n"); usleep(300000); echo fgets(STDIN);']);
+        $transport->setTimeoutSeconds(0);
+
+        try {
+            $transport->connect();
+            $transport->send('slow');
+
+            $this->assertSame("slow\n", $transport->receive());
+        } finally {
+            $transport->disconnect();
+        }
+    }
+
+    public function testKeepsOutputTheServerWritesBetweenRequests(): void
+    {
+        $transport = new StdioTransport(PHP_BINARY, ['-r', 'while (($line = fgets(STDIN)) !== false) { echo $line; usleep(100000); echo "late\n"; }']);
+        $transport->setTimeoutSeconds(10.0);
+
+        try {
+            $transport->connect();
+            $transport->send('first');
+
+            $this->assertSame("first\n", $transport->receive());
+
+            usleep(500_000);
+
+            $transport->send('second');
+
+            $this->assertSame("late\n", $transport->receive());
+            $this->assertSame("second\n", $transport->receive());
+        } finally {
+            $transport->disconnect();
+        }
+    }
+
+    public function testDoesNotKeepTheOutputItHasAlreadyReturned(): void
+    {
+        $transport = new class(PHP_BINARY, ['-r', 'while (($line = fgets(STDIN)) !== false) { fwrite(STDERR, "log\n"); echo $line; }']) extends StdioTransport {
+            /**
+             * Get the running subprocess.
+             */
+            public function process(): ?Process
+            {
+                return $this->process;
+            }
+        };
+        $transport->setTimeoutSeconds(10.0);
+
+        try {
+            $transport->connect();
+
+            foreach (['first', 'second'] as $message) {
+                $transport->send($message);
+
+                $this->assertSame("{$message}\n", $transport->receive());
+                $this->assertSame('', $transport->process()?->getOutput());
+                $this->assertSame('', $transport->process()?->getErrorOutput());
+            }
+        } finally {
+            $transport->disconnect();
+        }
+    }
+
+    public function testReportsTheStderrOfAServerThatExitsBeforeAnswering(): void
     {
         $transport = new InspectableStdioTransport('incomplete');
         $caught = null;
@@ -185,52 +306,10 @@ class StdioTransportTest extends TestCase
         }
 
         $this->assertInstanceOf(ClientException::class, $caught);
-        $this->assertStringContainsString('closed its output before sending a complete response', $caught->getMessage());
+        $this->assertStringContainsString('closed its output before sending a complete response. stderr: ', $caught->getMessage());
         $this->assertStringEndsWith(':diagnostic-tail', $caught->getMessage());
         $this->assertStringNotContainsString('discarded-prefix:', $caught->getMessage());
         $this->assertLessThan(8500, strlen($caught->getMessage()));
-    }
-
-    public function testSilentProcessTimesOut(): void
-    {
-        $transport = new InspectableStdioTransport('silent');
-        $transport->setTimeoutSeconds(0.05);
-
-        try {
-            $transport->connect();
-            $this->expectException(TimeoutException::class);
-            $this->expectExceptionMessage('Timed out while waiting for server response.');
-            $transport->receive();
-        } finally {
-            $transport->disconnect();
-        }
-    }
-
-    public function testStderrDoesNotExtendTheResponseTimeout(): void
-    {
-        $transport = new InspectableStdioTransport('noisy');
-        $transport->setTimeoutSeconds(0.2);
-
-        try {
-            $transport->connect();
-            $this->expectException(TimeoutException::class);
-            $transport->receive();
-        } finally {
-            $transport->disconnect();
-        }
-    }
-
-    public function testZeroTimeoutAllowsADelayedResponseAfterStderr(): void
-    {
-        $transport = new InspectableStdioTransport('delayed');
-        $transport->setTimeoutSeconds(0);
-
-        try {
-            $transport->connect();
-            $this->assertSame("ready\n", $transport->receive());
-        } finally {
-            $transport->disconnect();
-        }
     }
 
     #[TestWith([false, false], 'direct disconnect')]
@@ -246,8 +325,8 @@ class StdioTransportTest extends TestCase
         $process->allows('stop')->with(0.0)->returns(0);
 
         if ($receive) {
-            $process->expects('getLastOutputTime')->returns(microtime(true));
-            $process->expects('setIdleTimeout');
+            $process->expects('getStartTime')->returns(microtime(true));
+            $process->expects('setTimeout');
             $process->expects('getIterator')->resolves(static function (): Generator {
                 yield from [];
             });

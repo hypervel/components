@@ -36,7 +36,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 
 use function array_column;
+use function array_filter;
 use function array_map;
+use function array_slice;
+use function array_values;
 use function base64_encode;
 use function file_put_contents;
 use function json_encode;
@@ -374,9 +377,9 @@ class BedrockTextGatewayTest extends TestCase
                 : Document::fromString('document contents', 'text/plain')->as($name),
             $names,
         );
-        $blocks = textGateway()->callMapAttachments(new Collection($documents));
+        $formatted = textGateway()->callFormatMessages([new UserMessage('here', $documents)]);
 
-        $this->assertSame($expected, array_column(array_column($blocks, 'document'), 'name'));
+        $this->assertSame($expected, array_column(array_column(array_slice($formatted[0]['content'], 1), 'document'), 'name'));
     }
 
     /**
@@ -390,7 +393,46 @@ class BedrockTextGatewayTest extends TestCase
             'unnamed and explicit' => [[null, null, 'document'], ['document', 'document (2)', 'document (3)']],
             'existing suffix' => [['report (2).pdf', 'report.pdf', 'report.docx'], ['report (2)', 'report', 'report (3)']],
             'long names' => [[$longName . 'a.pdf', $longName . 'b.pdf'], [$longName, str_repeat('a', 196) . ' (2)']],
+            'unique names' => [['passport.pdf', 'visa.pdf'], ['passport', 'visa']],
         ];
+    }
+
+    public function testRepeatedDocumentNamesAreNumberedAcrossMessages(): void
+    {
+        $pdf = static function (?string $name = null): Base64Document {
+            $document = new Base64Document(base64_encode('pdf-bytes'), 'application/pdf');
+
+            return $name === null ? $document : $document->as($name);
+        };
+
+        $formatted = textGateway()->callFormatMessages([
+            new UserMessage('first', [$pdf('KYC.pdf'), $pdf('KYC.pdf'), $pdf()]),
+            new AssistantMessage('Got them.'),
+            new UserMessage('second', [$pdf('kyc.pdf'), $pdf(), $pdf('KYC (2).pdf')]),
+        ]);
+
+        $names = static fn (array $message): array => array_values(array_filter(array_map(
+            static fn (array $block): ?string => $block['document']['name'] ?? null,
+            $message['content'],
+        )));
+
+        $this->assertSame(['KYC', 'KYC (2)', 'document'], $names($formatted[0]));
+        $this->assertSame(['kyc (3)', 'document (2)', 'KYC (2) (2)'], $names($formatted[2]));
+    }
+
+    public function testDocumentNamesInEarlierMessagesDoNotChangeWhenAMessageIsAdded(): void
+    {
+        $pdf = static fn (string $name): Base64Document => (new Base64Document(base64_encode('pdf-bytes'), 'application/pdf'))->as($name);
+
+        $history = [
+            new UserMessage('first', [$pdf('report.pdf'), $pdf('report.pdf')]),
+            new AssistantMessage('Read both.'),
+        ];
+
+        $before = textGateway()->callFormatMessages($history);
+        $after = textGateway()->callFormatMessages([...$history, new UserMessage('second', [$pdf('report (2).pdf')])]);
+
+        $this->assertSame($before, array_slice($after, 0, 2));
     }
 
     public function testS3DocumentAttachmentIsSentAsS3LocationReference(): void

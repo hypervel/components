@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Ai\Feature\Providers\ElevenLabs;
 
 use GuzzleHttp\Promise\PromiseInterface;
+use Hypervel\Ai\Files\Audio;
 use Hypervel\Ai\Transcription;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Http\Client\Request;
@@ -37,6 +38,33 @@ class TranscriptionTest extends TestCase
             && collect($request->data())->contains(fn (array $part): bool => $part['name'] === 'model_id' && $part['contents'] === 'scribe_v2')
             && collect($request->data())->contains(fn (array $part): bool => $part['name'] === 'language_code' && $part['contents'] === 'en')
             && collect($request->data())->contains(fn (array $part): bool => $part['name'] === 'diarize' && $part['contents'] === 'false'));
+    }
+
+    public function testTranscriptionSendsARemoteAudioUrlAsSourceUrlInsteadOfDownloadingTheFile(): void
+    {
+        Http::fake(['*' => $this->fakeElevenTranscriptionResponse()]);
+
+        Transcription::of(Audio::fromUrl('https://example.com/audio.mp3'))
+            ->generate(provider: 'eleven', model: 'scribe_v2');
+
+        Http::assertSentCount(1);
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.elevenlabs.io/v1/speech-to-text'
+            && $request->isMultipart()
+            && collect($request->data())->contains(fn (array $part): bool => $part['name'] === 'source_url' && $part['contents'] === 'https://example.com/audio.mp3')
+            && collect($request->data())->contains(fn (array $part): bool => $part['name'] === 'model_id' && $part['contents'] === 'scribe_v2')
+            && ! collect($request->data())->contains(fn (array $part): bool => $part['name'] === 'file'));
+    }
+
+    public function testTranscriptionUploadsLocalAudioAsAFileWithoutASourceUrl(): void
+    {
+        Http::fake(['*' => $this->fakeElevenTranscriptionResponse()]);
+
+        Transcription::fromPath(__DIR__ . '/../../../../Integration/Ai/Fixtures/audio.mp3')
+            ->generate(provider: 'eleven', model: 'scribe_v2');
+
+        Http::assertSent(fn (Request $request): bool => $request->isMultipart()
+            && collect($request->data())->contains(fn (array $part): bool => $part['name'] === 'file')
+            && ! collect($request->data())->contains(fn (array $part): bool => $part['name'] === 'source_url'));
     }
 
     public function testTranscriptionRequestSendsDiarizeTrueWhenEnabled(): void

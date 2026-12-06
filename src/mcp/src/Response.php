@@ -9,13 +9,16 @@ use Hypervel\Mcp\Enums\Role;
 use Hypervel\Mcp\Schema\Icon;
 use Hypervel\Mcp\Server\Content\Audio;
 use Hypervel\Mcp\Server\Content\Blob;
+use Hypervel\Mcp\Server\Content\EmbeddedResource;
 use Hypervel\Mcp\Server\Content\Image;
 use Hypervel\Mcp\Server\Content\Notification;
 use Hypervel\Mcp\Server\Content\ResourceLink;
 use Hypervel\Mcp\Server\Content\StructuredContentText;
 use Hypervel\Mcp\Server\Content\Text;
 use Hypervel\Mcp\Server\Contracts\Content;
+use Hypervel\Mcp\Server\Contracts\HasUriTemplate;
 use Hypervel\Mcp\Server\Resource as McpResource;
+use Hypervel\Mcp\Server\ResourceInvoker;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Facades\Storage;
 use Hypervel\Support\Traits\Conditionable;
@@ -24,7 +27,9 @@ use InvalidArgumentException;
 use JsonException;
 use League\Flysystem\UnableToReadFile;
 
+use function array_filter;
 use function array_merge;
+use function base64_encode;
 use function file_exists;
 use function is_string;
 use function is_subclass_of;
@@ -218,6 +223,10 @@ class Response
             $uri = Container::getInstance()->make($uri);
         }
 
+        if ($uri instanceof HasUriTemplate) {
+            throw new InvalidArgumentException('Resource links require a concrete URI. Pass the resolved URI string for resource templates.');
+        }
+
         $link = match (true) {
             $uri instanceof ResourceLink => $uri,
             $uri instanceof McpResource => (new ResourceLink(
@@ -243,6 +252,68 @@ class Response
         };
 
         return new static($link);
+    }
+
+    /**
+     * Create a response embedding a resource's contents, read through its handler.
+     *
+     * @param class-string<McpResource>|McpResource $resource
+     * @param array<string, mixed> $arguments
+     * @param array<string, mixed> $annotations
+     */
+    public static function embeddedResource(string|McpResource $resource, array $arguments = [], array $annotations = []): static
+    {
+        if (is_string($resource)) {
+            $resource = is_subclass_of($resource, McpResource::class)
+                ? Container::getInstance()->make($resource)
+                : throw new InvalidArgumentException("Embedded resources require a Resource class or instance, [{$resource}] given. Use Response::text(...)->asResource(\$uri) to embed contents under a URI.");
+        }
+
+        if ($resource instanceof HasUriTemplate) {
+            $uri = $resource->uriTemplate()->expand($arguments);
+        } elseif ($arguments !== []) {
+            throw new InvalidArgumentException('Only resource templates accept arguments when embedded.');
+        } else {
+            $uri = $resource->uri();
+        }
+
+        $invoker = new ResourceInvoker;
+
+        return $invoker->readUsing($resource, $uri, function (Response $response) use ($invoker, $resource, $uri, $annotations): static {
+            if ($response->isError()) {
+                return new static($response->content(), $response->role(), isError: true);
+            }
+
+            return new static(new EmbeddedResource(
+                $invoker->contents($resource, $uri, $response),
+                array_merge($resource->annotations(), $annotations),
+            ));
+        });
+    }
+
+    /**
+     * Embed this text or binary content as a resource with the given URI.
+     *
+     * @param array<string, mixed> $annotations
+     */
+    public function asResource(string $uri, ?string $mimeType = null, array $annotations = []): static
+    {
+        $content = $this->content;
+
+        $contents = match (true) {
+            $content instanceof Text => ['text' => (string) $content],
+            $content instanceof Blob => ['blob' => base64_encode((string) $content)],
+            default => throw new InvalidArgumentException(class_basename($content) . ' content may not be embedded as a resource.'),
+        };
+
+        return new static(new EmbeddedResource(
+            $content->mergeMeta(array_filter([
+                'uri' => $uri,
+                'mimeType' => $mimeType,
+                ...$contents,
+            ], fn (mixed $value): bool => $value !== null)),
+            $annotations,
+        ), $this->role, $this->isError);
     }
 
     /**

@@ -277,6 +277,9 @@ class ReadAppResourceTest extends TestCase
         $this->assertSame('text/html', $content['mimeType']);
         $this->assertSame(['https://cdn.jsdelivr.net'], $content['_meta']['ui']['csp']['resourceDomains']);
         $this->assertSame(500, $payload['ttlMs']);
+
+        $embedded = Response::embeddedResource($resource, ['format' => 'html']);
+        $this->assertSame($content, $embedded->content()->toArray()['resource']);
     }
 
     /**

@@ -233,6 +233,17 @@ class ConfigPublishCommandTest extends \Hypervel\Testbench\TestCase
         $this->assertStringNotContainsString("Published '{$name}' configuration file.", $tester->getDisplay());
     }
 
+    public function testItCreatesTheConfigDirectoryWhenItDoesNotExist(): void
+    {
+        $this->app->useConfigPath($configPath = $this->app->basePath('config-missing'));
+
+        $this->beforeApplicationDestroyed(fn () => (new Filesystem)->deleteDirectory($configPath));
+
+        $this->artisan('config:publish', ['name' => 'queue'])->assertOk();
+
+        $this->assertFileExists($configPath . '/queue.php');
+    }
+
     /**
      * Get the expected config file names from the foundation config directory.
      *

@@ -53,13 +53,15 @@ class BedrockException
         }
 
         if ($e instanceof BedrockRuntimeException) {
-            return match ($e->getAwsErrorCode()) {
-                'ThrottlingException' => RateLimitedException::forProvider($provider, $e->getStatusCode(), $e),
+            // The SDK reports no error code when neither the error-type header nor a readable body supplies one.
+            return match ($e->getAwsErrorCode() ?? $e->getStatusCode()) {
+                'ThrottlingException', 429 => RateLimitedException::forProvider($provider, $e->getStatusCode(), $e),
                 'ServiceUnavailableException',
                 'ModelNotReadyException',
                 'ModelTimeoutException',
                 'ModelStreamErrorException',
-                'InternalServerException' => new ProviderOverloadedException(
+                'InternalServerException',
+                500, 502, 503, 504 => new ProviderOverloadedException(
                     'AI provider [' . $provider . '] is overloaded or unavailable.',
                     code: $e->getStatusCode(),
                     previous: $e,

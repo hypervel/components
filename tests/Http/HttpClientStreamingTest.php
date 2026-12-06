@@ -620,14 +620,11 @@ class HttpClientStreamingTest extends TestCase
                     },
                 ]);
 
-                $this->assertInstanceOf(RuntimeException::class, $results['reader']);
-
-                if ($native) {
-                    $this->assertSame('The streaming response read timed out.', $results['reader']->getMessage());
-                } else {
-                    $this->assertInstanceOf(TimeoutException::class, $results['reader']);
-                    $this->assertSame('Unable to read from stream: timed out', $results['reader']->getMessage());
-                }
+                $this->assertInstanceOf(TimeoutException::class, $results['reader']);
+                $this->assertSame(
+                    $native ? 'The streaming response read timed out.' : 'Unable to read from stream: timed out',
+                    $results['reader']->getMessage(),
+                );
             } finally {
                 $finished->close();
             }

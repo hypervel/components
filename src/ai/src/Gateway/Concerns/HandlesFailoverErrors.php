@@ -10,8 +10,10 @@ use Hypervel\Ai\Exceptions\InvalidApiKeyException;
 use Hypervel\Ai\Exceptions\ProviderConnectionException;
 use Hypervel\Ai\Exceptions\ProviderOverloadedException;
 use Hypervel\Ai\Exceptions\RateLimitedException;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Http\Client\ConnectionException;
 use Hypervel\Http\Client\RequestException;
+use Hypervel\Http\Client\Response;
 use Throwable;
 
 use function ctype_digit;
@@ -22,6 +24,8 @@ use function strtolower;
 
 trait HandlesFailoverErrors
 {
+    use BuffersErrorResponses;
+
     /**
      * Execute a callback with failoverable error handling.
      *
@@ -35,17 +39,32 @@ trait HandlesFailoverErrors
         try {
             return retry(
                 2,
-                $callback,
+                function () use ($callback): mixed {
+                    try {
+                        return $callback();
+                    } catch (RequestException $exception) {
+                        // The retry checks read the body, so buffer a stream that can't be rewound first.
+                        throw $this->withBufferedBody($exception);
+                    }
+                },
                 fn (int $attempt, Throwable $exception): int => $this->retryAfterSeconds($exception) * 1000,
                 fn (Throwable $exception): bool => $this->retryAfterSeconds($exception) !== null,
             );
         } catch (ConnectionException $connectionException) {
+            if (Coroutine::causedByCancellation($connectionException)) {
+                throw $connectionException;
+            }
+
             throw ProviderConnectionException::forProvider(
                 $providerName,
                 $connectionException->getCode(),
                 $connectionException
             );
         } catch (RequestException $requestException) {
+            if (Coroutine::causedByCancellation($requestException)) {
+                throw $requestException;
+            }
+
             $status = $requestException->response->status();
 
             if ($this->isInvalidApiKey($requestException)) {
@@ -99,6 +118,31 @@ trait HandlesFailoverErrors
 
             throw $requestException;
         }
+    }
+
+    /**
+     * Read a streamed error body into memory so the exception can report what the provider said.
+     */
+    protected function withBufferedBody(RequestException $exception): RequestException
+    {
+        $psrResponse = $exception->response->toPsrResponse();
+
+        if (in_array($psrResponse->getStatusCode(), $this->overloadedStatusCodes(), true)
+            || Coroutine::causedByCancellation($exception)) {
+            return $exception;
+        }
+
+        $buffered = $this->bufferErrorResponse($psrResponse);
+
+        if ($buffered === $psrResponse) {
+            return $exception;
+        }
+
+        $response = new Response($buffered);
+        $response->cookies = $exception->response->cookies;
+        $response->transferStats = $exception->response->transferStats;
+
+        return new RequestException($response, $exception->truncateExceptionsAt);
     }
 
     /**

@@ -6,6 +6,8 @@ namespace Hypervel\Ai\Gateway;
 
 use Closure;
 use Generator;
+use GuzzleHttp\Exception\ResponseTransferException;
+use GuzzleHttp\Psr7\Exception\TimeoutException;
 use Hypervel\Ai\Ai;
 use Hypervel\Ai\AiManager;
 use Hypervel\Ai\Approvals\Approval;
@@ -27,6 +29,7 @@ use Hypervel\Ai\Contracts\Providers\TextProvider;
 use Hypervel\Ai\Contracts\Tool;
 use Hypervel\Ai\Exceptions\ApprovalMismatchException;
 use Hypervel\Ai\Exceptions\NoSuchToolException;
+use Hypervel\Ai\Exceptions\ProviderConnectionException;
 use Hypervel\Ai\Exceptions\StreamErrorException;
 use Hypervel\Ai\Exceptions\ToolExecutionException;
 use Hypervel\Ai\Gateway\Concerns\HandlesToolApprovals;
@@ -79,6 +82,7 @@ use Hypervel\Log\Context\Repository as ContextRepository;
 use Hypervel\Support\ClassMetadataCache;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\DB;
+use Hypervel\Support\Facades\Log;
 use Hypervel\Support\Str;
 use Laravel\SerializableClosure\SerializableClosure;
 use LogicException;
@@ -93,6 +97,7 @@ use function array_reverse;
 use function count;
 use function hrtime;
 use function implode;
+use function in_array;
 use function intdiv;
 use function is_string;
 use function iterator_to_array;
@@ -367,18 +372,33 @@ class TextGenerationLoop
             try {
                 $stepResult = $this->runStep($pending, $middleware, function (PendingStep $step) use ($invocationId, $provider, $previous, $context, $allMessages, $continuationToken, &$attempt): StepResult {
                     return $attempt = $this->attempt($step, $previous, $allMessages, $continuationToken, $context, function (StepContext $stepContext) use ($invocationId, $provider, $step): Generator {
-                        return $this->gateway->generateStreamStep(
-                            $invocationId,
-                            $provider,
-                            $step->model,
-                            $step->instructions,
-                            $step->messages,
-                            $step->tools,
-                            $step->schema,
-                            $step->options,
-                            $step->timeout,
-                            $stepContext,
-                        );
+                        try {
+                            $stream = $this->gateway->generateStreamStep(
+                                $invocationId,
+                                $provider,
+                                $step->model,
+                                $step->instructions,
+                                $step->messages,
+                                $step->tools,
+                                $step->schema,
+                                $step->options,
+                                $step->timeout,
+                                $stepContext,
+                            );
+
+                            // Await the first event here so early transfer failures can trigger failover.
+                            if (! $stream->valid()) {
+                                return $stream->getReturn();
+                            }
+                        } catch (ResponseTransferException|TimeoutException $exception) {
+                            if (Coroutine::causedByCancellation($exception)) {
+                                throw $exception;
+                            }
+
+                            throw ProviderConnectionException::forProvider($provider->name(), $exception->getCode(), $exception);
+                        }
+
+                        return yield from $stream;
                     });
                 });
 
@@ -1528,14 +1548,14 @@ class TextGenerationLoop
     }
 
     /**
-     * Drop provider tools the provider cannot run, unwrapping tool search into its deferred tools.
+     * Drop and log provider tools the provider cannot run, unwrapping tool search into its deferred tools.
      *
      * @param array<ProviderTool|Tool> $tools
      * @return array<ProviderTool|Tool>
      */
     protected function toolsSupportedBy(TextProvider $provider, array $tools): array
     {
-        return (new Collection($tools))->flatMap(fn (mixed $tool): array => match (true) {
+        $supported = (new Collection($tools))->flatMap(fn (mixed $tool): array => match (true) {
             $tool instanceof CodeExecution => $provider instanceof SupportsCodeExecution ? [$tool] : [],
             $tool instanceof FileSearch => $provider instanceof SupportsFileSearch ? [$tool] : [],
             $tool instanceof ToolSearch => $provider instanceof SupportsToolSearch ? [$tool] : $tool->tools,
@@ -1544,5 +1564,15 @@ class TextGenerationLoop
             $tool instanceof ProviderTool => [],
             default => [$tool],
         })->all();
+
+        $skipped = (new Collection($tools))
+            ->filter(fn (mixed $tool): bool => $tool instanceof ProviderTool && ! $tool instanceof ToolSearch && ! in_array($tool, $supported, true))
+            ->map(fn (ProviderTool $tool): string => class_basename($tool));
+
+        if ($skipped->isNotEmpty()) {
+            Log::warning('AI provider [' . $provider->name() . '] skipped provider tools it does not support: [' . $skipped->implode(', ') . '].');
+        }
+
+        return $supported;
     }
 }

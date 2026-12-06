@@ -19,6 +19,7 @@ use Hypervel\Mcp\Server\Tool;
 use Hypervel\Mcp\Transport\JsonRpcRequest;
 use Hypervel\Mcp\Transport\JsonRpcResponse;
 use Hypervel\Tests\Mcp\Fixtures\CurrentTimeTool;
+use Hypervel\Tests\Mcp\Fixtures\EmbeddedResourceTool;
 use Hypervel\Tests\Mcp\Fixtures\ResourceLinkTool;
 use Hypervel\Tests\Mcp\Fixtures\ResponseFactoryWithStructuredContentTool;
 use Hypervel\Tests\Mcp\Fixtures\SayHiTool;
@@ -1029,6 +1030,63 @@ class CallToolTest extends TestCase
                         'priority' => 0.9,
                         'lastModified' => '2026-05-07T12:00:00Z',
                     ],
+                ],
+            ],
+            'isError' => false,
+        ], $payload['result']);
+    }
+
+    public function testReturnsAnEmbeddedResourceContentBlockInTheWirePayload(): void
+    {
+        $request = JsonRpcRequest::from([
+            'jsonrpc' => '2.0',
+            'id' => 1,
+            'method' => 'tools/call',
+            'params' => [
+                'name' => 'embedded-resource-tool',
+                'arguments' => [],
+            ],
+        ]);
+
+        $context = new ServerContext(
+            supportedProtocolVersions: ['2025-03-26'],
+            serverCapabilities: [],
+            implementation: new Implementation('Test Server', '1.0.0'),
+            instructions: 'Test instructions',
+            maxPaginationLength: 50,
+            defaultPaginationLength: 10,
+            tools: [EmbeddedResourceTool::class],
+            resources: [],
+            prompts: [],
+        );
+
+        CoroutineContext::set(Request::class, $request->toRequest());
+
+        $payload = (new CallTool)->handle($request, $context)->toArray();
+
+        $this->assertSame(1, $payload['id']);
+        $this->assertSame([
+            'content' => [
+                [
+                    'type' => 'text',
+                    'text' => 'Here are the notes.',
+                ],
+                [
+                    'type' => 'resource',
+                    'resource' => [
+                        'text' => "# Daily Plan\n\n- [ ] Task 1\n- [ ] Task 2\n- [ ] Task 3",
+                        'uri' => 'file://resources/daily-plan.md',
+                        'mimeType' => 'text/markdown',
+                    ],
+                ],
+                [
+                    'type' => 'resource',
+                    'resource' => [
+                        'uri' => 'file:///notes/standup.md',
+                        'mimeType' => 'text/markdown',
+                        'text' => '# Standup',
+                    ],
+                    'annotations' => ['audience' => ['assistant']],
                 ],
             ],
             'isError' => false,

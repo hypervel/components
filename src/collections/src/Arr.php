@@ -21,10 +21,10 @@ use function abs;
 use function array_all;
 use function array_any;
 use function array_combine;
+use function array_fill_keys;
 use function array_filter;
 use function array_find_key;
 use function array_first;
-use function array_flip;
 use function array_intersect_key;
 use function array_is_list;
 use function array_key_exists;
@@ -170,10 +170,25 @@ class Arr
         $results = [[]];
 
         foreach ($arrays as $index => $array) {
+            if ($results === []) {
+                break;
+            }
+
+            // Snapshot yielded values so a single-use dimension can be replayed even if it yields references.
+            if (is_array($array)) {
+                $values = $array;
+            } else {
+                $values = [];
+
+                foreach ($array as $value) {
+                    $values[] = $value;
+                }
+            }
+
             $append = [];
 
             foreach ($results as $product) {
-                foreach ($array as $item) {
+                foreach ($values as $item) {
                     $product[$index] = $item;
 
                     $append[] = $product;
@@ -456,7 +471,7 @@ class Arr
         foreach ($keys as $key) {
             // if the exact key exists in the top-level, remove it
             if (static::exists($array, $key)) {
-                unset($array[$key]);
+                unset($array[is_float($key) && is_array($array) ? (string) $key : $key]);
 
                 continue;
             }
@@ -542,7 +557,7 @@ class Arr
         }
 
         if (static::exists($array, $key)) {
-            return $array[$key];
+            return $array[is_float($key) && is_array($array) ? (string) $key : $key];
         }
 
         if (! str_contains((string) $key, '.')) {
@@ -774,7 +789,7 @@ class Arr
      */
     public static function only(array $array, array|string|int|float|null $keys): array
     {
-        return array_intersect_key($array, array_flip((array) $keys));
+        return array_intersect_key($array, array_fill_keys((array) $keys, true));
     }
 
     /**
@@ -800,10 +815,12 @@ class Arr
             $result = [];
 
             foreach ($keys as $key) {
+                $resultKey = is_float($key) ? (string) $key : $key;
+
                 if (Arr::accessible($item) && Arr::exists($item, $key)) {
-                    $result[$key] = $item[$key];
+                    $result[$resultKey] = $item[is_array($item) ? $resultKey : $key];
                 } elseif (is_object($item) && isset($item->{$key})) {
-                    $result[$key] = $item->{$key};
+                    $result[$resultKey] = $item->{$key};
                 }
             }
 

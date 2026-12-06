@@ -24,8 +24,7 @@ class ActivityLogMigrationDatabaseTest extends TestCase
         $connection = $this->app->make(DatabaseManager::class)->connection();
         $driver = $connection->getDriverName();
         [$jsonType, $morphType] = match ($driver) {
-            'mysql' => ['json', 'bigint'],
-            'mariadb' => ['longtext', 'bigint'],
+            'mysql', 'mariadb' => ['json', 'bigint'],
             'pgsql' => ['jsonb', 'int8'],
         };
 

@@ -9,6 +9,7 @@ use Hypervel\Ai\Contracts\Gateway\AudioGateway;
 use Hypervel\Ai\Contracts\Gateway\TranscriptionGateway;
 use Hypervel\Ai\Contracts\Providers\AudioProvider;
 use Hypervel\Ai\Contracts\Providers\TranscriptionProvider;
+use Hypervel\Ai\Files\RemoteAudio;
 use Hypervel\Ai\Responses\AudioResponse;
 use Hypervel\Ai\Responses\Data\Meta;
 use Hypervel\Ai\Responses\Data\TranscriptionSegment;
@@ -86,9 +87,12 @@ class ElevenLabsGateway implements AudioGateway, TranscriptionGateway
 
         $response = $this->withErrorHandling($provider->name(), fn () => $this->client($provider, $timeout)
             ->withQueryParameters($query)
-            ->attach('file', $audio->content(), 'file', array_filter(['Content-Type' => $audio->mimeType()]))
+            ->asMultipart()
+            ->when(! $audio instanceof RemoteAudio, fn (PendingRequest $request): PendingRequest => $request
+                ->attach('file', $audio->content(), 'file', array_filter(['Content-Type' => $audio->mimeType()])))
             ->post('speech-to-text', array_merge($body, array_filter([
                 'model_id' => $model,
+                'source_url' => $audio instanceof RemoteAudio ? $audio->url : null,
                 'language_code' => $language,
                 'diarize' => $diarize ? 'true' : 'false',
             ])))->throw());

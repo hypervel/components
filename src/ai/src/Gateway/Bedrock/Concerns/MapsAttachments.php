@@ -42,46 +42,26 @@ trait MapsAttachments
      */
     protected function mapAttachments(Collection $attachments): array
     {
-        $names = [];
-
-        return $attachments->map(function (File|UploadedFile $attachment) use (&$names): array {
-            $block = match (true) {
-                $attachment instanceof Base64Document,
-                $attachment instanceof LocalDocument,
-                $attachment instanceof S3Document,
-                $attachment instanceof StoredDocument => $this->buildDocumentBlock($attachment),
-                $attachment instanceof Base64Image => $this->buildImageBlock($attachment, $attachment->content()),
-                $attachment instanceof LocalImage => $this->buildImageBlock($attachment, file_get_contents($attachment->path)),
-                $attachment instanceof StoredImage => $this->buildImageBlock(
-                    $attachment,
-                    Storage::disk($attachment->disk)->get($attachment->path),
-                ),
-                $attachment instanceof RemoteDocument,
-                $attachment instanceof RemoteImage => throw new InvalidArgumentException(
-                    'Remote attachments are not supported by Bedrock; download the file and pass it as a Base64, Local, or Stored attachment.'
-                ),
-                $attachment instanceof ProviderDocument,
-                $attachment instanceof ProviderImage => throw new InvalidArgumentException(
-                    'Provider-stored attachments are not supported by Bedrock.'
-                ),
-                default => throw new InvalidArgumentException('Unsupported attachment type [' . $attachment::class . '].'),
-            };
-
-            if (isset($block['document'])) {
-                $baseName = $name = $block['document']['name'];
-                $number = 2;
-
-                // Converse rejects duplicate names within one message, including sanitized collisions.
-                while (isset($names[$name])) {
-                    $suffix = ' (' . $number++ . ')';
-                    $name = rtrim(substr($baseName, 0, self::MAX_DOCUMENT_NAME_LENGTH - strlen($suffix))) . $suffix;
-                }
-
-                $block['document']['name'] = $name;
-                $names[$name] = true;
-            }
-
-            return $block;
+        return $attachments->map(fn (File|UploadedFile $attachment): array => match (true) {
+            $attachment instanceof Base64Document,
+            $attachment instanceof LocalDocument,
+            $attachment instanceof S3Document,
+            $attachment instanceof StoredDocument => $this->buildDocumentBlock($attachment),
+            $attachment instanceof Base64Image => $this->buildImageBlock($attachment, $attachment->content()),
+            $attachment instanceof LocalImage => $this->buildImageBlock($attachment, file_get_contents($attachment->path)),
+            $attachment instanceof StoredImage => $this->buildImageBlock(
+                $attachment,
+                Storage::disk($attachment->disk)->get($attachment->path),
+            ),
+            $attachment instanceof RemoteDocument,
+            $attachment instanceof RemoteImage => throw new InvalidArgumentException(
+                'Remote attachments are not supported by Bedrock; download the file and pass it as a Base64, Local, or Stored attachment.'
+            ),
+            $attachment instanceof ProviderDocument,
+            $attachment instanceof ProviderImage => throw new InvalidArgumentException(
+                'Provider-stored attachments are not supported by Bedrock.'
+            ),
+            default => throw new InvalidArgumentException('Unsupported attachment type [' . $attachment::class . '].'),
         })->all();
     }
 
@@ -153,7 +133,7 @@ trait MapsAttachments
      * Build a Bedrock-compliant document name.
      *
      * Bedrock limits names to 200 characters containing alphanumerics, whitespace,
-     * hyphens, parentheses, and square brackets. mapAttachments resolves duplicates.
+     * hyphens, parentheses, and square brackets. ensureUniqueDocumentNames resolves duplicates.
      */
     protected function getDocumentName(Document $document): string
     {
@@ -162,6 +142,37 @@ trait MapsAttachments
         $name = preg_replace('/[^A-Za-z0-9\-\(\)\[\] ]+/', '-', $name);
 
         return trim(substr((string) preg_replace('/\s+/', ' ', (string) $name), 0, self::MAX_DOCUMENT_NAME_LENGTH)) ?: 'document';
+    }
+
+    /**
+     * Number every repeat of a document name in message order ("report", "report (2)"), as Converse rejects duplicates anywhere in a request.
+     *
+     * @param array<int, array<string, mixed>> $messages
+     * @return array<int, array<string, mixed>>
+     */
+    protected function ensureUniqueDocumentNames(array $messages): array
+    {
+        $used = [];
+
+        foreach ($messages as $messageIndex => $message) {
+            foreach ($message['content'] ?? [] as $blockIndex => $block) {
+                if (! isset($block['document']['name'])) {
+                    continue;
+                }
+
+                $baseName = $name = $block['document']['name'];
+
+                for ($number = 2; isset($used[strtolower($name)]); ++$number) {
+                    $suffix = " ({$number})";
+                    $name = rtrim(substr($baseName, 0, self::MAX_DOCUMENT_NAME_LENGTH - strlen($suffix))) . $suffix;
+                }
+
+                $used[strtolower($name)] = true;
+                $messages[$messageIndex]['content'][$blockIndex]['document']['name'] = $name;
+            }
+        }
+
+        return $messages;
     }
 
     /**

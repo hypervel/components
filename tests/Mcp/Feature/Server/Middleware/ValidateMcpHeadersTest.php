@@ -251,6 +251,43 @@ class ValidateMcpHeadersTest extends TestCase
         $this->assertSame('Header mismatch: The [Mcp-Name] header value [=?base64?' . base64_encode("a\nb") . "?=] does not match the request body value [{$message['params']['name']}].", $response->json('error.message'));
     }
 
+    #[DataProvider('taskMethods')]
+    public function testValidatesTheNameHeaderOfTaskRequestsAgainstTheTaskId(string $method): void
+    {
+        $message = [
+            'jsonrpc' => '2.0',
+            'id' => 7,
+            'method' => $method,
+            'params' => ['taskId' => 'task-123', '_meta' => protocolMeta()],
+        ];
+
+        $this->assertSame('task-123', mcpHeaders($message)['Mcp-Name'] ?? null);
+
+        $this->postJson('test-mcp', $message, mcpHeaders($message))
+            ->assertStatus(404)
+            ->assertJsonPath('error.code', -32601);
+
+        $this->postJson('test-mcp', $message, [...mcpHeaders($message), 'Mcp-Name' => 'task-456'])
+            ->assertStatus(400)
+            ->assertJsonPath('error.code', -32020)
+            ->assertJsonPath('error.message', 'Header mismatch: The [Mcp-Name] header value [task-456] does not match the request body value [task-123].');
+
+        $headers = mcpHeaders($message);
+        unset($headers['Mcp-Name']);
+
+        $this->postJson('test-mcp', $message, $headers)
+            ->assertStatus(400)
+            ->assertJsonPath('error.message', 'Header mismatch: The [Mcp-Name] header is required.');
+    }
+
+    /**
+     * Provide the task methods that target a task id.
+     */
+    public static function taskMethods(): array
+    {
+        return [['tasks/get'], ['tasks/update'], ['tasks/cancel']];
+    }
+
     public function testDoesNotRequireANameHeaderForMethodsWithoutANamedTarget(): void
     {
         $message = listToolsMessage();

@@ -747,6 +747,27 @@ You may also pass a registered resource class or instance, which will automatica
 return Response::resourceLink(new WeatherForecastResource);
 ```
 
+Resource templates have no single URI to link, so pass the resolved URI string when linking to one of their resources.
+
+<a name="embedded-resource-responses"></a>
+#### Embedded Resource Responses
+
+To include a resource's contents directly in a tool or prompt response, use the `embeddedResource` method. The resource's `handle` method is called to read its contents, and the resource's annotations are merged with any you provide:
+
+```php
+return Response::embeddedResource(WeatherForecastResource::class);
+
+return Response::embeddedResource(UserFileResource::class, ['userId' => 42, 'fileId' => 'notes.md'], annotations: ['priority' => 0.8]);
+```
+
+For resource templates, the arguments are percent-encoded into the URI. The handler receives the variables matched from that URI, just as it would for a client reading the resource. Its request also includes the calling request's metadata. The handler must return exactly one content item. If it returns an error, that error is returned to the caller.
+
+You may also embed text or binary content under a URI without defining a resource by calling `asResource` on a text or blob response:
+
+```php
+return Response::text('# Standup Notes')->asResource('file:///notes/standup.md', 'text/markdown');
+```
+
 <a name="multiple-content-responses"></a>
 #### Multiple Content Responses
 
@@ -1244,6 +1265,8 @@ new UriTemplate('file://users/{userId}');
 new UriTemplate('file://users/{userId}/files/{fileId}');
 new UriTemplate('https://api.example.com/{version}/{resource}/{id}');
 ```
+
+When several placeholders share a URI segment, choose a separator that cannot occur in their URL-encoded values so the handler can distinguish them.
 
 <a name="accessing-template-variables"></a>
 #### Accessing Template Variables

@@ -182,7 +182,7 @@ class JsonRpcRequest
     }
 
     /**
-     * Get the tool, prompt or resource name.
+     * Get the tool, prompt or resource name, or the task id.
      */
     public function name(): ?string
     {
@@ -213,6 +213,7 @@ class JsonRpcRequest
         return match ($this->method) {
             'tools/call', 'prompts/get' => 'name',
             'resources/read' => 'uri',
+            'tasks/get', 'tasks/update', 'tasks/cancel' => 'taskId',
             default => null,
         };
     }

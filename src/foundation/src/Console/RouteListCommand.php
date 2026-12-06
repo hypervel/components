@@ -46,6 +46,7 @@ use function str_replace;
 use function str_starts_with;
 use function strlen;
 use function strtoupper;
+use function strtr;
 use function substr;
 
 #[AsCommand(name: 'route:list')]
@@ -226,7 +227,12 @@ class RouteListCommand extends Command
         $uri = $route->uri();
 
         foreach ($route->bindingFields() as $parameter => $field) {
-            $uri = str_replace("{{$parameter}}", "{{$parameter}:{$field}}", $uri);
+            if (! empty($field)) {
+                $uri = strtr($uri, [
+                    "{{$parameter}}" => "{{$parameter}:{$field}}",
+                    "{{$parameter}?}" => "{{$parameter}:{$field}?}",
+                ]);
+            }
         }
 
         return $uri;

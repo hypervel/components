@@ -1485,6 +1485,52 @@ class BroadcastManagerTest extends TestCase
 
         $this->assertSame('https://app.test', $publishClaims['iss']);
         $this->assertSame('https://app.test', $publishClaims['client_id']);
+        $this->assertSame('https://hub.test/.well-known/mercure', $publishClaims['aud']);
+    }
+
+    public function testMercureTokensTargetTheUrlTheyAreSentTo(): void
+    {
+        $manager = new BroadcastManager($this->getApp(['app' => ['url' => 'https://app.test']]));
+
+        $hub = $manager->mercure($this->mercureConfig([
+            'url' => 'http://mercure:3000/.well-known/mercure',
+            'public_url' => 'https://hub.test/.well-known/mercure',
+        ]));
+
+        $this->assertSame('https://hub.test/.well-known/mercure', $this->decodeJwtClaims($hub->getFactory()->create())['aud']);
+        $this->assertSame('http://mercure:3000/.well-known/mercure', $this->decodeJwtClaims($hub->getProvider()->getJwt())['aud']);
+    }
+
+    public function testMercureTreatsABlankPublicUrlAsUnset(): void
+    {
+        $manager = new BroadcastManager($this->getApp(['app' => ['url' => 'https://app.test']]));
+
+        $hub = $manager->mercure($this->mercureConfig(['public_url' => '']));
+
+        $this->assertSame('https://hub.test/.well-known/mercure', $hub->getPublicUrl());
+        $this->assertSame($hub->getPublicUrl(), $this->decodeJwtClaims($hub->getFactory()->create())['aud']);
+    }
+
+    public function testMercurePublishTokenTargetsTheResolvedRelativeHubUrl(): void
+    {
+        $manager = new BroadcastManager($this->getApp(['app' => ['url' => 'https://app.test']]));
+
+        $hub = $manager->mercure($this->mercureConfig(['url' => '/.well-known/mercure']));
+
+        $this->assertStringStartsWith('http', $hub->getUrl());
+        $this->assertSame($hub->getUrl(), $this->decodeJwtClaims($hub->getProvider()->getJwt())['aud']);
+        $this->assertSame($hub->getPublicUrl(), $this->decodeJwtClaims($hub->getFactory()->create())['aud']);
+    }
+
+    public function testMercureSubscriberTokenTargetsTheResolvedRelativePublicUrl(): void
+    {
+        $manager = new BroadcastManager($this->getApp(['app' => ['url' => 'https://app.test']]));
+
+        $hub = $manager->mercure($this->mercureConfig(['public_url' => '/.well-known/mercure']));
+
+        $this->assertStringStartsWith('http', $hub->getPublicUrl());
+        $this->assertSame($hub->getPublicUrl(), $this->decodeJwtClaims($hub->getFactory()->create())['aud']);
+        $this->assertSame('https://hub.test/.well-known/mercure', $this->decodeJwtClaims($hub->getProvider()->getJwt())['aud']);
     }
 
     public function testMercureExplicitClaimsWinOverTheDefaults(): void
@@ -1500,6 +1546,7 @@ class BroadcastManagerTest extends TestCase
         $this->assertSame('https://issuer.test', $claims['iss']);
         $this->assertSame('https://audience.test', $claims['aud']);
         $this->assertSame('my-app', $claims['client_id']);
+        $this->assertSame('https://audience.test', $this->decodeJwtClaims($hub->getProvider()->getJwt())['aud']);
     }
 
     public function testMercureSideSpecificSecretsTakePrecedence(): void
@@ -1519,7 +1566,7 @@ class BroadcastManagerTest extends TestCase
     // The shared audience cases are retained against the remote hub below.
 
     #[DataProvider('mercureAudienceProvider')]
-    public function testMercureAudience(string $appUrl, array $config, string|array $audience): void
+    public function testMercureAudience(string $appUrl, array $config, string|array $audience, ?string $publishAudience = null): void
     {
         $manager = new BroadcastManager($this->getApp(['app' => ['url' => $appUrl]]));
         $hub = $manager->mercure($config + ['url' => '/.well-known/mercure', 'secret' => str_repeat('s', 32)]);
@@ -1528,7 +1575,7 @@ class BroadcastManagerTest extends TestCase
         $publishClaims = $this->decodeJwtClaims($hub->getProvider()->getJwt());
 
         $this->assertSame($audience, $claims['aud']);
-        $this->assertSame($audience, $publishClaims['aud']);
+        $this->assertSame($publishAudience ?? $audience, $publishClaims['aud']);
     }
 
     public static function mercureAudienceProvider(): array
@@ -1556,7 +1603,7 @@ class BroadcastManagerTest extends TestCase
                 'https://app.test', ['public_url' => ''], 'https://app.test/.well-known/mercure',
             ],
             'explicit public URL' => [
-                'https://app.test', ['public_url' => 'https://hub.test/events'], 'https://hub.test/events',
+                'https://app.test', ['public_url' => 'https://hub.test/events'], 'https://hub.test/events', 'https://app.test/.well-known/mercure',
             ],
             'explicit audience' => [
                 'https://app.test', ['claims' => ['aud' => 'urn:mercure:hub']], 'urn:mercure:hub',
@@ -1574,7 +1621,7 @@ class BroadcastManagerTest extends TestCase
 
     #[TestWith(['urn:mercure:one'])]
     #[TestWith([['urn:mercure:one', 'urn:mercure:two']])]
-    public function testMercurePreservesOverriddenAudiences(string|array $audience): void
+    public function testMercureClaimsOverrideSetsTheSubscriberAudience(string|array $audience): void
     {
         $manager = new class($this->getApp(['app' => ['url' => 'https://app.test']]), $audience) extends BroadcastManager {
             /**
@@ -1596,7 +1643,7 @@ class BroadcastManagerTest extends TestCase
         $hub = $manager->mercure($this->mercureConfig(['url' => '/.well-known/mercure']));
 
         $this->assertSame($audience, $this->decodeJwtClaims($hub->getFactory()->create())['aud']);
-        $this->assertSame($audience, $this->decodeJwtClaims($hub->getProvider()->getJwt())['aud']);
+        $this->assertSame($hub->getUrl(), $this->decodeJwtClaims($hub->getProvider()->getJwt())['aud']);
     }
 
     public function testMercureAcceptsAUrlGeneratorContractImplementation(): void

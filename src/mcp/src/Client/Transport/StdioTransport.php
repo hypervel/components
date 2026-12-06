@@ -16,7 +16,6 @@ use Symfony\Component\Process\Process;
 use Throwable;
 
 use function microtime;
-use function str_contains;
 use function strpos;
 use function substr;
 use function trim;
@@ -86,7 +85,7 @@ class StdioTransport implements Transport
     }
 
     /**
-     * Set the maximum idle time while awaiting a response.
+     * Set the maximum time to wait for each response.
      */
     public function setTimeoutSeconds(float $seconds): void
     {
@@ -147,34 +146,24 @@ class StdioTransport implements Transport
      */
     protected function readNextLine(Process $process): string
     {
-        $deadline = $this->timeoutSeconds > 0 ? microtime(true) + $this->timeoutSeconds : null;
-        // Start a fresh wait for retained output, and preserve zero as no timeout.
-        $process->setIdleTimeout($deadline === null ? $this->timeoutSeconds : $deadline - $process->getLastOutputTime());
+        // Time the response from this request, not the server's last output; zero keeps Symfony's no-timeout meaning.
+        $process->setTimeout($this->timeoutSeconds > 0 ? microtime(true) - $process->getStartTime() + $this->timeoutSeconds : $this->timeoutSeconds);
         ConnectionResolver::releaseIdleConnections();
 
         try {
             foreach ($process->getIterator() as $type => $chunk) {
-                if ($deadline !== null) {
-                    $now = microtime(true);
-
-                    if ($type === Process::OUT) {
-                        $deadline = $now + $this->timeoutSeconds;
-                    } elseif ($now >= $deadline) {
-                        throw new ProcessTimedOutException($process, ProcessTimedOutException::TYPE_IDLE);
-                    }
-
-                    // Symfony counts stderr as activity; only protocol output extends this deadline.
-                    $process->setIdleTimeout($deadline - $process->getLastOutputTime());
-                }
-
                 if ($type === Process::ERR) {
                     $this->stderr = substr($this->stderr . $chunk, -self::STDERR_LIMIT);
+
+                    continue;
                 }
 
-                if ($this->bufferUntilNewline($type, $chunk)) {
+                $this->buffer .= $chunk;
+
+                if (($line = $this->popLine()) !== null) {
                     $this->drainErrorOutput($process);
 
-                    return $this->popLine() ?? $this->failWith('Subprocess output stream did not yield a complete line.');
+                    return $line;
                 }
             }
         } catch (ProcessTimedOutException) {
@@ -184,7 +173,7 @@ class StdioTransport implements Transport
         $stderr = trim($this->stderr);
         $suffix = $stderr === '' ? '' : " stderr: {$stderr}";
 
-        return $this->popLine() ?? $this->failWith("Subprocess [{$this->command}] closed its output before sending a complete response.{$suffix}");
+        $this->failWith("Subprocess [{$this->command}] closed its output before sending a complete response.{$suffix}");
     }
 
     /**
@@ -195,20 +184,6 @@ class StdioTransport implements Transport
         // Process status checks and an early return from the iterator both leave stderr in Symfony's buffer.
         $this->stderr = substr($this->stderr . $process->getIncrementalErrorOutput(), -self::STDERR_LIMIT);
         $process->clearErrorOutput();
-    }
-
-    /**
-     * Append standard output and detect a complete message.
-     */
-    protected function bufferUntilNewline(string $type, string $chunk): bool
-    {
-        if ($type !== Process::OUT) {
-            return false;
-        }
-
-        $this->buffer .= $chunk;
-
-        return str_contains($this->buffer, "\n");
     }
 
     /**

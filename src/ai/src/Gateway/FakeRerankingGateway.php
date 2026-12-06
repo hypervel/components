@@ -16,6 +16,7 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\TestsOnly;
 use RuntimeException;
 
+use function array_all;
 use function array_keys;
 use function array_slice;
 use function call_user_func;
@@ -101,7 +102,12 @@ class FakeRerankingGateway implements RerankingGateway
             $response = $this->generateFakeRanking($prompt->documents, $prompt->limit);
         }
 
-        if (is_array($response) && ($response === [] || ($response[0] ?? null) instanceof RankedDocument)) {
+        if ($response instanceof RerankingResponse) {
+            return $response;
+        }
+
+        // Upstream checks only the first entry; check every entry, and keep accepting an empty ranking.
+        if (is_array($response) && array_all($response, fn (mixed $result) => $result instanceof RankedDocument)) {
             return new RerankingResponse(
                 $response,
                 new RerankingUsage,
@@ -109,7 +115,7 @@ class FakeRerankingGateway implements RerankingGateway
             );
         }
 
-        return $response;
+        throw new RuntimeException('Fake reranking responses must be a RerankingResponse or an array of RankedDocument instances.');
     }
 
     /**

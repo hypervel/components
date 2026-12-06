@@ -4,26 +4,32 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Mcp\Unit;
 
+use Hypervel\Context\CoroutineContext;
 use Hypervel\Mcp\Enums\Role;
+use Hypervel\Mcp\Request;
 use Hypervel\Mcp\Response;
 use Hypervel\Mcp\Schema\Icon;
 use Hypervel\Mcp\Server\Attributes\Icon as IconAttribute;
 use Hypervel\Mcp\Server\Content\Audio;
 use Hypervel\Mcp\Server\Content\Blob;
+use Hypervel\Mcp\Server\Content\EmbeddedResource;
 use Hypervel\Mcp\Server\Content\Image;
 use Hypervel\Mcp\Server\Content\Notification;
 use Hypervel\Mcp\Server\Content\ResourceLink;
 use Hypervel\Mcp\Server\Content\Text;
 use Hypervel\Mcp\Server\Resource;
 use Hypervel\Support\Facades\File;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Mcp\Fixtures\AnnotatedResource;
 use Hypervel\Tests\Mcp\Fixtures\DailyPlanResource;
+use Hypervel\Tests\Mcp\Fixtures\UriTemplateUserFileResource;
+use Hypervel\Tests\Mcp\TestCase;
 use InvalidArgumentException;
 use JsonException;
 
+use function base64_encode;
 use function file_put_contents;
 use function is_dir;
+use function json_decode;
 use function json_encode;
 
 class ResponseTest extends TestCase
@@ -491,6 +497,222 @@ class ResponseTest extends TestCase
         $this->assertSame([
             ['src' => 'https://example.com/data.png', 'mimeType' => 'image/png'],
         ], $response->content()->toArray()['icons']);
+    }
+
+    public function testCreatesAnEmbeddedResourceFromAResourceClassString(): void
+    {
+        $response = Response::embeddedResource(DailyPlanResource::class);
+
+        $this->assertInstanceOf(EmbeddedResource::class, $response->content());
+        $this->assertSame([
+            'type' => 'resource',
+            'resource' => [
+                'text' => "# Daily Plan\n\n- [ ] Task 1\n- [ ] Task 2\n- [ ] Task 3",
+                'uri' => 'file://resources/daily-plan.md',
+                'mimeType' => 'text/markdown',
+            ],
+        ], $response->content()->toArray());
+    }
+
+    public function testCreatesAnEmbeddedResourceFromAResourceInstance(): void
+    {
+        $response = Response::embeddedResource(new DailyPlanResource);
+
+        $this->assertSame('file://resources/daily-plan.md', $response->content()->toArray()['resource']['uri']);
+    }
+
+    public function testEmbedsBinaryResourceContentsAsABase64Blob(): void
+    {
+        $resource = new class extends Resource {
+            protected string $uri = 'file://images/logo.png';
+
+            protected string $mimeType = 'image/png';
+
+            public function handle(): Response
+            {
+                return Response::blob("\x89PNG\0bytes");
+            }
+        };
+
+        $this->assertSame([
+            'blob' => base64_encode("\x89PNG\0bytes"),
+            'uri' => 'file://images/logo.png',
+            'mimeType' => 'image/png',
+        ], Response::embeddedResource($resource)->content()->toArray()['resource']);
+    }
+
+    public function testMergesResourceAnnotationsIntoAnEmbeddedResource(): void
+    {
+        $response = Response::embeddedResource(AnnotatedResource::class, annotations: ['priority' => 0.2]);
+
+        $this->assertSame([
+            'audience' => ['user'],
+            'priority' => 0.2,
+            'lastModified' => '2026-05-01T00:00:00Z',
+        ], $response->content()->toArray()['annotations']);
+    }
+
+    public function testExpandsResourceTemplateArgumentsIntoTheEmbeddedUri(): void
+    {
+        $response = Response::embeddedResource(UriTemplateUserFileResource::class, ['userId' => 42, 'fileId' => 'notes.md']);
+
+        $this->assertSame([
+            'text' => '{"userId":"42","fileId":"notes.md","uri":"file://users/42/files/notes.md"}',
+            'uri' => 'file://users/42/files/notes.md',
+            'mimeType' => 'text/plain',
+        ], $response->content()->toArray()['resource']);
+    }
+
+    public function testRequiresEveryResourceTemplateArgument(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Missing a value for the [fileId] variable of URI template [file://users/{userId}/files/{fileId}].');
+
+        Response::embeddedResource(UriTemplateUserFileResource::class, ['userId' => 42]);
+    }
+
+    public function testRejectsArgumentsForResourcesThatAreNotTemplates(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Only resource templates accept arguments when embedded.');
+
+        Response::embeddedResource(DailyPlanResource::class, ['day' => 'monday']);
+    }
+
+    public function testRequiresAResourceClassOrInstanceToEmbed(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Embedded resources require a Resource class or instance, [file:///notes/standup.md] given.');
+
+        Response::embeddedResource('file:///notes/standup.md');
+    }
+
+    public function testRequiresAResourceToReturnExactlyOneContentItemToBeEmbedded(): void
+    {
+        $resource = new class extends Resource {
+            protected string $uri = 'file://resources/pair';
+
+            public function handle(): array
+            {
+                return [Response::text('one'), Response::text('two')];
+            }
+        };
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Resource [file://resources/pair] must return exactly one content item to be embedded, but returned 2.');
+
+        Response::embeddedResource($resource);
+    }
+
+    public function testReturnsTheErrorWhenAnEmbeddedResourceRespondsWithOne(): void
+    {
+        $resource = new class extends Resource {
+            protected string $uri = 'file://resources/missing';
+
+            public function handle(): Response
+            {
+                return Response::error('The plan is not ready yet.')->asAssistant()->withMeta('retryAfter', 30);
+            }
+        };
+
+        $response = Response::embeddedResource($resource);
+
+        $this->assertTrue($response->isError());
+        $this->assertSame(Role::Assistant, $response->role());
+        $this->assertSame(['type' => 'text', 'text' => 'The plan is not ready yet.', '_meta' => ['retryAfter' => 30]], $response->content()->toArray());
+    }
+
+    public function testReadsAnEmbeddedResourceWithoutTheArgumentsOfTheCallingRequest(): void
+    {
+        $resource = new class extends Resource {
+            protected string $uri = 'file://resources/echo';
+
+            public function handle(Request $request): string
+            {
+                return json_encode(['arguments' => $request->all(), 'meta' => $request->meta(), 'uri' => $request->uri()]);
+            }
+        };
+
+        $parent = new Request(['name' => 'Taylor'], ['trace' => 'abc']);
+        CoroutineContext::set(Request::class, $parent);
+
+        $response = Response::embeddedResource($resource);
+
+        $this->assertSame([
+            'arguments' => [],
+            'meta' => ['trace' => 'abc'],
+            'uri' => 'file://resources/echo',
+        ], json_decode((string) $response->content(), true));
+        $this->assertSame($parent, CoroutineContext::get(Request::class));
+        $this->assertSame(['name' => 'Taylor'], app(Request::class)->all());
+    }
+
+    public function testEmbedsTextContentsUnderAUri(): void
+    {
+        $response = Response::text('# Standup')->asResource('file:///notes/standup.md', 'text/markdown', ['audience' => ['assistant']]);
+
+        $this->assertSame([
+            'type' => 'resource',
+            'resource' => [
+                'uri' => 'file:///notes/standup.md',
+                'mimeType' => 'text/markdown',
+                'text' => '# Standup',
+            ],
+            'annotations' => ['audience' => ['assistant']],
+        ], $response->content()->toArray());
+    }
+
+    public function testEmbedsBlobContentsUnderAUriAsBase64(): void
+    {
+        $response = Response::blob('raw-bytes')->asResource('file:///images/logo.png', 'image/png');
+
+        $this->assertSame([
+            'uri' => 'file:///images/logo.png',
+            'mimeType' => 'image/png',
+            'blob' => base64_encode('raw-bytes'),
+        ], $response->content()->toArray()['resource']);
+    }
+
+    public function testKeepsEmptyContentsAndTheRoleWhenEmbeddingUnderAUri(): void
+    {
+        $response = Response::text('')->asAssistant()->asResource('file:///notes/empty.txt');
+
+        $this->assertSame(Role::Assistant, $response->role());
+        $this->assertSame(['uri' => 'file:///notes/empty.txt', 'text' => ''], $response->content()->toArray()['resource']);
+    }
+
+    public function testEmbeddingAnErrorPreservesItsErrorFlag(): void
+    {
+        $response = Response::error('Resource unavailable')->asResource('file:///notes/standup.md');
+
+        $this->assertTrue($response->isError());
+    }
+
+    public function testKeepsContentMetaOnTheEmbeddedResourceContents(): void
+    {
+        $response = Response::text('# Standup')->withMeta('source', 'notes')->asResource('file:///notes/standup.md');
+
+        $this->assertSame([
+            'uri' => 'file:///notes/standup.md',
+            'text' => '# Standup',
+            '_meta' => ['source' => 'notes'],
+        ], $response->content()->toArray()['resource']);
+    }
+
+    public function testMayOnlyEmbedTextOrBlobContentsUnderAUri(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Image content may not be embedded as a resource.');
+
+        Response::image('png-bytes')->asResource('file:///images/logo.png');
+    }
+
+    public function testRequiresAConcreteUriWhenLinkingAResourceTemplate(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Resource links require a concrete URI. Pass the resolved URI string for resource templates.');
+
+        Response::resourceLink(UriTemplateUserFileResource::class);
     }
 }
 

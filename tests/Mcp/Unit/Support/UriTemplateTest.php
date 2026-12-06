@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Mcp\Unit\Support;
 use Hypervel\Mcp\Support\UriTemplate;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 use function str_repeat;
 
@@ -38,6 +39,24 @@ class UriTemplateTest extends TestCase
         $template = new UriTemplate('https://example.com/users/{username}');
 
         $this->assertSame(['username' => 'fred'], $template->match('https://example.com/users/fred'));
+    }
+
+    #[DataProvider('invalidPlaceholders')]
+    public function testRejectsUnrecognizedPlaceholders(string $template): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('placeholders must be simple variable names');
+
+        new UriTemplate($template);
+    }
+
+    public static function invalidPlaceholders(): array
+    {
+        return [
+            ['file://users/{user-id}'],
+            ['file://users/{id}/{+path}'],
+            ['file://users/{id}/{unclosed'],
+        ];
     }
 
     public function testExtractsMultipleVariables(): void
@@ -177,5 +196,47 @@ class UriTemplateTest extends TestCase
         $template = new UriTemplate('file://users/{id}');
 
         $this->assertSame('file://users/{id}', (string) $template);
+    }
+
+    public function testExpandsVariablesIntoAUri(): void
+    {
+        $template = new UriTemplate('file://users/{userId}/files/{fileId}');
+
+        $this->assertSame('file://users/42/files/notes.md', $template->expand(['userId' => 42, 'fileId' => 'notes.md']));
+    }
+
+    public function testPercentEncodesExpandedValuesSoTheyStayInOneSegment(): void
+    {
+        $template = new UriTemplate('file://files/{filename}');
+
+        $uri = $template->expand(['filename' => 'folder/my notes.md']);
+
+        $this->assertSame('file://files/folder%2Fmy%20notes.md', $uri);
+        $this->assertSame(['filename' => 'folder%2Fmy%20notes.md'], $template->match($uri));
+    }
+
+    /**
+     * @param array<string, mixed> $variables
+     */
+    #[DataProvider('invalidExpansionVariablesProvider')]
+    public function testRequiresAStringOrIntegerValueForEveryVariableWhenExpanding(array $variables): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Missing a value for the [userId] variable of URI template [file://users/{userId}].');
+
+        (new UriTemplate('file://users/{userId}'))->expand($variables);
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>}>
+     */
+    public static function invalidExpansionVariablesProvider(): array
+    {
+        return [
+            'missing' => [[]],
+            'empty' => [['userId' => '']],
+            'array' => [['userId' => [1]]],
+            'null' => [['userId' => null]],
+        ];
     }
 }

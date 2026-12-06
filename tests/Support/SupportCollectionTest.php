@@ -202,6 +202,32 @@ class SupportCollectionTest extends TestCase
         });
     }
 
+    public function testLazyCollectionSoleThrowsExceptionWhenItemsHaveTheSameKey(): void
+    {
+        $collection = LazyCollection::make(function () {
+            yield 'id' => 'first';
+            yield 'id' => 'second';
+        });
+
+        $this->expectExceptionObject(new MultipleItemsFoundException(2));
+
+        $collection->sole();
+    }
+
+    public function testLazyCollectionSoleFiltersUsingOriginalKeys(): void
+    {
+        $collection = LazyCollection::make(function () {
+            yield 'id' => 'first';
+            yield 'id' => 'second';
+        });
+
+        $this->assertSame('second', $collection->sole(fn ($value, $key) => $key === 'id' && $value === 'second'));
+
+        $this->expectExceptionObject(new MultipleItemsFoundException(2));
+
+        $collection->sole(fn ($value, $key) => $key === 'id');
+    }
+
     #[DataProvider('collectionClassProvider')]
     public function testHasSole($collection): void
     {
@@ -1562,6 +1588,25 @@ class SupportCollectionTest extends TestCase
     }
 
     #[DataProvider('collectionClassProvider')]
+    public function testMergeKeepsReferencedSourceValues(string $collection): void
+    {
+        $name = 'before';
+        $source = new $collection(['name' => &$name]);
+
+        $this->assertSame(['name' => 'after'], $source->merge(LazyCollection::make(fn () => yield 'name' => 'after'))->all());
+        $this->assertSame('before', $name);
+    }
+
+    public function testMergeAppendsEveryItemKeyedByABoolean(): void
+    {
+        $items = [['active' => true], ['active' => true]];
+        $stream = LazyCollection::make($items)->keyBy('active');
+
+        $this->assertSame(['before', ...$items], collect(['before'])->merge($stream)->all());
+        $this->assertSame([...$items, 'after'], $stream->merge(['after'])->all());
+    }
+
+    #[DataProvider('collectionClassProvider')]
     public function testMergeRecursiveNull($collection): void
     {
         $c = new $collection(['name' => 'Hello']);
@@ -1750,6 +1795,24 @@ class SupportCollectionTest extends TestCase
         $c1 = new $collection(['id' => 1, 'first_word' => 'Hello', 'not_affected' => 'value']);
         $c2 = new $collection(['id' => 123, 'foo_bar' => 'Hello', 'not_affected' => 'value']);
         $this->assertEquals(['id' => 1, 'first_word' => 'Hello'], $c1->diffAssoc($c2)->all());
+    }
+
+    public function testAssociativeComparisonsMatchEarlierValuesUnderARepeatedKey(): void
+    {
+        $items = ['a' => 1, 'b' => 3, 'A' => 1, 'z' => 1];
+        $compared = LazyCollection::make(function () {
+            yield 'a' => '1';
+            yield 'a' => 2;
+            yield 'b' => 2;
+            yield 'x' => 1;
+        });
+
+        foreach ([new Collection($items), new LazyCollection($items), LazyCollection::make(fn () => yield from $items)] as $collection) {
+            $this->assertSame(['a' => 1], $collection->intersectAssoc($compared)->all());
+            $this->assertSame(['b' => 3, 'A' => 1, 'z' => 1], $collection->diffAssoc($compared)->all());
+            $this->assertSame(['a' => 1, 'A' => 1], $collection->intersectAssocUsing($compared, strcasecmp(...))->all());
+            $this->assertSame(['b' => 3, 'z' => 1], $collection->diffAssocUsing($compared, strcasecmp(...))->all());
+        }
     }
 
     #[DataProvider('collectionClassProvider')]
@@ -2130,6 +2193,15 @@ class SupportCollectionTest extends TestCase
     #[DataProvider('collectionClassProvider')]
     public function testCrossJoin($collection): void
     {
+        $visited = false;
+        $later = static function () use (&$visited): iterable {
+            $visited = true;
+            yield 1;
+        };
+
+        $this->assertSame([], (new $collection([1]))->crossJoin([], $later())->all());
+        $this->assertFalse($visited);
+
         // Cross join with an array
         $this->assertEquals(
             [[1, 'a'], [1, 'b'], [2, 'a'], [2, 'b']],
@@ -5062,8 +5134,53 @@ class SupportCollectionTest extends TestCase
     }
 
     #[DataProvider('collectionClassProvider')]
+    public function testValueArgumentsKeepLazyItemsWithRepeatedKeys($collection): void
+    {
+        $repeated = fn (mixed ...$values) => LazyCollection::make(function () use ($values) {
+            foreach ($values as $value) {
+                yield 0 => $value;
+            }
+        });
+        $arrayable = new class implements Arrayable {
+            public function toArray(): array
+            {
+                return ['x', 'y'];
+            }
+        };
+
+        $this->assertEquals([[1, 'x'], [2, 'y']], (new $collection([1, 2]))->zip($repeated('x', 'y'))->map->all()->all());
+        $this->assertEquals([[1, 'x'], [2, 'y']], (new $collection([1, 2]))->zip($arrayable)->map->all()->all());
+        $this->assertEquals([[1, 'x'], [1, 'y']], (new $collection([1]))->crossJoin($repeated('x', 'y'))->all());
+        $this->assertEquals([1], (new $collection([1, 3]))->intersect($repeated(1, 2))->values()->all());
+        $this->assertEquals([3], (new $collection([1, 2, 3]))->diff($repeated(1, 2))->values()->all());
+        $this->assertEquals(['x' => 1, 'y' => 2], (new $collection(['x' => 1, 'y' => 2, 'z' => 3]))->only($repeated('x', 'y'))->all());
+        $this->assertEquals(['z' => 3], (new $collection(['x' => 1, 'y' => 2, 'z' => 3]))->except($repeated('x', 'y'))->all());
+        $this->assertEquals(['s' => 1, 0 => 'x', 1 => 'y'], (new $collection(['s' => 1]))->merge($repeated('x', 'y'))->all());
+        $this->assertEquals(['z', 'x', 'y', '01' => 'w'], (new $collection(['z']))->merge(LazyCollection::make(function () {
+            yield '0' => 'x';
+            yield '0' => 'y';
+            yield '01' => 'v';
+            yield '01' => 'w';
+        }))->all());
+
+        $map = new WeakMap;
+        $key = new stdClass;
+        $map[$key] = 'w';
+        $this->assertEquals(['z', 'w'], (new $collection(['z']))->merge($map)->all());
+
+        $rows = new $collection([['v' => 1], ['v' => 2], ['v' => 3]]);
+        $this->assertEquals([1, 2], $rows->whereIn('v', $repeated(1, 2))->pluck('v')->values()->all());
+        $this->assertEquals([3], $rows->whereNotIn('v', $repeated(1, 2))->pluck('v')->values()->all());
+        $this->assertEquals([1, 2], $rows->whereBetween('v', $repeated(1, 2))->pluck('v')->values()->all());
+        $this->assertEquals([3], $rows->whereNotBetween('v', $repeated(1, 2))->pluck('v')->values()->all());
+    }
+
+    #[DataProvider('collectionClassProvider')]
     public function testPadPadsArrayWithValue($collection): void
     {
+        $sparse = new $collection([0 => 'a', 2 => 'c']);
+        $this->assertSame(['a', 'c', 0, 0], $sparse->pad(4, 0)->all());
+
         $c = new $collection([1, 2, 3]);
         $c = $c->pad(4, 0);
         $this->assertEquals([1, 2, 3, 0], $c->all());
@@ -5175,6 +5292,24 @@ class SupportCollectionTest extends TestCase
             ['first' => 'Taylor', 'email' => 'taylorotwell@gmail.com'],
             ['first' => 'Jess', 'email' => 'jessarcher@gmail.com'],
         ], $data->select(collect(['first', 'email']))->all());
+    }
+
+    #[DataProvider('collectionClassProvider')]
+    public function testSelectPreservesKeys($collection): void
+    {
+        $data = new $collection([
+            ['id' => 10, 'name' => 'Taylor'],
+            ['id' => 20, 'name' => 'Jess'],
+        ]);
+
+        $this->assertSame([
+            10 => ['name' => 'Taylor'],
+            20 => ['name' => 'Jess'],
+        ], $data->keyBy('id')->select('name')->all());
+
+        $this->assertSame([
+            1 => ['name' => 'Jess'],
+        ], $data->filter(fn ($item) => $item['id'] === 20)->select('name')->all());
     }
 
     #[DataProvider('collectionClassProvider')]
@@ -6720,6 +6855,10 @@ class SupportCollectionTest extends TestCase
     public function testNewInstanceIsUsedByCollectionMethods(): void
     {
         $collection = new TestCollectionWithExtraState([1, 2, 3, 4, 5], 'my-tag');
+
+        $groups = $collection->groupBy(fn ($value) => $value % 2);
+        $this->assertSame('my-tag', $groups->tag);
+        $this->assertSame('my-tag', $groups->first()->tag);
 
         // filter
         $filtered = $collection->filter(fn ($value) => $value > 3);

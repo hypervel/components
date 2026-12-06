@@ -90,6 +90,7 @@ trait CreatesMercureDrivers
             ),
             $this->mercurePublishClaims($config),
             $config,
+            (string) $config['url'],
         );
 
         $clientOptions = $config['client_options'] ?? [];
@@ -176,18 +177,21 @@ trait CreatesMercureDrivers
             ),
             $claims,
             $config,
+            (string) (($config['public_url'] ?? null) ?: $config['url']),
         );
     }
 
     /**
      * Add configured claims and resolve the default audience when a token is minted.
+     *
+     * @param string $endpoint The hub URL that receives this side's tokens
      */
-    protected function mercureTokenFactory(TokenFactoryInterface $factory, array $claims, array $config): TokenFactoryInterface
+    protected function mercureTokenFactory(TokenFactoryInterface $factory, array $claims, array $config, string $endpoint): TokenFactoryInterface
     {
         $factory = new DefaultClaimsTokenFactory($factory, $claims);
 
         // Resolve only our default audience; preserve configured and overridden claims.
-        if (! empty($config['claims']['aud']) || $claims['aud'] !== (($config['public_url'] ?? null) ?: $config['url'])) {
+        if (! empty($config['claims']['aud']) || $claims['aud'] !== $endpoint) {
             return $factory;
         }
 
@@ -229,6 +233,8 @@ trait CreatesMercureDrivers
     {
         $claims = $this->mercureClaims($config);
 
+        // The hub matches "aud" against the URL it was reached on, which is "url" here, not "public_url"...
+        $claims['aud'] = ($config['claims']['aud'] ?? null) ?: $config['url'];
         $claims['sub'] = ($claims['sub'] ?? null) ?: (($claims['client_id'] ?? null) ?: $config['url']);
 
         return $claims;

@@ -31,7 +31,6 @@ use function array_combine;
 use function array_diff;
 use function array_diff_assoc;
 use function array_diff_key;
-use function array_diff_uassoc;
 use function array_diff_ukey;
 use function array_filter;
 use function array_find_key;
@@ -39,7 +38,6 @@ use function array_flip;
 use function array_intersect;
 use function array_intersect_assoc;
 use function array_intersect_key;
-use function array_intersect_uassoc;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
@@ -70,7 +68,6 @@ use function implode;
 use function in_array;
 use function intdiv;
 use function is_array;
-use function is_bool;
 use function is_callable;
 use function is_float;
 use function is_null;
@@ -346,10 +343,19 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function crossJoin(mixed ...$lists): static
     {
-        return $this->newInstance(Arr::crossJoin(
-            $this->items,
-            ...array_map($this->getArrayableItems(...), $lists)
-        ));
+        $dimensions = [];
+
+        foreach ([$this->items, ...$lists] as $index => $list) {
+            $values = $this->getArrayableValues($list);
+
+            if ($values === []) {
+                return $this->newInstance();
+            }
+
+            $dimensions[$index] = $values;
+        }
+
+        return $this->newInstance(Arr::crossJoin(...$dimensions));
     }
 
     /**
@@ -359,7 +365,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function diff(mixed $items): static
     {
-        return $this->newInstance(array_diff($this->items, $this->getArrayableItems($items)));
+        return $this->newInstance(array_diff($this->items, $this->getArrayableValues($items)));
     }
 
     /**
@@ -370,7 +376,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function diffUsing(mixed $items, callable $callback): static
     {
-        return $this->newInstance(array_udiff($this->items, $this->getArrayableItems($items), $callback));
+        return $this->newInstance(array_udiff($this->items, $this->getArrayableValues($items), $callback));
     }
 
     /**
@@ -380,18 +386,24 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function diffAssoc(mixed $items): static
     {
+        if ($this->mayRepeatKeys($items)) {
+            return $this->newInstance($this->filterByKeyAndValue($this->items, $items, keepMatches: false));
+        }
+
         return $this->newInstance(array_diff_assoc($this->items, $this->getArrayableItems($items)));
     }
 
     /**
      * Get the items in the collection whose keys and values are not present in the given items, using the callback.
      *
-     * @param Arrayable<array<TKey, TValue>>|iterable<TKey, TValue> $items
-     * @param callable(TKey, TKey): int $callback
+     * @template TComparedKey of array-key
+     *
+     * @param Arrayable<array<TComparedKey, TValue>>|iterable<TComparedKey, TValue> $items
+     * @param callable(TComparedKey|TKey, TComparedKey|TKey): int $callback
      */
     public function diffAssocUsing(mixed $items, callable $callback): static
     {
-        return $this->newInstance(array_diff_uassoc($this->items, $this->getArrayableItems($items), $callback));
+        return $this->newInstance($this->filterByKeyAndValueUsing($this->items, null, $items, $callback, keepMatches: false));
     }
 
     /**
@@ -407,8 +419,10 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Get the items in the collection whose keys are not present in the given items, using the callback.
      *
-     * @param Arrayable<array<TKey, mixed>>|iterable<TKey, mixed> $items
-     * @param callable(TKey, TKey): int $callback
+     * @template TComparedKey of array-key
+     *
+     * @param Arrayable<array<TComparedKey, mixed>>|iterable<TComparedKey, mixed> $items
+     * @param callable(TComparedKey|TKey, TComparedKey|TKey): int $callback
      */
     public function diffKeysUsing(mixed $items, callable $callback): static
     {
@@ -484,7 +498,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
         }
 
         if ($keys instanceof Enumerable) {
-            $keys = $keys->all();
+            $keys = $this->getArrayableValues($keys);
         } elseif (! is_array($keys)) {
             $keys = func_get_args();
         }
@@ -548,7 +562,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function forget(mixed $keys): static
     {
-        foreach ($this->getArrayableItems($keys) as $key) {
+        foreach ($this->getArrayableValues($keys) as $key) {
             $this->offsetUnset($key);
         }
 
@@ -616,47 +630,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     #[Override]
     public function groupBy(callable|array|string $groupBy, bool $preserveKeys = false): Collection|static
     {
-        if (! $this->useAsCallable($groupBy) && is_array($groupBy)) {
-            $nextGroups = $groupBy;
-
-            $groupBy = array_shift($nextGroups);
-        }
-
-        $groupBy = $this->valueRetriever($groupBy);
-
-        $results = [];
-
-        foreach ($this->items as $key => $value) {
-            $groupKeys = $groupBy($value, $key);
-
-            if (! is_array($groupKeys)) {
-                $groupKeys = [$groupKeys];
-            }
-
-            foreach ($groupKeys as $groupKey) {
-                $groupKey = match (true) {
-                    is_bool($groupKey) => (int) $groupKey,
-                    $groupKey instanceof UnitEnum => enum_value($groupKey),
-                    $groupKey instanceof BaseStringable => (string) $groupKey,
-                    is_null($groupKey) => (string) $groupKey,
-                    default => $groupKey,
-                };
-
-                if (! array_key_exists($groupKey, $results)) {
-                    $results[$groupKey] = $this->newInstance();
-                }
-
-                $results[$groupKey]->offsetSet($preserveKeys ? $key : null, $value);
-            }
-        }
-
-        $result = $this->newInstance($results);
-
-        if (! empty($nextGroups)) {
-            return $result->map->groupBy($nextGroups, $preserveKeys);
-        }
-
-        return $result;
+        return $this->groupItems($this->items, $groupBy, $preserveKeys, $this->newInstance(...));
     }
 
     /**
@@ -749,7 +723,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function intersect(mixed $items): static
     {
-        return $this->newInstance(array_intersect($this->items, $this->getArrayableItems($items)));
+        return $this->newInstance(array_intersect($this->items, $this->getArrayableValues($items)));
     }
 
     /**
@@ -760,7 +734,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function intersectUsing(mixed $items, callable $callback): static
     {
-        return $this->newInstance(array_uintersect($this->items, $this->getArrayableItems($items), $callback));
+        return $this->newInstance(array_uintersect($this->items, $this->getArrayableValues($items), $callback));
     }
 
     /**
@@ -770,18 +744,24 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function intersectAssoc(mixed $items): static
     {
+        if ($this->mayRepeatKeys($items)) {
+            return $this->newInstance($this->filterByKeyAndValue($this->items, $items, keepMatches: true));
+        }
+
         return $this->newInstance(array_intersect_assoc($this->items, $this->getArrayableItems($items)));
     }
 
     /**
      * Intersect the collection with the given items with additional index check, using the callback.
      *
-     * @param Arrayable<array<array-key, TValue>>|iterable<array-key, TValue> $items
-     * @param callable(TValue, TValue): int $callback
+     * @template TComparedKey of array-key
+     *
+     * @param Arrayable<array<TComparedKey, TValue>>|iterable<TComparedKey, TValue> $items
+     * @param callable(TComparedKey|TKey, TComparedKey|TKey): int $callback
      */
     public function intersectAssocUsing(mixed $items, callable $callback): static
     {
-        return $this->newInstance(array_intersect_uassoc($this->items, $this->getArrayableItems($items), $callback));
+        return $this->newInstance($this->filterByKeyAndValueUsing($this->items, null, $items, $callback, keepMatches: true));
     }
 
     /**
@@ -949,7 +929,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function merge(mixed $items): static
     {
-        return $this->newInstance(array_merge($this->items, $this->getArrayableItems($items)));
+        return $this->newInstance(array_merge($this->items, $this->getItemsForMerge($items)));
     }
 
     /**
@@ -991,7 +971,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function combine(mixed $values): static
     {
-        return $this->newInstance(array_combine($this->all(), $this->getArrayableItems($values)));
+        return $this->newInstance(array_combine($this->all(), $this->getArrayableValues($values)));
     }
 
     /**
@@ -1035,7 +1015,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Get the items with the specified keys.
      *
-     * @param null|array<array-key, TKey>|Enumerable<array-key, TKey>|string $keys
+     * @param null|array<array-key, float|TKey>|Enumerable<array-key, float|TKey>|float|int|string $keys
      */
     public function only(mixed $keys): static
     {
@@ -1044,7 +1024,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
         }
 
         if ($keys instanceof Enumerable) {
-            $keys = $keys->all();
+            $keys = $this->getArrayableValues($keys);
         }
 
         $keys = is_array($keys) ? $keys : func_get_args();
@@ -1055,7 +1035,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Select specific values from the items within the collection.
      *
-     * @param null|array<array-key, array-key>|Enumerable<array-key, array-key>|int|string $keys
+     * @param null|array<array-key, array-key|float>|Enumerable<array-key, array-key|float>|float|int|string $keys
      */
     public function select(mixed $keys): static
     {
@@ -1064,7 +1044,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
         }
 
         if ($keys instanceof Enumerable) {
-            $keys = $keys->all();
+            $keys = $this->getArrayableValues($keys);
         }
 
         $keys = is_array($keys) ? $keys : func_get_args();
@@ -1819,7 +1799,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             return $this->newInstance(array_splice($this->items, $offset));
         }
 
-        return $this->newInstance(array_splice($this->items, $offset, $length, $this->getArrayableItems($replacement)));
+        return $this->newInstance(array_splice($this->items, $offset, $length, $this->getArrayableValues($replacement)));
     }
 
     /**
@@ -1934,7 +1914,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function zip(Arrayable|iterable ...$items): Collection
     {
-        $arrayableItems = array_map(fn ($items) => $this->getArrayableItems($items), $items);
+        $arrayableItems = array_map(fn ($items) => $this->getArrayableValues($items), $items);
 
         $params = array_merge([fn () => $this->newInstance(func_get_args()), $this->items], $arrayableItems);
 

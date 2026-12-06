@@ -983,6 +983,26 @@ class StreamingTest extends TestCase
         }
     }
 
+    public function testALaterMessageDeltaWithoutAStopReasonKeepsTheStopReason(): void
+    {
+        Http::fake(['api.anthropic.com/*' => Http::response(
+            body: $this->ssePayload([
+                $this->messageStart(),
+                $this->contentBlockStart(0, ['type' => 'text', 'text' => '']),
+                $this->contentBlockDelta(0, ['type' => 'text_delta', 'text' => 'Hello']),
+                $this->contentBlockStop(0),
+                $this->messageDelta('end_turn', 5),
+                ['type' => 'message_delta', 'delta' => [], 'usage' => ['output_tokens' => 7]],
+            ]),
+            headers: ['Content-Type' => 'text/event-stream'],
+        )]);
+
+        $events = $this->collectStreamEvents();
+
+        $this->assertInstanceOf(StreamEnd::class, end($events));
+        $this->assertSame(FinishReason::Stop->value, end($events)->reason);
+    }
+
     public function testStreamingCapturesInputTokensFromMessageStart(): void
     {
         Http::fake([

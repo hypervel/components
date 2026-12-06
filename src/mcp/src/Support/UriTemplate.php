@@ -11,11 +11,16 @@ use Stringable;
 use function array_unique;
 use function array_values;
 use function implode;
+use function is_int;
+use function is_string;
 use function preg_match;
 use function preg_match_all;
 use function preg_quote;
+use function preg_replace_callback;
 use function preg_split;
+use function rawurlencode;
 use function sprintf;
+use function substr_count;
 
 class UriTemplate implements Stringable
 {
@@ -73,6 +78,26 @@ class UriTemplate implements Stringable
     }
 
     /**
+     * Expand the template with the given variables.
+     *
+     * @param array<string, mixed> $variables
+     *
+     * @throws InvalidArgumentException
+     */
+    public function expand(array $variables): string
+    {
+        return (string) preg_replace_callback('/\{(\w+)}/', function (array $matches) use ($variables): string {
+            $value = $variables[$matches[1]] ?? null;
+
+            if ((! is_string($value) && ! is_int($value)) || $value === '') {
+                throw new InvalidArgumentException("Missing a value for the [{$matches[1]}] variable of URI template [{$this->template}].");
+            }
+
+            return rawurlencode((string) $value);
+        }, $this->template);
+    }
+
+    /**
      * Get the distinct template variable names.
      *
      * @return list<string>
@@ -112,8 +137,11 @@ class UriTemplate implements Stringable
         $expressionCount = 0;
         $names = [];
 
-        if (! preg_match_all('/\{(\w+)}/', $template, $matches)) {
-            return [];
+        $count = preg_match_all('/\{(\w+)}/', $template, $matches);
+
+        // Each supported placeholder accounts for one opening and one closing brace.
+        if ($count !== substr_count($template, '{') || $count !== substr_count($template, '}')) {
+            throw new InvalidArgumentException("Invalid URI template [{$template}]: placeholders must be simple variable names such as {userId}.");
         }
 
         foreach ($matches[1] as $name) {

@@ -11,8 +11,12 @@ use Hypervel\Ai\Streaming\Events\TextDelta;
 use Hypervel\Ai\Streaming\Events\TextStart;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\Fixtures\Agents\AssistantAgent;
+use Hypervel\Tests\Ai\Fixtures\Agents\MultiStepToolAgent;
+use Hypervel\Tests\Ai\Fixtures\Agents\ToolUsingAgent;
 use Hypervel\Tests\Ai\Fixtures\OllamaHelpers;
 use Hypervel\Tests\Ai\TestCase;
+
+use function json_decode;
 
 class ReasoningTest extends TestCase
 {
@@ -60,5 +64,71 @@ class ReasoningTest extends TestCase
         $this->assertInstanceOf(TextDelta::class, $events[6]);
         $this->assertSame('Hello', $events[6]->delta);
         $this->assertSame('Let me think...', ReasoningDelta::combine($events));
+    }
+
+    public function testPromptSendsAToolStepsThinkingBackWithItsToolCall(): void
+    {
+        Http::fake(['*' => Http::sequence([
+            Http::response([
+                'model' => 'qwen3.5:9b',
+                'message' => [
+                    'role' => 'assistant',
+                    'thinking' => 'I should generate a number first.',
+                    'content' => '',
+                    'tool_calls' => [['function' => ['name' => 'FixedNumberGenerator', 'arguments' => (object) []]]],
+                ],
+                'done_reason' => 'stop',
+                'done' => true,
+                'prompt_eval_count' => 10,
+                'eval_count' => 5,
+            ]),
+            $this->fakeTextResponse('The number is 72019'),
+        ])]);
+
+        (new ToolUsingAgent(fixed: true))->prompt('Generate a number', provider: 'ollama');
+
+        $followUp = json_decode((string) Http::recorded()[1][0]->body(), true);
+
+        $this->assertSame([
+            'role' => 'assistant',
+            'content' => '',
+            'tool_calls' => [['function' => ['name' => 'FixedNumberGenerator', 'arguments' => []]]],
+            'thinking' => 'I should generate a number first.',
+        ], collect($followUp['messages'])->firstWhere('role', 'assistant'));
+    }
+
+    public function testPromptSendsNoThinkingBackForAToolStepThatDidNotThink(): void
+    {
+        Http::fake(['*' => Http::sequence([
+            $this->fakeToolCallResponse(),
+            $this->fakeTextResponse('The number is 72019'),
+        ])]);
+
+        (new ToolUsingAgent(fixed: true))->prompt('Generate a number', provider: 'ollama');
+
+        $followUp = json_decode((string) Http::recorded()[1][0]->body(), true);
+
+        $this->assertArrayNotHasKey('thinking', collect($followUp['messages'])->firstWhere('role', 'assistant'));
+    }
+
+    public function testStreamSendsAToolStepsThinkingBackWithItsToolCall(): void
+    {
+        Http::fake(['*' => Http::sequence([
+            Http::response($this->ndjsonPayload([
+                ['model' => 'qwen3.5:9b', 'message' => ['role' => 'assistant', 'thinking' => 'I should generate '], 'done' => false],
+                ['model' => 'qwen3.5:9b', 'message' => ['role' => 'assistant', 'thinking' => 'a number first.'], 'done' => false],
+                $this->chatChunkWithToolCalls([['function' => ['name' => 'FixedNumberGenerator', 'arguments' => (object) []]]]),
+            ])),
+            Http::response($this->ndjsonPayload([
+                $this->chatChunk('The number is 72019'),
+                $this->chatChunk('', done: true, doneReason: 'stop', usage: ['prompt_eval_count' => 1, 'eval_count' => 1]),
+            ])),
+        ])]);
+
+        $this->collectStreamEvents(new MultiStepToolAgent);
+
+        $followUp = json_decode((string) Http::recorded()[1][0]->body(), true);
+
+        $this->assertSame('I should generate a number first.', collect($followUp['messages'])->firstWhere('role', 'assistant')['thinking'] ?? null);
     }
 }

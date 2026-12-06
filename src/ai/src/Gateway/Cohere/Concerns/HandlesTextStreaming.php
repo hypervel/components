@@ -53,14 +53,19 @@ trait HandlesTextStreaming
         $finishReason = null;
         $messageEnded = false;
 
-        yield (new StreamStart(
-            $this->generateEventId(),
-            $provider->name(),
-            $model,
-            time(),
-        ))->withInvocationId($invocationId);
-
+        $streamStarted = false;
         foreach ($this->parseServerSentEvents($streamBody) as $data) {
+            // Delivering StreamStart commits the caller to this provider.
+            if (! $streamStarted) {
+                $streamStarted = true;
+                yield (new StreamStart(
+                    $this->generateEventId(),
+                    $provider->name(),
+                    $model,
+                    time(),
+                ))->withInvocationId($invocationId);
+            }
+
             $delta = $data['delta'] ?? [];
 
             switch ($data['type'] ?? null) {

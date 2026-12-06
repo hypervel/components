@@ -67,6 +67,7 @@ use Hypervel\Ai\Tools\AgentTool;
 use Hypervel\Ai\Tools\Request;
 use Hypervel\Contracts\JsonSchema\JsonSchema;
 use Hypervel\Events\Dispatcher;
+use Hypervel\Support\Facades\Log;
 use Hypervel\Tests\Ai\Fixtures\Tools\ApprovableNamedTool;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
@@ -76,6 +77,7 @@ use JMac\Testing\Matching\Argument;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
@@ -1011,6 +1013,9 @@ class TextGenerationLoopTest extends TestCase
 
     public function testItRepairsMissingGenerationToolCallsForAgentsWithTheRepairAttribute(): void
     {
+        $log = Double::for(LoggerInterface::class)->strict();
+        $log->expects('warning')->with('AI provider [fake] skipped provider tools it does not support: [WebSearch].');
+        Log::swap($log);
         $tool = new TextGenerationLoopCountingTool;
         $gateway = new TextGenerationLoopFakeGateway([
             new StepResponse('', [new ToolCall('call-1', 'MissingTool', [], 'call-1')], FinishReason::ToolCalls, new TextUsage, new Meta('fake', 'model')),
@@ -1064,6 +1069,9 @@ class TextGenerationLoopTest extends TestCase
 
     public function testItExecutesLocalToolsWhenProviderHostedToolsAreAlsoRegistered(): void
     {
+        $log = Double::for(LoggerInterface::class)->strict();
+        $log->expects('warning')->with('AI provider [fake] skipped provider tools it does not support: [WebSearch].');
+        Log::swap($log);
         $tool = new TextGenerationLoopCountingTool;
         $toolCall = new ToolCall('call-1', 'TextGenerationLoopCountingTool', [], 'call-1');
         $gateway = new TextGenerationLoopFakeGateway([
@@ -1277,6 +1285,9 @@ class TextGenerationLoopTest extends TestCase
 
     public function testItDropsProviderToolsTheProviderDoesNotSupportBeforeCallingTheGateway(): void
     {
+        $log = Double::for(LoggerInterface::class)->strict();
+        $log->expects('warning')->with('AI provider [fake] skipped provider tools it does not support: [WebFetch, CodeExecution].');
+        Log::swap($log);
         $gateway = new TextGenerationLoopFakeGateway([
             new StepResponse('done', [], FinishReason::Stop, new TextUsage, new Meta('fake', 'model')),
         ]);

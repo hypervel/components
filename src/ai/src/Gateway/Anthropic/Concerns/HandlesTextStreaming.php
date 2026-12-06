@@ -409,7 +409,7 @@ trait HandlesTextStreaming
             }
 
             if ($type === 'message_delta') {
-                $stopReason = $data['delta']['stop_reason'] ?? '';
+                $stopReason = $data['delta']['stop_reason'] ?? $stopReason;
                 $container = $data['delta']['container']['id'] ?? $container;
 
                 // Usage on message_delta is cumulative for the whole message...

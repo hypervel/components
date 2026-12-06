@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Mcp\Fixtures;
 
 use Hypervel\Http\Client\ResponseSequence;
+use Hypervel\Mcp\Transport\JsonRpcRequest;
 use Hypervel\Support\Facades\Http;
 use stdClass;
 
@@ -32,19 +33,12 @@ function protocolMeta(): array
  */
 function mcpHeaders(array $message): array
 {
-    $params = $message['params'] ?? [];
+    $request = new JsonRpcRequest($message['id'] ?? 0, $message['method'], $message['params'] ?? []);
 
-    $name = match ($message['method']) {
-        'tools/call', 'prompts/get' => $params['name'] ?? null,
-        'resources/read' => $params['uri'] ?? null,
-        default => null,
-    };
-
-    return array_filter([
+    return [
         'MCP-Protocol-Version' => '2026-07-28',
-        'Mcp-Method' => $message['method'],
-        'Mcp-Name' => $name,
-    ], fn (?string $value): bool => $value !== null);
+        ...$request->mirroredHeaders(),
+    ];
 }
 
 /**
