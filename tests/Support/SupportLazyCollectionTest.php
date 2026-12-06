@@ -14,6 +14,8 @@ use Hypervel\Support\LazyCollection;
 use Hypervel\Support\Sleep;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
+use stdClass;
+use WeakReference;
 
 class SupportLazyCollectionTest extends TestCase
 {
@@ -549,5 +551,208 @@ class SupportLazyCollectionTest extends TestCase
     {
         $this->assertTrue(LazyCollection::empty()->has([]));
         $this->assertTrue((new LazyCollection([1, 2, 3]))->has([]));
+    }
+
+    public function testValueResultsKeepItemsWithRepeatedKeys(): void
+    {
+        $collection = $this->repeatedKeys();
+
+        $this->assertSame(2.5, $collection->median());
+        $this->assertSame([1], $this->repeatedKeys(1, 9, 1, 9, 1)->mode());
+        $this->assertSame('4, 3, 2 and 1', $collection->join(', ', ' and '));
+        $this->assertSame('4,3,2,1', $collection->implode(','));
+        $this->assertSame('a4,b3,a2,b1', $collection->implode(fn ($value, $key) => $key . $value, ','));
+        $this->assertSame('4|3|2|1', $collection->implode(strval(...), '|'));
+        $this->assertSame([1, 2, 3, 4], $collection->random(4)->sort()->values()->all());
+        $this->assertSame([1, 2, 3, 4], $collection->random(fn (Collection $items) => $items->has('a') ? 4 : 0)->sort()->values()->all());
+        $this->assertSame([['b', 1], ['a', 2], ['b', 3], ['a', 4]], $this->pairs($collection->random(4, true)->sort()));
+        $sample = $collection->random(2, true);
+        $this->assertSame($this->pairs($sample), $this->pairs($sample), 'A sample can be iterated again.');
+        $this->assertSame([1, 2, 3, 4], $collection->shuffle()->sort()->values()->all());
+        $this->assertSame([4, 3, 2, 1, 4, 3, 2, 1], $collection->multiply(2)->all());
+        $this->assertSame([[4, 0], [3, 0], [2, 0], [1, 0]], $collection->crossJoin([0])->all());
+        $this->assertSame([[0, 4], [0, 3], [0, 2], [0, 1]], LazyCollection::make([0])->crossJoin($collection)->all());
+    }
+
+    public function testReorderingKeepsItemsWithRepeatedKeys(): void
+    {
+        $collection = $this->repeatedKeys();
+
+        $this->assertSame([['b', 1], ['a', 2], ['b', 3], ['a', 4]], $this->pairs($collection->sort()));
+        $this->assertSame([['a', 4], ['b', 3], ['a', 2], ['b', 1]], $this->pairs($collection->sortDesc()));
+        $this->assertSame([['b', 1], ['a', 2], ['b', 3], ['a', 4]], $this->pairs($collection->sortBy(fn ($value) => $value)));
+        $this->assertSame([['a', 2], ['a', 4], ['b', 1], ['b', 3]], $this->pairs($collection->sortBy(fn ($value, $key) => $key . $value)));
+        $this->assertSame([['a', 4], ['a', 2], ['b', 3], ['b', 1]], $this->pairs($collection->sortKeys()));
+        $this->assertSame([['b', 3], ['b', 1], ['a', 4], ['a', 2]], $this->pairs($collection->sortKeysDesc()));
+        $this->assertSame([['b', 1], ['a', 2], ['b', 3], ['a', 4]], $this->pairs($collection->reverse()));
+        $this->assertSame([['b', 3], ['a', 2], ['b', 1]], $this->pairs($collection->slice(-3)));
+        $this->assertSame([['a', 4], ['a', 2]], $this->pairs($collection->intersect([4, 2])));
+        $this->assertSame([['b', 3], ['b', 1]], $this->pairs($collection->diff([4, 2])));
+        $this->assertSame([['a', 4], ['a', 2]], $this->pairs($collection->diffKeys(['b' => 0])));
+        $this->assertSame([['a', 4], ['a', 2]], $this->pairs($collection->intersectByKeys(['a' => 0])));
+        $this->assertSame([['a', 2]], $this->pairs($collection->intersectAssoc(['a' => 2])));
+        $this->assertSame([['a', 4], ['b', 3], ['b', 1]], $this->pairs($collection->diffAssoc(['a' => '2'])));
+        $this->assertSame([['a', 4], ['a', 2]], $this->pairs($collection->diffKeysUsing(['B' => 0], strcasecmp(...))));
+        $this->assertSame([['b', 3]], $this->pairs($collection->intersectAssocUsing(['B' => 3, 'A' => 1], strcasecmp(...))));
+        $this->assertSame([['a', 4], ['b', 3]], $this->pairs($collection->diffAssocUsing(['A' => 2, 'B' => 1], strcasecmp(...))));
+
+        $unrelated = LazyCollection::make(function () {
+            yield 'a' => 2;
+            yield 'z' => 0;
+            yield 'z' => 0;
+        });
+        $this->assertSame([], $this->pairs($unrelated->intersectAssocUsing(['a' => 1, 'A' => 2], strcasecmp(...))), 'A repeated key leaves the native result for other keys.');
+        $this->assertSame([['a', 2], ['z', 0], ['z', 0]], $this->pairs($unrelated->diffAssocUsing(['a' => 1, 'A' => 2], strcasecmp(...))));
+
+        $repeatedA = LazyCollection::make(function () {
+            yield 'a' => 1;
+            yield 'a' => 2;
+        });
+        $compared = fn () => (function () {
+            yield 'a' => 2;
+        })();
+        $this->assertSame([['a', 1]], $this->pairs($repeatedA->diffAssocUsing($compared(), strcmp(...))), 'Lazy compared items are read once.');
+        $this->assertSame([['a', 2]], $this->pairs($repeatedA->intersectAssocUsing($compared(), strcmp(...))));
+
+        $object = new stdClass;
+        $unmatched = LazyCollection::make(function () use ($object) {
+            yield 'b' => $object;
+            yield 'b' => $object;
+        });
+        $this->assertSame([['a', 1]], $this->pairs($repeatedA->diffAssocUsing(['a' => 2, 'unused' => $object], strcmp(...))), 'Values are compared only for matching keys.');
+        $this->assertSame([['b', $object], ['b', $object]], $this->pairs($unmatched->diffAssocUsing(['a' => 2], strcmp(...))));
+        $this->assertSame([], $this->pairs($unmatched->intersectAssocUsing(['a' => 2], strcmp(...))));
+        $this->assertSame([['a', 4], ['a', 2]], $this->pairs($collection->except('b')));
+
+        $nested = LazyCollection::make(function () {
+            yield 'a' => ['b' => 1];
+            yield 'a' => ['b' => 2];
+            yield 'a.b' => 3;
+        });
+        $this->assertSame([['a', ['b' => 1]], ['a', ['b' => 2]]], $this->pairs($nested->except(['a.b'])));
+        $this->assertSame([['a', []], ['a', []]], $this->pairs($nested->except(['a.b', 'a.b'])), 'A repeated key removes the path once the exact key is gone.');
+
+        $read = false;
+        $excluded = $collection->except(LazyCollection::make(function () use (&$read) {
+            $read = true;
+
+            yield 'b';
+        }));
+        $this->assertFalse($read, 'Lazy exclusions are read on iteration.');
+        $this->assertSame([['a', 4], ['a', 2]], $this->pairs($excluded));
+        $this->assertSame([['a', 1]], $this->pairs(LazyCollection::make(function () {
+            yield 'a' => 1;
+            yield 'a' => 1;
+            yield 'b' => 2;
+        })->duplicates()));
+    }
+
+    public function testGroupingKeepsItemsWithRepeatedKeys(): void
+    {
+        $collection = $this->repeatedKeys();
+
+        $this->assertSame([0 => [4, 2], 1 => [3, 1]], $collection->groupBy(fn ($value) => $value % 2)->map->all()->all());
+        $this->assertSame(['a' => [4, 2], 'b' => [3, 1]], $collection->groupBy(fn ($value, $key) => $key)->map->all()->all());
+        $this->assertSame(['a' => [4, 2], 'b' => [3, 1]], $collection->mapToDictionary(fn ($value, $key) => [$key => $value])->all());
+        $this->assertSame(['a' => [4, 2], 'b' => [3, 1]], $collection->mapToGroups(fn ($value, $key) => [$key => $value])->map->all()->all());
+        $this->assertSame([['a' => 4, 'b' => 3], ['a' => 2, 'b' => 1]], $collection->split(2)->map->all()->all());
+
+        $numeric = LazyCollection::make(function () {
+            yield 0 => 'x';
+            yield 0 => 'y';
+        });
+
+        $this->assertSame(['x', 'y', 'z'], $numeric->merge(['z'])->all());
+        $this->assertSame(['z', 'x', 'y'], $numeric->pad(-3, 'z')->all());
+        $this->assertSame([['x'], ['y']], $numeric->split(2)->map->all()->all());
+        $this->assertSame(['x', 'y', 'z'], LazyCollection::make(function () {
+            yield '0' => 'x';
+            yield '0' => 'y';
+        })->merge(['z'])->all());
+    }
+
+    public function testPaddingCountsItemsAndPreservesRepeatedKeys(): void
+    {
+        $items = LazyCollection::make(static function () {
+            yield 'a' => 1;
+            yield 8 => 2;
+            yield 'a' => 3;
+        });
+
+        $this->assertSame([['a', 1], [8, 2], ['a', 3]], $this->pairs($items->pad(-3, 0)));
+        $this->assertSame([[0, 0], ['a', 1], [1, 2], ['a', 3]], $this->pairs($items->pad(-4, 0)));
+        $this->assertSame([['a', 1], [8, 2], ['a', 3]], $this->pairs($items->pad(3, 0)));
+        $this->assertSame([['a', 1], [0, 2], ['a', 3], [1, 0]], $this->pairs($items->pad(4, 0)));
+    }
+
+    public function testWindowsCountAndKeepItemsWithRepeatedKeys(): void
+    {
+        $collection = LazyCollection::make(function () {
+            foreach ([1, 2, 3, 4] as $value) {
+                yield 'a' => $value;
+            }
+        });
+
+        $chunks = $collection->chunk(2);
+        $window = $chunks->first();
+
+        $this->assertSame([[['a', 1], ['a', 2]], [['a', 3], ['a', 4]]], $chunks->map($this->pairs(...))->all());
+        $this->assertSame([['a', 1], ['a', 2]], $this->pairs($window));
+        $this->assertSame([['a', 1], ['a', 2]], $this->pairs($window), 'A window can be iterated again.');
+
+        $owner = new stdClass;
+        $owner->values = [1, 2];
+        $source = LazyCollection::make(function () use ($owner) {
+            foreach ($owner->values as $value) {
+                yield 'a' => $value;
+            }
+        });
+        $released = WeakReference::create($owner);
+        $saved = $source->chunk(2)->first();
+        unset($owner, $source);
+        $this->assertNull($released->get(), 'A saved window does not keep its source alive.');
+        $this->assertSame([['a', 1], ['a', 2]], $this->pairs($saved));
+        $this->assertSame([[1, 2], [3, 4]], $collection->chunk(2, false)->map->all()->all());
+        $this->assertSame([[['a', 1], ['a', 2]], [['a', 3], ['a', 4]]], $collection->splitIn(2)->map($this->pairs(...))->all());
+        $this->assertSame([[['a', 1], ['a', 2], ['a', 3]], [['a', 2], ['a', 3], ['a', 4]]], $collection->sliding(3)->map($this->pairs(...))->all());
+        $this->assertSame(
+            [[['a', 1], ['b', 2], ['a', 3], ['c', 4]]],
+            LazyCollection::make(function () {
+                yield 'a' => 1;
+                yield 'b' => 2;
+                yield 'a' => 3;
+                yield 'c' => 4;
+            })->chunkWhile(fn ($value, $key, Collection $chunk) => $value === $chunk->last() + 1)->map($this->pairs(...))->all()
+        );
+    }
+
+    /**
+     * Create a lazy collection yielding 4, 3, 2 and 1 under the repeating keys a, b, a, b.
+     */
+    protected function repeatedKeys(int ...$values): LazyCollection
+    {
+        $values = $values ?: [4, 3, 2, 1];
+
+        return LazyCollection::make(function () use ($values) {
+            foreach ($values as $position => $value) {
+                yield ($position % 2 ? 'b' : 'a') => $value;
+            }
+        });
+    }
+
+    /**
+     * Get every key and value pair, including pairs whose keys repeat.
+     *
+     * @return list<array{array-key, mixed}>
+     */
+    protected function pairs(iterable $items): array
+    {
+        $pairs = [];
+
+        foreach ($items as $key => $value) {
+            $pairs[] = [$key, $value];
+        }
+
+        return $pairs;
     }
 }

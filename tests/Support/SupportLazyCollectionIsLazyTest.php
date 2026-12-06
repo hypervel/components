@@ -856,6 +856,10 @@ class SupportLazyCollectionIsLazyTest extends TestCase
             $collection->pad(-200, null);
         });
 
+        $this->assertEnumerates(5, function ($collection) {
+            $collection->pad(200, null)->take(5)->all();
+        });
+
         $this->assertEnumeratesOnce(function ($collection) {
             $collection->pad(20, null)->all();
         });

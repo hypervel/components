@@ -15,11 +15,14 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Enumerable;
 use Hypervel\Support\HigherOrderCollectionProxy;
+use Hypervel\Support\LazyCollection;
 use JsonException;
 use JsonSerializable;
 use Stringable;
+use Traversable;
 use UnexpectedValueException;
 use UnitEnum;
+use WeakMap;
 
 use function Hypervel\Support\enum_from;
 use function Hypervel\Support\enum_value;
@@ -650,7 +653,7 @@ trait EnumeratesValues
      */
     public function whereIn(string $key, Arrayable|iterable $values, bool $strict = false): static
     {
-        $values = $this->getArrayableItems($values);
+        $values = $this->getArrayableValues($values);
 
         return $this->filter(fn ($item) => in_array(data_get($item, $key), $values, $strict));
     }
@@ -668,7 +671,7 @@ trait EnumeratesValues
      */
     public function whereBetween(string $key, Arrayable|iterable $values): static
     {
-        $values = $this->getArrayableItems($values);
+        $values = $this->getArrayableValues($values);
 
         return $this->where($key, '>=', reset($values))->where($key, '<=', end($values));
     }
@@ -678,7 +681,7 @@ trait EnumeratesValues
      */
     public function whereNotBetween(string $key, Arrayable|iterable $values): static
     {
-        $values = $this->getArrayableItems($values);
+        $values = $this->getArrayableValues($values);
         $minimum = reset($values);
         $maximum = end($values);
 
@@ -694,7 +697,7 @@ trait EnumeratesValues
      */
     public function whereNotIn(string $key, Arrayable|iterable $values, bool $strict = false): static
     {
-        $values = $this->getArrayableItems($values);
+        $values = $this->getArrayableValues($values);
 
         return $this->reject(fn ($item) => in_array(data_get($item, $key), $values, $strict));
     }
@@ -1066,6 +1069,32 @@ trait EnumeratesValues
     }
 
     /**
+     * Results array of values from Collection, Arrayable, or another iterable whose keys are irrelevant.
+     *
+     * Lazy sources may repeat keys, so traversables keep every value instead of overwriting repeated keys.
+     *
+     * @return array<array-key, TValue>
+     */
+    protected function getArrayableValues(mixed $items): array
+    {
+        return $this->mayRepeatKeys($items)
+            ? iterator_to_array($items, false)
+            : $this->getArrayableItems($items);
+    }
+
+    /**
+     * Determine if the given items are traversed lazily and so may yield the same key more than once.
+     *
+     * @phpstan-assert-if-true Traversable $items
+     */
+    protected function mayRepeatKeys(mixed $items): bool
+    {
+        // WeakMap keys are objects, so Arr::from() already takes its values.
+        return $items instanceof LazyCollection
+            || ($items instanceof Traversable && ! $items instanceof Arrayable && ! $items instanceof WeakMap);
+    }
+
+    /**
      * Get an operator checker callback.
      */
     protected function operatorForWhere(callable|string|null $key, mixed $operator = null, mixed $value = null): callable
@@ -1137,6 +1166,57 @@ trait EnumeratesValues
         }
 
         return fn ($item) => data_get($item, $value);
+    }
+
+    /**
+     * Group items from an array or a lazy source using the caller's collection factory.
+     *
+     * @param iterable<TKey, TValue> $items
+     * @param Closure(array=): Collection $newCollection
+     */
+    protected function groupItems(iterable $items, callable|array|string $groupBy, bool $preserveKeys, Closure $newCollection): Collection
+    {
+        if (! $this->useAsCallable($groupBy) && is_array($groupBy)) {
+            $nextGroups = $groupBy;
+
+            $groupBy = array_shift($nextGroups);
+        }
+
+        $groupBy = $this->valueRetriever($groupBy);
+
+        $results = [];
+
+        foreach ($items as $key => $value) {
+            $groupKeys = $groupBy($value, $key);
+
+            if (! is_array($groupKeys)) {
+                $groupKeys = [$groupKeys];
+            }
+
+            foreach ($groupKeys as $groupKey) {
+                $groupKey = match (true) {
+                    is_bool($groupKey) => (int) $groupKey,
+                    $groupKey instanceof UnitEnum => enum_value($groupKey),
+                    $groupKey instanceof Stringable => (string) $groupKey,
+                    is_null($groupKey) => (string) $groupKey,
+                    default => $groupKey,
+                };
+
+                if (! array_key_exists($groupKey, $results)) {
+                    $results[$groupKey] = $newCollection();
+                }
+
+                $results[$groupKey]->offsetSet($preserveKeys ? $key : null, $value);
+            }
+        }
+
+        $result = $newCollection($results);
+
+        if (! empty($nextGroups)) {
+            return $result->map->groupBy($nextGroups, $preserveKeys);
+        }
+
+        return $result;
     }
 
     /**

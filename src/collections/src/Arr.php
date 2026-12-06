@@ -122,6 +122,15 @@ class Arr
         $results = [[]];
 
         foreach ($arrays as $index => $array) {
+            if ($results === []) {
+                break;
+            }
+
+            // Each dimension is read once per product, so single-use iterables are buffered first.
+            if (! is_array($array)) {
+                $array = iterator_to_array($array, false);
+            }
+
             $append = [];
 
             foreach ($results as $product) {

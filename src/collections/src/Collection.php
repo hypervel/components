@@ -278,10 +278,19 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function crossJoin(mixed ...$lists): static
     {
-        return $this->newInstance(Arr::crossJoin(
-            $this->items,
-            ...array_map($this->getArrayableItems(...), $lists)
-        ));
+        $dimensions = [];
+
+        foreach ([$this->items, ...$lists] as $index => $list) {
+            $values = $this->getArrayableValues($list);
+
+            if ($values === []) {
+                return $this->newInstance();
+            }
+
+            $dimensions[$index] = $values;
+        }
+
+        return $this->newInstance(Arr::crossJoin(...$dimensions));
     }
 
     /**
@@ -291,7 +300,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function diff(mixed $items): static
     {
-        return $this->newInstance(array_diff($this->items, $this->getArrayableItems($items)));
+        return $this->newInstance(array_diff($this->items, $this->getArrayableValues($items)));
     }
 
     /**
@@ -302,7 +311,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function diffUsing(mixed $items, callable $callback): static
     {
-        return $this->newInstance(array_udiff($this->items, $this->getArrayableItems($items), $callback));
+        return $this->newInstance(array_udiff($this->items, $this->getArrayableValues($items), $callback));
     }
 
     /**
@@ -416,7 +425,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
         }
 
         if ($keys instanceof Enumerable) {
-            $keys = $keys->all();
+            $keys = $this->getArrayableValues($keys);
         } elseif (! is_array($keys)) {
             $keys = func_get_args();
         }
@@ -480,7 +489,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function forget(mixed $keys): static
     {
-        foreach ($this->getArrayableItems($keys) as $key) {
+        foreach ($this->getArrayableValues($keys) as $key) {
             $this->offsetUnset($key);
         }
 
@@ -548,47 +557,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     #[Override]
     public function groupBy(callable|array|string $groupBy, bool $preserveKeys = false): Collection|static
     {
-        if (! $this->useAsCallable($groupBy) && is_array($groupBy)) {
-            $nextGroups = $groupBy;
-
-            $groupBy = array_shift($nextGroups);
-        }
-
-        $groupBy = $this->valueRetriever($groupBy);
-
-        $results = [];
-
-        foreach ($this->items as $key => $value) {
-            $groupKeys = $groupBy($value, $key);
-
-            if (! is_array($groupKeys)) {
-                $groupKeys = [$groupKeys];
-            }
-
-            foreach ($groupKeys as $groupKey) {
-                $groupKey = match (true) {
-                    is_bool($groupKey) => (int) $groupKey,
-                    $groupKey instanceof UnitEnum => enum_value($groupKey),
-                    $groupKey instanceof BaseStringable => (string) $groupKey,
-                    is_null($groupKey) => (string) $groupKey,
-                    default => $groupKey,
-                };
-
-                if (! array_key_exists($groupKey, $results)) {
-                    $results[$groupKey] = $this->newInstance();
-                }
-
-                $results[$groupKey]->offsetSet($preserveKeys ? $key : null, $value);
-            }
-        }
-
-        $result = $this->newInstance($results);
-
-        if (! empty($nextGroups)) {
-            return $result->map->groupBy($nextGroups, $preserveKeys);
-        }
-
-        return $result;
+        return $this->groupItems($this->items, $groupBy, $preserveKeys, $this->newInstance(...));
     }
 
     /**
@@ -681,7 +650,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function intersect(mixed $items): static
     {
-        return $this->newInstance(array_intersect($this->items, $this->getArrayableItems($items)));
+        return $this->newInstance(array_intersect($this->items, $this->getArrayableValues($items)));
     }
 
     /**
@@ -692,7 +661,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function intersectUsing(mixed $items, callable $callback): static
     {
-        return $this->newInstance(array_uintersect($this->items, $this->getArrayableItems($items), $callback));
+        return $this->newInstance(array_uintersect($this->items, $this->getArrayableValues($items), $callback));
     }
 
     /**
@@ -881,7 +850,26 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function merge(mixed $items): static
     {
-        return $this->newInstance(array_merge($this->items, $this->getArrayableItems($items)));
+        if (! $this->mayRepeatKeys($items)) {
+            return $this->newInstance(array_merge($this->items, $this->getArrayableItems($items)));
+        }
+
+        // Lazy sources may repeat keys, so apply array_merge() per item: integer keys append and string keys replace.
+        $merged = array_merge($this->items, []);
+
+        /** @var Traversable<TKey, TMergeValue> $items */
+        foreach ($items as $key => $value) {
+            // Normalize keys as an array would, so integer strings append like integers.
+            $key = is_int($key) ? $key : array_key_first([$key => null]);
+
+            if (is_int($key)) {
+                $merged[] = $value;
+            } else {
+                $merged[$key] = $value;
+            }
+        }
+
+        return $this->newInstance($merged);
     }
 
     /**
@@ -923,7 +911,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function combine(mixed $values): static
     {
-        return $this->newInstance(array_combine($this->all(), $this->getArrayableItems($values)));
+        return $this->newInstance(array_combine($this->all(), $this->getArrayableValues($values)));
     }
 
     /**
@@ -976,7 +964,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
         }
 
         if ($keys instanceof Enumerable) {
-            $keys = $keys->all();
+            $keys = $this->getArrayableValues($keys);
         }
 
         $keys = is_array($keys) ? $keys : func_get_args();
@@ -996,7 +984,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
         }
 
         if ($keys instanceof Enumerable) {
-            $keys = $keys->all();
+            $keys = $this->getArrayableValues($keys);
         }
 
         $keys = is_array($keys) ? $keys : func_get_args();
@@ -1751,7 +1739,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             return $this->newInstance(array_splice($this->items, $offset));
         }
 
-        return $this->newInstance(array_splice($this->items, $offset, $length, $this->getArrayableItems($replacement)));
+        return $this->newInstance(array_splice($this->items, $offset, $length, $this->getArrayableValues($replacement)));
     }
 
     /**
@@ -1866,7 +1854,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function zip(Arrayable|iterable ...$items): Collection
     {
-        $arrayableItems = array_map(fn ($items) => $this->getArrayableItems($items), $items);
+        $arrayableItems = array_map(fn ($items) => $this->getArrayableValues($items), $items);
 
         $params = array_merge([fn () => $this->newInstance(func_get_args()), $this->items], $arrayableItems);
 

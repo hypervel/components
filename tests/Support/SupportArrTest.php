@@ -228,6 +228,15 @@ class SupportArrTest extends TestCase
         $this->assertEmpty(Arr::crossJoin([1, 2], [], ['I', 'II', 'III']));
         $this->assertEmpty(Arr::crossJoin([1, 2], ['a', 'b'], []));
 
+        // Single-use and key-repeating iterables keep every value
+        $this->assertSame(
+            [[1, 'a'], [1, 'b'], [2, 'a'], [2, 'b']],
+            Arr::crossJoin([1, 2], (function () {
+                yield 'key' => 'a';
+                yield 'key' => 'b';
+            })())
+        );
+
         // With empty arrays
         $this->assertEmpty(Arr::crossJoin([], [], []));
         $this->assertEmpty(Arr::crossJoin([], []));
