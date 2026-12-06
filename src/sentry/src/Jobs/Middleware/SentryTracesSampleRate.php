@@ -8,6 +8,9 @@ use Closure;
 use Hypervel\Sentry\Features\QueueIntegration;
 use InvalidArgumentException;
 
+use function mt_getrandmax;
+use function mt_rand;
+
 /**
  * Job middleware that overrides the Sentry trace sampling decision for the job's transaction.
  *

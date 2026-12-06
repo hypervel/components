@@ -19,6 +19,10 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_merge;
+use function is_null;
+use function str_contains;
+
 class DatabasePostgresSchemaGrammarTest extends TestCase
 {
     use VerifiesDoubles;

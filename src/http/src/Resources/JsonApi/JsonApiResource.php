@@ -16,6 +16,11 @@ use Hypervel\Support\Collection;
 use JsonSerializable;
 use Override;
 
+use function array_filter;
+use function is_int;
+use function property_exists;
+use function sprintf;
+
 class JsonApiResource extends JsonResource
 {
     use Concerns\ResolvesJsonApiElements;

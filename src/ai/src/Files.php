@@ -17,6 +17,10 @@ use Hypervel\Ai\Responses\StoredFileResponse;
 use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Attributes\TestsOnly;
 
+use function base64_encode;
+use function is_string;
+use function md5;
+
 class Files
 {
     /**

@@ -19,6 +19,7 @@ use Hypervel\Queue\Attributes\UniqueFor;
 use Hypervel\Tests\TestCase;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class ReadsQueueAttributesTest extends TestCase
 {

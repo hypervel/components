@@ -37,3 +37,4 @@ composer.lock
 composer.phar
 Thumbs.db
 /doctum
+.vitest/

@@ -13,6 +13,11 @@ use Hypervel\Testing\ParallelTesting;
 use Override;
 use RuntimeException;
 
+use function file_put_contents;
+use function is_dir;
+use function sprintf;
+use function substr;
+
 class JwtGenerateCertsCommandTest extends TestCase
 {
     private string $environmentPath;

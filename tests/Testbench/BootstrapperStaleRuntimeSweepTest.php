@@ -16,6 +16,24 @@ use ReflectionMethod;
 use RuntimeException;
 use Throwable;
 
+use function fflush;
+use function file_put_contents;
+use function ftruncate;
+use function fwrite;
+use function getmypid;
+use function is_dir;
+use function is_file;
+use function json_decode;
+use function json_encode;
+use function max;
+use function pcntl_fork;
+use function pcntl_waitpid;
+use function pcntl_wexitstatus;
+use function pcntl_wifexited;
+use function rewind;
+use function stream_get_contents;
+use function usleep;
+
 class BootstrapperStaleRuntimeSweepTest extends TestCase
 {
     protected bool $runTestsInCoroutine = false;

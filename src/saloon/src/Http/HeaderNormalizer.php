@@ -7,6 +7,16 @@ namespace Hypervel\Saloon\Http;
 use Hypervel\Saloon\Exceptions\InvalidHeaderException;
 use Hypervel\Support\Stringable;
 
+use function array_keys;
+use function array_map;
+use function array_values;
+use function is_array;
+use function is_finite;
+use function is_float;
+use function is_nan;
+use function is_scalar;
+use function is_string;
+
 final class HeaderNormalizer
 {
     /**

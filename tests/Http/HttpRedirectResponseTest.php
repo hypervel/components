@@ -15,7 +15,10 @@ use Hypervel\Support\ViewErrorBag;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Cookie;
+
+use function parse_url;
 
 class HttpRedirectResponseTest extends TestCase
 {
@@ -210,6 +213,55 @@ class HttpRedirectResponseTest extends TestCase
         $response->enforceSameOrigin('fallback', validatePort: false);
 
         $this->assertSame('https://example.com:1/foo/bar', $response->getTargetUrl());
+    }
+
+    #[DataProvider('ambiguousTargetUrlProvider')]
+    public function testEnforceSameOriginRejectsAmbiguousTargets(string $url): void
+    {
+        $response = new RedirectResponse('https://example.test');
+        $response->setTargetUrl($url);
+        $response->setRequest(Request::create('https://example.test/baz/buzz'));
+        $response->enforceSameOrigin('fallback');
+
+        $this->assertSame('fallback', $response->getTargetUrl());
+        $this->assertSame('fallback', $response->headers->get('Location'));
+    }
+
+    /**
+     * Provide redirect targets containing ambiguous delimiters or whitespace.
+     */
+    public static function ambiguousTargetUrlProvider(): array
+    {
+        return [
+            'backslash in userinfo' => ['https://example.test\@example.test'],
+            'backslash in path' => ['https://example.test/foo\bar'],
+            'backslashes after scheme' => ['https:\\\example.test'],
+            'leading backslashes' => ['\\\example.test'],
+            'slash backslash' => ['/\example.test'],
+            'tab in authority' => ["https://example.test\t@example.test"],
+            'newline in authority' => ["https://example.test\n@example.test"],
+            'leading whitespace' => [' https://example.test'],
+            'null byte' => ["https://example.test\0@example.test"],
+        ];
+    }
+
+    public function testEnforceSameOriginAllowsPercentEncodedBackslash(): void
+    {
+        $response = new RedirectResponse('https://reader%20name%5C@example.test/foo');
+        $response->setRequest(Request::create('https://example.test/baz/buzz'));
+        $response->enforceSameOrigin('fallback');
+
+        $this->assertSame('https://reader%20name%5C@example.test/foo', $response->getTargetUrl());
+    }
+
+    public function testEnforceSameOriginFallsBackWhenTargetCannotBeParsed(): void
+    {
+        $response = new RedirectResponse('https://example.test');
+        $response->setTargetUrl('https://[invalid');
+        $response->setRequest(Request::create('https://example.test/baz/buzz'));
+        $response->enforceSameOrigin('fallback');
+
+        $this->assertSame('fallback', $response->getTargetUrl());
     }
 
     public function testSettersGettersOnRequest(): void

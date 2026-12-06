@@ -41,6 +41,15 @@ use Symfony\Component\Process\InputStream;
 use Symfony\Component\Process\Process as SymfonyProcess;
 use Throwable;
 
+use function array_shift;
+use function count;
+use function gc_collect_cycles;
+use function implode;
+use function preg_match;
+use function str_contains;
+use function str_starts_with;
+use function usleep;
+
 class ProcessTest extends TestCase
 {
     use VerifiesDoubles;

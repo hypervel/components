@@ -7,6 +7,15 @@ namespace Hypervel\Prompts\Themes\Default\Concerns;
 use Hypervel\Prompts\Support\Utils;
 use Hypervel\Prompts\Themes\Default\Renderer;
 
+use function array_map;
+use function count;
+use function max;
+use function mb_check_encoding;
+use function mb_strwidth;
+use function preg_match;
+use function str_repeat;
+use function substr;
+
 trait InteractsWithStrings
 {
     use InteractsWithAnsi;

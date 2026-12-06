@@ -7,6 +7,9 @@ namespace Hypervel\Foundation\Testing;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithParallelDatabase;
 use Hypervel\Foundation\Testing\Concerns\RunTestsInCoroutine;
 
+use function in_array;
+use function property_exists;
+
 trait DatabaseTransactions
 {
     use InteractsWithParallelDatabase;

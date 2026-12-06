@@ -16,6 +16,21 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
+use function addcslashes;
+use function base64_decode;
+use function base64_encode;
+use function bin2hex;
+use function hash_hmac;
+use function in_array;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function mb_check_encoding;
+use function putenv;
+use function random_bytes;
+use function serialize;
+use function unserialize;
+
 #[AsCommand(name: 'invoke-serialized-closure')]
 class InvokeSerializedClosureCommand extends Command
 {

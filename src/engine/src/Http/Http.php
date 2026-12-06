@@ -7,6 +7,8 @@ namespace Hypervel\Engine\Http;
 use Hypervel\Contracts\Engine\Http\Http as HttpContract;
 use Stringable;
 
+use function sprintf;
+
 class Http implements HttpContract
 {
     /**

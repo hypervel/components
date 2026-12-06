@@ -8,6 +8,11 @@ use Hypervel\Contracts\Container\Transient;
 use Hypervel\Support\Arr;
 use Stringable;
 
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function implode;
+
 class ListRule implements Stringable, Transient
 {
     /**

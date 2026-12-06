@@ -10,6 +10,16 @@ use Hypervel\Support\Env;
 use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function file_exists;
+use function in_array;
+use function is_string;
+use function openssl_pkey_export;
+use function openssl_pkey_get_details;
+use function openssl_pkey_new;
+use function sprintf;
+use function str_starts_with;
+use function strtolower;
+
 #[AsCommand(name: 'jwt:generate-certs')]
 class JwtGenerateCertsCommand extends Command
 {

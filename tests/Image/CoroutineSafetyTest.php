@@ -24,6 +24,7 @@ use Throwable;
 
 use function Hypervel\Coroutine\go;
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class CoroutineSafetyTest extends TestCase
 {

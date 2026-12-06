@@ -19,6 +19,8 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function ini_set;
+
 class SafeCallerTest extends TestCase
 {
     use VerifiesDoubles;

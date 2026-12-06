@@ -16,6 +16,25 @@ use Stringable;
 use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
+use function array_intersect;
+use function array_keys;
+use function array_merge;
+use function filter_var;
+use function in_array;
+use function is_array;
+use function is_finite;
+use function is_float;
+use function is_int;
+use function is_numeric;
+use function is_object;
+use function is_resource;
+use function is_scalar;
+use function is_string;
+use function method_exists;
+use function preg_match;
+use function strlen;
+use function trim;
+
 /**
  * Execute compiled AttributePlans against validation data.
  *
@@ -230,9 +249,9 @@ trait PlanExecutor
             CheckType::DoesntStartWith,
             CheckType::DoesntEndWith,
             CheckType::In,
-            CheckType::NotIn,
             CheckType::IsDate,
             CheckType::DateFormat => true,
+            CheckType::NotIn => ! is_array($value),
             CheckType::SizeMin,
             CheckType::SizeMax,
             CheckType::SizeBetween,
@@ -346,8 +365,7 @@ trait PlanExecutor
 
             CheckType::In => (is_scalar($value) || $value instanceof Stringable)
                 && isset($check->param[Membership::normalize($value)]),
-            CheckType::NotIn => ! ((is_scalar($value) || $value instanceof Stringable)
-                && isset($check->param[Membership::normalize($value)])),
+            CheckType::NotIn => ! Membership::matchesExclusion($check->param, $value),
 
             CheckType::IsDate => $this->isValidDate($value),
             CheckType::DateFormat => $this->inlineMatchesDateFormat($value, $check->param),

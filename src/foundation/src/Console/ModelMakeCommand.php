@@ -14,8 +14,15 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function array_filter;
+use function array_keys;
+use function array_values;
+use function file_exists;
 use function Hypervel\Prompts\confirm;
 use function Hypervel\Prompts\multiselect;
+use function is_dir;
+use function str_replace;
+use function trim;
 
 #[AsCommand(name: 'make:model')]
 class ModelMakeCommand extends GeneratorCommand

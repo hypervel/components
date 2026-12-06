@@ -12,6 +12,17 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use InvalidArgumentException;
 
+use function array_key_exists;
+use function array_key_last;
+use function array_merge;
+use function debug_backtrace;
+use function explode;
+use function in_array;
+use function is_null;
+use function is_string;
+use function str_contains;
+use function strtolower;
+
 trait CanBeOneOfMany
 {
     /**

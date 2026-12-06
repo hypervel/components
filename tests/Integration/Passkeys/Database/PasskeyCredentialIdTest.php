@@ -15,6 +15,11 @@ use ParagonIE\ConstantTime\Base64UrlSafe;
 use Webauthn\AuthenticatorAssertionResponse;
 use Webauthn\PublicKeyCredential;
 
+use function json_decode;
+use function random_bytes;
+use function str_repeat;
+use function strlen;
+
 class PasskeyCredentialIdTest extends DatabaseTestCase
 {
     use WebAuthnFixtures;

@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Mcp\Unit\Methods;
 use Hypervel\Mcp\Exceptions\JsonRpcException;
 use Hypervel\Mcp\Request;
 use Hypervel\Mcp\Response;
+use Hypervel\Mcp\ResponseFactory;
 use Hypervel\Mcp\Schema\Implementation;
 use Hypervel\Mcp\Server\Methods\GetPrompt;
 use Hypervel\Mcp\Server\Prompt;
@@ -401,6 +402,66 @@ class GetPromptTest extends TestCase
             $this->assertSame(-32603, $jsonRpcException->getCode());
             $this->assertSame('An internal server error occurred.', $jsonRpcException->getMessage());
         }
+    }
+
+    public function testReturnsEmbeddedResourcesInPromptMessages(): void
+    {
+        $prompt = new class extends Prompt {
+            protected string $description = 'Summarize the standup notes';
+
+            /**
+             * Return the standup notes as an embedded resource.
+             */
+            public function handle(Request $request): ResponseFactory
+            {
+                return Response::make([
+                    Response::text('Summarize these notes.'),
+                    Response::text('# Standup')->asResource('file:///notes/standup.md', 'text/markdown'),
+                ]);
+            }
+        };
+
+        $promptClass = $prompt::class;
+        app()->instance($promptClass, $prompt);
+
+        $request = JsonRpcRequest::from([
+            'jsonrpc' => '2.0',
+            'id' => 1,
+            'method' => 'prompts/get',
+            'params' => ['name' => $prompt->name(), 'arguments' => []],
+        ]);
+
+        $context = new ServerContext(
+            supportedProtocolVersions: ['2025-03-26'],
+            serverCapabilities: [],
+            implementation: new Implementation('Test Server', '1.0.0'),
+            instructions: '',
+            maxPaginationLength: 50,
+            defaultPaginationLength: 10,
+            tools: [],
+            resources: [],
+            prompts: [$promptClass],
+        );
+
+        $payload = (new GetPrompt)->handle($request, $context)->toArray();
+
+        $this->assertSame([
+            [
+                'role' => 'user',
+                'content' => ['type' => 'text', 'text' => 'Summarize these notes.'],
+            ],
+            [
+                'role' => 'user',
+                'content' => [
+                    'type' => 'resource',
+                    'resource' => [
+                        'uri' => 'file:///notes/standup.md',
+                        'mimeType' => 'text/markdown',
+                        'text' => '# Standup',
+                    ],
+                ],
+            ],
+        ], $payload['result']['messages']);
     }
 
     #[DataProvider('invalidNames')]

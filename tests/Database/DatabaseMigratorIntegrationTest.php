@@ -16,6 +16,9 @@ use Hypervel\Testing\ParallelTesting;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function array_values;
+use function touch;
+
 class DatabaseMigratorIntegrationTest extends TestCase
 {
     use VerifiesDoubles;

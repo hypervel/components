@@ -11,6 +11,7 @@ use Hypervel\Tests\Permission\Fixtures\Models\PartitionedRole;
 use Hypervel\Tests\Permission\Fixtures\PartitionContext;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class PartitionCoroutineIsolationTest extends PartitionTestCase
 {

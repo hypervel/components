@@ -7,6 +7,9 @@ namespace Hypervel\Horizon\Jobs;
 use Hypervel\Horizon\Contracts\JobRepository;
 use Hypervel\Horizon\Contracts\TagRepository;
 
+use function array_keys;
+use function count;
+
 class StopMonitoringTag
 {
     /**

@@ -13,6 +13,9 @@ use Hypervel\RateLimiter\Listeners\InitializeSwooleTables;
 use Hypervel\RateLimiter\Listeners\RegisterPruneTimer;
 use Hypervel\Support\ServiceProvider;
 
+use function array_unique;
+use function array_values;
+
 class RateLimiterServiceProvider extends ServiceProvider
 {
     /**

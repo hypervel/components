@@ -38,6 +38,18 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Process\PhpExecutableFinder;
 use Throwable;
 
+use function array_unshift;
+use function defined;
+use function explode;
+use function get_class;
+use function is_array;
+use function is_object;
+use function is_subclass_of;
+use function method_exists;
+use function preg_match;
+use function sprintf;
+use function trim;
+
 class Application extends SymfonyApplication implements ConsoleApplicationContract
 {
     /**
@@ -487,7 +499,8 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
                     $this->commandMap[$alias] = $command;
                 }
 
-                // Refresh the loader so it sees the new commandMap entries.
+                // Refresh lazy lookups. Symfony still owns commands it has loaded
+                // and caches each one under both its name and its aliases.
                 if ($this->commandLoaderSet) {
                     $this->setContainerCommandLoader();
                 }

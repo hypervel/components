@@ -24,6 +24,10 @@ use Hypervel\Ai\Streaming\Events\ToolCall as ToolCallEvent;
 use Hypervel\Support\Str;
 use Psr\Http\Message\StreamInterface;
 
+use function json_decode;
+use function strtolower;
+use function time;
+
 trait HandlesTextStreaming
 {
     use StreamsToolInput;
@@ -49,14 +53,19 @@ trait HandlesTextStreaming
         $finishReason = null;
         $messageEnded = false;
 
-        yield (new StreamStart(
-            $this->generateEventId(),
-            $provider->name(),
-            $model,
-            time(),
-        ))->withInvocationId($invocationId);
-
+        $streamStarted = false;
         foreach ($this->parseServerSentEvents($streamBody) as $data) {
+            // Delivering StreamStart commits the caller to this provider.
+            if (! $streamStarted) {
+                $streamStarted = true;
+                yield (new StreamStart(
+                    $this->generateEventId(),
+                    $provider->name(),
+                    $model,
+                    time(),
+                ))->withInvocationId($invocationId);
+            }
+
             $delta = $data['delta'] ?? [];
 
             switch ($data['type'] ?? null) {

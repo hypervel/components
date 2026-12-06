@@ -59,6 +59,19 @@ class DatabasePostgresConnectionTest extends TestCase
         ], $bindings);
     }
 
+    public function testBooleanBindingsFollowTheEmulatePreparesSetting(): void
+    {
+        $connection = fn (array $config) => new PostgresConnection(new DatabasePostgresConnectionPdoStub, 'test_db', '', ['name' => 'test', 'driver' => 'pgsql'] + $config);
+
+        $this->assertSame(['true', 'false'], $connection([])->prepareBindings([true, false]));
+        $this->assertSame(['true', 'false'], $connection(['emulate_prepares' => true])->prepareBindings([true, false]));
+        $this->assertSame([1, 0], $connection(['emulate_prepares' => false])->prepareBindings([true, false]));
+        $this->assertSame([1, 0], $connection([
+            'emulate_prepares' => true,
+            'options' => [PDO::ATTR_EMULATE_PREPARES => false],
+        ])->prepareBindings([true, false]));
+    }
+
     public function testBooleanBindingsUseReadPdoConfigWhenReadConnectionIsActive(): void
     {
         $connection = $this->newConnection(emulatePrepares: false);

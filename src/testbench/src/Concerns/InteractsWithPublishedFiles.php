@@ -10,8 +10,16 @@ use RuntimeException;
 use Symfony\Component\Finder\SplFileInfo;
 use Throwable;
 
+use function array_filter;
+use function array_values;
 use function Hypervel\Filesystem\glob_quote;
 use function Hypervel\Filesystem\join_paths;
+use function implode;
+use function in_array;
+use function is_null;
+use function sprintf;
+use function str_contains;
+use function str_ends_with;
 
 /**
  * Provides assertion helpers and cleanup utilities for testing file publishing.

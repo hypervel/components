@@ -10,6 +10,9 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Facades\Validator;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_shift;
+use function count;
+
 class ValidationException extends Exception
 {
     /**

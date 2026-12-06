@@ -10,6 +10,8 @@ use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Facades\Log;
 use Throwable;
 
+use function microtime;
+
 class EntryStore
 {
     use RedactsSensitiveData;

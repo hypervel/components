@@ -17,6 +17,9 @@ use Hypervel\Tests\Permission\Fixtures\Models\Client;
 use Hypervel\Tests\Permission\Fixtures\Models\User;
 use Hypervel\Tests\Permission\TestCase;
 
+use function dirname;
+use function getenv;
+
 #[RequiresDatabase('pgsql')]
 class PassportTest extends TestCase
 {

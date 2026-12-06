@@ -57,6 +57,15 @@ use Symfony\Component\Uid\Uuid;
 use Throwable;
 use TypeError;
 
+use function array_column;
+use function array_map;
+use function array_slice;
+use function count;
+use function in_array;
+use function ini_set;
+use function json_decode;
+use function json_encode;
+
 class QueueDatabaseQueueUnitTest extends TestCase
 {
     use VerifiesDoubles;
@@ -541,7 +550,7 @@ class QueueDatabaseQueueUnitTest extends TestCase
         $report = $handler->expects('report')->with(Argument::same($listener));
         $reportingFailure = match ($reporting) {
             'ordinary' => new RuntimeException('Reporting failed.'),
-            'cancellation' => new CanceledException,
+            'cancellation' => new CanceledException('Reporting canceled.'),
             'wrapped' => new RuntimeException('Reporting cleanup failed.', previous: new CanceledException),
             default => null,
         };
@@ -564,10 +573,10 @@ class QueueDatabaseQueueUnitTest extends TestCase
                 $this->assertSame(in_array($reporting, ['cancellation', 'wrapped'], true) ? $reportingFailure : $exception, $actual);
             }
 
-            if ($reporting === 'ordinary') {
+            if ($reportingFailure !== null) {
                 $contents = $files->get($errorLog);
                 $this->assertStringContainsString('Listener failed.', $contents);
-                $this->assertStringContainsString('Reporting failed.', $contents);
+                $this->assertStringContainsString($reportingFailure->getMessage(), $contents);
             } else {
                 $this->assertFileDoesNotExist($errorLog);
             }

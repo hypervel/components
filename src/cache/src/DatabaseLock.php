@@ -12,6 +12,10 @@ use Hypervel\Database\UniqueConstraintViolationException;
 use InvalidArgumentException;
 use Throwable;
 
+use function count;
+use function in_array;
+use function random_int;
+
 class DatabaseLock extends Lock implements RefreshableLock
 {
     use DetectsConcurrencyErrors;

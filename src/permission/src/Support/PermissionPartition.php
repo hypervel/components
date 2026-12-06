@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Permission\Support;
 
+use function is_int;
+use function is_string;
+use function strlen;
+
 final readonly class PermissionPartition
 {
     /**

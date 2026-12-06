@@ -14,6 +14,8 @@ use Hypervel\Support\Collection;
 use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 
+use function json_encode;
+
 class SimilaritySearchTest extends TestCase
 {
     public function testSearchResultsAreReturned(): void
@@ -60,6 +62,20 @@ class SimilaritySearchTest extends TestCase
         Reranking::assertReranked(fn (RerankingPrompt $prompt): bool => $prompt->query === 'Test query'
             && $prompt->limit === 2
             && $prompt->documents === ['First document', 'Second document', 'Third document']);
+    }
+
+    public function testSubclassesCanOverrideTheSearchUsingTheToolRequest(): void
+    {
+        $search = new class extends SimilaritySearch {
+            protected function search(Request $request): mixed
+            {
+                return [['tags' => $request->array('tags')]];
+            }
+        };
+
+        $results = $search->handle(new Request(['query' => 'Test query', 'tags' => ['api_docs']]));
+
+        $this->assertStringContainsString('"api_docs"', $results);
     }
 
     public function testUsingModelRejectsBlankModelClass(): void

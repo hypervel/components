@@ -9,6 +9,10 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Testbench\TestCase;
 use Symfony\Component\HttpFoundation\Cookie;
 
+use function base64_encode;
+use function json_encode;
+use function time;
+
 class MaintenanceModeBypassCookieTest extends TestCase
 {
     public function testCreateReturnsCookieInstance(): void

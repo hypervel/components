@@ -10,6 +10,7 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Queue\Job;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Queue\Events\JobFailed;
 use Hypervel\Queue\Events\JobProcessed;
 use Hypervel\Queue\Events\JobProcessing;
@@ -25,9 +26,26 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\InteractsWithTime;
 use Hypervel\Support\Stringable;
 use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
+use function array_filter;
+use function defined;
+use function explode;
+use function is_float;
+use function is_null;
+use function json_encode;
+use function max;
+use function mb_strlen;
+use function memory_get_usage;
+use function microtime;
+use function round;
+use function rtrim;
+use function sprintf;
+use function str_contains;
+use function str_repeat;
+use function stream_isatty;
 use function Termwind\terminal;
 
 #[AsCommand(name: 'queue:work')]
@@ -84,6 +102,20 @@ class WorkCommand extends Command
         protected CacheFactory $cache
     ) {
         parent::__construct();
+    }
+
+    /**
+     * Execute the console command with blocked-loop recovery for the daemon.
+     */
+    protected function execute(InputInterface $input, OutputInterface $output): int
+    {
+        // Install the CPU-time alarm before Swoole starts its timers and restricts
+        // process signal registration inside the coroutine runtime.
+        if ($input->getOption('once') || Coroutine::inCoroutine()) {
+            return parent::execute($input, $output);
+        }
+
+        return $this->worker->withBlockedLoopRecovery(fn (): int => parent::execute($input, $output));
     }
 
     /**

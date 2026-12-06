@@ -20,6 +20,10 @@ use Hypervel\Data\Support\DataConfig;
 use Hypervel\Data\Support\DataProperty;
 use Hypervel\Data\Support\Types\NamedType;
 
+use function array_push;
+use function array_values;
+use function spl_object_id;
+
 /**
  * The casts, normalizers and automatic lazy attributes resolved for one creation operation.
  *

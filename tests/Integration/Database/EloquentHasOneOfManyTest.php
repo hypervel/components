@@ -8,6 +8,9 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tests\Integration\Database\DatabaseTestCase;
 
+use function array_keys;
+use function get_class;
+
 class EloquentHasOneOfManyTest extends DatabaseTestCase
 {
     public int $retrievedLogins;

@@ -26,6 +26,10 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use stdClass;
 
+use function array_column;
+use function array_keys;
+use function is_array;
+
 class DataCollectTest extends TestCase
 {
     use VerifiesDoubles;

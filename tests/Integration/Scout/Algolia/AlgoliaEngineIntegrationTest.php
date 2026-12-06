@@ -10,6 +10,12 @@ use Hypervel\Tests\Scout\Fixtures\Models\CustomScoutKeyModel;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
 use Throwable;
 
+use function count;
+use function microtime;
+use function serialize;
+use function unserialize;
+use function usleep;
+
 /**
  * Integration tests for AlgoliaEngine core operations against a live index.
  */

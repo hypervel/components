@@ -7,6 +7,14 @@ namespace Hypervel\Tests\Passport\Fixtures;
 use Firebase\JWT\JWT;
 use Hypervel\Passport\Database\Factories\SigningKeyFactory;
 
+use function hash;
+use function json_encode;
+use function openssl_pkey_export;
+use function openssl_pkey_get_details;
+use function openssl_pkey_get_private;
+use function openssl_pkey_new;
+use function str_pad;
+
 readonly class JsonWebKeyPair
 {
     /**

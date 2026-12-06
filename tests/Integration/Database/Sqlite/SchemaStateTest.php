@@ -12,6 +12,7 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Testbench\Concerns\InteractsWithPublishedFiles;
 use PDO;
 
+use function array_column;
 use function Hypervel\Testbench\remote;
 
 class SchemaStateTest extends SqliteTestCase

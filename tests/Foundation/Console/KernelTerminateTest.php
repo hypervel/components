@@ -20,6 +20,8 @@ use Symfony\Component\Console\Input\StringInput;
 use Symfony\Component\Console\Output\ConsoleOutput;
 use Throwable;
 
+use function func_get_args;
+
 class KernelTerminateTest extends TestCase
 {
     use VerifiesDoubles;

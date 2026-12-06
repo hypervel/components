@@ -17,6 +17,12 @@ use Swoole\Timer;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function dirname;
+use function iterator_count;
+use function json_decode;
+use function uniqid;
+use function usleep;
+
 class CoroutineTest extends TestCase
 {
     public function testCoroutineIdRequiresExecution(): void

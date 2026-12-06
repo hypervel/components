@@ -11,6 +11,9 @@ use Hypervel\Testbench\Exceptions\DeprecatedException;
 use Hypervel\Testbench\Foundation\Env;
 use PHPUnit\Framework\Attributes\Test;
 
+use function str_contains;
+use function trigger_error;
+
 class PhpUnit10DeprecationsTest extends TestCase
 {
     #[Test]

@@ -7,6 +7,11 @@ namespace Hypervel\Cache\Redis\Operations\AnyTag;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
+use function array_diff;
+use function is_array;
+use function is_int;
+use function time;
+
 /**
  * Decrement the value of an item in the cache with tags support.
  *

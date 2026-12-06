@@ -67,8 +67,7 @@ class ConnectionResolver implements ConnectionResolverInterface
      */
     public function connection(UnitEnum|string|null $name = null): Connection
     {
-        $connectionName = ConnectionName::parse($this->connectionName($name));
-        $connectionOwnerName = $connectionName->requested;
+        $connectionOwnerName = $this->connectionName($name);
         $contextKey = $this->getContextKey($connectionOwnerName);
 
         $connection = CoroutineContext::get($contextKey);
@@ -77,6 +76,7 @@ class ConnectionResolver implements ConnectionResolverInterface
             return $connection;
         }
 
+        $connectionName = ConnectionName::parse($connectionOwnerName);
         $pool = $this->poolManager->pool($connectionName->requested);
 
         // Role aliases of one shared in-memory PDO must share its sole wrapper owner.
@@ -119,7 +119,9 @@ class ConnectionResolver implements ConnectionResolverInterface
                 $connection->setReadWriteType($connectionName->role);
             }
 
-            if ($connectionName->isWrite()) {
+            if ($connectionName->isWrite() && ! $sharedInMemorySqlite) {
+                $connection->useWriteConnectionExclusively();
+            } elseif ($connectionName->isWrite()) {
                 $connection->useWriteConnectionWhenReading();
             }
 
@@ -174,13 +176,13 @@ class ConnectionResolver implements ConnectionResolverInterface
      */
     private function getContextConnection(string $name): ?Connection
     {
-        $connectionName = ConnectionName::parse($name);
-        $held = CoroutineContext::get($this->getContextKey($connectionName->requested));
+        $held = CoroutineContext::get($this->getContextKey($name));
 
         if ($held instanceof Connection) {
             return $held;
         }
 
+        $connectionName = ConnectionName::parse($name);
         $pool = $this->poolManager->existing($connectionName->requested);
 
         // In-memory SQLite role aliases share the pool's sole logical owner.
@@ -216,14 +218,13 @@ class ConnectionResolver implements ConnectionResolverInterface
     public function connectionDateFormat(UnitEnum|string|null $name = null): string
     {
         $name = $this->connectionName($name);
-        $connectionName = ConnectionName::parse($name);
-        $held = CoroutineContext::get($this->getContextKey($connectionName->requested));
+        $held = CoroutineContext::get($this->getContextKey($name));
 
         if ($held instanceof Connection) {
             return $held->getQueryGrammar()->getDateFormat();
         }
 
-        $pool = $this->poolManager->existing($connectionName->requested);
+        $pool = $this->poolManager->existing($name);
 
         if ($pool !== null) {
             // Role aliases of a shared in-memory PDO are held under the pool's own name.
@@ -243,8 +244,8 @@ class ConnectionResolver implements ConnectionResolverInterface
         try {
             return $connection->getQueryGrammar()->getDateFormat();
         } finally {
-            $pool = $this->poolManager->existing($connectionName->requested);
-            $owner = $pool?->getSharedInMemorySqlitePdo() !== null ? $pool->getName() : $connectionName->requested;
+            $pool = $this->poolManager->existing($name);
+            $owner = $pool?->getSharedInMemorySqlitePdo() !== null ? $pool->getName() : $name;
             $lease = CoroutineContext::get($this->getLeaseContextKey($owner));
 
             if ($lease instanceof ConnectionLease) {
@@ -348,7 +349,7 @@ class ConnectionResolver implements ConnectionResolverInterface
      */
     protected function getContextKey(string $name): string
     {
-        return sprintf('__database.connection.%s', $name);
+        return '__database.connection.' . $name;
     }
 
     /**
@@ -356,7 +357,7 @@ class ConnectionResolver implements ConnectionResolverInterface
      */
     protected function getLeaseContextKey(string $name): string
     {
-        return sprintf('__database.lease.%s', $name);
+        return '__database.lease.' . $name;
     }
 
     /**

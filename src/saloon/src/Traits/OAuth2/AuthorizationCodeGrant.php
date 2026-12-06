@@ -24,6 +24,11 @@ use InvalidArgumentException;
 use SensitiveParameter;
 use UnexpectedValueException;
 
+use function hash_equals;
+use function implode;
+use function in_array;
+use function is_string;
+
 /**
  * @phpstan-require-extends Connector
  * @phpstan-ignore trait.unused (user-facing OAuth 2 trait)

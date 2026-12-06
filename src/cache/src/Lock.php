@@ -15,6 +15,10 @@ use Hypervel\Support\Str;
 use RuntimeException;
 use Throwable;
 
+use function is_callable;
+use function is_null;
+use function min;
+
 abstract class Lock implements LockContract
 {
     use InteractsWithTime;

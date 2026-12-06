@@ -31,6 +31,7 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function Hypervel\Coroutine\parallel;
+use function iterator_to_array;
 
 class AgentProviderSelectionTest extends TestCase
 {

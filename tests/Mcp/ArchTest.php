@@ -15,6 +15,11 @@ use ReflectionClass;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Finder\Finder;
 
+use function dirname;
+use function in_array;
+use function str_replace;
+use function substr;
+
 class ArchTest extends UnitTestCase
 {
     public function testSourceUsesStrictTypesAndNoDebuggingHelpers(): void
@@ -30,7 +35,7 @@ class ArchTest extends UnitTestCase
 
             $contents = $file->getContents();
             $this->assertStringContainsString('declare(strict_types=1);', $contents, $class);
-            $this->assertDoesNotMatchRegularExpression('/\b(dd|dump|var_dump|die)\s*\(/', $contents, $class);
+            $this->assertDoesNotMatchRegularExpression('/(?<!::)(?<!->)\b(dd|dump|var_dump|die)\s*\(/', $contents, $class);
         }
     }
 

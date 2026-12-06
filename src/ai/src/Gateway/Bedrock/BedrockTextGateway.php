@@ -60,6 +60,20 @@ use Hypervel\Support\Str;
 use InvalidArgumentException;
 use Throwable;
 
+use function array_filter;
+use function array_is_list;
+use function array_map;
+use function array_merge;
+use function array_values;
+use function count;
+use function in_array;
+use function json_decode;
+use function json_encode;
+use function preg_match;
+use function round;
+use function str_contains;
+use function time;
+
 class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
 {
     use CreatesBedrockClient;
@@ -306,13 +320,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
         $timestamp = time();
         $totalUsage = new TextUsage;
 
-        yield (new StreamStart(
-            (string) Str::uuid(),
-            $provider->name(),
-            $model,
-            $timestamp,
-        ))->withInvocationId($invocationId);
-
+        $streamStarted = false;
         $assistantText = '';
         $pendingToolCalls = [];
         $incompleteToolCalls = [];
@@ -359,6 +367,17 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
         };
 
         foreach ($stream as $event) {
+            // Delivering StreamStart commits the caller to this provider.
+            if (! $streamStarted) {
+                $streamStarted = true;
+                yield (new StreamStart(
+                    (string) Str::uuid(),
+                    $provider->name(),
+                    $model,
+                    $timestamp,
+                ))->withInvocationId($invocationId);
+            }
+
             if (isset($event['contentBlockStart'])) {
                 $currentBlockIndex = $event['contentBlockStart']['contentBlockIndex'] ?? 0;
                 $start = $event['contentBlockStart']['start'] ?? [];
@@ -1017,13 +1036,13 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
      */
     protected function formatMessages(array $messages): array
     {
-        return (new Collection($messages))->map(fn (AssistantMessage|ToolResultMessage|UserMessage|Message|array $message): array => match (true) {
+        return $this->ensureUniqueDocumentNames((new Collection($messages))->map(fn (AssistantMessage|ToolResultMessage|UserMessage|Message|array $message): array => match (true) {
             $message instanceof AssistantMessage => $this->formatAssistantMessage($message),
             $message instanceof ToolResultMessage => $this->formatToolResultMessage($message),
             $message instanceof UserMessage => $this->formatUserMessage($message),
             $message instanceof Message => $this->formatGenericMessage($message),
             default => $this->formatArrayMessage($message),
-        })->all();
+        })->all());
     }
 
     /**

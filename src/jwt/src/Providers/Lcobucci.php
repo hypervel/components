@@ -29,6 +29,11 @@ use Lcobucci\JWT\Validation\Constraint\SignedWith;
 use SensitiveParameter;
 use Throwable;
 
+use function array_key_exists;
+use function array_map;
+use function is_array;
+use function str_starts_with;
+
 class Lcobucci extends Provider implements ProviderContract
 {
     /**

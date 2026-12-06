@@ -6,12 +6,24 @@ namespace Hypervel\Passport;
 
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Http\Exceptions\HttpResponseException;
+use Hypervel\Passport\Exceptions\ClientAuthorizationException;
 use Hypervel\Passport\Http\Responses\AuthorizationResponse;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use League\OAuth2\Server\RedirectUriValidators\RedirectUriValidator;
 use League\OAuth2\Server\RequestTypes\AuthorizationRequestInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Symfony\Component\HttpFoundation\Response;
+
+use function array_filter;
+use function array_key_exists;
+use function array_unique;
+use function count;
+use function explode;
+use function implode;
+use function in_array;
+use function is_string;
+use function preg_match;
+use function trim;
 
 class AuthorizationRequestResolver
 {
@@ -126,7 +138,7 @@ class AuthorizationRequestResolver
     {
         $redirectUri = null;
 
-        if ($exception->getErrorType() !== 'invalid_client'
+        if (! $exception instanceof ClientAuthorizationException && $exception->getErrorType() !== 'invalid_client'
             && ($client = $this->clients->findActive(trim($parameters['client_id'] ?? '')))) {
             $candidate = trim($parameters['redirect_uri'] ?? '');
 
@@ -162,7 +174,23 @@ class AuthorizationRequestResolver
         ]);
 
         try {
+            $id = $parameters['client_id'];
+            if ($this->clients->isStatelessIdentifier($id) || $this->clients->isResolvableIdentifier($id)) {
+                $client = $this->clients->findActive($id);
+                if ($client === null
+                    || (isset($pending['registration_id']) && $pending['registration_id'] !== $client->registration_id)
+                    || (isset($pending['client_id']) && (! $client->exists || $pending['client_id'] !== $client->getKey()))) {
+                    throw OAuthServerException::invalidClient($request);
+                }
+                if (! (new RedirectUriValidator($client->redirect_uris))->validateRedirectUri($pending['redirect_uri'])) {
+                    throw ClientAuthorizationException::accessDenied('The redirect URI is no longer registered for the client.');
+                }
+            }
+
             $authorization = $this->validateAuthorizationRequest($request, $pending['scopes'], $pending['pushed']);
+            if (isset($pending['client_id']) && $authorization->getClient()->getIdentifier() !== $pending['client_id']) {
+                throw OAuthServerException::invalidClient($request);
+            }
         } catch (OAuthServerException $exception) {
             throw new HttpResponseException($this->error($exception, $request->getQueryParams()), $exception);
         }

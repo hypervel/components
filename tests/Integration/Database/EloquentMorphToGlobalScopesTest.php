@@ -14,6 +14,10 @@ use Hypervel\Tests\Integration\Database\DatabaseTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use WeakReference;
 
+use function gc_disable;
+use function gc_enable;
+use function gc_enabled;
+
 class EloquentMorphToGlobalScopesTest extends DatabaseTestCase
 {
     /**

@@ -31,7 +31,7 @@ class RedisQueue extends BaseQueue
      */
     public function readyNow(UnitEnum|string|null $queue = null): int
     {
-        return $this->getConnection()->lLen($this->getQueueRedisKey($queue));
+        return $this->pendingSize($queue);
     }
 
     /**

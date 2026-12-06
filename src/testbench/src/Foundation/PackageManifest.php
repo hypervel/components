@@ -13,8 +13,19 @@ use Hypervel\Testbench\Bootstrapper;
 use Override;
 use UnexpectedValueException;
 
+use function array_diff_key;
+use function array_filter;
+use function array_key_exists;
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function class_exists;
 use function Hypervel\Testbench\is_testbench_cli;
 use function Hypervel\Testbench\package_path;
+use function in_array;
+use function is_array;
+use function is_file;
+use function method_exists;
 
 /**
  * @api

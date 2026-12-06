@@ -11,6 +11,8 @@ use Hypervel\Testbench\TestCase;
 use Symfony\Component\Console\Input\StringInput;
 use Symfony\Component\Console\Output\ConsoleOutput;
 
+use function func_get_args;
+
 class CommandDurationThresholdTest extends TestCase
 {
     public function testItCanHandleExceedingCommandDuration(): void

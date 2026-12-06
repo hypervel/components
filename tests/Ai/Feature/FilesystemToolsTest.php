@@ -41,8 +41,14 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_diff;
+use function array_keys;
 use function Hypervel\Ai\agent;
 use function Hypervel\Tests\Ai\Fixtures\fakeOpenAiResponse;
+use function json_decode;
+use function json_encode;
+use function str_repeat;
+use function uniqid;
 
 require_once __DIR__ . '/../Fixtures/helpers.php';
 

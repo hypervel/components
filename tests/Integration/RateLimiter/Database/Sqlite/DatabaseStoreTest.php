@@ -13,6 +13,8 @@ use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Integration\RateLimiter\Database\DatabaseStoreTestCase;
 
+use function touch;
+
 #[RequiresDatabase('sqlite')]
 #[WithMigration]
 class DatabaseStoreTest extends DatabaseStoreTestCase

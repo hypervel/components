@@ -33,6 +33,15 @@ use ReflectionProperty;
 use RuntimeException;
 use Stringable;
 
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function array_push;
+use function array_values;
+use function json_encode;
+use function str_contains;
+use function var_export;
+
 class ValidationBatchDatabaseCheckerTest extends DatabaseTestCase
 {
     protected function afterRefreshingDatabase(): void

@@ -30,6 +30,11 @@ use stdClass;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_column;
+use function array_key_last;
+use function array_map;
+use function array_merge;
+use function end;
 use function Hypervel\Tests\Mcp\Fixtures\callStreamingToolMessage;
 use function Hypervel\Tests\Mcp\Fixtures\callToolMessage;
 use function Hypervel\Tests\Mcp\Fixtures\discoverMessage;
@@ -40,6 +45,8 @@ use function Hypervel\Tests\Mcp\Fixtures\expectedStreamingToolResponse;
 use function Hypervel\Tests\Mcp\Fixtures\initializeMessage;
 use function Hypervel\Tests\Mcp\Fixtures\listToolsMessage;
 use function Hypervel\Tests\Mcp\Fixtures\protocolMeta;
+use function json_decode;
+use function json_encode;
 
 class ServerTest extends TestCase
 {

@@ -17,6 +17,16 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function array_column;
+use function array_filter;
+use function array_values;
+use function explode;
+use function json_decode;
+use function mb_strwidth;
+use function str_contains;
+use function str_repeat;
+use function trim;
+
 class RouteListCommandTest extends TestCase
 {
     protected Application $consoleApp;
@@ -269,6 +279,19 @@ class RouteListCommandTest extends TestCase
         $this->assertStringContainsString('RouteListCommandTest.php:', $routes[0]['path']);
     }
 
+    public function testScopedResourceRoutesOnlyShowCustomBindingFields(): void
+    {
+        $this->router->resource('users.posts', RouteListCommandTestController::class)
+            ->only(['show'])
+            ->scoped(['post' => 'slug']);
+        $this->router->get('users/by-slug/{post:slug?}', fn () => '');
+
+        $this->consoleApp->call('route:list', ['--json' => true, '--path' => 'users']);
+        $routes = json_decode($this->consoleApp->output(), true, flags: JSON_THROW_ON_ERROR);
+
+        $this->assertEqualsCanonicalizing(['users/{user}/posts/{post:slug}', 'users/by-slug/{post:slug?}'], array_column($routes, 'uri'));
+    }
+
     public function testJsonOutputIsEmptyArrayWhenNoRoutesMatch(): void
     {
         $this->consoleApp->call('route:list', ['--json' => true, '--path' => 'missing']);
@@ -307,6 +330,29 @@ class RouteListCommandTest extends TestCase
         $this->assertStringContainsString('RouteListCommandTest.php:', $output);
 
         RouteListCommand::resolveTerminalWidthUsing(null);
+    }
+
+    public function testRouteListAlignsRoutesWithMultibyteUris(): void
+    {
+        $this->router->get('/contact', static fn () => 'Contact')->name('contact.en');
+        $this->router->get('/お問い合わせ', static fn () => 'Contact')->name('contact.ja');
+        $this->router->get('/long', static fn () => 'Contact')->name('long.' . str_repeat('界', 60));
+        RouteListCommand::resolveTerminalWidthUsing(static fn (): int => 80);
+
+        try {
+            $this->consoleApp->call('route:list');
+            $lines = explode("\n", $this->consoleApp->output());
+        } finally {
+            RouteListCommand::resolveTerminalWidthUsing(null);
+        }
+
+        $asciiLine = array_values(array_filter($lines, static fn ($line) => str_contains($line, 'contact.en')))[0];
+        $multibyteLine = array_values(array_filter($lines, static fn ($line) => str_contains($line, 'contact.ja')))[0];
+        $truncated = array_values(array_filter($lines, static fn ($line) => str_contains($line, 'long.')))[0];
+
+        $this->assertSame(mb_strwidth($asciiLine), mb_strwidth($multibyteLine));
+        $this->assertStringEndsWith('界…', $truncated);
+        $this->assertLessThanOrEqual(80, mb_strwidth($truncated));
     }
 
     public function testRoutePathsRespectApplicationAndVendorDirectoryBoundaries(): void

@@ -19,6 +19,8 @@ use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\RequestContext as SymfonyRequestContext;
 
+use function explode;
+
 class CompiledRouteCollectionTest extends RoutingTestCase
 {
     protected RouteCollection $routeCollection;

@@ -6,6 +6,8 @@ namespace Hypervel\Cache\Redis\Exceptions;
 
 use RuntimeException;
 
+use function round;
+
 /**
  * Exception thrown when the benchmark command runs out of memory.
  *

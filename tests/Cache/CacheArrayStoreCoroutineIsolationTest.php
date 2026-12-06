@@ -8,6 +8,7 @@ use Hypervel\Cache\ArrayStore;
 use Hypervel\Tests\TestCase;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class CacheArrayStoreCoroutineIsolationTest extends TestCase
 {

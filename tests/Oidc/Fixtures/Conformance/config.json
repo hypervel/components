@@ -1,0 +1,118 @@
+{
+    "alias": "hypervel-local",
+    "description": "Local Hypervel OpenID provider",
+    "server": {
+        "discoveryUrl": "https://host.docker.internal:9443/.well-known/openid-configuration"
+    },
+    "client": {"client_name": "First conformance client"},
+    "client2": {"client_name": "Second conformance client"},
+    "browser": [
+        {
+            "match": "https://host.docker.internal:9443/*",
+            "tasks": [
+                {
+                    "task": "Sign in",
+                    "optional": true,
+                    "match": "https://host.docker.internal:9443/login*",
+                    "commands": [
+                        ["text", "name", "email", "taylor@example.com"],
+                        ["text", "name", "password", "conformance-password"],
+                        ["click", "id", "login"]
+                    ]
+                },
+                {
+                    "task": "Choose the current account",
+                    "optional": true,
+                    "match": "https://host.docker.internal:9443/oauth/authorize*",
+                    "commands": [["click", "id", "continue", "optional"]]
+                },
+                {
+                    "task": "Confirm authentication",
+                    "optional": true,
+                    "match": "https://host.docker.internal:9443/confirm-password*",
+                    "commands": [
+                        ["wait", "id", "authentication-required", 10, "Confirm password", "update-image-placeholder-optional"],
+                        ["text", "name", "password", "conformance-password"],
+                        ["click", "id", "confirm"]
+                    ]
+                },
+                {
+                    "task": "Approve consent",
+                    "optional": true,
+                    "match": "https://host.docker.internal:9443/oauth/authorize*",
+                    "commands": [["click", "id", "approve"]]
+                },
+                {
+                    "task": "Confirm logout",
+                    "optional": true,
+                    "match": "https://host.docker.internal:9443/oidc/logout*",
+                    "commands": [["click", "id", "logout", "optional"]]
+                },
+                {
+                    "task": "Capture the local logout result",
+                    "optional": true,
+                    "match": "https://host.docker.internal:9443/oidc/logout*",
+                    "commands": [["wait", "xpath", "//*", 10, "Invalid logout request|You have been logged out\\.", "update-image-placeholder-optional"]]
+                },
+                {
+                    "task": "Wait for the suite callback",
+                    "optional": true,
+                    "match": "https://localhost.emobix.co.uk:8443/test/*/callback*",
+                    "commands": [["wait", "id", "submission_complete", 10]]
+                }
+            ]
+        }
+    ],
+    "override": {
+        "oidcc-ensure-redirect-uri-in-authorization-request": {
+            "browser": [{
+                "match": "https://host.docker.internal:9443/oauth/authorize*",
+                "tasks": [{
+                    "task": "Capture the missing callback error",
+                    "match": "https://host.docker.internal:9443/oauth/authorize*",
+                    "commands": [["wait", "xpath", "//*", 10, "invalid_client", "update-image-placeholder"]]
+                }]
+            }]
+        },
+        "oidcc-redirect-uri-query-mismatch": {
+            "browser": [{
+                "match": "https://host.docker.internal:9443/oauth/authorize*",
+                "tasks": [{
+                    "task": "Capture the mismatched callback query",
+                    "match": "https://host.docker.internal:9443/oauth/authorize*",
+                    "commands": [["wait", "xpath", "//*", 10, "invalid_client", "update-image-placeholder"]]
+                }]
+            }]
+        },
+        "oidcc-redirect-uri-query-added": {
+            "browser": [{
+                "match": "https://host.docker.internal:9443/oauth/authorize*",
+                "tasks": [{
+                    "task": "Capture the unregistered callback query",
+                    "match": "https://host.docker.internal:9443/oauth/authorize*",
+                    "commands": [["wait", "xpath", "//*", 10, "invalid_client", "update-image-placeholder"]]
+                }]
+            }]
+        },
+        "oidcc-ensure-registered-redirect-uri": {
+            "browser": [{
+                "match": "https://host.docker.internal:9443/oauth/authorize*",
+                "tasks": [{
+                    "task": "Capture the rejected callback",
+                    "match": "https://host.docker.internal:9443/oauth/authorize*",
+                    "commands": [["wait", "xpath", "//*", 10, "invalid_client", "update-image-placeholder"]]
+                }]
+            }]
+        },
+        "oidcc-ensure-request-object-with-redirect-uri": {
+            "browser": [{
+                "match": "https://host.docker.internal:9443/oauth/authorize*",
+                "tasks": [{
+                    "task": "Capture the rejected outer callback",
+                    "match": "https://host.docker.internal:9443/oauth/authorize*",
+                    "commands": [["wait", "xpath", "//*", 10, "invalid_client", "update-image-placeholder"]]
+                }]
+            }]
+        }
+    }
+}

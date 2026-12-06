@@ -29,6 +29,16 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_column;
+use function array_map;
+use function array_replace;
+use function array_reverse;
+use function array_shift;
+use function defined;
+use function implode;
+use function is_array;
+use function stream_get_contents;
+
 class PhpRedisClusterConnectionTest extends TestCase
 {
     use VerifiesDoubles;
@@ -93,6 +103,15 @@ class PhpRedisClusterConnectionTest extends TestCase
         $connection = new PhpRedisClusterConnectionStub;
 
         $this->assertTrue($connection->isCluster());
+    }
+
+    public function testClosedClusterConnectionHasNoQueuedCommands(): void
+    {
+        $connection = new PhpRedisClusterConnectionStub;
+        $connection->setActiveConnection(new FakeRedisClusterClient);
+        $connection->close();
+
+        $this->assertFalse((new ClassInvoker($connection))->isQueueingMode());
     }
 
     public function testTransformFiresInAtomicMode(): void

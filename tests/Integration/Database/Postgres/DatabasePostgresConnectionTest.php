@@ -15,6 +15,12 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use RuntimeException;
 
+use function array_unique;
+use function json_decode;
+use function json_encode;
+use function ksort;
+use function version_compare;
+
 #[RequiresPhpExtension('pdo_pgsql')]
 class DatabasePostgresConnectionTest extends PostgresTestCase
 {

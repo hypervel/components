@@ -8,9 +8,11 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Testing\Fakes\EventFake;
 
+use function in_array;
+
 /**
  * @method static \Closure createClassListener(array|string $listener, bool $wildcard = false)
- * @method static mixed defer(callable $callback, null|string[] $events = null)
+ * @method static TResult defer<TResult>((callable(): TResult) $callback, null|string[] $events = null)
  * @method static ($halt is true ? mixed : null|array<int, mixed>) dispatch(object|string $event, mixed $payload = [], bool $halt = false)
  * @method static void flush(string $event)
  * @method static void flushMacros()
@@ -31,8 +33,8 @@ use Hypervel\Support\Testing\Fakes\EventFake;
  * @method static void push(string $event, mixed $payload = [])
  * @method static string|null resolveConnectionFromQueueRoute(object $queueable, null|string|\UnitEnum $queue = null)
  * @method static string|null resolveQueueFromQueueRoute(object $queueable)
- * @method static \Hypervel\Events\Dispatcher setQueueResolver(callable $resolver)
- * @method static \Hypervel\Events\Dispatcher setTransactionManagerResolver(callable $resolver)
+ * @method static \Hypervel\Events\Dispatcher setQueueResolver((callable(): \Hypervel\Contracts\Queue\Factory) $resolver)
+ * @method static \Hypervel\Events\Dispatcher setTransactionManagerResolver((callable(): ?\Hypervel\Database\DatabaseTransactionsManager) $resolver)
  * @method static void subscribe(object|string $subscriber)
  * @method static mixed until(object|string $event, mixed $payload = [])
  * @method static void assertDispatched(\Closure|string $event, null|array<string, mixed>|callable|int $callback = null)

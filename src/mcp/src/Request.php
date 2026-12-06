@@ -8,6 +8,7 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Container\Transient;
 use Hypervel\Contracts\Support\Arrayable;
+use Hypervel\Mcp\Enums\Extension;
 use Hypervel\Mcp\Enums\MetaKey;
 use Hypervel\Support\Facades\Validator;
 use Hypervel\Support\Traits\Conditionable;
@@ -15,6 +16,18 @@ use Hypervel\Support\Traits\InteractsWithData;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Validation\ValidationException;
 use stdClass;
+
+use function array_flip;
+use function array_intersect_key;
+use function array_is_list;
+use function array_merge;
+use function call_user_func;
+use function func_get_args;
+use function is_array;
+use function is_bool;
+use function is_null;
+use function json_decode;
+use function json_encode;
 
 /**
  * @implements Arrayable<array<array-key, mixed>>
@@ -146,6 +159,17 @@ class Request implements Arrayable, Transient
         $declared = data_get($this->meta[MetaKey::CLIENT_CAPABILITIES->value] ?? [], $capability);
 
         return is_bool($declared) ? $declared : is_array($declared);
+    }
+
+    /**
+     * Determine whether the client declared support for the given extension ID.
+     */
+    public function clientSupportsExtension(Extension|string $extension): bool
+    {
+        $id = $extension instanceof Extension ? $extension->value : $extension;
+        $extensions = data_get($this->meta[MetaKey::CLIENT_CAPABILITIES->value] ?? [], 'extensions');
+
+        return is_array($extensions) && is_array($extensions[$id] ?? null);
     }
 
     /**

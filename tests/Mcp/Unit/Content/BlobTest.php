@@ -11,6 +11,8 @@ use Hypervel\Mcp\Server\Tool;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 
+use function base64_encode;
+
 class BlobTest extends TestCase
 {
     public function testEncodesContentToResourcePayloadWithMetadata(): void

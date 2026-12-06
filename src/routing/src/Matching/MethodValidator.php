@@ -7,6 +7,8 @@ namespace Hypervel\Routing\Matching;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Route;
 
+use function in_array;
+
 class MethodValidator implements ValidatorInterface
 {
     /**

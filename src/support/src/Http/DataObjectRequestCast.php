@@ -8,6 +8,10 @@ use Hypervel\Contracts\Http\CastsRequestInput;
 use Hypervel\Support\DataObject;
 use InvalidArgumentException;
 
+use function get_debug_type;
+use function is_array;
+use function sprintf;
+
 class DataObjectRequestCast implements CastsRequestInput
 {
     /**

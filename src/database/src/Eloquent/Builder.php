@@ -38,7 +38,41 @@ use ReflectionMethod;
 use SortDirection;
 use UnitEnum;
 
+use function array_diff;
+use function array_diff_key;
+use function array_filter;
+use function array_first;
+use function array_flip;
+use function array_key_exists;
+use function array_key_first;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_slice;
+use function array_unique;
+use function array_unshift;
+use function call_user_func;
+use function count;
+use function explode;
+use function func_get_args;
+use function func_num_args;
+use function get_class;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_null;
+use function is_numeric;
+use function is_object;
+use function is_string;
+use function method_exists;
+use function str_contains;
+use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function strtolower;
+use function substr;
 
 /**
  * Forwarded query methods operate on this builder, so their value type is TModel.
@@ -482,6 +516,12 @@ class Builder implements BuilderContract
     {
         $instance = $this->newModelInstance();
         $preventsLazyLoading = count($items) > 1 && Model::preventsLazyLoading();
+
+        // Unlike Laravel, we copy ordinary models from one prototype. Models with custom per-instance setup
+        // go through newFromBuilder() for every row.
+        if (count($items) > 1 && ($models = $instance->newManyFromBuilder($items, $preventsLazyLoading)) !== null) {
+            return $instance->newCollection($models);
+        }
 
         return $instance->newCollection(array_map(function ($item) use ($instance, $preventsLazyLoading) {
             $model = $instance->newFromBuilder($item);
@@ -1922,11 +1962,15 @@ class Builder implements BuilderContract
                 [$key, $value] = $this->parseNameAndAttributeSelectionConstraint($value);
             }
 
-            $preparedRelationships[$prefix . $key] = $this->combineConstraints([
-                $value,
-                $preparedRelationships[$prefix . $key] ?? static function () {
-                },
-            ]);
+            // Laravel pairs a relation's first constraint with an empty closure that then runs on every load.
+            $name = $prefix . $key;
+            $constraints = [$value];
+
+            if (isset($preparedRelationships[$name])) {
+                $constraints[] = $preparedRelationships[$name];
+            }
+
+            $preparedRelationships[$name] = $this->combineConstraints($constraints);
         }
 
         return $preparedRelationships;

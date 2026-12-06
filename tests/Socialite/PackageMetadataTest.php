@@ -9,6 +9,8 @@ use Hypervel\Tests\TestCase;
 use JsonException;
 use ReflectionClass;
 
+use function json_decode;
+
 class PackageMetadataTest extends TestCase
 {
     /**
@@ -38,7 +40,6 @@ class PackageMetadataTest extends TestCase
             $composer['require']['firebase/php-jwt'],
         );
         $this->assertArrayNotHasKey('phpseclib/phpseclib', $composer['require']);
-        $this->assertArrayNotHasKey('phpseclib/phpseclib', $rootComposer['require']);
         $this->assertArrayHasKey('psr/http-message', $rootComposer['require']);
         $this->assertArrayHasKey('psr/http-message', $composer['require']);
         $this->assertSame(

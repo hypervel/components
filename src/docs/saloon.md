@@ -600,6 +600,8 @@ $request->withQueryParameters([
 
 Request values replace connector values with the same key. Values added later by middleware replace earlier values. Query parameters already present in the connector base URL or request endpoint are preserved unless the request contains the same top-level key.
 
+A connector can override `prefersUrlQuery()` to return `true` when its query parameters are defaults. An endpoint or raw query string can then supply the same parameter, preserving its original encoding and repeated values. Parameters supplied explicitly on the request or pending request still take precedence.
+
 Query parameters are encoded using PHP's `http_build_query` function, so arrays use bracketed names such as `filter[active]=1`, booleans become `1` or `0`, and `null` values are left out. When an API expects another format, use the `withQueryString` method described below.
 
 The `withoutQueryParameters` method removes parameters added through `withQueryParameters` or `defaultQuery`. As with headers, removing a parameter from a request does not remove a connector default; remove it from the pending request instead. Values embedded in the base URL, endpoint, or `withQueryString` query are unchanged:
@@ -614,7 +616,7 @@ Use `withQueryString` when an API supplies an already-encoded query, including r
 $request->withQueryString('tag=php&tag=hypervel&cursor=a%2Fb');
 ```
 
-The query should not include a leading `?`. It replaces the query in the base URL and request endpoint. Passing an empty string clears that query. Parameters defined on the connector or added using `withQueryParameters`, including authentication parameters, are still applied and take precedence when names match.
+The query should not include a leading `?`. It replaces the query in the base URL and request endpoint. Passing an empty string clears that query. Connector defaults and explicit parameters, including authentication parameters, follow the [query parameter precedence rules](#query-parameters).
 
 You may define a default query string by overriding `defaultQueryString(): ?string` on your request. Returning `null` leaves the URL's query unchanged. The `queryString` method returns this string, while `queryParameters` returns the separately configured array parameters. Middleware may also call `withQueryString` on a pending request to replace the query for that attempt.
 
@@ -2281,7 +2283,7 @@ class UserPaginator extends LinkPaginator
 
 You may also read a URL from a response header in `getLinks` and pass it to `resolveLink`. Pagination links must use the same scheme, host, and port as the current request and must not contain user information. A different path is allowed, so an API may return links using its canonical resource IDs.
 
-The first request uses your configured page and per-page parameters. For each later request, the paginator follows the complete `next` URL, replacing any explicit raw query string with the link's query. Repeated parameter names are preserved. Parameters configured separately on the request or connector, including authentication, still take precedence. If you override `applyPagination`, call `applyNextLink($request)` for sequential continuation requests.
+The first request uses your configured page and per-page parameters. For each later request, the paginator follows the complete `next` URL, replacing any explicit raw query string with the link's query. Repeated parameter names are preserved. Connector defaults and explicit parameters follow the same [query parameter precedence rules](#query-parameters) on every page. If you override `applyPagination`, call `applyNextLink($request)` for sequential continuation requests.
 
 Iteration ends when the response has no `next` link. If the API also supplies a `last` link containing a page number, you may use `pool` to request the remaining pages concurrently. Pooled requests use the original endpoint with your configured page names and `perPageLimit`. Cursor-only links must be followed sequentially. Invalid or contradictory last-page numbers are rejected when pooling.
 

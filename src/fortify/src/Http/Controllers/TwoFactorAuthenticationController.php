@@ -14,6 +14,8 @@ use Hypervel\Fortify\Fortify;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Controller;
 
+use function is_null;
+
 class TwoFactorAuthenticationController extends Controller
 {
     /**

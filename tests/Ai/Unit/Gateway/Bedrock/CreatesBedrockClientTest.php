@@ -23,7 +23,12 @@ use Hypervel\Tests\Ai\TestCase;
 use Hypervel\Tests\Http\Fixtures\LoopbackHttpServer;
 use Swoole\Coroutine\CanceledException;
 
+use function array_flip;
+use function array_intersect_key;
 use function Hypervel\Coroutine\parallel;
+use function json_encode;
+use function str_contains;
+use function usleep;
 
 function bedrockClientTrait(?MockHandler $handler = null, ?Closure $httpHandler = null): object
 {

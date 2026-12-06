@@ -20,6 +20,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function is_int;
+
 class WaitConcurrentTest extends TestCase
 {
     use VerifiesDoubles;

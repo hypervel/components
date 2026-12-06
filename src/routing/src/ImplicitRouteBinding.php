@@ -13,6 +13,11 @@ use Hypervel\Support\Reflector;
 use Hypervel\Support\Str;
 use WeakMap;
 
+use function array_key_exists;
+use function get_class;
+use function is_null;
+use function is_string;
+
 class ImplicitRouteBinding
 {
     /**

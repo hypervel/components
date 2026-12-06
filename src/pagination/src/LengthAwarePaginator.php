@@ -16,6 +16,15 @@ use IteratorAggregate;
 use JsonException;
 use JsonSerializable;
 
+use function array_filter;
+use function array_merge;
+use function ceil;
+use function function_exists;
+use function is_array;
+use function json_encode;
+use function max;
+use function rtrim;
+
 /**
  * @template TKey of array-key
  *
@@ -105,21 +114,28 @@ class LengthAwarePaginator extends AbstractPaginator implements Arrayable, Array
      */
     public function linkCollection(): Collection
     {
-        /** @var Collection<int, array<string, mixed>> */
-        return (new Collection($this->elements()))->flatMap(function ($item) {
+        // Plain loops instead of Laravel's nested collections, since every paginated response builds these.
+        $groups = [];
+        foreach ($this->elements() as $item) {
             if (! is_array($item)) {
-                return [['url' => null, 'label' => '...', 'active' => false]];
+                $groups[] = [['url' => null, 'label' => '...', 'active' => false]];
+                continue;
             }
 
-            return (new Collection($item))->map(function ($url, $page) {
-                return [
+            $links = [];
+            foreach ($item as $page => $url) {
+                $links[$page] = [
                     'url' => $url,
                     'label' => (string) $page,
                     'page' => $page,
                     'active' => $this->currentPage() === $page,
                 ];
-            });
-        })->prepend([
+            }
+            $groups[] = $links;
+        }
+
+        /** @var Collection<int, array<string, mixed>> */
+        return (new Collection(array_merge(...$groups)))->prepend([
             'url' => $this->previousPageUrl(),
             'label' => function_exists('__') ? __('pagination.previous') : 'Previous',
             'page' => $this->currentPage() > 1 ? $this->currentPage() - 1 : null,

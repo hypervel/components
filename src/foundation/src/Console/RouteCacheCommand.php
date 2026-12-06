@@ -16,6 +16,16 @@ use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function is_array;
+use function is_file;
+use function is_string;
+use function octdec;
+use function serialize;
+use function str_replace;
+use function sys_get_temp_dir;
+use function unserialize;
+use function var_export;
+
 #[AsCommand(name: 'route:cache')]
 class RouteCacheCommand extends Command
 {

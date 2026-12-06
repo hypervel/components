@@ -14,6 +14,10 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function ini_get;
+use function ini_set;
+use function memory_get_usage;
+
 class RelayCommandTest extends TestCase
 {
     use VerifiesDoubles;

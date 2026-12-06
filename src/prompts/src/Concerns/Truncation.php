@@ -6,6 +6,9 @@ namespace Hypervel\Prompts\Concerns;
 
 use InvalidArgumentException;
 
+use function mb_strimwidth;
+use function mb_strwidth;
+
 trait Truncation
 {
     /**

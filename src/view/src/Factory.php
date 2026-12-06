@@ -22,6 +22,14 @@ use Hypervel\View\Engines\EngineResolver;
 use InvalidArgumentException;
 use Throwable;
 
+use function array_keys;
+use function array_merge;
+use function count;
+use function is_array;
+use function str_ends_with;
+use function str_starts_with;
+use function substr;
+
 class Factory implements FactoryContract
 {
     use Macroable;

@@ -29,6 +29,22 @@ use SensitiveParameter;
 use Throwable;
 use WeakMap;
 
+use function array_key_exists;
+use function array_keys;
+use function array_merge;
+use function array_shift;
+use function implode;
+use function is_array;
+use function is_string;
+use function json_decode;
+use function rtrim;
+use function str_contains;
+use function str_starts_with;
+use function strcasecmp;
+use function strtolower;
+use function substr;
+use function trim;
+
 class HttpTransport implements Transport, UsesProtocol, IsolatesExchanges
 {
     /** @var null|(Closure(): ?string)|string */

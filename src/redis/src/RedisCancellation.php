@@ -11,6 +11,8 @@ use RedisException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function swoole_last_error;
+
 /**
  * Classify Redis cancellation and preserve failure precedence during cleanup.
  *

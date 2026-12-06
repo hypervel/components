@@ -19,6 +19,12 @@ use JsonException;
 use PDO;
 use ReflectionClass;
 
+use function array_fill;
+use function count;
+use function implode;
+use function range;
+use function strtolower;
+
 class DatabaseQueryGrammarTest extends TestCase
 {
     use VerifiesDoubles;

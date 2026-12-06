@@ -44,6 +44,11 @@ use Hypervel\Support\ServiceProvider;
 use InvalidArgumentException;
 use Laravel\SerializableClosure\SerializableClosure;
 
+use function class_alias;
+use function class_exists;
+use function get_debug_type;
+use function is_string;
+
 class QueueServiceProvider extends ServiceProvider
 {
     use RegistersQueueConnectors;

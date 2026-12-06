@@ -59,6 +59,10 @@ use Hypervel\Support\Facades\Route;
 use Hypervel\Support\ServiceProvider;
 use Psr\Clock\ClockInterface;
 
+use function is_int;
+use function is_string;
+use function parse_url;
+
 class FortifyServiceProvider extends ServiceProvider
 {
     /**

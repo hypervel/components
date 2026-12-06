@@ -16,6 +16,12 @@ use Hypervel\Support\Collection;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\HeaderBag;
 
+use function array_key_exists;
+use function is_array;
+use function is_string;
+use function is_subclass_of;
+use function min;
+
 class ServerContext
 {
     /**
@@ -159,7 +165,7 @@ class ServerContext
 
         foreach ($skills as $skill) {
             try {
-                $skill->files();
+                $skill->registerFiles();
                 $uri = $skill->uri();
 
                 if (array_key_exists($uri, $resolved)) {

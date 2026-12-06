@@ -10,6 +10,21 @@ use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
 
+use function feof;
+use function fread;
+use function fseek;
+use function fstat;
+use function ftell;
+use function in_array;
+use function is_array;
+use function is_resource;
+use function stream_context_create;
+use function stream_context_get_options;
+use function stream_get_wrappers;
+use function stream_set_blocking;
+use function stream_set_timeout;
+use function stream_set_write_buffer;
+
 final class LeasedStream
 {
     public const string PROTOCOL = 'hypervel-leased';

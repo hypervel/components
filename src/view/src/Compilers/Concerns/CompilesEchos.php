@@ -8,6 +8,15 @@ use Closure;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Stringable;
 
+use function call_user_func;
+use function get_class;
+use function is_iterable;
+use function is_object;
+use function preg_replace_callback;
+use function sprintf;
+use function str_ends_with;
+use function substr;
+
 trait CompilesEchos
 {
     /**

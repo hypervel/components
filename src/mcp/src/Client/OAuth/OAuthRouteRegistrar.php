@@ -15,6 +15,14 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Facades\Route as Router;
 
+use function array_map;
+use function array_unique;
+use function array_values;
+use function is_array;
+use function is_string;
+use function rtrim;
+use function trim;
+
 class OAuthRouteRegistrar
 {
     /**
@@ -32,7 +40,7 @@ class OAuthRouteRegistrar
      *
      * Routes persist for the worker lifetime and affect subsequent requests.
      *
-     * @param array{0: class-string, 1: string}|Closure(string, TokenSet): mixed $handler receives provider or client, token, and optional returnTo by parameter name
+     * @param array{0: class-string, 1: string}|Closure $handler receives provider or client, token, and optional returnTo by parameter name
      * @param array<int, string>|string $middleware
      * @param array<string, mixed> $clientMetadata
      */

@@ -10,6 +10,10 @@ use InvalidArgumentException;
 use JsonSerializable;
 use Override;
 
+use function basename;
+use function is_string;
+use function parse_url;
+
 class S3Document extends Document implements Arrayable, JsonSerializable
 {
     /**

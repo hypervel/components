@@ -38,6 +38,10 @@ use RuntimeException;
 use stdClass;
 use UnitEnum;
 
+use function get_class;
+use function is_object;
+use function sprintf;
+
 class SupportTestingQueueFakeTest extends TestCase
 {
     use VerifiesDoubles;

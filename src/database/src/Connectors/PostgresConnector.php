@@ -8,18 +8,30 @@ use Hypervel\Database\Concerns\ParsesSearchPath;
 use PDO;
 use RuntimeException;
 
+use function array_key_exists;
+use function ceil;
+use function defined;
+use function extract;
+use function implode;
+use function is_null;
+use function str_replace;
+
 class PostgresConnector extends Connector implements ConnectorInterface
 {
     use ParsesSearchPath;
 
     /**
      * The default PDO connection options.
+     *
+     * Unlike Laravel, prepares are emulated: a prepared query is run once and discarded,
+     * so a server-side prepare only adds a round trip.
      */
     protected array $options = [
         PDO::ATTR_CASE => PDO::CASE_NATURAL,
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_ORACLE_NULLS => PDO::NULL_NATURAL,
         PDO::ATTR_STRINGIFY_FETCHES => false,
+        PDO::ATTR_EMULATE_PREPARES => true,
     ];
 
     /**

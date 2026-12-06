@@ -11,6 +11,13 @@ use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
+use function array_map;
+use function array_values;
+use function explode;
+use function is_array;
+use function is_int;
+use function is_string;
+
 class TrustProxies
 {
     /**
@@ -85,21 +92,15 @@ class TrustProxies
      */
     protected function setTrustedProxyIpAddressesToSpecificIps(Request $request, array $trustedIps): void
     {
-        $request->setTrustedProxies(array_reduce($trustedIps, function ($ips, $trustedIp) use ($request) {
-            $ips[] = $trustedIp === 'REMOTE_ADDR'
-                ? $request->server->get('REMOTE_ADDR')
-                : $trustedIp;
-
-            return $ips;
-        }, []), $this->getTrustedHeaderNames());
+        $request->setTrustedProxies(array_values($trustedIps), $this->getTrustedHeaderNames());
     }
 
     /**
-     * Set the trusted proxies to catchall addresses for IPv4 and IPv6.
+     * Trust the proxy that connected to the server.
      */
     protected function setTrustedProxyIpAddressesToTheCallingIp(Request $request): void
     {
-        $request->setTrustedProxies(['0.0.0.0/0', '::/0'], $this->getTrustedHeaderNames());
+        $request->setTrustedProxies(['REMOTE_ADDR'], $this->getTrustedHeaderNames());
     }
 
     /**

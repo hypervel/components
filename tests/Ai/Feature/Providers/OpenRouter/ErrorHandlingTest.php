@@ -18,6 +18,7 @@ use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function Hypervel\Tests\Ai\Fixtures\fakeOpenAiResponse;
+use function sprintf;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';
 

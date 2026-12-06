@@ -45,6 +45,7 @@ use Symfony\Component\Console\Input\ArrayInput;
 use Throwable;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class ConsoleInstrumentationTest extends TestCase
 {

@@ -22,6 +22,17 @@ use InvalidArgumentException;
 use SensitiveParameter;
 use Throwable;
 
+use function array_all;
+use function array_filter;
+use function array_values;
+use function hash_equals;
+use function is_array;
+use function is_null;
+use function is_string;
+use function ltrim;
+use function serialize;
+use function str_contains;
+
 class EloquentUserProvider implements UserProvider
 {
     public const int DEFAULT_CACHE_TTL = 300;

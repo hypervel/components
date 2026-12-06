@@ -15,9 +15,15 @@ use Hypervel\Database\Eloquent\Relations\HasMany;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Passport\Database\Factories\ClientFactory;
 use SensitiveParameter;
+use Symfony\Component\Uid\Uuid;
+
+use function hash;
+use function hash_equals;
+use function in_array;
 
 /**
  * @property string $id
+ * @property null|string $registration_id
  * @property null|int|string $owner_id
  * @property null|string $owner_type
  * @property bool $third_party
@@ -191,6 +197,22 @@ class Client extends Model
     {
         // Dynamically registered clients have no owner but are not trusted application clients.
         return $this->owner_id === null && ! ($this->third_party ?? false);
+    }
+
+    /**
+     * Derive the lookup key for an on-demand registration.
+     */
+    public function registrationIdFor(string $namespace, string $identifier): string
+    {
+        return Uuid::v5(Uuid::fromString($namespace), $identifier)->toRfc4122();
+    }
+
+    /**
+     * Determine if the client was registered on first approval.
+     */
+    public function stateless(): bool
+    {
+        return isset($this->attributes['registration_id']);
     }
 
     /**

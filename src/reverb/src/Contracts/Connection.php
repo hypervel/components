@@ -6,6 +6,9 @@ namespace Hypervel\Reverb\Contracts;
 
 use Hypervel\Reverb\Application;
 
+use function count;
+use function time;
+
 abstract class Connection
 {
     /**

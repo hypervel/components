@@ -9,6 +9,8 @@ use Hypervel\Testbench\Foundation\Application as Testbench;
 use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Testbench\uses_default_skeleton;
 use function Hypervel\Testbench\workbench_path;
+use function is_file;
+use function realpath;
 
 trait WithHypervelBootstrapFile
 {

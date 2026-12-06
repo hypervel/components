@@ -4,11 +4,18 @@ declare(strict_types=1);
 
 namespace Hypervel\Passport\Bridge;
 
+use Hypervel\Database\UniqueConstraintViolationException;
 use Hypervel\Passport\Client as ClientModel;
 use Hypervel\Passport\ClientRepository as ClientModelRepository;
+use Hypervel\Passport\Exceptions\ClientAuthorizationException;
+use Hypervel\Passport\PassportCache;
 use League\OAuth2\Server\Entities\ClientEntityInterface;
 use League\OAuth2\Server\Repositories\ClientRepositoryInterface;
+use RuntimeException;
 use SensitiveParameter;
+
+use function array_intersect;
+use function array_values;
 
 class ClientRepository implements ClientRepositoryInterface
 {
@@ -17,6 +24,7 @@ class ClientRepository implements ClientRepositoryInterface
      */
     public function __construct(
         protected ClientModelRepository $clients,
+        protected PassportCache $cache,
     ) {
     }
 
@@ -29,7 +37,70 @@ class ClientRepository implements ClientRepositoryInterface
     {
         $record = $this->clients->findActive($clientIdentifier);
 
-        return $record ? $this->fromClientModel($record) : null;
+        if ($record === null) {
+            return null;
+        }
+        if ($record->exists) {
+            return $this->fromClientModel($record);
+        }
+
+        return new Client(
+            $clientIdentifier,
+            $record->name,
+            $record->redirect_uris,
+            false,
+            $record->provider,
+            array_values(array_intersect($record->grant_types, ['authorization_code'])),
+            $record->registration_id,
+        );
+    }
+
+    /**
+     * Store the given client if it has not been stored yet.
+     */
+    public function persistClientEntity(ClientEntityInterface $client): ClientEntityInterface
+    {
+        $id = $client->getIdentifier();
+        if (! $this->clients->isStatelessIdentifier($id) && ! $this->clients->isResolvableIdentifier($id)) {
+            return $client;
+        }
+
+        return $this->fromClientModel($this->persistClient($client));
+    }
+
+    /**
+     * Persist an on-demand registration and return its active client model.
+     *
+     * @internal
+     */
+    public function persistClient(ClientEntityInterface $client): ClientModel
+    {
+        $record = $this->clients->findActive($client->getIdentifier());
+        if ($record === null || ! Client::matchesModel($client, $record)) {
+            throw ClientAuthorizationException::accessDenied('The client could not be resolved.');
+        }
+
+        if (! $record->exists) {
+            $registrationId = $record->registration_id;
+            TokenIssuance::current()?->begin();
+
+            try {
+                if (! $record->newQuery()->withSavepointIfNeeded(fn () => $record->save())) {
+                    throw new RuntimeException('Client persistence was canceled.');
+                }
+            } catch (UniqueConstraintViolationException $exception) {
+                $record = $record->newQuery()->useWritePdo()->where('registration_id', $registrationId)->first()
+                    ?? throw ClientAuthorizationException::accessDenied('The client could not be resolved.', previous: $exception);
+                $this->cache->forgetClientMemo($record->getKey());
+            }
+
+            $record = $this->clients->findActive($record->getKey());
+            if ($record === null || $record->registration_id !== $registrationId) {
+                throw ClientAuthorizationException::accessDenied('The client could not be resolved.');
+            }
+        }
+
+        return $record;
     }
 
     /**

@@ -8,7 +8,11 @@ use DateTimeZone;
 use Hypervel\Support\Reflector;
 use UnitEnum;
 
+use function array_map;
+use function array_merge_recursive;
+use function func_get_args;
 use function Hypervel\Support\enum_value;
+use function is_array;
 
 trait ManagesAttributes
 {

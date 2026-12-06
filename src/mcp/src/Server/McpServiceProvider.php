@@ -22,6 +22,8 @@ use Hypervel\Mcp\Server\Middleware\AddWwwAuthenticateHeader;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\ServiceProvider;
 
+use function file_exists;
+
 class McpServiceProvider extends ServiceProvider
 {
     /**

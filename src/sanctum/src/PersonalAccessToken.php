@@ -15,8 +15,16 @@ use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Sanctum\Contracts\HasAbilities;
 use UnitEnum;
 
+use function ctype_digit;
+use function explode;
+use function filter_var;
+use function hash;
+use function hash_equals;
 use function Hypervel\Support\enum_value;
 use function Hypervel\Support\now;
+use function in_array;
+use function str_contains;
+use function strlen;
 
 /**
  * @property int|string $id

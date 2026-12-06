@@ -18,7 +18,23 @@ use InvalidArgumentException;
 use Throwable;
 use UnitEnum;
 
+use function array_combine;
+use function array_key_exists;
+use function array_key_last;
+use function array_keys;
+use function array_map;
+use function array_reduce;
+use function array_reverse;
+use function array_slice;
+use function array_unique;
+use function array_values;
+use function compact;
+use function count;
+use function func_get_args;
 use function Hypervel\Support\enum_value;
+use function is_array;
+use function is_null;
+use function sprintf;
 
 class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvider
 {
@@ -240,6 +256,43 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
     public function lock(string $name, int $seconds = 0, ?string $owner = null): Lock
     {
         return $this->bottomLockProvider()->lock($name, $seconds, $owner);
+    }
+
+    /**
+     * Determine whether a caller accepting short-lived local copies can coordinate fills at the bottom layer.
+     *
+     * @internal
+     */
+    public function supportsCoordinatedFills(): bool
+    {
+        foreach (array_slice($this->stores, 0, -1) as $layer) {
+            $store = $layer->getStore();
+            if (($layer->getTtl() ?? 0) <= 0 || $store instanceof MemoizedStore
+                || ($store instanceof self && $store->containsMemoizedStore())) {
+                return false;
+            }
+        }
+
+        $bottom = $this->bottomStore();
+
+        return $bottom instanceof self
+            ? $bottom->supportsCoordinatedFills()
+            : $bottom instanceof LockProvider && ! $bottom instanceof FailoverStore && ! $bottom instanceof MemoizedStore;
+    }
+
+    /**
+     * Determine whether a nested stack can retain reads past its TTL.
+     */
+    protected function containsMemoizedStore(): bool
+    {
+        foreach ($this->stores as $layer) {
+            $store = $layer->getStore();
+            if ($store instanceof MemoizedStore || ($store instanceof self && $store->containsMemoizedStore())) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

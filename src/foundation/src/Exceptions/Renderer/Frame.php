@@ -9,7 +9,20 @@ use Hypervel\Foundation\Concerns\ResolvesSourceHref;
 use Hypervel\Support\Str;
 use Symfony\Component\ErrorHandler\Exception\FlattenException;
 
+use function array_map;
+use function array_search;
+use function array_slice;
+use function count;
+use function file;
 use function Hypervel\Filesystem\join_paths;
+use function implode;
+use function is_array;
+use function is_file;
+use function is_readable;
+use function is_string;
+use function max;
+use function realpath;
+use function str_starts_with;
 
 class Frame
 {

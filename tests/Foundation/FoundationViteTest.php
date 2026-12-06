@@ -17,6 +17,15 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JsonException;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_shift;
+use function file_exists;
+use function file_put_contents;
+use function json_decode;
+use function json_encode;
+use function sprintf;
+use function str_ends_with;
+use function stream_wrapper_unregister;
+
 class FoundationViteTest extends TestCase
 {
     use VerifiesDoubles;
@@ -1654,6 +1663,19 @@ class FoundationViteTest extends TestCase
              }))
         </script>
         HTML, $html);
+    }
+
+    public function testPrefetchSkipsAssetsExcludedByThePreloadResolver(): void
+    {
+        $buildDir = Str::random();
+        $this->makeViteManifest(json_decode(file_get_contents(__DIR__ . '/Fixtures/prefetching-manifest.json')), $buildDir);
+
+        $html = ViteFacade::withEntryPoints(['resources/js/app.js'])->useBuildDirectory($buildDir)->prefetch()
+            ->usePreloadTagAttributes(static fn (?string $src) => $src === 'resources/js/Pages/Auth/Login.vue' ? false : [])
+            ->toHtml();
+
+        $this->assertStringNotContainsString('Login-DAFSdGSW.js', $html);
+        $this->assertStringContainsString('ForgotPassword-B0WWE0BO.js', $html);
     }
 
     public function testAddsAttributesToPrefetchTags(): void

@@ -24,6 +24,8 @@ use Hypervel\Tests\Data\Fixtures\DataWithMapper;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
 use Hypervel\Tests\Data\Fixtures\SimpleDataWithMappedProperty;
 
+use function array_map;
+
 class MappingTest extends TestCase
 {
     /**

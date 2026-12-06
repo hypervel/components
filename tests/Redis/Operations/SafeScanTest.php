@@ -12,6 +12,10 @@ use Hypervel\Tests\Redis\Fixtures\FakeRedisClusterClient;
 use Hypervel\Tests\Redis\Fixtures\PhpRedisClusterConnectionStub;
 use Hypervel\Tests\Redis\Fixtures\PhpRedisConnectionStub;
 use Hypervel\Tests\TestCase;
+use LogicException;
+use Redis;
+
+use function iterator_to_array;
 
 /**
  * Tests for SafeScan - memory-efficient SCAN with OPT_PREFIX handling.
@@ -38,6 +42,25 @@ class SafeScanTest extends TestCase
         $this->expectExceptionMessageIsOrContains('SafeScan requires a raw Redis connection.');
 
         new SafeScan($connection, '');
+    }
+
+    public function testAnOpenPipelinePreventsTheNextScanPage(): void
+    {
+        $client = new FakeRedisClient(scanResults: [
+            ['keys' => ['first'], 'iterator' => 42],
+            ['keys' => ['second'], 'iterator' => 0],
+        ]);
+        $keys = (new SafeScan($this->createConnection($client), ''))->execute('*');
+        $this->assertSame('first', $keys->current());
+
+        $client->pipeline();
+        try {
+            $keys->next();
+            $this->fail('Expected a scan on a queueing connection to fail.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('immediate replies', $exception->getMessage());
+        }
+        $this->assertCount(1, $client->getScanCalls());
     }
 
     public function testScanReturnsMatchingKeys(): void
@@ -309,6 +332,25 @@ class SafeScanTest extends TestCase
 
         // Two scan calls to the same node
         $this->assertCount(2, $client->getScanCalls());
+    }
+
+    public function testClusterScanRejectsAnOpenTransactionBeforeLookingUpMasters(): void
+    {
+        $client = new class(masters: []) extends FakeRedisClusterClient {
+            public function getMode(): int
+            {
+                return Redis::MULTI;
+            }
+        };
+        $scan = new SafeScan($this->createClusterConnection($client), '');
+
+        try {
+            iterator_to_array($scan->execute('*'));
+            $this->fail('Expected the scan to reject the open transaction.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('immediate replies', $exception->getMessage());
+        }
+        $this->assertSame(0, $client->mastersRequested);
     }
 
     public function testClusterScanHandlesEmptyNodes(): void

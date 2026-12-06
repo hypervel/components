@@ -17,7 +17,12 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\VarDumper\Caster\ReflectionCaster;
 use Symfony\Component\VarDumper\Cloner\VarCloner;
 
+use function array_merge;
 use function Hypervel\Coroutine\parallel;
+use function spl_object_id;
+use function str_replace;
+use function substr_count;
+use function usleep;
 
 class CliDumperTest extends TestCase
 {

@@ -8,6 +8,16 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Tests\TestCase;
 use Symfony\Component\Process\Process;
 
+use function dirname;
+use function file_put_contents;
+use function fwrite;
+use function getmypid;
+use function is_dir;
+use function rewind;
+use function str_repeat;
+use function strlen;
+use function sys_get_temp_dir;
+
 /**
  * Tests for cross-process file locking behavior.
  */

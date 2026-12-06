@@ -9,6 +9,22 @@ use Hypervel\Contracts\Validation\ValidationRule;
 use Hypervel\Translation\PotentiallyTranslatedString;
 use stdClass;
 
+use function array_any;
+use function array_is_list;
+use function array_map;
+use function count;
+use function is_array;
+use function is_bool;
+use function is_float;
+use function is_int;
+use function is_null;
+use function is_string;
+use function ksort;
+use function pack;
+use function spl_object_id;
+use function strlen;
+use function trim;
+
 class DistinctArrayItems implements ValidationRule
 {
     /**

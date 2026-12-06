@@ -7,6 +7,16 @@ namespace Hypervel\Tests\Integration\Reverb;
 use Swoole\Coroutine\Http\Client;
 use Swoole\WebSocket\Frame;
 
+use function explode;
+use function hash_hmac;
+use function implode;
+use function json_decode;
+use function json_encode;
+use function md5;
+use function sort;
+use function strlen;
+use function time;
+
 /**
  * Base test case for cross-server Reverb integration tests.
  *

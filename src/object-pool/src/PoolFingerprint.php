@@ -8,6 +8,19 @@ use BackedEnum;
 use InvalidArgumentException;
 use UnitEnum;
 
+use function array_is_list;
+use function array_keys;
+use function array_map;
+use function get_debug_type;
+use function hash;
+use function is_array;
+use function is_bool;
+use function is_float;
+use function is_int;
+use function is_string;
+use function serialize;
+use function usort;
+
 final class PoolFingerprint
 {
     /**

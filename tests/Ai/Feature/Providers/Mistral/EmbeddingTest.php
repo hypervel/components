@@ -15,6 +15,8 @@ use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function json_decode;
+
 class EmbeddingTest extends TestCase
 {
     /**

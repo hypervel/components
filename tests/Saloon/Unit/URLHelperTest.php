@@ -14,6 +14,8 @@ use Hypervel\Support\Stringable;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\AbsoluteEndpointRequest;
+use JsonSerializable;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 // Upstream's URLHelper maps to UrlResolver, which joins and validates URLs and merges query parameters.
@@ -248,6 +250,18 @@ class URLHelperTest extends TestCase
             'keep=one&keep=two&flag&filter%5Bname%5D=Abigail&page=2',
             $resolved->getQuery(),
         );
+    }
+
+    public function testQueryDefaultsAreSerializedOnlyWhenUsed(): void
+    {
+        $defaults = ['page' => new class implements JsonSerializable {
+            public function jsonSerialize(): mixed
+            {
+                throw new LogicException('Unused query default was serialized.');
+            }
+        }];
+
+        $this->assertSame('page=2', UrlResolver::withQuery(new Uri('/users?page=2'), $defaults, $defaults)->getQuery());
     }
 
     public function testNullAndEmptyArrayValuesRemoveMatchingRawFamilies(): void

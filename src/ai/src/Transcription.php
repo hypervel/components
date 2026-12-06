@@ -15,6 +15,8 @@ use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Attributes\TestsOnly;
 use InvalidArgumentException;
 
+use function is_string;
+
 class Transcription
 {
     /**

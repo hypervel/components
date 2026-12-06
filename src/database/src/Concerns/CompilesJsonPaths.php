@@ -7,6 +7,13 @@ namespace Hypervel\Database\Concerns;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 
+use function count;
+use function explode;
+use function preg_match;
+use function preg_replace;
+use function str_replace;
+use function str_starts_with;
+
 trait CompilesJsonPaths
 {
     /**

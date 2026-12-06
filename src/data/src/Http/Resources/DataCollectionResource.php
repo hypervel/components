@@ -15,6 +15,8 @@ use Hypervel\Http\Resources\Json\ProvidesResourceWrapper;
 use Hypervel\Http\Resources\Json\ResourceCollection;
 use Hypervel\Support\Collection;
 
+use function is_a;
+
 class DataCollectionResource extends ResourceCollection implements ProvidesResourceWrapper
 {
     public static ?string $wrap = null;

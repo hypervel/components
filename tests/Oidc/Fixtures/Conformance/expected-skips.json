@@ -1,0 +1,20 @@
+[
+    {
+        "test-name": "oidcc-idtoken-unsigned",
+        "variant": {"response_type": "code", "client_auth_type": "client_secret_basic"},
+        "configuration-filename": "/workbench/config.json",
+        "comment": "Discovery advertises RS256 only; unsigned ID tokens are not supported."
+    },
+    {
+        "test-name": "oidcc-request-uri-unsigned-supported-correctly-or-rejected-as-unsupported",
+        "variant": {"response_type": "code", "response_mode": "default", "client_auth_type": "client_secret_basic"},
+        "configuration-filename": "/workbench/config.json",
+        "comment": "The provider returns request_uri_not_supported, which this module explicitly accepts."
+    },
+    {
+        "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
+        "variant": {"response_type": "code", "response_mode": "default", "client_auth_type": "client_secret_basic"},
+        "configuration-filename": "/workbench/config.json",
+        "comment": "The provider returns request_not_supported, which this module explicitly accepts."
+    }
+]

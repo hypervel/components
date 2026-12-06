@@ -9,6 +9,8 @@ use Hypervel\Coroutine\Coroutine;
 use InvalidArgumentException;
 use Throwable;
 
+use function call_user_func;
+
 /**
  * @mixin Factory
  * @mixin PendingProcess

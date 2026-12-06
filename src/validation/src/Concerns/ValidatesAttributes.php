@@ -34,16 +34,95 @@ use Hypervel\Validation\FakeDnsGetRecordWrapper;
 use Hypervel\Validation\Membership;
 use Hypervel\Validation\PresenceQuery;
 use Hypervel\Validation\Rules\Exists;
+use Hypervel\Validation\Rules\File as FileRule;
 use Hypervel\Validation\Rules\Unique;
 use Hypervel\Validation\ValidationData;
 use Hypervel\Validation\ValidationRuleParser;
 use Hypervel\Validation\Validator;
 use InvalidArgumentException;
+use ReflectionMethod;
 use Stringable;
 use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use ValueError;
 
+use function abs;
+use function array_any;
+use function array_combine;
+use function array_diff_key;
+use function array_fill_keys;
+use function array_filter;
+use function array_first;
+use function array_is_list;
+use function array_key_exists;
+use function array_map;
+use function array_merge;
+use function array_pad;
+use function array_reduce;
+use function array_replace;
+use function array_slice;
+use function array_unique;
+use function array_values;
+use function base64_decode;
+use function base64_encode;
+use function checkdate;
+use function class_exists;
+use function constant;
+use function count;
+use function date_parse;
+use function dns_get_record;
+use function end;
+use function explode;
+use function filter_var;
+use function get_debug_type;
+use function get_resource_id;
+use function getimagesize;
+use function gettype;
+use function in_array;
+use function is_a;
+use function is_array;
+use function is_bool;
+use function is_countable;
+use function is_finite;
+use function is_float;
+use function is_infinite;
+use function is_int;
+use function is_nan;
+use function is_null;
+use function is_numeric;
+use function is_object;
+use function is_resource;
+use function is_scalar;
+use function is_string;
+use function max;
+use function mb_check_encoding;
+use function mb_chr;
+use function mb_convert_case;
+use function mb_list_encodings;
+use function mb_strlen;
+use function method_exists;
+use function pack;
+use function parse_url;
+use function preg_match;
+use function preg_quote;
+use function property_exists;
+use function range;
+use function reset;
+use function rtrim;
+use function serialize;
+use function spl_object_id;
+use function sprintf;
+use function sscanf;
+use function str_contains;
+use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function strpbrk;
+use function strtolower;
+use function strtotime;
+use function strtr;
+use function timezone_identifiers_list;
+use function trim;
 use function with;
 
 trait ValidatesAttributes
@@ -798,12 +877,12 @@ trait ValidatesAttributes
      */
     public function validateDimensions(string $attribute, mixed $value, mixed $parameters): bool
     {
-        if ($this->isValidFileInstance($value) && in_array($value->getMimeType(), ['image/svg+xml', 'image/svg'])) {
-            return true;
-        }
-
         if (! $this->isValidFileInstance($value)) {
             return false;
+        }
+
+        if (in_array($value->getMimeType(), ['image/svg+xml', 'image/svg'], true)) {
+            return $this->allowsSvgForDimensions($attribute);
         }
 
         $dimensions = method_exists($value, 'dimensions')
@@ -826,6 +905,40 @@ trait ValidatesAttributes
             || $this->failsMinRatioCheck($parameters, $width, $height)
             || $this->failsMaxRatioCheck($parameters, $width, $height)
         );
+    }
+
+    /**
+     * Determine if another rule explicitly allows SVG files for this attribute.
+     */
+    protected function allowsSvgForDimensions(string $attribute): bool
+    {
+        for ($validator = $this; $validator !== null; $validator = $validator->parentValidator) {
+            foreach (FileRule::expandRules($validator->rules[$attribute] ?? []) as $rule) {
+                if (! is_string($rule) && ! (is_array($rule) && is_string($rule[0] ?? null))
+                    && ! ValidationRuleParser::ruleUsesParameterizedDeclaration($rule)) {
+                    continue;
+                }
+
+                [$name, $parameters] = $validator->parseRuleDeclaration($rule);
+
+                if ($name === 'Image' && in_array('allow_svg', $parameters, true)) {
+                    return true;
+                }
+
+                $svgTypes = match ($name) {
+                    'Mimes' => ['svg'],
+                    'Mimetypes' => ['image/svg+xml', 'image/svg'],
+                    default => [],
+                };
+
+                if ($svgTypes !== [] && array_any($parameters, static fn ($type) => (is_string($type) || $type instanceof Stringable)
+                    && in_array(strtolower((string) $type), $svgTypes, true))) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -1373,7 +1486,7 @@ trait ValidatesAttributes
 
         static::$encodingNames ??= array_fill_keys(array_map(mb_strtolower(...), mb_list_encodings()), true);
 
-        if (! isset(static::$encodingNames[mb_strtolower($parameters[0])])) {
+        if (! isset(static::$encodingNames[\mb_strtolower($parameters[0])])) {
             throw new InvalidArgumentException("Validation rule encoding parameter [{$parameters[0]}] is not a valid encoding.");
         }
 
@@ -2392,20 +2505,47 @@ trait ValidatesAttributes
      */
     public function validateNotIn(string $attribute, mixed $value, mixed $parameters): bool
     {
-        if (is_array($value) && $this->hasRule($attribute, 'Array')) {
-            // Negating the whole in check would allow a forbidden item beside an allowed one.
-            [$lookup, $hasNull] = Membership::lookup($parameters);
-
-            foreach ($value as $element) {
-                if (Membership::contains($lookup, $hasNull, $element)) {
-                    return false;
-                }
-            }
-
-            return true;
+        if (is_array($value) && count($value) > 1 && count($parameters) > 1
+            && (static::class === Validator::class
+                || (new ReflectionMethod($this, 'valueMatchesAnyParameter'))->getDeclaringClass()->getName() === Validator::class)
+        ) {
+            return ! Membership::matchesExclusion(Membership::exclusionLookup($parameters), $value);
         }
 
-        return ! $this->validateIn($attribute, $value, $parameters);
+        foreach (is_array($value) ? $value : [$value] as $element) {
+            if ($this->valueMatchesAnyParameter($element, $parameters)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Determine if the given value equals any parameter as a string or as a number.
+     */
+    protected function valueMatchesAnyParameter(mixed $value, array $parameters): bool
+    {
+        if ($value === null) {
+            return in_array(null, $parameters, true);
+        }
+        if (! is_scalar($value) && ! $value instanceof Stringable) {
+            return false;
+        }
+
+        $value = Membership::normalize($value);
+        foreach ($parameters as $parameter) {
+            if (! is_scalar($parameter) && ! $parameter instanceof Stringable) {
+                continue;
+            }
+
+            $parameter = Membership::normalize($parameter);
+            if ($value === $parameter || (is_numeric($value) && is_numeric($parameter) && $value == $parameter)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

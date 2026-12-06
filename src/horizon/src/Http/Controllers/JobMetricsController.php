@@ -7,6 +7,9 @@ namespace Hypervel\Horizon\Http\Controllers;
 use Hypervel\Horizon\Contracts\MetricsRepository;
 use Hypervel\Support\Collection;
 
+use function round;
+use function urldecode;
+
 class JobMetricsController extends Controller
 {
     /**

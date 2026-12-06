@@ -11,6 +11,9 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use ReflectionClass;
 use ReflectionException;
 use ReflectionMethod;
+use Throwable;
+
+use function sprintf;
 
 trait Macroable
 {
@@ -78,7 +81,8 @@ trait Macroable
     /**
      * Dynamically handle calls to the class.
      *
-     * @throws BadMethodCallException
+     * @throws BadMethodCallException if the macro does not exist
+     * @throws Throwable if the macro throws
      */
     public static function __callStatic(string $method, array $parameters): mixed
     {
@@ -103,7 +107,8 @@ trait Macroable
     /**
      * Dynamically handle calls to the class.
      *
-     * @throws BadMethodCallException
+     * @throws BadMethodCallException if the macro does not exist
+     * @throws Throwable if the macro throws
      */
     public function __call(string $method, array $parameters): mixed
     {

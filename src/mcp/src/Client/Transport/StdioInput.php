@@ -7,6 +7,8 @@ namespace Hypervel\Mcp\Client\Transport;
 use Hypervel\Contracts\Container\Transient;
 use Iterator;
 
+use function array_shift;
+
 /**
  * @internal
  * @implements Iterator<int, string>

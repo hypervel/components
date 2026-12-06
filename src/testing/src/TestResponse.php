@@ -39,6 +39,21 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
+use function array_map;
+use function count;
+use function date_default_timezone_get;
+use function explode;
+use function is_array;
+use function is_bool;
+use function is_int;
+use function is_null;
+use function json_encode;
+use function ob_end_clean;
+use function ob_get_level;
+use function ob_start;
+use function rtrim;
+use function trim;
+
 /**
  * @template TResponse of SymfonyResponse
  *

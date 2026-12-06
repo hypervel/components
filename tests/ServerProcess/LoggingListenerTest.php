@@ -15,6 +15,9 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function ob_get_clean;
+use function ob_start;
+
 class LoggingListenerTest extends TestCase
 {
     use VerifiesDoubles;

@@ -27,6 +27,8 @@ use Symfony\Component\VarDumper\Cloner\Stub;
 use Symfony\Component\VarDumper\Cloner\VarCloner;
 use Symfony\Component\VarDumper\Dumper\CliDumper;
 
+use function array_key_exists;
+
 class DataVarDumperCasterTest extends TestCase
 {
     /**

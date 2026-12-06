@@ -14,6 +14,8 @@ use Hypervel\Tests\Testing\Fixtures\CleanupActions;
 use RuntimeException;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 
+use function dirname;
+
 class InstallCommandTest extends TestCase
 {
     /** @var array<string, null|string> */

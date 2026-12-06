@@ -41,6 +41,12 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use stdClass;
 
+use function array_map;
+use function count;
+use function func_get_args;
+use function json_encode;
+use function range;
+
 class DatabaseDriverTest extends TestCase
 {
     use RefreshDatabase;

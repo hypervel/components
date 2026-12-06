@@ -27,10 +27,15 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_map;
+use function get_object_vars;
 use function Hypervel\Coroutine\parallel;
 use function Hypervel\Tests\Mcp\Fixtures\discoverResponse;
 use function Hypervel\Tests\Mcp\Fixtures\initializeResponse;
 use function Hypervel\Tests\Mcp\Fixtures\pingResponse;
+use function json_encode;
+use function serialize;
+use function unserialize;
 
 /**
  * Create a tool-list response for a registered client.

@@ -70,7 +70,14 @@ use Symfony\Component\Process\InputStream;
 use Throwable;
 use WeakReference;
 
+use function error_reporting;
 use function Hypervel\Coroutine\parallel;
+use function in_array;
+use function restore_error_handler;
+use function set_error_handler;
+use function spl_object_id;
+use function str_contains;
+use function trigger_error;
 
 class DatabaseConnectionLeaseTest extends TestCase
 {
@@ -891,7 +898,9 @@ class DatabaseConnectionLeaseTest extends TestCase
         $write = DB::connection('physical_leases::write');
         $this->assertSame('replica', $read->getConfig('host'));
         $this->assertSame('primary', $write->getConfig('host'));
+        $write->useWriteConnectionWhenReading(false);
         $this->assertSame($write->getPdo(), $write->getReadPdo());
+        $this->assertSame($write->getPdo(), $write->usingReadPdo(fn ($connection) => $connection->getReadPdo()));
         DB::releaseIdleConnections();
 
         $this->assertSame(1, $read->selectOne('select 1 as value')->value);
@@ -917,6 +926,9 @@ class DatabaseConnectionLeaseTest extends TestCase
         $this->assertSame(1, $pool->getIdleCount());
 
         $connection->statement('create table records (id integer)');
+        $connection->usingReadPdo(fn ($connection) => $connection->usingReadPdo(fn () => DB::releaseIdleConnections()));
+        $this->assertSame($retained ? 0 : 1, $pool->getIdleCount());
+
         DB::releaseIdleConnections();
         $this->assertSame($retained ? 0 : 1, $pool->getIdleCount());
 

@@ -22,6 +22,33 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Terminal;
 
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_reverse;
+use function call_user_func;
+use function class_exists;
+use function explode;
+use function implode;
+use function in_array;
+use function is_null;
+use function is_string;
+use function ltrim;
+use function max;
+use function mb_strimwidth;
+use function mb_strlen;
+use function mb_strwidth;
+use function preg_replace;
+use function sprintf;
+use function str_contains;
+use function str_repeat;
+use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function strtoupper;
+use function strtr;
+use function substr;
+
 #[AsCommand(name: 'route:list')]
 class RouteListCommand extends Command
 {
@@ -200,7 +227,12 @@ class RouteListCommand extends Command
         $uri = $route->uri();
 
         foreach ($route->bindingFields() as $parameter => $field) {
-            $uri = str_replace("{{$parameter}}", "{{$parameter}:{$field}}", $uri);
+            if (! empty($field)) {
+                $uri = strtr($uri, [
+                    "{{$parameter}}" => "{{$parameter}:{$field}}",
+                    "{{$parameter}?}" => "{{$parameter}:{$field}?}",
+                ]);
+            }
         }
 
         return $uri;
@@ -390,16 +422,18 @@ class RouteListCommand extends Command
             )->implode("\n");
 
             $spaces = str_repeat(' ', max($maxMethod + 6 - mb_strlen($method), 0));
-
+            $prefixWidth = mb_strwidth($method . $spaces . $uri);
+            $contentWidth = $prefixWidth + mb_strwidth($action ?? '');
             $dots = str_repeat('.', max(
-                $terminalWidth - mb_strlen($method . $spaces . $uri . $action) - 6 - ($action ? 1 : 0),
+                $terminalWidth - $contentWidth - 6 - ($action ? 1 : 0),
                 0
             ));
 
             $dots = empty($dots) ? $dots : " {$dots}";
 
-            if ($action && ! $this->output->isVerbose() && mb_strlen($method . $spaces . $uri . $action . $dots) > ($terminalWidth - 6)) {
-                $action = substr($action, 0, $terminalWidth - 7 - mb_strlen($method . $spaces . $uri . $dots)) . '…';
+            if ($action && ! $this->output->isVerbose() && $contentWidth + strlen($dots) > ($terminalWidth - 6)) {
+                $availableWidth = max(0, $terminalWidth - 7 - $prefixWidth - strlen($dots));
+                $action = mb_strimwidth($action, 0, $availableWidth) . '…';
             }
 
             $method = (new Stringable($method))->explode('|')->map(

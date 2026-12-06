@@ -14,6 +14,16 @@ use RedisClusterException;
 use RedisException;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
+use function array_map;
+use function is_bool;
+use function is_string;
+use function json_encode;
+use function method_exists;
+use function sprintf;
+use function str_starts_with;
+use function strlen;
+use function substr;
+
 class RedisBroadcaster extends Broadcaster
 {
     use UsePusherChannelConventions;

@@ -43,6 +43,11 @@ use Sentry\Tracing\SpanStatus;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_filter;
+use function array_pop;
+use function count;
+use function str_repeat;
+
 class CacheIntegrationTest extends TestCase
 {
     use VerifiesDoubles;

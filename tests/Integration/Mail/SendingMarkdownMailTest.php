@@ -13,6 +13,11 @@ use Hypervel\Support\Facades\Mail;
 use Hypervel\Testbench\TestCase;
 use Symfony\Component\Mime\Email;
 
+use function html_entity_decode;
+use function pathinfo;
+use function preg_match;
+use function quoted_printable_decode;
+
 class SendingMarkdownMailTest extends TestCase
 {
     protected function defineEnvironment(ApplicationContract $app): void

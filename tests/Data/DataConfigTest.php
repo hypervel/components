@@ -19,6 +19,8 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 
+use function array_replace;
+
 class DataConfigTest extends TestCase
 {
     public function testShippedConfigurationIsNormalized(): void

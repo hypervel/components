@@ -13,7 +13,6 @@ use Hypervel\Contracts\Auth\Access\Gate as GateContract;
 use Hypervel\Contracts\Auth\Authenticatable as AuthenticatableContract;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Database\Query\Expression as ExpressionContract;
-use Hypervel\Core\Events\AfterWorkerStart;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
@@ -25,7 +24,20 @@ use Hypervel\Support\StrCache;
 use InvalidArgumentException;
 use UnitEnum;
 
+use function array_all;
+use function call_user_func;
 use function Hypervel\Support\enum_value;
+use function is_a;
+use function is_array;
+use function is_int;
+use function is_string;
+use function method_exists;
+use function preg_match;
+use function preg_replace;
+use function preg_split;
+use function sprintf;
+use function strlen;
+use function trim;
 
 class AuthServiceProvider extends ServiceProvider
 {
@@ -90,22 +102,7 @@ class AuthServiceProvider extends ServiceProvider
             ];
         });
 
-        if ($this->app->runningInConsole()) {
-            $this->app->booted(
-                fn () => $this->validateCachedEloquentProviders($cache, $config),
-            );
-
-            return;
-        }
-
-        // Swoole cache tables are available after the server forks.
-        $events = $this->app->make('events');
-        $events->listen(AfterWorkerStart::class, function (AfterWorkerStart $event): void {
-            $this->validateCachedEloquentProviders(
-                $this->app->make(CacheManager::class),
-                $this->app->make(ConfigRepository::class),
-            );
-        });
+        $this->app->booted(fn () => $this->validateCachedEloquentProviders($cache, $config));
     }
 
     /**

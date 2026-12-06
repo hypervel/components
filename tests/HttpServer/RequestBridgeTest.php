@@ -17,6 +17,9 @@ use ReflectionProperty;
 use Swoole\Http\Request as SwooleRequest;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 
+use function base64_encode;
+use function file_put_contents;
+
 class RequestBridgeTest extends TestCase
 {
     use VerifiesDoubles;
@@ -196,6 +199,21 @@ class RequestBridgeTest extends TestCase
         $request->merge(['team' => 'core']);
         $this->assertSame('core', $request->request->get('team'));
         $this->assertSame('core', $request->json('team'));
+    }
+
+    public function testCreateFromSwooleWithRawJsonBodyAndMixedCaseContentType(): void
+    {
+        $swooleRequest = $this->createSwooleRequest(
+            server: ['request_method' => 'post', 'request_uri' => '/api/users'],
+            header: ['host' => 'example.com', 'Content-Type' => 'application/vnd.api+json'],
+            rawContent: '{"name":"Taylor"}',
+        );
+
+        $request = RequestBridge::createFromSwoole($swooleRequest);
+
+        $this->assertTrue($request->isJson());
+        $this->assertSame('Taylor', $request->post('name'));
+        $this->assertSame('Taylor', $request->json('name'));
     }
 
     public function testCreateFromSwooleWithMalformedJsonBody(): void

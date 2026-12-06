@@ -15,6 +15,12 @@ use Hypervel\Tests\Data\Fixtures\LazyData;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
 use Hypervel\Tests\Data\Fixtures\SimpleDataWithPropertyHooks;
 
+use function ini_set;
+use function json_encode;
+use function serialize;
+use function str_replace;
+use function unserialize;
+
 class SerializeableTest extends TestCase
 {
     // Spatie's snapshots are inline expected strings, so a change to what an object serializes still fails.

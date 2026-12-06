@@ -23,7 +23,25 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 use UnexpectedValueException;
 
+use function clearstatcache;
+use function closedir;
 use function Hypervel\Coroutine\parallel;
+use function is_resource;
+use function opendir;
+use function readdir;
+use function restore_error_handler;
+use function rewinddir;
+use function rtrim;
+use function set_error_handler;
+use function stream_set_blocking;
+use function stream_wrapper_unregister;
+use function strlen;
+use function substr;
+use function substr_count;
+use function symlink;
+use function time;
+use function touch;
+use function trigger_error;
 
 class StreamHandlerTest extends TestCase
 {

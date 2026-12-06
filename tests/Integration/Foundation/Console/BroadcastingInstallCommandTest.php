@@ -27,6 +27,21 @@ use Symfony\Component\Console\Application as ConsoleApplication;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Tester\CommandTester;
 
+use function array_filter;
+use function array_slice;
+use function base64_decode;
+use function dirname;
+use function file_put_contents;
+use function in_array;
+use function is_array;
+use function is_dir;
+use function is_file;
+use function json_encode;
+use function str_repeat;
+use function strlen;
+use function substr;
+use function substr_count;
+
 class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
 {
     use VerifiesDoubles;

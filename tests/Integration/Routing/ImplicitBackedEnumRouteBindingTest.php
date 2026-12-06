@@ -8,6 +8,8 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Tests\Routing\Fixtures\Integration\CategoryBackedEnum;
 
+use function str_repeat;
+
 class ImplicitBackedEnumRouteBindingTest extends RoutingTestCase
 {
     /**
@@ -23,6 +25,7 @@ class ImplicitBackedEnumRouteBindingTest extends RoutingTestCase
         $this->defineCacheRoutes(<<<'PHP'
 <?php
 
+use Hypervel\Support\Facades\Route;
 use Hypervel\Tests\Routing\Fixtures\Integration\CategoryBackedEnum;
 
 Route::get('/categories/{category}', function (CategoryBackedEnum $category): string {

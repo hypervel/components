@@ -18,6 +18,7 @@ use Hypervel\ObjectPool\PoolManager as ObjectPoolManager;
 use Hypervel\ObjectPool\PoolOptions;
 use Hypervel\OpenTelemetry\Instrumentation\PoolInstrumentation;
 use Hypervel\Redis\Pool\PoolManager as RedisPoolManager;
+use Hypervel\Tests\OpenTelemetry\Fixtures\CountsMetricDataPoints;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -32,8 +33,13 @@ use OpenTelemetry\SDK\Metrics\MetricReader\ExportingReader;
 use Swoole\Coroutine\Channel;
 use WeakReference;
 
+use function array_keys;
+use function gc_collect_cycles;
+use function in_array;
+
 class PoolInstrumentationTest extends TestCase
 {
+    use CountsMetricDataPoints;
     use VerifiesDoubles;
 
     private InMemoryExporter $exporter;
@@ -334,8 +340,7 @@ class PoolInstrumentationTest extends TestCase
         $objectPools->purge('app:ephemeral');
         $second = $this->collect();
 
-        $this->assertInstanceOf(Sum::class, $second['hypervel.object_pool.objects']->data);
-        $this->assertCount(0, $second['hypervel.object_pool.objects']->data->dataPoints);
+        $this->assertSame(0, $this->pointCount($second, 'hypervel.object_pool.objects'));
     }
 
     /**

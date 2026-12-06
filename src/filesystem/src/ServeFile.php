@@ -9,6 +9,8 @@ use Hypervel\Support\Facades\Storage;
 use League\Flysystem\PathTraversalDetected;
 use Symfony\Component\HttpFoundation\Response;
 
+use function filter_var;
+
 class ServeFile
 {
     /**

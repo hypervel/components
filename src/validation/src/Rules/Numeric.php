@@ -10,6 +10,12 @@ use Hypervel\Support\Number;
 use Hypervel\Support\Traits\Conditionable;
 use Stringable;
 
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function implode;
+use function str_replace;
+
 class Numeric implements Stringable, Transient
 {
     use Conditionable;

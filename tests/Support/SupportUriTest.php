@@ -17,6 +17,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use League\Uri\Contracts\UriInterface;
 use League\Uri\Uri as LeagueUri;
+use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 use Stringable;
 use TypeError;
@@ -598,6 +599,53 @@ class SupportUriTest extends TestCase
     {
         $this->assertDataExceptContract();
         $this->assertDataExceptNestedContract();
+    }
+
+    #[DataProvider('authorityBackslashProvider')]
+    public function testBackslashesDelimitingTheAuthorityAreParsedLikeBrowsers(string $uri, string $host, string $value): void
+    {
+        $uri = Uri::of($uri);
+
+        $this->assertSame($host, $uri->host());
+        $this->assertSame($value, $uri->value());
+    }
+
+    /**
+     * Provide authority separators and their normalized URIs.
+     */
+    public static function authorityBackslashProvider(): array
+    {
+        return [
+            'backslash before userinfo delimiter' => ['https://example.test\@chapter:one', 'example.test', 'https://example.test/@chapter:one'],
+            'uppercase scheme' => ['HTTPS://example.test\@chapter:one', 'example.test', 'https://example.test/@chapter:one'],
+            'backslash after host' => ['https://example.test\docs', 'example.test', 'https://example.test/docs'],
+            'backslash after port' => ['https://example.test:8080\@chapter:one', 'example.test', 'https://example.test:8080/@chapter:one'],
+            'backslashes after scheme' => ['https:\\\example.test', 'example.test', 'https://example.test'],
+            'single backslash after scheme' => ['https:\example.test', 'example.test', 'https://example.test'],
+            'mixed slashes after scheme' => ['http:/\example.test/docs', 'example.test', 'http://example.test/docs'],
+            'websocket scheme' => ['wss://example.test\@chapter:one', 'example.test', 'wss://example.test/@chapter:one'],
+            'ftp scheme' => ['ftp://example.test\@chapter:one', 'example.test', 'ftp://example.test/@chapter:one'],
+        ];
+    }
+
+    public function testBackslashesOutsideTheAuthorityAreNotNormalized(): void
+    {
+        $this->assertSame('https://example.test/a%5Cb?x=%5C#%5C', Uri::of('https://example.test/a\b?x=\#\\')->value());
+        $query = Uri::of('https://example.test?x=\@chapter:one');
+        $this->assertSame('example.test', $query->host());
+        $this->assertSame('https://example.test?x=%5C@chapter:one', $query->value());
+
+        $fragment = Uri::of('https://example.test#\@chapter:one');
+        $this->assertSame('example.test', $fragment->host());
+        $this->assertSame('https://example.test#%5C@chapter:one', $fragment->value());
+    }
+
+    public function testBackslashesInNonSpecialSchemeAuthorityAreNotNormalized(): void
+    {
+        $uri = Uri::of('foo://reader%20name\@example.test');
+
+        $this->assertSame('example.test', $uri->host());
+        $this->assertSame('foo://reader%20name%5C@example.test', $uri->value());
     }
 
     /**

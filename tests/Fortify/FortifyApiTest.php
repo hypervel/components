@@ -55,6 +55,8 @@ use ReflectionClass;
 use ReflectionProperty;
 use Workbench\App\Models\User;
 
+use function json_decode;
+
 class FortifyApiTest extends TestCase
 {
     use VerifiesDoubles;

@@ -7,6 +7,10 @@ namespace Hypervel\Routing;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Traits\Macroable;
 
+use function array_merge;
+use function func_get_args;
+use function is_array;
+
 class PendingSingletonResourceRegistration
 {
     use CreatesRegularExpressionRouteConstraints;

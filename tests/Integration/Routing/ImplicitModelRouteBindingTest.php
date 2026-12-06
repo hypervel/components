@@ -15,6 +15,8 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\Concerns\InteractsWithPublishedFiles;
 use Hypervel\Tests\Integration\Routing\RoutingTestCase;
 
+use function str_repeat;
+
 #[WithConfig('app.key', 'AckfSECXIvnK5r28GVIWUAxmbBSjTsmF')]
 #[WithConfig('database.default', 'testing')]
 class ImplicitModelRouteBindingTest extends RoutingTestCase
@@ -67,6 +69,7 @@ class ImplicitModelRouteBindingTest extends RoutingTestCase
         $this->defineCacheRoutes(<<<'PHP'
 <?php
 
+use Hypervel\Support\Facades\Route;
 use Hypervel\Tests\Integration\Routing\ImplicitModelRouteBindingTest\ImplicitBindingUser;
 
 Route::post('/user/{user}', function (ImplicitBindingUser $user) {
@@ -200,6 +203,7 @@ PHP);
         $this->defineCacheRoutes(<<<'PHP'
 <?php
 
+use Hypervel\Support\Facades\Route;
 use Hypervel\Tests\Integration\Routing\ImplicitModelRouteBindingTest\ImplicitBindingUser;
 use Hypervel\Tests\Integration\Routing\ImplicitModelRouteBindingTest\ImplicitBindingPost;
 

@@ -19,6 +19,7 @@ use Hypervel\Support\Str;
 use Throwable;
 
 use function Hypervel\Ai\ulid;
+use function time;
 
 class BroadcastAgent implements ShouldQueue
 {

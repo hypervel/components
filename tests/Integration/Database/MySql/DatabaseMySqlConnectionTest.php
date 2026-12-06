@@ -14,6 +14,11 @@ use Hypervel\Testbench\Attributes\RequiresDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
+use function array_replace;
+use function json_decode;
+use function json_encode;
+use function ksort;
+
 #[RequiresPhpExtension('pdo_mysql')]
 class DatabaseMySqlConnectionTest extends MySqlTestCase
 {
@@ -30,6 +35,7 @@ class DatabaseMySqlConnectionTest extends MySqlTestCase
         parent::defineEnvironment($app);
 
         $config = $app->make('config');
+        $config->set('database.connections.mysql.emulate_prepares', true);
         $config->set('database.connections.mysql_no_backslash_escapes', array_replace(
             $config->array('database.connections.mysql'),
             ['modes' => ['NO_BACKSLASH_ESCAPES']],

@@ -16,6 +16,8 @@ use stdClass;
 use Swoole\Coroutine\CanceledException;
 use TypeError;
 
+use function method_exists;
+
 class MessageSerializerTest extends TestCase
 {
     public function testSerializesAndDeserializesGeneratedMessages(): void

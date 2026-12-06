@@ -10,6 +10,10 @@ use Sentry\Integration\IntegrationInterface;
 use Sentry\SentrySdk;
 use Sentry\State\Scope;
 
+use function array_replace;
+use function is_array;
+use function method_exists;
+
 class ExceptionContextIntegration implements IntegrationInterface
 {
     /**
@@ -35,7 +39,7 @@ class ExceptionContextIntegration implements IntegrationInterface
             $context = $hint->exception->context();
 
             if (is_array($context)) {
-                $event->setExtra(['exception_context' => $context]);
+                $event->setExtra(array_replace($event->getExtra(), ['exception_context' => $context]));
             }
 
             return $event;

@@ -22,8 +22,25 @@ use Swoole\Coroutine\Channel;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function array_unique;
+use function count;
+use function dirname;
+use function end;
+use function fgets;
 use function Hypervel\Coroutine\parallel;
 use function Hypervel\Coroutine\run;
+use function iterator_to_array;
+use function json_decode;
+use function max;
+use function microtime;
+use function min;
+use function preg_match;
+use function str_contains;
+use function str_repeat;
+use function stream_set_timeout;
+use function stream_socket_client;
+use function trim;
+use function usleep;
 
 class HttpClientStreamingTest extends TestCase
 {
@@ -508,6 +525,35 @@ class HttpClientStreamingTest extends TestCase
         });
     }
 
+    #[DataProvider('expectResponses')]
+    public function testExpectationFailedHeadersMatchTheDeliveredBody(string $mode, string $length, string $encoding, string $body): void
+    {
+        $this->withStreamingServer($mode, function (string $address) use ($length, $encoding, $body): void {
+            $response = (new Factory)->withOptions(['stream' => true, 'decode_content' => false])
+                ->withHeaders(['Expect' => '100-continue'])->withBody('upload')->put('http://' . $address);
+
+            try {
+                $this->assertSame(417, $response->status());
+                $this->assertSame($length, $response->header('Content-Length'));
+                $this->assertSame($encoding, $response->header('Content-Encoding'));
+                $this->assertSame($body, $response->body());
+            } finally {
+                $response->close();
+            }
+        });
+    }
+
+    /**
+     * Provide a refused replay and a 417 whose body is delivered.
+     */
+    public static function expectResponses(): array
+    {
+        return [
+            ['expect-rejected', '', '', ''],
+            ['expect-with-body', '7', 'identity', 'fixture'],
+        ];
+    }
+
     public function testSilentHeadersUseTheIdleTimeoutWhenTheTotalTimeoutIsDisabled(): void
     {
         $this->withStreamingServer('silent-headers', function (string $address): void {
@@ -574,14 +620,11 @@ class HttpClientStreamingTest extends TestCase
                     },
                 ]);
 
-                $this->assertInstanceOf(RuntimeException::class, $results['reader']);
-
-                if ($native) {
-                    $this->assertSame('The streaming response read timed out.', $results['reader']->getMessage());
-                } else {
-                    $this->assertInstanceOf(TimeoutException::class, $results['reader']);
-                    $this->assertSame('Unable to read from stream: timed out', $results['reader']->getMessage());
-                }
+                $this->assertInstanceOf(TimeoutException::class, $results['reader']);
+                $this->assertSame(
+                    $native ? 'The streaming response read timed out.' : 'Unable to read from stream: timed out',
+                    $results['reader']->getMessage(),
+                );
             } finally {
                 $finished->close();
             }

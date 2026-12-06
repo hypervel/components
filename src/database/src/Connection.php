@@ -40,7 +40,23 @@ use Throwable;
 use UnitEnum;
 use WeakMap;
 
+use function array_first;
+use function array_map;
+use function array_shift;
+use function call_user_func;
+use function count;
+use function hrtime;
 use function Hypervel\Support\enum_value;
+use function is_array;
+use function is_bool;
+use function is_callable;
+use function is_float;
+use function is_int;
+use function is_null;
+use function preg_match;
+use function round;
+use function sprintf;
+use function str_contains;
 
 abstract class Connection implements ConnectionInterface, NonCopyableContext
 {
@@ -133,6 +149,11 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     protected int $sessionPinDepth = 0;
 
     /**
+     * Whether a pinned operation permits replacing a lost session.
+     */
+    protected bool $reconnectAllowed = true;
+
+    /**
      * The transaction manager instance.
      */
     protected ?DatabaseTransactionsManager $transactionsManager = null;
@@ -145,9 +166,19 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     protected bool $recordsModified = false;
 
     /**
+     * Earlier writes still own their physical writer while sticky reads are suspended.
+     */
+    private bool $recordsModifiedBeforeReadPdo = false;
+
+    /**
      * Indicates if the connection should use the write connection when reading.
      */
     protected bool $readOnWriteConnection = false;
+
+    /**
+     * Whether this logical connection was resolved with an explicit ::write suffix.
+     */
+    private bool $writeConnectionOnly = false;
 
     /**
      * The configured read / write type for derived single-role connections.
@@ -980,7 +1011,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      */
     protected function handleQueryException(QueryException $e, string $query, array $bindings, Closure $callback): mixed
     {
-        if ($this->transactions >= 1) {
+        if ($this->transactions >= 1 || ! $this->canReconnect()) {
             throw $e;
         }
 
@@ -1023,6 +1054,10 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      */
     public function reconnect(): mixed
     {
+        if (! $this->canReconnect()) {
+            throw new LostConnectionException('Cannot replace the database session during this operation.');
+        }
+
         if (is_callable($this->reconnector)) {
             return call_user_func($this->reconnector, $this);
         }
@@ -1225,15 +1260,30 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      * @param Closure(): TReturn $callback
      * @return TReturn
      */
-    public function withPinnedSession(Closure $callback): mixed
+    public function withPinnedSession(Closure $callback, bool $reconnect = true): mixed
     {
+        $previous = $this->reconnectAllowed;
+        if (! $reconnect && $previous) {
+            $this->reconnectIfMissingConnection();
+            $this->reconnectAllowed = false;
+        }
+
         ++$this->sessionPinDepth;
 
         try {
             return $callback();
         } finally {
             --$this->sessionPinDepth;
+            $this->reconnectAllowed = $previous;
         }
+    }
+
+    /**
+     * Determine whether replacing the physical session would preserve the current operation.
+     */
+    protected function canReconnect(): bool
+    {
+        return $this->reconnectAllowed && $this->foreignKeyConstraintSuppressionDepth === 0;
     }
 
     /**
@@ -1257,6 +1307,10 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      */
     public function beginForeignKeyConstraintSuppression(): bool
     {
+        if ($this->foreignKeyConstraintSuppressionDepth === 0 && ! $this->pretending()) {
+            $this->reconnectIfMissingConnection();
+        }
+
         return ++$this->foreignKeyConstraintSuppressionDepth === 1;
     }
 
@@ -1307,12 +1361,14 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
         $this->readWriteType = $this->config[self::READ_WRITE_TYPE_CONFIG_KEY] ?? null;
         $this->latestReadWriteTypeRetrieved = null;
         $this->readOnWriteConnection = false;
+        $this->writeConnectionOnly = false;
 
         // Reset pretend mode (defensive - normally reset by finally block)
         $this->pretending = false;
 
         // Reset record modification state
         $this->recordsModified = false;
+        $this->recordsModifiedBeforeReadPdo = false;
 
         // Reset execution errors for the next borrow window.
         $this->errorCount = 0;
@@ -1551,6 +1607,16 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     }
 
     /**
+     * Determine if a write still needs its original writer, including during usingReadPdo().
+     *
+     * @internal
+     */
+    public function hasWritesForSessionRetention(): bool
+    {
+        return $this->recordsModified || $this->recordsModifiedBeforeReadPdo;
+    }
+
+    /**
      * Indicate if any records have been modified.
      */
     public function recordsHaveBeenModified(bool $value = true): void
@@ -1606,9 +1672,20 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      */
     public function useWriteConnectionWhenReading(bool $value = true): static
     {
-        $this->readOnWriteConnection = $value;
+        $this->readOnWriteConnection = $this->writeConnectionOnly || $value;
 
         return $this;
+    }
+
+    /**
+     * Keep an explicit writer connection on its writer across read preference changes.
+     *
+     * @internal
+     */
+    public function useWriteConnectionExclusively(): void
+    {
+        $this->writeConnectionOnly = true;
+        $this->useWriteConnectionWhenReading();
     }
 
     /**
@@ -1629,6 +1706,33 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
             return $callback($this);
         } finally {
             $this->useWriteConnectionWhenReading($readOnWriteConnection);
+        }
+    }
+
+    /**
+     * Execute the given callback using the read connection for reads, even if the connection is sticky.
+     *
+     * @template TReturn
+     *
+     * @param Closure($this): TReturn $callback
+     * @return TReturn
+     */
+    public function usingReadPdo(Closure $callback): mixed
+    {
+        $readOnWriteConnection = $this->readOnWriteConnection;
+        $recordsModified = $this->recordsModified;
+        $previousWrites = $this->recordsModifiedBeforeReadPdo;
+
+        $this->recordsModifiedBeforeReadPdo = $previousWrites || $recordsModified;
+        $this->recordsModified = false;
+        $this->readOnWriteConnection = $this->writeConnectionOnly;
+
+        try {
+            return $callback($this);
+        } finally {
+            $this->recordsModifiedBeforeReadPdo = $previousWrites;
+            $this->recordsModified = $recordsModified || $this->recordsModified;
+            $this->readOnWriteConnection = $this->writeConnectionOnly || $readOnWriteConnection;
         }
     }
 

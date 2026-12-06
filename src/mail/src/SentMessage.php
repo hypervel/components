@@ -8,6 +8,11 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Traits\ForwardsCalls;
 use Symfony\Component\Mailer\SentMessage as SymfonySentMessage;
 
+use function base64_decode;
+use function base64_encode;
+use function serialize;
+use function unserialize;
+
 /**
  * @mixin SymfonySentMessage
  */

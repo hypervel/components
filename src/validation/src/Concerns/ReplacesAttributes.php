@@ -9,6 +9,19 @@ use Hypervel\Support\Exceptions\MathException;
 use Hypervel\Support\Number;
 use Hypervel\Support\Str;
 
+use function array_diff_key;
+use function array_keys;
+use function array_map;
+use function array_reduce;
+use function array_slice;
+use function array_values;
+use function implode;
+use function is_array;
+use function is_float;
+use function is_null;
+use function str_replace;
+use function strtotime;
+
 trait ReplacesAttributes
 {
     /**

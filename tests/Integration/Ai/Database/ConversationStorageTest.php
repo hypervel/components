@@ -26,6 +26,9 @@ use Hypervel\Tests\Ai\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function getenv;
+use function str_repeat;
+
 #[RequiresDatabase(['mysql', 'mariadb', 'pgsql'])]
 class ConversationStorageTest extends TestCase
 {

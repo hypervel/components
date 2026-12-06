@@ -10,6 +10,12 @@ use Hypervel\Reverb\Protocols\Pusher\Exceptions\InvalidMessageFormat;
 use Hypervel\Reverb\Webhooks\Contracts\WebhookDispatcher;
 use Hypervel\Support\Str;
 
+use function in_array;
+use function is_array;
+use function is_string;
+use function json_encode;
+use function str_starts_with;
+
 class ClientEvent
 {
     /**

@@ -8,6 +8,8 @@ use Hypervel\Notifications\Slack\BlockKit\Blocks\ImageBlock;
 use Hypervel\Tests\TestCase;
 use LogicException;
 
+use function str_repeat;
+
 class ImageBlockTest extends TestCase
 {
     public function testItIsArrayable(): void

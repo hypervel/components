@@ -6,6 +6,11 @@ namespace Hypervel\Support;
 
 use Hypervel\Support\Contracts\NodePackageManager as NodePackageManagerContract;
 
+use function array_any;
+use function dirname;
+use function file_exists;
+use function getcwd;
+
 class NodePackageManager
 {
     /**

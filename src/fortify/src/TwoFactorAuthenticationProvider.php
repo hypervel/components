@@ -11,6 +11,15 @@ use OTPHP\TOTP;
 use OTPHP\TOTPInterface;
 use Psr\Clock\ClockInterface;
 
+use function ceil;
+use function hash;
+use function hash_equals;
+use function intdiv;
+use function is_int;
+use function max;
+use function rawurlencode;
+use function substr;
+
 class TwoFactorAuthenticationProvider implements TwoFactorAuthenticationProviderContract
 {
     private const string ALGORITHM = 'SHA1';

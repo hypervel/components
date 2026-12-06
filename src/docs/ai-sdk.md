@@ -5,9 +5,11 @@
     - [Configuration](#configuration)
     - [Custom Base URLs](#custom-base-urls)
     - [OpenAI-Compatible Providers](#openai-compatible-providers)
+    - [Open Responses Providers](#open-responses-providers)
     - [On-Demand Providers](#on-demand-providers)
     - [Resolving Provider Configuration](#resolving-provider-configuration)
     - [Amazon Bedrock](#amazon-bedrock)
+    - [Laravel Cloud AI Gateway](#laravel-cloud-ai-gateway)
     - [Provider Support](#provider-support)
 - [Agents](#agents)
     - [Prompting](#prompting)
@@ -114,6 +116,7 @@ OPENAI_COMPATIBLE_API_KEY=
 OPENAI_COMPATIBLE_URL=
 OPENROUTER_API_KEY=
 JINA_API_KEY=
+LARAVEL_CLOUD_MODEL_GATEWAY_API_KEY=
 TYPESAFE_API_KEY=
 VOYAGEAI_API_KEY=
 XAI_API_KEY=
@@ -279,6 +282,22 @@ If your endpoint implements OpenAI's decisions endpoint, you may use [classifica
 ],
 ```
 
+<a name="open-responses-providers"></a>
+### Open Responses Providers
+
+Use the `open-responses` driver for a server that implements the Responses API. Configure the server's base URL and provide an API key if it requires one. Pass a model when prompting or configure a default:
+
+```php
+'local' => [
+    'driver' => 'open-responses',
+    'url' => env('OPEN_RESPONSES_URL'),
+    'key' => env('OPEN_RESPONSES_API_KEY'),
+    'models' => ['text' => ['default' => 'my-model']],
+],
+```
+
+By default, each step sends the conversation history with `store` set to `false`. If your server supports stored responses, set the provider's `store` option to `true` to continue a conversation with the previous response ID. When you configure several servers, use their configured names when supplying provider options. For the configuration above, that name is `local`.
+
 <a name="on-demand-providers"></a>
 ### On-Demand Providers
 
@@ -363,6 +382,17 @@ Configure your region using `AWS_BEDROCK_REGION`. You may authenticate with `AWS
 > [!WARNING]
 > The AWS SDK's event decoder currently has issues with partial checksum reads and the final event at end of stream. Bedrock streaming can fail with a checksum error, omit final usage, or report an incomplete stream instead of a final provider error. See [AWS SDK #3371](https://github.com/aws/aws-sdk-php/issues/3371) and [#3374](https://github.com/aws/aws-sdk-php/issues/3374).
 
+<a name="laravel-cloud-ai-gateway"></a>
+### Laravel Cloud AI Gateway
+
+The `laravel-cloud` provider sends text generation through the Laravel Cloud AI gateway using `LARAVEL_CLOUD_MODEL_GATEWAY_API_KEY`. Name models by their gateway catalog IDs, such as `anthropic/claude-sonnet-5` or `openai/gpt-5-4`. Claude models use the gateway's Anthropic Messages endpoint and every other model uses its Open Responses endpoint:
+
+```php
+$response = (new SalesCoach)->prompt('Analyze this sales transcript...', provider: 'laravel-cloud', model: 'openai/gpt-5-4');
+```
+
+Provider options set for `laravel-cloud` override those set for `anthropic` or `open-responses` on the matching endpoint. The gateway does not accept provider file IDs or remote file URLs, so attach file contents instead. Provider tools the gateway cannot run, such as web search, are skipped and logged as a warning.
+
 <a name="provider-support"></a>
 ### Provider Support
 
@@ -372,7 +402,7 @@ The AI SDK supports a variety of providers across its features. The following ta
 
 | Feature | Providers |
 |---|---|
-| Text | OpenAI, OpenAI Compatible, Anthropic, Gemini, Azure, Bedrock, Cohere, Groq, xAI, DeepSeek, Mistral, Ollama, OpenRouter |
+| Text | OpenAI, OpenAI Compatible, Open Responses, Anthropic, Gemini, Azure, Bedrock, Cohere, Groq, xAI, DeepSeek, Mistral, Ollama, OpenRouter, Laravel Cloud |
 | Images | OpenAI, Gemini, xAI, Azure, Bedrock, OpenRouter |
 | TTS | OpenAI, ElevenLabs, Gemini, Mistral, OpenRouter |
 | STT | OpenAI, OpenAI Compatible, ElevenLabs, Groq, Mistral, Gemini, OpenRouter |
@@ -1692,6 +1722,8 @@ public function tools(): iterable
     ];
 }
 ```
+
+If your search uses additional arguments, extend `SimilaritySearch`, define the arguments in `schema`, and override `protected function search(Request $request): mixed`. The `Hypervel\Ai\Tools\Request` contains all the arguments. The base tool formats and reranks the results as usual.
 
 You may customize the tool's description using the `withDescription` method:
 

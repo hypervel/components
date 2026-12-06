@@ -22,6 +22,9 @@ use Hypervel\Tests\TestCase;
 use ReflectionClass;
 use stdClass;
 
+use function in_array;
+use function is_array;
+
 class NormalizedModelTest extends TestCase
 {
     /**

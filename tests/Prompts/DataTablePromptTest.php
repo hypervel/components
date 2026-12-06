@@ -14,7 +14,23 @@ use Hypervel\Tests\TestCase;
 use ReflectionMethod;
 use Symfony\Component\Console\Formatter\OutputFormatterStyle;
 
+use function array_fill;
+use function array_filter;
+use function array_find_key;
+use function array_key_last;
+use function array_keys;
+use function array_map;
+use function array_slice;
+use function array_sum;
+use function explode;
 use function Hypervel\Prompts\datatable;
+use function max;
+use function min;
+use function str_contains;
+use function str_repeat;
+use function str_starts_with;
+use function strtolower;
+use function substr_count;
 
 class DataTablePromptTest extends TestCase
 {

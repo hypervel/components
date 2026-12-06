@@ -7,6 +7,8 @@ namespace Hypervel\Console\View\Components;
 use Hypervel\Console\OutputStyle;
 use Symfony\Component\Console\Question\Question;
 
+use function is_callable;
+
 class AskWithCompletion extends Component
 {
     /**

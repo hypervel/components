@@ -10,6 +10,9 @@ use Psr\Http\Message\StreamInterface;
 use Stringable;
 use Throwable;
 
+use function strlen;
+use function substr;
+
 class Stream implements StreamInterface, Stringable
 {
     protected int $size;

@@ -16,6 +16,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 
+use function file_put_contents;
+
 class MailMessageTest extends TestCase
 {
     protected Message $message;

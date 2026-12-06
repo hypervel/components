@@ -20,6 +20,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use Throwable;
 
+use function serialize;
+
 class NotificationSendQueuedNotificationTest extends TestCase
 {
     use VerifiesDoubles;

@@ -9,7 +9,9 @@ use Override;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Console\Input\ArgvInput;
 
+use function getenv;
 use function Hypervel\Testbench\package_path;
+use function putenv;
 
 class CommanderEnvironmentTest extends TestCase
 {

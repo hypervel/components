@@ -11,6 +11,7 @@ use Hypervel\Ai\Responses\Data\RankedDocument;
 use Hypervel\Support\Collection;
 use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
 class RerankingFakeTest extends TestCase
@@ -238,6 +239,14 @@ class RerankingFakeTest extends TestCase
         Reranking::assertReranked(fn (RerankingPrompt $prompt): bool => $prompt->timeout === 45);
     }
 
+    public function testFirstReturnsTheTopRankedDocumentWhenKeysAreSparse(): void
+    {
+        $top = new RankedDocument(index: 1, document: 'Second', score: 0.95);
+        Reranking::fake([[2 => $top, 5 => new RankedDocument(index: 0, document: 'First', score: 0.75)]]);
+
+        $this->assertSame($top, Reranking::of(['First', 'Second'])->rerank('query')->first());
+    }
+
     public function testEmptyResultsCanBeFaked(): void
     {
         Reranking::fake([[]]);
@@ -261,5 +270,24 @@ class RerankingFakeTest extends TestCase
         }
 
         $this->assertSame('Document', Reranking::of(['Document'])->rerank('query', provider: Lab::Jina)->first()->document);
+    }
+
+    #[DataProvider('invalidFakeResponses')]
+    public function testRejectsAFakeResponseThatIsNotARanking(array $response): void
+    {
+        Reranking::fake([$response]);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Fake reranking responses must be a RerankingResponse or an array of RankedDocument instances.');
+
+        Reranking::of(['First doc', 'Second doc'])->rerank('query');
+    }
+
+    public static function invalidFakeResponses(): array
+    {
+        return [
+            'documents' => [['First doc', 'Second doc']],
+            'mixed results' => [[new RankedDocument(index: 0, document: 'First doc', score: 0.95), 'Second doc']],
+        ];
     }
 }

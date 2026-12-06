@@ -9,6 +9,8 @@ use Hypervel\Http\Response;
 use Hypervel\Support\Facades\Storage;
 use League\Flysystem\PathTraversalDetected;
 
+use function filter_var;
+
 class ReceiveFile
 {
     /**

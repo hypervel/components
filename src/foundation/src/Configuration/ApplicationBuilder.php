@@ -7,6 +7,7 @@ namespace Hypervel\Foundation\Configuration;
 use Closure;
 use Hypervel\Console\Application as Artisan;
 use Hypervel\Console\Scheduling\Schedule;
+use Hypervel\Container\Container;
 use Hypervel\Contracts\Console\Kernel as ConsoleKernel;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Http\Kernel as HttpKernel;
@@ -23,6 +24,19 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Broadcast;
 use Hypervel\Support\Facades\Route;
+use RuntimeException;
+use Throwable;
+use WeakMap;
+
+use function class_exists;
+use function file_exists;
+use function is_array;
+use function is_callable;
+use function is_file;
+use function is_iterable;
+use function is_null;
+use function is_string;
+use function realpath;
 
 class ApplicationBuilder
 {
@@ -306,11 +320,11 @@ class ApplicationBuilder
             $commands = [$this->app->path('Console/Commands')];
         }
 
-        $this->app->afterResolving(ConsoleKernel::class, function ($kernel) use ($commands) {
+        $this->app->afterResolving(ConsoleKernel::class, static function (ConsoleKernel $kernel, Application $app) use ($commands): void {
             [$commands, $paths] = (new Collection($commands))->partition(fn ($command) => class_exists($command));
             [$routes, $paths] = $paths->partition(fn ($path) => is_file($path));
 
-            $this->app->booted(static function () use ($kernel, $commands, $paths, $routes) {
+            $app->booted(static function () use ($kernel, $commands, $paths, $routes): void {
                 $kernel->addCommands($commands->all());
                 $kernel->addCommandPaths($paths->all());
                 $kernel->addCommandRoutePaths($routes->all());
@@ -331,11 +345,46 @@ class ApplicationBuilder
     #[BootOnly]
     public function withSchedule(callable $callback): static
     {
-        Artisan::starting(function () use ($callback) {
-            $this->app->afterResolving(Schedule::class, fn ($schedule) => $callback($schedule));
+        $scheduled = new WeakMap;
+        $started = new WeakMap;
 
-            if ($this->app->resolved(Schedule::class)) {
-                $callback($this->app->make(Schedule::class));
+        $apply = static function (Schedule $schedule) use ($callback, $scheduled): void {
+            $state = $scheduled[$schedule] ?? null;
+            if ($state === true) {
+                return;
+            }
+            if ($state === false) {
+                throw new RuntimeException('A previous callback failed while configuring this schedule.');
+            }
+
+            // Mark before calling user code so repeated or overlapping Artisan starts
+            // skip this callback, even while it is still adding events.
+            $scheduled[$schedule] = true;
+            try {
+                $callback($schedule);
+            } catch (Throwable $exception) {
+                // A console cached during the callback can be reused without running this check again.
+                $scheduled[$schedule] = false;
+                throw $exception;
+            }
+        };
+
+        $listener = static function (Schedule $schedule, Container $app) use ($apply, $started): void {
+            // A clone inherits this listener before it loads its own console routes.
+            if (isset($started[$app])) {
+                $apply($schedule);
+            }
+        };
+
+        Artisan::starting(static function (Artisan $artisan) use ($apply, $listener, $started): void {
+            $app = $artisan->getHypervel();
+            if (! isset($started[$app])) {
+                $started[$app] = true;
+                $app->afterResolving(Schedule::class, $listener);
+            }
+
+            if ($app->resolved(Schedule::class)) {
+                $apply($app->make(Schedule::class));
             }
         });
 

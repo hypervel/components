@@ -21,6 +21,8 @@ use Hypervel\Support\Traits\Macroable;
 use InvalidArgumentException;
 use UnitEnum;
 
+use function class_exists;
+
 class ChannelManager extends Manager implements DispatcherContract, FactoryContract
 {
     use Conditionable;

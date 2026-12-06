@@ -49,7 +49,7 @@ class IdleConnectionMonitorTest extends TestCase
         $pool = Double::for(ConnectionPool::class)->strict();
         $pool->allows('isClosed')->returns(false);
         $timer = Double::for(Timer::class)->strict();
-        $timer->expects('tick')->with(5.0, Argument::type('callable'))->times(2)->returns(1, 2);
+        $timer->expects('tick')->with(5.0, Argument::type('callable'), Constants::WORKER_EXIT)->times(2)->returns(1, 2);
         $timer->expects('clear')->with(1);
         $timer->expects('clear')->with(2);
         $monitor = new IdleConnectionMonitor($pool, 5.0, $timer);
@@ -122,7 +122,7 @@ class IdleConnectionMonitorTest extends TestCase
         $failure = new RuntimeException('timer creation failed');
         $timer = Double::for(Timer::class)->strict();
         $attempts = 0;
-        $timer->expects('tick')->with(1.0, Argument::type('callable'))->times(2)->resolves(
+        $timer->expects('tick')->with(1.0, Argument::type('callable'), Constants::WORKER_EXIT)->times(2)->resolves(
             static function () use (&$attempts, $failure): int {
                 if (++$attempts === 1) {
                     throw $failure;
@@ -209,7 +209,7 @@ class IdleConnectionMonitorTest extends TestCase
         $pool->release($second);
         $callback = null;
         $timer = Double::for(Timer::class)->strict();
-        $timer->expects('tick')->with(1.0, Argument::type('callable'))->resolves(
+        $timer->expects('tick')->with(1.0, Argument::type('callable'), Constants::WORKER_EXIT)->resolves(
             static function (float $interval, callable $check) use (&$callback): int {
                 $callback = $check;
 

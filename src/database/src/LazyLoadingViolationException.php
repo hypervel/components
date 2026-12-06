@@ -6,6 +6,8 @@ namespace Hypervel\Database;
 
 use RuntimeException;
 
+use function get_class;
+
 class LazyLoadingViolationException extends RuntimeException
 {
     /**

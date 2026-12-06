@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\View;
 
+use function explode;
+use function str_contains;
+use function str_replace;
+
 class ViewName
 {
     /**

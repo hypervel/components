@@ -12,6 +12,8 @@ use Hypervel\Contracts\Support\Htmlable;
 use Hypervel\Support\Attributes\BootOnly;
 use Override;
 
+use function htmlspecialchars;
+
 class EncodedHtmlString extends HtmlString
 {
     /**

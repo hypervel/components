@@ -15,6 +15,9 @@ use Hypervel\ServerProcess\Events\AfterProcessHandle;
 use Hypervel\ServerProcess\Events\BeforeProcessHandle;
 use Hypervel\Testbench\TestCase;
 
+use function getenv;
+use function putenv;
+
 class ServerOpenTelemetryServiceProviderTest extends TestCase
 {
     protected string|false $originalRunningInConsole;

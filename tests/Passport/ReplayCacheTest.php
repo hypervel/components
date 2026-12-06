@@ -28,6 +28,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function array_map;
+use function time;
+
 class ReplayCacheTest extends TestCase
 {
     use VerifiesDoubles;

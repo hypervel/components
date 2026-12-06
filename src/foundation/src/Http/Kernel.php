@@ -26,7 +26,19 @@ use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
+use function array_pad;
+use function array_search;
+use function array_splice;
+use function array_unshift;
+use function count;
+use function date_default_timezone_get;
+use function explode;
 use function Hypervel\Support\throw_with_previous;
+use function in_array;
+use function is_float;
+use function is_string;
+use function method_exists;
+use function microtime;
 
 class Kernel implements KernelContract
 {

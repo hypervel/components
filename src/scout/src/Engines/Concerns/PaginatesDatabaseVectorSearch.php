@@ -9,6 +9,9 @@ use Hypervel\Pagination\Paginator;
 use Hypervel\Scout\Builder;
 use Hypervel\Scout\Exceptions\ScoutException;
 
+use function max;
+use function min;
+
 trait PaginatesDatabaseVectorSearch
 {
     /**

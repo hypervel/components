@@ -26,7 +26,12 @@ use Throwable;
 use UnitEnum;
 use WeakReference;
 
+use function array_fill_keys;
+use function func_get_args;
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function is_object;
+use function spl_object_id;
 
 class FailoverQueue extends Queue implements QueueContract, IndexAwareQueue
 {

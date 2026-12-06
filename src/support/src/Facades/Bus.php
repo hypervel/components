@@ -10,6 +10,10 @@ use Hypervel\Foundation\Bus\PendingChain;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Testing\Fakes\BusFake;
 
+use function array_shift;
+use function func_get_args;
+use function is_array;
+
 /**
  * @method static \Hypervel\Bus\PendingBatch batch(mixed $jobs)
  * @method static void bulk(iterable $jobs)
@@ -29,7 +33,7 @@ use Hypervel\Support\Testing\Fakes\BusFake;
  * @method static \Hypervel\Bus\Dispatcher withDispatchingAfterResponses()
  * @method static \Hypervel\Bus\Dispatcher withoutDispatchingAfterResponses()
  * @method static void assertBatchCount(int $count)
- * @method static void assertBatched(array|callable $callback)
+ * @method static void assertBatched(array|(callable(\Hypervel\Support\Testing\Fakes\PendingBatchFake): bool) $callback)
  * @method static void assertChained(array $expectedChain)
  * @method static void assertDispatched(\Closure|string $command, null|array<string, mixed>|callable|int $callback = null)
  * @method static void assertDispatchedAfterResponse(\Closure|string $command, null|array<string, mixed>|callable|int $callback = null)
@@ -46,8 +50,8 @@ use Hypervel\Support\Testing\Fakes\BusFake;
  * @method static void assertNothingChained()
  * @method static void assertNothingDispatched()
  * @method static void assertNothingPlaced()
- * @method static \Hypervel\Support\Collection<int, \Hypervel\Support\Testing\Fakes\PendingBatchFake> batched(callable $callback)
- * @method static \Hypervel\Support\Testing\Fakes\ChainedBatchTruthTest chainedBatch(\Closure $callback)
+ * @method static \Hypervel\Support\Collection<int, \Hypervel\Support\Testing\Fakes\PendingBatchFake> batched((callable(\Hypervel\Support\Testing\Fakes\PendingBatchFake): bool) $callback)
+ * @method static \Hypervel\Support\Testing\Fakes\ChainedBatchTruthTest chainedBatch((\Closure(\Hypervel\Bus\PendingBatch): bool) $callback)
  * @method static \Hypervel\Support\Collection dispatched(string $command, null|array<string, mixed>|callable $callback = null)
  * @method static \Hypervel\Support\Collection dispatchedAfterResponse(string $command, null|array<string, mixed>|callable $callback = null)
  * @method static array dispatchedBatches()

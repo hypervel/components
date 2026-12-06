@@ -7,6 +7,18 @@ namespace Hypervel\Tests\HttpServer;
 use Hypervel\Tests\TestCase;
 use Symfony\Component\Process\Process;
 
+use function explode;
+use function fwrite;
+use function hash;
+use function is_resource;
+use function preg_match;
+use function str_repeat;
+use function stream_get_contents;
+use function stream_get_meta_data;
+use function stream_set_timeout;
+use function stream_socket_client;
+use function strlen;
+
 class BufferedResponseTest extends TestCase
 {
     protected bool $runTestsInCoroutine = false;

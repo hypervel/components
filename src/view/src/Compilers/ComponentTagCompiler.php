@@ -17,6 +17,26 @@ use Hypervel\View\ViewFinderInterface;
 use InvalidArgumentException;
 use ReflectionClass;
 
+use function array_map;
+use function array_merge;
+use function class_exists;
+use function explode;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_numeric;
+use function preg_match_all;
+use function preg_replace;
+use function preg_replace_callback;
+use function str_contains;
+use function str_replace;
+use function str_starts_with;
+use function substr;
+use function sys_get_temp_dir;
+use function token_get_all;
+use function ucfirst;
+
 class ComponentTagCompiler
 {
     /**

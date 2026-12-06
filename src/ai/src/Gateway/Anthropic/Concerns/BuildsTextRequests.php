@@ -16,6 +16,17 @@ use Hypervel\Ai\ToolChoice;
 use Hypervel\Support\Arr;
 use InvalidArgumentException;
 
+use function array_filter;
+use function array_key_exists;
+use function array_key_last;
+use function array_keys;
+use function array_merge;
+use function array_reverse;
+use function in_array;
+use function is_array;
+use function is_string;
+use function preg_match;
+
 trait BuildsTextRequests
 {
     /**
@@ -36,7 +47,7 @@ trait BuildsTextRequests
             'max_tokens' => $options->maxTokens ?? 64_000,
         ];
 
-        $providerOptions = $options?->providerOptions($provider->driver()) ?? [];
+        $providerOptions = $this->resolveProviderOptions($options, $provider) ?? [];
 
         if (filled($instructions)) {
             $body['system'] = $instructions;
@@ -81,6 +92,16 @@ trait BuildsTextRequests
         }
 
         return $this->applyPromptCacheBreakpoints(array_merge($body, $providerOptions), $options);
+    }
+
+    /**
+     * Resolve the provider options the agent and prompt set for this provider.
+     *
+     * @return null|array<string, mixed>
+     */
+    protected function resolveProviderOptions(?TextGenerationOptions $options, Provider $provider): ?array
+    {
+        return $options?->providerOptions($provider->driver());
     }
 
     /**

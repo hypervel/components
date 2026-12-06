@@ -35,6 +35,7 @@ use Hypervel\Tests\Permission\Fixtures\Models\Permission;
 use Hypervel\Tests\Permission\Fixtures\Models\Role;
 use Hypervel\Tests\Permission\Fixtures\Models\User;
 
+use function dirname;
 use function Hypervel\Testbench\default_migration_path;
 
 abstract class TestCase extends TestbenchTestCase

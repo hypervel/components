@@ -22,6 +22,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use RuntimeException;
 
+use function count;
+
 class BusDispatcherTest extends TestCase
 {
     use VerifiesDoubles;

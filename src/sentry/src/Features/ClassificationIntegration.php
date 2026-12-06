@@ -15,6 +15,8 @@ use Sentry\Tracing\SpanContext;
 use Sentry\Tracing\SpanStatus;
 use WeakReference;
 
+use function class_exists;
+
 /**
  * @internal
  */

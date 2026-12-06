@@ -26,6 +26,12 @@ use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_map;
+use function array_push;
+use function http_build_query;
+use function json_decode;
+use function json_encode;
+
 class JsonApiCollectionTest extends TestCase
 {
     public function testItCanGenerateJsonApiResponse(): void

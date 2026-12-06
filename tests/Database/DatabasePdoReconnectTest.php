@@ -10,6 +10,10 @@ use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Process\Process;
 
+use function dirname;
+use function json_decode;
+use function version_compare;
+
 #[RequiresOperatingSystem('Linux')]
 #[RequiresPhpExtension('pdo_mysql')]
 #[RequiresPhpExtension('sockets')]

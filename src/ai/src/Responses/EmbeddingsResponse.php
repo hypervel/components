@@ -13,6 +13,8 @@ use IteratorAggregate;
 use JsonSerializable;
 use Traversable;
 
+use function count;
+
 class EmbeddingsResponse implements Arrayable, Countable, IteratorAggregate, JsonSerializable
 {
     use HasRawResponse;

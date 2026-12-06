@@ -9,6 +9,8 @@ use DateTimeInterface;
 use Hypervel\Support\Str;
 use Throwable;
 
+use function json_encode;
+
 class FakeJob extends Job
 {
     /**

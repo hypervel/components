@@ -17,6 +17,9 @@ use Hypervel\Tests\TestCase;
 use LogicException;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 
+use function class_alias;
+use function spl_object_id;
+
 class DatabaseEloquentResourceCollectionTest extends TestCase
 {
     public function testItCanTransformToExplicitResource(): void

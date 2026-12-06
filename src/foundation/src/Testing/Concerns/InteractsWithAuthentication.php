@@ -6,6 +6,8 @@ namespace Hypervel\Foundation\Testing\Concerns;
 
 use Hypervel\Contracts\Auth\Authenticatable as UserContract;
 
+use function get_class;
+
 trait InteractsWithAuthentication
 {
     /**

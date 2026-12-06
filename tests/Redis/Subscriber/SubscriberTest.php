@@ -16,6 +16,10 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
 
+use function fread;
+use function fwrite;
+use function strlen;
+
 class SubscriberTest extends TestCase
 {
     use VerifiesDoubles;

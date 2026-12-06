@@ -9,6 +9,8 @@ use Carbon\CarbonInterface;
 use Hypervel\Database\Eloquent\Casts\Attribute;
 
 use function PHPStan\Testing\assertType;
+use function strtolower;
+use function ucfirst;
 
 /**
  * A declaration may read wider and accept narrower than the callbacks infer.

@@ -12,6 +12,9 @@ use JsonException;
 use RuntimeException;
 use UnexpectedValueException;
 
+use function class_exists;
+use function json_encode;
+
 class FoundationPackageManifestTest extends TestCase
 {
     private string $basePath;
@@ -75,14 +78,7 @@ class FoundationPackageManifestTest extends TestCase
         $this->assertNotContains('Hypervel\Tests\Foundation\Bootstrap\TestFourServiceProvider', $providers);
     }
 
-    public function testAliasesReturnsDiscoveredAliases(): void
-    {
-        $manifest = $this->makeManifest();
-
-        $aliases = $manifest->aliases();
-
-        $this->assertSame(['TestAlias' => 'TestClass'], $aliases);
-    }
+    // REMOVED: Laravel discovers global facade aliases from package manifests.
 
     public function testBuildWritesCacheFile(): void
     {
@@ -383,7 +379,7 @@ class FoundationPackageManifestTest extends TestCase
                 'extra' => [
                     'hypervel' => [
                         'providers' => 'Vendor\Package\Provider',
-                        'aliases' => ['Package' => 'Vendor\Package\Facade'],
+                        'custom' => ['name' => 'example'],
                     ],
                 ],
             ]],
@@ -393,7 +389,7 @@ class FoundationPackageManifestTest extends TestCase
             [
                 'vendor/package' => [
                     'providers' => 'Vendor\Package\Provider',
-                    'aliases' => ['Package' => 'Vendor\Package\Facade'],
+                    'custom' => ['name' => 'example'],
                     'version' => 'v1.2.3',
                 ],
             ],
@@ -553,7 +549,6 @@ class FoundationPackageManifestTest extends TestCase
         $manifest = $this->makeManifest();
 
         $this->assertEmpty($manifest->providers());
-        $this->assertEmpty($manifest->aliases());
     }
 
     public function testIgnoreSpecificPackage(): void

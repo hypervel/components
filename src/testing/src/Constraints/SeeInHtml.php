@@ -7,6 +7,14 @@ namespace Hypervel\Testing\Constraints;
 use PHPUnit\Framework\Constraint\Constraint;
 use ReflectionClass;
 
+use function html_entity_decode;
+use function mb_strlen;
+use function mb_strpos;
+use function preg_replace;
+use function sprintf;
+use function strip_tags;
+use function trim;
+
 class SeeInHtml extends Constraint
 {
     /**

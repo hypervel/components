@@ -13,6 +13,17 @@ use Throwable;
 use Traversable;
 use WeakReference;
 
+use function count;
+use function function_exists;
+use function hrtime;
+use function is_countable;
+use function is_int;
+use function iterator_to_array;
+use function pcntl_async_signals;
+use function pcntl_signal;
+use function pcntl_signal_get_handler;
+use function usleep;
+
 /**
  * @template TSteps of iterable<mixed>|int
  */

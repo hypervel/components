@@ -43,6 +43,13 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_column;
+use function array_map;
+use function array_slice;
+use function count;
+use function json_decode;
+use function range;
+
 class SqsBatchLifecycleTest extends TestCase
 {
     use VerifiesDoubles;

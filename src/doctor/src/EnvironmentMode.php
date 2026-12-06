@@ -6,6 +6,11 @@ namespace Hypervel\Doctor;
 
 use InvalidArgumentException;
 
+use function get_debug_type;
+use function is_array;
+use function is_string;
+use function sprintf;
+
 enum EnvironmentMode: string
 {
     case Local = 'local';

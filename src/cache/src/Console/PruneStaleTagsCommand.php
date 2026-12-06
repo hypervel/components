@@ -9,6 +9,10 @@ use Hypervel\Contracts\Cache\Factory as CacheContract;
 use Hypervel\Support\Str;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function array_unique;
+use function method_exists;
+use function number_format;
+
 #[AsCommand(name: 'cache:prune-stale-tags')]
 class PruneStaleTagsCommand extends Command
 {

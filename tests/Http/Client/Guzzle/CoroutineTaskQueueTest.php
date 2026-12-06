@@ -14,6 +14,8 @@ use stdClass;
 use WeakReference;
 
 use function Hypervel\Coroutine\parallel;
+use function spl_object_id;
+use function usleep;
 
 class CoroutineTaskQueueTest extends TestCase
 {

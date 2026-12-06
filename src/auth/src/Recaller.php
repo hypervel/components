@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Auth;
 
+use function count;
+use function explode;
+use function trim;
+
 class Recaller
 {
     /**

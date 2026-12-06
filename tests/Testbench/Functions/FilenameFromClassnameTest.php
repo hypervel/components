@@ -8,6 +8,7 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 
 use function Hypervel\Testbench\filename_from_classname;
+use function realpath;
 
 class FilenameFromClassnameTest extends TestCase
 {

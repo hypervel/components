@@ -6,6 +6,10 @@ namespace Hypervel\Grpc\Protocol;
 
 use InvalidArgumentException;
 
+use function ceil;
+use function is_finite;
+use function preg_match;
+
 /**
  * @internal
  */

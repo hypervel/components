@@ -10,6 +10,13 @@ use Swoole\Coroutine;
 use Swoole\Coroutine\Channel;
 use Swoole\Coroutine\Socket;
 
+use function count;
+use function explode;
+use function is_string;
+use function preg_match;
+use function str_contains;
+use function strlen;
+
 class LoopbackHttpServer
 {
     /**

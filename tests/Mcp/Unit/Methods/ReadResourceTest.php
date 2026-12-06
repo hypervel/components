@@ -23,6 +23,9 @@ use Hypervel\Tests\Mcp\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function base64_encode;
+use function json_decode;
+
 class ReadResourceTest extends TestCase
 {
     public function testReturnsAValidResourceResult(): void

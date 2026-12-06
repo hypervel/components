@@ -12,6 +12,9 @@ use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Filesystem\Filesystem;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function array_filter;
+use function explode;
+
 #[AsCommand(name: 'cache:clear')]
 class ClearCommand extends Command
 {

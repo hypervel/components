@@ -8,6 +8,8 @@ use Attribute;
 use Hypervel\Testbench\Contracts\Attributes\Resolvable;
 use Hypervel\Testbench\Contracts\Attributes\TestingFeature;
 
+use function strtolower;
+
 /**
  * Meta-attribute that resolves to actual attribute classes based on group.
  *

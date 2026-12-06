@@ -16,6 +16,16 @@ use ReflectionFunction;
 use Symfony\Component\HttpFoundation\HeaderBag;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
+use function flush;
+use function is_array;
+use function is_callable;
+use function is_iterable;
+use function json_decode;
+use function ob_end_flush;
+use function ob_flush;
+use function ob_get_level;
+use function ob_start;
+
 class HttpTransport implements Transport, StreamsMessages
 {
     protected bool $streaming = false;

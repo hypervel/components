@@ -17,6 +17,8 @@ use Stringable;
 use Symfony\Component\HttpFoundation\JsonResponse as SymfonyJsonResponse;
 use TypeError;
 
+use function tmpfile;
+
 class HttpJsonResponseTest extends TestCase
 {
     #[DataProvider('setAndRetrieveDataProvider')]

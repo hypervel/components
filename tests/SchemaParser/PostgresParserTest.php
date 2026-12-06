@@ -16,6 +16,9 @@ use Hypervel\SchemaParser\TypeReference;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function str_repeat;
+
 class PostgresParserTest extends TestCase
 {
     public function testTablesKeepTheirDeclaredSchemaAndQuotedNames(): void

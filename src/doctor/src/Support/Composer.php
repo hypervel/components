@@ -6,6 +6,8 @@ namespace Hypervel\Doctor\Support;
 
 use Hypervel\Support\Composer as HypervelComposer;
 
+use function array_values;
+
 final class Composer
 {
     /**

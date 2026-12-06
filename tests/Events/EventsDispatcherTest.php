@@ -30,6 +30,11 @@ use ReflectionClass;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function class_exists;
+use function count;
+use function is_array;
+use function ksort;
+
 class EventsDispatcherTest extends TestCase
 {
     protected function setUp(): void
@@ -79,6 +84,22 @@ class EventsDispatcherTest extends TestCase
 
         $this->assertSame('callback_result', $result);
         $this->assertSame('bar', $_SERVER['__event.test']);
+    }
+
+    public function testDeferredEventReachesAListenerRegisteredBeforeReplay(): void
+    {
+        $d = new Dispatcher;
+        $received = [];
+
+        $d->defer(function () use ($d, &$received) {
+            $this->assertNull($d->dispatch('foo', ['bar']));
+
+            $d->listen('foo', function ($foo) use (&$received) {
+                $received[] = $foo;
+            });
+        });
+
+        $this->assertSame(['bar'], $received);
     }
 
     public function testDeferMultipleEvents(): void
@@ -257,6 +278,18 @@ class EventsDispatcherTest extends TestCase
 
         $response = $d->dispatch('foo', [], true);
         $this->assertNull($response);
+    }
+
+    public function testListenersSuppliedByASubclassRunWhenNoneAreRegistered(): void
+    {
+        $d = new class extends Dispatcher {
+            public function getListeners(string $eventName): array
+            {
+                return [fn () => 'supplied'];
+            }
+        };
+
+        $this->assertSame(['supplied'], $d->dispatch('foo'));
     }
 
     public function testReturningFalseStopsPropagation(): void

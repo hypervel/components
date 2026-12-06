@@ -6,6 +6,10 @@ namespace Hypervel\Saloon\Traits\RequestProperties;
 
 use Hypervel\Saloon\Repositories\ArrayRepository;
 
+use function array_diff_key;
+use function array_flip;
+use function array_replace;
+
 trait HasQuery
 {
     /**
@@ -54,7 +58,8 @@ trait HasQuery
      */
     public function withQueryParameters(array $parameters): static
     {
-        $this->queryRepository()->merge($parameters);
+        $repository = $this->queryRepository();
+        $repository->set(array_replace($repository->all(), $parameters));
 
         return $this;
     }

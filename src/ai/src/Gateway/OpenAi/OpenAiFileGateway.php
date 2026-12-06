@@ -16,6 +16,8 @@ use Hypervel\Ai\Providers\Provider;
 use Hypervel\Ai\Responses\FileResponse;
 use Hypervel\Ai\Responses\StoredFileResponse;
 
+use function array_merge;
+
 class OpenAiFileGateway implements FileGateway
 {
     use CreatesOpenAiClient;

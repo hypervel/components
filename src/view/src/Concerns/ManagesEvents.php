@@ -8,6 +8,10 @@ use Closure;
 use Hypervel\Contracts\View\View as ViewContract;
 use Hypervel\Support\Str;
 
+use function array_merge;
+use function func_get_args;
+use function str_contains;
+
 trait ManagesEvents
 {
     /**

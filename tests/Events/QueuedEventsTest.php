@@ -42,6 +42,12 @@ use JMac\Testing\Matching\Argument;
 use Laravel\SerializableClosure\SerializableClosure;
 use LogicException;
 
+use function call_user_func;
+use function count;
+use function hash;
+use function is_callable;
+use function serialize;
+
 class QueuedEventsTest extends TestCase
 {
     use VerifiesDoubles;

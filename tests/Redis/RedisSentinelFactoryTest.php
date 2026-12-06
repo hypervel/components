@@ -16,6 +16,9 @@ use RedisSentinel;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function array_replace;
+use function array_shift;
+
 class RedisSentinelFactoryTest extends TestCase
 {
     use VerifiesDoubles;

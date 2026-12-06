@@ -25,6 +25,10 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpFoundation\Response;
 
+use function http_build_query;
+use function parse_str;
+use function parse_url;
+
 #[WithConfig('passport.issuer', 'https://auth.example')]
 class ServerMetadataTest extends PassportTestCase
 {

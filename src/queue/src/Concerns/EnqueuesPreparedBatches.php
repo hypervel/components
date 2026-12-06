@@ -9,6 +9,9 @@ use Hypervel\Queue\Queue;
 use ReflectionMethod;
 use Throwable;
 
+use function array_keys;
+use function array_values;
+
 trait EnqueuesPreparedBatches
 {
     /**

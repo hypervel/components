@@ -17,6 +17,8 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\ExpectationFailedException;
 
+use function sprintf;
+
 class EventFakeTest extends TestCase
 {
     use RefreshDatabase;

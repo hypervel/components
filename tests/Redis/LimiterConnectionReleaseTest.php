@@ -16,6 +16,8 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function time;
+
 #[WithConfig('database.connections.wait', [
     'driver' => 'sqlite',
     'database' => ':memory:',
@@ -38,6 +40,7 @@ class LimiterConnectionReleaseTest extends TestCase
         });
         $wait = static function () use ($funnel, $connection): void {
             $redis = Double::for(RedisProxy::class)->strict();
+            $redis->allows('ensureNotQueueing')->returns($redis);
 
             if ($funnel) {
                 $redis->expects('isCluster')->returns(false);

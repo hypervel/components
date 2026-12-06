@@ -19,6 +19,15 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Aws\SerializedCredentialProvider;
 use InvalidArgumentException;
 
+use function getenv;
+use function gethostname;
+use function hash;
+use function is_array;
+use function is_callable;
+use function is_string;
+use function json_encode;
+use function strcasecmp;
+
 class SqsConnector implements ConnectorInterface
 {
     /**

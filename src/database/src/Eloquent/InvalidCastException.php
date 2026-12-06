@@ -6,6 +6,8 @@ namespace Hypervel\Database\Eloquent;
 
 use RuntimeException;
 
+use function get_class;
+
 class InvalidCastException extends RuntimeException
 {
     /**

@@ -16,6 +16,11 @@ use Hypervel\Passport\ServerFactory;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_unique;
+use function array_values;
+use function implode;
+use function is_array;
+
 abstract class ValidateToken
 {
     /**

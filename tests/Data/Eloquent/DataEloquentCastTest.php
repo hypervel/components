@@ -43,6 +43,11 @@ use Hypervel\Tests\Data\Fixtures\SimpleDataWithDefaultValue;
 use JsonException;
 use stdClass;
 
+use function base64_encode;
+use function json_encode;
+use function random_bytes;
+use function str_repeat;
+
 class DataEloquentCastTest extends TestCase
 {
     use RefreshDatabase;

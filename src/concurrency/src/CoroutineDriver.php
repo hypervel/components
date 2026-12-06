@@ -12,6 +12,7 @@ use Hypervel\Database\ConnectionResolver;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Defer\DeferredCallback;
 
+use function array_keys;
 use function Hypervel\Support\defer;
 
 class CoroutineDriver implements Driver

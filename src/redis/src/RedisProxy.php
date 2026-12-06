@@ -21,11 +21,25 @@ use Hypervel\Redis\Subscriber\Subscriber;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
+use LogicException;
 use Redis;
 use RedisCluster;
 use RedisException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
+
+use function ctype_digit;
+use function hrtime;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_null;
+use function is_string;
+use function round;
+use function sprintf;
+use function strtolower;
+use function swoole_clear_error;
 
 /**
  * Pool-aware Redis connection proxy.
@@ -187,9 +201,10 @@ class RedisProxy implements ConnectionContract
     /**
      * Execute commands in a pipeline.
      *
-     * @return ($callback is null ? Redis : array<int, mixed>|false)
+     * @param null|(callable(Redis): mixed) $callback
+     * @return ($callback is null ? false|Redis : array<int, mixed>|false)
      */
-    public function pipeline(?callable $callback = null): Redis|array|bool
+    public function pipeline(?callable $callback = null): Redis|array|false
     {
         return $this->executeMultiExec('pipeline', $callback);
     }
@@ -197,9 +212,10 @@ class RedisProxy implements ConnectionContract
     /**
      * Execute commands in a transaction.
      *
-     * @return ($callback is null ? Redis|RedisCluster : array<int, mixed>|false)
+     * @param null|(callable(Redis): mixed)|(callable(RedisCluster): mixed) $callback
+     * @return ($callback is null ? false|Redis|RedisCluster : array<int, mixed>|false)
      */
-    public function transaction(?callable $callback = null): Redis|RedisCluster|array|bool
+    public function transaction(?callable $callback = null): Redis|RedisCluster|array|false
     {
         return $this->executeMultiExec('multi', $callback);
     }
@@ -208,17 +224,28 @@ class RedisProxy implements ConnectionContract
      * Execute multi-exec commands with optional callback.
      *
      * @return ($callback is null
-     *     ? ($command is 'pipeline' ? Redis : Redis|RedisCluster)
+     *     ? ($command is 'pipeline' ? Redis|false : Redis|RedisCluster|false)
      *     : array<int, mixed>|false)
      */
-    private function executeMultiExec(string $command, ?callable $callback = null): Redis|RedisCluster|array|bool
+    private function executeMultiExec(string $command, ?callable $callback = null): Redis|RedisCluster|array|false
     {
         if (is_null($callback)) {
             return $this->__call($command, []);
         }
 
-        $hasExistingConnection = CoroutineContext::has($this->getContextKey());
-        $instance = $this->__call($command, []);
+        $existingConnection = CoroutineContext::get($this->getContextKey());
+        $hasExistingConnection = $existingConnection instanceof RedisConnection;
+        $mode = $this->queueingMode($existingConnection);
+        if ($command === 'multi' && $mode === Redis::PIPELINE) {
+            throw new LogicException('Cannot run a transaction callback inside an open Redis pipeline. Queue the transaction with multi() and exec() on the pipeline client.');
+        }
+
+        $instance = $this->dispatchCommand($command, [], ownsStart: $mode === Redis::ATOMIC);
+        if ($instance === false) {
+            $operation = $command === 'multi' ? 'transaction' : 'pipeline';
+            throw new RedisException("Failed to start Redis {$operation} on connection [{$this->poolName}].");
+        }
+
         $result = null;
         $operationFailure = null;
         $cleanupFailure = null;
@@ -267,6 +294,14 @@ class RedisProxy implements ConnectionContract
      */
     public function __call(string $name, array $arguments): mixed
     {
+        return $this->dispatchCommand($name, $arguments);
+    }
+
+    /**
+     * Execute a command and settle ownership of its pooled connection.
+     */
+    private function dispatchCommand(string $name, array $arguments, bool $ownsStart = false): mixed
+    {
         $command = strtolower($name);
 
         if (in_array($command, ['subscribe', 'psubscribe'], true)) {
@@ -282,8 +317,8 @@ class RedisProxy implements ConnectionContract
             ));
         }
 
-        $hasContextConnection = CoroutineContext::has($this->getContextKey());
-        $connection = $this->getConnection($hasContextConnection);
+        $connection = $this->connectionForOperation(true, $previousTransform);
+        $hasContextConnection = $previousTransform !== null;
 
         $start = hrtime(true) / 1e9;
         $result = null;
@@ -338,9 +373,15 @@ class RedisProxy implements ConnectionContract
         }
 
         try {
+            $abandonedStart = $ownsStart && $commandException === null && $result !== false && $eventException !== null;
+            if ($abandonedStart) {
+                // The callback never received the client, so nobody can finish its queued commands.
+                $connection->invalidate();
+            }
+
             if ($hasContextConnection) {
-                // Connection is already in context, don't release
-            } elseif ($commandException === null && $this->shouldUseSameConnection($command)) {
+                $connection->shouldTransform($previousTransform);
+            } elseif ($commandException === null && $result !== false && ! $abandonedStart && $this->shouldUseSameConnection($command)) {
                 // On success with same-connection command: store in context for reuse
                 CoroutineContext::set($this->getContextKey(), $connection);
 
@@ -427,16 +468,32 @@ class RedisProxy implements ConnectionContract
      */
     public function isQueueing(): bool
     {
-        $connection = CoroutineContext::get($this->getContextKey());
+        return $this->queueingMode(CoroutineContext::get($this->getContextKey())) !== Redis::ATOMIC;
+    }
 
-        // An invalidated connection, such as one whose pipeline callback threw, reconnects before its next command.
-        if (! $connection instanceof RedisConnection || ! $connection->check()) {
-            return false;
+    /**
+     * Require an immediate Redis reply before issuing commands on this connection.
+     *
+     * @internal
+     */
+    public function ensureNotQueueing(): static
+    {
+        if ($this->isQueueing()) {
+            throw new LogicException("This operation needs an immediate Redis reply. Run it outside the pipeline or transaction on connection [{$this->poolName}].");
         }
 
-        $client = $connection->client();
+        return $this;
+    }
 
-        return $client !== null && $client->getMode() !== Redis::ATOMIC;
+    /**
+     * Get the native mode that the next command on this connection will use.
+     */
+    private function queueingMode(?RedisConnection $connection): int
+    {
+        // An invalidated connection reconnects before its next command.
+        return $connection !== null && $connection->check()
+            ? ($connection->client()?->getMode() ?? Redis::ATOMIC)
+            : Redis::ATOMIC;
     }
 
     /**
@@ -565,6 +622,17 @@ class RedisProxy implements ConnectionContract
     }
 
     /**
+     * Save a pinned connection's transformation mode before a nested operation changes it.
+     */
+    private function connectionForOperation(bool $transform, ?bool &$previousTransform): RedisConnection
+    {
+        $pinned = CoroutineContext::get($this->getContextKey());
+        $previousTransform = $pinned instanceof RedisConnection ? $pinned->getShouldTransform() : null;
+
+        return $this->getConnection($pinned !== null, $transform);
+    }
+
+    /**
      * The key to identify the connection object in coroutine context.
      */
     protected function getContextKey(): string
@@ -597,8 +665,7 @@ class RedisProxy implements ConnectionContract
      */
     public function withConnection(callable $callback, bool $transform = true): mixed
     {
-        $hasContextConnection = CoroutineContext::has($this->getContextKey());
-        $connection = $this->getConnection($hasContextConnection, $transform);
+        $connection = $this->connectionForOperation($transform, $previousTransform);
         $result = null;
         $operationFailure = null;
         $cleanupFailure = null;
@@ -616,7 +683,9 @@ class RedisProxy implements ConnectionContract
             ) ?? $exception;
         }
 
-        if (! $hasContextConnection) {
+        if ($previousTransform !== null) {
+            $connection->shouldTransform($previousTransform);
+        } else {
             try {
                 $connection->release();
             } catch (Throwable $exception) {
@@ -643,13 +712,12 @@ class RedisProxy implements ConnectionContract
     public function withPinnedConnection(callable $callback): mixed
     {
         $contextKey = $this->getContextKey();
-        $hadContextConnection = CoroutineContext::has($contextKey);
-        $connection = $this->getConnection($hadContextConnection);
+        $connection = $this->connectionForOperation(true, $previousTransform);
         $result = null;
         $operationFailure = null;
         $cleanupFailure = null;
 
-        if (! $hadContextConnection) {
+        if ($previousTransform === null) {
             CoroutineContext::set($contextKey, $connection);
         }
 
@@ -665,7 +733,9 @@ class RedisProxy implements ConnectionContract
             ) ?? $exception;
         }
 
-        if (! $hadContextConnection) {
+        if ($previousTransform !== null) {
+            $connection->shouldTransform($previousTransform);
+        } else {
             CoroutineContext::forget($contextKey);
 
             try {
@@ -957,7 +1027,7 @@ class RedisProxy implements ConnectionContract
      */
     public function flushByPattern(string $pattern): int
     {
-        return $this->withConnection(
+        return $this->ensureNotQueueing()->withConnection(
             fn (RedisConnection $connection) => $connection->flushByPattern($pattern),
             transform: false
         );

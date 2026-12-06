@@ -20,6 +20,8 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function str_contains;
+
 class ConcurrencyLimiterTest extends TestCase
 {
     use VerifiesDoubles;
@@ -389,6 +391,7 @@ class ConcurrencyLimiterTest extends TestCase
     private function mockRedis(bool $cluster = false): ConcurrencyLimiterRedisProxy
     {
         $redis = Double::for(ConcurrencyLimiterRedisProxy::class)->strict();
+        $redis->allows('ensureNotQueueing');
         $redis->expects('isCluster')->returns($cluster);
 
         return $redis;

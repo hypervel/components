@@ -12,6 +12,12 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Support\Str;
 
+use function array_filter;
+use function array_values;
+use function class_exists;
+use function is_array;
+use function is_null;
+
 trait InteractsWithModels
 {
     /**

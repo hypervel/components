@@ -7,6 +7,13 @@ namespace Hypervel\RateLimiter;
 use Closure;
 use Hypervel\RateLimiter\Exceptions\InvalidRateLimitException;
 
+use function hash;
+use function hexdec;
+use function is_array;
+use function sprintf;
+use function strlen;
+use function substr;
+
 class KeyResolver
 {
     protected int $hashSeed;

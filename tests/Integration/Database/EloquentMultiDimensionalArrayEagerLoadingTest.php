@@ -13,6 +13,8 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tests\Integration\Database\DatabaseTestCase;
 
+use function array_keys;
+
 class EloquentMultiDimensionalArrayEagerLoadingTest extends DatabaseTestCase
 {
     protected function afterRefreshingDatabase(): void

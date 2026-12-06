@@ -14,6 +14,19 @@ use Hypervel\Saloon\Repositories\ArrayRepository;
 use Hypervel\Saloon\SaloonManager;
 use JsonException;
 
+use function array_change_key_case;
+use function array_map;
+use function array_merge;
+use function dirname;
+use function explode;
+use function implode;
+use function is_array;
+use function json_decode;
+use function json_encode;
+use function preg_match;
+use function rtrim;
+use function strtolower;
+
 class Fixture
 {
     /**

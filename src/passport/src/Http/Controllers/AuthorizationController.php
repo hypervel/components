@@ -13,6 +13,7 @@ use Hypervel\Http\Exceptions\HttpResponseException;
 use Hypervel\Http\Request;
 use Hypervel\Passport\AuthorizationFinalizer;
 use Hypervel\Passport\AuthorizationRequestResolver;
+use Hypervel\Passport\Bridge\Client as ClientEntity;
 use Hypervel\Passport\Bridge\User;
 use Hypervel\Passport\Client;
 use Hypervel\Passport\ClientRepository;
@@ -42,6 +43,17 @@ use League\OAuth2\Server\RequestTypes\AuthorizationRequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Symfony\Component\HttpFoundation\Response;
+
+use function array_filter;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_unique;
+use function array_values;
+use function explode;
+use function in_array;
+use function is_array;
+use function trim;
 
 #[Middleware(SetAuthorizationResponseHeaders::class)]
 class AuthorizationController
@@ -106,10 +118,11 @@ class AuthorizationController
         $authRequest = $pushed === null
             ? $this->authorizations->validate($psrRequest->withQueryParams($parameters))
             : $this->authorizations->resolve([
-                ...$pushed->only(['parameters', 'scopes', 'redirect_uri']), 'pushed' => true,
+                ...$pushed->only(['client_id', 'registration_id', 'parameters', 'scopes', 'redirect_uri']), 'pushed' => true,
             ], $psrRequest);
         $redirects = $authRequest->getClient()->getRedirectUri();
         $pending = [
+            ...ClientEntity::pendingIdentity($authRequest->getClient()),
             'parameters' => $parameters,
             'grant_type' => 'authorization_code',
             'redirect_uri' => $pushed->redirect_uri ?? $authRequest->getRedirectUri() ?? (is_array($redirects) ? $redirects[0] : $redirects),
@@ -406,6 +419,10 @@ class AuthorizationController
      */
     protected function hasGrantedScopes(Authenticatable $user, Client $client, array $scopes, array $permissions = []): bool
     {
+        if (! $client->exists) {
+            return false;
+        }
+
         $consent = $this->consents->findForUser(
             $client->getKey(),
             $this->getApprovingProvider(),

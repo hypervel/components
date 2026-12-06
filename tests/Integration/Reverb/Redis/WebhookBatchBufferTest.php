@@ -9,6 +9,16 @@ use Hypervel\Reverb\Webhooks\WebhookBatchBuffer;
 use Hypervel\Support\Facades\Redis;
 use Hypervel\Testbench\TestCase;
 
+use function array_column;
+use function array_map;
+use function array_unique;
+use function count;
+use function implode;
+use function preg_match;
+use function str_repeat;
+use function strlen;
+use function time;
+
 /**
  * Integration tests for WebhookBatchBuffer against a real Redis server.
  */

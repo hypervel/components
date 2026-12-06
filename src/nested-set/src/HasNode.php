@@ -22,7 +22,25 @@ use Hypervel\Support\Arr;
 use LogicException;
 use Stringable;
 
+use function array_key_exists;
+use function array_keys;
+use function array_merge;
+use function array_slice;
+use function array_unique;
+use function array_values;
+use function ceil;
+use function get_debug_type;
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function is_a;
+use function is_bool;
+use function is_int;
+use function is_null;
+use function is_string;
+use function spl_object_id;
+use function sprintf;
+use function strlen;
+use function ucfirst;
 
 /**
  * @property null|int|string $parent_id

@@ -13,6 +13,14 @@ use Hypervel\Tests\Sentry\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Http\Message\ServerRequestInterface;
 
+use function fwrite;
+use function json_encode;
+use function str_pad;
+use function str_repeat;
+use function stream_get_meta_data;
+use function strlen;
+use function tmpfile;
+
 class HypervelRequestFetcherTest extends TestCase
 {
     /**

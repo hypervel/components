@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Http\Client\Concerns;
 
+use function array_is_list;
+use function array_values;
+use function in_array;
+use function is_array;
+
 trait MergesRequestOptions
 {
     /**

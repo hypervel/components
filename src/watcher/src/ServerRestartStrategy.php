@@ -14,6 +14,18 @@ use RuntimeException;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
+use function array_any;
+use function array_is_list;
+use function array_slice;
+use function basename;
+use function dirname;
+use function is_int;
+use function is_resource;
+use function is_string;
+use function proc_close;
+use function proc_get_status;
+use function proc_open;
+
 class ServerRestartStrategy implements RestartStrategy
 {
     protected ?int $processId = null;

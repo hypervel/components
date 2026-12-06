@@ -15,6 +15,9 @@ use Hypervel\Tests\Permission\Fixtures\Models\TestRolePermissionsEnum;
 use Hypervel\Tests\Permission\Fixtures\Models\User;
 use Hypervel\Tests\Permission\Fixtures\Models\WildcardPermission;
 use Hypervel\Tests\Permission\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
+
+use function strtr;
 
 class WildcardHasPermissionsTest extends TestCase
 {
@@ -454,17 +457,62 @@ class WildcardHasPermissionsTest extends TestCase
         $this->assertFalse($user->hasPermissionTo('posts:delete:123'));
     }
 
-    public function testWildcardIndexBuildsEachPermissionSegmentOnce(): void
+    public function testBuildsTheExpectedWildcardIndex(): void
     {
         $user = User::create(['email' => 'user@test.com']);
 
-        $user->givePermissionTo(Permission::create(['name' => 'posts.edit.own.drafts']));
+        $user->givePermissionTo([
+            Permission::create(['name' => 'posts.create,edit.own']),
+            Permission::create(['name' => 'news.*']),
+        ]);
 
-        $wildcard = new CountingWildcardPermission($user);
-        $wildcard->getIndex();
+        $matcher = new CountingWildcardPermission($user);
+        $this->assertSame([
+            'web' => [
+                'posts' => [
+                    'create' => ['own' => ['' => true]],
+                    'edit' => ['own' => ['' => true]],
+                ],
+                'news' => ['*' => ['' => true]],
+            ],
+        ], $matcher->getIndex());
+        $this->assertSame(9, $matcher->buildIndexCalls);
+    }
 
-        // One call per segment, plus one that marks the end of the name.
-        $this->assertSame(5, $wildcard->buildIndexCalls);
+    #[TestWith([BaseWildcardPermission::class])]
+    #[TestWith([WildcardPermission::class])]
+    public function testPreservesDeepWildcardPermissionBoundariesWithMultipleSubparts(string $wildcardClass): void
+    {
+        config()->set('permission.wildcard_permission', $wildcardClass);
+
+        $user = User::create(['email' => 'user@test.com']);
+
+        $delimiters = [
+            '.' => $wildcardClass::PART_DELIMITER,
+            ',' => $wildcardClass::SUBPART_DELIMITER,
+            '*' => $wildcardClass::WILDCARD_TOKEN,
+        ];
+
+        $user->givePermissionTo(Permission::create([
+            'name' => strtr('tenant,team.project,invoice.read,write.*.region.eu,us.owner.active.v1.detail', $delimiters),
+        ]));
+
+        foreach ([
+            'tenant.project.read.123.region.eu.owner.active.v1.detail' => true,
+            'team.invoice.write.456.region.us.owner.active.v1.detail' => true,
+            'team.project.read.123.region.us.owner.active.v1.detail.extra' => true,
+            'tenant.invoice.write.123.region.eu.owner.active.v1.detail' => true,
+            'other.project.read.123.region.eu.owner.active.v1.detail' => false,
+            'tenant.other.read.123.region.eu.owner.active.v1.detail' => false,
+            'tenant.project.delete.123.region.eu.owner.active.v1.detail' => false,
+            'tenant.project.read.123.region.uk.owner.active.v1.detail' => false,
+            'tenant.project.read.123.region.eu.owner.inactive.v1.detail' => false,
+            'tenant.project.read.123.region.eu.owner.active.v2.detail' => false,
+            'tenant.project.read.123.region.eu.owner.active.v1' => false,
+        ] as $permission => $expected) {
+            $this->assertSame($expected, $user->hasPermissionTo(strtr($permission, $delimiters)));
+            $this->assertFalse($user->hasPermissionTo(strtr($permission, $delimiters), 'api'));
+        }
     }
 }
 

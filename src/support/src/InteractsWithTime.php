@@ -9,6 +9,12 @@ use DateInterval;
 use DateTimeInterface;
 use Hypervel\Support\Facades\Date;
 
+use function is_int;
+use function is_null;
+use function max;
+use function microtime;
+use function number_format;
+
 trait InteractsWithTime
 {
     /**
@@ -32,9 +38,14 @@ trait InteractsWithTime
 
         $now = Date::now();
 
-        $target = $delay instanceof DateTimeInterface
-            ? Date::instance($delay)
-            : $now->addSeconds($delay);
+        if (is_int($delay)) {
+            // A whole-second delay keeps the clock's fraction, so rounding the deadline up needs no date arithmetic.
+            $timestamp = $now->getTimestamp() + $delay;
+
+            return $delay > 0 && $now->format('u') !== '000000' ? $timestamp + 1 : $timestamp;
+        }
+
+        $target = Date::instance($delay);
 
         return $target > $now
             ? $target->ceilSecond()->getTimestamp()

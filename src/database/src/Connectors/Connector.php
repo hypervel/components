@@ -13,6 +13,9 @@ use SensitiveParameter;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_diff_key;
+use function is_int;
+
 class Connector
 {
     use DetectsLostConnections;
@@ -99,6 +102,11 @@ class Connector
     public function getOptions(array $config): array
     {
         $options = $config['options'] ?? [];
+
+        // The named setting gives way to the same PDO option set explicitly.
+        if (isset($config['emulate_prepares'])) {
+            $options += [PDO::ATTR_EMULATE_PREPARES => $config['emulate_prepares']];
+        }
 
         return array_diff_key($this->options, $options) + $options;
     }

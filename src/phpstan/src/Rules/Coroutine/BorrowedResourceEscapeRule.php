@@ -361,7 +361,7 @@ class BorrowedResourceEscapeRule implements Rule
     private function getOwner(MethodCall|StaticCall $call, Scope $scope): ?string
     {
         if ($call instanceof StaticCall) {
-            return $call->class instanceof Name && ReflectionHelper::isFacade($call->class, DB::class, 'DB') ? DB::class : null;
+            return $call->class instanceof Name && ReflectionHelper::isFacade($call->class, DB::class) ? DB::class : null;
         }
 
         return $call->var instanceof Variable && is_string($call->var->name) ? $call->var->name : $this->getPropertyKey($call->var, $scope);
@@ -1997,7 +1997,7 @@ class BorrowedResourceEscapeRule implements Rule
 
         // A pinned session's PDOs come from the pinned connection itself, through the framework's own getters.
         $ownerType = match (true) {
-            $call instanceof StaticCall => isset($owners[DB::class]) && $call->class instanceof Name && ReflectionHelper::isFacade($call->class, DB::class, 'DB')
+            $call instanceof StaticCall => isset($owners[DB::class]) && $call->class instanceof Name && ReflectionHelper::isFacade($call->class, DB::class)
                 ? new ObjectType($scope->resolveName($call->class))
                 : null,
             $call->var instanceof Variable && is_string($call->var->name) && isset($owners[$call->var->name]) => $scope->getType($call->var),

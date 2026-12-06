@@ -19,6 +19,13 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
+use function array_map;
+use function count;
+use function implode;
+use function in_array;
+use function is_string;
+use function sprintf;
+
 /**
  * @mixin Handler
  */
@@ -61,7 +68,9 @@ class ExceptionHandlerFake implements ExceptionHandler, Fake
     /**
      * Assert if an exception of the given type has been reported.
      *
-     * @param class-string<Throwable>|(Closure(Throwable): bool) $exception
+     * @template TException of Throwable
+     *
+     * @param class-string<TException>|(Closure(TException): bool) $exception
      */
     public function assertReported(Closure|string $exception): void
     {
@@ -82,7 +91,7 @@ class ExceptionHandlerFake implements ExceptionHandler, Fake
 
         PHPUnit::assertTrue(
             (new Collection($this->reported))->contains(
-                fn (Throwable $e) => $this->firstClosureParameterType($exception) === get_class($e)
+                fn (Throwable $e) => $this->firstClosureParameterType($exception) === \get_class($e)
                     && $exception($e) === true,
             ),
             $message,
@@ -106,7 +115,9 @@ class ExceptionHandlerFake implements ExceptionHandler, Fake
     /**
      * Assert if an exception of the given type has not been reported.
      *
-     * @param class-string<Throwable>|(Closure(Throwable): bool) $exception
+     * @template TException of Throwable
+     *
+     * @param class-string<TException>|(Closure(TException): bool) $exception
      *
      * @throws ExpectationFailedException
      */
@@ -170,7 +181,7 @@ class ExceptionHandlerFake implements ExceptionHandler, Fake
      */
     protected function isFakedException(Throwable $e): bool
     {
-        return $this->exceptions === [] || in_array(get_class($e), $this->exceptions, true);
+        return $this->exceptions === [] || in_array(\get_class($e), $this->exceptions, true);
     }
 
     /**

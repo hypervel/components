@@ -23,6 +23,13 @@ use SplQueue;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_key_exists;
+use function is_string;
+use function str_contains;
+use function strlen;
+use function strtolower;
+use function trim;
+
 /**
  * @internal
  */

@@ -17,6 +17,16 @@ use InvalidArgumentException;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_key_exists;
+use function base64_decode;
+use function base64_encode;
+use function json_decode;
+use function str_contains;
+use function str_ends_with;
+use function str_repeat;
+use function str_starts_with;
+use function substr;
+
 /**
  * Create an OpenRouter transcription response.
  */

@@ -12,6 +12,12 @@ use Hypervel\Saloon\Http\Request;
 use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Testbench\TestCase;
 
+use function array_map;
+use function array_slice;
+use function range;
+use function rtrim;
+use function sprintf;
+
 class SaloonClientTest extends TestCase
 {
     use InteractsWithServer;

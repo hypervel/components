@@ -44,6 +44,24 @@ use Symfony\Component\Process\Process;
 use Throwable;
 use TypeError;
 
+use function array_replace;
+use function array_shift;
+use function constant;
+use function count;
+use function defined;
+use function fgets;
+use function fwrite;
+use function hrtime;
+use function realpath;
+use function serialize;
+use function sha1;
+use function str_starts_with;
+use function stream_get_contents;
+use function strlen;
+use function strtolower;
+use function strtoupper;
+use function substr;
+
 class RedisConnectionTest extends TestCase
 {
     use VerifiesDoubles;
@@ -234,10 +252,11 @@ class RedisConnectionTest extends TestCase
     public function testSuccessfulTerminalCommandsClearTrackedWatchState(
         string $command,
         mixed $result,
+        array $modes,
     ): void {
         $pool = $this->getMockedPool();
         $pool->expects('release')->with(Argument::type(RedisConnection::class));
-        $redis = $this->mockIdleRedisClient();
+        $redis = $this->mockIdleRedisClient($modes);
         $redis->expects('watch')->with('key')->returns(true);
         $redis->expects(strtolower($command))->returns($result);
         $connection = $this->mockRedisConnection(pool: $pool);
@@ -251,8 +270,8 @@ class RedisConnectionTest extends TestCase
     public static function watchTerminalCommandProvider(): array
     {
         return [
-            'unwatch' => ['UNWATCH', true],
-            'exec conflict' => ['EXEC', false],
+            'unwatch' => ['UNWATCH', true, [Redis::ATOMIC]],
+            'exec conflict' => ['EXEC', false, [Redis::MULTI, Redis::ATOMIC]],
         ];
     }
 
@@ -276,7 +295,7 @@ class RedisConnectionTest extends TestCase
     {
         $pool = $this->getMockedPool();
         $pool->expects('release')->with(Argument::type(RedisConnection::class));
-        $redis = $this->mockIdleRedisClient();
+        $redis = $this->mockIdleRedisClient([Redis::MULTI, Redis::ATOMIC]);
         $redis->expects('watch')->with('key')->returns(true);
         $redis->expects('discard')->returns(true);
         $connection = $this->mockRedisConnection(pool: $pool);
@@ -3841,10 +3860,10 @@ class RedisConnectionTest extends TestCase
     /**
      * Create a connected client ready to return to the pool on its default database.
      */
-    protected function mockIdleRedisClient(): Redis
+    protected function mockIdleRedisClient(array $modes = [Redis::ATOMIC]): Redis
     {
         $redis = Double::for(Redis::class)->strict();
-        $redis->expects('getMode')->returns(Redis::ATOMIC);
+        $redis->expects('getMode')->times(count($modes))->returns(...$modes);
         $redis->allows('isConnected')->returns(true);
         $redis->allows('getDBNum')->returns(0);
 

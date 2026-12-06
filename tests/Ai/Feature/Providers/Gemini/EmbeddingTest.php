@@ -21,6 +21,14 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 
+use function array_key_exists;
+use function array_map;
+use function base64_encode;
+use function count;
+use function file_put_contents;
+use function json_decode;
+use function str_contains;
+
 /**
  * Create an embedding response.
  */

@@ -8,6 +8,8 @@ use Hypervel\Testing\Profile\ProfileTracker;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 
+use function range;
+
 class ProfileTrackerTest extends TestCase
 {
     #[Test]

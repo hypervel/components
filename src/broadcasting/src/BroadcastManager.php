@@ -63,7 +63,14 @@ use RuntimeException;
 use Throwable;
 use UnitEnum;
 
+use function array_merge;
+use function class_exists;
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function is_null;
+use function is_object;
+use function method_exists;
+use function ucfirst;
 
 /**
  * @mixin BaseBroadcaster

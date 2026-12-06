@@ -49,7 +49,12 @@ use stdClass;
 use Swoole\Coroutine\CanceledException;
 use TypeError;
 
+use function count;
 use function Hypervel\Coroutine\parallel;
+use function in_array;
+use function spl_object_id;
+use function usleep;
+use function version_compare;
 
 class ContainerTest extends TestCase
 {
@@ -1835,6 +1840,7 @@ class ContainerTest extends TestCase
         $instanceContainer->instance(ContainerExecutionScopedConsumer::class, $instance);
 
         $this->assertSame($instance, $instanceContainer->make(ContainerExecutionScopedConsumer::class));
+        $this->assertTrue($instanceContainer->resolvedScoped(ContainerExecutionScopedConsumer::class));
 
         $attributedContainer = new Container;
 

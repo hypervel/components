@@ -16,6 +16,11 @@ use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function implode;
+use function serialize;
+use function substr_count;
+use function unserialize;
+
 /**
  * Tests that pivot model events fire when using a custom pivot class via ->using().
  */

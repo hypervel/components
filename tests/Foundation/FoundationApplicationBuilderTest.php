@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Foundation;
 
+use Hypervel\Console\Application as Artisan;
+use Hypervel\Console\Scheduling\Schedule;
+use Hypervel\Container\Container;
 use Hypervel\Contracts\Console\Kernel as ConsoleKernelContract;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Http\Kernel as HttpKernelContract;
@@ -16,6 +19,10 @@ use Hypervel\Foundation\Http\Kernel as HttpKernel;
 use Hypervel\Http\Middleware\PrefersJsonResponses;
 use Hypervel\Tests\TestCase;
 use ReflectionClass;
+use ReflectionProperty;
+
+use function count;
+use function dirname;
 
 class FoundationApplicationBuilderTest extends TestCase
 {
@@ -28,6 +35,20 @@ class FoundationApplicationBuilderTest extends TestCase
         $this->unsetEnvironmentValue('APP_BASE_PATH');
 
         parent::tearDown();
+    }
+
+    public function testRebuildingArtisanBeforeResolvingTheScheduleOnlyRegistersOneListener(): void
+    {
+        $app = Application::configure(__DIR__)->withSchedule(static fn (Schedule $schedule) => $schedule->command('schedule:clear-cache'))->create();
+        $callbacks = new ReflectionProperty(Container::class, 'afterResolvingCallbacks');
+        $events = $app->make('events');
+
+        new Artisan($app, $events, $app->version());
+        $registered = count($callbacks->getValue($app)[Schedule::class]);
+        new Artisan($app, $events, $app->version());
+
+        $this->assertFalse($app->resolved(Schedule::class));
+        $this->assertCount($registered, $callbacks->getValue($app)[Schedule::class]);
     }
 
     public function testBaseDirectoryWithArg(): void

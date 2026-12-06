@@ -8,6 +8,12 @@ use Hypervel\Passport\AccessToken;
 use Hypervel\Passport\Contracts\ScopeAuthorizable;
 use Hypervel\Passport\Exceptions\AuthenticationException;
 
+use function array_intersect;
+use function array_map;
+use function implode;
+use function is_array;
+use function strtr;
+
 class CheckTokenAudience extends ValidateToken
 {
     /**

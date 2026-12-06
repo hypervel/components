@@ -11,6 +11,9 @@ use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Throwable;
 
+use function sprintf;
+use function str_starts_with;
+
 class PoolManager
 {
     /**

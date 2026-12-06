@@ -27,6 +27,9 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 use TypeError;
 
+use function hrtime;
+use function str_contains;
+
 class ConnectionTest extends TestCase
 {
     use VerifiesDoubles;

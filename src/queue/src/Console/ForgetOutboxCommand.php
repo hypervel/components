@@ -17,6 +17,11 @@ use LogicException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Throwable;
 
+use function array_key_exists;
+use function is_string;
+use function json_decode;
+use function unserialize;
+
 #[AsCommand(name: 'queue:outbox-forget')]
 class ForgetOutboxCommand extends Command
 {

@@ -14,6 +14,12 @@ use Redis as PhpRedis;
 use RedisCluster;
 use RedisClusterException;
 
+use function array_merge;
+use function array_push;
+use function array_unique;
+use function ksort;
+use function sort;
+
 class RedisClusterIntegrationTest extends TestCase
 {
     use InteractsWithRedis;

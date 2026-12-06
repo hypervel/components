@@ -9,6 +9,9 @@ use Hypervel\Support\Collection;
 use Hypervel\Tests\TestCase;
 use JsonException;
 
+use function json_encode;
+use function substr;
+
 class PaginatorTest extends TestCase
 {
     public function testSimplePaginatorReturnsRelevantContextInformation(): void

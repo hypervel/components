@@ -50,6 +50,12 @@ use InvalidArgumentException;
 use LogicException;
 use RuntimeException;
 
+use function array_filter;
+use function array_merge;
+use function base64_encode;
+use function count;
+use function str_contains;
+
 class OpenRouterGateway implements Gateway, RerankingGateway, StepTextGateway
 {
     use BuildsTextRequests;

@@ -16,6 +16,29 @@ use LogicException;
 use Override;
 use Stringable;
 
+use function array_diff;
+use function array_intersect;
+use function array_keys;
+use function array_last;
+use function array_map;
+use function array_shift;
+use function array_unique;
+use function array_values;
+use function count;
+use function explode;
+use function func_get_args;
+use function func_num_args;
+use function get_class;
+use function is_array;
+use function is_callable;
+use function is_null;
+use function is_string;
+use function key;
+use function method_exists;
+use function reset;
+use function sprintf;
+use function str_contains;
+
 /**
  * @template TKey of array-key
  * @template TModel of Model

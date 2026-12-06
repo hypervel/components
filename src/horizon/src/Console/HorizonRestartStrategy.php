@@ -11,8 +11,13 @@ use RuntimeException;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Process\Process;
 
+use function basename;
+use function dirname;
 use function Hypervel\Support\artisan_binary;
 use function Hypervel\Support\php_binary;
+use function sprintf;
+use function trim;
+use function usleep;
 
 class HorizonRestartStrategy implements RestartStrategy
 {

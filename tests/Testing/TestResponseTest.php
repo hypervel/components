@@ -43,6 +43,14 @@ use Symfony\Component\HttpFoundation\StreamedJsonResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\VarDumper\VarDumper;
 
+use function fpassthru;
+use function fwrite;
+use function json_decode;
+use function json_encode;
+use function rewind;
+use function str_repeat;
+use function time;
+
 class TestResponseTest extends TestCase
 {
     use VerifiesDoubles;

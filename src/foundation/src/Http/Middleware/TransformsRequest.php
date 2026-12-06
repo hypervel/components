@@ -10,6 +10,9 @@ use Hypervel\Http\Exceptions\PostTooLargeException;
 use Hypervel\Http\Request;
 use Symfony\Component\HttpFoundation\ParameterBag;
 
+use function is_array;
+use function strlen;
+
 class TransformsRequest
 {
     protected const string KEY_BYTES_CONTEXT_KEY = '__foundation.transforms_request.key_bytes';

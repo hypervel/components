@@ -251,7 +251,7 @@ Hypervel publishes to a standalone Mercure hub over HTTP.
 To install Mercure support manually, you should install the Symfony Mercure component, the Symfony HTTP client, and the JWT library:
 
 ```shell
-composer require symfony/mercure:^0.8 symfony/http-client:^8.1 web-token/jwt-library:^4.2.3
+composer require symfony/mercure:^0.8 symfony/http-client:^8.1 web-token/jwt-library:^4.3.1
 ```
 
 Next, you should configure the Mercure connection in your application's `.env` file:
@@ -266,7 +266,7 @@ MERCURE_JWT_SECRET=<your-mercure-jwt-secret>
 
 The `MERCURE_URL` value is the URL Hypervel uses to publish updates, while `MERCURE_PUBLIC_URL` is the URL that browser clients use to subscribe. Your Mercure hub must be configured with the same JWT secret and trust your application's issuer (`MERCURE_JWT_ISSUER`, or `APP_URL` when omitted). The default HS256 signing algorithm requires a secret of at least 32 bytes.
 
-Relative hub URLs resolve against the current request's origin, or `APP_URL` outside an HTTP request. Because the request's `Host` header then determines where Hypervel sends its publisher credentials, configure [trusted hosts](/docs/{{version}}/requests#configuring-trusted-hosts) when using request-relative URLs. The default JWT audience follows the resolved public hub URL; an explicit `claims.aud` value in the connection configuration remains unchanged.
+Relative hub URLs resolve against the current request's origin, or `APP_URL` outside an HTTP request. Because the request's `Host` header then determines where Hypervel sends its publisher credentials, configure [trusted hosts](/docs/{{version}}/requests#configuring-trusted-hosts) when using request-relative URLs. By default, subscriber tokens use the resolved public hub URL as their JWT audience, while publisher tokens use the resolved publishing URL (`MERCURE_URL`). An explicit `claims.aud` value in the connection configuration applies to both.
 
 For private channels and presence channels, serve the hub under the application's domain or a subdomain so the authorization cookie can reach it. Enable the hub's `subscriptions` directive for presence events and allow your application's origin with `publish_origins` for client events. Configure the hub's CORS settings when browsers connect across origins. For plain-HTTP development, set `MERCURE_COOKIE_NAME=mercure_access_token` and configure the hub to use the same cookie name; the default cookie requires HTTPS.
 

@@ -14,6 +14,8 @@ use Swoole\Coroutine\CanceledException;
 use Swoole\Coroutine\Socket;
 use Throwable;
 
+use function strlen;
+
 class SafeSocket implements SocketInterface
 {
     protected Channel $channel;

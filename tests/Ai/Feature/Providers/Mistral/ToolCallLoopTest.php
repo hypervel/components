@@ -12,6 +12,10 @@ use Hypervel\Tests\Ai\Fixtures\Agents\ToolUsingAgent;
 use Hypervel\Tests\Ai\Fixtures\MistralHelpers;
 use Hypervel\Tests\Ai\TestCase;
 
+use function count;
+use function json_decode;
+use function uniqid;
+
 class ToolCallLoopTest extends TestCase
 {
     use MistralHelpers;

@@ -14,6 +14,13 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Seeder;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function class_exists;
+use function get_class;
+use function in_array;
+use function microtime;
+use function number_format;
+use function str_contains;
+
 #[AsCommand(name: 'db:seed')]
 class SeedCommand extends Command
 {

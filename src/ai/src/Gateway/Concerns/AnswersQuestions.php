@@ -21,6 +21,11 @@ use Hypervel\Ai\Responses\Data\TextUsage;
 use Hypervel\Http\Client\Response;
 use Hypervel\Http\UploadedFile;
 
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function ksort;
+
 trait AnswersQuestions
 {
     /**

@@ -15,6 +15,12 @@ use Hypervel\Queue\InteractsWithQueue;
 use Throwable;
 use UnitEnum;
 
+use function array_map;
+use function array_merge;
+use function array_values;
+use function is_object;
+use function method_exists;
+
 #[AllowDynamicProperties]
 class CallQueuedListener implements ShouldQueue
 {

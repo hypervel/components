@@ -19,6 +19,14 @@ use Iterator;
 use LogicException;
 use Throwable;
 
+use function array_key_first;
+use function array_unique;
+use function count;
+use function hash;
+use function in_array;
+use function min;
+use function sprintf;
+
 /**
  * @template TItem
  * @implements Iterator<int, Response<mixed>>

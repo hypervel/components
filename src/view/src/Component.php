@@ -18,6 +18,21 @@ use ReflectionClass;
 use ReflectionMethod;
 use ReflectionProperty;
 
+use function array_diff;
+use function array_flip;
+use function array_intersect_key;
+use function array_keys;
+use function array_merge;
+use function basename;
+use function call_user_func;
+use function get_class;
+use function hash;
+use function in_array;
+use function is_null;
+use function sprintf;
+use function str_starts_with;
+use function strlen;
+
 abstract class Component
 {
     /**

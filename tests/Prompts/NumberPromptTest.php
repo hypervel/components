@@ -17,6 +17,9 @@ use ReflectionMethod;
 use ReflectionProperty;
 
 use function Hypervel\Prompts\number;
+use function strrpos;
+use function substr;
+use function trim;
 
 class NumberPromptTest extends TestCase
 {

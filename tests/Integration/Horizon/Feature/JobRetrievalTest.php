@@ -12,6 +12,8 @@ use Hypervel\Support\Facades\Redis;
 use Hypervel\Tests\Integration\Horizon\Feature\Fixtures\Jobs\BasicJob;
 use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
 
+use function json_encode;
+
 class JobRetrievalTest extends IntegrationTestCase
 {
     public function testPendingJobsCanBeRetrieved(): void

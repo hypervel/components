@@ -9,7 +9,15 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Traits\ReadsClassAttributes;
 use UnitEnum;
 
+use function array_map;
+use function array_merge;
+use function class_implements;
+use function class_parents;
+use function get_class;
 use function Hypervel\Support\enum_value;
+use function is_array;
+use function is_null;
+use function is_string;
 
 class QueueRoutes
 {

@@ -53,7 +53,9 @@ jobs:
           MEILISEARCH_HOST: meilisearch
           MEILISEARCH_PORT: 7700
           MEILISEARCH_KEY: secret
-        run: vendor/bin/paratest tests/Integration/Scout/Meilisearch
+        run: |
+          vendor/bin/paratest tests/Integration/Scout/Meilisearch
+          vendor/bin/paratest tests/Integration/Tenancy/Scout/Meilisearch
 
   typesense:
     runs-on: ubuntu-latest
@@ -94,7 +96,9 @@ jobs:
           TYPESENSE_PORT: 8108
           TYPESENSE_API_KEY: secret
           TYPESENSE_PROTOCOL: http
-        run: vendor/bin/paratest tests/Integration/Scout/Typesense
+        run: |
+          vendor/bin/paratest tests/Integration/Scout/Typesense
+          vendor/bin/paratest tests/Integration/Tenancy/Scout/Typesense
 
   algolia:
     runs-on: ubuntu-latest
@@ -136,7 +140,9 @@ jobs:
         env:
           ALGOLIA_APP_ID: ${{ secrets.ALGOLIA_APP_ID }}
           ALGOLIA_SECRET: ${{ secrets.ALGOLIA_SECRET }}
-        run: vendor/bin/paratest tests/Integration/Scout/Algolia
+        run: |
+          vendor/bin/paratest tests/Integration/Scout/Algolia
+          vendor/bin/paratest tests/Integration/Tenancy/Scout/Algolia
 
       - name: Skip note (credentials not configured)
         if: steps.creds.outputs.present != 'true'

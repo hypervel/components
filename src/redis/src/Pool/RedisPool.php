@@ -18,6 +18,8 @@ use Hypervel\Redis\RedisConnection;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function hrtime;
+
 class RedisPool extends ConnectionPool
 {
     protected array $config;
@@ -47,11 +49,11 @@ class RedisPool extends ConnectionPool
     }
 
     /**
-     * Enable background maintenance after pool initialization succeeds.
+     * Start the idle monitor and heartbeat when configured.
      */
-    public function start(): void
+    protected function startMaintenance(): void
     {
-        parent::start();
+        parent::startMaintenance();
         $this->startHeartbeat();
     }
 
@@ -108,6 +110,11 @@ class RedisPool extends ConnectionPool
             return;
         }
 
+        $identifier = $this->maintenanceIdentifier();
+        if ($identifier === null) {
+            return;
+        }
+
         // Timer creation can reenter pool lifecycle methods through startup hooks.
         $this->heartbeatStarted = true;
 
@@ -116,13 +123,17 @@ class RedisPool extends ConnectionPool
                 $this->options->heartbeatInterval,
                 function (bool $isClosing): ?string {
                     if ($isClosing || $this->isClosed()) {
+                        $this->heartbeatStarted = false;
+                        $this->heartbeatTimerId = null;
+
                         return Timer::STOP;
                     }
 
                     $this->heartbeat();
 
                     return null;
-                }
+                },
+                $identifier,
             );
         } catch (Throwable $exception) {
             $this->heartbeatStarted = false;

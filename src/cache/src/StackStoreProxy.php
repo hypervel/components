@@ -5,11 +5,20 @@ declare(strict_types=1);
 namespace Hypervel\Cache;
 
 use Hypervel\Contracts\Cache\Store;
+use InvalidArgumentException;
+
+use function is_null;
 
 class StackStoreProxy implements Store
 {
+    /**
+     * Create a stack layer with an optional positive lifetime cap.
+     */
     public function __construct(protected Store $store, protected ?int $ttl = null)
     {
+        if ($ttl !== null && $ttl <= 0) {
+            throw new InvalidArgumentException('A cache stack layer TTL must be greater than zero.');
+        }
     }
 
     /**

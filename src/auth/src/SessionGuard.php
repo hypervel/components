@@ -37,6 +37,12 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\UnauthorizedHttpException;
 
+use function array_merge;
+use function hash;
+use function hash_equals;
+use function hash_hmac;
+use function is_null;
+
 class SessionGuard implements StatefulGuard, SupportsBasicAuth
 {
     use GuardHelpers;
@@ -533,7 +539,14 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
      */
     protected function updateSession(mixed $id): void
     {
-        $this->session->put($this->getName(), $id);
+        $key = $this->getName();
+        $confirmation = PasswordConfirmation::sessionKey($this->name);
+
+        if ($this->session->has($confirmation) && (string) $this->session->get($key) !== (string) $id) {
+            $this->session->remove($confirmation);
+        }
+
+        $this->session->put($key, $id);
 
         $this->session->regenerate(true);
     }
@@ -636,6 +649,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
     protected function clearUserDataFromStorage(): void
     {
         $this->session->remove($this->getName());
+        $this->session->remove(PasswordConfirmation::sessionKey($this->name));
 
         $this->getCookieJar()->unqueue($this->getRecallerName());
 

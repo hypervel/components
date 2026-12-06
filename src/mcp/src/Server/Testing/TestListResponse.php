@@ -11,6 +11,8 @@ use Hypervel\Support\Traits\Conditionable;
 use Hypervel\Support\Traits\Macroable;
 use PHPUnit\Framework\Assert;
 
+use function is_array;
+
 class TestListResponse
 {
     use Conditionable;

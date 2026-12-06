@@ -15,6 +15,10 @@ use ReflectionMethod;
 use ReflectionParameter;
 use WeakMap;
 
+use function array_values;
+use function is_array;
+use function is_object;
+
 class CallableDispatcher implements CallableDispatcherContract
 {
     use ResolvesRouteDependencies;

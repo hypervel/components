@@ -10,6 +10,24 @@ use Hypervel\Support\Fluent;
 use Hypervel\Support\Stringable;
 use Override;
 
+use function array_key_exists;
+use function array_map;
+use function array_unshift;
+use function count;
+use function explode;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_null;
+use function is_string;
+use function method_exists;
+use function sprintf;
+use function str_contains;
+use function str_replace;
+use function strtolower;
+use function version_compare;
+
 class PostgresGrammar extends Grammar
 {
     /**

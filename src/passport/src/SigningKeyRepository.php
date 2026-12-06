@@ -23,6 +23,9 @@ use LogicException;
 use RuntimeException;
 use SensitiveParameter;
 
+use function ceil;
+use function max;
+
 class SigningKeyRepository
 {
     protected const int LOCK_SECONDS = 120;

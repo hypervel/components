@@ -24,6 +24,22 @@ use Hypervel\OpenTelemetry\Instrumentation\WebSocketInstrumentation;
 use Hypervel\Scout\EngineOperationRunner;
 use InvalidArgumentException;
 
+use function array_is_list;
+use function array_key_exists;
+use function array_replace;
+use function class_exists;
+use function count;
+use function get_debug_type;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_float;
+use function is_int;
+use function is_string;
+use function sprintf;
+use function str_contains;
+use function strtolower;
+
 class ConfigurationNormalizer
 {
     public const array DEFAULT_HTTP_METHODS = [

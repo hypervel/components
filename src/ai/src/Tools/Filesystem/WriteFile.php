@@ -8,6 +8,8 @@ use Hypervel\Ai\Attributes\Strict;
 use Hypervel\Ai\Tools\Request;
 use Hypervel\Contracts\JsonSchema\JsonSchema;
 
+use function strlen;
+
 #[Strict]
 class WriteFile extends FilesystemTool
 {

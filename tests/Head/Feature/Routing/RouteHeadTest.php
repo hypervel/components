@@ -15,6 +15,8 @@ use Hypervel\Tests\Head\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_values;
+
 class RouteHeadTest extends TestCase
 {
     public function testCascadesDefaultsRouteGroupsRoutesAndControllerMutations(): void

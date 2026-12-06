@@ -24,6 +24,8 @@ use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Throwable;
 
+use function get_object_vars;
+
 class FileAndStoreEventsTest extends TestCase
 {
     /**

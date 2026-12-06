@@ -11,7 +11,14 @@ use Hypervel\Prompts\Prompt;
 use Hypervel\Prompts\SearchPrompt;
 use Hypervel\Tests\TestCase;
 
+use function array_filter;
+use function array_values;
 use function Hypervel\Prompts\search;
+use function str_contains;
+use function strrpos;
+use function strtolower;
+use function strtoupper;
+use function substr;
 
 class SearchPromptTest extends TestCase
 {

@@ -13,6 +13,25 @@ use RuntimeException;
 use stdClass;
 use Throwable;
 
+use function array_slice;
+use function array_unshift;
+use function basename;
+use function count;
+use function dirname;
+use function file_exists;
+use function file_put_contents;
+use function is_array;
+use function is_file;
+use function is_null;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function mb_convert_encoding;
+use function realpath;
+use function strlen;
+use function trim;
+use function umask;
+
 class FileFailedJobProvider implements CountableFailedJobProvider, FailedJobProviderInterface, PrunableFailedJobProvider
 {
     /**

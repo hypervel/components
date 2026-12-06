@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Server;
 
+use function str_starts_with;
+
 final readonly class TlsOptions
 {
     /**

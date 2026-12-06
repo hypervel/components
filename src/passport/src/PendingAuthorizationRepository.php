@@ -10,6 +10,11 @@ use Hypervel\Passport\Exceptions\InvalidAuthTokenException;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Str;
 
+use function array_filter;
+use function array_shift;
+use function count;
+use function min;
+
 class PendingAuthorizationRepository
 {
     protected const string SESSION_KEY = 'passport.authorizations';

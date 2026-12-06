@@ -10,6 +10,12 @@ use Hypervel\Tests\TestCase;
 use RuntimeException;
 use Symfony\Component\Yaml\Yaml;
 
+use function array_column;
+use function dirname;
+use function file_put_contents;
+use function glob;
+use function publishAaguids;
+
 require_once dirname(__DIR__, 2) . '/src/passkeys/scripts/sync-aaguids.php';
 
 class AaguidSyncScriptTest extends TestCase
@@ -39,11 +45,11 @@ class AaguidSyncScriptTest extends TestCase
     {
         $destination = $this->tempDirectory . '/aaguids.php';
 
-        \publishAaguids($destination, 'first catalogue');
+        publishAaguids($destination, 'first catalogue');
         $this->assertSame('first catalogue', file_get_contents($destination));
         $this->assertSame(0644, fileperms($destination) & 0777);
 
-        \publishAaguids($destination, 'replacement catalogue');
+        publishAaguids($destination, 'replacement catalogue');
         $this->assertSame('replacement catalogue', file_get_contents($destination));
         $this->assertSame(0644, fileperms($destination) & 0777);
         $this->assertSame([], glob($this->tempDirectory . '/.aaguids-*'));
@@ -56,7 +62,7 @@ class AaguidSyncScriptTest extends TestCase
         file_put_contents($destination . '/existing', 'existing catalogue');
 
         try {
-            \publishAaguids($destination, 'replacement catalogue');
+            publishAaguids($destination, 'replacement catalogue');
             $this->fail('Expected AAGUID publication to fail.');
         } catch (RuntimeException $exception) {
             $this->assertSame('Unable to publish the AAGUID catalogue.', $exception->getMessage());

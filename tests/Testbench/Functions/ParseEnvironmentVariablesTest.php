@@ -10,6 +10,7 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 
 use function Hypervel\Testbench\parse_environment_variables;
+use function implode;
 
 class ParseEnvironmentVariablesTest extends TestCase
 {

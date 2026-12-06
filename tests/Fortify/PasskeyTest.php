@@ -20,6 +20,8 @@ use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\Attributes\WithConfig;
 use RuntimeException;
 
+use function dirname;
+
 #[DefineEnvironment('withPasskeys')]
 class PasskeyTest extends TestCase
 {

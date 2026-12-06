@@ -9,6 +9,8 @@ use Hypervel\Fortify\FortifyServiceProvider;
 use Hypervel\Fortify\Http\Responses;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function is_a;
+
 class ResponseBindingTest extends TestCase
 {
     #[DataProvider('responseBindingsProvider')]

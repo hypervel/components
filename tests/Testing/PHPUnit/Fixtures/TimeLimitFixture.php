@@ -11,6 +11,9 @@ use RuntimeException;
 use Swoole\Coroutine;
 use Swoole\Coroutine\Channel;
 
+use function file_put_contents;
+use function getenv;
+
 class TimeLimitFixture extends TestCase
 {
     /**

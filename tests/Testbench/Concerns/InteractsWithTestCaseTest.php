@@ -24,6 +24,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Throwable;
 
+use function dirname;
+use function gettype;
+use function realpath;
+
 #[WithConfig('testing.class_level', 'class_value')]
 class InteractsWithTestCaseTest extends TestCase
 {

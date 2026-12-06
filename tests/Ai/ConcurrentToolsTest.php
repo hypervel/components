@@ -50,6 +50,13 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function end;
+use function iterator_to_array;
+use function max;
+use function str_repeat;
+use function time;
+use function usleep;
+
 class ConcurrentToolsTest extends TestCase
 {
     use VerifiesDoubles;

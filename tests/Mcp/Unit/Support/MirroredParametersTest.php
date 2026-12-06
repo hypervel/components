@@ -11,6 +11,8 @@ use Hypervel\Mcp\Support\SchemaPath;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_keys;
+
 /**
  * Create an object schema with the given properties.
  */

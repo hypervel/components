@@ -16,6 +16,8 @@ use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
+use function trim;
+
 class EnumTest extends TestCase
 {
     protected function defineEnvironment(Application $app): void

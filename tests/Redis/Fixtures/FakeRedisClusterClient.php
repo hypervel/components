@@ -7,6 +7,9 @@ namespace Hypervel\Tests\Redis\Fixtures;
 use Redis;
 use RedisCluster;
 
+use function implode;
+use function is_array;
+
 /**
  * Fake RedisCluster client for testing cluster-specific operations.
  *
@@ -81,6 +84,14 @@ class FakeRedisClusterClient extends RedisCluster
         $this->masters = $masters;
         $this->scanResults = $scanResults;
         $this->optPrefix = $optPrefix;
+    }
+
+    /**
+     * Report the mode of the idle test client.
+     */
+    public function getMode(): int
+    {
+        return Redis::ATOMIC;
     }
 
     /**

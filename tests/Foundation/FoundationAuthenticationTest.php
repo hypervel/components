@@ -18,6 +18,8 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 
+use function is_null;
+
 class FoundationAuthenticationTest extends TestCase
 {
     use InteractsWithAuthentication;

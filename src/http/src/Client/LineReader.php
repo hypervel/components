@@ -8,6 +8,11 @@ use Generator;
 use Hypervel\Contracts\Container\Transient;
 use Psr\Http\Message\StreamInterface;
 
+use function str_ends_with;
+use function strlen;
+use function strpos;
+use function substr;
+
 /**
  * @internal
  */

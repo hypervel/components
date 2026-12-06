@@ -21,6 +21,7 @@ use Hypervel\Pagination\LengthAwarePaginator;
 use Hypervel\Testbench\TestCase;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class InertiaIntegrationTest extends TestCase
 {

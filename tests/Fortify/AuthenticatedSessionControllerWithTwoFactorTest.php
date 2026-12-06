@@ -27,6 +27,9 @@ use Hypervel\Tests\Fortify\Fixtures\UserWithTwoFactor;
 use OTPHP\TOTP;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function json_decode;
+use function json_encode;
+
 #[WithMigration]
 #[DefineEnvironment('withTwoFactorAuthentication')]
 #[WithConfig('auth.providers.users.model', UserWithTwoFactor::class)]

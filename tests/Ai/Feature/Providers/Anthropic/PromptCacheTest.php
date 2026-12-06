@@ -19,6 +19,9 @@ use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_key_exists;
+use function is_string;
+
 class PromptCacheTest extends TestCase
 {
     use AnthropicHelpers;

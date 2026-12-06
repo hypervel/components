@@ -1,0 +1,10 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hypervel\Tests\SdkGenerator\Fixtures\AnalysedSdk\Enums;
+
+enum IntegerFirstKind: int
+{
+    case Value1 = 1;
+}

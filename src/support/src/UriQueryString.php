@@ -9,6 +9,10 @@ use Hypervel\Support\Traits\InteractsWithData;
 use League\Uri\QueryString;
 use Stringable;
 
+use function func_get_args;
+use function is_array;
+use function rawurldecode;
+
 class UriQueryString implements Arrayable, Stringable
 {
     use InteractsWithData;

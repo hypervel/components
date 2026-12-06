@@ -9,6 +9,9 @@ use Hypervel\Horizon\Contracts\HorizonCommandQueue;
 use Hypervel\Horizon\Repositories\UsesClusterAwarePipeline;
 use Hypervel\Redis\RedisProxy;
 
+use function json_decode;
+use function json_encode;
+
 class RedisHorizonCommandQueue implements HorizonCommandQueue
 {
     use UsesClusterAwarePipeline;
@@ -38,7 +41,7 @@ class RedisHorizonCommandQueue implements HorizonCommandQueue
     public function pending(string $name): array
     {
         /** @var int */
-        $length = $this->connection()->lLen('commands:' . $name);
+        $length = $this->connection()->ensureNotQueueing()->lLen('commands:' . $name);
 
         if ($length < 1) {
             return [];

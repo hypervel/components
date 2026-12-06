@@ -9,6 +9,8 @@ use Hypervel\Horizon\Contracts\ProcessRepository;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\CarbonImmutable;
 
+use function array_diff;
+
 class RedisProcessRepository implements ProcessRepository
 {
     use UsesClusterAwarePipeline;
@@ -28,7 +30,7 @@ class RedisProcessRepository implements ProcessRepository
      */
     public function allOrphans(string $master): array
     {
-        return $this->connection()->hGetAll(
+        return $this->connection()->ensureNotQueueing()->hGetAll(
             "{$master}:orphans"
         );
     }
@@ -40,7 +42,7 @@ class RedisProcessRepository implements ProcessRepository
     {
         $time = CarbonImmutable::now()->getTimestamp();
 
-        $shouldRemove = array_diff($this->connection()->hKeys(
+        $shouldRemove = array_diff($this->connection()->ensureNotQueueing()->hKeys(
             $key = "{$master}:orphans"
         ), $processIds);
 

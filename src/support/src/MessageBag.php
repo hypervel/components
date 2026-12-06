@@ -14,6 +14,20 @@ use JsonException;
 use JsonSerializable;
 use Stringable;
 
+use function array_first;
+use function array_key_exists;
+use function array_keys;
+use function array_unique;
+use function count;
+use function func_get_args;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_null;
+use function json_encode;
+use function str_contains;
+use function str_replace;
+
 class MessageBag implements Countable, Jsonable, JsonSerializable, MessageBagContract, MessageProvider, Stringable, Transient
 {
     /**

@@ -9,9 +9,15 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use RuntimeException;
 
+use function dirname;
+use function file_put_contents;
+use function glob;
 use function Hypervel\Grpc\Resources\Proto\addHypervelPhpNamespaces;
 use function Hypervel\Grpc\Resources\Proto\replaceGrpcHealthProtocolRevision;
 use function Hypervel\Grpc\Resources\Proto\synchronizeGrpcHealthProtocol;
+use function preg_match;
+use function str_repeat;
+use function str_replace;
 
 require_once dirname(__DIR__, 2) . '/src/grpc/resources/proto/sync-health-protocol.php';
 

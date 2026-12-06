@@ -24,6 +24,12 @@ use Hypervel\Http\Client\LineReader;
 use Hypervel\Support\Str;
 use Psr\Http\Message\StreamInterface;
 
+use function is_array;
+use function json_decode;
+use function strtolower;
+use function time;
+use function trim;
+
 trait HandlesTextStreaming
 {
     /**
@@ -42,6 +48,7 @@ trait HandlesTextStreaming
         $streamStartEmitted = false;
         $textStartEmitted = false;
         $currentText = '';
+        $currentThinking = '';
         $toolCalls = [];
         $usage = null;
         $lastData = [];
@@ -77,6 +84,8 @@ trait HandlesTextStreaming
             $content = $data['message']['content'] ?? '';
 
             if ($thinking !== '') {
+                $currentThinking .= $thinking;
+
                 if ($reasoningId === null) {
                     $reasoningId = $this->generateEventId();
 
@@ -193,6 +202,7 @@ trait HandlesTextStreaming
             finishReason: $finishReason,
             usage: $usage ?? new TextUsage(0, 0),
             meta: new Meta($provider->name(), $lastData['model'] ?? $model),
+            replayBlocks: $this->thinkingReplayBlocks($currentThinking),
         );
     }
 

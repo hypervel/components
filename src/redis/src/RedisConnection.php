@@ -30,6 +30,35 @@ use RedisException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_is_list;
+use function array_key_exists;
+use function array_map;
+use function array_merge;
+use function array_pop;
+use function array_replace;
+use function array_shift;
+use function array_slice;
+use function array_values;
+use function count;
+use function defined;
+use function end;
+use function explode;
+use function hrtime;
+use function in_array;
+use function is_array;
+use function is_float;
+use function is_int;
+use function is_string;
+use function max;
+use function method_exists;
+use function sha1;
+use function sprintf;
+use function str_contains;
+use function strpos;
+use function strtolower;
+use function swoole_clear_error;
+use function ucfirst;
+
 /**
  * Abstract base class for pooled Redis connections with Laravel-style method transformations.
  *
@@ -370,6 +399,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
 
             $name = strtolower($name);
             $command = true;
+            $finishingTransaction = $this->watching && $name === 'exec' && $this->connection?->getMode() === Redis::MULTI;
             swoole_clear_error();
             $result = $this->executeCommand($name, $arguments);
         } catch (RedisException|RedisClusterException|ErrorException $exception) {
@@ -389,8 +419,8 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
         if ($name === 'watch' && $result !== false) {
             $this->watching = true;
         } elseif (
-            $name === 'exec'
-            || ($name === 'unwatch' && $result !== false)
+            $finishingTransaction
+            || ($name === 'unwatch' && $result === true)
         ) {
             $this->watching = false;
         }
@@ -915,13 +945,15 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     public function discardTransaction(): bool|Redis
     {
         try {
+            // Discarding a pipeline drops local commands, including a queued UNWATCH.
+            $discardingTransaction = $this->watching && $this->connection?->getMode() === Redis::MULTI;
             swoole_clear_error();
             $result = $this->connection->discard();
         } catch (RedisException|RedisClusterException $exception) {
             throw RedisCancellation::cancellationFrom($exception, 'Discarding the Redis transaction was canceled.') ?? $exception;
         }
 
-        if ($result !== false) {
+        if ($result !== false && $discardingTransaction) {
             $this->watching = false;
         }
 

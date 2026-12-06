@@ -7,6 +7,13 @@ namespace Hypervel\Routing;
 use Hypervel\Http\Request;
 use Hypervel\Support\Arr;
 
+use function array_merge;
+use function array_slice;
+use function is_null;
+use function is_string;
+use function ltrim;
+use function preg_match;
+
 class RouteParameterBinder
 {
     /**

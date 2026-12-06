@@ -12,6 +12,9 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\AbstractPropertyMorphableData;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
 
+use function array_key_last;
+use function array_keys;
+
 class DataClassFromValidationPayloadResolverTest extends TestCase
 {
     // Spatie's DataClassFromValidationPayloadResolver class is not included; Fill selects the morphed class

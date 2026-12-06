@@ -11,8 +11,25 @@ use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function base64_decode;
+use function base64_encode;
+use function json_decode;
+use function json_encode;
+use function max;
+use function min;
+use function random_bytes;
+use function str_repeat;
+use function str_shuffle;
+use function strlen;
+use function substr;
+
 class EncrypterTest extends TestCase
 {
+    // Payload created with (key: str_repeat('b', 16)) but will
+    // "successfully" decrypt with (key: str_repeat('a', 16)), however it
+    // outputs a random binary string as it is not the correct key.
+    private const string PREVIOUS_KEY_PAYLOAD = 'eyJpdiI6Ilg0dFM5TVRibEFqZW54c3lQdWJoVVE9PSIsInZhbHVlIjoiRGJpa2p2ZHI3eUs0dUtRakJneUhUUT09IiwibWFjIjoiMjBjZWYxODdhNThhOTk4MTk1NTc0YTE1MDgzODU1OWE0ZmQ4MDc5ZjMxYThkOGM1ZmM1MzlmYzBkYTBjMWI1ZiIsInRhZyI6IiJ9';
+
     public function testEncryption(): void
     {
         $e = new Encrypter(str_repeat('a', 16));
@@ -55,14 +72,9 @@ class EncrypterTest extends TestCase
 
     public function testItValidatesMacOnPerKeyBasis(): void
     {
-        // Payload created with (key: str_repeat('b', 16)) but will
-        // "successfully" decrypt with (key: str_repeat('a', 16)), however it
-        // outputs a random binary string as it is not the correct key.
-        $encrypted = 'eyJpdiI6Ilg0dFM5TVRibEFqZW54c3lQdWJoVVE9PSIsInZhbHVlIjoiRGJpa2p2ZHI3eUs0dUtRakJneUhUUT09IiwibWFjIjoiMjBjZWYxODdhNThhOTk4MTk1NTc0YTE1MDgzODU1OWE0ZmQ4MDc5ZjMxYThkOGM1ZmM1MzlmYzBkYTBjMWI1ZiIsInRhZyI6IiJ9';
-
         $new = new Encrypter(str_repeat('a', 16));
         $new->previousKeys([str_repeat('b', 16)]);
-        $this->assertSame('foo', $new->decryptString($encrypted));
+        $this->assertSame('foo', $new->decryptString(self::PREVIOUS_KEY_PAYLOAD));
     }
 
     public function testItDecryptsUsingTheFirstMacValidatedKey(): void
@@ -80,6 +92,25 @@ class EncrypterTest extends TestCase
             [$currentKey, $validPreviousKey, $invalidPreviousKey],
             $encrypter->checkedKeys
         );
+    }
+
+    public function testItDoesNotDecryptWithAKeyWhoseMacDidNotValidate(): void
+    {
+        $encrypter = new class(str_repeat('a', 16)) extends Encrypter {
+            /**
+             * Select a different key from the one that encrypted the fixture.
+             */
+            #[Override]
+            protected function validMacForKey(array $payload, string $key): bool
+            {
+                return $key === str_repeat('c', 16);
+            }
+        };
+        $encrypter->previousKeys([str_repeat('c', 16), str_repeat('b', 16)]);
+
+        $this->expectException(DecryptException::class);
+
+        $encrypter->decryptString(self::PREVIOUS_KEY_PAYLOAD);
     }
 
     public function testEncryptionUsingBase64EncodedKey(): void

@@ -14,6 +14,8 @@ use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
+use function array_keys;
+
 class PackageCommandWrappersTest extends TestCase
 {
     #[Override]

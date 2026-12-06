@@ -34,6 +34,8 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 use WeakReference;
 
+use function get_class;
+
 class DispatchLockContextTest extends TestCase
 {
     use VerifiesDoubles;

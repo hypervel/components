@@ -8,6 +8,8 @@ use Hypervel\Pagination\LengthAwarePaginator;
 use Hypervel\Pagination\UrlWindow;
 use Hypervel\Tests\TestCase;
 
+use function count;
+
 class UrlWindowTest extends TestCase
 {
     public function testPresenterCanDetermineIfThereAreAnyPagesToShow(): void

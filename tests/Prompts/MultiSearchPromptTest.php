@@ -9,7 +9,16 @@ use Hypervel\Prompts\MultiSearchPrompt;
 use Hypervel\Prompts\Prompt;
 use Hypervel\Tests\TestCase;
 
+use function array_filter;
+use function array_map;
+use function array_values;
 use function Hypervel\Prompts\multisearch;
+use function in_array;
+use function str_contains;
+use function strlen;
+use function strrpos;
+use function strtolower;
+use function substr;
 
 class MultiSearchPromptTest extends TestCase
 {

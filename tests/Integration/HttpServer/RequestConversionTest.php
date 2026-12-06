@@ -9,7 +9,16 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Testing\ParallelTesting;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function fwrite;
 use function Hypervel\Coroutine\parallel;
+use function implode;
+use function json_decode;
+use function sprintf;
+use function str_repeat;
+use function stream_get_contents;
+use function stream_set_timeout;
+use function stream_socket_client;
+use function strlen;
 
 class RequestConversionTest extends HttpServerIntegrationTestCase
 {

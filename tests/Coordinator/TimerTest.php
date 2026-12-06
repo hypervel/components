@@ -27,6 +27,13 @@ use ReflectionProperty;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function array_values;
+use function hrtime;
+use function ini_set;
+use function is_int;
+use function uniqid;
+use function usleep;
+
 class TimerTest extends TestCase
 {
     use VerifiesDoubles;

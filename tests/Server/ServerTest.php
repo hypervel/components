@@ -37,6 +37,9 @@ use Swoole\Http\Response as SwooleResponse;
 use Swoole\Server as SwooleServer;
 use Swoole\Server\Port as SwoolePort;
 
+use function array_map;
+use function ini_set;
+
 class ServerTest extends TestCase
 {
     use VerifiesDoubles;

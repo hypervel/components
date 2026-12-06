@@ -6,6 +6,11 @@ namespace Hypervel\Validation\Rules\Concerns;
 
 use Hypervel\Validation\ValidationRuleParser;
 
+use function array_map;
+use function array_shift;
+use function implode;
+use function str_replace;
+
 trait FormatsMembershipRule
 {
     /**

@@ -10,6 +10,8 @@ use Hypervel\Contracts\JsonSchema\JsonSchema;
 use Hypervel\Coroutine\Coroutine;
 use Throwable;
 
+use function json_encode;
+
 #[Strict]
 class GetFileMetadata extends FilesystemTool
 {

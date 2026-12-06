@@ -35,6 +35,12 @@ use Stringable;
 use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile as SymfonyUploadedFile;
 
+use function array_keys;
+use function count;
+use function get_object_vars;
+use function reset;
+use function str_repeat;
+
 class ValidationCompiledExecutionTest extends TestCase
 {
     use VerifiesDoubles;
@@ -1538,7 +1544,7 @@ class ValidationCompiledExecutionTest extends TestCase
                 ['value' => 'in:0e123'],
                 validatorClass: $validatorClass,
             )->passes());
-            $this->assertTrue($this->makeValidator(
+            $this->assertFalse($this->makeValidator(
                 ['value' => '0e456'],
                 ['value' => 'not_in:0e123'],
                 validatorClass: $validatorClass,
@@ -1553,9 +1559,19 @@ class ValidationCompiledExecutionTest extends TestCase
                 ['value' => [['not_in', 1, 2]]],
                 validatorClass: $validatorClass,
             )->passes());
-            $this->assertTrue($this->makeValidator(
+            $this->assertFalse($this->makeValidator(
                 ['value' => ['blocked']],
                 ['value' => 'not_in:blocked'],
+                validatorClass: $validatorClass,
+            )->passes());
+            $this->assertTrue($this->makeValidator(
+                ['value' => ['9007199254740993', '2e400']],
+                ['value' => 'not_in:9007199254740992,1e400'],
+                validatorClass: $validatorClass,
+            )->passes());
+            $this->assertFalse($this->makeValidator(
+                ['value' => ['9007199254740992.0', 'unlisted']],
+                ['value' => 'not_in:9007199254740993,1e400'],
                 validatorClass: $validatorClass,
             )->passes());
 

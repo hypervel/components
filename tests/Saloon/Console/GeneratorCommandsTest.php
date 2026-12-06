@@ -14,6 +14,8 @@ use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Process\Process;
 
+use function dirname;
+
 class GeneratorCommandsTest extends TestCase
 {
     /**

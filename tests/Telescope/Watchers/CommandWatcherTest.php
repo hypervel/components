@@ -18,6 +18,8 @@ use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 
+use function array_map;
+
 #[WithConfig('telescope.watchers', [
     CommandWatcher::class => true,
 ])]

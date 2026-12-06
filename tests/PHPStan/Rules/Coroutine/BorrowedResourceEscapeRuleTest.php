@@ -8,6 +8,9 @@ use Hypervel\PHPStan\Rules\Coroutine\BorrowedResourceEscapeRule;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 
+use function sprintf;
+use function str_starts_with;
+
 /** @extends RuleTestCase<BorrowedResourceEscapeRule> */
 class BorrowedResourceEscapeRuleTest extends RuleTestCase
 {
@@ -172,22 +175,22 @@ class BorrowedResourceEscapeRuleTest extends RuleTestCase
             $borrowed($client, 'is stored on a property', 1564),
             $borrowed($client, 'is stored on a property', 1581),
             $borrowed($connection, 'is stored on a property', 1592),
-            $borrowed($connection, 'is stored on a property', 1601),
-            $borrowed($client, 'is returned', 1608),
-            $borrowed($client, 'is returned', 1614),
-            $borrowed($client, 'is returned', 1620),
-            $borrowed($connection, 'is returned', 1630),
-            $borrowed($client, 'is returned', 1636),
-            $borrowed($connection, 'is captured by a closure passed to go()', 1642),
+            $borrowed($client, 'is returned', 1599),
+            $borrowed($client, 'is returned', 1605),
+            $borrowed($client, 'is returned', 1611),
+            $borrowed($connection, 'is returned', 1621),
+            $borrowed($client, 'is returned', 1627),
+            $borrowed($connection, 'is captured by a closure passed to go()', 1633),
+            $borrowed($connection, 'is captured by a closure passed to go()', 1636),
+            $borrowed($connection, 'is captured by a closure passed to go()', 1640),
             $borrowed($connection, 'is captured by a closure passed to go()', 1645),
-            $borrowed($connection, 'is captured by a closure passed to go()', 1649),
-            $borrowed($connection, 'is captured by a closure passed to go()', 1654),
-            $borrowed($connection, 'is stored on a property', 1659),
-            $borrowed($client, 'is captured by a closure passed to go()', 1665),
-            $borrowed($client, 'is captured by a closure passed to go()', 1672),
-            $borrowed($connection, 'is used in a generator callback', 1674),
-            $borrowed($connection, 'is used in a generator callback', 1677),
-            $pinned('The PDO taken inside withPinnedSession()', 'is used in a generator callback', 1678),
+            $borrowed($connection, 'is stored on a property', 1650),
+            $borrowed($client, 'is captured by a closure passed to go()', 1656),
+            $borrowed($client, 'is captured by a closure passed to go()', 1663),
+            $borrowed($connection, 'is used in a generator callback', 1665),
+            $borrowed($connection, 'is used in a generator callback', 1668),
+            $pinned('The PDO taken inside withPinnedSession()', 'is used in a generator callback', 1669),
+            $borrowed($connection, 'is stored on a property', 1678),
         ]);
     }
 

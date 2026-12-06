@@ -20,6 +20,12 @@ use RuntimeException;
 use Symfony\Component\Console\Application as ConsoleApplication;
 use Symfony\Component\Console\Tester\CommandTester;
 
+use function basename;
+use function dirname;
+use function file_put_contents;
+use function glob;
+use function sort;
+
 class VendorPublishCommandTest extends TestCase
 {
     use VerifiesDoubles;

@@ -12,6 +12,8 @@ use Hypervel\Foundation\Events\MaintenanceModeDisabled;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Throwable;
 
+use function sprintf;
+
 #[AsCommand(name: 'up')]
 class UpCommand extends Command
 {

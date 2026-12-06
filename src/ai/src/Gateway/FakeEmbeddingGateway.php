@@ -19,6 +19,13 @@ use Hypervel\Ai\Responses\EmbeddingsResponse;
 use Hypervel\Support\Attributes\TestsOnly;
 use RuntimeException;
 
+use function array_map;
+use function call_user_func;
+use function count;
+use function is_array;
+use function is_null;
+use function range;
+
 class FakeEmbeddingGateway implements EmbeddingGateway
 {
     protected int $currentResponseIndex = 0;

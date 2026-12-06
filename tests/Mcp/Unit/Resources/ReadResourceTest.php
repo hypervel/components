@@ -9,6 +9,8 @@ use Hypervel\Mcp\Server\Methods\ReadResource;
 use Hypervel\Mcp\Transport\JsonRpcRequest;
 use Hypervel\Tests\Mcp\TestCase;
 
+use function base64_encode;
+
 class ReadResourceTest extends TestCase
 {
     public function testReturnsAValidResourceResult(): void

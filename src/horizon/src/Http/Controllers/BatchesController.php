@@ -14,6 +14,11 @@ use Hypervel\Support\Facades\Config;
 use Hypervel\Support\Facades\DB;
 use ReflectionMethod;
 
+use function array_key_last;
+use function array_slice;
+use function count;
+use function str_replace;
+
 class BatchesController extends Controller
 {
     private const int PER_PAGE = 50;

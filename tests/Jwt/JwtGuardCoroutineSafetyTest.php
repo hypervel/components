@@ -17,6 +17,7 @@ use Hypervel\Testbench\TestCase;
 use SensitiveParameter;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class JwtGuardCoroutineSafetyTest extends TestCase
 {

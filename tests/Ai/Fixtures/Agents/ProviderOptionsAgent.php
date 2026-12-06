@@ -9,6 +9,8 @@ use Hypervel\Ai\Contracts\HasProviderOptions;
 use Hypervel\Ai\Enums\Lab;
 use Hypervel\Ai\Promptable;
 
+use function is_string;
+
 class ProviderOptionsAgent implements Agent, HasProviderOptions
 {
     use Promptable;

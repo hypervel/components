@@ -8,6 +8,11 @@ use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 use Redis;
 
+use function array_fill;
+use function array_map;
+use function count;
+use function is_array;
+
 /**
  * Remove an item from the cache.
  */

@@ -12,6 +12,9 @@ use Hypervel\Testing\ParallelTesting;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_shift;
+use function touch;
+
 class DatabaseConnectionsTest extends DatabaseTestCase
 {
     protected static string $databaseDirectory;

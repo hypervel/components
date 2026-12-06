@@ -52,6 +52,16 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
 use UnexpectedValueException;
 
+use function array_values;
+use function func_get_args;
+use function get_class;
+use function json_encode;
+use function serialize;
+use function strlen;
+use function strtolower;
+use function strtoupper;
+use function unserialize;
+
 class RoutingRouteTest extends TestCase
 {
     public function testBasicDispatchingOfRoutes(): void

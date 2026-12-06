@@ -11,6 +11,9 @@ use Hypervel\Tests\Redis\Fixtures\FakeRedisClusterClient;
 use Hypervel\Tests\Redis\Fixtures\PhpRedisClusterConnectionStub;
 use RedisCluster;
 
+use function array_shift;
+use function time;
+
 class PruneTest extends RedisCacheTestCase
 {
     public function testPruneReturnsEmptyStatsWhenNoTagsFound(): void

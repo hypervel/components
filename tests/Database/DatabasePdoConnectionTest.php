@@ -37,6 +37,17 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 use WeakReference;
 
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function count;
+use function error_reporting;
+use function iterator_to_array;
+use function restore_error_handler;
+use function set_error_handler;
+use function str_starts_with;
+use function trigger_error;
+
 class DatabasePdoConnectionTest extends TestCase
 {
     use VerifiesDoubles;
@@ -788,6 +799,27 @@ class DatabasePdoConnectionTest extends TestCase
         $connection->statement('foo');
     }
 
+    public function testStrictPinPreservesTheFailedSessionAcrossNestedPins(): void
+    {
+        $failure = new PDOException('server has gone away');
+        $pdo = Double::for(PDO::class)->strict();
+        $pdo->expects('prepare')->times(2)->throws($failure);
+        $connection = new SQLiteConnection($pdo);
+        $connection->setReconnector(static fn (Connection $connection) => $connection->setPdo(new PDO('sqlite::memory:')));
+
+        try {
+            $connection->withPinnedSession(
+                fn () => $connection->withPinnedSession(fn () => $connection->scalar('select 42')),
+                reconnect: false,
+            );
+            $this->fail('A read from a lost pinned session must fail.');
+        } catch (QueryException $exception) {
+            $this->assertSame($failure, $exception->getPrevious());
+        }
+
+        $this->assertSame(42, $connection->withPinnedSession(fn () => $connection->scalar('select 42')));
+    }
+
     public function testQueryExceptionEmbedsBindingsByDefault(): void
     {
         foreach ([[], ['mask_bindings_in_exception_messages' => null]] as $config) {
@@ -957,6 +989,38 @@ class DatabasePdoConnectionTest extends TestCase
         $connection->withoutAffectingStickiness(fn (MySqlConnection $connection) => $connection->recordsHaveBeenModified());
 
         $this->assertFalse($connection->hasModifiedRecords());
+    }
+
+    public function testUsingReadPdoUsesReadPdoWhenSticky(): void
+    {
+        $writePdo = new PDOStub;
+        $readPdo = new PDOStub;
+        $connection = (new MySqlConnection($writePdo, config: ['sticky' => true]))->setReadPdo($readPdo);
+        $connection->recordsHaveBeenModified();
+
+        $this->assertSame($readPdo, $connection->usingReadPdo(fn ($connection) => $connection->getReadPdo()));
+        $this->assertSame($writePdo, $connection->getReadPdo());
+    }
+
+    public function testUsingReadPdoKeepsNewWritesWhenTheCallbackThrows(): void
+    {
+        $writePdo = new PDOStub;
+        $readPdo = new PDOStub;
+        $connection = (new MySqlConnection($writePdo, config: ['sticky' => true]))->setReadPdo($readPdo);
+        $failure = new RuntimeException;
+
+        try {
+            $connection->usingReadPdo(function ($connection) use ($writePdo, $failure): never {
+                $connection->recordsHaveBeenModified();
+                $this->assertSame($writePdo, $connection->getReadPdo());
+                throw $failure;
+            });
+            $this->fail('Expected the callback exception.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $this->assertSame($writePdo, $connection->getReadPdo());
     }
 
     public function testExplicitPhysicalCommitFailureLeavesTheTransactionCallerOwned(): void

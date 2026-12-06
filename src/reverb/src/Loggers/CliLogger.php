@@ -10,6 +10,10 @@ use Hypervel\Reverb\Console\Components\Message;
 use Hypervel\Reverb\Contracts\Logger;
 use Hypervel\Support\Str;
 
+use function is_string;
+use function json_decode;
+use function json_encode;
+
 class CliLogger implements Logger
 {
     /**

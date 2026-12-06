@@ -7,6 +7,14 @@ namespace Hypervel\Inertia\DevTools;
 use Hypervel\Inertia\DevTools\Data\PropType;
 use Hypervel\Support\Arr;
 
+use function array_keys;
+use function count;
+use function in_array;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function str_contains;
+
 class Collector
 {
     /** @var array<array-key, array<string, mixed>> */

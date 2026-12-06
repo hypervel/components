@@ -747,6 +747,27 @@ You may also pass a registered resource class or instance, which will automatica
 return Response::resourceLink(new WeatherForecastResource);
 ```
 
+Resource templates have no single URI to link, so pass the resolved URI string when linking to one of their resources.
+
+<a name="embedded-resource-responses"></a>
+#### Embedded Resource Responses
+
+To include a resource's contents directly in a tool or prompt response, use the `embeddedResource` method. The resource's `handle` method is called to read its contents, and the resource's annotations are merged with any you provide:
+
+```php
+return Response::embeddedResource(WeatherForecastResource::class);
+
+return Response::embeddedResource(UserFileResource::class, ['userId' => 42, 'fileId' => 'notes.md'], annotations: ['priority' => 0.8]);
+```
+
+For resource templates, the arguments are percent-encoded into the URI. The handler receives the variables matched from that URI, just as it would for a client reading the resource. Its request also includes the calling request's metadata. The handler must return exactly one content item. If it returns an error, that error is returned to the caller.
+
+You may also embed text or binary content under a URI without defining a resource by calling `asResource` on a text or blob response:
+
+```php
+return Response::text('# Standup Notes')->asResource('file:///notes/standup.md', 'text/markdown');
+```
+
 <a name="multiple-content-responses"></a>
 #### Multiple Content Responses
 
@@ -1244,6 +1265,8 @@ new UriTemplate('file://users/{userId}');
 new UriTemplate('file://users/{userId}/files/{fileId}');
 new UriTemplate('https://api.example.com/{version}/{resource}/{id}');
 ```
+
+When several placeholders share a URI segment, choose a separator that cannot occur in their URL-encoded values so the handler can distinguish them.
 
 <a name="accessing-template-variables"></a>
 #### Accessing Template Variables
@@ -1795,6 +1818,20 @@ class OperationsServer extends Server
 
 Invalid or duplicate skills are reported and skipped so they do not affect other skills or resources on the server.
 
+To serve instructions from a database or another source, register a skill built with `Skill::make` in your server's `boot` method. Use relative paths for its supporting files:
+
+```php
+protected function boot(): void
+{
+    $this->skills = [Skill::make(
+        name: 'deploy',
+        description: 'Deploy the application to staging.',
+        instructions: 'Follow the deployment checklist.',
+        files: ['references/checklist.md' => $this->deploymentChecklist()],
+    )];
+}
+```
+
 <a name="custom-skill-uris"></a>
 ### Custom Skill URIs
 
@@ -1966,6 +2003,8 @@ public function handle(Request $request): Response
 ```
 
 Capability objects declared as arrays (including empty objects such as `['sampling' => ['tools' => []]]`) evaluate to `true`. Boolean capability flags are returned as declared, so `['roots' => ['listChanged' => true]]` returns `true` for `roots.listChanged` while `['sampling' => ['enabled' => false]]` returns `false` for `sampling.enabled`. If a legacy client declares a capability only during initialization, `clientSupports` returns `false` for that capability on later requests.
+
+For an extension ID, use `$request->clientSupportsExtension(Extension::Ui)` with a case from `Hypervel\Mcp\Enums\Extension`, or pass the full ID as a string. Periods in an extension ID are part of its name.
 
 <a name="authentication"></a>
 ## Authentication

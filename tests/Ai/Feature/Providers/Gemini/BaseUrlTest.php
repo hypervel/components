@@ -10,6 +10,8 @@ use Hypervel\Tests\Ai\Fixtures\Agents\AssistantAgent;
 use Hypervel\Tests\Ai\Fixtures\GeminiHelpers;
 use Hypervel\Tests\Ai\TestCase;
 
+use function str_contains;
+
 class BaseUrlTest extends TestCase
 {
     use GeminiHelpers;

@@ -17,6 +17,10 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Facades\Event;
 use stdClass;
 
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+
 class ArrayDriver implements CanListStoredFeatures, CanSetManyFeaturesForScopes, Driver, HasFlushableCache
 {
     /**

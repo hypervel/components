@@ -14,6 +14,8 @@ use Hypervel\Testbench\TestCase;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 
+use function in_array;
+
 class MigratorTest extends TestCase
 {
     private BufferedOutput $output;

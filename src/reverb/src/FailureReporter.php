@@ -8,6 +8,8 @@ use Hypervel\Contracts\Debug\ExceptionHandler;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function error_log;
+
 class FailureReporter
 {
     /**

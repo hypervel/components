@@ -12,6 +12,8 @@ use Hypervel\Mcp\Server\Tool;
 use Hypervel\Support\Attributes\Unsupported;
 use InvalidArgumentException;
 
+use function array_replace;
+
 class Notification implements Content
 {
     use HasMeta;

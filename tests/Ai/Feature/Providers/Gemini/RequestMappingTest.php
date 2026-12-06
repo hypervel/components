@@ -18,6 +18,7 @@ use Hypervel\Tests\Ai\Fixtures\GeminiHelpers;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_merge;
 use function Hypervel\Tests\Ai\Fixtures\sentRequest;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';

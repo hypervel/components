@@ -18,6 +18,28 @@ use InvalidArgumentException;
 use LogicException;
 use RuntimeException;
 
+use function array_chunk;
+use function array_column;
+use function array_diff;
+use function array_filter;
+use function array_first;
+use function array_intersect;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_unique;
+use function array_values;
+use function call_user_func;
+use function count;
+use function explode;
+use function in_array;
+use function is_null;
+use function is_string;
+use function method_exists;
+use function str_replace;
+use function strtolower;
+use function ucfirst;
+
 class Builder
 {
     use Macroable;

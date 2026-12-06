@@ -6,6 +6,8 @@ namespace Hypervel\ObjectPool;
 
 use InvalidArgumentException;
 
+use function trim;
+
 final readonly class PoolDefinition
 {
     /**

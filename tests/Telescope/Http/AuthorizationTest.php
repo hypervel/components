@@ -12,6 +12,8 @@ use Hypervel\Telescope\Telescope;
 use Hypervel\Telescope\TelescopeApplicationServiceProvider;
 use Hypervel\Tests\Telescope\FeatureTestCase;
 
+use function array_merge;
+
 class AuthorizationTest extends FeatureTestCase
 {
     protected function getPackageProviders(ApplicationContract $app): array

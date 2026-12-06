@@ -18,9 +18,9 @@ namespace Hypervel\Support\Facades;
  * @method static mixed thenReturn()
  * @method static \Hypervel\Pipeline\Pipeline through(mixed $pipes)
  * @method static \Closure toClosure(\Closure $destination)
- * @method static mixed unless(mixed $value = null, null|callable $callback = null, null|callable $default = null)
+ * @method static ($callback is null ? ($default is null ? \Hypervel\Pipeline\Pipeline|\Hypervel\Support\HigherOrderWhenProxy<\Hypervel\Pipeline\Pipeline, bool>|TUnlessReturnType : \Hypervel\Pipeline\Pipeline|TUnlessReturnType) : \Hypervel\Pipeline\Pipeline|TUnlessReturnType) unless<TUnlessParameter, TUnlessReturnType = never>(null|\Closure(\Hypervel\Pipeline\Pipeline): TUnlessParameter|TUnlessParameter $value = null, null|callable(\Hypervel\Pipeline\Pipeline, TUnlessParameter): (null|TUnlessReturnType|void) $callback = null, null|callable(\Hypervel\Pipeline\Pipeline, TUnlessParameter): (null|TUnlessReturnType|void) $default = null)
  * @method static \Hypervel\Pipeline\Pipeline via(string $method)
- * @method static mixed when(mixed $value = null, null|callable $callback = null, null|callable $default = null)
+ * @method static ($callback is null ? ($default is null ? \Hypervel\Pipeline\Pipeline|\Hypervel\Support\HigherOrderWhenProxy<\Hypervel\Pipeline\Pipeline, bool>|TWhenReturnType : \Hypervel\Pipeline\Pipeline|TWhenReturnType) : \Hypervel\Pipeline\Pipeline|TWhenReturnType) when<TWhenParameter, TWhenReturnType = never>(null|\Closure(\Hypervel\Pipeline\Pipeline): TWhenParameter|TWhenParameter $value = null, null|callable(\Hypervel\Pipeline\Pipeline, TWhenParameter): (null|TWhenReturnType|void) $callback = null, null|callable(\Hypervel\Pipeline\Pipeline, TWhenParameter): (null|TWhenReturnType|void) $default = null)
  * @method static \Hypervel\Pipeline\Pipeline withinTransaction(\UnitEnum|string|false|null $withinTransaction = null)
  *
  * @see \Hypervel\Pipeline\Pipeline

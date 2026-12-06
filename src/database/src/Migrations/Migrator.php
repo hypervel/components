@@ -38,7 +38,31 @@ use ReflectionClass;
 use Throwable;
 use WeakReference;
 
+use function array_keys;
+use function array_merge;
+use function array_reverse;
+use function array_slice;
+use function array_unique;
+use function basename;
+use function call_user_func;
+use function class_exists;
+use function count;
+use function explode;
+use function get_class;
 use function Hypervel\Filesystem\glob_quote;
+use function implode;
+use function in_array;
+use function is_callable;
+use function is_dir;
+use function is_null;
+use function is_object;
+use function method_exists;
+use function microtime;
+use function realpath;
+use function round;
+use function spl_object_id;
+use function str_ends_with;
+use function str_replace;
 
 class Migrator
 {

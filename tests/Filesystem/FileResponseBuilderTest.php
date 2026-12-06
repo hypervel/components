@@ -25,6 +25,16 @@ use stdClass;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
+use function fwrite;
+use function in_array;
+use function rewind;
+use function str_repeat;
+use function stream_context_create;
+use function stream_context_get_options;
+use function stream_get_wrappers;
+use function strlen;
+use function substr;
+
 class FileResponseBuilderTest extends TestCase
 {
     use VerifiesDoubles;

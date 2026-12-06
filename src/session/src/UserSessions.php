@@ -7,6 +7,10 @@ namespace Hypervel\Session;
 use Hypervel\Session\Contracts\CanManageUserSessions;
 use Hypervel\Support\Collection;
 
+use function array_filter;
+use function array_unique;
+use function array_values;
+
 class UserSessions
 {
     /**

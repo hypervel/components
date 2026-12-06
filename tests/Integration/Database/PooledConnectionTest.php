@@ -44,6 +44,14 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 use WeakReference;
 
+use function array_replace_recursive;
+use function count;
+use function hrtime;
+use function is_int;
+use function str_replace;
+use function touch;
+use function usleep;
+
 /**
  * Tests for PooledConnection — the adapter that wraps a database Connection
  * for use with Hypervel's connection pool infrastructure.

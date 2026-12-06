@@ -15,6 +15,8 @@ use Hypervel\Support\Traits\Macroable;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function basename;
+
 class Attachment
 {
     use Macroable;

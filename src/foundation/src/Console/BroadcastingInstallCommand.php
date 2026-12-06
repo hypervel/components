@@ -14,11 +14,35 @@ use JsonException;
 use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function array_filter;
+use function array_keys;
+use function array_last;
+use function array_map;
+use function base64_encode;
+use function basename;
+use function bin2hex;
+use function dirname;
+use function explode;
+use function file_exists;
 use function Hypervel\Prompts\confirm;
 use function Hypervel\Prompts\note;
 use function Hypervel\Prompts\password;
 use function Hypervel\Prompts\select;
 use function Hypervel\Prompts\text;
+use function implode;
+use function is_array;
+use function json_decode;
+use function octdec;
+use function parse_url;
+use function preg_match_all;
+use function random_bytes;
+use function str_contains;
+use function str_replace;
+use function strlen;
+use function strrpos;
+use function strtolower;
+use function substr;
+use function trim;
 
 #[AsCommand(name: 'install:broadcasting')]
 class BroadcastingInstallCommand extends Command
@@ -57,7 +81,7 @@ class BroadcastingInstallCommand extends Command
     protected array $driverPackages = [
         'pusher' => ['pusher/pusher-php-server' => '*'],
         'ably' => ['ably/pubsub-server' => '*'],
-        'mercure' => ['symfony/mercure' => '^0.8', 'symfony/http-client' => '^8.1', 'web-token/jwt-library' => '^4.2.3'],
+        'mercure' => ['symfony/mercure' => '^0.8', 'symfony/http-client' => '^8.1', 'web-token/jwt-library' => '^4.3.1'],
     ];
 
     /**

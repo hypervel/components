@@ -26,6 +26,9 @@ use Swoole\Server;
 use Swoole\Timer;
 use Throwable;
 
+use function sprintf;
+use function unserialize;
+
 abstract class AbstractProcess implements ProcessInterface
 {
     public string $name = 'process';

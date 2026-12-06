@@ -12,6 +12,7 @@ use Sentry\Event;
 use Sentry\EventHint;
 use Sentry\State\Scope;
 
+use function compact;
 use function Sentry\withScope;
 
 class ExceptionContextIntegrationTest extends TestCase
@@ -27,6 +28,7 @@ class ExceptionContextIntegrationTest extends TestCase
     public function testInvoke(Exception $exception, ?array $expectedContext): void
     {
         withScope(function (Scope $scope) use ($exception, $expectedContext): void {
+            $scope->setExtra('order_id', 123);
             $event = Event::createEvent();
 
             $event = $scope->applyToEvent($event, EventHint::fromArray(compact('exception')));
@@ -36,6 +38,7 @@ class ExceptionContextIntegrationTest extends TestCase
             $exceptionContext = $event->getExtra()['exception_context'] ?? null;
 
             $this->assertSame($expectedContext, $exceptionContext);
+            $this->assertSame(123, $event->getExtra()['order_id']);
         });
     }
 

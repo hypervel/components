@@ -9,6 +9,8 @@ use Hypervel\Mcp\Server\Ui\Enums\Permission;
 use Hypervel\Mcp\Server\Ui\Permissions;
 use Hypervel\Tests\TestCase;
 
+use function json_encode;
+
 class PermissionsTest extends TestCase
 {
     public function testSerializesAsEmptyWhenNoPermissionsSet(): void

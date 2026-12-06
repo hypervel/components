@@ -13,6 +13,9 @@ use Hypervel\Database\Eloquent\JsonEncodingException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Facades\Crypt;
 
+use function is_array;
+use function json_last_error_msg;
+
 /**
  * @template TData of (BaseData&TransformableData)
  *

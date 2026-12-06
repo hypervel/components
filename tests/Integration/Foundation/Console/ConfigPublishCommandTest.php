@@ -17,6 +17,13 @@ use Symfony\Component\Console\Application as ConsoleApplication;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Finder\Finder;
 
+use function array_diff_key;
+use function basename;
+use function dirname;
+use function file_put_contents;
+use function is_file;
+use function sort;
+
 class ConfigPublishCommandTest extends \Hypervel\Testbench\TestCase
 {
     use InteractsWithPublishedFiles;
@@ -141,11 +148,11 @@ class ConfigPublishCommandTest extends \Hypervel\Testbench\TestCase
             file_get_contents($destination)
         );
 
-        // The stub must stay the framework app config without its provider and alias lists.
+        // The stub must stay the framework app config without its provider list.
         $framework = require $this->baseConfigPath . "/{$name}.php";
 
         $this->assertSame(
-            array_diff_key($framework, array_flip(['providers', 'aliases'])),
+            array_diff_key($framework, ['providers' => true]),
             require $destination
         );
     }
@@ -224,6 +231,17 @@ class ConfigPublishCommandTest extends \Hypervel\Testbench\TestCase
         $this->assertSame('existing destination', file_get_contents($destination));
         $this->assertSame(0640, fileperms($destination) & 0777);
         $this->assertStringNotContainsString("Published '{$name}' configuration file.", $tester->getDisplay());
+    }
+
+    public function testItCreatesTheConfigDirectoryWhenItDoesNotExist(): void
+    {
+        $this->app->useConfigPath($configPath = $this->app->basePath('config-missing'));
+
+        $this->beforeApplicationDestroyed(fn () => (new Filesystem)->deleteDirectory($configPath));
+
+        $this->artisan('config:publish', ['name' => 'queue'])->assertOk();
+
+        $this->assertFileExists($configPath . '/queue.php');
     }
 
     /**

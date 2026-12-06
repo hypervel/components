@@ -8,6 +8,9 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\SplPriorityQueue;
 use InvalidArgumentException;
 
+use function in_array;
+use function method_exists;
+
 /**
  * Registry of AST visitors used during proxy class generation.
  *

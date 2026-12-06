@@ -20,6 +20,26 @@ use InvalidArgumentException;
 use PhpOption\Option;
 use RuntimeException;
 
+use function addslashes;
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function array_slice;
+use function array_splice;
+use function array_values;
+use function clearstatcache;
+use function count;
+use function explode;
+use function implode;
+use function is_null;
+use function is_string;
+use function preg_match;
+use function realpath;
+use function str_contains;
+use function str_replace;
+use function str_starts_with;
+use function strtolower;
+
 class Env
 {
     /**

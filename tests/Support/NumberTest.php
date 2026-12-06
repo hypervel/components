@@ -14,6 +14,7 @@ use RuntimeException;
 
 use function Hypervel\Coroutine\parallel;
 use function Hypervel\Coroutine\run;
+use function usleep;
 
 #[RequiresPhpExtension('intl')]
 class NumberTest extends TestCase

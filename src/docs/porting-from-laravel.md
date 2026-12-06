@@ -193,6 +193,8 @@ Not every Laravel class has a one-for-one replacement. If a class or method is a
 
 Do not recreate missing Laravel framework internals or add local classes under `Hypervel` namespaces merely to make a mechanical namespace replacement pass. An intentional adapter around a public contract may be appropriate for an application-owned or third-party integration, but it should adapt that integration to Hypervel's documented API instead of imitating missing framework internals.
 
+Import facade and support classes by their namespace in PHP, or use `@use('Hypervel\Support\Facades\DB')` in Blade. Hypervel does not register global class shortcuts from `app.aliases` or Composer package discovery. A package can expose its namespaced facade directly.
+
 Replace Laravel's real-time facades (`Facades\...`) with [explicit facade classes](/docs/{{version}}/facades#how-facades-work) or dependency injection.
 
 <a name="type-declarations"></a>
@@ -670,6 +672,8 @@ Replace `laravel/passport` with `hypervel/passport` and the `Laravel\Passport` n
 
 The implicit and password grants are not available. Use authorization code with PKCE, the device grant, or Sanctum for first-party authentication. PKCE clients must use `S256`. Replace deprecated JSON API routes and repository helpers with application-owned routes using model relations and `ClientRepository::create*Client()`. Replace `clients()` with `oauthApps()` and revoke clients with `Client::revoke()`.
 
+For a stateless client or an unsaved client supplied by a resolver, keep the revoked client row to block the registration. Deleting it allows a still-valid identifier to register again under a new client key. See [Passport client registration](/docs/{{version}}/passport#managing-clients).
+
 Use Hypervel's migrations: clients use UUIDs, JSON columns use each database's supported JSON type, tokens record their user provider, and refresh tokens belong to a refresh-token family. Only guards using a token's provider accept it, and a client's configured provider restricts who may authorize it. Regenerate confidential client secrets, which now use SHA-256. Reissue Laravel access tokens, including personal access tokens: Hypervel requires a separate `client_id` claim and reserves `aud` for the token's audience. Custom token issuers and consumers must preserve that distinction. Laravel-issued authorization codes and refresh tokens cannot be decrypted, so users must authorize again. The API cookie is named `hypervel_token`. See [resource indicators](/docs/{{version}}/passport#resource-indicators).
 
 Remembered approvals use the `oauth_consents` table instead of being inferred from active tokens. Use `$user->oauthConsents()` to manage them: `forget()` requires consent next time without revoking credentials, while `revoke()` revokes the authorization and deletes its approval. If several authentication providers use the same user model, override `getProviderName()` explicitly; ambiguous provider inference now throws.
@@ -861,6 +865,8 @@ Custom non-PDO drivers that relied on generic exception messages for recovery mu
 
 MySQL and MariaDB connection configs must specify `strict` or `modes`; they cannot inherit the server's SQL mode implicitly. See [SQL mode configuration](/docs/{{version}}/database#mysql-and-mariadb-sql-modes).
 
+MySQL, MariaDB, and PostgreSQL connections emulate prepared statements unless `emulate_prepares` is `false`, and MySQL and MariaDB reject several statements in one call. Review code that depends on server-side prepares, `DB::unprepared` calls that send several statements, and unvalidated date strings in MySQL 8 queries; see [emulated prepares](/docs/{{version}}/database#emulated-prepares) and [unprepared statements](/docs/{{version}}/database#running-an-unprepared-statement).
+
 For schema dumps and loads over TLS, use MySQL command-line tools version 5.7.11 or later. When using MariaDB tools, enable certificate verification and configure a trusted CA; TLS with verification disabled is rejected. See [schema dump TLS connections](/docs/{{version}}/migrations#schema-dump-tls).
 
 SQLite JSON-path updates replace assigned objects and retain JSON null. Review any reliance on Laravel's object merging or null-key deletion when [updating JSON columns](/docs/{{version}}/queries#updating-json-columns).
@@ -918,6 +924,8 @@ Hypervel's Redis integration uses the PhpRedis extension exclusively. Its defaul
 
 Laravel's top-level `database.redis.clusters` configuration is also rejected. Each Hypervel Redis connection selects its standalone, Sentinel, or Cluster topology within the named connection, so begin with the matching Hypervel example instead of adapting Laravel's connection shape. Optional advanced members use their documented defaults when omitted. Hypervel does not support Laravel's `retry_interval` or `command_retries` settings and does not replay failed commands; configure PhpRedis connection retries with `max_retries`, `backoff_algorithm`, `backoff_base`, and `backoff_cap`. Configure Redis Cluster by adding a `cluster` array to a named Redis connection. See the [Redis configuration](/docs/{{version}}/redis#configuration) and [cluster documentation](/docs/{{version}}/redis#clusters).
 
+If your code calls `Redis::transaction($callback)` inside a pipeline, queue the transaction on the pipeline client with `multi()` and `exec()`. Run operations that need an immediate Redis result, such as limiter acquisition and queue reservation, outside any pipeline or transaction on the same connection. See [Redis transactions](/docs/{{version}}/redis#transactions).
+
 Redis connections use the application's event dispatcher; replace `setEventDispatcher()` and `unsetEventDispatcher()` calls with [command-event configuration](/docs/{{version}}/redis#redis-command-events). Call `Redis::enableEvents()` and `Redis::disableEvents()` only during boot, since they affect every request in the worker.
 
 <a name="cache"></a>
@@ -959,7 +967,7 @@ When dispatching batched jobs to a queue such as Redis or SQS inside a transacti
 
 Custom queue drivers whose job classes implement `Hypervel\Contracts\Queue\Job` directly must also implement `Hypervel\Contracts\Queue\JobLifecycleCallbacks` to run jobs that use `CountCrashesAsExceptions`; extending `Hypervel\Queue\Jobs\Job` provides it. See [counting worker crashes](/docs/{{version}}/queues#counting-worker-crashes) for the callback requirements.
 
-Timeouts unwind yielding job code with `Swoole\Coroutine\CanceledException`, starting its `catch` and `finally` blocks. Use `finally` for cleanup and rethrow cancellation from broad `catch (Exception)` or `catch (Throwable)` handlers. The worker gives canceled code a bounded wait; if the job is still unwinding when that wait ends, it terminates without waiting for cleanup or running the job's failure handling. `Worker::$killOnTimeout = false` instead waits for the job to unwind while other jobs continue. Failure callbacks receive `TimeoutExceededException`. Laravel can interrupt a PHP loop with a process alarm. In Hypervel, a job that never yields blocks timeout checks for the entire worker. See [worker timeouts](/docs/{{version}}/queues#worker-timeouts).
+Timeouts unwind interrupted job code with `Swoole\Coroutine\CanceledException`, starting its `catch` and `finally` blocks. Use `finally` for cleanup and rethrow cancellation from broad `catch (Exception)` or `catch (Throwable)` handlers. The worker gives canceled code a bounded wait; if the job is still unwinding when that wait ends, it terminates without waiting for cleanup or running the job's failure handling. `Worker::$killOnTimeout = false` instead waits for the job to unwind while other jobs continue. Failure callbacks receive `TimeoutExceededException`. See [worker timeouts](/docs/{{version}}/queues#worker-timeouts) for recovery behavior and limits.
 
 If you extend Horizon's `RedisQueue`, do not rely on `push()` calling your `pushRaw()` override. Override the protected `preparePayloadForPush()` method to prepare normal pushes, or `handlePayloadPushed()` to run code after Redis accepts the job. Direct calls to `pushRaw()` remain supported.
 

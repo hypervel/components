@@ -21,6 +21,12 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use stdClass;
 
+use function base64_encode;
+use function count;
+use function is_array;
+use function is_int;
+use function serialize;
+
 class CacheDatabaseStoreTest extends TestCase
 {
     use VerifiesDoubles;

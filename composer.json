@@ -31,6 +31,7 @@
         "ext-dom": "*",
         "ext-fileinfo": "*",
         "ext-filter": "*",
+        "ext-gmp": "*",
         "ext-intl": "*",
         "ext-mbstring": "*",
         "ext-openssl": "*",
@@ -59,8 +60,9 @@
         "google/protobuf": "^5.35",
         "guzzlehttp/psr7": "^3.1",
         "guzzlehttp/uri-template": "^1.0 || ^2.0",
-        "hypervel/guzzle": "^8.6.0.1",
+        "hypervel/guzzle": "^8.6.2.1",
         "hypervel/guzzle-promises": "^3.2",
+        "jeremykendall/php-domain-parser": "^6.4.1",
         "laravel/agent-detector": "^2.0.5",
         "laravel/serializable-closure": "^2.0.11",
         "lcobucci/jwt": "^5.7",
@@ -73,6 +75,7 @@
         "league/uri": "^7.6",
         "monolog/monolog": "^3.13",
         "nesbot/carbon": "^3.13.1",
+        "nette/php-generator": "^4.2.2",
         "nikic/php-parser": "^5.7",
         "nunomaduro/termwind": "^2.0",
         "nyholm/psr7": "^1.0",
@@ -83,6 +86,7 @@
         "open-telemetry/sem-conv": "^1.45",
         "paragonie/constant_time_encoding": "^3.1",
         "phpoption/phpoption": "^1.9",
+        "phpseclib/phpseclib": "^3.0.59",
         "phpstan/phpdoc-parser": "^2.3",
         "psr/clock": "^1.0",
         "psr/container": "^2.0.1",
@@ -91,6 +95,7 @@
         "psr/log": "^3.0",
         "psr/simple-cache": "^3.0",
         "psy/psysh": "dev-main",
+        "sebastian/diff": "^9.0",
         "sentry/sentry": "^4.38.0",
         "spomky-labs/otphp": "^11.0",
         "symfony/console": "^8.1.10",
@@ -136,7 +141,7 @@
         "opis/json-schema": "^2.6.0",
         "pda/pheanstalk": "^8.0.2",
         "phpstan/extension-installer": "^1.4.3",
-        "phpstan/phpstan": "^2.3.6",
+        "phpstan/phpstan": "^2.4.0",
         "phpstan/phpstan-deprecation-rules": "^2.0.5",
         "phpunit/phpunit": "~13.4.3",
         "pusher/pusher-php-server": "^7.2",
@@ -149,12 +154,13 @@
         "symfony/mercure": "^0.8",
         "symfony/postmark-mailer": "^8.1",
         "typesense/typesense-php": "^5.2",
-        "web-token/jwt-library": "^4.2.3"
+        "web-token/jwt-library": "^4.3.1"
     },
     "provide": {
         "ext-ftp": "*"
     },
     "replace": {
+        "hypervel/activity-log": "self.version",
         "hypervel/ai": "self.version",
         "hypervel/api-client": "self.version",
         "hypervel/attributes": "self.version",
@@ -180,6 +186,7 @@
         "hypervel/di": "self.version",
         "hypervel/docs": "self.version",
         "hypervel/doctor": "self.version",
+        "hypervel/domain-parser": "self.version",
         "hypervel/encryption": "self.version",
         "hypervel/engine": "self.version",
         "hypervel/events": "self.version",
@@ -195,6 +202,7 @@
         "hypervel/http-server": "self.version",
         "hypervel/image": "self.version",
         "hypervel/inertia": "self.version",
+        "hypervel/jmespath": "self.version",
         "hypervel/json-schema": "self.version",
         "hypervel/jwt": "self.version",
         "hypervel/log": "self.version",
@@ -204,6 +212,7 @@
         "hypervel/nested-set": "self.version",
         "hypervel/notifications": "self.version",
         "hypervel/object-pool": "self.version",
+        "hypervel/oidc": "self.version",
         "hypervel/opentelemetry": "self.version",
         "hypervel/pagination": "self.version",
         "hypervel/passkeys": "self.version",
@@ -224,6 +233,7 @@
         "hypervel/sanctum": "self.version",
         "hypervel/schema-parser": "self.version",
         "hypervel/scout": "self.version",
+        "hypervel/sdk-generator": "self.version",
         "hypervel/sentinel": "self.version",
         "hypervel/sentry": "self.version",
         "hypervel/server": "self.version",
@@ -232,8 +242,10 @@
         "hypervel/signal": "self.version",
         "hypervel/slack-notification-channel": "self.version",
         "hypervel/socialite": "self.version",
+        "hypervel/ssh": "self.version",
         "hypervel/support": "self.version",
         "hypervel/telescope": "self.version",
+        "hypervel/tenancy": "self.version",
         "hypervel/testbench": "self.version",
         "hypervel/testing": "self.version",
         "hypervel/tinker": "self.version",
@@ -243,18 +255,22 @@
         "hypervel/watcher": "self.version",
         "hypervel/wayfinder": "self.version",
         "hypervel/websocket-server": "self.version",
-        "hypervel/workbench": "self.version"
+        "hypervel/workbench": "self.version",
+        "hypervel/yaml": "self.version"
     },
     "conflict": {
         "aws/aws-sdk-php": "<3.369.1",
         "intervention/image": "<4.2 || >=5.0",
         "league/flysystem-ftp": "<3.13",
-        "league/flysystem-sftp-v3": "<3.13"
+        "league/flysystem-sftp-v3": "<3.13",
+        "spatie/laravel-activitylog": "*",
+        "web-token/jwt-library": "<4.3.1"
     },
     "minimum-stability": "stable",
     "prefer-stable": true,
     "autoload": {
         "psr-4": {
+            "Hypervel\\ActivityLog\\": "src/activity-log/src/",
             "Hypervel\\Ai\\": "src/ai/src/",
             "Hypervel\\ApiClient\\": "src/api-client/src/",
             "Hypervel\\Auth\\": "src/auth/src/",
@@ -276,6 +292,7 @@
             "Hypervel\\Database\\": "src/database/src/",
             "Hypervel\\Di\\": "src/di/src/",
             "Hypervel\\Doctor\\": "src/doctor/src/",
+            "Hypervel\\DomainParser\\": "src/domain-parser/src/",
             "Hypervel\\Encryption\\": "src/encryption/src/",
             "Hypervel\\Engine\\": "src/engine/src/",
             "Hypervel\\Events\\": "src/events/src/",
@@ -290,6 +307,7 @@
             "Hypervel\\Http\\": "src/http/src/",
             "Hypervel\\Image\\": "src/image/src/",
             "Hypervel\\Inertia\\": "src/inertia/src/",
+            "Hypervel\\JmesPath\\": "src/jmespath/src/",
             "Hypervel\\JsonSchema\\": "src/json-schema/src/",
             "Hypervel\\Jwt\\": "src/jwt/src/",
             "Hypervel\\Log\\": "src/log/src/",
@@ -301,6 +319,8 @@
                 "src/slack-notification-channel/src/"
             ],
             "Hypervel\\ObjectPool\\": "src/object-pool/src/",
+            "Hypervel\\Oidc\\": "src/oidc/src/",
+            "Hypervel\\Oidc\\Database\\Factories\\": "src/oidc/database/factories/",
             "Hypervel\\OpenTelemetry\\": "src/opentelemetry/src/",
             "Hypervel\\Pagination\\": "src/pagination/src/",
             "Hypervel\\Passkeys\\": "src/passkeys/src/",
@@ -321,6 +341,7 @@
             "Hypervel\\Sanctum\\": "src/sanctum/src/",
             "Hypervel\\SchemaParser\\": "src/schema-parser/src/",
             "Hypervel\\Scout\\": "src/scout/src/",
+            "Hypervel\\SdkGenerator\\": "src/sdk-generator/src/",
             "Hypervel\\Sentinel\\": "src/sentinel/src/",
             "Hypervel\\Sentry\\": "src/sentry/src/",
             "Hypervel\\ServerProcess\\": "src/server-process/src/",
@@ -328,6 +349,7 @@
             "Hypervel\\Session\\": "src/session/src/",
             "Hypervel\\Signal\\": "src/signal/src/",
             "Hypervel\\Socialite\\": "src/socialite/src/",
+            "Hypervel\\Ssh\\": "src/ssh/src/",
             "Hypervel\\Support\\": [
                 "src/attributes/src/",
                 "src/collections/src/",
@@ -338,6 +360,8 @@
             ],
             "Hypervel\\Telescope\\": "src/telescope/src/",
             "Hypervel\\Telescope\\Database\\Factories\\": "src/telescope/database/factories/",
+            "Hypervel\\Tenancy\\Database\\Seeders\\": "src/tenancy/database/seeders/",
+            "Hypervel\\Tenancy\\": "src/tenancy/src/",
             "Hypervel\\Testbench\\": "src/testbench/src/",
             "Hypervel\\Testing\\": "src/testing/src/",
             "Hypervel\\Tinker\\": "src/tinker/src/",
@@ -347,9 +371,11 @@
             "Hypervel\\Watcher\\": "src/watcher/src/",
             "Hypervel\\Wayfinder\\": "src/wayfinder/src/",
             "Hypervel\\WebSocketServer\\": "src/websocket-server/src/",
-            "Hypervel\\Workbench\\": "src/workbench/src/"
+            "Hypervel\\Workbench\\": "src/workbench/src/",
+            "Hypervel\\Yaml\\": "src/yaml/src/"
         },
         "files": [
+            "src/activity-log/src/helpers.php",
             "src/ai/src/functions.php",
             "src/coordinator/src/functions.php",
             "src/coroutine/src/functions.php",
@@ -368,12 +394,18 @@
             "src/support/src/functions.php",
             "src/support/src/helpers.php",
             "src/inertia/src/helpers.php",
+            "src/tenancy/src/helpers.php",
             "src/testbench/src/functions.php"
         ]
     },
     "autoload-dev": {
         "psr-4": {
             "Hypervel\\Tests\\": "tests/",
+            "Hypervel\\Tests\\SdkGenerator\\Fixtures\\AnalysedSdk\\": [
+                "types/SdkGenerator/AnalysedSdk/src/",
+                "types/SdkGenerator/AnalysedSdk/generated/"
+            ],
+            "Hypervel\\Tests\\SdkGenerator\\Fixtures\\ExternalSdk\\": "tests/SdkGenerator/Fixtures/ExternalSdk/src/",
             "Workbench\\App\\": "src/testbench/workbench/app/",
             "Workbench\\Database\\Factories\\": "src/testbench/workbench/database/factories/",
             "Workbench\\Database\\Seeders\\": "src/testbench/workbench/database/seeders/"
@@ -399,6 +431,7 @@
     },
     "bin": [
         "src/facade-documenter/facade.php",
+        "src/sdk-generator/bin/hypervel-sdk",
         "src/testbench/bin/testbench"
     ],
     "config": {
@@ -411,7 +444,14 @@
         "policy": {
             "cooldown": {
                 "period": "1 day",
-                "ignore": ["hypervel/guzzle", "hypervel/guzzle-promises"]
+                "ignore": {
+                    "hypervel/guzzle": null,
+                    "hypervel/guzzle-promises": null,
+                    "web-token/jwt-library": {
+                        "constraint": "4.3.1",
+                        "reason": "Allow the patched release while earlier versions are blocked by security advisories."
+                    }
+                }
             }
         }
     },
@@ -420,16 +460,8 @@
             "dev-main": "0.4-dev"
         },
         "hypervel": {
-            "aliases": {
-                "Feature": "Hypervel\\Pennant\\Feature",
-                "Head": "Hypervel\\Head\\Facades\\Head",
-                "Mcp": "Hypervel\\Mcp\\Facades\\Mcp",
-                "OpenTelemetry": "Hypervel\\OpenTelemetry\\Facades\\OpenTelemetry",
-                "Saloon": "Hypervel\\Saloon\\Facades\\Saloon",
-                "Sentry": "Hypervel\\Sentry\\Facade",
-                "Socialite": "Hypervel\\Socialite\\Socialite"
-            },
             "providers": [
+                "Hypervel\\ActivityLog\\ActivityLogServiceProvider",
                 "Hypervel\\Ai\\AiServiceProvider",
                 "Hypervel\\Auth\\AuthServiceProvider",
                 "Hypervel\\Auth\\Passwords\\PasswordResetServiceProvider",
@@ -442,6 +474,7 @@
                 "Hypervel\\Data\\DataServiceProvider",
                 "Hypervel\\Database\\DatabaseServiceProvider",
                 "Hypervel\\Doctor\\DoctorServiceProvider",
+                "Hypervel\\DomainParser\\DomainParserServiceProvider",
                 "Hypervel\\Encryption\\EncryptionServiceProvider",
                 "Hypervel\\Engine\\EngineServiceProvider",
                 "Hypervel\\Events\\EventServiceProvider",
@@ -452,6 +485,7 @@
                 "Hypervel\\Http\\HttpServiceProvider",
                 "Hypervel\\Image\\ImageServiceProvider",
                 "Hypervel\\Inertia\\InertiaServiceProvider",
+                "Hypervel\\JmesPath\\JmesPathServiceProvider",
                 "Hypervel\\Jwt\\JwtServiceProvider",
                 "Hypervel\\Log\\Context\\ContextServiceProvider",
                 "Hypervel\\Log\\LogServiceProvider",
@@ -467,6 +501,7 @@
                 "Hypervel\\Fortify\\FortifyServiceProvider",
                 "Hypervel\\Grpc\\GrpcServiceProvider",
                 "Hypervel\\Passport\\PassportServiceProvider",
+                "Hypervel\\Oidc\\OidcServiceProvider",
                 "Hypervel\\Pennant\\PennantServiceProvider",
                 "Hypervel\\Permission\\PermissionServiceProvider",
                 "Hypervel\\Pipeline\\PipelineServiceProvider",
@@ -482,6 +517,7 @@
                 "Hypervel\\Session\\SessionServiceProvider",
                 "Hypervel\\Signal\\SignalServiceProvider",
                 "Hypervel\\Socialite\\SocialiteServiceProvider",
+                "Hypervel\\Ssh\\SshServiceProvider",
                 "Hypervel\\Testbench\\TestbenchServiceProvider",
                 "Hypervel\\Testing\\TestingServiceProvider",
                 "Hypervel\\Tinker\\TinkerServiceProvider",
@@ -512,6 +548,7 @@
         ],
         "check": [
             "@check:skeleton-config",
+            "@check:native-functions",
             "@test",
             "@test:phpstan",
             "@test:testbench",
@@ -519,9 +556,11 @@
             "@analyse",
             "@lint"
         ],
+        "check:native-functions": "@php bin/native-functions/sync.php --check",
         "check:skeleton-config": "@php bin/sync-skeleton-config/sync.php --check",
         "facade": "php -f src/facade-documenter/facade.php --",
         "fix": [
+            "@sync:native-functions",
             "@lint:fix",
             "@sync:skeleton-config",
             "@analyse",
@@ -542,6 +581,7 @@
         "lint:skeletons": "@composer --working-dir=skeletons/hypervel lint",
         "lint:skeletons:fix": "@composer --working-dir=skeletons/hypervel lint:fix",
         "sync:grpc-health": "php src/grpc/resources/proto/sync-health-protocol.php",
+        "sync:native-functions": "@php bin/native-functions/sync.php",
         "sync:skeleton-config": "@php bin/sync-skeleton-config/sync.php",
         "test": [
             "Composer\\Config::disableProcessTimeout",

@@ -15,6 +15,8 @@ use Hypervel\ObjectPool\PoolProxy;
 use RuntimeException;
 use Throwable;
 
+use function method_exists;
+
 class FilesystemPoolProxy extends PoolProxy implements Cloud
 {
     use InteractsWithPooledFilesystem;

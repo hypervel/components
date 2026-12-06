@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Sentry\Profiling;
 
+use function array_key_last;
+use function array_slice;
+use function serialize;
+
 /**
  * @internal
  */

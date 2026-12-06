@@ -36,6 +36,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use SensitiveParameterValue;
 use Symfony\Component\Uid\Uuid;
 
+use function array_filter;
+use function array_key_exists;
+use function array_values;
+use function ini_set;
+
 class JwtManagerTest extends TestCase
 {
     use VerifiesDoubles;

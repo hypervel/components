@@ -44,6 +44,7 @@ use OpenTelemetry\SDK\Trace\TracerProviderInterface;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function array_map;
 use function Hypervel\Coroutine\go;
 
 class OpenTelemetryManagerTest extends TestCase

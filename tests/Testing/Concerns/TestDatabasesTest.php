@@ -18,6 +18,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
 
+use function array_replace;
+
 class TestDatabasesTest extends TestCase
 {
     use VerifiesDoubles;

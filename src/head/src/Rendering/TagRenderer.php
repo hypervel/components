@@ -6,6 +6,15 @@ namespace Hypervel\Head\Rendering;
 
 use InvalidArgumentException;
 
+use function hash;
+use function implode;
+use function is_null;
+use function json_encode;
+use function preg_match;
+use function serialize;
+use function strtolower;
+use function substr;
+
 class TagRenderer
 {
     /**

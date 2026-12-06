@@ -7,6 +7,8 @@ namespace Hypervel\Mcp\Client\OAuth;
 use Hypervel\Mcp\Client\OAuth\Enums\TokenEndpointAuthMethod;
 use SensitiveParameter;
 
+use function time;
+
 class TokenSet
 {
     /**

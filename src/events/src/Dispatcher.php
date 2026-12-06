@@ -58,7 +58,29 @@ use ReflectionException;
 use Throwable;
 use UnitEnum;
 
+use function array_map;
+use function array_merge;
+use function array_push;
+use function array_values;
+use function call_user_func;
+use function class_exists;
+use function class_implements;
+use function func_get_args;
+use function get_class;
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function interface_exists;
+use function is_a;
+use function is_array;
+use function is_null;
+use function is_object;
+use function is_string;
+use function method_exists;
+use function preg_match;
+use function preg_quote;
+use function property_exists;
+use function str_contains;
+use function str_replace;
 
 class Dispatcher implements DispatcherContract
 {
@@ -437,10 +459,7 @@ class Dispatcher implements DispatcherContract
         // When the given "event" is actually an object, we will assume it is an event
         // object, and use the class as the event name and this event itself as the
         // payload to the handler, which makes object-based events quite simple.
-        [$isEventObject, $parsedEvent, $parsedPayload] = [
-            is_object($event),
-            ...$this->parseEventAndPayload($event, $payload),
-        ];
+        [$parsedEvent, $parsedPayload] = $this->parseEventAndPayload($event, $payload);
 
         // Unlike Laravel, marked events skip deferral. Connection lifecycle events use this, since
         // delayed setup or cleanup could act on the connection's next borrower.
@@ -458,7 +477,7 @@ class Dispatcher implements DispatcherContract
         // If the event is not intended to be dispatched unless the current database
         // transaction is successful, we'll register a callback which will handle
         // dispatching this event on the next successful DB transaction commit.
-        if ($isEventObject
+        if (is_object($event)
             && $parsedPayload[0] instanceof ShouldDispatchAfterCommit
             && ! is_null($transactions = $this->resolveTransactionManager())) {
             $transactions->addCallback(function () use ($parsedEvent, $parsedPayload, $halt) {
@@ -466,6 +485,19 @@ class Dispatcher implements DispatcherContract
             });
 
             return null;
+        }
+
+        // Unlike Laravel, an event that nothing can receive returns here: a model fires one for each
+        // row it hydrates. Any wildcard or interface listener sends every event down the usual path,
+        // as does a subclass, which may supply listeners of its own.
+        if (static::class === self::class
+            && ! isset($this->listeners[$parsedEvent])
+            && ! isset($this->observers[$parsedEvent])
+            && $this->wildcards === []
+            && $this->observerWildcards === []
+            && $this->interfaceListeners === []
+            && ! (($parsedPayload[0] ?? null) instanceof ShouldBroadcast)) {
+            return $halt ? null : [];
         }
 
         return $this->invokeListenersAndObservers($parsedEvent, $parsedPayload, $halt);
@@ -577,7 +609,7 @@ class Dispatcher implements DispatcherContract
     protected function parseEventAndPayload(object|string $event, mixed $payload): array
     {
         if (is_object($event)) {
-            [$payload, $event] = [[$event], get_class($event)];
+            return [$event::class, [$event]];
         }
 
         return [$event, Arr::wrap($payload)];

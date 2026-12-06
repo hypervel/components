@@ -18,6 +18,10 @@ use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 
+use function hash;
+use function str_repeat;
+use function strlen;
+
 class CacheStorageTest extends TestCase
 {
     use VerifiesDoubles;

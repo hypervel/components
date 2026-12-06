@@ -15,6 +15,24 @@ use Hypervel\Support\InteractsWithTime;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 
+use function array_chunk;
+use function array_column;
+use function array_diff;
+use function array_keys;
+use function array_map;
+use function array_values;
+use function ceil;
+use function count;
+use function end;
+use function implode;
+use function in_array;
+use function json_decode;
+use function max;
+use function mb_substr;
+use function min;
+use function random_int;
+use function usort;
+
 class DatabaseOutboxRepository
 {
     use InsertsDatabaseRows;

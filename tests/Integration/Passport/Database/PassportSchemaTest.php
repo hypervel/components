@@ -17,11 +17,18 @@ use Hypervel\Passport\SigningKey;
 use Hypervel\Passport\Token;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\TestCase;
 use PDO;
 use PHPUnit\Framework\Attributes\TestWith;
+
+use function array_merge;
+use function basename;
+use function count;
+use function dirname;
+use function sprintf;
 
 #[ResetRefreshDatabaseState]
 class PassportSchemaTest extends TestCase
@@ -34,6 +41,14 @@ class PassportSchemaTest extends TestCase
     protected function getPackageProviders(Application $app): array
     {
         return [PassportServiceProvider::class];
+    }
+
+    /**
+     * Use native prepares on MySQL, where the placeholder limit applies.
+     */
+    protected function useNativePrepares(Application $app): void
+    {
+        $app->make('config')->set('database.connections.mysql.emulate_prepares', false);
     }
 
     /**
@@ -57,6 +72,7 @@ class PassportSchemaTest extends TestCase
     }
 
     #[RequiresDatabase('mysql')]
+    #[DefineEnvironment('useNativePrepares')]
     public function testCachedMutationOffsetsDoNotBecomeOversizedBindingLists(): void
     {
         $client = Client::factory()->create();
@@ -128,8 +144,7 @@ class PassportSchemaTest extends TestCase
     {
         $jsonType = match (DB::connection()->getDriverName()) {
             'pgsql' => 'jsonb',
-            'mysql' => 'json',
-            'mariadb' => 'longtext',
+            'mysql', 'mariadb' => 'json',
             'sqlite' => 'text',
         };
 

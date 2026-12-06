@@ -24,6 +24,10 @@ use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\RawMessage;
 
+use function base64_decode;
+use function base64_encode;
+use function json_decode;
+
 class MailSesV2TransportTest extends TestCase
 {
     // REMOVED: Laravel's SES v1 transport tests. Hypervel supports SES v2 only.

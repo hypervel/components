@@ -8,6 +8,9 @@ use Hypervel\Contracts\Process\ProcessResult;
 use Hypervel\Support\Collection;
 use Symfony\Component\Process\Process;
 
+use function is_array;
+use function rtrim;
+
 class FakeProcessDescription
 {
     /**

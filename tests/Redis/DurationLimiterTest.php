@@ -22,6 +22,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use Redis;
 
+use function time;
+
 /**
  * Tests for DurationLimiter.
  *
@@ -219,7 +221,10 @@ class DurationLimiterTest extends TestCase
      */
     private function mockRedis(): RedisProxy&DoubleInterface
     {
-        return Double::for(RedisProxy::class)->strict();
+        $redis = Double::for(RedisProxy::class)->strict();
+        $redis->allows('ensureNotQueueing');
+
+        return $redis;
     }
 
     /**

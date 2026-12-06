@@ -31,6 +31,13 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use TypeError;
 use WeakReference;
 
+use function base64_encode;
+use function ftell;
+use function fwrite;
+use function gc_disable;
+use function gc_enable;
+use function rewind;
+
 class ImageManagerTest extends TestCase
 {
     use VerifiesDoubles;

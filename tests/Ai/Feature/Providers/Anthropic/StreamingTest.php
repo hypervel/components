@@ -41,7 +41,16 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use stdClass;
 
+use function array_filter;
+use function array_key_exists;
+use function array_map;
+use function array_search;
+use function array_values;
+use function end;
 use function Hypervel\Tests\Ai\Fixtures\toolInputEvents;
+use function implode;
+use function iterator_to_array;
+use function json_decode;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';
 
@@ -972,6 +981,26 @@ class StreamingTest extends TestCase
             $this->assertSame('The provider stream ended before the response was complete.', $exception->getMessage());
             $this->assertEquals(new TextUsage(10, 0), $exception->error?->usage);
         }
+    }
+
+    public function testALaterMessageDeltaWithoutAStopReasonKeepsTheStopReason(): void
+    {
+        Http::fake(['api.anthropic.com/*' => Http::response(
+            body: $this->ssePayload([
+                $this->messageStart(),
+                $this->contentBlockStart(0, ['type' => 'text', 'text' => '']),
+                $this->contentBlockDelta(0, ['type' => 'text_delta', 'text' => 'Hello']),
+                $this->contentBlockStop(0),
+                $this->messageDelta('end_turn', 5),
+                ['type' => 'message_delta', 'delta' => [], 'usage' => ['output_tokens' => 7]],
+            ]),
+            headers: ['Content-Type' => 'text/event-stream'],
+        )]);
+
+        $events = $this->collectStreamEvents();
+
+        $this->assertInstanceOf(StreamEnd::class, end($events));
+        $this->assertSame(FinishReason::Stop->value, end($events)->reason);
     }
 
     public function testStreamingCapturesInputTokensFromMessageStart(): void

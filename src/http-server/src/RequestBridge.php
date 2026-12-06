@@ -8,6 +8,20 @@ use Hypervel\Http\Request;
 use Hypervel\Http\UploadedFile;
 use Swoole\Http\Request as SwooleRequest;
 
+use function array_keys;
+use function base64_decode;
+use function base64_encode;
+use function count;
+use function explode;
+use function is_array;
+use function is_string;
+use function str_contains;
+use function str_replace;
+use function stripos;
+use function strpos;
+use function strtoupper;
+use function substr;
+
 class RequestBridge
 {
     /**
@@ -48,7 +62,8 @@ class RequestBridge
 
         // As in Request::createFromBase() and Laravel's capture(), a JSON payload fills the
         // request bag, which then doubles as the JSON cache, so post() reads it too.
-        if ($request->isJson()) {
+        // A JSON request always carries a content type, so most bodiless requests skip reading and searching it.
+        if ($headers->has('CONTENT_TYPE') && $request->isJson()) {
             $request->request->replace($request->json()->all());
             $request->setJson($request->request);
         }
@@ -64,7 +79,8 @@ class RequestBridge
         $headerBag = new RequestHeaderBag($headers);
 
         foreach (['CONTENT_TYPE', 'CONTENT_LENGTH', 'CONTENT_MD5'] as $name) {
-            if (! $headerBag->has($name) && isset($server[$name]) && $server[$name] !== '') {
+            // The server value is the cheaper test and is absent on most requests without a body.
+            if (isset($server[$name]) && $server[$name] !== '' && ! $headerBag->has($name)) {
                 $headerBag->set($name, $server[$name]);
             }
         }

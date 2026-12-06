@@ -10,6 +10,21 @@ use Hypervel\Grpc\Status;
 use Hypervel\Grpc\StatusCode;
 use Throwable;
 
+use function array_key_exists;
+use function base64_decode;
+use function base64_encode;
+use function chr;
+use function hexdec;
+use function is_string;
+use function ord;
+use function preg_match;
+use function rtrim;
+use function sprintf;
+use function str_contains;
+use function str_repeat;
+use function strlen;
+use function substr;
+
 /**
  * @internal
  */

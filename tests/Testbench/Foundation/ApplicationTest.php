@@ -31,10 +31,23 @@ use Symfony\Component\Process\Process;
 use Throwable;
 use Workbench\App\Providers\AppServiceProvider;
 
+use function date_default_timezone_get;
+use function date_default_timezone_set;
+use function dirname;
+use function get_class;
+use function get_error_handler;
+use function get_exception_handler;
 use function Hypervel\Support\php_binary;
 use function Hypervel\Testbench\default_migration_path;
 use function Hypervel\Testbench\default_skeleton_path;
 use function Hypervel\Testbench\package_path;
+use function in_array;
+use function realpath;
+use function restore_error_handler;
+use function restore_exception_handler;
+use function set_error_handler;
+use function set_exception_handler;
+use function substr_count;
 
 class ApplicationTest extends TestCase
 {

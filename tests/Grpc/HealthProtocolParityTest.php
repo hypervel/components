@@ -9,6 +9,11 @@ use Hypervel\Grpc\Health\HealthService;
 use Hypervel\Tests\TestCase;
 use ReflectionMethod;
 
+use function dirname;
+use function lcfirst;
+use function method_exists;
+use function preg_match_all;
+
 class HealthProtocolParityTest extends TestCase
 {
     public function testEveryProtocolRpcHasAuthoredClientServiceAndRouteSupport(): void

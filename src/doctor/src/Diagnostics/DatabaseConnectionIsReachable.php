@@ -17,6 +17,11 @@ use Hypervel\Doctor\Support\Configured;
 use PDO;
 use Throwable;
 
+use function array_replace;
+use function array_values;
+use function implode;
+use function is_array;
+
 class DatabaseConnectionIsReachable extends Diagnostic
 {
     private const int CONNECTION_TIMEOUT_SECONDS = 2;

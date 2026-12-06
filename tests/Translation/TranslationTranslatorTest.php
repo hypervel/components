@@ -25,6 +25,9 @@ use RuntimeException;
 use stdClass;
 use TypeError;
 
+use function array_map;
+use function array_sum;
+
 class TranslationTranslatorTest extends TestCase
 {
     use VerifiesDoubles;

@@ -60,6 +60,7 @@
     - [Ignoring Missing Models](#ignoring-missing-models)
     - [Pruning Failed Jobs](#pruning-failed-jobs)
     - [Disabling Failed Job Storage](#disabling-failed-job-storage)
+    - [Reporting Job Exceptions](#reporting-job-exceptions)
     - [Failed Job Events](#failed-job-events)
 - [Clearing Jobs From Queues](#clearing-jobs-from-queues)
 - [Monitoring Your Queues](#monitoring-your-queues)
@@ -2072,7 +2073,7 @@ php artisan queue:work --timeout=30
 
 If the job exceeds its maximum attempts by continually timing out, it will be marked as failed.
 
-Hypervel checks for timed out jobs using a coroutine timer. See [worker timeouts](#worker-timeouts) for cancellation and recovery behavior. You may configure how often the worker checks running jobs using the `--monitor-interval` option:
+Hypervel checks for timed out jobs using a coroutine timer. The worker can also recover when PHP code blocks that timer. See [worker timeouts](#worker-timeouts) for cancellation and recovery behavior. You may configure how often the worker checks running jobs using the `--monitor-interval` option:
 
 ```shell
 php artisan queue:work --monitor-interval=1
@@ -3184,9 +3185,17 @@ php artisan queue:work --monitor-interval=1
 
 By default, a timeout stops the worker process, including its other running jobs. The worker stops accepting new jobs, notifies the timed-out job's [`Interruptible` handler](#reacting-to-worker-signals), and cancels its coroutine with `Swoole\Coroutine\CanceledException`. It waits up to `max(1, monitorInterval) + 1` seconds (two seconds by default) for the canceled code to finish before applying the job's failure settings. While the event loop remains responsive, yielding failure callbacks may then run to completion; this cancellation wait does not limit the job's `failed` method.
 
-Use `finally` for cleanup and rethrow cancellation if caught. `CanceledException` extends `Exception`, so a broad `catch (Exception)` also catches it. If job code catches cancellation and completes, releases, or fails the attempt during cleanup, the worker preserves that outcome. If the coroutine remains active after the wait, the worker terminates without running failure handling concurrently with it. A remaining reservation becomes available again normally, but `FailOnTimeout`, ordinary exception counting, and failure callbacks cannot run on that path.
+Use `finally` for cleanup and rethrow cancellation if caught. `CanceledException` extends `Exception`, so a broad `catch (Exception)` also catches it. If the job explicitly deletes, releases, or fails the attempt during cleanup, the worker preserves that outcome. If it simply catches cancellation and returns, the worker applies the job's timeout policy. Its chain does not advance and its batch does not record a success.
 
-A job that blocks the event loop also blocks timeout checks and every other job in that worker. While blocked, the worker cannot act on stop signals, `--max-time`, `--max-jobs`, or `queue:restart`. If a job never yields or finishes, the worker needs an external restart. Deployments that need automatic recovery should use a health check that detects a lack of progress.
+If the coroutine remains active after the wait, the worker terminates without running failure handling concurrently with it. A remaining reservation becomes available again normally, but `FailOnTimeout`, ordinary exception counting, and failure callbacks cannot run on that path.
+
+The `queue:work` and `horizon:work` daemon commands install a CPU-time alarm before the coroutine runtime starts so they can recover when PHP code blocks the event loop past a job's timeout. While the worker is already handling a timeout, blocking the loop for just over a second can also start recovery. A job blocking the loop in its own coroutine receives `CanceledException`. Its cleanup may already be running when the monitor calls `interrupted(SIGALRM)` for the timed-out attempt.
+
+If a job is interrupted because another job timed out, it keeps its reservation even if it catches cancellation and returns. If the monitor later declares its own timeout, the worker applies that job's timeout policy. Any release, deletion, or failure the job performs during cleanup still applies.
+
+Once recovery starts, the worker stops accepting jobs and sets a deadline of `max(1, monitorInterval) + 1` seconds for cleanup and failure callbacks. If PHP blocks the loop again, the worker terminates when a subsequent CPU-time check observes that deadline. Attempts still reserved when the worker exits become available through the queue's normal reservation expiry.
+
+The alarm checks once per second of user CPU time across the worker's threads. Idle time does not advance it, and a CPU quota can delay detection. A native call that never returns can still require an external restart. Recovery uses the process virtual timer and `SIGVTALRM`. If your application has installed a handler or ignored this signal through PCNTL, the worker leaves it in place and relies on the coroutine monitor. For a custom daemon entry point, wrap the call that starts the coroutine runtime in `Worker::withBlockedLoopRecovery`.
 
 To cancel only the timed-out job and keep the worker running, set the following property during application boot:
 
@@ -3196,7 +3205,7 @@ use Hypervel\Queue\Worker;
 Worker::$killOnTimeout = false;
 ```
 
-In this mode, the job also receives `Swoole\Coroutine\CanceledException`. Once its code unwinds, the worker handles the timeout using the job's normal retry, backoff, and failure settings, including `FailOnTimeout`, and reports a `Hypervel\Queue\TimeoutExceededException`. Other jobs continue running. Once job execution finishes, the worker's failure handling and completion listeners finish without further timeout cancellation. A job that swallows cancellation and continues running keeps its concurrency slot.
+In this mode, the job must yield to the event loop for the worker to detect its timeout and deliver `Swoole\Coroutine\CanceledException`. Unless the job explicitly deletes, releases, or fails the attempt, the worker applies its normal retry, backoff, and failure settings, including `FailOnTimeout`, and reports a `Hypervel\Queue\TimeoutExceededException`. This also applies when the job catches cancellation and returns. Other jobs continue running. Once job execution finishes, the worker's failure handling and completion listeners finish without further timeout cancellation. A job that swallows cancellation and continues running keeps its concurrency slot.
 
 > [!WARNING]
 > Keep `--timeout` comfortably shorter than `retry_after`, with room for the monitor interval, cancellation, and failure cleanup. A timeout is not a guarantee that cleanup or process termination finishes before the reservation expires. Jobs may be delivered again after a worker stops, so make jobs safe to retry and set timeouts on external calls as well.
@@ -3646,6 +3655,23 @@ You may instruct Hypervel to discard failed jobs without storing them by setting
 
 ```ini
 QUEUE_FAILED_DRIVER=null
+```
+
+<a name="reporting-job-exceptions"></a>
+### Reporting Job Exceptions
+
+By default, the queue worker reports job exceptions to your application's exception handler, even when the job will be retried. You may customize reporting by calling `Worker::reportUsing` in the `boot` method of a service provider. For example, to report an exception only when the job has failed permanently:
+
+```php
+use Hypervel\Contracts\Queue\Job;
+use Hypervel\Queue\Worker;
+use Throwable;
+
+Worker::reportUsing(function (Throwable $exception, Job $job): void {
+    if ($job->hasFailed()) {
+        report($exception);
+    }
+});
 ```
 
 <a name="failed-job-events"></a>
@@ -4242,7 +4268,7 @@ When an interrupting signal is delivered to running jobs, Hypervel dispatches a 
 
 Queue workers also dispatch a `WorkerStopping` event before they stop. You may register a listener using `Queue::stopping` in the `boot` method of a service provider. Its `connectionName` and `queue` properties identify the worker, while `terminatesImmediately` is `true` when the process will be terminated as soon as the listeners return. In that case, listeners should not start cleanup that must finish after the listener returns.
 
-When a job times out, the worker normally ends its own process with `SIGKILL`, so a process supervisor sees the signal. When the worker is the main process in a container (PID 1), it exits with the worker's exit status instead. If you need to control how the worker terminates, you may register a callback using `Hypervel\Queue\Worker::killUsing` in a service provider's `boot` method. The callback receives the worker's exit status after the `WorkerStopping` event is dispatched. If the callback returns, the worker is terminated as usual. Exceptions from stopping listeners or the callback are reported and do not prevent termination.
+When a job times out, the worker normally ends its own process with `SIGKILL`, so a process supervisor sees the signal. When the worker is the main process in a container (PID 1), it exits with the worker's exit status instead. If you need to control how the worker terminates, you may register a callback using `Hypervel\Queue\Worker::killUsing` in a service provider's `boot` method. The callback receives the worker's exit status after the `WorkerStopping` event is dispatched. If the callback returns, the worker is terminated as usual. Exceptions from stopping listeners or the callback are reported and do not prevent termination. During [blocked-loop recovery](#worker-timeouts), emergency termination can occur before stopping listeners or the callback finish.
 
 <a name="credits"></a>
 ## Credits

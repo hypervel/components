@@ -13,6 +13,19 @@ use Hypervel\Database\Query\Expression;
 use Hypervel\Database\Query\Grammars\SQLiteGrammar;
 use Hypervel\Support\Number;
 
+use function array_diff_key;
+use function array_filter;
+use function array_intersect;
+use function array_map;
+use function array_values;
+use function count;
+use function is_float;
+use function is_int;
+use function is_numeric;
+use function is_string;
+use function str_contains;
+use function strpbrk;
+
 class DatabasePresenceVerifier implements PresenceVerifierInterface
 {
     /**
@@ -141,7 +154,7 @@ class DatabasePresenceVerifier implements PresenceVerifierInterface
      */
     protected function addComparison(Builder $query, string $column, string $operator, mixed $value): Builder
     {
-        if ($value === null || is_bool($value) || ! str_contains($column, '->') || ! $query->getGrammar() instanceof SQLiteGrammar) {
+        if ($value === null || \is_bool($value) || ! str_contains($column, '->') || ! $query->getGrammar() instanceof SQLiteGrammar) {
             return $query->where($column, $operator, $value);
         }
 

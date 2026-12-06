@@ -13,6 +13,10 @@ use Hypervel\Support\Collection;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function json_decode;
+use function json_encode;
+use function json_last_error;
+
 class DatabaseConcernsHasAttributesTest extends TestCase
 {
     public function testWithoutConstructor(): void

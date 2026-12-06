@@ -43,6 +43,26 @@ use Symfony\Component\Mailer\Header\TagHeader;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function array_values;
+use function basename;
+use function call_user_func;
+use function count;
+use function get_class;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_null;
+use function is_object;
+use function is_string;
+use function json_encode;
+use function method_exists;
+use function str_starts_with;
+use function substr;
+
 class Mailable implements MailableContract, Renderable
 {
     use Conditionable, ForwardsCalls, Localizable, ReadsClassAttributes, Tappable, Macroable {

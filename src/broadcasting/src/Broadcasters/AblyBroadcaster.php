@@ -18,6 +18,15 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Str;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
+use function array_filter;
+use function array_map;
+use function hash_hmac;
+use function is_string;
+use function json_encode;
+use function method_exists;
+use function sprintf;
+use function str_starts_with;
+
 /**
  * @template TClient of AblyRest|PubSubHttpClient = AblyRest
  */

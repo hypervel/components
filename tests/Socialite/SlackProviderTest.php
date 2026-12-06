@@ -8,6 +8,9 @@ use Hypervel\Http\Request;
 use Hypervel\Socialite\Two\SlackProvider;
 use Hypervel\Tests\TestCase;
 
+use function parse_str;
+use function parse_url;
+
 class SlackProviderTest extends TestCase
 {
     public function testDefaultScopeKeyIsUserScope(): void

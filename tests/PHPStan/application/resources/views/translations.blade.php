@@ -3,10 +3,10 @@
 {{ __('messages.foo') }}
 {{ trans('messages.foo') }}
 {{ trans_choice('messages.foo', 1) }}
-{{ Lang::get('messages.foo') }}
-{{ Lang::choice('messages.foo', 1) }}
-{{ Lang::trans('messages.foo', 1) }}
-{{ Lang::transChoice('messages.foo', 1) }}
+{{ \Hypervel\Support\Facades\Lang::get('messages.foo') }}
+{{ \Hypervel\Support\Facades\Lang::choice('messages.foo', 1) }}
+{{ \Hypervel\Support\Facades\Lang::trans('messages.foo', 1) }}
+{{ \Hypervel\Support\Facades\Lang::transChoice('messages.foo', 1) }}
 
 @lang('foo bar baz');
 @lang('messages');
@@ -23,10 +23,10 @@
 
 More regex tests:
 
-{{ Lang::get('lang.get') }}
-{{ Lang::choice('lang.choice', 1) }}
-{{ Lang::trans('lang.trans') }} {{-- removed in Laravel 6+ --}}
-{{ Lang::transChoice('lang.transChoice', 2) }} {{-- removed in Laravel 6+ --}}
+{{ \Hypervel\Support\Facades\Lang::get('lang.get') }}
+{{ \Hypervel\Support\Facades\Lang::choice('lang.choice', 1) }}
+{{ \Hypervel\Support\Facades\Lang::trans('lang.trans') }} {{-- removed in Laravel 6+ --}}
+{{ \Hypervel\Support\Facades\Lang::transChoice('lang.transChoice', 2) }} {{-- removed in Laravel 6+ --}}
 
 {{ trans('a.b') }}
 {{ trans('a.b.c') }}

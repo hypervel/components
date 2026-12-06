@@ -9,6 +9,9 @@ use Hypervel\Ai\Streaming\Events\StreamStart;
 use Hypervel\Ai\Streaming\Events\TextDelta;
 use Hypervel\Tests\TestCase;
 
+use function time;
+use function uniqid;
+
 class ReasoningDeltaTest extends TestCase
 {
     public function testCombineJoinsDeltasOfASingleReasoningBlockWithoutSeparators(): void

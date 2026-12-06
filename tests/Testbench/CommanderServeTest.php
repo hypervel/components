@@ -14,9 +14,47 @@ use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 
+use function array_pad;
+use function array_pop;
+use function array_reverse;
+use function array_slice;
+use function clearstatcache;
+use function count;
+use function ctype_digit;
+use function exec;
+use function explode;
+use function fgets;
+use function fsockopen;
+use function fwrite;
 use function Hypervel\Support\php_binary;
 use function Hypervel\Testbench\package_path;
 use function Hypervel\Testbench\remote;
+use function implode;
+use function is_dir;
+use function is_link;
+use function is_readable;
+use function is_string;
+use function json_decode;
+use function microtime;
+use function posix_getpgid;
+use function preg_match;
+use function preg_split;
+use function register_shutdown_function;
+use function sprintf;
+use function str_contains;
+use function str_starts_with;
+use function stream_context_create;
+use function stream_get_contents;
+use function stream_get_meta_data;
+use function stream_set_timeout;
+use function stream_socket_get_name;
+use function stream_socket_server;
+use function strrpos;
+use function strtolower;
+use function substr;
+use function substr_count;
+use function trim;
+use function usleep;
 
 class CommanderServeTest extends TestCase
 {
@@ -93,6 +131,7 @@ class CommanderServeTest extends TestCase
 
                 try {
                     $this->waitForWorkerStarts($process, 1);
+                    $this->waitForServeStartup($process, $port);
                     [, , $body] = $this->fetchFromServe($port, '/worker-config');
                     $initial = json_decode($body, true, flags: JSON_THROW_ON_ERROR);
                     $this->assertSame($expected, $initial['snapshot']);

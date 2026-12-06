@@ -7,6 +7,7 @@ namespace Hypervel\Cache;
 use Hypervel\Support\Collection;
 
 use function Hypervel\Support\enum_value;
+use function is_string;
 
 /**
  * Fallback implementations for stores without native multi-key operations.

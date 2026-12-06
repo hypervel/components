@@ -7,6 +7,9 @@ namespace Hypervel\Testbench\Foundation\Actions;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use RuntimeException;
 
+use function clearstatcache;
+use function dirname;
+use function file_exists;
 use function Hypervel\Testbench\is_symlink;
 
 /**

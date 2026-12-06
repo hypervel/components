@@ -19,6 +19,9 @@ use Hypervel\Tests\Integration\Queue\QueueTestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function hash;
+use function serialize;
+
 class WithoutOverlappingJobsTest extends QueueTestCase
 {
     use VerifiesDoubles;

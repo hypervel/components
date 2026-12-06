@@ -11,7 +11,12 @@ use Hypervel\Engine\Exceptions\CoroutineDestroyedException;
 use Hypervel\Support\Attributes\TestsOnly;
 use UnitEnum;
 
+use function array_flip;
+use function array_intersect_key;
 use function Hypervel\Support\enum_value;
+use function is_null;
+use function is_string;
+use function sprintf;
 
 /**
  * @template TKey of string
@@ -146,17 +151,9 @@ class CoroutineContext
      */
     public static function override(UnitEnum|string $id, Closure $closure, ?int $coroutineId = null): mixed
     {
-        $value = null;
+        $value = $closure(self::get($id, null, $coroutineId));
 
-        if (self::has($id, $coroutineId)) {
-            $value = self::get($id, null, $coroutineId);
-        }
-
-        $value = $closure($value);
-
-        self::set($id, $value, $coroutineId);
-
-        return $value;
+        return self::set($id, $value, $coroutineId);
     }
 
     /**
@@ -168,11 +165,7 @@ class CoroutineContext
      */
     public static function getOrSet(UnitEnum|string $id, mixed $value, ?int $coroutineId = null): mixed
     {
-        if (! self::has($id, $coroutineId)) {
-            return self::set($id, value($value), $coroutineId);
-        }
-
-        return self::get($id, null, $coroutineId);
+        return self::get($id, null, $coroutineId) ?? self::set($id, value($value), $coroutineId);
     }
 
     /**

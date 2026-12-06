@@ -8,6 +8,8 @@ use Hypervel\Foundation\Testing\Concerns\InteractsWithRedis;
 use Hypervel\Foundation\Testing\DatabaseMigrations;
 use Hypervel\Testbench\TestCase;
 
+use function array_merge;
+
 abstract class QueueTestCase extends TestCase
 {
     use DatabaseMigrations;

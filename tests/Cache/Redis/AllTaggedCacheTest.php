@@ -35,6 +35,14 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_filter;
+use function array_map;
+use function array_slice;
+use function array_values;
+use function hash;
+use function serialize;
+use function unserialize;
+
 /**
  * Tests for AllTaggedCache behavior.
  *

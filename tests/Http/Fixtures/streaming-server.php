@@ -23,6 +23,16 @@ try {
     while (($line = fgets($connection)) !== "\r\n" && $line !== false);
     fwrite(STDOUT, "REQUEST\n");
 
+    if ($argv[1] === 'expect-rejected' || $argv[1] === 'expect-with-body') {
+        $connectionHeader = $argv[1] === 'expect-rejected' ? 'keep-alive' : 'close';
+        fwrite($connection, "HTTP/1.1 417 Expectation Failed\r\nContent-Length: 7\r\nContent-Encoding: identity\r\nConnection: {$connectionHeader}\r\n\r\n");
+        fflush($connection);
+        usleep(150000);
+        @fwrite($connection, 'fixture');
+
+        return;
+    }
+
     $trailerBody = $argv[1] === 'streamed-trailers' ? str_repeat('hello', 8192) : 'hello';
     $scripted = match ($argv[1]) {
         'informational' => "HTTP/1.1 103 Early Hints\r\nLink: </style.css>; rel=preload\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nfinal",

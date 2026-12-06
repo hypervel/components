@@ -11,6 +11,8 @@ use Hypervel\Support\Str;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
+use function array_filter;
+use function count;
 use function Hypervel\Coroutine\parallel;
 
 /**

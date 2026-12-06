@@ -11,6 +11,8 @@ use Hypervel\Routing\Route;
 use Hypervel\Routing\Router;
 
 use function Hypervel\Coroutine\parallel;
+use function spl_object_id;
+use function usleep;
 
 class RouteCoroutineIsolationTest extends RoutingTestCase
 {

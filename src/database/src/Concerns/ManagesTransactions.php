@@ -12,6 +12,10 @@ use LogicException;
 use RuntimeException;
 use Throwable;
 
+use function is_null;
+use function max;
+use function min;
+
 /**
  * @mixin Connection
  */
@@ -235,7 +239,7 @@ trait ManagesTransactions
      */
     protected function handleBeginTransactionException(Throwable $e): void
     {
-        if ($this->causedByLostConnection($e)) {
+        if ($this->canReconnect() && $this->causedByLostConnection($e)) {
             $this->reconnect();
 
             $this->executeBeginTransactionStatement();

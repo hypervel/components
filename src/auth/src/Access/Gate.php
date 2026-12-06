@@ -31,7 +31,28 @@ use RuntimeException;
 use UnitEnum;
 use WeakMap;
 
+use function array_shift;
+use function array_slice;
+use function class_exists;
+use function count;
+use function dirname;
+use function explode;
+use function func_get_args;
+use function get_class;
+use function hash;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function is_array;
+use function is_callable;
+use function is_iterable;
+use function is_null;
+use function is_object;
+use function is_string;
+use function is_subclass_of;
+use function method_exists;
+use function sprintf;
+use function str_contains;
+use function str_replace;
 
 class Gate implements GateContract
 {

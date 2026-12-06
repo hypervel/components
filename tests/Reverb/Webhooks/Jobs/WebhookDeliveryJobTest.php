@@ -16,6 +16,9 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function hash_hmac;
+use function json_decode;
+
 class WebhookDeliveryJobTest extends ReverbTestCase
 {
     public function testSendsHttpRequestWithCorrectPayload(): void

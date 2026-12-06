@@ -7,6 +7,9 @@ namespace Hypervel\Tests\Integration\HttpServer;
 use Hypervel\Engine\Http\V2\Client as Http2Client;
 use Hypervel\Engine\Http\V2\Request as Http2Request;
 
+use function bin2hex;
+use function random_bytes;
+
 class ResponseSerializationTest extends HttpServerIntegrationTestCase
 {
     public function testResponseSerializationDoesNotMutateHeaderValues(): void

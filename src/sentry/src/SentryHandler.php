@@ -18,6 +18,15 @@ use Sentry\State\Scope;
 use Throwable;
 use TypeError;
 
+use function array_filter;
+use function array_reduce;
+use function array_values;
+use function is_array;
+use function is_object;
+use function is_scalar;
+use function is_string;
+use function method_exists;
+
 class SentryHandler extends AbstractProcessingHandler
 {
     /**
@@ -259,6 +268,8 @@ class SentryHandler extends AbstractProcessingHandler
 
     /**
      * Consume the context and apply it to the scope.
+     *
+     * @param array<array-key, mixed> $context
      */
     private function consumeContextAndApplyToScope(Scope $scope, array &$context): void
     {

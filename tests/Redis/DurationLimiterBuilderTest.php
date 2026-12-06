@@ -13,6 +13,8 @@ use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function time;
+
 /**
  * Tests for DurationLimiterBuilder.
  *
@@ -167,6 +169,7 @@ class DurationLimiterBuilderTest extends TestCase
      */
     private function expectEvaluation(RedisProxy&DoubleInterface $redis, mixed $result): void
     {
+        $redis->allows('ensureNotQueueing')->returns($redis);
         $connection = Double::for(RedisConnection::class)->strict();
 
         $redis->expects('withConnection')

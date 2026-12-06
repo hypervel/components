@@ -41,6 +41,13 @@ use OpenTelemetry\SemConv\Metrics\HttpMetrics;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
+use function array_fill_keys;
+use function array_filter;
+use function array_map;
+use function array_replace;
+use function ltrim;
+use function strlen;
+
 class HttpServerInstrumentation extends AbstractInstrumentation
 {
     protected const array DURATION_BOUNDARIES = [

@@ -7,6 +7,11 @@ namespace Hypervel\Telescope;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 
+use function get_class;
+use function in_array;
+use function is_array;
+use function is_string;
+
 trait RegistersWatchers
 {
     /**

@@ -26,6 +26,13 @@ use ReflectionMethod;
 use ReflectionProperty;
 use stdClass;
 
+use function dirname;
+use function file_exists;
+use function file_put_contents;
+use function json_encode;
+use function microtime;
+use function str_contains;
+
 class HttpGatewayTest extends TestCase
 {
     protected HttpGateway $gateway;

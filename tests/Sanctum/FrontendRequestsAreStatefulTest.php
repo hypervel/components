@@ -17,6 +17,8 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Sanctum\Fixtures\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function is_null;
+
 class FrontendRequestsAreStatefulTest extends TestCase
 {
     use RefreshDatabase;

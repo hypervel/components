@@ -19,6 +19,8 @@ use Hypervel\Support\Manager;
 use Hypervel\Support\Str;
 use SensitiveParameter;
 
+use function array_key_exists;
+
 class JwtManager extends Manager implements ManagerContract
 {
     protected ?BlacklistContract $blacklist = null;

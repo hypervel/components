@@ -7,6 +7,9 @@ namespace Hypervel\Tests\Integration\Engine;
 use Hypervel\Engine\Http\Client;
 use Hypervel\Support\Json;
 
+use function count;
+use function uniqid;
+
 /**
  * Integration tests for the HTTP Server.
  *

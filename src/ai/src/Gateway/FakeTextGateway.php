@@ -33,8 +33,14 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use RuntimeException;
 
+use function call_user_func;
 use function Hypervel\Ai\generate_fake_data_for_json_schema_type;
 use function Hypervel\Ai\ulid;
+use function is_array;
+use function is_null;
+use function is_string;
+use function json_encode;
+use function time;
 
 class FakeTextGateway implements StepTextGateway
 {

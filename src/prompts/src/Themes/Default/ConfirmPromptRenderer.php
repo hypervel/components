@@ -6,6 +6,8 @@ namespace Hypervel\Prompts\Themes\Default;
 
 use Hypervel\Prompts\ConfirmPrompt;
 
+use function floor;
+
 class ConfirmPromptRenderer extends Renderer
 {
     use Concerns\DrawsBoxes;

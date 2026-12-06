@@ -18,7 +18,24 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Finder\Finder;
 use Symfony\Component\Process\Process;
 
+use function array_any;
+use function array_slice;
+use function dirname;
+use function explode;
 use function Hypervel\Support\php_binary;
+use function implode;
+use function is_dir;
+use function ltrim;
+use function octdec;
+use function preg_match;
+use function rtrim;
+use function sort;
+use function sprintf;
+use function str_ends_with;
+use function str_replace;
+use function str_starts_with;
+use function strtolower;
+use function trim;
 
 abstract class GeneratorCommand extends Command implements PromptsForMissingInput
 {

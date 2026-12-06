@@ -14,10 +14,22 @@ use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\Facades\Redis;
 use Hypervel\Testbench\TestCase;
+use LogicException;
+use PHPUnit\Framework\Attributes\TestWith;
 use Redis as PhpRedis;
+use RuntimeException;
 use Throwable;
 
+use function array_filter;
+use function array_values;
 use function Hypervel\Coroutine\go;
+use function microtime;
+use function serialize;
+use function sleep;
+use function str_ends_with;
+use function strtolower;
+use function uniqid;
+use function usleep;
 
 class RedisProxyIntegrationTest extends TestCase
 {
@@ -129,6 +141,49 @@ class RedisProxyIntegrationTest extends TestCase
         $this->assertSame('written', $nestedValue);
         $this->assertTrue($redis->set('listener:after', 'reusable'));
         $this->assertSame('reusable', $redis->get('listener:after'));
+    }
+
+    public function testThrowingStartListenerPreservesAnAlreadyOpenPipeline(): void
+    {
+        $name = $this->createRedisConnectionWithPrefix('');
+        $this->app->make('config')->set("database.redis.{$name}.events", true);
+        $redis = Redis::connection($name);
+        $redis->pipeline();
+        $redis->set('pipeline:listener', 'kept');
+
+        $failure = new RuntimeException('Start listener failed.');
+        Redis::listen(static function (CommandExecuted $event) use ($failure, $name): void {
+            if ($event->connectionName === $name && $event->command === 'pipeline') {
+                throw $failure;
+            }
+        });
+
+        try {
+            $redis->pipeline(fn () => $this->fail('Unexpected pipeline callback.'));
+            $this->fail('Expected the listener failure to propagate.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $this->assertSame([true], $redis->exec());
+        $this->assertSame('kept', $redis->get('pipeline:listener'));
+    }
+
+    public function testFunnelLeaseCannotReleaseIntoAnOpenTransaction(): void
+    {
+        $redis = Redis::connection($this->createRedisConnectionWithPrefix(''));
+        $lease = $redis->funnel('limiter')->limit(1)->acquire();
+
+        $redis->transaction(function () use ($lease): void {
+            try {
+                $lease->release();
+                $this->fail('Expected the queued release to be rejected.');
+            } catch (LogicException $exception) {
+                $this->assertStringContainsString('immediate Redis reply', $exception->getMessage());
+            }
+        });
+
+        $this->assertTrue($lease->release());
     }
 
     public function testHyperLogLog(): void
@@ -396,6 +451,27 @@ class RedisProxyIntegrationTest extends TestCase
             $redis->del($valueKey);
             $redis->select($this->getParallelRedisDb());
         }
+    }
+
+    public function testTransactionCallbackInsideAPipelineLeavesTheOuterCommandsIntact(): void
+    {
+        $redis = Redis::connection($this->createRedisConnectionWithPrefix(''));
+        $results = $redis->pipeline(function (PhpRedis $pipe) use ($redis): void {
+            $pipe->set('pipeline:key', 'before');
+
+            try {
+                $redis->transaction(fn () => $this->fail('The transaction callback ran inside the pipeline.'));
+                $this->fail('Expected the nested callback transaction to throw.');
+            } catch (LogicException $exception) {
+                $this->assertStringContainsString('open Redis pipeline', $exception->getMessage());
+            }
+
+            $pipe->multi();
+            $pipe->get('pipeline:key');
+            $pipe->exec();
+        });
+
+        $this->assertSame([true, ['before']], $results);
     }
 
     public function testPipelineCallbackAndPipeline(): void
@@ -797,6 +873,40 @@ class RedisProxyIntegrationTest extends TestCase
         $this->assertNotSame($watched, $this->nativeClient($redis));
     }
 
+    #[TestWith(['exec'])]
+    #[TestWith(['discard'])]
+    #[TestWith(['unwatch-discard'])]
+    #[TestWith(['multi-exec-discard'])]
+    #[TestWith(['atomic-exec'])]
+    public function testCommandsThatLeaveAWatchOnTheServerDiscardTheWatchedSocket(string $operation): void
+    {
+        $redis = Redis::connection($this->createRedisConnectionWithPrefix(''));
+        $redis->watch('watch:key');
+        $watched = $this->nativeClient($redis);
+
+        if ($operation !== 'atomic-exec') {
+            $redis->pipeline();
+            $redis->get('watch:key');
+        }
+
+        if ($operation === 'unwatch-discard') {
+            $redis->unwatch();
+        } elseif ($operation === 'multi-exec-discard') {
+            $redis->multi();
+            $redis->get('watch:key');
+            $redis->exec();
+        }
+
+        if (str_ends_with($operation, 'discard')) {
+            $redis->discard();
+        } else {
+            $redis->exec();
+        }
+
+        $redis->releaseContextConnection();
+        $this->assertNotSame($watched, $this->nativeClient($redis));
+    }
+
     public function testNativeDiscardKeepsTheHealthyWrapperReusable(): void
     {
         $redis = Redis::connection($this->createRedisConnectionWithOptions(
@@ -847,6 +957,23 @@ class RedisProxyIntegrationTest extends TestCase
         $this->assertNull($redis->get($discardedKey));
         $this->assertSame('healthy', $redis->get($healthyKey));
         $this->assertSame($native, $this->nativeClient($redis));
+    }
+
+    public function testNestedOperationsRestoreThePinnedConnectionsTransformMode(): void
+    {
+        $redis = Redis::connection($this->createRedisConnectionWithPrefix(''));
+        $redis->withPinnedConnection(static function () use ($redis): void {
+            $redis->withConnection(static function (RedisConnection $raw) use ($redis): void {
+                $redis->get('pinned:missing');
+                self::assertFalse($raw->getShouldTransform());
+                $redis->withPinnedConnection(static fn () => $redis->get('pinned:missing'));
+                self::assertFalse($raw->getShouldTransform());
+                $redis->withConnection(static function (RedisConnection $inner): void {
+                    self::assertTrue($inner->getShouldTransform());
+                });
+                self::assertFalse($raw->getShouldTransform());
+            }, transform: false);
+        });
     }
 
     public function testWithConnectionTransformFalseSupportsPipelineCallbacks(): void

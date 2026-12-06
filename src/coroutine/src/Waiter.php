@@ -14,6 +14,9 @@ use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function is_array;
+use function sprintf;
+
 class Waiter
 {
     /**

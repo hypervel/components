@@ -23,9 +23,22 @@ use Symfony\Component\Uid\Ulid;
 use Symfony\Component\Uid\Uuid;
 use UnitEnum;
 
+use function filter_var;
+use function func_get_args;
 use function Hypervel\Support\enum_try_from;
 use function Hypervel\Support\enum_value;
 use function Hypervel\Support\parse_boolean;
+use function is_array;
+use function is_bool;
+use function is_finite;
+use function is_float;
+use function is_int;
+use function is_null;
+use function is_numeric;
+use function is_object;
+use function is_string;
+use function number_format;
+use function trim;
 
 trait InteractsWithData
 {
@@ -456,11 +469,10 @@ trait InteractsWithData
      * Retrieve data from the instance as an enum.
      *
      * @template TEnum of BackedEnum
-     * @template TDefault of TEnum|null
      *
      * @param class-string<TEnum> $enumClass
-     * @param (Closure(): TDefault)|TDefault $default
-     * @return TDefault|TEnum
+     * @param null|(Closure(): (null|TEnum))|TEnum $default
+     * @return ($default is (Closure(): TEnum)|TEnum ? TEnum : null|TEnum)
      */
     public function enum(string $key, string $enumClass, mixed $default = null): mixed
     {

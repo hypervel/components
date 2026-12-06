@@ -16,6 +16,10 @@ use Hypervel\Tests\Sentry\TestCase;
 use ReflectionMethod;
 use Sentry\Tracing\Span;
 
+use function array_filter;
+use function array_values;
+use function dirname;
+
 /**
  * Sentry and Telescope both instrument Guzzle transfers. With both installed, Telescope
  * must still record the request and Sentry's span must still find the application caller.

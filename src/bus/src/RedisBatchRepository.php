@@ -19,6 +19,18 @@ use Redis;
 use RuntimeException;
 use Throwable;
 
+use function array_chunk;
+use function array_column;
+use function array_combine;
+use function array_keys;
+use function assert;
+use function count;
+use function date_default_timezone_get;
+use function hash;
+use function in_array;
+use function max;
+use function time;
+
 class RedisBatchRepository extends DatabaseBatchRepository
 {
     protected const string DRIVER = 'redis';
@@ -140,7 +152,7 @@ class RedisBatchRepository extends DatabaseBatchRepository
      */
     private function withRedis(Closure $callback): mixed
     {
-        return $this->redis->connection($this->redisConnection)->withConnection(
+        return $this->redis->connection($this->redisConnection)->ensureNotQueueing()->withConnection(
             static fn (RedisConnection $connection) => $connection->withoutSerializationOrCompression(
                 static fn () => $callback($connection)
             ),
@@ -505,7 +517,6 @@ class RedisBatchRepository extends DatabaseBatchRepository
             }
 
             try {
-                // The connection's own exec() would clear its WATCH tracking, which a pipeline does not consume.
                 $results = $pipeline->exec();
             } catch (Throwable $exception) {
                 // Keep a client that failed over or lost its transport out of the pool.

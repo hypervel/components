@@ -13,6 +13,7 @@ use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Testbench\package_path;
 use function Hypervel\Testbench\workbench;
 use function Hypervel\Testbench\workbench_path;
+use function realpath;
 
 class HelpersTest extends TestCase
 {

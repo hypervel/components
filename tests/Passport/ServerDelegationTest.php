@@ -39,6 +39,8 @@ use Nyholm\Psr7\Response;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function json_decode;
+
 class ServerDelegationTest extends TestCase
 {
     /** @var list<array{private: string, public: string}> */

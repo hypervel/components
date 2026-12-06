@@ -26,6 +26,12 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Storage;
 use InvalidArgumentException;
 
+use function array_filter;
+use function array_merge;
+use function base64_encode;
+use function get_debug_type;
+use function in_array;
+
 trait MapsAttachments
 {
     use ResolvesDocumentFilenames;
@@ -35,7 +41,7 @@ trait MapsAttachments
      */
     protected function mapAttachments(Collection $attachments, Provider $provider): array
     {
-        $providerKey = Lab::tryFrom($provider->driver()) ?? $provider->driver();
+        $providerKey = $this->attachmentProviderKey($provider);
 
         return $attachments->map(function (mixed $attachment) use ($providerKey): array {
             if (! $attachment instanceof File && ! $attachment instanceof UploadedFile) {
@@ -121,6 +127,14 @@ trait MapsAttachments
             $image instanceof UploadedFile => $image->get(),
             default => throw new InvalidArgumentException('Unsupported image attachment type [' . get_debug_type($image) . ']'),
         };
+    }
+
+    /**
+     * Resolve the provider key passed to attachment provider options callbacks.
+     */
+    protected function attachmentProviderKey(Provider $provider): Lab|string
+    {
+        return Lab::tryFrom($provider->driver()) ?? $provider->driver();
     }
 
     /**

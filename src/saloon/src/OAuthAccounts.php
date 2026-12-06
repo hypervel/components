@@ -39,6 +39,15 @@ use SensitiveParameter;
 use Throwable;
 use UnexpectedValueException;
 
+use function in_array;
+use function is_a;
+use function is_array;
+use function is_int;
+use function is_string;
+use function json_decode;
+use function preg_match;
+use function random_int;
+
 class OAuthAccounts
 {
     public const int DEFAULT_CACHE_TTL = 300;

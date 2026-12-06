@@ -7,6 +7,8 @@ namespace Hypervel\Support\Traits;
 use Closure;
 use Hypervel\Support\HigherOrderWhenProxy;
 
+use function func_num_args;
+
 trait Conditionable
 {
     /**

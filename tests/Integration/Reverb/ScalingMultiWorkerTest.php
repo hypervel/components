@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Reverb;
 
+use function count;
+
 /**
  * Integration tests for Reverb with both Redis scaling and multi-worker enabled.
  *

@@ -38,7 +38,9 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\Channel;
 
+use function array_column;
 use function Hypervel\Coroutine\parallel;
+use function json_decode;
 
 class ServerFactoryTest extends TestCase
 {

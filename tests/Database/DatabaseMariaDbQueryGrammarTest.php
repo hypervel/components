@@ -13,6 +13,8 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JsonException;
 
+use function substr_count;
+
 class DatabaseMariaDbQueryGrammarTest extends TestCase
 {
     use VerifiesDoubles;

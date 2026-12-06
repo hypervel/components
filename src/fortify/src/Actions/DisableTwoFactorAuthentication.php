@@ -10,6 +10,8 @@ use Hypervel\Fortify\Concerns\DispatchesEvents;
 use Hypervel\Fortify\Events\TwoFactorAuthenticationDisabled;
 use Hypervel\Fortify\Fortify;
 
+use function is_null;
+
 class DisableTwoFactorAuthentication
 {
     use DispatchesEvents;

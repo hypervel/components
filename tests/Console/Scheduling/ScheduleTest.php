@@ -37,7 +37,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function array_column;
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 enum ScheduleTestQueueStringEnum: string
 {

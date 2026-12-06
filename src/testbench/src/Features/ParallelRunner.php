@@ -10,7 +10,12 @@ use Hypervel\Testbench\Foundation\Env;
 use Hypervel\Testing\ParallelRunner as BaseParallelRunner;
 use Hypervel\Testing\ParallelTestingServiceProvider;
 
+use function array_unique;
+use function array_values;
+use function define;
+use function defined;
 use function Hypervel\Testbench\container;
+use function is_string;
 
 /**
  * @internal

@@ -7,6 +7,8 @@ namespace Hypervel\Image;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Support\ServiceProvider;
 
+use function dirname;
+
 class ImageServiceProvider extends ServiceProvider
 {
     /**

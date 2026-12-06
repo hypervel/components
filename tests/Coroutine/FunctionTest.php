@@ -12,6 +12,7 @@ use Hypervel\Tests\TestCase;
 use function Hypervel\Coroutine\co;
 use function Hypervel\Coroutine\go;
 use function Hypervel\Coroutine\parallel;
+use function uniqid;
 
 class FunctionTest extends TestCase
 {

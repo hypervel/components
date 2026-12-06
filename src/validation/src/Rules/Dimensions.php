@@ -8,6 +8,8 @@ use Hypervel\Contracts\Container\Transient;
 use Hypervel\Support\Traits\Conditionable;
 use Stringable;
 
+use function substr;
+
 class Dimensions implements Stringable, Transient
 {
     use Conditionable;

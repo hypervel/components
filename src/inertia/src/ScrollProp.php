@@ -7,6 +7,9 @@ namespace Hypervel\Inertia;
 use Hypervel\Http\Request;
 use Hypervel\Inertia\Support\Header;
 
+use function call_user_func;
+use function is_null;
+
 /**
  * Represents a paginated property that can be merged during partial reloads.
  *

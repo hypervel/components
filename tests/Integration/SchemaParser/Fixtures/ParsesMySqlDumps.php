@@ -13,6 +13,11 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Testing\ParallelTesting;
 use Symfony\Component\Process\Process;
 
+use function array_column;
+use function array_keys;
+use function getenv;
+use function version_compare;
+
 trait ParsesMySqlDumps
 {
     public function testNativeDumpMatchesTheDatabaseSchema(): void

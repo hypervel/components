@@ -1,0 +1,29 @@
+# Build and publish
+name: Build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+env:
+  RELEASE: '0123'
+  ENABLED: 'false'
+jobs:
+  build:
+    runs-on: ${{ matrix.os }} # Selected runner
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        php: ['8.4', '8.5']
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: |-
+          set -eu
+          cat <<'CONFIG' > release.env
+          RELEASE=${{ env.RELEASE }}
+          CONFIG
+          docker build --tag "app:${RELEASE}" .
+      - name: Publish image
+        run: >-
+          docker push
+          "app:${RELEASE}"

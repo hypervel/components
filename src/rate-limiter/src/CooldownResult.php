@@ -7,6 +7,8 @@ namespace Hypervel\RateLimiter;
 use Hypervel\RateLimiter\Contracts\Decision;
 use InvalidArgumentException;
 
+use function intdiv;
+
 final readonly class CooldownResult implements Decision
 {
     /**

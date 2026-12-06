@@ -13,6 +13,8 @@ use Swoole\WebSocket\Frame;
 use Swoole\WebSocket\Server as WebSocketServer;
 
 use function Hypervel\Engine\swoole_get_flags_from_frame;
+use function in_array;
+use function sprintf;
 
 /**
  * @method bool push(int $fd, Frame|string $data, int $opcode = 1, int $flags = 1)

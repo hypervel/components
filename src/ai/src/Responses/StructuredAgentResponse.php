@@ -14,6 +14,8 @@ use JsonException;
 use JsonSerializable;
 use Override;
 
+use function json_encode;
+
 class StructuredAgentResponse extends AgentResponse implements Arrayable, ArrayAccess, Jsonable, JsonSerializable
 {
     use ProvidesStructuredResponse;

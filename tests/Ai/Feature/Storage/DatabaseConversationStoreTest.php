@@ -70,6 +70,23 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Throwable;
 
+use function array_column;
+use function array_filter;
+use function array_is_list;
+use function array_key_exists;
+use function array_key_last;
+use function array_keys;
+use function array_map;
+use function array_values;
+use function count;
+use function implode;
+use function in_array;
+use function json_decode;
+use function json_encode;
+use function str_starts_with;
+use function time;
+use function uniqid;
+
 #[WithConfig('database.connections.testing.foreign_key_constraints', true)]
 class DatabaseConversationStoreTest extends TestCase
 {

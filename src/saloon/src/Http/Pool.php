@@ -15,6 +15,8 @@ use InvalidArgumentException;
 use Throwable;
 
 use function Hypervel\Coroutine\run;
+use function is_callable;
+use function ksort;
 
 class Pool
 {

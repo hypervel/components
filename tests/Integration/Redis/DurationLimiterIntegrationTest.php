@@ -12,6 +12,12 @@ use Hypervel\Support\Facades\Redis;
 use Hypervel\Testbench\TestCase;
 use Throwable;
 
+use function fmod;
+use function microtime;
+use function sleep;
+use function time;
+use function usleep;
+
 /**
  * Integration tests for DurationLimiter with real Redis.
  *

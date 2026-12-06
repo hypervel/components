@@ -11,6 +11,8 @@ use Hypervel\Context\NonCopyableContext;
 use Hypervel\Coroutine\Coroutine;
 use Throwable;
 
+use function spl_object_id;
+
 /**
  * Keep transfers and their cancellation callbacks within their owning coroutine.
  */

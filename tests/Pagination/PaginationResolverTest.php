@@ -19,7 +19,9 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use ReflectionProperty;
 
+use function http_build_query;
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 /**
  * Tests that pagination resolvers work correctly with Swoole's coroutine architecture.

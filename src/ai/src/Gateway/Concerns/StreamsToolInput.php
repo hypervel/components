@@ -9,6 +9,9 @@ use Hypervel\Ai\Responses\Data\FinishReason;
 use Hypervel\Ai\Streaming\Events\ToolInputDelta;
 use Hypervel\Ai\Streaming\Events\ToolInputStart;
 
+use function json_validate;
+use function time;
+
 trait StreamsToolInput
 {
     /**

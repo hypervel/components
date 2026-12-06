@@ -41,6 +41,9 @@ use Override;
 use SensitiveParameter;
 use Symfony\Component\HttpFoundation\Response;
 
+use function base64_encode;
+use function json_encode;
+
 #[WithMigration]
 class AuthenticationTest extends TestCase
 {

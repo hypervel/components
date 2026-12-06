@@ -23,6 +23,13 @@ use JsonException;
 use RuntimeException;
 use Throwable;
 
+use function array_key_exists;
+use function in_array;
+use function is_array;
+use function is_string;
+use function json_decode;
+use function method_exists;
+
 abstract class Job implements JobContract, JobLifecycleCallbacks
 {
     use InteractsWithTime;

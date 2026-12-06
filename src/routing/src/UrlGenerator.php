@@ -27,6 +27,34 @@ use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
 
+use function array_key_exists;
+use function array_map;
+use function array_merge;
+use function call_user_func;
+use function ctype_digit;
+use function explode;
+use function filter_var;
+use function hash_equals;
+use function hash_hmac;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_string;
+use function ksort;
+use function parse_str;
+use function parse_url;
+use function preg_match;
+use function preg_quote;
+use function preg_replace;
+use function rtrim;
+use function str_contains;
+use function str_replace;
+use function str_starts_with;
+use function strpos;
+use function substr;
+use function trim;
+
 class UrlGenerator implements UrlGeneratorContract
 {
     use InteractsWithTime;

@@ -6,6 +6,8 @@ namespace Hypervel\Data\Mappers;
 
 use Hypervel\Support\Str;
 
+use function is_int;
+
 class StudlyCaseMapper implements NameMapper
 {
     /**

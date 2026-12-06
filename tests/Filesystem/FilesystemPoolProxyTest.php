@@ -38,6 +38,16 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function basename;
+use function dirname;
+use function fstat;
+use function ftell;
+use function fwrite;
+use function is_resource;
+use function rewind;
+use function stream_get_contents;
+use function strlen;
+
 class FilesystemPoolProxyTest extends TestCase
 {
     use VerifiesDoubles;

@@ -26,7 +26,11 @@ use Hypervel\Tests\Ai\Fixtures\Agents\ToolUsingAgent;
 use Hypervel\Tests\Ai\Fixtures\XaiHelpers;
 use Hypervel\Tests\Ai\TestCase;
 
+use function base64_encode;
 use function Hypervel\Ai\agent;
+use function json_decode;
+use function str_contains;
+use function str_starts_with;
 
 class MessageMappingTest extends TestCase
 {

@@ -15,6 +15,10 @@ use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Support\Collection;
 use Throwable;
 
+use function array_shift;
+use function is_array;
+use function unserialize;
+
 class ChainedBatch implements ShouldQueue
 {
     use Batchable;

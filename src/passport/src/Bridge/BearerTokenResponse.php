@@ -23,6 +23,12 @@ use LogicException;
 use Psr\Http\Message\ResponseInterface;
 use SensitiveParameter;
 
+use function array_map;
+use function array_merge;
+use function implode;
+use function json_encode;
+use function time;
+
 class BearerTokenResponse extends LeagueBearerTokenResponse implements Transient
 {
     /**
@@ -38,11 +44,14 @@ class BearerTokenResponse extends LeagueBearerTokenResponse implements Transient
         ];
 
         if (isset($this->refreshToken)) {
+            $issuance = TokenIssuance::current();
+            $publicClientId = $issuance->publicClientId ?? null;
             $refreshTokenPayload = json_encode([
                 'client_id' => $this->accessToken->getClient()->getIdentifier(),
+                ...($publicClientId === null ? [] : ['public_client_id' => $publicClientId]),
                 'refresh_token_id' => $this->refreshToken->getIdentifier(),
                 'access_token_id' => $this->accessToken->getIdentifier(),
-                'scopes' => TokenIssuance::current()->refreshTokenScopes ?? $this->accessToken->getScopes(),
+                'scopes' => $issuance->refreshTokenScopes ?? $this->accessToken->getScopes(),
                 'user_id' => $this->accessToken->getUserIdentifier(),
                 'expire_time' => $this->refreshToken->getExpiryDateTime()->getTimestamp(),
             ]);

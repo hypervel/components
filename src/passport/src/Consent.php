@@ -13,6 +13,8 @@ use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Passport\Database\Factories\ConsentFactory;
 use Hypervel\Support\Facades\Date;
 
+use function array_diff;
+
 /**
  * @property string $id
  * @property string $client_id

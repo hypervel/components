@@ -12,6 +12,8 @@ use PHPStan\PhpDocParser\Parser\TokenIterator;
 use PHPStan\PhpDocParser\Parser\TypeParser;
 use PHPStan\PhpDocParser\ParserConfig;
 
+use function preg_match;
+
 class DefaultValueTest extends FacadeDocumenterTestCase
 {
     /**

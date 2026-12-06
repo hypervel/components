@@ -8,6 +8,7 @@ use Hypervel\Http\Request;
 use UnitEnum;
 
 use function Hypervel\Support\enum_value;
+use function is_string;
 
 class RequestContext
 {

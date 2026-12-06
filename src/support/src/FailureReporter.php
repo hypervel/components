@@ -10,6 +10,8 @@ use Hypervel\Coroutine\Coroutine;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function error_log;
+
 /**
  * Reports secondary failures at boundaries that must keep the failure they are already handling.
  */

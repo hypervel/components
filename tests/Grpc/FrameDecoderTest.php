@@ -13,6 +13,15 @@ use Hypervel\Grpc\Protocol\FrameEncoder;
 use Hypervel\Grpc\StatusCode;
 use Hypervel\Tests\TestCase;
 
+use function array_fill;
+use function gzencode;
+use function iterator_to_array;
+use function pack;
+use function str_repeat;
+use function str_split;
+use function strlen;
+use function substr;
+
 class FrameDecoderTest extends TestCase
 {
     public function testDecodesAFrameOneByteAtATime(): void

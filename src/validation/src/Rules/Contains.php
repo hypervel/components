@@ -10,7 +10,10 @@ use Hypervel\Validation\Membership;
 use Hypervel\Validation\Rules\Concerns\FormatsMembershipRule;
 use UnitEnum;
 
+use function array_map;
+use function func_get_args;
 use function Hypervel\Support\enum_value;
+use function is_array;
 
 class Contains implements ParameterizedRule
 {

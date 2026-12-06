@@ -9,6 +9,12 @@ use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Throwable;
 
+use function array_map;
+use function array_reduce;
+use function basename;
+use function copy;
+use function count;
+use function glob;
 use function Hypervel\Filesystem\glob_quote_prefix;
 
 #[AsCommand(name: 'permission:setup-teams')]

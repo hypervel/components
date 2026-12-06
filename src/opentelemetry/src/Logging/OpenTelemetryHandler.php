@@ -17,6 +17,10 @@ use OpenTelemetry\API\Logs\Severity;
 use OpenTelemetry\SDK\Common\Attribute\AttributeValidator;
 use Throwable;
 
+use function array_is_list;
+use function is_array;
+use function is_string;
+
 class OpenTelemetryHandler extends AbstractHandler
 {
     protected ?ExceptionHandler $exceptionHandler = null;

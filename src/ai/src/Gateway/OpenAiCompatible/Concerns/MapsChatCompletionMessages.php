@@ -12,6 +12,8 @@ use Hypervel\Ai\Messages\UserMessage;
 use Hypervel\Ai\Responses\Data\ToolCall;
 use Hypervel\Support\Arr;
 
+use function json_encode;
+
 trait MapsChatCompletionMessages
 {
     /**

@@ -24,6 +24,8 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function count;
+
 /**
  * Tests for ConcurrencyLimiterBuilder.
  *

@@ -16,6 +16,11 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function ob_end_clean;
+use function ob_get_contents;
+use function ob_get_level;
+use function ob_start;
+
 class IterableStreamedResponseTest extends TestCase
 {
     use VerifiesDoubles;

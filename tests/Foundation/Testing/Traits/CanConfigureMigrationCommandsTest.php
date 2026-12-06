@@ -10,6 +10,8 @@ use Hypervel\Foundation\Testing\Traits\CanConfigureMigrationCommands;
 use Hypervel\Tests\TestCase;
 use ReflectionMethod;
 
+use function get_class;
+
 class CanConfigureMigrationCommandsTest extends TestCase
 {
     protected $traitObject;

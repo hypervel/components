@@ -6,6 +6,19 @@ namespace Hypervel\ConnectionPool;
 
 use InvalidArgumentException;
 
+use function array_diff;
+use function array_is_list;
+use function array_key_exists;
+use function array_keys;
+use function class_exists;
+use function implode;
+use function is_array;
+use function is_finite;
+use function is_float;
+use function is_int;
+use function is_string;
+use function random_int;
+
 final readonly class PoolOptions
 {
     /**

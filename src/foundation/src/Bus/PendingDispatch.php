@@ -22,6 +22,8 @@ use Hypervel\Support\Traits\Conditionable;
 use LogicException;
 use UnitEnum;
 
+use function is_null;
+
 class PendingDispatch
 {
     use Conditionable;

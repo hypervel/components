@@ -26,6 +26,11 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use UnitEnum;
 
+use function base64_encode;
+use function rtrim;
+use function strtr;
+use function time;
+
 class PasskeyRegistrationTest extends TestCase
 {
     use VerifiesDoubles;

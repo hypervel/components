@@ -30,6 +30,8 @@ use stdClass;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
+use function sprintf;
+
 enum StringEnum: string
 {
     case Utc = 'UTC';

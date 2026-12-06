@@ -24,6 +24,8 @@ use Symfony\Component\Console\Output\NullOutput;
 use function Hypervel\Coroutine\parallel;
 use function Hypervel\Prompts\spin;
 use function Hypervel\Prompts\task;
+use function substr_count;
+use function usleep;
 
 class CoroutineSafetyTest extends TestCase
 {

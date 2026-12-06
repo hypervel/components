@@ -16,6 +16,8 @@ use Hypervel\Tests\Ai\Fixtures\Tools\ApprovableNumberGenerator;
 use Hypervel\Tests\Ai\Fixtures\Tools\SideEffectRecorder;
 use Hypervel\Tests\Ai\TestCase;
 
+use function array_filter;
+
 class ToolApprovalGuardTest extends TestCase
 {
     public function testAGatedToolOnANonConversationalAgentThrowsWhenItPauses(): void

@@ -14,6 +14,18 @@ use InvalidArgumentException;
 use LogicException;
 use UnexpectedValueException;
 
+use function array_column;
+use function array_unique;
+use function array_values;
+use function count;
+use function end;
+use function is_int;
+use function is_string;
+use function preg_match;
+use function sort;
+use function sprintf;
+use function strcasecmp;
+
 class DatabaseStore implements PrunableStore, Store
 {
     use CalculatesRateLimits;

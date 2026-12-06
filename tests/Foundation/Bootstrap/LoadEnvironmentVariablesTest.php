@@ -14,6 +14,12 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function dirname;
+use function file_put_contents;
+use function getenv;
+use function is_dir;
+use function putenv;
+
 class LoadEnvironmentVariablesTest extends TestCase
 {
     // PHPUnit's output capture runs outside the test coroutine.

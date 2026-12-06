@@ -45,6 +45,16 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 use UnitEnum;
 
+use function array_column;
+use function array_combine;
+use function array_filter;
+use function array_map;
+use function dirname;
+use function json_decode;
+use function json_encode;
+use function range;
+use function str_starts_with;
+
 #[ResetRefreshDatabaseState]
 class OutboxDispatchTest extends TestCase
 {

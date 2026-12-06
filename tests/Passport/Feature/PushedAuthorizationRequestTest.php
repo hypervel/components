@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Passport\Feature;
 use Firebase\JWT\JWT;
 use Hypervel\Passport\Bridge\ParsedKey;
 use Hypervel\Passport\Client;
+use Hypervel\Passport\ClientRepository;
 use Hypervel\Passport\Database\Factories\ClientFactory;
 use Hypervel\Passport\Database\Factories\SigningKeyFactory;
 use Hypervel\Passport\Events\AuthorizationRequestValidated;
@@ -25,6 +26,15 @@ use Hypervel\Tests\Passport\Fixtures\UserFactory;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use LogicException;
 use PHPUnit\Framework\Attributes\TestWith;
+
+use function array_column;
+use function base64_encode;
+use function hash;
+use function http_build_query;
+use function parse_str;
+use function parse_url;
+use function str_repeat;
+use function time;
 
 class PushedAuthorizationRequestTest extends PassportTestCase
 {
@@ -103,6 +113,25 @@ class PushedAuthorizationRequestTest extends PassportTestCase
         ])->assertOk()->assertJsonStructure(['access_token', 'refresh_token']);
     }
 
+    public function testPushedRegistrationCanBeApprovedWithoutStoringTheClientAtPush(): void
+    {
+        $identifier = $this->app->make(ClientRepository::class)->createStatelessAuthorizationCodeGrantClient(
+            'Reports',
+            ['https://reports.example.com/callback']
+        );
+        $uri = $this->form([
+            'client_id' => $identifier, 'response_type' => 'code',
+            'code_challenge' => Str::random(43), 'code_challenge_method' => 'S256',
+        ])->assertCreated()->json('request_uri');
+        $this->assertDatabaseCount('oauth_clients', 0);
+
+        $this->actingAs(UserFactory::new()->create(), 'web');
+        $approval = $this->get('/oauth/authorize?' . http_build_query(['client_id' => $identifier, 'request_uri' => $uri]))
+            ->assertOk()->json('authToken');
+        $this->post('/oauth/authorize/consent', ['auth_token' => $approval])->assertRedirect();
+        $this->assertSame(Passport::client()->newQuery()->sole()->getKey(), Passport::authCode()->newQuery()->sole()->client_id);
+    }
+
     public function testBasicAuthenticationDoesNotRequireABodyClientIdentifier(): void
     {
         $client = ClientFactory::new()->create();
@@ -113,7 +142,9 @@ class PushedAuthorizationRequestTest extends PassportTestCase
 
     #[WithConfig('passport.issuer', 'https://auth.example')]
     #[WithConfig('passport.replay.store', 'database')]
-    public function testSignedAssertionsAuthenticateOnceAndAreNeverSavedWithTheRequest(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testSignedAssertionsAuthenticateOnceAndAreNeverSavedWithTheRequest(bool $useAlias): void
     {
         $material = (new SigningKeyFactory)->definition();
         $client = ClientFactory::new()->create([
@@ -121,22 +152,41 @@ class PushedAuthorizationRequestTest extends PassportTestCase
             'token_endpoint_auth_signing_alg' => 'RS256',
             'jwks' => ['keys' => [ParsedKey::fromPublicKey($material['public_key'])->getJwk()]],
         ]);
+        $identifier = $useAlias ? 'reports.example.com' : $client->id;
+        if ($useAlias) {
+            Passport::resolveClientsUsing(fn (string $id) => $id === $identifier ? $client : null);
+        }
         $parameters = [
             'response_type' => 'code',
             'client_assertion_type' => 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
             'client_assertion' => JWT::encode([
-                'iss' => $client->id, 'sub' => $client->id, 'aud' => 'https://auth.example',
+                'iss' => $identifier, 'sub' => $identifier, 'aud' => 'https://auth.example',
                 'jti' => Str::random(40), 'iat' => time(), 'exp' => time() + 120,
             ], $material['private_key'], 'RS256'),
         ];
 
         $this->form($parameters)->assertCreated();
-        $stored = Passport::pushedAuthorizationRequest()->newQuery()->sole()->parameters;
-        $this->assertSame($client->id, $stored['client_id']);
+        $record = Passport::pushedAuthorizationRequest()->newQuery()->sole();
+        $this->assertSame($client->id, $record->client_id);
+        $stored = $record->parameters;
+        $this->assertSame($identifier, $stored['client_id']);
         $this->assertArrayNotHasKey('client_assertion', $stored);
         $this->assertArrayNotHasKey('client_assertion_type', $stored);
         $this->form($parameters)->assertUnauthorized()->assertJsonPath('error', 'invalid_client');
         $this->assertDatabaseCount('oauth_pushed_authorization_requests', 1);
+    }
+
+    public function testPushedRequestRejectsAnIdentifierThatNowResolvesToAnotherClient(): void
+    {
+        $client = ClientFactory::new()->create();
+        $other = ClientFactory::new()->create(['redirect_uris' => $client->redirect_uris]);
+        $identifier = 'reports.example.com';
+        Passport::resolveClientsUsing(fn (string $id) => $id === $identifier ? $client : null);
+        $uri = $this->push($client, ['client_id' => $identifier])->assertCreated()->json('request_uri');
+
+        Passport::resolveClientsUsing(fn (string $id) => $id === $identifier ? $other : null);
+        $this->get('/oauth/authorize?' . http_build_query(['client_id' => $identifier, 'request_uri' => $uri]))
+            ->assertUnauthorized()->assertHeaderMissing('Location')->assertJsonPath('error', 'invalid_client');
     }
 
     #[TestWith(['client_secret', 'wrong', 'invalid_client', 401])]

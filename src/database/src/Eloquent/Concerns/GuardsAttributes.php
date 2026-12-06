@@ -14,6 +14,19 @@ use Hypervel\Engine\Coroutine;
 use Hypervel\Support\Str;
 use ReflectionClass;
 
+use function array_flip;
+use function array_intersect_key;
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function count;
+use function get_class;
+use function in_array;
+use function mb_check_encoding;
+use function str_contains;
+use function str_starts_with;
+use function strcasecmp;
+
 trait GuardsAttributes
 {
     /**
@@ -398,8 +411,8 @@ trait GuardsAttributes
      */
     protected function fillableFromArray(array $attributes): array
     {
-        if (count($this->getFillable()) > 0 && ! static::isUnguarded()) {
-            return array_intersect_key($attributes, array_flip($this->getFillable()));
+        if ($attributes !== [] && ($fillable = $this->getFillable()) !== [] && ! static::isUnguarded()) {
+            return array_intersect_key($attributes, array_flip($fillable));
         }
 
         return $attributes;

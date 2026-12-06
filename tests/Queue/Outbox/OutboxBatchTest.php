@@ -17,6 +17,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function dirname;
+
 class OutboxBatchTest extends TestCase
 {
     use VerifiesDoubles;

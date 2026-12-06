@@ -13,6 +13,8 @@ use Hypervel\Testing\ParallelTesting;
 
 use function Hypervel\Coroutine\go;
 use function Hypervel\Coroutine\run;
+use function touch;
+use function usleep;
 
 /**
  * Tests that file-based SQLite works correctly with connection pooling.

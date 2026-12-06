@@ -9,6 +9,10 @@ use Hypervel\Saloon\Repositories\ArrayRepository;
 use Psr\Http\Message\StreamInterface;
 use UnitEnum;
 
+use function array_diff_key;
+use function array_flip;
+use function is_array;
+
 trait HasOptions
 {
     use MergesRequestOptions;

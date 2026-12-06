@@ -8,6 +8,9 @@ use Hypervel\Console\Command;
 use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function file_exists;
+use function is_link;
+
 #[AsCommand(name: 'storage:link')]
 class StorageLinkCommand extends Command
 {
@@ -33,7 +36,7 @@ class StorageLinkCommand extends Command
             }
 
             if (is_link($link) && ! $files->delete($link)) {
-                if (file_exists($link) || is_link($link)) { // @phpstan-ignore booleanOr.rightAlwaysTrue (delete may have changed the link state)
+                if (file_exists($link) || is_link($link)) {
                     throw new RuntimeException("Unable to delete the existing link [{$link}].");
                 }
             }

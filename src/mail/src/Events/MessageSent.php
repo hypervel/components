@@ -10,6 +10,11 @@ use Hypervel\Support\Collection;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\RawMessage;
 
+use function base64_decode;
+use function base64_encode;
+use function serialize;
+use function unserialize;
+
 /**
  * @property Email $message
  */

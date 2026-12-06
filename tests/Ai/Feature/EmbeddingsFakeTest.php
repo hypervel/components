@@ -25,6 +25,14 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function array_fill;
+use function array_map;
+use function array_sum;
+use function base64_encode;
+use function file_put_contents;
+use function in_array;
+use function sqrt;
+
 class EmbeddingsFakeTest extends TestCase
 {
     /**

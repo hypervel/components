@@ -17,6 +17,10 @@ use Hypervel\Support\ServiceProvider;
 use Hypervel\Tests\Integration\Database\DatabaseTestCase;
 use UnitEnum;
 
+use function hash;
+use function str_repeat;
+use function strlen;
+
 class PersonalAccessTokenCacheTest extends DatabaseTestCase
 {
     protected const string CACHE_STORE = 'sanctum-database-file';

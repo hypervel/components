@@ -9,6 +9,11 @@ use Hypervel\Support\Str;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputOption;
 
+use function dirname;
+use function explode;
+use function file_exists;
+use function str_replace;
+
 #[AsCommand(
     name: 'make:mcp-app-resource',
     description: 'Create a new MCP app resource class and linked view'

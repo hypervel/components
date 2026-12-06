@@ -36,6 +36,33 @@ use Swoole\Coroutine as SwooleCoroutine;
 use Throwable;
 use TypeError;
 
+use function array_key_exists;
+use function array_last;
+use function array_map;
+use function array_merge;
+use function array_pop;
+use function array_slice;
+use function call_user_func;
+use function class_exists;
+use function count;
+use function end;
+use function explode;
+use function func_get_args;
+use function implode;
+use function in_array;
+use function interface_exists;
+use function is_a;
+use function is_array;
+use function is_int;
+use function is_null;
+use function is_object;
+use function is_string;
+use function is_subclass_of;
+use function method_exists;
+use function spl_object_id;
+use function str_contains;
+use function trait_exists;
+
 class Container implements ContainerContract
 {
     use ReflectsClosures;
@@ -107,13 +134,6 @@ class Container implements ContainerContract
      * @var array<string, SharedResolution>
      */
     protected array $sharedResolutions = [];
-
-    /**
-     * Container waits keyed by the waiting coroutine ID.
-     *
-     * @var array<int, int>
-     */
-    protected array $sharedResolutionWaits = [];
 
     /**
      * The abstract names registered as scoped bindings.
@@ -1244,10 +1264,14 @@ class Container implements ContainerContract
         $transientResolution = $transient && ! $this->isExplicitlyShared($abstract);
 
         // For scoped bindings, check coroutine-local Context instead of process-global $instances.
+        // Every scoped slot is written after its abstract is recorded as scoped, so an unrecorded
+        // instance cannot have one; skipping isScoped() spares keys such as 'config', which match
+        // a class alias, its class and attribute lookups.
         if ($applyImplicitLifetime
             && ! $transientResolution
-            && $this->isScoped($abstract)
             && ! $needsContextualBuild
+            && (isset($this->scopedInstances[$abstract]) || ! isset($this->instances[$abstract]))
+            && $this->isScoped($abstract)
         ) {
             $instance = CoroutineContext::get($this->contextKey('scoped.' . $abstract));
 
@@ -1471,65 +1495,7 @@ class Container implements ContainerContract
      */
     protected function awaitSharedResolution(string $abstract, SharedResolution $resolution): mixed
     {
-        $coroutineId = SwooleCoroutine::getCid();
-
-        // A parent can synchronously join its child outside the container. Letting
-        // that descendant wait back on the parent would deadlock both coroutines.
-        if ($this->sharedResolutionOwnerIsAncestor($resolution->ownerId, $coroutineId)
-            || $this->sharedResolutionWaitWouldCycle($coroutineId, $resolution->ownerId)
-        ) {
-            $exception = new CircularDependencyException;
-            $exception->addDefinitionName($abstract);
-
-            throw $exception;
-        }
-
-        // The checks and edge insertion above do not yield. The channel wait must
-        // remain the first yielding operation so another waiter cannot form a cycle
-        // between validation and publication of this edge.
-        $this->sharedResolutionWaits[$coroutineId] = $resolution->ownerId;
-
-        try {
-            return $resolution->await();
-        } finally {
-            unset($this->sharedResolutionWaits[$coroutineId]);
-        }
-    }
-
-    /**
-     * Determine whether the resolution owner is an ancestor of a coroutine.
-     */
-    protected function sharedResolutionOwnerIsAncestor(int $ownerId, int $coroutineId): bool
-    {
-        while ($coroutineId > 0) {
-            if ($coroutineId === $ownerId) {
-                return true;
-            }
-
-            $coroutineId = SwooleCoroutine::getPcid($coroutineId);
-
-            if ($coroutineId === false) {
-                return false;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * Determine whether adding a container wait edge would close a cycle.
-     */
-    protected function sharedResolutionWaitWouldCycle(int $waiterId, int $ownerId): bool
-    {
-        while (isset($this->sharedResolutionWaits[$ownerId])) {
-            $ownerId = $this->sharedResolutionWaits[$ownerId];
-
-            if ($ownerId === $waiterId) {
-                return true;
-            }
-        }
-
-        return false;
+        return $resolution->await($abstract);
     }
 
     /**
@@ -2542,7 +2508,6 @@ class Container implements ContainerContract
         $this->instances = [];
         $this->autoSingletons = [];
         $this->sharedResolutions = [];
-        $this->sharedResolutionWaits = [];
         $this->abstractAliases = [];
         $this->scopedInstances = [];
         $this->checkedForAttributeBindings = [];
@@ -2561,6 +2526,12 @@ class Container implements ContainerContract
      */
     public function __clone(): void
     {
+        // The source container still owns these builds and their provisional instances.
+        foreach ($this->sharedResolutions as $abstract => $_) {
+            unset($this->instances[$abstract], $this->autoSingletons[$abstract]);
+        }
+        $this->sharedResolutions = [];
+
         $sourcePrefix = $this->contextKeyPrefix;
         $this->contextKeyPrefix = null;
 

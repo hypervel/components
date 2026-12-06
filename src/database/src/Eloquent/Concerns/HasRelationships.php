@@ -29,6 +29,24 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\StrCache;
 
+use function array_key_exists;
+use function array_merge;
+use function array_pop;
+use function array_replace_recursive;
+use function array_search;
+use function call_user_func;
+use function debug_backtrace;
+use function get_class;
+use function get_parent_class;
+use function implode;
+use function in_array;
+use function is_iterable;
+use function is_null;
+use function is_string;
+use function preg_split;
+use function sort;
+use function strtolower;
+
 trait HasRelationships
 {
     /**
@@ -392,21 +410,38 @@ trait HasRelationships
     }
 
     /**
+     * Report a missing morph type unless a known null foreign key already rules out a target.
+     *
+     * @internal
+     */
+    public function ensureMorphTypeIsLoaded(string $type, string $foreignKey): void
+    {
+        if (! array_key_exists($type, $this->attributes)
+            && (! array_key_exists($foreignKey, $this->attributes) || $this->attributes[$foreignKey] !== null)) {
+            $this->throwMissingAttributeExceptionIfApplicable($type);
+        }
+    }
+
+    /**
      * Define a polymorphic, inverse one-to-one or many relationship.
      *
      * @return MorphTo<Model, $this>
      */
     protected function morphEagerTo(string $name, string $type, string $id, ?string $ownerKey): MorphTo
     {
+        $query = $this->newQuery()->setEagerLoads([]);
+        $make = fn () => $this->newMorphTo($query, $this, $id, $ownerKey, $type, $name);
+
+        if (Relation::shouldAddConstraints()) {
+            // The query is on this model's table until eager loading supplies a target type.
+            $query->whereRaw('0 = 1');
+            $relation = Relation::noConstraintsForRelation($make);
+        } else {
+            $relation = $make();
+        }
+
         // @phpstan-ignore return.type (MorphTo<Model, $this> vs MorphTo<static, $this> - template covariance)
-        return $this->newMorphTo(
-            $this->newQuery()->setEagerLoads([]),
-            $this,
-            $id,
-            $ownerKey,
-            $type,
-            $name
-        );
+        return $relation->asEagerLoadingPlaceholder();
     }
 
     /**

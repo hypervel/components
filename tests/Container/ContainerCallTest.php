@@ -18,6 +18,8 @@ use RuntimeException;
 use stdClass;
 use TypeError;
 
+use function func_get_args;
+
 class ContainerCallTest extends TestCase
 {
     public function testCallsAndConstructorsConvertScalarsWithPhpWeakTyping(): void

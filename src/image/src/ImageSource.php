@@ -10,6 +10,11 @@ use Hypervel\Coroutine\Exceptions\ForeignCancellationException;
 use Hypervel\Coroutine\Locker;
 use Throwable;
 
+use function get_debug_type;
+use function is_string;
+use function spl_object_id;
+use function sprintf;
+
 /**
  * Share one lazy source across every image derived from it.
  *

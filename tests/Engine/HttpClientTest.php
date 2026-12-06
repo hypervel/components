@@ -12,6 +12,9 @@ use Hypervel\Tests\Http\Fixtures\LoopbackHttpServer;
 use Hypervel\Tests\TestCase;
 use Swoole\Coroutine\Socket;
 
+use function file_put_contents;
+use function preg_match_all;
+
 class HttpClientTest extends TestCase
 {
     protected string $temporaryDirectory;

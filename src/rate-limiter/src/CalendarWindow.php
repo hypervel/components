@@ -9,6 +9,15 @@ use DateTimeZone;
 use Hypervel\RateLimiter\Exceptions\InvalidRateLimitException;
 use Hypervel\Support\CarbonImmutable;
 
+use function array_slice;
+use function date_default_timezone_get;
+use function in_array;
+use function intdiv;
+use function max;
+use function min;
+use function preg_match;
+use function strlen;
+
 readonly class CalendarWindow extends AdmissionPolicy
 {
     /**

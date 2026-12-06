@@ -28,6 +28,9 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Mercure\Jwt\TokenProviderInterface;
 use Symfony\Component\Mercure\Update;
 
+use function array_map;
+use function range;
+
 class BroadcastConnectionReleaseTest extends TestCase
 {
     use VerifiesDoubles;

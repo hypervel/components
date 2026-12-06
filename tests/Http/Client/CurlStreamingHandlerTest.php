@@ -30,7 +30,26 @@ use Swoole\Coroutine\Channel;
 use Swoole\Coroutine\Socket;
 use WeakReference;
 
+use function curl_init;
+use function curl_multi_add_handle;
+use function curl_multi_close;
+use function curl_multi_exec;
+use function curl_multi_init;
+use function curl_multi_remove_handle;
+use function curl_multi_select;
+use function curl_setopt;
+use function curl_setopt_array;
+use function gc_disable;
+use function gc_enable;
+use function gc_enabled;
+use function gzencode;
 use function Hypervel\Coroutine\parallel;
+use function iterator_to_array;
+use function str_contains;
+use function str_repeat;
+use function strlen;
+use function substr;
+use function usleep;
 
 class CurlStreamingHandlerTest extends TestCase
 {
@@ -320,12 +339,14 @@ class CurlStreamingHandlerTest extends TestCase
         $waiting = new Channel(1);
         $cancellation = null;
         $body = null;
+        $trailerBody = null;
         $request = (new Factory)->withOptions([
             'stream' => true,
             'on_headers' => static function (ResponseInterface $response) use (&$body): void {
                 $body = $response->getBody();
             },
-            'on_trailers' => static function () use ($ready, $waiting, &$cancellation): void {
+            'on_trailers' => static function (array $trailers, ResponseInterface $response) use ($ready, $waiting, &$cancellation, &$trailerBody): void {
+                $trailerBody = $response->getBody();
                 $ready->push(Coroutine::id());
 
                 try {
@@ -360,6 +381,7 @@ class CurlStreamingHandlerTest extends TestCase
 
             $this->assertInstanceOf(CanceledException::class, $results['reader']);
             $this->assertSame($cancellation, $results['reader']);
+            $this->assertSame($body, $trailerBody);
             $this->assertFalse($body->isReadable());
         } finally {
             $body?->close();

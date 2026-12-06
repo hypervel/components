@@ -9,6 +9,9 @@ use Hypervel\Passport\Contracts\OAuthenticatable;
 use Hypervel\Passport\Contracts\ScopeAuthorizable;
 use LogicException;
 
+use function in_array;
+use function is_a;
+
 /**
  * @phpstan-require-implements OAuthenticatable
  */

@@ -20,6 +20,15 @@ use Hypervel\Support\Facades\Http;
 use Hypervel\Support\Facades\Vite;
 use Hypervel\Support\Str;
 
+use function array_merge;
+use function implode;
+use function is_array;
+use function is_string;
+use function json_decode;
+use function microtime;
+use function rtrim;
+use function trim;
+
 class HttpGateway implements ConfiguresSsrRequests, DisablesSsr, ExcludesSsrPaths, Gateway, HasHealthCheck
 {
     use ExcludesPaths;

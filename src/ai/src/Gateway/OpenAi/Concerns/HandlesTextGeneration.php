@@ -27,6 +27,17 @@ use Hypervel\Ai\Streaming\Events\ToolCall as ToolCallEvent;
 use Hypervel\Support\Str;
 use Psr\Http\Message\StreamInterface;
 
+use function array_any;
+use function count;
+use function end;
+use function in_array;
+use function is_array;
+use function json_decode;
+use function preg_match;
+use function str_ends_with;
+use function strtolower;
+use function time;
+
 trait HandlesTextGeneration
 {
     use StreamsToolInput;

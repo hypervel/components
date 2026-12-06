@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Cache\Redis\Operations\AllTag;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tests\Cache\Redis\RedisCacheTestCase;
 
+use function serialize;
+
 /**
  * Tests for the PutMany operation (intersection tags).
  */

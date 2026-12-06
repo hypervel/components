@@ -10,6 +10,8 @@ use Hypervel\Mcp\Server\Prompt;
 use Hypervel\Mcp\Server\Resource;
 use Hypervel\Mcp\Server\Tool;
 
+use function base64_encode;
+
 class Image implements Content
 {
     use HasMeta;

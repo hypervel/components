@@ -15,6 +15,11 @@ use LogicException;
 use RuntimeException;
 use Throwable;
 
+use function hash;
+use function is_object;
+use function is_string;
+use function spl_object_id;
+
 class CallbackEvent extends Event
 {
     /**

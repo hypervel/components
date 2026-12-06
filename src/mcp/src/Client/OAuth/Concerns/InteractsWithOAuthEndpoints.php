@@ -17,6 +17,11 @@ use Hypervel\Mcp\Client\OAuth\OAuthDestinationPolicy;
 use Hypervel\Support\Facades\Http;
 use Psr\Http\Message\RequestInterface;
 
+use function in_array;
+use function rtrim;
+use function strtolower;
+use function trim;
+
 trait InteractsWithOAuthEndpoints
 {
     protected int $maxOAuthResponseSize = 1_048_576;

@@ -10,6 +10,9 @@ use Hypervel\Foundation\Precognition;
 use Hypervel\Http\Request;
 use Hypervel\Validation\ValidationException;
 
+use function array_keys;
+use function is_array;
+
 trait ValidatesRequests
 {
     /**

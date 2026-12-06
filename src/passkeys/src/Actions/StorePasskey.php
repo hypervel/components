@@ -20,6 +20,10 @@ use Webauthn\Exception\WebauthnException;
 use Webauthn\PublicKeyCredential;
 use Webauthn\PublicKeyCredentialCreationOptions;
 
+use function hash_equals;
+use function is_string;
+use function json_decode;
+
 class StorePasskey
 {
     use DispatchesEvents;

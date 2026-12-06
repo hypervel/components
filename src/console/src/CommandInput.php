@@ -8,6 +8,10 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Traits\Dumpable;
 use Hypervel\Support\Traits\InteractsWithData;
 
+use function array_merge;
+use function func_get_args;
+use function is_array;
+
 class CommandInput
 {
     use Dumpable;

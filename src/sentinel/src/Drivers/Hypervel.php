@@ -8,6 +8,8 @@ use Hypervel\Http\Request;
 use Hypervel\Support\Str;
 use RuntimeException;
 
+use function sprintf;
+
 class Hypervel extends Driver
 {
     /**

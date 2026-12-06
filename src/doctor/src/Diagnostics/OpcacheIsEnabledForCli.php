@@ -10,6 +10,11 @@ use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
 
+use function extension_loaded;
+use function filter_var;
+use function implode;
+use function ini_get;
+
 class OpcacheIsEnabledForCli extends Diagnostic
 {
     public string $name = 'OPcache is enabled for CLI';

@@ -9,6 +9,11 @@ use Hypervel\Permission\Contracts\Wildcard;
 use Hypervel\Permission\Exceptions\WildcardPermissionNotProperlyFormatted;
 use Hypervel\Support\Collection;
 
+use function array_key_exists;
+use function array_shift;
+use function explode;
+use function strval;
+
 class WildcardPermission implements Wildcard
 {
     public const string WILDCARD_TOKEN = '*';
@@ -83,8 +88,7 @@ class WildcardPermission implements Wildcard
 
         $part = array_shift($parts);
 
-        // A segment without subparts explodes to itself, so this loop also builds plain segments. Upstream's separate
-        // branch for them builds the rest of the name a second time, doubling the work with each segment.
+        // A plain segment splits into one part, so it needs no separate recursive branch.
         $subParts = explode(static::SUBPART_DELIMITER, $part);
 
         foreach ($subParts as $subPart) {

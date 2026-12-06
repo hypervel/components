@@ -29,6 +29,20 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
 
+use function array_chunk;
+use function array_find;
+use function base64_decode;
+use function base64_encode;
+use function in_array;
+use function json_decode;
+use function json_encode;
+use function serialize;
+use function spl_object_id;
+use function str_repeat;
+use function strtolower;
+use function time;
+use function unserialize;
+
 #[WithMigration('session')]
 class DatabaseSessionHandlerTest extends DatabaseTestCase
 {

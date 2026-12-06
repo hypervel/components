@@ -13,6 +13,13 @@ use RecursiveIteratorIterator;
 use ReflectionClass;
 use SplFileInfo;
 
+use function class_exists;
+use function dirname;
+use function method_exists;
+use function str_replace;
+use function strlen;
+use function substr;
+
 class ArchTest extends UnitTestCase
 {
     public function testPasskeysSourceUsesStrictTypes(): void

@@ -14,6 +14,22 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_diff;
+use function array_fill;
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function count;
+use function in_array;
+use function is_null;
+use function is_resource;
+use function random_bytes;
+use function str_contains;
+use function stream_get_contents;
+use function strtolower;
+use function version_compare;
+
 class SchemaBuilderTest extends DatabaseTestCase
 {
     protected function destroyDatabaseMigrations(): void

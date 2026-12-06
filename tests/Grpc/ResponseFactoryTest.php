@@ -34,6 +34,10 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Symfony\Component\HttpFoundation\Response;
 
+use function implode;
+use function ord;
+use function str_repeat;
+
 class ResponseFactoryTest extends TestCase
 {
     use VerifiesDoubles;

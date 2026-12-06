@@ -14,6 +14,9 @@ use JsonSerializable;
 use LogicException;
 use Stringable;
 
+use function is_array;
+use function json_encode;
+
 /**
  * @implements Arrayable<array<array-key, mixed>>
  * @mixin ApiResponse

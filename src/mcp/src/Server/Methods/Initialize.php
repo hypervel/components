@@ -10,6 +10,8 @@ use Hypervel\Mcp\Server\ServerContext;
 use Hypervel\Mcp\Transport\JsonRpcRequest;
 use Hypervel\Mcp\Transport\JsonRpcResponse;
 
+use function in_array;
+
 class Initialize implements Method
 {
     /**

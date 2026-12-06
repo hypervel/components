@@ -13,6 +13,8 @@ use Hypervel\Tests\Saloon\Fixtures\Requests\QueryParameterConnectorRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\QueryParameterRequest;
 use Hypervel\Tests\TestCase;
 
+use function array_keys;
+
 class QueryTest extends TestCase
 {
     public function testDefaultQueryParametersAreMergedInFromARequest(): void

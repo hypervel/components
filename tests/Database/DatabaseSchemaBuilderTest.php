@@ -8,6 +8,7 @@ use Hypervel\Database\Connection;
 use Hypervel\Database\MultipleColumnsSelectedException;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Database\Query\Processors\Processor;
+use Hypervel\Database\QueryException;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\Schema\Builder;
 use Hypervel\Database\Schema\Grammars\Grammar;
@@ -19,6 +20,12 @@ use PDO;
 use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+
+use function array_column;
+use function array_map;
+use function array_values;
+use function preg_grep;
+use function range;
 
 class DatabaseSchemaBuilderTest extends TestCase
 {
@@ -248,6 +255,27 @@ class DatabaseSchemaBuilderTest extends TestCase
         );
 
         $this->assertSame('result', $result);
+    }
+
+    public function testLostSessionAbortsForeignKeySuppression(): void
+    {
+        $failure = new PDOException('server has gone away');
+        $pdo = Double::for(PDO::class)->strict();
+        $connection = new PdoConnection($pdo);
+        $grammar = Double::for(Grammar::class)->strict();
+        $connection->setSchemaGrammar($grammar);
+        $grammar->expects('compileDisableForeignKeyConstraints')->returns('disable constraints');
+        $grammar->expects('compileEnableForeignKeyConstraints')->returns('enable constraints');
+        $pdo->expects('exec')->with('disable constraints')->returns(0)->ordered();
+        $pdo->expects('prepare')->with('select 1')->throws($failure)->ordered();
+        $pdo->expects('exec')->with('enable constraints')->returns(0)->ordered();
+
+        try {
+            (new Builder($connection))->withoutForeignKeyConstraints(fn () => $connection->scalar('select 1'));
+            $this->fail('The query continued after losing the session with suppressed constraints.');
+        } catch (QueryException $exception) {
+            $this->assertSame($failure, $exception->getPrevious());
+        }
     }
 
     public function testWithoutForeignKeyConstraintsUsesTheStatementPathWhilePretending(): void

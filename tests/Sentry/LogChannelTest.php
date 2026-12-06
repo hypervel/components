@@ -19,6 +19,9 @@ use RuntimeException;
 use Sentry\Event;
 use Sentry\State\Hub;
 
+use function current;
+use function get_class;
+
 class LogChannelTest extends TestCase
 {
     public function testCreatingHandlerWithoutActionLevelConfig(): void

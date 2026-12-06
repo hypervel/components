@@ -7,6 +7,10 @@ namespace Hypervel\Routing;
 use Hypervel\Contracts\Routing\ResponseFactory;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_filter;
+use function array_merge;
+use function in_array;
+
 class ViewController extends Controller
 {
     /**

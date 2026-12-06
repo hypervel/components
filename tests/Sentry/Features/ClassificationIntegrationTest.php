@@ -50,6 +50,14 @@ use Sentry\Tracing\Transaction;
 use stdClass;
 use Throwable;
 
+use function array_filter;
+use function array_merge;
+use function array_values;
+use function json_decode;
+use function json_encode;
+use function str_repeat;
+use function substr;
+
 class ClassificationIntegrationTest extends TestCase
 {
     private const string TYPESAFE_URL = 'https://api.typesafe.ai/v1/systemone';

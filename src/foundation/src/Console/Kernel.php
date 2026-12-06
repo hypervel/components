@@ -44,7 +44,21 @@ use Symfony\Component\Finder\Finder;
 use Throwable;
 use WeakMap;
 
+use function array_filter;
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function define;
+use function defined;
+use function file_exists;
+use function func_get_args;
+use function get_class;
 use function Hypervel\Support\throw_with_previous;
+use function in_array;
+use function is_dir;
+use function is_null;
+use function realpath;
+use function str_replace;
 
 class Kernel implements KernelContract
 {
@@ -76,6 +90,15 @@ class Kernel implements KernelContract
      * Indicates if the Closure commands have been loaded.
      */
     protected bool $commandsLoaded = false;
+
+    private bool $bootstrapping = false;
+
+    /**
+     * Command instances registered before the final console is available.
+     *
+     * @var list<SymfonyCommand>
+     */
+    private array $pendingRegisteredCommands = [];
 
     /**
      * The commands paths that have been "loaded".
@@ -436,6 +459,12 @@ class Kernel implements KernelContract
      */
     public function registerCommand(SymfonyCommand $command): void
     {
+        if ($this->bootstrapping) {
+            $this->pendingRegisteredCommands[] = $command;
+            $this->artisan?->add($command);
+            return;
+        }
+
         $this->getArtisan()->add($command);
     }
 
@@ -499,18 +528,36 @@ class Kernel implements KernelContract
      */
     public function bootstrap(): void
     {
-        if (! $this->app->hasBeenBootstrapped()) {
-            $this->app->bootstrapWith($this->bootstrappers());
+        $needsBootstrap = ! $this->app->hasBeenBootstrapped();
+        if (! $needsBootstrap && $this->commandsLoaded) {
+            return;
         }
 
-        if (! $this->commandsLoaded) {
-            $this->commands();
-
-            if ($this->shouldDiscoverCommands()) {
-                $this->discoverCommands();
+        $wasBootstrapping = $this->bootstrapping;
+        $this->bootstrapping = true;
+        try {
+            if ($needsBootstrap) {
+                $this->app->bootstrapWith($this->bootstrappers());
             }
 
-            $this->commandsLoaded = true;
+            // Discovery runs once because console route files can schedule tasks. If a provider
+            // opens Artisan during boot, command directories and route files registered later are missed.
+            if (! $this->commandsLoaded) {
+                $this->commands();
+
+                if ($this->shouldDiscoverCommands()) {
+                    $this->discoverCommands();
+                }
+
+                $this->commandsLoaded = true;
+            }
+        } catch (Throwable $exception) {
+            if (! $wasBootstrapping) {
+                $this->pendingRegisteredCommands = [];
+            }
+            throw $exception;
+        } finally {
+            $this->bootstrapping = $wasBootstrapping;
         }
     }
 
@@ -556,19 +603,27 @@ class Kernel implements KernelContract
     public function getArtisan(): ApplicationContract
     {
         if (isset($this->artisan)) {
+            if ($this->pendingRegisteredCommands !== [] && ! $this->bootstrapping) {
+                $this->pendingRegisteredCommands = [];
+            }
             return $this->artisan;
         }
 
         $this->bootstrap();
 
+        // A provider may have opened Artisan during bootstrap. Build the final console
+        // here so application commands take precedence over provider commands.
         $artisan = (new ConsoleApplication($this->app, $this->events, $this->app->version()))
-            ->resolveCommands([...$this->kernelCommands, ...$this->commands])
+            ->resolveCommands([...$this->kernelCommands, ...$this->commands, ...$this->pendingRegisteredCommands])
             ->setContainerCommandLoader();
 
         if ($this->symfonyDispatcher instanceof EventDispatcher) {
             $artisan->setDispatcher($this->symfonyDispatcher);
         }
 
+        if (! $this->bootstrapping) {
+            $this->pendingRegisteredCommands = [];
+        }
         $this->setArtisan($artisan);
 
         return $artisan;

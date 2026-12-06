@@ -31,6 +31,22 @@ use League\OAuth2\Server\ResponseTypes\ResponseTypeInterface;
 use Mockery;
 use Psr\Http\Message\ServerRequestInterface;
 
+use function array_intersect;
+use function array_key_exists;
+use function array_keys;
+use function array_replace;
+use function array_unique;
+use function array_values;
+use function explode;
+use function func_num_args;
+use function implode;
+use function is_array;
+use function is_callable;
+use function is_null;
+use function ltrim;
+use function rtrim;
+use function str_ends_with;
+
 class Passport
 {
     public const string DEFAULT_GUARD = 'passport';
@@ -151,6 +167,9 @@ class Passport
      */
     public static ?DateInterval $clientCredentialsTokensExpireIn = null;
 
+    /** The lifetime of an unapproved stateless client. */
+    public static ?DateInterval $statelessClientsExpireIn = null;
+
     /**
      * The maximum lifetime of proof-bound access tokens.
      */
@@ -264,6 +283,9 @@ class Passport
      * @var null|(Closure(Encrypter): string)
      */
     public static ?Closure $tokenEncryptionKeyCallback = null;
+
+    /** @var null|(Closure(string, ?Client): ?Client) */
+    public static ?Closure $clientResolver = null;
 
     /**
      * Indicates the scope should inherit its parent scope.
@@ -582,6 +604,19 @@ class Passport
         return static::$clientCredentialsTokensExpireIn = $date instanceof DateTimeInterface
             ? Date::now()->diff($date)
             : $date;
+    }
+
+    /**
+     * Get or set the lifetime of unapproved stateless clients for this worker.
+     */
+    #[BootOnly(whenNotDefault: 'date')]
+    public static function statelessClientsExpireIn(DateTimeInterface|DateInterval|null $date = null): DateInterval
+    {
+        if ($date === null) {
+            return static::$statelessClientsExpireIn ??= new DateInterval('P30D');
+        }
+
+        return static::$statelessClientsExpireIn = $date instanceof DateTimeInterface ? Date::now()->diff($date) : $date;
     }
 
     /**
@@ -1150,6 +1185,17 @@ class Passport
     }
 
     /**
+     * Set the worker's callback for resolving clients by their protocol identifier.
+     *
+     * @param null|(Closure(string, ?Client): ?Client) $callback
+     */
+    #[BootOnly]
+    public static function resolveClientsUsing(?Closure $callback): void
+    {
+        static::$clientResolver = $callback;
+    }
+
+    /**
      * Generate an encryption key for encrypting JWT tokens.
      */
     public static function tokenEncryptionKey(Encrypter $encrypter): string
@@ -1327,6 +1373,7 @@ class Passport
         static::$refreshTokensExpireIn = null;
         static::$personalAccessTokensExpireIn = null;
         static::$clientCredentialsTokensExpireIn = null;
+        static::$statelessClientsExpireIn = null;
         static::$dpopTokensExpireIn = null;
         static::$rememberConsentFor = null;
         static::$cookie = self::DEFAULT_COOKIE;
@@ -1345,6 +1392,7 @@ class Passport
         static::$unserializesCookies = self::DEFAULT_UNSERIALIZES_COOKIES;
         static::$decryptsCookies = self::DEFAULT_DECRYPTS_COOKIES;
         static::$tokenEncryptionKeyCallback = null;
+        static::$clientResolver = null;
         static::$withInheritedScopes = self::DEFAULT_WITH_INHERITED_SCOPES;
         static::$authorizationServerResponseType = null;
         static::$registersRoutes = self::DEFAULT_REGISTERS_ROUTES;

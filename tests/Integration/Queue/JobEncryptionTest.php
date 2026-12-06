@@ -18,6 +18,9 @@ use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Tests\Integration\Queue\QueueTestCase;
 use Override;
 
+use function json_decode;
+use function unserialize;
+
 #[WithMigration]
 #[WithMigration('queue')]
 class JobEncryptionTest extends QueueTestCase

@@ -28,7 +28,10 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_key_first;
+use function compact;
 use function Hypervel\Support\defer;
+use function reset;
 
 class CacheStackStoreTest extends TestCase
 {
@@ -220,6 +223,14 @@ class CacheStackStoreTest extends TestCase
         $top->expects('forever')->with('foo', $record)->returns(true);
 
         $this->assertSame('bar', (new StackStore([$top, $middle, $bottom]))->get('foo'));
+    }
+
+    #[TestWith([0])]
+    #[TestWith([-1])]
+    public function testLayerLifetimeMustBePositive(int $seconds): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new StackStoreProxy(new ArrayStore, $seconds);
     }
 
     public function testConstructorRequiresAtLeastOneStore(): void

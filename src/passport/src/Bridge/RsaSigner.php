@@ -9,6 +9,9 @@ use Lcobucci\JWT\Signer\CannotSignPayload;
 use Lcobucci\JWT\Signer\Key;
 use Lcobucci\JWT\Signer\Rsa\Sha256;
 
+use function openssl_sign;
+use function openssl_verify;
+
 class RsaSigner implements Signer
 {
     /**

@@ -10,6 +10,8 @@ use PHPStan\Analyser\DeclarationDependencyTracker;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\ClassReflection;
 
+use function in_array;
+
 /**
  * Declare the custom builder inputs that methods forwarded to an Eloquent builder are described from.
  *

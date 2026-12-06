@@ -13,6 +13,13 @@ use Hypervel\Database\Schema\SqliteSchemaState;
 use Hypervel\Filesystem\Filesystem;
 use Override;
 
+use function array_map;
+use function bin2hex;
+use function explode;
+use function is_null;
+use function preg_match;
+use function trim;
+
 class SQLiteConnection extends PdoConnection
 {
     /**

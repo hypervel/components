@@ -14,6 +14,9 @@ use Hypervel\Passport\Contracts\DeviceUserCodeViewResponse;
 use Hypervel\Routing\Router;
 use Symfony\Component\HttpFoundation\Response;
 
+use function call_user_func;
+use function is_string;
+
 class SimpleViewResponse implements AuthorizationViewResponse, AccountSelectionViewResponse, DeviceAuthorizationViewResponse, DeviceUserCodeViewResponse, Transient
 {
     /**

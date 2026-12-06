@@ -19,6 +19,8 @@ use JsonException;
 use LogicException;
 use RuntimeException;
 
+use function rawurlencode;
+
 class SlackMessageTest extends TestCase
 {
     public function testItThrowsAnExceptionWhenNoTextOrBlockWasProvided(): void

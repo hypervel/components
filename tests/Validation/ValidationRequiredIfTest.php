@@ -13,6 +13,9 @@ use Hypervel\Validation\Validator;
 use stdClass;
 use TypeError;
 
+use function gettype;
+use function serialize;
+
 class ValidationRequiredIfTest extends TestCase
 {
     public function testItClosureReturnsFormatsAStringVersionOfTheRule(): void

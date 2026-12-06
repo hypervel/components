@@ -52,10 +52,19 @@ use Hypervel\Testing\ParallelTesting;
 use PHPUnit\Framework\TestCase as PHPUnitTestCase;
 use Throwable;
 
+use function array_key_exists;
+use function date_default_timezone_get;
+use function date_default_timezone_set;
+use function getenv;
 use function Hypervel\Testbench\after_resolving;
 use function Hypervel\Testbench\default_skeleton_path;
 use function Hypervel\Testbench\package_path;
 use function Hypervel\Testbench\refresh_router_lookups;
+use function is_string;
+use function method_exists;
+use function property_exists;
+use function putenv;
+use function str_starts_with;
 
 /**
  * Creates and bootstraps the application for testbench tests.
@@ -167,42 +176,6 @@ trait CreatesApplication
      * @return array<class-string, class-string|false>
      */
     protected function overrideApplicationProviders(ApplicationContract $app): array
-    {
-        return [];
-    }
-
-    /**
-     * Get application aliases.
-     *
-     * @api
-     *
-     * @return array<string, class-string>
-     */
-    protected function getApplicationAliases(ApplicationContract $app): array
-    {
-        return $app->make('config')->array('app.aliases');
-    }
-
-    /**
-     * Override application aliases.
-     *
-     * @api
-     *
-     * @return array<string, class-string|false>
-     */
-    protected function overrideApplicationAliases(ApplicationContract $app): array
-    {
-        return [];
-    }
-
-    /**
-     * Get package aliases.
-     *
-     * @api
-     *
-     * @return array<string, class-string>
-     */
-    protected function getPackageAliases(ApplicationContract $app): array
     {
         return [];
     }
@@ -569,10 +542,10 @@ trait CreatesApplication
     }
 
     /**
-     * Load configuration and register package providers/aliases.
+     * Load configuration and register package providers.
      *
      * Equivalent to Orchestral's resolveApplicationConfiguration(): loads
-     * config files, then sets app.providers and app.aliases in config
+     * config files, then sets app.providers in config
      * BEFORE RegisterProviders reads them.
      *
      * @internal
@@ -604,10 +577,8 @@ trait CreatesApplication
             TestbenchRegisterProviders::merge([], $bootstrapProviderPath);
         }
 
-        $app->make('config')->set([
-            'app.aliases' => $this->resolveApplicationAliases($app),
-            'app.providers' => $this->resolveApplicationProviders($app),
-        ]);
+        // Testbench omits alias registration so package tests use the same class imports as installed applications.
+        $app->make('config')->set('app.providers', $this->resolveApplicationProviders($app));
 
         // Like withRouting(), register the route provider while booting so it boots after
         // every package and application provider and loads routes with their patterns and
@@ -622,30 +593,6 @@ trait CreatesApplication
             testCase: $this,
             attribute: fn () => $this->parseTestMethodAttributes($app, WithConfig::class), /* @phpstan-ignore method.notFound (provided by HandlesAttributes, which TestingFeature::run() checks) */
         );
-    }
-
-    /**
-     * Resolve application aliases.
-     *
-     * @internal
-     *
-     * @return array<string, class-string>
-     */
-    protected function resolveApplicationAliases(ApplicationContract $app): array
-    {
-        $aliases = (new Collection(
-            $this->getApplicationAliases($app)
-        ))->merge($this->getPackageAliases($app));
-
-        if (! empty($overrides = $this->overrideApplicationAliases($app))) {
-            $aliases->transform(static function (string $alias, string $name) use ($overrides): ?string {
-                return with($overrides[$name] ?? $alias, static function (string|false $alias): ?string {
-                    return $alias !== false ? $alias : null;
-                });
-            });
-        }
-
-        return $aliases->filter()->all();
     }
 
     /**

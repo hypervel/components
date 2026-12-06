@@ -44,8 +44,38 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
 use UnitEnum;
 
+use function array_column;
+use function array_filter;
+use function array_key_first;
+use function array_keys;
+use function array_map;
+use function array_values;
+use function array_walk;
+use function class_exists;
+use function count;
+use function defined;
+use function dirname;
+use function extension_loaded;
+use function filter_var;
+use function get_class;
 use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function ini_get;
+use function is_array;
+use function is_dir;
+use function is_file;
+use function is_int;
+use function is_null;
+use function is_string;
+use function is_subclass_of;
+use function json_decode;
+use function method_exists;
+use function property_exists;
+use function realpath;
+use function rtrim;
+use function str_starts_with;
+use function usort;
 
 class Application extends Container implements ApplicationContract, CachesConfiguration, CachesRoutes
 {
@@ -999,8 +1029,8 @@ class Application extends Container implements ApplicationContract, CachesConfig
     /**
      * Register a new registered listener.
      *
-     * The callback persists in the Application's registeredCallbacks array and
-     * fires once per service provider registration during boot.
+     * Listeners run after all configured providers have registered. Adding one later
+     * retains it on the worker without running it.
      */
     #[BootOnly(whenShared: true)]
     public function registered(callable $callback): void
@@ -1213,7 +1243,9 @@ class Application extends Container implements ApplicationContract, CachesConfig
 
         $this->booted = true;
 
-        $this->fireAppCallbacks($this->bootedCallbacks);
+        // Nested booted callbacks run immediately once the application is booted.
+        $callbacks = $this->bootedCallbacks;
+        $this->fireAppCallbacks($callbacks);
     }
 
     /**

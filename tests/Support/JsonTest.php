@@ -13,6 +13,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 use ValueError;
 
+use function json_decode;
+use function json_encode;
+use function json_last_error;
+use function str_repeat;
+
 class JsonTest extends TestCase
 {
     public function testEncodeArray(): void

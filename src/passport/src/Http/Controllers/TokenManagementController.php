@@ -24,6 +24,12 @@ use Psr\Http\Message\ServerRequestInterface;
 use SensitiveParameter;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_filter;
+use function implode;
+use function is_string;
+use function json_decode;
+use function str_contains;
+
 class TokenManagementController
 {
     /**
@@ -156,7 +162,7 @@ class TokenManagementController
 
             return array_filter([
                 'active' => true,
-                'client_id' => $claims['client_id'],
+                'client_id' => $claims['public_client_id'] ?? $claims['client_id'],
                 'scope' => implode(' ', $claims['scopes']),
                 'sub' => $claims['user_id'] ?? null,
                 'iss' => $this->servers->settings()->issuer,
@@ -174,7 +180,7 @@ class TokenManagementController
 
         return array_filter([
             'active' => true,
-            'client_id' => $token->client_id,
+            'client_id' => $claims['client_id'],
             'scope' => implode(' ', $claims['scopes']),
             'token_type' => isset($claims['cnf']['jkt']) ? 'DPoP' : 'Bearer',
             'cnf' => $claims['cnf'] ?? null,

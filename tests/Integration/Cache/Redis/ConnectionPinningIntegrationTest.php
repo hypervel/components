@@ -12,6 +12,7 @@ use Hypervel\Support\Facades\Cache;
 use Redis as PhpRedis;
 
 use function Hypervel\Coroutine\parallel;
+use function time;
 
 /**
  * Integration tests for Redis connection pinning.

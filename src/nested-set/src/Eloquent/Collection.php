@@ -10,6 +10,11 @@ use Hypervel\NestedSet\NestedSet;
 use InvalidArgumentException;
 use LogicException;
 
+use function array_key_exists;
+use function array_pop;
+use function count;
+use function sprintf;
+
 /**
  * @template TKey of array-key
  * @template TModel of Model

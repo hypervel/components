@@ -14,6 +14,9 @@ use OpenTelemetry\Context\Propagation\TextMapPropagatorInterface;
 use OpenTelemetry\SDK\Registry;
 use RuntimeException;
 
+use function array_map;
+use function count;
+
 class PropagatorFactory
 {
     use LogsMessagesTrait;

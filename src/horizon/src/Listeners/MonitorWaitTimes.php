@@ -9,6 +9,8 @@ use Hypervel\Horizon\Events\LongWaitDetected;
 use Hypervel\Horizon\WaitTimeCalculator;
 use Hypervel\Support\CarbonImmutable;
 
+use function explode;
+
 class MonitorWaitTimes
 {
     /**

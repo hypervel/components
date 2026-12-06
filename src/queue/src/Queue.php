@@ -52,7 +52,27 @@ use RuntimeException;
 use Throwable;
 use UnitEnum;
 
+use function array_any;
+use function array_combine;
+use function array_is_list;
+use function array_keys;
+use function array_merge;
+use function array_values;
+use function count;
+use function error_log;
+use function explode;
+use function get_class;
 use function Hypervel\Support\enum_value;
+use function is_null;
+use function is_object;
+use function is_string;
+use function json_encode;
+use function json_last_error;
+use function json_last_error_msg;
+use function method_exists;
+use function reset;
+use function serialize;
+use function sprintf;
 
 use const JSON_UNESCAPED_UNICODE;
 
@@ -912,14 +932,15 @@ abstract class Queue implements EnqueuesBatchJobs
                 return;
             }
         } catch (Throwable $reportingFailure) {
-            if ($reportingFailure !== $exception && Coroutine::causedByCancellation($reportingFailure)) {
-                throw $reportingFailure;
-            }
         }
 
         try {
             error_log((string) $exception . ($reportingFailure !== null && $reportingFailure !== $exception ? PHP_EOL . (string) $reportingFailure : ''));
         } catch (Throwable) {
+        }
+
+        if ($reportingFailure !== null && $reportingFailure !== $exception && Coroutine::causedByCancellation($reportingFailure)) {
+            throw $reportingFailure;
         }
     }
 

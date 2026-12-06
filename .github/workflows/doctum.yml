@@ -41,20 +41,17 @@ jobs:
           cp bin/doctum /tmp/doctum
           php -d memory_limit=-1 /tmp/doctum update doctum.php --force
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v7.1.0
+      # Node.js 25+ no longer ships Corepack. Vite+ installs the Node.js and pnpm
+      # versions declared in package.json.
+      - name: Setup Vite+
+        uses: voidzero-dev/setup-vp@v1.22.0
         with:
-          node-version: 24
-
-      - name: Install pnpm
-        run: |
-          corepack enable
-          corepack prepare pnpm@12.10.1 --activate
-          pnpm --version
+          node-version-file: package.json
+          run-install: false
 
       - name: Deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_PAGE_PROJECT_NAME: ${{ secrets.CLOUDFLARE_PAGE_PROJECT_NAME }}
-        run: pnpm dlx wrangler@4 pages deploy doctum/build --project-name="$CLOUDFLARE_PAGE_PROJECT_NAME"
+        run: vp dlx wrangler@4 pages deploy doctum/build --project-name="$CLOUDFLARE_PAGE_PROJECT_NAME"

@@ -8,6 +8,8 @@ use Countable;
 use IteratorAggregate;
 use Traversable;
 
+use function is_callable;
+
 class RewindableGenerator implements Countable, IteratorAggregate
 {
     /**

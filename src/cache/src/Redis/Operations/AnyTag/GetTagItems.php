@@ -9,6 +9,9 @@ use Hypervel\Cache\Redis\Support\Serialization;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
+use function array_map;
+use function count;
+
 /**
  * Get all items (keys and values) for the given tags.
  *

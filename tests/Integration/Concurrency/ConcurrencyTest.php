@@ -35,6 +35,16 @@ use stdClass;
 use Swoole\Coroutine as SwooleCoroutine;
 use Swoole\Process as SwooleProcess;
 
+use function array_unique;
+use function array_values;
+use function base64_encode;
+use function getmypid;
+use function hash_hmac;
+use function json_encode;
+use function serialize;
+use function str_contains;
+use function usleep;
+
 class ConcurrencyTest extends TestCase
 {
     private CoroutineDriver $coroutineDriver;

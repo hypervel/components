@@ -8,6 +8,7 @@ use Hypervel\Console\GeneratorCommand;
 use Hypervel\Support\Str;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function file_exists;
 use function Hypervel\Filesystem\join_paths;
 
 #[AsCommand(name: 'make:config', aliases: ['config:make'])]

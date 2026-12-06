@@ -11,6 +11,25 @@ use RedisCluster;
 use RedisException;
 use Throwable;
 
+use function array_any;
+use function array_filter;
+use function array_map;
+use function array_shift;
+use function array_slice;
+use function base64_decode;
+use function base64_encode;
+use function current;
+use function in_array;
+use function is_array;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function str_starts_with;
+use function strlen;
+use function strtoupper;
+use function substr;
+use function swoole_clear_error;
+
 /**
  * Redis Cluster connection using phpredis RedisCluster client.
  */
@@ -70,14 +89,6 @@ class PhpRedisClusterConnection extends PhpRedisConnection
     public function isCluster(): bool
     {
         return true;
-    }
-
-    /**
-     * Determine if the underlying Redis Cluster client is in pipeline/multi mode.
-     */
-    protected function isQueueingMode(): bool
-    {
-        return $this->connection->getMode() !== Redis::ATOMIC;
     }
 
     /**

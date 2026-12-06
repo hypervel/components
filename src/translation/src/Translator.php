@@ -17,7 +17,23 @@ use Hypervel\Support\Traits\Macroable;
 use Hypervel\Support\Traits\ReflectsClosures;
 use InvalidArgumentException;
 
+use function array_filter;
+use function array_unique;
+use function array_values;
+use function call_user_func;
+use function count;
+use function explode;
+use function get_class;
+use function gettype;
 use function Hypervel\Support\enum_value;
+use function is_array;
+use function is_countable;
+use function is_null;
+use function is_object;
+use function is_string;
+use function preg_replace_callback;
+use function sprintf;
+use function strtr;
 
 class Translator extends NamespacedItemResolver implements TranslatorContract
 {

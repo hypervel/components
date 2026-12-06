@@ -12,6 +12,27 @@ use Hypervel\Support\Attributes\BootOnly;
 use RuntimeException;
 use SensitiveParameter;
 
+use function array_keys;
+use function base64_decode;
+use function base64_encode;
+use function hash_equals;
+use function hash_hmac;
+use function implode;
+use function is_array;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function json_last_error;
+use function mb_strlen;
+use function openssl_cipher_iv_length;
+use function openssl_decrypt;
+use function openssl_encrypt;
+use function random_bytes;
+use function serialize;
+use function strlen;
+use function strtolower;
+use function unserialize;
+
 class Encrypter implements EncrypterContract, StringEncrypter
 {
     /**

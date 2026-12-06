@@ -6,7 +6,15 @@ namespace Hypervel\Support;
 
 use Closure;
 use Hypervel\Contracts\Support\HasOnceHash;
-use Laravel\SerializableClosure\Support\ReflectionClosure;
+use ReflectionFunction;
+
+use function hash;
+use function is_null;
+use function is_object;
+use function serialize;
+use function spl_object_id;
+use function sprintf;
+use function str_contains;
 
 class Onceable
 {
@@ -51,7 +59,7 @@ class Onceable
 
         $objects = [];
 
-        foreach ((new ReflectionClosure($this->callable))->getClosureUsedVariables() as $argument) {
+        foreach ((new ReflectionFunction($this->callable))->getClosureUsedVariables() as $argument) {
             if (is_object($argument) && ! $argument instanceof HasOnceHash) {
                 $objects[] = $argument;
             }
@@ -81,28 +89,21 @@ class Onceable
             return null;
         }
 
-        // Reuse the reflection for captures and called class on this frequently used path.
-        $reflection = $callable instanceof Closure ? new ReflectionClosure($callable) : null;
+        // Reuse the reflection for captures and called class on this frequently used path. Native
+        // reflection provides both, so Laravel's ReflectionClosure subclass is not needed.
+        $reflection = $callable instanceof Closure ? new ReflectionFunction($callable) : null;
 
-        $uses = array_map(
-            static function (mixed $argument): mixed {
-                if ($argument instanceof HasOnceHash) {
-                    return $argument->onceHash();
-                }
+        $uses = [];
+        foreach ($reflection?->getClosureUsedVariables() ?? [] as $name => $argument) {
+            $uses[$name] = match (true) {
+                $argument instanceof HasOnceHash => $argument->onceHash(),
+                // Keep object identities distinct from captured scalars and arrays.
+                is_object($argument) => (object) ['id' => spl_object_id($argument)],
+                default => $argument,
+            };
+        }
 
-                if (is_object($argument)) {
-                    // Keep object identities distinct from captured scalars and arrays.
-                    return (object) ['id' => spl_object_id($argument)];
-                }
-
-                return $argument;
-            },
-            $reflection?->getClosureUsedVariables() ?? [],
-        );
-
-        $class = $reflection?->getClosureCalledClass()?->getName();
-
-        $class ??= isset($trace[1]['class']) ? $trace[1]['class'] : null;
+        $class = $reflection?->getClosureCalledClass()?->getName() ?? $trace[1]['class'] ?? null;
 
         return hash('xxh128', sprintf(
             '%s@%s%s:%s (%s)',

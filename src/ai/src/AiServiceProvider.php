@@ -26,6 +26,11 @@ use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
 use Override;
 
+use function is_array;
+use function is_int;
+use function is_null;
+use function json_encode;
+
 class AiServiceProvider extends ServiceProvider
 {
     /**

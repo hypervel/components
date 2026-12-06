@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Support;
 
+use function array_filter;
+use function array_values;
+use function is_array;
+use function is_string;
+
 final class Configured
 {
     /**

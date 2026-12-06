@@ -8,6 +8,9 @@ use Hypervel\Grpc\Metadata;
 use InvalidArgumentException;
 use OpenTelemetry\Context\Propagation\PropagationSetterInterface;
 
+use function get_debug_type;
+use function sprintf;
+
 class GrpcMetadataSetter implements PropagationSetterInterface
 {
     /**

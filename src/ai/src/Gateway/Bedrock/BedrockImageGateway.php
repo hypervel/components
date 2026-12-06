@@ -19,6 +19,13 @@ use Hypervel\Support\Collection;
 use LogicException;
 use Throwable;
 
+use function array_filter;
+use function array_replace_recursive;
+use function in_array;
+use function json_decode;
+use function json_encode;
+use function str_starts_with;
+
 class BedrockImageGateway implements ImageGateway
 {
     use CreatesBedrockClient;

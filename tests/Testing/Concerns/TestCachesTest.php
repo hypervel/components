@@ -18,6 +18,8 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
 
+use function array_key_exists;
+
 class TestCachesTest extends TestCase
 {
     private mixed $originalParallelTesting;

@@ -41,6 +41,7 @@
         "hypervel/filesystem": "^0.4",
         "hypervel/macroable": "^0.4",
         "hypervel/redis": "^0.4",
+        "hypervel/reflection": "^0.4",
         "hypervel/support": "^0.4",
         "laravel/serializable-closure": "^2.0.11",
         "psr/simple-cache": "^3.0",

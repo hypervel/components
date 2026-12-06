@@ -17,6 +17,17 @@ use Hypervel\Support\Traits\ReflectsClosures;
 use PHPUnit\Framework\Assert as PHPUnit;
 use ReflectionFunction;
 
+use function array_merge;
+use function count;
+use function func_get_args;
+use function get_class;
+use function is_int;
+use function is_object;
+use function is_string;
+use function method_exists;
+use function print_r;
+use function sprintf;
+
 class EventFake implements Fake, DispatcherContract
 {
     use ForwardsCalls;

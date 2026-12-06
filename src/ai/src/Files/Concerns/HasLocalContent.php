@@ -7,6 +7,8 @@ namespace Hypervel\Ai\Files\Concerns;
 use Hypervel\Filesystem\Filesystem;
 use RuntimeException;
 
+use function basename;
+
 trait HasLocalContent
 {
     /**

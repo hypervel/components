@@ -14,7 +14,12 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use InvalidArgumentException;
 use UnitEnum;
 
+use function base64_decode;
 use function Hypervel\Support\enum_value;
+use function is_null;
+use function max;
+use function str_starts_with;
+use function substr;
 
 /**
  * @mixin PasswordBrokerContract

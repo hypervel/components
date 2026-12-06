@@ -11,7 +11,11 @@ use Hypervel\Database\Eloquent\Relations\Concerns\ComparesRelatedModels;
 use Hypervel\Database\Eloquent\Relations\Concerns\InteractsWithDictionary;
 use Hypervel\Database\Eloquent\Relations\Concerns\SupportsDefaultModels;
 
+use function array_unique;
+use function array_values;
 use function Hypervel\Support\enum_value;
+use function is_null;
+use function sort;
 
 /**
  * @template TRelatedModel of Model

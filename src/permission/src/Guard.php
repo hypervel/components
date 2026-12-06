@@ -12,6 +12,10 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Collection;
 use ReflectionClass;
 
+use function array_key_exists;
+use function is_object;
+use function method_exists;
+
 class Guard
 {
     /**

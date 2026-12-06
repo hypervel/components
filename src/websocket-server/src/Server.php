@@ -54,7 +54,12 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
+use function error_log;
+use function explode;
 use function Hypervel\Support\throw_with_previous;
+use function is_string;
+use function method_exists;
+use function sprintf;
 
 class Server implements BootstrapsForServer, OnHandshakeInterface, OnCloseInterface, OnMessageInterface
 {

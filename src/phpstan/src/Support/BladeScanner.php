@@ -87,21 +87,24 @@ class BladeScanner
     }
 
     /**
-     * Get the text outside a view's PHP tags, which is what Blade compiles, with each block's line.
+     * Get the text outside a view's PHP tags, which is what Blade compiles, with each block's line and byte offset.
      *
      * Blade splits the view with PHP's tokenizer, so a view whose PHP only becomes valid once
      * Blade compiles it, such as native PHP opening a block that @endif closes, still has text.
      *
-     * @return list<array{string, int}>
+     * @return list<array{string, int, int}>
      */
     public function text(string $source): array
     {
         $blocks = [];
+        $offset = 0;
 
         foreach (token_get_all($source) as $token) {
             if (is_array($token) && $token[0] === T_INLINE_HTML) {
-                $blocks[] = [$token[1], $token[2]];
+                $blocks[] = [$token[1], $token[2], $offset];
             }
+
+            $offset += is_array($token) ? strlen($token[1]) : 1;
         }
 
         return $blocks;

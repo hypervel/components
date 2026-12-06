@@ -7,6 +7,7 @@ namespace Hypervel\Console;
 use Hypervel\Filesystem\Filesystem;
 use RuntimeException;
 
+use function array_values;
 use function Hypervel\Filesystem\glob_quote;
 use function Hypervel\Filesystem\join_paths;
 

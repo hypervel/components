@@ -26,6 +26,10 @@ use Hypervel\Tests\Ai\Fixtures\OpenAiHelpers;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_filter;
+use function array_map;
+use function array_values;
+use function count;
 use function Hypervel\Tests\Ai\Fixtures\toolInputEvents;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';

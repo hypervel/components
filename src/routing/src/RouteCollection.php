@@ -11,6 +11,12 @@ use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\RouteCollection as SymfonyRouteCollection;
 
+use function array_key_exists;
+use function array_values;
+use function implode;
+use function is_null;
+use function trim;
+
 class RouteCollection extends AbstractRouteCollection
 {
     /**

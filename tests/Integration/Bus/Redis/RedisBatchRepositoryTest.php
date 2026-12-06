@@ -45,8 +45,20 @@ use Redis;
 use RuntimeException;
 use Symfony\Component\Process\Exception\ProcessSignaledException;
 
+use function array_column;
+use function array_map;
+use function array_slice;
+use function dirname;
 use function Hypervel\Coroutine\parallel;
 use function Hypervel\Testbench\remote;
+use function in_array;
+use function json_decode;
+use function json_encode;
+use function rsort;
+use function str_contains;
+use function str_starts_with;
+use function strtolower;
+use function touch;
 
 #[ResetRefreshDatabaseState]
 class RedisBatchRepositoryTest extends TestCase
@@ -218,6 +230,25 @@ class RedisBatchRepositoryTest extends TestCase
         [$older, $cursor] = $repository->getPage(2, $cursor);
         $this->assertSame([$ids[3]], array_column($older, 'id'));
         $this->assertNull($cursor);
+    }
+
+    public function testBatchProgressRequiresAnImmediateRedisReply(): void
+    {
+        $repository = $this->app->make(BatchRepository::class);
+        $batch = $repository->store(Bus::batch([]));
+        $repository->incrementTotalJobs($batch->id, 1);
+
+        $redis = $this->app->make(RedisFactory::class)->connection('default');
+        $redis->transaction(function () use ($batch): void {
+            try {
+                $batch->recordSuccessfulJob('first');
+                $this->fail('Expected the queued batch update to be rejected.');
+            } catch (LogicException $exception) {
+                $this->assertStringContainsString('immediate Redis reply', $exception->getMessage());
+            }
+        });
+
+        $this->assertSame(1, $repository->find($batch->id)->pendingJobs);
     }
 
     public function testLoadingAPageDoesNotConsumeWatchState(): void

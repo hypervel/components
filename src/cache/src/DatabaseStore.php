@@ -21,6 +21,22 @@ use Hypervel\Support\Str;
 use ReflectionMethod;
 use RuntimeException;
 
+use function array_chunk;
+use function array_fill;
+use function array_fill_keys;
+use function array_keys;
+use function array_map;
+use function array_unique;
+use function array_values;
+use function base64_decode;
+use function base64_encode;
+use function count;
+use function is_null;
+use function is_numeric;
+use function serialize;
+use function str_contains;
+use function unserialize;
+
 class DatabaseStore implements CanFlushLocks, LockProvider, Store
 {
     use InteractsWithTime;

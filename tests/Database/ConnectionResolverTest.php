@@ -16,6 +16,7 @@ use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Database\Query\Grammars\SQLiteGrammar;
 use Hypervel\Engine\Coroutine;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PDO;
@@ -24,6 +25,7 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_values;
 use function Hypervel\Coroutine\run;
 
 /**
@@ -191,7 +193,7 @@ class ConnectionResolverTest extends TestCase
             }
 
             if ($name === 'mysql::write') {
-                $connection->expects('useWriteConnectionWhenReading');
+                $connection->expects('useWriteConnectionExclusively');
             }
 
             $this->assertSame($connection, $resolver->connection($name));
@@ -467,7 +469,7 @@ class ConnectionResolverTest extends TestCase
         $pool->expects('borrow')->returns($wrapper);
         $wrapper->expects('getConnection')->returns($connection);
         $connection->expects('setReadWriteType')->with('write');
-        $connection->expects('useWriteConnectionWhenReading')->throws($exception);
+        $connection->expects('useWriteConnectionExclusively')->throws($exception);
         $wrapper->expects('discard');
 
         $resolver = $this->makeResolver('mysql', $poolManager);
@@ -629,6 +631,19 @@ class ConnectionResolverTest extends TestCase
             $this->assertSame('Y-m-d H:i:s.u', $resolver->connectionDateFormat('pgsql::write'));
             $this->assertFalse(CoroutineContext::has('__database.connection.pgsql'));
         });
+    }
+
+    #[TestWith(['connection'])]
+    #[TestWith(['getHeldConnection'])]
+    #[TestWith(['connectionDateFormat'])]
+    public function testConnectionLookupsRejectTheDirectSuffix(string $method): void
+    {
+        $resolver = $this->makeResolver('sqlite', new PoolManager(Container::getInstance()));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Database connection suffix [::direct] is not supported.');
+
+        $resolver->{$method}('sqlite::direct');
     }
 
     public function testConnectionDateFormatPrefersTheGrammarOfAHeldConnection(): void

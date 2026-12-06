@@ -20,6 +20,10 @@ use Swoole\Coroutine\Socket;
 use Swoole\Http2\Request as NativeRequest;
 use Swoole\Http2\Response as NativeResponse;
 
+use function method_exists;
+use function str_repeat;
+use function version_compare;
+
 class Http2ClientTest extends TestCase
 {
     public function testConstructionRejectsAFailedConnection(): void

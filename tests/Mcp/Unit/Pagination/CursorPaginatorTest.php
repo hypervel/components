@@ -9,6 +9,9 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function base64_encode;
+use function json_encode;
+
 class CursorPaginatorTest extends TestCase
 {
     public function testPaginatesCollectionsCorrectly(): void

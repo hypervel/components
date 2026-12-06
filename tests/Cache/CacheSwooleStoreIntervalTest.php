@@ -26,6 +26,13 @@ use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function array_map;
+use function count;
+use function dirname;
+use function file_put_contents;
+use function serialize;
+use function unserialize;
+
 class CacheSwooleStoreIntervalTest extends TestCase
 {
     use InteractsWithSwooleTables;

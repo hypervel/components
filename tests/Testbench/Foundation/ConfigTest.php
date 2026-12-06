@@ -14,6 +14,8 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
+use function file_put_contents;
+
 class ConfigTest extends TestCase
 {
     protected string $temporaryDirectory;

@@ -11,6 +11,8 @@ use Hypervel\Ai\Gateway\StepResponse;
 use Hypervel\Ai\Gateway\TextGenerationOptions;
 use Hypervel\Ai\Providers\Provider;
 
+use function json_encode;
+
 trait PerformsChatCompletionSteps
 {
     /**

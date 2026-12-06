@@ -18,6 +18,25 @@ use Psr\Http\Message\ServerRequestInterface;
 use SensitiveParameter;
 use UnexpectedValueException;
 
+use function array_key_exists;
+use function array_map;
+use function base64_decode;
+use function ceil;
+use function count;
+use function explode;
+use function in_array;
+use function is_array;
+use function is_finite;
+use function is_float;
+use function is_int;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function str_contains;
+use function stripos;
+use function strlen;
+use function substr;
+
 class ClientAuthenticator
 {
     public const array METHODS = ['none', 'client_secret_basic', 'client_secret_post', 'private_key_jwt'];
@@ -43,6 +62,17 @@ class ClientAuthenticator
      * Authenticate the request using the client's registered method.
      */
     public function authenticate(#[SensitiveParameter] ServerRequestInterface $request): Client
+    {
+        return $this->authenticateWithIdentifier($request)[0];
+    }
+
+    /**
+     * Authenticate the client and retain the identifier supplied in its credentials.
+     *
+     * @return array{Client, string}
+     * @internal
+     */
+    public function authenticateWithIdentifier(#[SensitiveParameter] ServerRequestInterface $request): array
     {
         $parameters = $request->getParsedBody() ?? [];
 
@@ -129,7 +159,7 @@ class ClientAuthenticator
             $this->validateAssertion($request, $client, $assertion, $header, $claims);
         }
 
-        return $client;
+        return [$client, $identifier];
     }
 
     /**
@@ -195,7 +225,7 @@ class ClientAuthenticator
         // https://datatracker.ietf.org/doc/draft-ietf-oauth-rfc7523bis/
         if ($issuer === null || ($audience !== $issuer && $audience !== [$issuer])
             || ($header['alg'] ?? null) !== $algorithm || ! in_array($algorithm, JwkValidator::ALGORITHMS, true)
-            || ($claims['iss'] ?? null) !== $client->getKey() || ($claims['sub'] ?? null) !== $client->getKey()
+            || ($claims['iss'] ?? null) !== $claims['sub']
             || ($identifier !== null && (! is_string($identifier) || $identifier === ''))
             || ! is_string($claims['jti'] ?? null) || $claims['jti'] === '') {
             throw OAuthServerException::invalidClient($request);

@@ -7,6 +7,7 @@ namespace Hypervel\Foundation\Console;
 use Hypervel\Support\Facades\Process as ProcessFacade;
 use Symfony\Component\Process\Process;
 
+use function array_merge;
 use function Hypervel\Support\artisan_binary;
 use function Hypervel\Support\php_binary;
 

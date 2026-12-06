@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Engine\Exceptions;
 
+use function sprintf;
+use function swoole_last_error;
+use function swoole_strerror;
+
 class CoroutineCreateException extends RuntimeException
 {
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Database\Eloquent;
 
+use Closure;
 use Hypervel\Coroutine\WaitGroup;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint;
@@ -14,6 +15,8 @@ use RuntimeException;
 
 use function Hypervel\Coroutine\go;
 use function Hypervel\Coroutine\parallel;
+use function sort;
+use function usleep;
 
 /**
  * Tests that Model's scoped state methods use Context (per-coroutine storage)
@@ -460,6 +463,46 @@ class ModelCoroutineSafetyTest extends DatabaseTestCase
         } finally {
             Model::automaticallyEagerLoadRelationships(false);
         }
+    }
+
+    public function testSerializingTheSameModelInOverlappingCoroutinesKeepsBothRelationTrees(): void
+    {
+        $model = new class extends Model {
+            public ?Closure $onSerialize = null;
+
+            public function attributesToArray(): array
+            {
+                $callback = $this->onSerialize;
+                $this->onSerialize = null;
+                $callback?->__invoke();
+
+                return parent::attributesToArray();
+            }
+        };
+        $model->setRawAttributes(['id' => 5]);
+        $model->setRelation('self', $model);
+        $entered = new Channel(1);
+        $resume = new Channel(1);
+        $model->onSerialize = static function () use ($entered, $resume): void {
+            $entered->push(true);
+            $resume->pop(2);
+        };
+
+        $results = parallel([
+            fn () => $model->toArray(),
+            static function () use ($model, $entered, $resume): array {
+                $entered->pop(2);
+
+                try {
+                    return $model->toArray();
+                } finally {
+                    $resume->push(true);
+                }
+            },
+        ]);
+
+        $expected = ['id' => 5, 'self' => ['id' => 5]];
+        $this->assertSame([$expected, $expected], $results);
     }
 
     public function testWithoutRecursionIsCoroutineIsolated(): void

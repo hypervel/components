@@ -17,6 +17,54 @@ use SortDirection;
 use Traversable;
 use WeakMap;
 
+use function abs;
+use function array_all;
+use function array_any;
+use function array_combine;
+use function array_fill_keys;
+use function array_filter;
+use function array_find_key;
+use function array_first;
+use function array_intersect_key;
+use function array_is_list;
+use function array_key_exists;
+use function array_keys;
+use function array_last;
+use function array_map;
+use function array_merge;
+use function array_pop;
+use function array_push;
+use function array_reverse;
+use function array_shift;
+use function array_slice;
+use function array_unshift;
+use function array_values;
+use function count;
+use function explode;
+use function filter_var;
+use function func_num_args;
+use function gettype;
+use function http_build_query;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_float;
+use function is_int;
+use function is_null;
+use function is_numeric;
+use function is_object;
+use function is_string;
+use function iterator_to_array;
+use function json_decode;
+use function krsort;
+use function ksort;
+use function method_exists;
+use function rsort;
+use function sort;
+use function sprintf;
+use function str_contains;
+
 class Arr
 {
     use Macroable;
@@ -122,10 +170,25 @@ class Arr
         $results = [[]];
 
         foreach ($arrays as $index => $array) {
+            if ($results === []) {
+                break;
+            }
+
+            // Snapshot yielded values so a single-use dimension can be replayed even if it yields references.
+            if (is_array($array)) {
+                $values = $array;
+            } else {
+                $values = [];
+
+                foreach ($array as $value) {
+                    $values[] = $value;
+                }
+            }
+
             $append = [];
 
             foreach ($results as $product) {
-                foreach ($array as $item) {
+                foreach ($values as $item) {
                     $product[$index] = $item;
 
                     $append[] = $product;
@@ -408,7 +471,7 @@ class Arr
         foreach ($keys as $key) {
             // if the exact key exists in the top-level, remove it
             if (static::exists($array, $key)) {
-                unset($array[$key]);
+                unset($array[is_float($key) && is_array($array) ? (string) $key : $key]);
 
                 continue;
             }
@@ -494,15 +557,23 @@ class Arr
         }
 
         if (static::exists($array, $key)) {
-            return $array[$key];
+            return $array[is_float($key) && is_array($array) ? (string) $key : $key];
         }
 
         if (! str_contains((string) $key, '.')) {
             return value($default);
         }
 
+        // Unlike Laravel, the base class checks plain array segments directly. A subclass keeps
+        // its accessible() and exists() overrides.
+        $native = static::class === self::class;
+
         foreach (explode('.', (string) $key) as $segment) {
-            if (static::accessible($array) && static::exists($array, $segment)) {
+            $exists = $native && is_array($array)
+                ? array_key_exists($segment, $array)
+                : static::accessible($array) && static::exists($array, $segment);
+
+            if ($exists) {
                 $array = $array[$segment];
             } else {
                 return value($default);
@@ -718,7 +789,7 @@ class Arr
      */
     public static function only(array $array, array|string|int|float|null $keys): array
     {
-        return array_intersect_key($array, array_flip((array) $keys));
+        return array_intersect_key($array, array_fill_keys((array) $keys, true));
     }
 
     /**
@@ -744,10 +815,12 @@ class Arr
             $result = [];
 
             foreach ($keys as $key) {
+                $resultKey = is_float($key) ? (string) $key : $key;
+
                 if (Arr::accessible($item) && Arr::exists($item, $key)) {
-                    $result[$key] = $item[$key];
+                    $result[$resultKey] = $item[is_array($item) ? $resultKey : $key];
                 } elseif (is_object($item) && isset($item->{$key})) {
-                    $result[$key] = $item->{$key};
+                    $result[$resultKey] = $item->{$key};
                 }
             }
 
@@ -823,10 +896,11 @@ class Arr
             $items = array_map($callback, $array, $keys);
         } catch (ArgumentCountError) {
             // @phpstan-ignore argument.type (only reached by callbacks that reject the key argument, such as internal functions)
-            $items = array_map($callback, $array);
+            return array_map($callback, $array);
         }
 
-        return array_combine($keys, $items);
+        // A list already has the keys array_combine() would assign.
+        return array_is_list($array) ? $items : array_combine($keys, $items);
     }
 
     /**

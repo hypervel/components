@@ -18,6 +18,11 @@ use LogicException;
 use Psr\Http\Message\ServerRequestInterface;
 use stdClass;
 
+use function is_string;
+use function json_decode;
+use function preg_match;
+use function time;
+
 class AuthCodeGrant extends LeagueAuthCodeGrant
 {
     use AuthenticatesClients;

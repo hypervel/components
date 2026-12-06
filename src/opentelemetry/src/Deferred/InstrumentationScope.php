@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\OpenTelemetry\Deferred;
 
+use function is_array;
+use function iterator_to_array;
+
 /**
  * Retain a replayable OpenTelemetry instrumentation-scope descriptor.
  *

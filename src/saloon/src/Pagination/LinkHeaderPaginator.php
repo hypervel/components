@@ -8,6 +8,15 @@ use Hypervel\Saloon\Http\Response;
 use Hypervel\Saloon\Pagination\Exceptions\PaginationException;
 use Psr\Http\Message\UriInterface;
 
+use function preg_split;
+use function strcspn;
+use function strlen;
+use function strpos;
+use function strspn;
+use function strtolower;
+use function substr;
+use function trim;
+
 /**
  * @template TItem
  * @extends LinkPaginator<TItem>

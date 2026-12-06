@@ -32,6 +32,25 @@ use ReflectionProperty;
 use SensitiveParameterValue;
 use Throwable;
 
+use function array_filter;
+use function array_values;
+use function base64_decode;
+use function base64_encode;
+use function explode;
+use function hash_hmac;
+use function implode;
+use function ini_set;
+use function is_a;
+use function json_decode;
+use function json_encode;
+use function openssl_pkey_export;
+use function openssl_pkey_get_private;
+use function random_int;
+use function rtrim;
+use function str_repeat;
+use function strlen;
+use function strtr;
+
 class LcobucciTest extends TestCase
 {
     private int $testNowTimestamp;

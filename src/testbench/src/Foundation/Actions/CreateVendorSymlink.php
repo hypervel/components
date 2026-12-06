@@ -11,6 +11,7 @@ use Throwable;
 
 use function Hypervel\Testbench\hypervel_vendor_exists;
 use function Hypervel\Testbench\is_symlink;
+use function realpath;
 
 /**
  * @internal

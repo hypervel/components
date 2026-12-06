@@ -31,7 +31,25 @@ use SessionHandlerInterface;
 use stdClass;
 use UnitEnum;
 
+use function array_diff;
+use function array_key_exists;
+use function array_map;
+use function array_merge;
+use function array_replace;
+use function array_unique;
+use function count;
+use function func_get_args;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_null;
+use function json_decode;
+use function json_encode;
+use function serialize;
+use function spl_object_id;
+use function sprintf;
+use function unserialize;
 
 class Store implements Session
 {

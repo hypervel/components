@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Horizon;
 
+use function sprintf;
+use function str_replace;
+
 class SupervisorCommandString
 {
     /**

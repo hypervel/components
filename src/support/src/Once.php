@@ -8,6 +8,9 @@ use Hypervel\Context\CoroutineContext;
 use WeakMap;
 use WeakReference;
 
+use function array_map;
+use function call_user_func;
+
 class Once
 {
     /**

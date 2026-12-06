@@ -15,6 +15,8 @@ use Hypervel\Tests\Permission\Fixtures\Models\PartitionedPermission;
 use Hypervel\Tests\Permission\Fixtures\Models\PartitionedRole;
 use Hypervel\Tests\Permission\Fixtures\PartitionContext;
 
+use function substr_count;
+
 class PartitionModelTest extends PartitionTestCase
 {
     public function testSameNamesAreIndependentAcrossPartitions(): void

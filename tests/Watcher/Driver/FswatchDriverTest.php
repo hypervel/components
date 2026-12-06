@@ -18,6 +18,37 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function array_column;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function base64_encode;
+use function count;
+use function dirname;
+use function fwrite;
+use function hrtime;
+use function implode;
+use function in_array;
+use function is_resource;
+use function is_string;
+use function proc_close;
+use function proc_get_status;
+use function proc_open;
+use function proc_terminate;
+use function realpath;
+use function sort;
+use function str_starts_with;
+use function stream_context_create;
+use function stream_context_get_options;
+use function stream_get_wrappers;
+use function stream_socket_pair;
+use function stream_wrapper_unregister;
+use function substr;
+use function symlink;
+use function usleep;
+
 class FswatchDriverTest extends TestCase
 {
     protected Filesystem $files;

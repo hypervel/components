@@ -8,6 +8,11 @@ use ArrayAccess;
 use Closure;
 use Countable;
 
+use function array_reverse;
+use function array_search;
+use function count;
+use function is_null;
+
 /**
  * @implements ArrayAccess<int, DeferredCallback>
  */
@@ -19,6 +24,25 @@ class DeferredCallbackCollection implements ArrayAccess, Countable
      * @var array<int, DeferredCallback>
      */
     protected array $callbacks = [];
+
+    /**
+     * Run an operation with its own pending callbacks, restoring the caller's callbacks afterwards.
+     *
+     * @template TResult
+     * @param Closure(): TResult $callback
+     * @return TResult
+     */
+    public function withScope(Closure $callback): mixed
+    {
+        $outer = $this->callbacks;
+        $this->callbacks = [];
+
+        try {
+            return $callback();
+        } finally {
+            $this->callbacks = $outer;
+        }
+    }
 
     /**
      * Get the first callback in the collection.

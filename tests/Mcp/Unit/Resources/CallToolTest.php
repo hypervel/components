@@ -16,6 +16,8 @@ use Hypervel\Tests\Mcp\Fixtures\SayHiTool;
 use Hypervel\Tests\Mcp\Fixtures\SayHiTwiceTool;
 use Hypervel\Tests\Mcp\TestCase;
 
+use function iterator_to_array;
+
 class CallToolTest extends TestCase
 {
     public function testReturnsAValidCallToolResponse(): void

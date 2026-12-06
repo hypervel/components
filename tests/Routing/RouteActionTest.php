@@ -12,6 +12,8 @@ use Laravel\SerializableClosure\SerializableClosure;
 use PHPUnit\Framework\Attributes\DataProvider;
 use UnexpectedValueException;
 
+use function serialize;
+
 class RouteActionTest extends RoutingTestCase
 {
     public function testItCanDetectASerializedClosure(): void

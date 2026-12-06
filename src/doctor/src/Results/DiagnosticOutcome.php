@@ -11,6 +11,8 @@ use Hypervel\Doctor\DiagnosticSource;
 use Hypervel\Doctor\EnvironmentMode;
 use JsonSerializable;
 
+use function array_column;
+
 /**
  * @implements Arrayable<array<string, mixed>>
  */

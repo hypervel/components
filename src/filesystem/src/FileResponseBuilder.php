@@ -17,6 +17,25 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
+use function array_key_exists;
+use function basename;
+use function feof;
+use function fread;
+use function is_array;
+use function is_resource;
+use function is_string;
+use function max;
+use function mb_strlen;
+use function min;
+use function preg_match;
+use function sprintf;
+use function str_contains;
+use function str_repeat;
+use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function substr;
+
 class FileResponseBuilder
 {
     private const int CHUNK_SIZE = 64 * 1024;

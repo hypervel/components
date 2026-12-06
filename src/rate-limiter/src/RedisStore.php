@@ -11,6 +11,15 @@ use Hypervel\Redis\RedisConnection;
 use Hypervel\Support\CarbonImmutable;
 use UnexpectedValueException;
 
+use function array_column;
+use function array_is_list;
+use function array_map;
+use function count;
+use function intdiv;
+use function is_array;
+use function is_int;
+use function sprintf;
+
 class RedisStore implements Store
 {
     // @TODO Benchmark INCREX against this script once Redis and Valkey support
@@ -478,7 +487,7 @@ LUA;
             return [];
         }
 
-        return $this->redis->connection($this->connection)->withConnection(function (RedisConnection $connection) use ($policies): array {
+        return $this->redis->connection($this->connection)->ensureNotQueueing()->withConnection(function (RedisConnection $connection) use ($policies): array {
             if ($connection->isCluster()) {
                 return $this->consumeManyOnCluster($connection, $policies);
             }
@@ -581,7 +590,7 @@ LUA;
      */
     public function clear(string $key): bool
     {
-        return $this->redis->connection($this->connection)->withConnection(
+        return $this->redis->connection($this->connection)->ensureNotQueueing()->withConnection(
             static fn (RedisConnection $connection): bool => (int) $connection->del($key) > 0,
             transform: false,
         );
@@ -691,7 +700,7 @@ LUA;
      */
     protected function execute(string $script, string $key, array $arguments): mixed
     {
-        return $this->redis->connection($this->connection)->withConnection(
+        return $this->redis->connection($this->connection)->ensureNotQueueing()->withConnection(
             static fn (RedisConnection $connection): mixed => $connection->evalWithShaCache(
                 $script,
                 [$key],

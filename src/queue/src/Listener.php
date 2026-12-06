@@ -10,8 +10,15 @@ use Hypervel\Support\Sleep;
 use Hypervel\Support\Traits\GuardsProcessOutput;
 use Symfony\Component\Process\Process;
 
+use function array_filter;
+use function array_merge;
+use function call_user_func;
 use function Hypervel\Support\artisan_binary;
 use function Hypervel\Support\php_binary;
+use function implode;
+use function is_array;
+use function is_null;
+use function memory_get_usage;
 
 class Listener
 {

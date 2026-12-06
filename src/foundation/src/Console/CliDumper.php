@@ -15,6 +15,12 @@ use Symfony\Component\VarDumper\Cloner\VarCloner;
 use Symfony\Component\VarDumper\Dumper\CliDumper as BaseCliDumper;
 use Symfony\Component\VarDumper\VarDumper;
 
+use function array_key_last;
+use function explode;
+use function implode;
+use function is_null;
+use function sprintf;
+
 class CliDumper extends BaseCliDumper
 {
     use ResolvesDumpSource;

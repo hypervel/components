@@ -8,6 +8,9 @@ use Closure;
 use Hypervel\Contracts\Container\Transient;
 use Stringable;
 
+use function call_user_func;
+use function is_callable;
+
 class RequiredIf implements Stringable, Transient
 {
     /**

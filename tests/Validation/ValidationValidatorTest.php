@@ -65,6 +65,25 @@ use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile as SymfonyUploadedFile;
 use UnitEnum;
 
+use function array_keys;
+use function array_slice;
+use function base64_encode;
+use function basename;
+use function date;
+use function date_default_timezone_get;
+use function date_default_timezone_set;
+use function func_get_args;
+use function get_debug_type;
+use function get_object_vars;
+use function implode;
+use function in_array;
+use function is_null;
+use function json_encode;
+use function preg_match;
+use function sprintf;
+use function str_replace;
+use function strtolower;
+
 class ValidationValidatorTest extends TestCase
 {
     use VerifiesDoubles;
@@ -4778,7 +4797,7 @@ class ValidationValidatorTest extends TestCase
     }
 
     #[DataProvider('membershipComparisons')]
-    public function testMembershipRulesUseTheSameValueComparisons(mixed $parameter, mixed $value, bool $matches): void
+    public function testMembershipRuleComparisons(mixed $parameter, mixed $value, bool $matches, bool $numericMatch = false, bool $containsMatch = false): void
     {
         $translator = $this->getArrayTranslator();
 
@@ -4796,7 +4815,11 @@ class ValidationValidatorTest extends TestCase
                     $validator = $delegated ? new class(...$arguments) extends Validator {} : new Validator(...$arguments);
 
                     $this->assertSame(
-                        in_array($method, ['notIn', 'doesntContain'], true) ? ! $matches : $matches,
+                        match ($method) {
+                            'notIn' => ! ($matches || $numericMatch),
+                            'doesntContain' => ! $matches,
+                            default => $matches,
+                        },
                         $validator->passes(),
                         $method,
                     );
@@ -4808,7 +4831,8 @@ class ValidationValidatorTest extends TestCase
                 $validator = $delegated ? new class(...$arguments) extends Validator {} : new Validator(...$arguments);
 
                 // Normal field gating still skips an empty string; array elements above are compared.
-                $this->assertSame($value === '' || ($method === 'in' ? $matches : ! $matches), $validator->passes(), $method);
+                $expected = $method === 'in' ? $matches : ! ($matches || $numericMatch || $containsMatch);
+                $this->assertSame($value === '' || $expected, $validator->passes(), $method);
             }
         }
     }
@@ -4836,15 +4860,15 @@ class ValidationValidatorTest extends TestCase
             'integer and form value' => [1, '1', true],
             'string and JSON integer' => ['1', 1, true],
             'integer and integral float' => [1, 1.0, true],
-            'leading zero' => [1, '01', false],
-            'decimal spelling' => [1, '1.0', false],
-            'leading whitespace' => [1, ' 1', false],
-            'numeric exponent string' => ['0', '0e123', false],
+            'leading zero' => [1, '01', false, true],
+            'decimal spelling' => [1, '1.0', false, true],
+            'leading whitespace' => [1, ' 1', false, true],
+            'numeric exponent string' => ['0', '0e123', false, true],
             'named value and true' => ['admin', true, false],
             'true and named value' => [true, 'admin', false],
             'Stringable parameter' => [new Stringable('admin'), 'admin', true],
             'Stringable input' => ['admin', new Stringable('admin'), true],
-            'nested array input' => ['admin', ['admin'], false],
+            'nested array input' => ['admin', ['admin'], false, false, true],
             'non-Stringable input' => ['admin', new stdClass, false],
         ];
     }
@@ -6851,32 +6875,54 @@ class ValidationValidatorTest extends TestCase
         $v = new Validator($trans, ['x' => $uploadedFile], ['x' => 'dimensions:ratio=2/3']);
         $this->assertTrue($v->passes());
 
-        // Ensure svg images always pass as size is irrelevant (image/svg+xml)
-        $svgXmlUploadedFile = new UploadedFile(__DIR__ . '/Fixtures/image.svg', '', 'image/svg+xml', null, true);
-        $trans = $this->getArrayTranslator();
-
-        $v = new Validator($trans, ['x' => $svgXmlUploadedFile], ['x' => 'dimensions:max_width=1,max_height=1']);
-        $this->assertTrue($v->passes());
-
-        $svgXmlFile = new File(__DIR__ . '/Fixtures/image.svg');
-        $trans = $this->getArrayTranslator();
-
-        $v = new Validator($trans, ['x' => $svgXmlFile], ['x' => 'dimensions:max_width=1,max_height=1']);
-        $this->assertTrue($v->passes());
-
-        // Ensure svg images always pass as size is irrelevant (image/svg)
-        $svgUploadedFile = $this->uploadedFile(__DIR__ . '/Fixtures/image2.svg', '', mimeType: 'image/svg');
-        $trans = $this->getArrayTranslator();
-
-        $v = new Validator($trans, ['x' => $svgUploadedFile], ['x' => 'dimensions:max_width=1,max_height=1']);
-        $this->assertTrue($v->passes());
-
+        // Ensure svg images fail unless svg is explicitly allowed for the attribute
         $svgFile = Double::for(File::class)->passthru();
         $svgFile->__construct(__DIR__ . '/Fixtures/image2.svg');
-        $svgFile->expects('getMimeType')->returns('image/svg');
+        $svgFile->allows('getMimeType')->returns('image/svg');
+        $svgFiles = [
+            new UploadedFile(__DIR__ . '/Fixtures/image.svg', '', 'image/svg+xml', null, true),
+            new File(__DIR__ . '/Fixtures/image.svg'),
+            $this->uploadedFile(__DIR__ . '/Fixtures/image2.svg', '', mimeType: 'image/svg'),
+            $svgFile,
+        ];
         $trans = $this->getArrayTranslator();
 
-        $v = new Validator($trans, ['x' => $svgFile], ['x' => 'dimensions:max_width=1,max_height=1']);
+        foreach ($svgFiles as $svgFile) {
+            $v = new Validator($trans, ['x' => $svgFile], ['x' => 'dimensions:max_width=1,max_height=1']);
+            $this->assertTrue($v->fails());
+
+            $v = new Validator($trans, ['x' => $svgFile], ['x' => 'image|dimensions:max_width=1,max_height=1']);
+            $this->assertTrue($v->fails());
+
+            $v = new Validator($trans, ['x' => $svgFile], ['x' => 'mimes:png,jpg|dimensions:max_width=1,max_height=1']);
+            $this->assertTrue($v->fails());
+
+            $v = new Validator($trans, ['x' => $svgFile], ['x' => 'mimetypes:image/svg+xml,image/svg|dimensions:max_width=1,max_height=1']);
+            $this->assertTrue($v->passes());
+
+            $v = new Validator($trans, ['x' => $svgFile], ['x' => ['dimensions:max_width=1,max_height=1', 'mimetypes:image/svg+xml,image/svg']]);
+            $this->assertTrue($v->passes());
+
+            $v = new Validator($trans, ['x' => $svgFile], ['x' => ValidationRule::dimensions()->maxWidth(1)->maxHeight(1)]);
+            $this->assertTrue($v->fails());
+        }
+
+        // Ensure svg files detected as image/svg+xml pass when svg is allowed by a sibling rule
+        $svgXmlUploadedFile = new UploadedFile(__DIR__ . '/Fixtures/image.svg', 'image.svg', 'image/svg+xml', null, true);
+
+        $v = new Validator($trans, ['x' => $svgXmlUploadedFile], ['x' => 'image:allow_svg|dimensions:max_width=1,max_height=1']);
+        $this->assertTrue($v->passes());
+
+        $v = new Validator($trans, ['x' => $svgXmlUploadedFile], ['x' => 'mimes:png,svg|dimensions:max_width=1,max_height=1']);
+        $this->assertTrue($v->passes());
+
+        // Ensure raster images are still checked when svg is allowed
+        $uploadedFile = new UploadedFile(__DIR__ . '/Fixtures/image.png', '', null, null, true);
+
+        $v = new Validator($trans, ['x' => $uploadedFile], ['x' => 'image:allow_svg|dimensions:max_width=1']);
+        $this->assertTrue($v->fails());
+
+        $v = new Validator($trans, ['x' => $uploadedFile], ['x' => 'image:allow_svg|dimensions:max_width=10']);
         $this->assertTrue($v->passes());
 
         // Knowing that demo image4.png has width = 64 and height = 65

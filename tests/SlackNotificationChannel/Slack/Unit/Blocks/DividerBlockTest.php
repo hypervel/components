@@ -8,6 +8,8 @@ use Hypervel\Notifications\Slack\BlockKit\Blocks\DividerBlock;
 use Hypervel\Tests\TestCase;
 use LogicException;
 
+use function str_repeat;
+
 class DividerBlockTest extends TestCase
 {
     public function testItIsArrayable(): void

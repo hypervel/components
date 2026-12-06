@@ -10,6 +10,8 @@ use Hypervel\Contracts\Support\Jsonable;
 use Hypervel\Support\Uri;
 use InvalidArgumentException;
 
+use function json_encode;
+
 /**
  * @implements Arrayable<array<string, string>>
  */

@@ -12,6 +12,11 @@ use Hypervel\Tests\TestCase;
 use Psr\Http\Message\StreamInterface;
 use WeakReference;
 
+use function implode;
+use function iterator_to_array;
+use function min;
+use function strpos;
+
 class ParsesServerSentEventsTest extends TestCase
 {
     /**

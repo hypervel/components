@@ -23,6 +23,13 @@ use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function array_replace;
+use function dirname;
+use function json_decode;
+use function json_encode;
+use function serialize;
+use function str_repeat;
+
 class OutboxCommandsTest extends TestCase
 {
     use RefreshDatabase;

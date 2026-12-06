@@ -14,6 +14,8 @@ use Hypervel\Tests\Mcp\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_filter;
+
 class AuthServerDiscoveryTest extends TestCase
 {
     /**

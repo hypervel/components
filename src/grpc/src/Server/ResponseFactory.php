@@ -27,6 +27,14 @@ use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 use UnexpectedValueException;
 
+use function array_fill_keys;
+use function array_keys;
+use function gmdate;
+use function implode;
+use function is_bool;
+use function is_iterable;
+use function strlen;
+
 /**
  * Convert service values and failures into protocol-owned gRPC responses.
  *

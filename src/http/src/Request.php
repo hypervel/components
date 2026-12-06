@@ -36,6 +36,41 @@ use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 use Symfony\Component\HttpFoundation\ServerBag;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
 
+use function array_diff;
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_reverse;
+use function array_search;
+use function array_values;
+use function call_user_func;
+use function count;
+use function explode;
+use function filter_var;
+use function hash;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_string;
+use function json_decode;
+use function microtime;
+use function preg_match;
+use function preg_replace;
+use function rawurldecode;
+use function rtrim;
+use function sprintf;
+use function str_ends_with;
+use function str_starts_with;
+use function strcasecmp;
+use function strpos;
+use function strrchr;
+use function strrpos;
+use function strtolower;
+use function substr;
+use function trim;
+
 /**
  * @method array validate(array $rules, ...$params)
  * @method array validateWithBag(string $errorBag, array $rules, ...$params)
@@ -80,6 +115,13 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      * The timestamp when the server started processing the request.
      */
     protected float $startedAtTimestamp;
+
+    /**
+     * The raw query string and its normalized form, from the last normalization.
+     *
+     * @var null|array{0: mixed, 1: null|string}
+     */
+    protected ?array $normalizedQueryString = null;
 
     /**
      * The decoded JSON content for the request.
@@ -148,6 +190,13 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      * @var array<string, array>
      */
     protected array $trustedValuesCacheValue = [];
+
+    /**
+     * The raw host and its validated form, from the last successful validation.
+     *
+     * @var null|array{0: string, 1: string}
+     */
+    protected ?array $validatedHostValue = null;
 
     /**
      * One-shot flag preventing duplicate "Suspicious Host" exceptions per request.
@@ -327,12 +376,15 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
             return;
         }
 
-        if (false !== $i = array_search('REMOTE_ADDR', $proxies, true)) {
-            if (null !== $remote = $request->server->get('REMOTE_ADDR')) {
-                $proxies[$i] = $remote;
+        $remoteIndexes = array_keys($proxies, 'REMOTE_ADDR', true);
+        if ($remoteIndexes !== []) {
+            $remote = $request->server->get('REMOTE_ADDR');
+            if ($remote === null) {
+                $proxies = array_values(array_diff($proxies, ['REMOTE_ADDR']));
             } else {
-                unset($proxies[$i]);
-                $proxies = array_values($proxies);
+                foreach ($remoteIndexes as $index) {
+                    $proxies[$index] = $remote;
+                }
             }
         }
 
@@ -688,6 +740,22 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     }
 
     /**
+     * Get the normalized query string.
+     */
+    #[Override]
+    public function getQueryString(): ?string
+    {
+        $raw = $this->server->get('QUERY_STRING');
+
+        // Building a full URL normalizes the query string more than once, so the result is kept for its raw value.
+        if ($this->normalizedQueryString === null || $this->normalizedQueryString[0] !== $raw) {
+            $this->normalizedQueryString = [$raw, parent::getQueryString()];
+        }
+
+        return $this->normalizedQueryString[1];
+    }
+
+    /**
      * Return the port on which the request is made.
      */
     #[Override]
@@ -743,6 +811,13 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
             $host = $this->headers->get('HOST') ?: $this->server->get('SERVER_NAME') ?: $this->server->get('SERVER_ADDR', '');
         }
 
+        // The host is read several times per request, so a validated result is kept for its raw value.
+        // Changing the trusted proxies or hosts clears it.
+        if ($this->validatedHostValue !== null && $this->validatedHostValue[0] === $host) {
+            return $this->validatedHostValue[1];
+        }
+
+        $rawHost = $host;
         $host = strtolower(preg_replace('/:\d+$/', '', trim($host)));
 
         if ($host && ! static::isHostValid($host)) {
@@ -756,12 +831,15 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
         if (count($this->trustedHostPatternsValue) > 0) {
             if (in_array($host, $this->trustedHostsValue, true)) {
+                $this->validatedHostValue = [$rawHost, $host];
+
                 return $host;
             }
 
             foreach ($this->trustedHostPatternsValue as $pattern) {
                 if (preg_match($pattern, $host)) {
                     $this->trustedHostsValue[] = $host;
+                    $this->validatedHostValue = [$rawHost, $host];
 
                     return $host;
                 }
@@ -774,6 +852,8 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
             throw new SuspiciousOperationException(sprintf('Untrusted Host "%s".', $host));
         }
+
+        $this->validatedHostValue = [$rawHost, $host];
 
         return $host;
     }
@@ -1007,6 +1087,7 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     protected function resetTrustedRequestCaches(): void
     {
         $this->trustedValuesCacheValue = [];
+        $this->validatedHostValue = null;
         $this->isHostValidValue = true;
         $this->isForwardedValidValue = true;
     }

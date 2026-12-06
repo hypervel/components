@@ -16,8 +16,18 @@ use Hypervel\Testing\Assert as PHPUnit;
 use JsonException;
 use JsonSerializable;
 
+use function array_key_exists;
+use function array_shift;
+use function count;
 use function data_get;
+use function explode;
 use function Hypervel\Support\enum_value;
+use function is_array;
+use function is_null;
+use function is_string;
+use function json_encode;
+use function ksort;
+use function str_contains;
 
 class AssertableJsonString implements ArrayAccess, Countable
 {

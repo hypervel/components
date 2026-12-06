@@ -9,9 +9,12 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Testbench\Console\Task;
 use RuntimeException;
 
+use function dirname;
 use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Prompts\confirm;
 use function Hypervel\Testbench\transform_realpath_to_relative;
+use function is_string;
+use function sprintf;
 
 /**
  * @api

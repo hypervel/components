@@ -16,6 +16,8 @@ use Hypervel\Tests\Mcp\TestCase;
 
 use function Hypervel\Tests\Mcp\Fixtures\discoverResponse;
 use function Hypervel\Tests\Mcp\Fixtures\initializeResponse;
+use function json_decode;
+use function json_encode;
 
 class HandshakeNegotiationTest extends TestCase
 {

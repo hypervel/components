@@ -32,6 +32,15 @@ use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function dirname;
+use function file_put_contents;
+use function hash;
+use function json_decode;
+use function serialize;
+use function strlen;
+use function substr;
+use function time;
+
 class CacheFileStoreTest extends TestCase
 {
     use VerifiesDoubles;

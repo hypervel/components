@@ -13,6 +13,11 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\CarbonImmutable;
 use stdClass;
 
+use function array_merge;
+use function is_array;
+use function json_decode;
+use function json_encode;
+
 class RedisMasterSupervisorRepository implements MasterSupervisorRepository
 {
     use UsesClusterAwarePipeline;
@@ -30,7 +35,7 @@ class RedisMasterSupervisorRepository implements MasterSupervisorRepository
      */
     public function names(): array
     {
-        return $this->connection()->zRevRangeByScore(
+        return $this->connection()->ensureNotQueueing()->zRevRangeByScore(
             'masters',
             '+inf',
             (string) CarbonImmutable::now()->subSeconds(14)->getTimestamp()

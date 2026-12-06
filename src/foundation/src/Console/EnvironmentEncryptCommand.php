@@ -14,8 +14,20 @@ use Hypervel\Support\Str;
 use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function base64_decode;
+use function base64_encode;
+use function compact;
+use function dirname;
 use function Hypervel\Prompts\password;
 use function Hypervel\Prompts\select;
+use function is_string;
+use function ltrim;
+use function octdec;
+use function preg_split;
+use function str_starts_with;
+use function strpos;
+use function substr;
+use function trim;
 
 #[AsCommand(name: 'env:encrypt')]
 class EnvironmentEncryptCommand extends Command

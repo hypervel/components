@@ -15,6 +15,9 @@ use Hypervel\Database\Eloquent\Relations\MorphOneOrMany;
 use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
 
+use function is_string;
+use function sprintf;
+
 /**
  * @template TIntermediateModel of Model
  * @template TDeclaringModel of Model

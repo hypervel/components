@@ -15,6 +15,8 @@ use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_merge;
+
 class ValidationRuleParserTest extends TestCase
 {
     public function testParameterizedRulesAreNotStringified(): void

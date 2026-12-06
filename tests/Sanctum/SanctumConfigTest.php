@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Sanctum;
 use Hypervel\Sanctum\Sanctum;
 use Hypervel\Testbench\TestCase;
 
+use function dirname;
+
 class SanctumConfigTest extends TestCase
 {
     public function testCacheIntervalsAreLoadedAsIntegersFromEnvironment(): void

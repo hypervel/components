@@ -16,6 +16,8 @@ use Hypervel\Support\Str;
 use LogicException;
 use SensitiveParameter;
 
+use function array_replace;
+
 abstract class AbstractProvider
 {
     use HasProviderContext;

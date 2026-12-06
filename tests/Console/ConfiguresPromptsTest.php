@@ -32,6 +32,8 @@ use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\NullOutput;
 
+use function call_user_func;
+use function fwrite;
 use function Hypervel\Prompts\autocomplete;
 use function Hypervel\Prompts\confirm;
 use function Hypervel\Prompts\datatable;
@@ -47,6 +49,7 @@ use function Hypervel\Prompts\suggest;
 use function Hypervel\Prompts\text;
 use function Hypervel\Prompts\textarea;
 use function Hypervel\Prompts\timepicker;
+use function rewind;
 
 class ConfiguresPromptsTest extends TestCase
 {

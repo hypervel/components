@@ -24,6 +24,16 @@ use Symfony\Component\HttpFoundation\InputBag;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
 
+use function array_keys;
+use function array_merge;
+use function hash;
+use function implode;
+use function json_encode;
+use function json_last_error;
+use function microtime;
+use function round;
+use function strlen;
+
 class HttpRequestTest extends TestCase
 {
     use TestsInteractsWithDataContract;
@@ -282,6 +292,24 @@ class HttpRequestTest extends TestCase
 
         $request = Request::create('https://foo.com');
         $this->assertSame('https://foo.com/?key=value%20with%20spaces', $request->fullUrlWithQuery(['key' => 'value with spaces']));
+    }
+
+    public function testQueryStringFollowsChangesToTheRawValue(): void
+    {
+        $request = Request::create('http://foo.com/foo/bar?b=2&a=1');
+
+        $this->assertSame('a=1&b=2', $request->getQueryString());
+        $this->assertSame('http://foo.com/foo/bar?a=1&b=2', $request->fullUrl());
+
+        $request->server->set('QUERY_STRING', 'name=taylor');
+
+        $this->assertSame('name=taylor', $request->getQueryString());
+        $this->assertSame('http://foo.com/foo/bar?name=taylor', $request->fullUrl());
+
+        $request->server->set('QUERY_STRING', '');
+
+        $this->assertNull($request->getQueryString());
+        $this->assertSame('http://foo.com/foo/bar', $request->fullUrl());
     }
 
     public function testFullUrlWithoutQueryMethod(): void
@@ -1587,6 +1615,42 @@ class HttpRequestTest extends TestCase
 
         $request = Request::create('/', 'GET', [], [], [], ['HTTP_ACCEPT' => 'APPLICATION/JSON']);
         $this->assertTrue($request->expectsJson());
+    }
+
+    #[DataProvider('jsonContentTypeCases')]
+    public function testIsJsonIsCaseInsensitive(string $contentType): void
+    {
+        $request = Request::create('/', 'POST', [], [], [], ['CONTENT_TYPE' => $contentType], json_encode(['name' => 'taylor']));
+
+        $this->assertTrue($request->isJson());
+        $this->assertSame('taylor', $request->input('name'));
+        $this->assertSame(['name' => 'taylor'], $request->all());
+    }
+
+    /**
+     * Provide JSON content type spellings.
+     */
+    public static function jsonContentTypeCases(): array
+    {
+        return [
+            'lowercase' => ['application/json'],
+            'uppercase' => ['APPLICATION/JSON'],
+            'mixed case' => ['Application/Json'],
+            'uppercase with charset' => ['application/JSON; charset=UTF-8'],
+            'uppercase structured suffix' => ['application/vnd.api+JSON'],
+        ];
+    }
+
+    public function testIsJsonIsFalseForNonJsonContentTypesRegardlessOfCase(): void
+    {
+        $request = Request::create('/', 'POST', [], [], [], ['CONTENT_TYPE' => 'APPLICATION/X-WWW-FORM-URLENCODED']);
+        $this->assertFalse($request->isJson());
+
+        $request = Request::create('/', 'POST', [], [], [], ['CONTENT_TYPE' => 'Text/Plain']);
+        $this->assertFalse($request->isJson());
+
+        $request = Request::create('/', 'POST');
+        $this->assertFalse($request->isJson());
     }
 
     public function testSessionMethod(): void

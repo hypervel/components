@@ -7,6 +7,14 @@ namespace Hypervel\Mcp\Server\Pagination;
 use Hypervel\Support\Collection;
 use InvalidArgumentException;
 
+use function base64_decode;
+use function base64_encode;
+use function is_array;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function max;
+
 class CursorPaginator
 {
     /**

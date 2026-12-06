@@ -25,6 +25,11 @@ use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function base64_encode;
+use function random_bytes;
+use function range;
+use function sys_get_temp_dir;
+
 class InertiaServiceProviderTest extends TestCase
 {
     use VerifiesDoubles;

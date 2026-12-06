@@ -17,7 +17,6 @@ use Hypervel\Foundation\Bootstrap\LoadConfiguration;
 use Hypervel\Foundation\Bootstrap\LoadEnvironmentVariables;
 use Hypervel\Foundation\Bootstrap\RegisterFacades;
 use Hypervel\Foundation\Events\LocaleUpdated;
-use Hypervel\Foundation\PackageManifest;
 use Hypervel\Log\LogManager;
 use Hypervel\Support\Facades\Log;
 use Hypervel\Support\ServiceProvider;
@@ -34,6 +33,12 @@ use Swoole\Coroutine\CanceledException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
+
+use function dirname;
+use function file_put_contents;
+use function get_class;
+use function json_encode;
+use function sprintf;
 
 class FoundationApplicationTest extends TestCase
 {
@@ -119,18 +124,6 @@ class FoundationApplicationTest extends TestCase
     public function testLoggerInterfaceResolvesAfterFacadesAreRegisteredBeforeConfiguredProviders(): void
     {
         $app = new Application;
-        $app->singleton('config', fn (): Repository => new Repository([
-            'app' => [
-                'aliases' => [
-                    'Log' => Log::class,
-                ],
-            ],
-        ]));
-
-        $manifest = Double::for(PackageManifest::class)->strict();
-        $manifest->expects('aliases')->returns([]);
-        $app->singleton(PackageManifest::class, fn (): PackageManifest => $manifest);
-
         (new RegisterFacades)->bootstrap($app);
 
         $logger = $app->make(LoggerInterface::class);
@@ -523,13 +516,14 @@ class FoundationApplicationTest extends TestCase
         $application->booting($closure);
         $application->booted($closure);
         $application->booted($closure2);
+        $application->booted(static fn (Application $app) => $app->booted($closure3));
         $application->boot();
 
-        $this->assertEquals(3, $counter);
+        $this->assertEquals(4, $counter);
 
         $application->booted($closure3);
 
-        $this->assertEquals(4, $counter);
+        $this->assertEquals(5, $counter);
     }
 
     public function testBootResolvesTheBoundHttpKernelBeforeBootingCallbacks(): void

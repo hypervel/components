@@ -11,6 +11,8 @@ use Sentry\State\Scope;
 use Sentry\Tracing\Span;
 use Sentry\Tracing\SpanStatus;
 
+use function array_key_last;
+
 /**
  * Own the current coroutine's AI span stack while sharing invocation lookup with its children.
  *

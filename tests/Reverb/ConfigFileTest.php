@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Reverb;
 use Hypervel\Reverb\Application;
 use Hypervel\Tests\TestCase;
 
+use function dirname;
+
 class ConfigFileTest extends TestCase
 {
     public function testEnvironmentScalarValuesAreNormalizedAndDefaultsRemainAligned(): void

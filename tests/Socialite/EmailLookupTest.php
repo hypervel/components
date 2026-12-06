@@ -18,6 +18,8 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function json_encode;
+
 class EmailLookupTest extends TestCase
 {
     use VerifiesDoubles;

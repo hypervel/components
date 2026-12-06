@@ -8,6 +8,9 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use Throwable;
 
+use function explode;
+use function max;
+
 class ExceptionContext
 {
     /**

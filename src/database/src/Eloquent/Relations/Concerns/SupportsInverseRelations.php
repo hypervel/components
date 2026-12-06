@@ -10,6 +10,10 @@ use Hypervel\Database\Eloquent\RelationNotFoundException;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Str;
 
+use function array_filter;
+use function array_unique;
+use function get_class;
+
 trait SupportsInverseRelations
 {
     /**

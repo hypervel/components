@@ -6,6 +6,11 @@ namespace Hypervel\Testing\Exceptions;
 
 use PHPUnit\Framework\Exception;
 
+use function debug_backtrace;
+use function in_array;
+use function lcfirst;
+use function sprintf;
+
 class InvalidArgumentException extends Exception
 {
     /**

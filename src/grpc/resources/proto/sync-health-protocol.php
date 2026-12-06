@@ -7,6 +7,27 @@ namespace Hypervel\Grpc\Resources\Proto;
 use RuntimeException;
 use Throwable;
 
+use function dirname;
+use function file_put_contents;
+use function fwrite;
+use function getenv;
+use function implode;
+use function is_file;
+use function is_resource;
+use function is_string;
+use function json_decode;
+use function preg_match;
+use function preg_replace_callback;
+use function proc_close;
+use function proc_open;
+use function rawurlencode;
+use function realpath;
+use function str_ends_with;
+use function str_replace;
+use function stream_context_create;
+use function strlen;
+use function substr_replace;
+
 const GRPC_HEALTH_PROTOCOL_PATH = 'grpc/health/v1/health.proto';
 
 /**

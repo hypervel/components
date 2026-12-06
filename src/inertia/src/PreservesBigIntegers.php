@@ -11,6 +11,12 @@ use SplObjectStorage;
 use stdClass;
 use UnitEnum;
 
+use function class_parents;
+use function get_object_vars;
+use function is_array;
+use function is_int;
+use function is_object;
+
 trait PreservesBigIntegers
 {
     /**

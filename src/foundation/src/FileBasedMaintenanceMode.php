@@ -10,6 +10,8 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Json;
 use RuntimeException;
 
+use function is_array;
+
 class FileBasedMaintenanceMode implements MaintenanceModeContract
 {
     public function __construct(protected Filesystem $files = new Filesystem)

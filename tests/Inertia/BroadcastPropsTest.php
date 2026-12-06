@@ -18,6 +18,8 @@ use Hypervel\Inertia\Response;
 use Hypervel\Inertia\Support\Header;
 use RuntimeException;
 
+use function array_keys;
+
 class BroadcastOrderResource extends JsonResource
 {
     public static ?string $wrap = null;
@@ -54,7 +56,7 @@ class BroadcastOrderResource extends JsonResource
 }
 
 /**
- * @implements Arrayable<string, mixed>
+ * @implements Arrayable<array{id: int, total: int}>
  */
 class BroadcastOrderSummary implements Arrayable
 {

@@ -6,6 +6,10 @@ namespace Hypervel\Tests\View\Blade;
 
 use Hypervel\View\ComponentAttributeBag;
 
+use function get_defined_vars;
+use function ob_get_clean;
+use function ob_start;
+
 class BladePropsTest extends AbstractBladeTestCase
 {
     public function testPropsAreCompiled(): void

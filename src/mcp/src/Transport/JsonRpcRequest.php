@@ -14,6 +14,14 @@ use Hypervel\Support\Facades\Validator;
 use Hypervel\Validation\ValidationException;
 use stdClass;
 
+use function array_is_list;
+use function array_key_exists;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_string;
+use function json_encode;
+
 class JsonRpcRequest
 {
     /**
@@ -174,7 +182,7 @@ class JsonRpcRequest
     }
 
     /**
-     * Get the tool, prompt or resource name.
+     * Get the tool, prompt or resource name, or the task id.
      */
     public function name(): ?string
     {
@@ -205,6 +213,7 @@ class JsonRpcRequest
         return match ($this->method) {
             'tools/call', 'prompts/get' => 'name',
             'resources/read' => 'uri',
+            'tasks/get', 'tasks/update', 'tasks/cancel' => 'taskId',
             default => null,
         };
     }

@@ -10,6 +10,9 @@ use Hypervel\Reverb\Contracts\ApplicationProvider;
 use Hypervel\Reverb\Contracts\Connection as BaseConnection;
 use Hypervel\Testing\Assert;
 
+use function json_encode;
+use function time;
+
 class FakeConnection extends BaseConnection
 {
     use GeneratesIdentifiers;

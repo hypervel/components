@@ -14,6 +14,8 @@ use Hypervel\Http\Response;
 use Hypervel\Session\Middleware\StartSession;
 use Hypervel\Testbench\TestCase;
 
+use function time;
+
 class RequirePasswordTest extends TestCase
 {
     public function testItCanGenerateDefinitionViaStaticMethod(): void

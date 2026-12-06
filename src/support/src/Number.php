@@ -12,6 +12,28 @@ use InvalidArgumentException;
 use NumberFormatter;
 use RuntimeException;
 
+use function abs;
+use function count;
+use function debug_backtrace;
+use function end;
+use function extension_loaded;
+use function floor;
+use function is_finite;
+use function is_float;
+use function is_infinite;
+use function is_nan;
+use function is_null;
+use function is_numeric;
+use function json_decode;
+use function json_encode;
+use function log10;
+use function max;
+use function min;
+use function sprintf;
+use function stripos;
+use function substr;
+use function trim;
+
 class Number
 {
     use Macroable;

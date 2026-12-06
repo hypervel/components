@@ -24,6 +24,11 @@ use Sentry\Transport\ResultStatus;
 use Swoole\Coroutine\Channel;
 use Swoole\Server;
 
+use function array_map;
+use function array_unique;
+use function array_values;
+use function method_exists;
+
 class EventHandlerTest extends TestCase
 {
     use VerifiesDoubles;

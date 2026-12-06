@@ -21,6 +21,10 @@ use JsonException;
 use RedisClusterException;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
+use function array_map;
+use function json_decode;
+use function json_encode;
+
 class RedisBroadcasterTest extends TestCase
 {
     use VerifiesDoubles;

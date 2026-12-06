@@ -12,6 +12,11 @@ use Hypervel\SchemaParser\Parsing\TableDefinition;
 use Hypervel\SchemaParser\Parsing\TokenStream;
 use Hypervel\SchemaParser\Parsing\TokenType;
 
+use function array_column;
+use function array_find;
+use function array_values;
+use function in_array;
+
 /**
  * Read a schema dump statement by statement into immutable results.
  *

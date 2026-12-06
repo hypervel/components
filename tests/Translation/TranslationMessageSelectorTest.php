@@ -9,6 +9,9 @@ use Hypervel\Tests\TestCase;
 use Hypervel\Translation\MessageSelector;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function restore_error_handler;
+use function set_error_handler;
+
 class TranslationMessageSelectorTest extends TestCase
 {
     #[DataProvider('chooseTestData')]

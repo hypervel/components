@@ -25,6 +25,18 @@ use OpenTelemetry\SemConv\Attributes\ServerAttributes;
 use OpenTelemetry\SemConv\Metrics\DbMetrics;
 use Throwable;
 
+use function array_filter;
+use function is_int;
+use function is_string;
+use function mb_substr;
+use function preg_match;
+use function round;
+use function str_contains;
+use function str_ends_with;
+use function strtoupper;
+use function substr;
+use function trim;
+
 class DatabaseInstrumentation extends AbstractInstrumentation
 {
     protected const array DURATION_BOUNDARIES = [

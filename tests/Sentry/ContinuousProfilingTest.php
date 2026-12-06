@@ -29,6 +29,9 @@ use Sentry\Transport\ResultStatus;
 use Sentry\Transport\TransportInterface;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_map;
+use function hrtime;
+
 #[RequiresPhpExtension('excimer')]
 #[RunTestsInSeparateProcesses]
 #[PreserveGlobalState(false)]

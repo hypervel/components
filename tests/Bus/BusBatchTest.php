@@ -53,6 +53,20 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_filter;
+use function base64_decode;
+use function base64_encode;
+use function count;
+use function func_num_args;
+use function get_class;
+use function get_object_vars;
+use function is_string;
+use function json_encode;
+use function serialize;
+use function str_contains;
+use function str_starts_with;
+use function unserialize;
+
 #[ResetRefreshDatabaseState]
 class BusBatchTest extends TestCase
 {

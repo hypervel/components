@@ -12,6 +12,8 @@ use Hypervel\Saloon\Pagination\PagedPaginator;
 use Hypervel\Saloon\Pagination\Paginator;
 use Hypervel\Tests\Saloon\Pagination\Fixtures\Connectors\TestConnector;
 
+use function ceil;
+
 class PagedConnector extends TestConnector implements HasPagination
 {
     /**

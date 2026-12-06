@@ -7,6 +7,8 @@ namespace Hypervel\Http\Concerns;
 use Override;
 use Symfony\Component\HttpFoundation\Request;
 
+use function stripos;
+
 /**
  * Inline Symfony's side-effect-free common response preparation path.
  *

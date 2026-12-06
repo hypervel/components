@@ -26,6 +26,19 @@ use RuntimeException;
 use Throwable;
 use UnitEnum;
 
+use function array_keys;
+use function array_merge;
+use function array_values;
+use function count;
+use function intdiv;
+use function is_int;
+use function is_null;
+use function json_decode;
+use function preg_match;
+use function str_ends_with;
+use function strlen;
+use function substr;
+
 class RedisQueue extends Queue implements QueueContract, ClearableQueue, IndexAwareQueue, PublishesOutboxMessages
 {
     use EnqueuesPreparedBatches;
@@ -74,7 +87,7 @@ class RedisQueue extends Queue implements QueueContract, ClearableQueue, IndexAw
     {
         $queue = $this->getQueueRedisKey($queue);
 
-        return $this->getConnection()->eval(
+        return $this->getConnection()->ensureNotQueueing()->eval(
             LuaScripts::size(),
             3,
             $queue,
@@ -88,7 +101,7 @@ class RedisQueue extends Queue implements QueueContract, ClearableQueue, IndexAw
      */
     public function pendingSize(UnitEnum|string|null $queue = null): int
     {
-        return $this->getConnection()->llen($this->getQueueRedisKey($queue));
+        return $this->getConnection()->ensureNotQueueing()->llen($this->getQueueRedisKey($queue));
     }
 
     /**
@@ -96,7 +109,7 @@ class RedisQueue extends Queue implements QueueContract, ClearableQueue, IndexAw
      */
     public function delayedSize(UnitEnum|string|null $queue = null): int
     {
-        return $this->getConnection()->zcard($this->getQueueRedisKey($queue) . ':delayed');
+        return $this->getConnection()->ensureNotQueueing()->zcard($this->getQueueRedisKey($queue) . ':delayed');
     }
 
     /**
@@ -104,7 +117,7 @@ class RedisQueue extends Queue implements QueueContract, ClearableQueue, IndexAw
      */
     public function reservedSize(UnitEnum|string|null $queue = null): int
     {
-        return $this->getConnection()->zcard($this->getQueueRedisKey($queue) . ':reserved');
+        return $this->getConnection()->ensureNotQueueing()->zcard($this->getQueueRedisKey($queue) . ':reserved');
     }
 
     /**
@@ -225,7 +238,7 @@ class RedisQueue extends Queue implements QueueContract, ClearableQueue, IndexAw
      */
     protected function allQueueNames(): Collection
     {
-        return $this->getConnection()->withConnection(
+        return $this->getConnection()->ensureNotQueueing()->withConnection(
             fn (RedisConnection $connection): Collection => $this->allQueueNamesUsing($connection),
             transform: false,
         );
@@ -277,7 +290,7 @@ class RedisQueue extends Queue implements QueueContract, ClearableQueue, IndexAw
         $queue = $this->normalizeQueue($queue);
         $name = $queue === null || $queue === '' ? $this->default : $queue;
 
-        return $this->getConnection()->withConnection(
+        return $this->getConnection()->ensureNotQueueing()->withConnection(
             function (RedisConnection $connection) use ($name, $suffix): Collection {
                 $this->isCluster ??= $connection->isCluster();
 
@@ -295,7 +308,7 @@ class RedisQueue extends Queue implements QueueContract, ClearableQueue, IndexAw
     protected function inspectAllQueues(string $suffix = ''): Collection
     {
         // Scan results already name physical queues, including backlogs left before forwarding was configured.
-        return $this->getConnection()->withConnection(
+        return $this->getConnection()->ensureNotQueueing()->withConnection(
             fn (RedisConnection $connection): Collection => $this->allQueueNamesUsing($connection)
                 ->flatMap(fn (string $name): Collection => $this->inspectJobsAtKey($connection, $this->formatQueueRedisKey($name), $name, $suffix)),
             transform: false,
@@ -333,7 +346,7 @@ class RedisQueue extends Queue implements QueueContract, ClearableQueue, IndexAw
      */
     public function creationTimeOfOldestPendingJob(UnitEnum|string|null $queue = null): ?int
     {
-        $payload = $this->getConnection()->lindex($this->getQueueRedisKey($queue), 0);
+        $payload = $this->getConnection()->ensureNotQueueing()->lindex($this->getQueueRedisKey($queue), 0);
 
         if (! $payload) {
             return null;
@@ -398,6 +411,7 @@ class RedisQueue extends Queue implements QueueContract, ClearableQueue, IndexAw
                 );
             }
 
+            $connection = $this->getConnection()->ensureNotQueueing();
             foreach ($jobs as $index => $job) {
                 $this->raiseJobQueueingEvent($queue, $job['job'], $job['payload'], $job['delay']);
                 $jobs[$index]['storedPayload'] = $this->preparePayloadForPush(
@@ -414,7 +428,7 @@ class RedisQueue extends Queue implements QueueContract, ClearableQueue, IndexAw
                 $arguments[] = $job['storedPayload'];
             }
 
-            $connection = $this->getConnection();
+            $connection->ensureNotQueueing();
             $this->isCluster ??= $connection->isCluster();
             $queueKey = $this->getQueueRedisKey($queue);
             $sendAttempted = true;
@@ -460,7 +474,7 @@ class RedisQueue extends Queue implements QueueContract, ClearableQueue, IndexAw
         }
 
         try {
-            $connection = $this->getConnection();
+            $connection = $this->getConnection()->ensureNotQueueing();
             $this->isCluster ??= $connection->isCluster();
             $groups = [];
 
@@ -480,7 +494,7 @@ class RedisQueue extends Queue implements QueueContract, ClearableQueue, IndexAw
                     $arguments[] = $payload;
                 }
 
-                $this->pushRawBatch($connection, $queueKey, $arguments);
+                $this->pushRawBatch($connection->ensureNotQueueing(), $queueKey, $arguments);
 
                 foreach ($group as $message) {
                     $accepted[] = $message->id;
@@ -668,7 +682,7 @@ class RedisQueue extends Queue implements QueueContract, ClearableQueue, IndexAw
      */
     public function migrateExpiredJobs(string $from, string $to): array
     {
-        return $this->getConnection()->eval(
+        return $this->getConnection()->ensureNotQueueing()->eval(
             LuaScripts::migrateExpiredJobs(),
             3,
             $from,
@@ -686,7 +700,7 @@ class RedisQueue extends Queue implements QueueContract, ClearableQueue, IndexAw
      */
     protected function retrieveNextJob(string $queue, bool $block = true): array
     {
-        $nextJob = $this->getConnection()->eval(
+        $nextJob = $this->getConnection()->ensureNotQueueing()->eval(
             LuaScripts::pop(),
             3,
             $queue,
@@ -742,7 +756,7 @@ class RedisQueue extends Queue implements QueueContract, ClearableQueue, IndexAw
     {
         $queue = $this->getQueueRedisKey($queue);
 
-        return $this->getConnection()
+        return $this->getConnection()->ensureNotQueueing()
             ->eval(
                 LuaScripts::clear(),
                 4,

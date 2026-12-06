@@ -12,6 +12,10 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Question\Question;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
+use function is_iterable;
+use function rtrim;
+use function strlen;
+
 class OutputStyle extends SymfonyStyle implements NewLineAware
 {
     public const string QUESTION_ANSWERER_CONTEXT_KEY = '__console.question_answerer';

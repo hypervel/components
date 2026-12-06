@@ -10,6 +10,10 @@ use Hypervel\Support\Collection;
 use Hypervel\Testbench\TestCase;
 use JsonException;
 
+use function array_is_list;
+use function array_map;
+use function json_encode;
+
 class LengthAwarePaginatorTest extends TestCase
 {
     private LengthAwarePaginator $p;
@@ -256,6 +260,19 @@ class LengthAwarePaginatorTest extends TestCase
         $this->assertSame($expected, $results);
         $this->assertStringContainsString("\n", $results);
         $this->assertStringContainsString('    ', $results);
+    }
+
+    public function testLinkCollectionKeepsWindowGroupsAndSeparatorsInOrder(): void
+    {
+        $paginator = (new LengthAwarePaginator([], 200, 2, 50))->onEachSide(1);
+        $links = $paginator->linkCollection()->all();
+
+        $this->assertTrue(array_is_list($links));
+        $this->assertSame(
+            [49, 1, 2, '...', 49, 50, 51, '...', 99, 100, 51],
+            array_map(static fn (array $link) => $link['page'] ?? $link['label'], $links),
+        );
+        $this->assertSame(['url' => '/?page=50', 'label' => '50', 'page' => 50, 'active' => true], $links[5]);
     }
 
     public function testPreviousPageUrlReturnsNullOnFirstPage(): void

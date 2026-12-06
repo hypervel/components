@@ -30,6 +30,13 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_keys;
+use function array_map;
+use function is_a;
+use function str_starts_with;
+use function strlen;
+use function substr;
+
 class OrderUpdated
 {
     /**

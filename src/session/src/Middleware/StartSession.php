@@ -23,6 +23,10 @@ use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
+use function is_null;
+use function method_exists;
+use function random_int;
+
 class StartSession
 {
     /**
@@ -302,7 +306,7 @@ class StartSession
     {
         return $this->manager->getSessionConfig()['expire_on_close']
             ? 0
-            : CarbonImmutable::now()->addSeconds($this->getSessionLifetimeInSeconds());
+            : CarbonImmutable::now()->getTimestamp() + $this->getSessionLifetimeInSeconds();
     }
 
     /**

@@ -11,6 +11,9 @@ use RuntimeException;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
+use function json_encode;
+use function ob_get_level;
+
 class ResponseBindingTest extends TestCase
 {
     public function testContainerReturnsFreshResponses(): void

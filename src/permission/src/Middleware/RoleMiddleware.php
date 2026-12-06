@@ -13,7 +13,13 @@ use Hypervel\Permission\Support\Config;
 use Symfony\Component\HttpFoundation\Response;
 use UnitEnum;
 
+use function array_map;
+use function explode;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function is_array;
+use function is_null;
+use function method_exists;
 
 class RoleMiddleware
 {

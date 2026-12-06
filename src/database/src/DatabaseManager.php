@@ -9,7 +9,6 @@ use Closure;
 use DateTimeInterface;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
-use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
@@ -25,7 +24,6 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Attributes\Unsupported;
-use Hypervel\Support\Fluent;
 use Hypervel\Support\InteractsWithTime;
 use Hypervel\Support\Traits\Macroable;
 use InvalidArgumentException;
@@ -33,7 +31,13 @@ use PDO;
 use RuntimeException;
 use UnitEnum;
 
+use function array_intersect;
+use function array_keys;
+use function count;
 use function Hypervel\Support\enum_value;
+use function is_null;
+use function is_string;
+use function sprintf;
 
 /**
  * @mixin Connection
@@ -210,7 +214,7 @@ class DatabaseManager implements ConnectionResolverInterface
             );
 
             if ($connectionName->isWrite()) {
-                $connection->useWriteConnectionWhenReading();
+                $connection->useWriteConnectionExclusively();
             }
 
             $this->connections[$connectionName->requested] = $connection;
@@ -274,7 +278,7 @@ class DatabaseManager implements ConnectionResolverInterface
         $connectionName = is_string($name) ? ConnectionName::parse($name) : $name;
 
         /** @var array<string, array> $connections */
-        $connections = $this->configValue('database.connections', []);
+        $connections = $this->app->make('config')->array('database.connections', []);
 
         $config = Arr::get($connections, $connectionName->base);
 
@@ -545,10 +549,10 @@ class DatabaseManager implements ConnectionResolverInterface
     public function getDefaultConnection(): ?string
     {
         /** @var null|string $defaultConnection */
-        $defaultConnection = $this->configValue('database.default');
+        $defaultConnection = CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY)
+            ?? $this->app->make('config')->nullableString('database.default', null);
 
-        return CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY)
-            ?? $defaultConnection;
+        return $defaultConnection;
     }
 
     /**
@@ -633,17 +637,6 @@ class DatabaseManager implements ConnectionResolverInterface
         } else {
             CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, $name);
         }
-    }
-
-    /**
-     * Get a config value.
-     */
-    protected function configValue(string $key, mixed $default = null): mixed
-    {
-        /** @var ConfigRepository|Fluent $config */
-        $config = $this->app->make('config');
-
-        return $config[$key] ?? $default;
     }
 
     /**

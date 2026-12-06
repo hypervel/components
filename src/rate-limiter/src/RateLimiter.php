@@ -16,7 +16,12 @@ use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
 use UnitEnum;
 
+use function get_debug_type;
 use function Hypervel\Support\enum_value;
+use function is_float;
+use function is_int;
+use function is_string;
+use function sprintf;
 
 /**
  * @mixin Limiter

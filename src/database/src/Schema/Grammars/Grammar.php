@@ -14,7 +14,17 @@ use Hypervel\Support\Number;
 use RuntimeException;
 use UnitEnum;
 
+use function array_filter;
+use function array_first;
+use function array_map;
+use function count;
 use function Hypervel\Support\enum_value;
+use function is_bool;
+use function is_float;
+use function is_null;
+use function method_exists;
+use function sprintf;
+use function ucfirst;
 
 abstract class Grammar extends BaseGrammar
 {

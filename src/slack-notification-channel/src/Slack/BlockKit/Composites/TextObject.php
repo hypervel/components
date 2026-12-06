@@ -6,6 +6,9 @@ namespace Hypervel\Notifications\Slack\BlockKit\Composites;
 
 use Hypervel\Support\Arr;
 
+use function array_filter;
+use function array_merge;
+
 class TextObject extends PlainTextOnlyTextObject
 {
     /**

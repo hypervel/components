@@ -17,6 +17,10 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function array_key_exists;
+use function array_reverse;
+use function json_decode;
+
 class EmbeddingsTest extends TestCase
 {
     /**

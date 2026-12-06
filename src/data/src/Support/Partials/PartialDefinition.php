@@ -7,6 +7,9 @@ namespace Hypervel\Data\Support\Partials;
 use Closure;
 use Laravel\SerializableClosure\SerializableClosure;
 
+use function explode;
+use function trim;
+
 class PartialDefinition
 {
     /**

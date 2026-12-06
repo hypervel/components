@@ -6,6 +6,8 @@ namespace Hypervel\View;
 
 use Hypervel\Contracts\View\View;
 
+use function array_merge;
+
 class AnonymousComponent extends Component
 {
     /**

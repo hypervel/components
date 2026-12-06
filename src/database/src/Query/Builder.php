@@ -49,7 +49,56 @@ use stdClass;
 use Stringable as BaseStringable;
 use UnitEnum;
 
+use function array_any;
+use function array_change_key_case;
+use function array_column;
+use function array_diff_key;
+use function array_filter;
+use function array_first;
+use function array_key_exists;
+use function array_key_first;
+use function array_key_last;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_merge_recursive;
+use function array_push;
+use function array_reverse;
+use function array_slice;
+use function array_splice;
+use function array_values;
+use function compact;
+use function count;
+use function explode;
+use function func_get_args;
+use function func_num_args;
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_float;
+use function is_int;
+use function is_null;
+use function is_numeric;
+use function is_object;
+use function is_resource;
+use function is_string;
+use function json_encode;
+use function ksort;
+use function max;
+use function method_exists;
+use function preg_match;
+use function preg_split;
+use function sprintf;
+use function str_contains;
+use function str_ends_with;
+use function str_replace;
+use function str_starts_with;
+use function stripos;
+use function strripos;
+use function strtolower;
+use function substr;
+use function usort;
 
 /**
  * @template TKey of array-key = int
@@ -3811,10 +3860,22 @@ class Builder implements BuilderContract
      */
     public function ensureLimitedIterationOrdersById(string $column, bool $descending): void
     {
-        $first = ($this->unions ? $this->unionOrders : $this->orders)[0] ?? null;
+        if ($this->getLimit() !== 0 && ($this->getLimit() !== null || $this->getOffset())
+            && ! $this->canIterateById($column, $descending)) {
+            throw new InvalidArgumentException('Cannot limit an ID-based iteration by another order. Select the rows with fromSub() first, then iterate them.');
+        }
+    }
 
-        if ($first === null || $this->getLimit() === 0 || ($this->getLimit() === null && ! $this->getOffset())) {
-            return;
+    /**
+     * Determine whether ID pagination preserves the leading order.
+     *
+     * @internal
+     */
+    public function canIterateById(string $column, bool $descending = false): bool
+    {
+        $first = ($this->unions ? $this->unionOrders : $this->orders)[0] ?? null;
+        if ($first === null) {
+            return true;
         }
 
         $source = fn (string $name): string => Str::chopStart(
@@ -3823,10 +3884,9 @@ class Builder implements BuilderContract
         );
 
         // Compare source names without conflating equally named columns from different joins.
-        if (! is_string($first['column'] ?? null) || $source($first['column']) !== $source($this->resolveKeysetOrderColumn($column))
-            || ($first['direction'] ?? null) !== ($descending ? 'desc' : 'asc')) {
-            throw new InvalidArgumentException('Cannot limit an ID-based iteration by another order. Select the rows with fromSub() first, then iterate them.');
-        }
+        return is_string($first['column'] ?? null)
+            && ($first['direction'] ?? null) === ($descending ? 'desc' : 'asc')
+            && $source($first['column']) === $source($this->resolveKeysetOrderColumn($column));
     }
 
     /**

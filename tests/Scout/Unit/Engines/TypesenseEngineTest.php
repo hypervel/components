@@ -46,6 +46,10 @@ use Typesense\Exceptions\RequestMalformed;
 use Typesense\Exceptions\TypesenseClientError;
 use Typesense\MultiSearch;
 
+use function array_column;
+use function array_shift;
+use function range;
+
 #[WithConfig('ai.caching.embeddings.store', 'array')]
 class TypesenseEngineTest extends TestCase
 {

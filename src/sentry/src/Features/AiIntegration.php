@@ -69,6 +69,16 @@ use Sentry\Tracing\SpanStatus;
 use Throwable;
 use WeakReference;
 
+use function array_merge;
+use function array_reverse;
+use function class_exists;
+use function implode;
+use function is_a;
+use function is_string;
+use function method_exists;
+use function strlen;
+use function strstr;
+
 class AiIntegration extends Feature
 {
     private const string FEATURE_KEY = 'gen_ai';

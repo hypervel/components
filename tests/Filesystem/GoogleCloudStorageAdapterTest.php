@@ -35,7 +35,16 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function fread;
+use function ftruncate;
+use function fwrite;
+use function gzencode;
 use function Hypervel\Coroutine\parallel;
+use function is_resource;
+use function rewind;
+use function stream_get_contents;
+use function stream_set_timeout;
+use function stream_socket_pair;
 
 class GoogleCloudStorageAdapterTest extends TestCase
 {

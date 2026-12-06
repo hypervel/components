@@ -11,7 +11,10 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function array_column;
+use function count;
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class ListenerContextIsolationTest extends TestCase
 {

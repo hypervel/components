@@ -21,7 +21,17 @@ use Throwable;
 use UnitEnum;
 use WeakReference;
 
+use function array_intersect;
+use function array_map;
+use function array_slice;
+use function array_unique;
+use function array_values;
+use function func_get_args;
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function method_exists;
+use function spl_object_id;
+use function sprintf;
 
 class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvider, RawReadable
 {

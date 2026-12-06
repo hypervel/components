@@ -41,6 +41,7 @@ use Hypervel\Support\Str;
 use LogicException;
 use Throwable;
 
+use function array_map;
 use function Hypervel\Ai\pipeline;
 
 trait GeneratesText

@@ -4,7 +4,7 @@
 @choice('lookups.missing', 1, [], 'fr')
 {{ __('lookups.missing', [], null) }}
 {{ __('lookups.missing', [], $locale) }}
-{{ Lang::get('lookups.present', [], 'fr', $fallback) }}
+{{ \Hypervel\Support\Facades\Lang::get('lookups.present', [], 'fr', $fallback) }}
 {{ trans("lookups.{$item}") }}
 {{ trans("lookups.$item") }}
 {{ __( 'lookups.missing' ) }}
@@ -45,3 +45,10 @@ test@lang('lookups.missing')
 <x-input-label x-bind:value="__('lookups.missing')" />
 {{ \Hypervel\Support\Facades\Lang::get('lookups.missing') }}
 {{ Hypervel\Support\Facades\Lang::choice('lookups.missing', 1) }}
+{{ Copy::get('lookups.missing') }}
+@use('Hypervel\Support\Facades\Lang', 'Copy')
+{{ Copy::get('lookups.missing') }}
+@use('App\Support\LanguageCatalog', 'Lang')
+{{ Lang::get('lookups.missing') }}
+@lang('lookups.missing')
+<?php use function __ as label; ?> {{ label('lookups.missing') }}

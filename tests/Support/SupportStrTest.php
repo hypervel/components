@@ -27,6 +27,23 @@ use Throwable;
 use TypeError;
 use ValueError;
 
+use function base64_encode;
+use function chr;
+use function json_encode;
+use function ltrim;
+use function mb_convert_encoding;
+use function mb_internal_encoding;
+use function mb_strlen;
+use function random_int;
+use function rtrim;
+use function str_repeat;
+use function str_replace;
+use function str_word_count;
+use function strip_tags;
+use function strlen;
+use function strtoupper;
+use function trim;
+
 class SupportStrTest extends TestCase
 {
     public function testTransReturnsStringable(): void
@@ -777,6 +794,7 @@ class SupportStrTest extends TestCase
         $this->assertTrue(Str::is('FOO', 'foo', true));
         $this->assertTrue(Str::is('*FOO*', 'foo/bar/baz', true));
         $this->assertTrue(Str::is('foo/*', 'FOO/bar', true));
+        $this->assertTrue(Str::is('Σ', 'ς', true));
 
         // Accepts array of patterns
         $this->assertTrue(Str::is(['a*', 'b*'], 'a/'));

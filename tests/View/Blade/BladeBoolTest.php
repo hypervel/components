@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\View\Blade;
 
+use function ob_get_clean;
+use function ob_start;
+use function substr;
+
 class BladeBoolTest extends AbstractBladeTestCase
 {
     public function testBool(): void

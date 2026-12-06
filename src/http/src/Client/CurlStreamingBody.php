@@ -14,6 +14,7 @@ use GuzzleHttp\Handler\EasyHandle;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\BufferStream;
+use GuzzleHttp\Psr7\Exception\TimeoutException;
 use GuzzleHttp\TransferStats;
 use Hypervel\Coroutine\Coroutine as FrameworkCoroutine;
 use Hypervel\Database\ConnectionResolver;
@@ -26,6 +27,23 @@ use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
+
+use function array_replace;
+use function curl_getinfo;
+use function curl_multi_add_handle;
+use function curl_multi_exec;
+use function curl_multi_info_read;
+use function curl_multi_remove_handle;
+use function curl_multi_select;
+use function curl_multi_strerror;
+use function curl_pause;
+use function hrtime;
+use function min;
+use function stripos;
+use function strlen;
+use function substr;
+use function swoole_clear_error;
+use function swoole_last_error;
 
 /**
  * Drive one transfer from the response consumer, including across coroutine handoff.
@@ -56,8 +74,8 @@ class CurlStreamingBody implements StreamInterface
 
     protected ?TransferStats $completedStats = null;
 
-    /** @var null|list<array<string, list<string>>|RequestInterface|ResponseInterface> */
-    protected ?array $pendingTrailerArguments = null;
+    /** @var null|array<string, list<string>> */
+    protected ?array $pendingTrailers = null;
 
     protected RequestInterface $request;
 
@@ -100,11 +118,14 @@ class CurlStreamingBody implements StreamInterface
                 $this->advance();
                 $response = $this->easy?->response;
 
-                if ($response !== null
-                    && ($response->getStatusCode() >= 200 || $response->getStatusCode() === 101)
-                    && (! $negotiatesAuth || ! $this->buffer->eof())
-                ) {
-                    break;
+                $status = $response?->getStatusCode();
+                if ($status >= 200 || $status === 101) {
+                    // libcurl may discard a 417 body, in which case Guzzle removes its content headers at completion.
+                    $waitForBody = $negotiatesAuth
+                        || ($status === 417 && stripos($this->request->getHeaderLine('Expect'), '100-continue') !== false);
+                    if (! $waitForBody || ! $this->buffer->eof()) {
+                        break;
+                    }
                 }
 
                 if (! $this->completed) {
@@ -143,22 +164,8 @@ class CurlStreamingBody implements StreamInterface
                 }
             }
 
-            $trailerArguments = $this->pendingTrailerArguments;
-            $this->pendingTrailerArguments = null;
-
-            if ($trailerArguments !== null) {
-                $onTrailers = $this->options['on_trailers'];
-                unset($this->options['on_trailers']);
-
-                try {
-                    $onTrailers(...$trailerArguments);
-                } catch (Throwable $exception) {
-                    if (FrameworkCoroutine::causedByCancellation($exception)) {
-                        throw $exception;
-                    }
-
-                    throw $this->responseException('An error was encountered during the on_trailers event', $response, $exception);
-                }
+            if ($this->pendingTrailers !== null) {
+                $this->dispatchTrailers($response);
             }
 
             $this->reportStats($response);
@@ -311,12 +318,11 @@ class CurlStreamingBody implements StreamInterface
         };
 
         $stats = null;
-        $trailerArguments = null;
 
-        if (! $this->exposed && isset($easy->options['on_trailers'])) {
-            // Completion before exposure must not publish trailers before on_headers.
-            $easy->options['on_trailers'] = static function (array|ResponseInterface|RequestInterface ...$arguments) use (&$trailerArguments): void {
-                $trailerArguments = $arguments;
+        if (isset($easy->options['on_trailers'])) {
+            // Dispatch after on_headers with the public stream, not Guzzle's writable sink.
+            $easy->options['on_trailers'] = function (array $trailers): void {
+                $this->pendingTrailers = $trailers;
             };
         }
 
@@ -338,7 +344,31 @@ class CurlStreamingBody implements StreamInterface
             throw $exception;
         } finally {
             $this->completedStats = $stats;
-            $this->pendingTrailerArguments = $trailerArguments;
+        }
+
+        if ($this->exposed && $this->pendingTrailers !== null) {
+            $this->dispatchTrailers($this->completedResponse->withBody($this));
+        }
+    }
+
+    /**
+     * Deliver the received trailers with the streaming response.
+     */
+    protected function dispatchTrailers(ResponseInterface $response): void
+    {
+        $trailers = $this->pendingTrailers;
+        $this->pendingTrailers = null;
+        $onTrailers = $this->options['on_trailers'];
+        unset($this->options['on_trailers']);
+
+        try {
+            $onTrailers($trailers, $response, $this->request);
+        } catch (Throwable $exception) {
+            if (FrameworkCoroutine::causedByCancellation($exception)) {
+                throw $exception;
+            }
+
+            throw $this->responseException('An error was encountered during the on_trailers event', $response, $exception);
         }
     }
 
@@ -362,7 +392,7 @@ class CurlStreamingBody implements StreamInterface
                 throw new ConnectException('The streaming request timed out before response headers.', $this->request);
             }
 
-            throw new RuntimeException('The streaming response read timed out.');
+            throw new TimeoutException('The streaming response read timed out.');
         }
 
         // The hooked select runs no PHP code, so after clearing, a cancellation error can only come from this wait.
@@ -456,7 +486,7 @@ class CurlStreamingBody implements StreamInterface
             $this->pendingOffset = 0;
             $this->completedResponse = null;
             $this->completedStats = null;
-            $this->pendingTrailerArguments = null;
+            $this->pendingTrailers = null;
             $this->options = [];
         }
     }

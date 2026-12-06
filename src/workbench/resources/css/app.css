@@ -1,3 +1,21 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* Scan only the templates these styles serve, not the committed build output. */
+@import 'tailwindcss' source(none);
+
+@plugin '@tailwindcss/forms';
+
+@source '../../../pagination/resources/views/*.blade.php';
+@source '../../../testbench/hypervel/resources/views/**/*.blade.php';
+@source '../views/**/*.blade.php';
+
+@theme {
+    --font-sans:
+        Figtree, ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
+        'Noto Color Emoji';
+}
+
+/* Tailwind 4 gives buttons the default cursor; keep Tailwind 3's pointer. */
+@layer base {
+    button:enabled {
+        cursor: pointer;
+    }
+}

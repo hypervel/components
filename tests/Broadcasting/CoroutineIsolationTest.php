@@ -21,7 +21,19 @@ use Swoole\Http\Request as ServerRequest;
 use Swoole\Http\Response;
 use Throwable;
 
+use function array_unique;
+use function base64_decode;
+use function count;
+use function explode;
 use function Hypervel\Coroutine\parallel;
+use function json_decode;
+use function max;
+use function microtime;
+use function parse_str;
+use function range;
+use function strtr;
+use function substr;
+use function usleep;
 
 class CoroutineIsolationTest extends TestCase
 {

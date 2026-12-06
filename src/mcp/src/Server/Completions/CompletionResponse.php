@@ -8,6 +8,13 @@ use Hypervel\Contracts\Support\Arrayable;
 use InvalidArgumentException;
 use UnitEnum;
 
+use function array_slice;
+use function array_values;
+use function count;
+use function is_array;
+use function is_string;
+use function sprintf;
+
 /**
  * @implements Arrayable<array<string, mixed>>
  */

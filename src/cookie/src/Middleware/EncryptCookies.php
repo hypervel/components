@@ -14,6 +14,13 @@ use Hypervel\Support\Attributes\BootOnly;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function in_array;
+use function is_array;
+use function is_string;
+
 class EncryptCookies
 {
     /**
@@ -78,19 +85,29 @@ class EncryptCookies
      */
     protected function decrypt(Request $request): Request
     {
+        $decrypted = [];
+
         foreach ($request->cookies as $key => $cookie) {
+            $key = (string) $key;
+
             if ($this->isDisabled($key)) {
                 continue;
             }
 
             try {
-                $value = $this->decryptCookie($key, $cookie);
+                $value = $this->validateValue($key, $this->decryptCookie($key, $cookie));
 
-                $request->cookies->set($key, $this->validateValue($key, $value));
+                $request->cookies->set($key, $value);
+
+                if (is_string($value)) {
+                    $decrypted[$key] = true;
+                }
             } catch (DecryptException) {
                 $request->cookies->set($key, null);
             }
         }
+
+        $request->attributes->set(self::class, $decrypted);
 
         return $request;
     }
@@ -140,7 +157,7 @@ class EncryptCookies
 
         foreach ($cookie as $key => $value) {
             if (is_string($value)) {
-                $decrypted[$key] = $this->encrypter->decrypt($value, static::serialized($key));
+                $decrypted[$key] = $this->encrypter->decrypt($value, static::serialized((string) $key));
             }
 
             if (is_array($value)) {

@@ -29,6 +29,15 @@ use RuntimeException;
 use TypeError;
 use UnexpectedValueException;
 
+use function array_map;
+use function count;
+use function json_encode;
+use function restore_error_handler;
+use function set_error_handler;
+use function str_repeat;
+use function strtolower;
+use function time;
+
 class OpenIdProviderTest extends TestCase
 {
     use CreatesJwksFixtures;

@@ -7,6 +7,8 @@ namespace Hypervel\Support\Facades;
 use Hypervel\Contracts\Auth\StatefulGuard;
 use Hypervel\Contracts\Auth\SupportsBasicAuth;
 
+use function get_class_methods;
+
 /**
  * @method static void clearUserCache(mixed $identifier, \UnitEnum|string|null $guard = null)
  * @method static \Hypervel\Auth\SessionGuard createSessionDriver(string $name, array $config)

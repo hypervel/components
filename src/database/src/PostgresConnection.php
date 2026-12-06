@@ -16,6 +16,16 @@ use Override;
 use PDO;
 use RuntimeException;
 
+use function array_map;
+use function array_values;
+use function bin2hex;
+use function explode;
+use function is_bool;
+use function is_null;
+use function json_encode;
+use function preg_match;
+use function version_compare;
+
 class PostgresConnection extends PdoConnection
 {
     /**
@@ -95,7 +105,9 @@ class PostgresConnection extends PdoConnection
                 ? $this->readConnectionConfig
                 : $this->config;
 
-        return (bool) ($config['options'][PDO::ATTR_EMULATE_PREPARES] ?? false);
+        // The PDO option, then the named setting, then the framework's default. A connector that changes
+        // the mode only through its own default options cannot be seen from here.
+        return (bool) ($config['options'][PDO::ATTR_EMULATE_PREPARES] ?? $config['emulate_prepares'] ?? true);
     }
 
     /**

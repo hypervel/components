@@ -43,6 +43,10 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Laravel\SerializableClosure\SerializableClosure;
 use stdClass;
 
+use function call_user_func;
+use function serialize;
+use function unserialize;
+
 class NotificationChannelManagerTest extends TestCase
 {
     use VerifiesDoubles;

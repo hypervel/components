@@ -14,6 +14,12 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use LogicException;
 
+use function array_merge;
+use function get_class;
+use function is_string;
+use function method_exists;
+use function str_replace;
+
 class BroadcastNotificationCreated implements ShouldBroadcast
 {
     use Queueable;

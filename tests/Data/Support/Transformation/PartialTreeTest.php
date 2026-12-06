@@ -9,6 +9,9 @@ use Hypervel\Data\Support\Transformation\PartialTree;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_keys;
+use function array_push;
+
 class PartialTreeTest extends TestCase
 {
     #[DataProvider('partialsProvider')]

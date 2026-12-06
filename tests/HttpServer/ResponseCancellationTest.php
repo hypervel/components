@@ -10,6 +10,28 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Process\Process;
 
+use function chr;
+use function defined;
+use function dirname;
+use function feof;
+use function fgets;
+use function fwrite;
+use function in_array;
+use function is_resource;
+use function microtime;
+use function ord;
+use function pack;
+use function preg_match;
+use function str_contains;
+use function stream_get_contents;
+use function stream_set_timeout;
+use function stream_socket_client;
+use function strlen;
+use function substr;
+use function trim;
+use function unpack;
+use function usleep;
+
 class ResponseCancellationTest extends TestCase
 {
     protected bool $runTestsInCoroutine = false;

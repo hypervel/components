@@ -8,6 +8,8 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Queue\InvalidPayloadException;
 use Hypervel\Queue\RedisQueue;
 
+use function is_string;
+
 class RedisJob extends Job
 {
     /**

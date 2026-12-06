@@ -11,6 +11,8 @@ use Hypervel\Ai\Gateway\TextGenerationOptions;
 use Hypervel\Ai\Messages\Message;
 use Hypervel\Ai\Providers\Tools\ProviderTool;
 
+use function get_mangled_object_vars;
+
 class StartingStep
 {
     /**

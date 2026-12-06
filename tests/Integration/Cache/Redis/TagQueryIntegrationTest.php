@@ -8,6 +8,8 @@ use Generator;
 use Hypervel\Cache\TagMode;
 use Hypervel\Support\Facades\Cache;
 
+use function iterator_to_array;
+
 class TagQueryIntegrationTest extends RedisCacheIntegrationTestCase
 {
     protected function setUpInCoroutine(): void

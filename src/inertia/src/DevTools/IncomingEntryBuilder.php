@@ -11,6 +11,23 @@ use Hypervel\Inertia\DevTools\Data\RequestType;
 use Hypervel\Inertia\Support\Header;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
+use function array_intersect;
+use function array_key_exists;
+use function array_keys;
+use function explode;
+use function hrtime;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function ltrim;
+use function mb_check_encoding;
+use function str_contains;
+use function strlen;
+use function strtolower;
+
 /**
  * Builds an {@see IncomingEntry} from a request/response pair plus the per-request
  * collector payload. This is pure entry construction: no response mutation, no

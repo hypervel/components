@@ -42,6 +42,9 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 use UnitEnum;
 
+use function func_get_args;
+use function gc_collect_cycles;
+
 class QueuePoolProxyTest extends TestCase
 {
     use VerifiesDoubles;

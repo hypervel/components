@@ -9,7 +9,9 @@ use Closure;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Testbench\Contracts\Attributes\Actionable;
 
+use function call_user_func;
 use function Hypervel\Testbench\hypervel_version_compare;
+use function preg_match;
 
 #[Attribute(Attribute::TARGET_CLASS | Attribute::TARGET_METHOD | Attribute::IS_REPEATABLE)]
 final class RequiresHypervel implements Actionable
@@ -35,7 +37,7 @@ final class RequiresHypervel implements Actionable
             }
 
             if (! hypervel_version_compare($matches['version'], $matches['operator'])) {
-                \call_user_func($action, 'markTestSkipped', ["Requires Hypervel Framework:{$this->versionRequirement}"]);
+                call_user_func($action, 'markTestSkipped', ["Requires Hypervel Framework:{$this->versionRequirement}"]);
             }
         }
 

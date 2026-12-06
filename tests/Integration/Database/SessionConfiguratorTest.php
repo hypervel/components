@@ -18,6 +18,9 @@ use Hypervel\Testing\ParallelTesting;
 use InvalidArgumentException;
 use PDO;
 
+use function filter_var;
+use function touch;
+
 class SessionConfiguratorTest extends DatabaseTestCase
 {
     private const string CONNECTION_NAME = 'session_configurator_test';

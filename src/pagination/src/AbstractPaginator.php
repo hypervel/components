@@ -20,6 +20,14 @@ use Hypervel\Support\Traits\TransformsToResourceCollection;
 use Stringable;
 use Traversable;
 
+use function array_replace;
+use function call_user_func;
+use function count;
+use function is_array;
+use function is_null;
+use function range;
+use function str_contains;
+
 /**
  * @template TKey of array-key
  *
@@ -169,9 +177,13 @@ abstract class AbstractPaginator implements CanBeEscapedWhenCastToString, Htmlab
      */
     public function getUrlRange(int $start, int $end): array
     {
-        return Collection::range($start, $end)
-            ->mapWithKeys(fn ($page) => [$page => $this->url($page)])
-            ->all();
+        // A plain loop instead of Laravel's collection pipeline, since every paginated response builds these.
+        $urls = [];
+        foreach (range($start, $end) as $page) {
+            $urls[$page] = $this->url($page);
+        }
+
+        return $urls;
     }
 
     /**

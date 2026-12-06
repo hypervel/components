@@ -14,6 +14,14 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use InvalidArgumentException;
 
+use function array_key_exists;
+use function array_search;
+use function array_values;
+use function in_array;
+use function is_a;
+use function is_string;
+use function trim;
+
 /**
  * Hosts must declare a protected array $poolableDrivers containing their default poolable drivers.
  */

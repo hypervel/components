@@ -8,6 +8,9 @@ use Exception;
 use Hypervel\Database\Eloquent\MassAssignmentException;
 use Hypervel\Database\Eloquent\Model;
 
+use function get_class;
+use function sprintf;
+
 class DiscardedAttributeViolationReporter extends ModelViolationReporter
 {
     /**

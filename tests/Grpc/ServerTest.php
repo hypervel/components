@@ -53,6 +53,11 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Throwable;
 
+use function count;
+use function iterator_to_array;
+use function str_repeat;
+use function strtolower;
+
 class ServerTest extends TestCase
 {
     use VerifiesDoubles;

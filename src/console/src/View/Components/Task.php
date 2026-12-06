@@ -9,6 +9,12 @@ use Hypervel\Support\InteractsWithTime;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
+use function max;
+use function mb_strlen;
+use function microtime;
+use function min;
+use function preg_replace;
+use function str_repeat;
 use function Termwind\terminal;
 
 class Task extends Component

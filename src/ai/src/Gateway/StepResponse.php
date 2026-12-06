@@ -14,6 +14,8 @@ use Hypervel\Ai\Responses\Data\ToolCall;
 use Hypervel\Contracts\Support\Arrayable;
 use JsonSerializable;
 
+use function array_map;
+
 class StepResponse implements Arrayable, JsonSerializable
 {
     use HasRawResponse;

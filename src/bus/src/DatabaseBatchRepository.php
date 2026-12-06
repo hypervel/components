@@ -18,6 +18,19 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use Throwable;
 
+use function array_key_last;
+use function array_map;
+use function array_pop;
+use function array_values;
+use function base64_decode;
+use function base64_encode;
+use function count;
+use function date_default_timezone_get;
+use function hash;
+use function serialize;
+use function time;
+use function unserialize;
+
 class DatabaseBatchRepository implements PrunableBatchRepository
 {
     protected const string DRIVER = 'database';

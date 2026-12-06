@@ -8,10 +8,30 @@ use Exception;
 use Hypervel\Horizon\Contracts\JobRepository;
 use Hypervel\Horizon\JobPayload;
 use Hypervel\Horizon\Repositories\RedisJobRepository;
+use Hypervel\Support\Facades\Redis;
 use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
+use LogicException;
+
+use function json_encode;
+use function setlocale;
 
 class RedisJobRepositoryTest extends IntegrationTestCase
 {
+    public function testAQueuedJobIdIsRejectedBeforeItIncrementsTheCounter(): void
+    {
+        $repository = $this->app->make(JobRepository::class);
+        Redis::connection('horizon')->transaction(function () use ($repository): void {
+            try {
+                $repository->nextJobId();
+                $this->fail('Expected job ID generation to reject the open transaction.');
+            } catch (LogicException $exception) {
+                $this->assertStringContainsString('immediate Redis reply', $exception->getMessage());
+            }
+        });
+
+        $this->assertSame('1', $repository->nextJobId());
+    }
+
     public function testOmittedRetentionSettingsUseRepositoryDefaults(): void
     {
         config()->set('horizon.trim', []);

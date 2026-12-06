@@ -18,11 +18,18 @@ use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\RateLimiter\SlidingWindow;
 use Hypervel\Redis\Exceptions\LuaScriptException;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Support\Facades\Redis;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\RateLimiter\Fixtures\RateLimiterStoreContract;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Redis as PhpRedis;
 
+use function array_fill;
+use function array_filter;
+use function count;
+use function defined;
+use function end;
 use function Hypervel\Coroutine\parallel;
 
 class RedisStoreTest extends TestCase
@@ -61,6 +68,21 @@ class RedisStoreTest extends TestCase
         $this->assertTrue($denied->denied());
         $this->assertSame(1, $denied->remaining());
         $this->assertSame('2', $redis->get($physicalKey));
+    }
+
+    public function testARejectedAdmissionCannotConsumeCapacityAtExec(): void
+    {
+        $policy = Limit::perMinute(1)->by('queued');
+        Redis::transaction(function () use ($policy): void {
+            try {
+                $this->limiter()->consume($policy);
+                $this->fail('Expected the queued admission to be rejected.');
+            } catch (LogicException $exception) {
+                $this->assertStringContainsString('immediate Redis reply', $exception->getMessage());
+            }
+        });
+
+        $this->assertTrue($this->limiter()->consume($policy)->allowed());
     }
 
     public function testInspectingMissingStateDoesNotCreateAKey(): void

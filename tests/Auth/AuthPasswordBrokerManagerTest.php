@@ -28,7 +28,10 @@ use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionProperty;
 
+use function base64_encode;
 use function Hypervel\Coroutine\parallel;
+use function str_repeat;
+use function usleep;
 
 class AuthPasswordBrokerManagerTest extends TestCase
 {

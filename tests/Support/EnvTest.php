@@ -10,6 +10,10 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function array_keys;
+use function getenv;
+use function putenv;
+
 class EnvTest extends TestCase
 {
     private const string ARRAY_KEY = 'TEST_ENV_ARRAY';

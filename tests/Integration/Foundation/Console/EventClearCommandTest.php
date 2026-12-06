@@ -10,6 +10,10 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
 
+use function dirname;
+use function file_put_contents;
+use function is_dir;
+
 class EventClearCommandTest extends TestCase
 {
     use VerifiesDoubles;

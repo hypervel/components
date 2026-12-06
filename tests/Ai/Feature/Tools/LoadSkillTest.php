@@ -14,6 +14,10 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Ai\TestCase;
 use Symfony\Component\Yaml\Exception\ParseException;
 
+use function dirname;
+use function realpath;
+use function str_repeat;
+
 class LoadSkillTest extends TestCase
 {
     protected string $skills;

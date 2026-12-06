@@ -11,6 +11,8 @@ use Hypervel\Support\Str;
 use PDOException;
 use Throwable;
 
+use function preg_match;
+
 class LostConnectionDetector implements LostConnectionDetectorContract
 {
     /**

@@ -16,6 +16,10 @@ use Hypervel\Database\Eloquent\Relations\HasOne;
 use Hypervel\Database\Schema\Builder;
 use Hypervel\Tests\TestCase;
 
+use function array_fill;
+use function array_map;
+use function array_unique;
+
 class DatabaseEloquentInverseRelationHasManyTest extends TestCase
 {
     /**

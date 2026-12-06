@@ -10,6 +10,8 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Telescope;
 
+use function array_merge;
+
 class BatchWatcher extends Watcher
 {
     /**
