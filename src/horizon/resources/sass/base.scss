@@ -215,6 +215,17 @@ button:hover {
     box-shadow: none !important;
 }
 
+// Forced-colors modes such as Windows high contrast remove box shadows, and Bootstrap
+// replaces focused controls' outlines with box-shadow rings, which leaves no focus
+// indicator. Restore the outline there; it overrides Bootstrap's more specific
+// `outline: 0` rules and is inset so cards with hidden overflow don't clip it.
+@media (forced-colors: active) {
+    :focus-visible {
+        outline: 2px solid !important;
+        outline-offset: -2px;
+    }
+}
+
 .btn-muted {
     color: $btn-muted-color;
     background: $btn-muted-bg;

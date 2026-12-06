@@ -12,6 +12,10 @@ export default {
 
     methods: {
         async handleCopy() {
+            if (this.copying) {
+                return;
+            }
+
             if (await copy(this.copyText, { fallbackToPrompt: true })) {
                 this.copying = true;
 
@@ -35,8 +39,14 @@ export default {
 <template>
     <div class="position-relative">
         <div class="copy-to-clipboard">
-            <span v-if="copying" style="color: #ffffff">
-                <svg fill="currentColor" viewBox="0 0 20 20" style="width: 1.25rem; height: 1.25rem">
+            <!-- Swap the icon inside one button so keyboard focus stays on it after copying. -->
+            <button type="button" :aria-label="copying ? 'Copied' : 'Copy to clipboard'" @click="handleCopy">
+                <svg
+                    v-if="copying"
+                    fill="currentColor"
+                    viewBox="0 0 20 20"
+                    style="width: 1.25rem; height: 1.25rem; color: #ffffff"
+                >
                     <path d="M9 2a1 1 0 000 2h2a1 1 0 100-2H9z"></path>
                     <path
                         fill-rule="evenodd"
@@ -44,10 +54,9 @@ export default {
                         clip-rule="evenodd"
                     ></path>
                 </svg>
-            </span>
 
-            <a v-else href="#" @click.prevent="handleCopy">
                 <svg
+                    v-else
                     xmlns="http://www.w3.org/2000/svg"
                     viewBox="0 0 20 20"
                     fill="currentColor"
@@ -58,7 +67,7 @@ export default {
                         d="M6 3a2 2 0 00-2 2v11a2 2 0 002 2h8a2 2 0 002-2V5a2 2 0 00-2-2 3 3 0 01-3 3H9a3 3 0 01-3-3z"
                     ></path>
                 </svg>
-            </a>
+            </button>
         </div>
         <slot></slot>
     </div>
