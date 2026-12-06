@@ -69,6 +69,7 @@ class Doctor
             'sftp_stream_wrapper' => in_array('ssh2.sftp', stream_get_wrappers(), true),
             'sha256_fingerprints' => defined('SSH2_FINGERPRINT_SHA256') && defined('SSH2_FINGERPRINT_RAW'),
             'raw_hostkey' => function_exists('ssh2_hostkey'),
+            'command_signals' => function_exists('ssh2_send_signal'),
             'rsync_binary' => $this->commandExists('rsync'),
             'ssh_binary' => $this->commandExists('ssh'),
             'ssh_agent_socket' => getenv('SSH_AUTH_SOCK') ?: null,

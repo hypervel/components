@@ -46,6 +46,7 @@ use function dirname;
 use function file_put_contents;
 use function fseek;
 use function ftell;
+use function function_exists;
 use function fwrite;
 use function ini_set;
 use function is_dir;
@@ -209,6 +210,7 @@ class ConnectionTest extends TestCase
 
         $this->assertTrue($result->successful());
         $this->assertSame(1, $connection->eofCalls);
+        $this->assertSame([], $connection->signals);
         Sleep::assertNeverSlept();
     }
 
@@ -246,6 +248,7 @@ class ConnectionTest extends TestCase
             $this->assertSame('Unable to signal EOF to the SSH command channel.', $exception->getMessage());
         }
 
+        $this->assertSame(function_exists('ssh2_send_signal') ? ['TERM'] : [], $connection->signals);
         $this->assertFalse(is_resource($stdout));
         $this->assertFalse(is_resource($stderr));
     }
@@ -592,9 +595,9 @@ class ConnectionTest extends TestCase
     }
 
     /**
-     * Assert connection health uses its explicit heartbeat timeout.
+     * Assert a completed heartbeat proves liveness within its configured timeout.
      */
-    public function testConnectionHealthUsesExplicitTimeout(): void
+    public function testCompletedHeartbeatIsHealthyEvenWithANonzeroExitCode(): void
     {
         $deadline = new ConnectionHealthDeadline;
         $connection = new ConnectionHealthHarness($deadline);
@@ -904,7 +907,7 @@ class ConnectionHealthHarness extends Connection
     }
 
     /**
-     * Return a successful heartbeat command.
+     * Simulate a server that accepts the channel but exits with a failure.
      */
     protected function runCommand(
         OperationContext $context,
@@ -914,7 +917,7 @@ class ConnectionHealthHarness extends Connection
         bool $pty,
         bool $capture = true,
     ): CommandResult {
-        return CommandResult::success(command: $command);
+        return new CommandResult(exitCode: 1, command: $command);
     }
 }
 
@@ -951,6 +954,9 @@ class ConnectionReadHarness extends Connection
 class ConnectionCommandHarness extends Connection
 {
     public int $eofCalls = 0;
+
+    /** @var list<string> */
+    public array $signals = [];
 
     public string $inputAtEof = '';
 
@@ -989,6 +995,12 @@ class ConnectionCommandHarness extends Connection
 
         if ($function === 'ssh2_fetch_stream') {
             return $this->stderrAvailable ? $this->stderrStream : false;
+        }
+
+        if ($function === 'ssh2_send_signal') {
+            $this->signals[] = $parameters[1];
+
+            return false;
         }
 
         if ($function === 'ssh2_send_eof') {
