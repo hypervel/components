@@ -2168,7 +2168,7 @@ class Worker
     /**
      * Create an instance of TimeoutExceededException.
      */
-    protected function timeoutExceededException(?JobContract $job): TimeoutExceededException
+    protected function timeoutExceededException(JobContract $job): TimeoutExceededException
     {
         return TimeoutExceededException::forJob($job);
     }
