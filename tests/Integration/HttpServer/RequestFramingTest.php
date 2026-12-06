@@ -19,7 +19,6 @@ use function stream_set_timeout;
 use function stream_socket_client;
 use function strlen;
 use function substr_count;
-use function version_compare;
 
 class RequestFramingTest extends HttpServerIntegrationTestCase
 {
@@ -55,11 +54,6 @@ class RequestFramingTest extends HttpServerIntegrationTestCase
 
     public function testOversizedHttpTwoRequestBodyLeavesOtherStreamsUsable(): void
     {
-        // @TODO: Remove this skip once https://github.com/swoole/swoole-src/pull/6389 is released.
-        if (version_compare(SWOOLE_VERSION, '6.3.0RC2', '<=')) {
-            $this->markTestSkipped('Swoole closes the whole HTTP/2 connection when one request body exceeds package_max_length.');
-        }
-
         $client = new Http2Client($this->getServerHost(), $this->getServerPort());
 
         try {

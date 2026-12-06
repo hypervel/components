@@ -38,7 +38,7 @@ services:
     build:
       context: .
       dockerfile_inline: |
-        FROM ghcr.io/hypervel/components-ci:php${PHP_VERSION:-8.4}-swoole-nightly
+        FROM ghcr.io/hypervel/components-ci:php${PHP_VERSION:-8.4}-${SWOOLE_IMAGE_TAG:-swoole6.3.0}
         RUN apt-get update && apt-get install -y --no-install-recommends openssh-client rsync && rm -rf /var/lib/apt/lists/*
     working_dir: /app
     volumes:

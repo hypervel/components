@@ -320,7 +320,22 @@ class StreamStateTest extends TestCase
         $this->assertSame($failure, $state->finalFailure());
     }
 
-    public function testRejectsAnOversizedObservableHeaderBlock(): void
+    public function testEnforcesTheMetadataLimitSeparatelyForCoalescedHeaderBlocks(): void
+    {
+        $trailers = ['grpc-status' => '14', 'x-final' => str_repeat('a', 40)];
+        $response = new Response(1, 200, ['content-type' => 'application/grpc'] + $trailers, '', false, trailers: $trailers);
+        $state = $this->state(maxMetadataSize: 128);
+        $state->handle($response);
+        $this->assertSame(StatusCode::Unavailable, $state->status()->code());
+
+        $this->expectException(ProtocolException::class);
+        $this->expectExceptionMessageIs('The peer response metadata exceeds the configured limit.');
+        $this->state(maxMetadataSize: 110)->handle($response);
+    }
+
+    #[TestWith([null])]
+    #[TestWith([SWOOLE_HTTP2_ERROR_CANCEL])]
+    public function testRejectsAnOversizedObservableHeaderBlock(?int $resetCode): void
     {
         $state = $this->state(maxMetadataSize: 128);
 
@@ -329,13 +344,14 @@ class StreamStateTest extends TestCase
 
         $state->handle(new Response(
             1,
-            200,
+            $resetCode === null ? 200 : -3,
             [
                 'content-type' => 'application/grpc+proto',
                 'x-large' => str_repeat('a', 128),
             ],
             '',
-            true,
+            $resetCode === null,
+            $resetCode,
         ));
     }
 

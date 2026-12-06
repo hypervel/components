@@ -38,7 +38,7 @@ jobs:
             --env "OIDC_WORKBENCH_STATE=$state" --env "OIDC_WORKBENCH_HOST=$host" \
             --env "TESTBENCH_WORKING_PATH=$fixture" --add-host localhost.emobix.co.uk:127.0.0.1 \
             -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" -v "$state:$state" \
-            --entrypoint bash ghcr.io/hypervel/components-ci:php8.4-swoole6.3.0-rc2 -ec '
+            --entrypoint bash ghcr.io/hypervel/components-ci:php8.4-swoole6.3.0 -ec '
               composer install --prefer-dist --no-interaction --optimize-autoloader
               "$TESTBENCH_WORKING_PATH/prepare-state.sh"
               src/testbench/bin/testbench migrate --force

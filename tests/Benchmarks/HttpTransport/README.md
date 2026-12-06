@@ -2,7 +2,7 @@
 
 This developer harness compares the public HTTP client against a separate local HTTPS origin. TLS verification stays enabled. It measures cold startup and repeated bursts, named and default transport reuse, buffered requests, incremental event delivery and slow consumers. It is not a CI performance test or a prediction of remote provider throughput.
 
-Measurements cover [receive-buffer copying](results.md) and [pausing reads at the buffer's high-water mark on Swoole RC2](high-water-results.md).
+Measurements cover [receive-buffer copying](results.md) and [pausing reads at the buffer's high-water mark](high-water-results.md).
 
 Run measurements on an idle machine. Use independently installed baseline and modified worktrees with identical dependencies, PHP settings, opcache, JIT and GC. Copy this harness into an older checkout when necessary; do not change its production source.
 

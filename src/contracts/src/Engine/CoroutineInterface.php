@@ -72,8 +72,10 @@ interface CoroutineInterface
 
     /**
      * Cancel the coroutine by coroutine ID.
+     *
+     * @param mixed $reason non-null values require $throwException and are available through the cancellation exception's getReason()
      */
-    public static function cancelById(int $id, bool $throwException = false): bool;
+    public static function cancelById(int $id, bool $throwException = false, mixed $reason = null): bool;
 
     /**
      * Determine whether the current coroutine was canceled.

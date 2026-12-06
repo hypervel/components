@@ -81,15 +81,15 @@ class FileResponseBuilder
 
         [$start, $end, $fileSize] = $this->resolveRange($request, $response, $size);
         $remaining = $start === null || $end === null ? null : $end - $start + 1;
-        $rangeHeaders = $remaining === null
-            ? []
-            : ['Content-Range' => sprintf('bytes %d-%d/%d', $start, $end, $fileSize)];
 
+        // Full downloads use the supplied length to avoid an extra size request to remote storage.
         if ($remaining !== null) {
             $response->setStatusCode(206);
+            $response->headers->set('Content-Range', sprintf('bytes %d-%d/%d', $start, $end, $fileSize));
+            $response->headers->set('Content-Length', (string) $remaining);
+        } elseif (($length = $response->headers->get('Content-Length')) !== null) {
+            $remaining = (int) $length;
         }
-
-        $response->headers->add($rangeHeaders);
 
         return $response->setChunks($this->stream(
             $streamResolver,
@@ -200,7 +200,7 @@ class FileResponseBuilder
     }
 
     /**
-     * Stream bytes until EOF or the range is complete.
+     * Stream bytes until EOF or the declared length is reached.
      *
      * @param Closure(?int, ?int): mixed $streamResolver
      * @return iterable<string>
@@ -224,7 +224,7 @@ class FileResponseBuilder
             while ($remaining === null || $remaining > 0) {
                 if (feof($stream)) {
                     if ($remaining !== null) {
-                        throw UnableToReadFile::fromLocation($path, 'The stream ended before the requested range was complete.');
+                        throw UnableToReadFile::fromLocation($path, 'The stream ended before the declared length was reached.');
                     }
 
                     return;

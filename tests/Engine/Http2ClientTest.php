@@ -22,7 +22,6 @@ use Swoole\Http2\Response as NativeResponse;
 
 use function method_exists;
 use function str_repeat;
-use function version_compare;
 
 class Http2ClientTest extends TestCase
 {
@@ -255,11 +254,6 @@ class Http2ClientTest extends TestCase
 
     public function testReceiveParsesHeaderBlocksSplitAcrossContinuationFrames(): void
     {
-        // @TODO: Remove this skip once https://github.com/swoole/swoole-src/pull/6399 is released.
-        if (version_compare(SWOOLE_VERSION, '6.3.0RC2', '<=')) {
-            $this->markTestSkipped("Swoole's HTTP/2 client ignores CONTINUATION frames, so a split header block fails to parse.");
-        }
-
         $server = new Socket(AF_INET, SOCK_STREAM, 0);
         $this->assertTrue($server->bind('127.0.0.1', 0));
         $this->assertTrue($server->listen());

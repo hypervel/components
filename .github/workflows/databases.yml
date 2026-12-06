@@ -1,6 +1,11 @@
 name: databases
 
 on:
+  workflow_call:
+    inputs:
+      swoole:
+        type: string
+        required: true
   push:
     branches:
       - 0.4
@@ -30,7 +35,7 @@ jobs:
           --health-retries 5
 
     container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-swoole-nightly
+      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.0' }}
       volumes:
         - database-socket:/var/run/mysqld
 
@@ -87,7 +92,7 @@ jobs:
           --health-retries 5
 
     container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-swoole-nightly
+      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.0' }}
       volumes:
         - schema-tls:/tmp/hypervel-schema-tls
 
@@ -153,7 +158,7 @@ jobs:
           --health-retries 5
 
     container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-swoole-nightly
+      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.0' }}
       volumes:
         - database-socket:/var/run/mysqld
 
@@ -208,7 +213,7 @@ jobs:
           --health-retries 5
 
     container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-swoole-nightly
+      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.0' }}
       volumes:
         - database-socket:/var/run/mysqld
 
@@ -261,7 +266,7 @@ jobs:
           --health-retries 5
 
     container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-swoole-nightly
+      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.0' }}
       volumes:
         - database-socket:/var/run/mysqld
 
@@ -314,7 +319,7 @@ jobs:
           --health-retries 5
 
     container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-swoole-nightly
+      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.0' }}
       volumes:
         - database-socket:/var/run/mysqld
 
@@ -366,7 +371,7 @@ jobs:
           --health-retries 5
 
     container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-swoole-nightly
+      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.0' }}
       volumes:
         - database-socket:/var/run/postgresql
 
@@ -416,7 +421,7 @@ jobs:
           --health-retries 5
 
     container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-swoole-nightly
+      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.0' }}
 
     strategy:
       fail-fast: false
@@ -463,7 +468,7 @@ jobs:
           --health-retries 5
 
     container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-swoole-nightly
+      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.0' }}
 
     strategy:
       fail-fast: false
@@ -498,7 +503,7 @@ jobs:
     timeout-minutes: 10
 
     container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-swoole-nightly
+      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.0' }}
 
     strategy:
       fail-fast: false
@@ -531,7 +536,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     container:
-      image: ghcr.io/hypervel/components-ci:php8.4-swoole-nightly
+      image: ghcr.io/hypervel/components-ci:php8.4-${{ inputs.swoole || 'swoole6.3.0' }}
     services:
       mysql:
         image: mysql:8.4

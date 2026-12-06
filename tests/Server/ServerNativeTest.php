@@ -21,7 +21,6 @@ use Psr\Log\LoggerInterface;
 use Swoole\Exception as SwooleException;
 
 use function array_map;
-use function defined;
 
 class ServerNativeTest extends TestCase
 {
@@ -35,10 +34,6 @@ class ServerNativeTest extends TestCase
     #[RunInSeparateProcess]
     public function testSecondarySettingsFailureStopsConfigurationBeforePublication(): void
     {
-        if (! defined('SWOOLE_SSL')) {
-            $this->markTestSkipped('Swoole was not compiled with SSL support.');
-        }
-
         $events = [];
         $dispatcher = Double::for(Dispatcher::class)->strict();
         $dispatcher->expects('hasListeners')->with(BeforeMainServerStart::class)->returns(true);

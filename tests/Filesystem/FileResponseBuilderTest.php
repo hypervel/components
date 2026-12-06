@@ -20,6 +20,7 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use League\Flysystem\UnableToReadFile;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use stdClass;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -331,15 +332,19 @@ class FileResponseBuilderTest extends TestCase
         ];
     }
 
-    public function testRangeOutputIsCappedEvenWhenTheResolverReturnsMoreData(): void
+    #[TestWith([['HTTP_RANGE' => 'bytes=2-4'], '10'], 'range overrides the full length')]
+    #[TestWith([[], '3'], 'full response with a supplied length')]
+    public function testFileOutputStopsAtTheDeclaredLength(array $server, string $length): void
     {
-        $request = Request::create('/file.txt', 'GET', server: ['HTTP_RANGE' => 'bytes=2-4']);
+        $request = Request::create('/file.txt', 'GET', server: $server);
         $response = $this->build(
             $request,
             fn (?int $start, ?int $end): mixed => $this->stream('23456789'),
             10,
+            ['Content-Length' => $length],
         );
 
+        $this->assertSame('3', $response->headers->get('Content-Length'));
         $this->assertSame('234', $this->streamedContent($response));
     }
 
@@ -419,7 +424,7 @@ class FileResponseBuilderTest extends TestCase
             $this->streamedContent($response);
             $this->fail('Expected the truncated range to fail.');
         } catch (UnableToReadFile $exception) {
-            $this->assertStringContainsString('The stream ended before the requested range was complete.', $exception->getMessage());
+            $this->assertStringContainsString('The stream ended before the declared length was reached.', $exception->getMessage());
         }
 
         $this->assertSame(1, $state->closeCount);

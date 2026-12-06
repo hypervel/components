@@ -53,7 +53,6 @@ use function array_values;
 use function array_walk;
 use function class_exists;
 use function count;
-use function defined;
 use function dirname;
 use function extension_loaded;
 use function filter_var;
@@ -241,10 +240,6 @@ class Application extends Container implements ApplicationContract, CachesConfig
             throw new RuntimeException(
                 'Swoole short function names must be disabled. Set swoole.use_shortname=Off in your php.ini.'
             );
-        }
-
-        if (! defined('SWOOLE_SSL')) {
-            throw new RuntimeException('Swoole must be built with OpenSSL support. Rebuild it with --enable-openssl.');
         }
 
         // @phpstan-ignore identical.alwaysFalse (SWOOLE_HOOK_ALL omits the native cURL hook when Swoole is built without cURL support.)

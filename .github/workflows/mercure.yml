@@ -1,6 +1,11 @@
 name: mercure
 
 on:
+  workflow_call:
+    inputs:
+      swoole:
+        type: string
+        required: true
   push:
     branches:
       - 0.4
@@ -37,7 +42,7 @@ jobs:
           --health-retries 15
 
     container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-swoole-nightly
+      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.0' }}
 
     strategy:
       fail-fast: false

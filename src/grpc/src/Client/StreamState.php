@@ -23,6 +23,7 @@ use SplQueue;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_diff_key;
 use function array_key_exists;
 use function is_string;
 use function str_contains;
@@ -129,6 +130,17 @@ final class StreamState
         }
 
         if (($resetCode = $response->getResetCode()) !== null) {
+            if ($this->initialEvent) {
+                // A reset can carry earlier headers even when Swoole has not delivered any data.
+                $headers = $response->getHeaders();
+                if ($headers === []) {
+                    $this->trailersOnly = true;
+                } else {
+                    $this->ensureMetadataFits($headers, initial: true);
+                    $this->initializeResponse($headers, endStream: false);
+                }
+            }
+
             $this->decoder = null;
             $this->metadata ??= Metadata::make();
             $this->trailers = Metadata::make();
@@ -144,18 +156,21 @@ final class StreamState
         $headers = $response->getHeaders();
         $endStream = $response->isEndStream();
         $initialEvent = $this->initialEvent;
-        $headerSize = MetadataCodec::wireSize($headers);
-
-        if ($initialEvent) {
-            $headerSize += strlen(':status') + strlen((string) $response->getStatusCode()) + 32;
+        $separateTrailers = $initialEvent ? $response->getTrailers() : null;
+        if ($separateTrailers !== null) {
+            // Swoole also merges trailers into headers, overwriting same-name initial values.
+            $headers = array_diff_key($headers, $separateTrailers);
         }
 
-        if ($headerSize > $this->maxMetadataSize) {
-            throw new ProtocolException('The peer response metadata exceeds the configured limit.');
+        $this->ensureMetadataFits($headers, $initialEvent);
+        if ($separateTrailers !== null) {
+            $this->ensureMetadataFits($separateTrailers);
         }
 
         if ($initialEvent) {
-            $this->initializeResponse($response, $headers, $endStream);
+            $this->httpStatus = $response->getStatusCode();
+            $this->initializeResponse($headers, $endStream && $separateTrailers === null);
+            $headers = $separateTrailers ?? $headers;
         }
 
         if (! $this->grpcResponse) {
@@ -191,7 +206,7 @@ final class StreamState
         if ($endStream) {
             $this->decoder?->finish();
             $this->decoder = null;
-            $this->trailers = $initialEvent && ! $this->trailersOnly
+            $this->trailers = $initialEvent && $separateTrailers === null && ! $this->trailersOnly
                 ? Metadata::make()
                 : MetadataCodec::decode($headers);
             $this->hasRetryPushback = array_key_exists('grpc-retry-pushback-ms', $headers);
@@ -367,7 +382,7 @@ final class StreamState
     }
 
     /**
-     * Determine whether the final response was trailers-only.
+     * Determine whether the stream ended with trailers only or a reset before initial headers.
      */
     public function trailersOnly(): bool
     {
@@ -438,16 +453,27 @@ final class StreamState
     }
 
     /**
+     * Enforce the metadata limit for one header block.
+     *
+     * @param array<string, list<string>|string> $headers
+     */
+    private function ensureMetadataFits(array $headers, bool $initial = false): void
+    {
+        // Swoole exposes the three-digit :status field separately from the header list.
+        $size = MetadataCodec::wireSize($headers) + ($initial ? strlen(':status') + 3 + 32 : 0);
+
+        if ($size > $this->maxMetadataSize) {
+            throw new ProtocolException('The peer response metadata exceeds the configured limit.');
+        }
+    }
+
+    /**
      * Initialize response representation and metadata from the first event.
      *
      * @param array<string, list<string>|string> $headers
      */
-    private function initializeResponse(
-        ResponseInterface $response,
-        array $headers,
-        bool $endStream,
-    ): void {
-        $this->httpStatus = $response->getStatusCode();
+    private function initializeResponse(array $headers, bool $endStream): void
+    {
         $contentType = $headers['content-type'] ?? null;
 
         if ($contentType !== null && ! is_string($contentType)) {

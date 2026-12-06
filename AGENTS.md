@@ -397,6 +397,7 @@ Decide where state lives before writing code:
 Classes that use static caching need a `flushState()` method for test cleanup — see "Static state and test cleanup" under Writing Tests.
 
 - **Release idle pooled connections before unrelated long waits** — Holding connections while waiting for external services or child coroutines can exhaust pools and limit concurrency. Release them at the appropriate shared boundary, preserving active operations and session ownership; consider reacquisition costs rather than adding release calls indiscriminately. For database sessions, reuse `ConnectionResolver::releaseIdleConnections()`, which preserves transactions and explicit pins. See `Mailer::sendSymfonyMessage()` and `ConcurrentImportRunner::wait()` for examples.
+- Before returning a cURL handle to a pool, **clear request callbacks installed by your code or its SDK**. Set their options to `null` in one `curl_setopt_array()` call before `curl_reset()`, which can retain the objects those callbacks capture.
 
 ### Coroutine cancellation
 

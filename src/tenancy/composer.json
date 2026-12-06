@@ -35,7 +35,7 @@
     "require": {
         "php": "^8.4",
         "ext-gmp": "*",
-        "ext-swoole": "^6.3.0RC2",
+        "ext-swoole": "^6.3.0-stable",
         "dragonmantank/cron-expression": "^3.4",
         "fruitcake/php-cors": "^1.3",
         "hypervel/attributes": "^0.4",

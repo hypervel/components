@@ -14,10 +14,7 @@ use function stream_isatty;
 /**
  * Prevent Symfony Terminal from repeatedly spawning `stty` when headless.
  *
- * Symfony does not cache failed dimension probes, so each lookup otherwise
- * enters Swoole's hooked subprocess wait, which can hang even after stty exits.
- *
- * @see https://github.com/swoole/swoole-src/issues/6328
+ * Symfony does not cache failed dimension probes.
  */
 class ConfigureTerminalDimensions
 {

@@ -475,20 +475,20 @@ class FoundationConfigTest extends TestCase
         $this->assertFalse($config['settings'][Constant::OPTION_DAEMONIZE]);
     }
 
-    public function testServerConfigOnlyPassesHttp2ResetCancellationWhenEnabled(): void
+    public function testServerConfigReadsHttp2ResetCancellation(): void
     {
         $settings = fn (): array => $this->serverConfig()['settings'];
 
-        $this->assertArrayNotHasKey('http2_cancel_on_stream_reset', $this->withEnvironmentValue(
+        $this->assertFalse($this->withEnvironmentValue(
             'SERVER_HTTP2_CANCEL_ON_STREAM_RESET',
             null,
             $settings,
-        ));
+        )[Constant::OPTION_HTTP2_CANCEL_ON_STREAM_RESET]);
         $this->assertTrue($this->withEnvironmentValue(
             'SERVER_HTTP2_CANCEL_ON_STREAM_RESET',
             'true',
             $settings,
-        )['http2_cancel_on_stream_reset']);
+        )[Constant::OPTION_HTTP2_CANCEL_ON_STREAM_RESET]);
     }
 
     public function testServerConfigReadsWorkerCountAsAnInteger(): void

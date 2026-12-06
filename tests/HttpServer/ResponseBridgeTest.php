@@ -210,11 +210,12 @@ class ResponseBridgeTest extends TestCase
     {
         $path = $this->temporaryFile();
         $response = new BinaryFileResponse($path);
+        $response->prepare(Request::create('/'));
         $swooleResponse = $this->mockSwooleResponse();
 
         $swooleResponse->expects('status')->returns(true);
         $swooleResponse->allows('header')->returns(true);
-        $swooleResponse->expects('sendfile')->with($path, 0, 0)->returns(true);
+        $swooleResponse->expects('sendfile')->with($path, 0, 13)->returns(true);
 
         ResponseBridge::send($response, $swooleResponse, protocol: 'HTTP/1.1');
     }
@@ -240,6 +241,7 @@ class ResponseBridgeTest extends TestCase
         $response = new BinaryFileResponse($path);
         $response->setChunkSize(4);
         $response->prepare(Request::create('/'));
+        file_put_contents($path, ' appended', FILE_APPEND);
         $response->headers->set('Transfer-Encoding', 'chunked');
         $swooleResponse = $this->mockSwooleResponse('status');
         $headers = [];
@@ -265,7 +267,7 @@ class ResponseBridgeTest extends TestCase
         ResponseBridge::send($response, $swooleResponse, protocol: 'HTTP/2');
 
         $this->assertSame('file contents', implode('', $chunks));
-        $this->assertArrayNotHasKey('content-length', $headers);
+        $this->assertSame('13', $headers['content-length'] ?? null);
         $this->assertArrayNotHasKey('transfer-encoding', $headers);
     }
 
@@ -404,6 +406,7 @@ class ResponseBridgeTest extends TestCase
             );
         }
 
+        $this->assertSame('12', $response->headers->get('Content-Length'));
         $this->assertFileDoesNotExist($path);
     }
 
@@ -704,7 +707,9 @@ class ResponseBridgeTest extends TestCase
         }
     }
 
-    public function testStreamedResponseRemovesConflictingHeaders(): void
+    #[TestWith(['HTTP/1.1', null])]
+    #[TestWith(['HTTP/2', '4'])]
+    public function testStreamedResponseUsesProtocolFramingHeaders(string $protocol, ?string $expectedLength): void
     {
         $response = new StreamedResponse(function (): void {
             echo 'data';
@@ -723,9 +728,9 @@ class ResponseBridgeTest extends TestCase
         $swooleResponse->allows('write')->returns(true);
         $swooleResponse->expects('end')->returns(false);
 
-        ResponseBridge::send($response, $swooleResponse, protocol: 'HTTP/1.1');
+        ResponseBridge::send($response, $swooleResponse, protocol: $protocol);
 
-        $this->assertArrayNotHasKey('Content-Length', $sentHeaders);
+        $this->assertSame($expectedLength, $sentHeaders['Content-Length'] ?? null);
         $this->assertArrayNotHasKey('Transfer-Encoding', $sentHeaders);
     }
 
@@ -1507,6 +1512,7 @@ class ResponseBridgeTest extends TestCase
         $swooleResponse = $this->mockSwooleResponse('status', 'header');
 
         $swooleResponse->expects('sendfile')->with($path, 0, 0)->returns(false);
+        $swooleResponse->expects('close')->returns(true);
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessageIs('Unable to send the response file.');

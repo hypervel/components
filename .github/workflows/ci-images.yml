@@ -7,8 +7,7 @@ on:
     paths:
       - .github/docker/ci/Dockerfile
       - .github/workflows/ci-images.yml
-  schedule:
-    - cron: "17 3 * * 1"
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -31,8 +30,8 @@ jobs:
       matrix:
         php: ["8.4", "8.5"]
         swoole:
-          - tag: swoole6.3.0-rc2
-            base_prefix: 6.3.0-rc2-
+          - tag: swoole6.3.0
+            base_prefix: 6.3.0-
           - tag: swoole-nightly
             base_prefix: ""
 
