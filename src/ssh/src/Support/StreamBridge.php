@@ -123,8 +123,7 @@ class StreamBridge
             }
 
             if (! $remoteReadable && $pendingRemoteToLocal === '' && $localWritable) {
-                // Full caller-owned cleanup follows, and Swoole's hooked
-                // transport can return false even after delivering this FIN.
+                // Let the other direction finish even if the half-close fails. The caller closes the socket.
                 stream_socket_shutdown($local, STREAM_SHUT_WR);
 
                 $localWritable = false;

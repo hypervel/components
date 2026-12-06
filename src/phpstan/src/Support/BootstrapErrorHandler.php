@@ -212,8 +212,8 @@ class BootstrapErrorHandler
         $trace = $throwable->getTraceAsString();
 
         // Upstream converts every backslash to normalize Windows paths, which also
-        // rewrites namespace separators. Swoole has no native Windows support, so
-        // paths already use forward slashes.
+        // rewrites namespace separators. Paths on Hypervel's supported platforms
+        // already use forward slashes, including under WSL2.
         return $projectRoot !== false
             ? str_replace($projectRoot . '/', '', $trace)
             : $trace;
