@@ -11,6 +11,8 @@ use Hypervel\Tests\Doctor\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Console\Output\BufferedOutput;
 
+use function json_decode;
+
 class ComposerAutoloadIsAuthoritativeTest extends TestCase
 {
     #[TestWith(['local', false, 'skip', 0])]

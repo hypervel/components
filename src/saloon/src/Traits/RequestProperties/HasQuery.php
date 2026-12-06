@@ -6,6 +6,10 @@ namespace Hypervel\Saloon\Traits\RequestProperties;
 
 use Hypervel\Saloon\Repositories\ArrayRepository;
 
+use function array_diff_key;
+use function array_flip;
+use function array_replace;
+
 trait HasQuery
 {
     /**

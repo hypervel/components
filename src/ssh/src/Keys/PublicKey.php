@@ -12,6 +12,10 @@ use phpseclib3\Crypt\PublicKeyLoader;
 use phpseclib3\Exception\NoKeyLoadedException;
 use Throwable;
 
+use function is_string;
+use function method_exists;
+use function str_starts_with;
+
 class PublicKey
 {
     public function __construct(

@@ -13,6 +13,13 @@ use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\ConnectionResolverInterface;
 use SensitiveParameter;
 
+use function array_filter;
+use function hash_equals;
+use function is_array;
+use function is_null;
+use function is_string;
+use function str_contains;
+
 class DatabaseUserProvider implements UserProvider
 {
     /**

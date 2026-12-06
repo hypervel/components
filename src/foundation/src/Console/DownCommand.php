@@ -17,6 +17,12 @@ use Hypervel\Support\Str;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Throwable;
 
+use function is_null;
+use function is_numeric;
+use function is_string;
+use function sprintf;
+use function trim;
+
 #[AsCommand(name: 'down')]
 class DownCommand extends Command
 {

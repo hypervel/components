@@ -16,6 +16,8 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_map;
+
 class FoundationHelpersTest extends TestCase
 {
     public function testReportHelpersForwardContextAndLevel(): void

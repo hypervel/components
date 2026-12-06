@@ -53,8 +53,16 @@ use Hypervel\Tests\Integration\Ai\Fixtures\Providers;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
 
+use function count;
 use function Hypervel\Ai\agent;
 use function Hypervel\Tests\Ai\Fixtures\requiresApiKey;
+use function is_string;
+use function iterator_to_array;
+use function json_decode;
+use function json_encode;
+use function range;
+use function str_repeat;
+use function strtolower;
 
 require_once __DIR__ . '/../../Ai/Fixtures/helpers.php';
 

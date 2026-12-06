@@ -7,6 +7,24 @@ namespace Hypervel\JmesPath\Exceptions;
 use Hypervel\JmesPath\Lexer;
 use InvalidArgumentException;
 
+use function array_keys;
+use function array_map;
+use function explode;
+use function get_debug_type;
+use function implode;
+use function is_array;
+use function is_bool;
+use function is_object;
+use function max;
+use function mb_strlen;
+use function mb_strwidth;
+use function sprintf;
+use function str_repeat;
+use function strcspn;
+use function strlen;
+use function strrpos;
+use function substr;
+
 /**
  * Describes where and why an expression failed to parse.
  *

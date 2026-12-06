@@ -7,6 +7,8 @@ namespace Hypervel\Process\Exceptions;
 use Hypervel\Contracts\Process\ProcessResult;
 use RuntimeException;
 
+use function sprintf;
+
 class ProcessFailedException extends RuntimeException
 {
     /**

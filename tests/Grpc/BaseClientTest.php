@@ -47,7 +47,13 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_map;
+use function count;
 use function Hypervel\Coroutine\parallel;
+use function iterator_to_array;
+use function preg_quote;
+use function str_repeat;
+use function usleep;
 
 class BaseClientTest extends TestCase
 {

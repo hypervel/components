@@ -19,7 +19,14 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClassConstant;
 use RuntimeException;
 
+use function clearstatcache;
+use function hash;
 use function Hypervel\Coroutine\parallel;
+use function strlen;
+use function substr;
+use function time;
+use function touch;
+use function usleep;
 
 class ViewBladeCompilerTest extends TestCase
 {

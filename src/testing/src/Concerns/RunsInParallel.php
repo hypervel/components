@@ -23,6 +23,8 @@ use Symfony\Component\Console\Output\ConsoleOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
+use function file_exists;
+
 trait RunsInParallel
 {
     /**

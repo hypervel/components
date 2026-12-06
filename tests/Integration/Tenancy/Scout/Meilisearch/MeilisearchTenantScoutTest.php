@@ -15,6 +15,9 @@ use Hypervel\Tests\Integration\Tenancy\Scout\TenantScoutIntegrationTestCase;
 use Meilisearch\Client as MeilisearchClient;
 use Throwable;
 
+use function array_map;
+use function sort;
+
 class MeilisearchTenantScoutTest extends TenantScoutIntegrationTestCase
 {
     use InteractsWithMeilisearch;

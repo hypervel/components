@@ -12,6 +12,8 @@ use Hypervel\SdkGenerator\OpenApi\ReferenceResolver;
 use Hypervel\SdkGenerator\OpenApi\SchemaRegistry;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 
+use function is_string;
+
 class DiscriminatorResolver
 {
     private readonly SchemaRegistry $registry;

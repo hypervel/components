@@ -6,6 +6,9 @@ namespace Hypervel\Database\Eloquent;
 
 use OutOfBoundsException;
 
+use function get_class;
+use function sprintf;
+
 class MissingAttributeException extends OutOfBoundsException
 {
     /**

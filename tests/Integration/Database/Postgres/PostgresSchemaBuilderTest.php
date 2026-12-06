@@ -14,6 +14,12 @@ use Hypervel\Testbench\Attributes\RequiresDatabase;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_column;
+use function array_filter;
+use function array_merge;
+use function getmypid;
+use function version_compare;
+
 #[RequiresPhpExtension('pdo_pgsql')]
 class PostgresSchemaBuilderTest extends PostgresTestCase
 {

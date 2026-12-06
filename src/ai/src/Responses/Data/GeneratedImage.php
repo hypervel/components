@@ -10,6 +10,8 @@ use Hypervel\Support\Str;
 use JsonSerializable;
 use Stringable;
 
+use function base64_decode;
+
 class GeneratedImage implements Stringable, Arrayable, JsonSerializable
 {
     use Storable;

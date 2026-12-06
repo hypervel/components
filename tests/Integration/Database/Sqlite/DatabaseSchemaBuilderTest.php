@@ -13,6 +13,8 @@ use Hypervel\Support\Facades\Schema;
 use PDO;
 use RuntimeException;
 
+use function array_column;
+
 class DatabaseSchemaBuilderTest extends SqliteTestCase
 {
     protected function setUpInCoroutine(): void

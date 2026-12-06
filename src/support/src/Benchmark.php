@@ -7,6 +7,10 @@ namespace Hypervel\Support;
 use Closure;
 use Hypervel\Support\Traits\Macroable;
 
+use function gc_collect_cycles;
+use function hrtime;
+use function number_format;
+
 class Benchmark
 {
     use Macroable;

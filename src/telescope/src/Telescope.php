@@ -27,6 +27,13 @@ use Hypervel\Telescope\Jobs\ProcessPendingUpdates;
 use RuntimeException;
 use Throwable;
 
+use function array_map;
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function call_user_func;
+use function in_array;
+
 class Telescope
 {
     use AuthorizesRequests;

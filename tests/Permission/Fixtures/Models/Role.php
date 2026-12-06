@@ -10,6 +10,8 @@ use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Permission\Models\Role as BaseRole;
 use Hypervel\Support\Str;
 
+use function str_contains;
+
 class Role extends BaseRole
 {
     use SoftDeletes;

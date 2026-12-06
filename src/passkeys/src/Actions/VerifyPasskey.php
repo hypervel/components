@@ -24,6 +24,13 @@ use Webauthn\Exception\WebauthnException;
 use Webauthn\PublicKeyCredential;
 use Webauthn\PublicKeyCredentialRequestOptions;
 
+use function is_scalar;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function method_exists;
+use function strlen;
+
 class VerifyPasskey
 {
     use DispatchesEvents;

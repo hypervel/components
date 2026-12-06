@@ -6,6 +6,8 @@ namespace Hypervel\Horizon\Http\Controllers;
 
 use Hypervel\Horizon\Contracts\JobRepository;
 
+use function json_decode;
+
 class JobsController extends Controller
 {
     /**

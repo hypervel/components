@@ -16,6 +16,24 @@ use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\Routing\Matcher\CompiledUrlMatcher;
 use Symfony\Component\Routing\RequestContext;
 
+use function array_fill_keys;
+use function array_key_exists;
+use function array_keys;
+use function array_merge;
+use function array_slice;
+use function array_unique;
+use function array_values;
+use function count;
+use function explode;
+use function implode;
+use function is_array;
+use function is_null;
+use function is_string;
+use function rtrim;
+use function sprintf;
+use function str_contains;
+use function trim;
+
 class CompiledRouteCollection extends AbstractRouteCollection
 {
     /**

@@ -13,6 +13,21 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 
+use function abs;
+use function array_is_list;
+use function array_key_exists;
+use function array_map;
+use function basename;
+use function floor;
+use function get_object_vars;
+use function glob;
+use function implode;
+use function is_array;
+use function is_float;
+use function json_decode;
+use function ksort;
+use function sprintf;
+
 /**
  * Runs the JMESPath compliance cases from mtdowling/jmespath.php in both representations.
  */

@@ -14,6 +14,10 @@ use Hypervel\Cache\TagMode;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Testing\ParallelTesting;
 
+use function assert;
+use function sleep;
+use function time;
+
 class StackTaggedCacheIntegrationTest extends RedisCacheIntegrationTestCase
 {
     private ?string $tempDir = null;

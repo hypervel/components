@@ -15,6 +15,20 @@ use Hypervel\Testbench\Foundation\Bootstrap\EnsuresDefaultConfiguration;
 use Hypervel\Testbench\Foundation\Bootstrap\LoadEnvironmentVariablesFromArray;
 use Throwable;
 
+use function array_keys;
+use function array_merge;
+use function array_replace;
+use function call_user_func;
+use function date_default_timezone_get;
+use function date_default_timezone_set;
+use function getenv;
+use function is_bool;
+use function is_callable;
+use function is_file;
+use function is_string;
+use function putenv;
+use function str_starts_with;
+
 /**
  * @api
  *
@@ -185,15 +199,15 @@ class Application
      */
     public function configure(array $options): static
     {
-        if (isset($options['load_environment_variables']) && \is_bool($options['load_environment_variables'])) {
+        if (isset($options['load_environment_variables']) && is_bool($options['load_environment_variables'])) {
             $this->loadEnvironmentVariables = $options['load_environment_variables'];
         }
 
-        if (isset($options['enables_package_discoveries']) && \is_bool($options['enables_package_discoveries'])) {
+        if (isset($options['enables_package_discoveries']) && is_bool($options['enables_package_discoveries'])) {
             Arr::set($options, 'extra.dont-discover', $options['enables_package_discoveries'] ? [] : ['*']);
         }
 
-        if (isset($options['discovers_root_package']) && \is_bool($options['discovers_root_package'])) {
+        if (isset($options['discovers_root_package']) && is_bool($options['discovers_root_package'])) {
             $this->discoversRootPackage = $options['discovers_root_package'];
         }
 
@@ -359,8 +373,8 @@ class Application
     {
         $this->resolveApplicationResolvingCallbackFromTrait($app);
 
-        if (\is_callable($this->resolvingCallback)) {
-            \call_user_func($this->resolvingCallback, $app);
+        if (is_callable($this->resolvingCallback)) {
+            call_user_func($this->resolvingCallback, $app);
         }
     }
 

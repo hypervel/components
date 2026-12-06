@@ -21,6 +21,24 @@ use Random\Engine\Mt19937;
 use Random\Randomizer;
 use Redis as PhpRedis;
 
+use function array_keys;
+use function array_map;
+use function array_replace;
+use function array_slice;
+use function array_sum;
+use function array_values;
+use function count;
+use function file_put_contents;
+use function gc_collect_cycles;
+use function getenv;
+use function getrusage;
+use function hrtime;
+use function intdiv;
+use function json_encode;
+use function memory_get_peak_usage;
+use function memory_reset_peak_usage;
+use function preg_match;
+
 class EmbeddingCacheBenchmark extends TestCase
 {
     use InteractsWithRedis;

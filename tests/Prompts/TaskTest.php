@@ -22,7 +22,21 @@ use ReflectionProperty;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function array_map;
+use function array_sum;
+use function count;
+use function fwrite;
 use function Hypervel\Prompts\task;
+use function implode;
+use function json_encode;
+use function str_repeat;
+use function str_split;
+use function str_starts_with;
+use function stream_set_blocking;
+use function stream_socket_pair;
+use function substr;
+use function substr_count;
+use function usleep;
 
 class TaskTest extends TestCase
 {
@@ -867,7 +881,7 @@ class TaskTest extends TestCase
             $completeTask = new Task(limit: 10);
             (new ReflectionMethod($completeTask, 'addLogLines'))->invoke($completeTask, $output);
 
-            for ($offset = 1; $offset < strlen($output); ++$offset) {
+            for ($offset = 1; $offset < \strlen($output); ++$offset) {
                 $partialTask = new Task(limit: 10);
                 $logger = new InProcessLogger($partialTask);
                 $logger->partial(substr($output, 0, $offset));
@@ -907,7 +921,7 @@ class TaskTest extends TestCase
             $completeTask = new Task(limit: 10);
             (new ReflectionMethod($completeTask, 'addLogLines'))->invoke($completeTask, $output);
 
-            for ($offset = 0; $offset <= strlen($output); ++$offset) {
+            for ($offset = 0; $offset <= \strlen($output); ++$offset) {
                 $partialTask = new Task(limit: 10);
                 $logger = new InProcessLogger($partialTask);
                 $logger->partial(substr($output, 0, $offset));
@@ -957,7 +971,7 @@ class TaskTest extends TestCase
             $completeTask = new Task(limit: 10);
             (new ReflectionMethod($completeTask, 'addLogLines'))->invoke($completeTask, $grapheme);
 
-            for ($offset = 0; $offset <= strlen($grapheme); ++$offset) {
+            for ($offset = 0; $offset <= \strlen($grapheme); ++$offset) {
                 $partialTask = new Task(limit: 10);
                 $logger = new InProcessLogger($partialTask);
                 $logger->partial(substr($grapheme, 0, $offset));
@@ -1016,7 +1030,7 @@ class TaskTest extends TestCase
             );
 
             foreach ($task->logs as $line) {
-                $this->assertLessThanOrEqual(Utils::MAX_UNBREAKABLE_BYTES, strlen($line));
+                $this->assertLessThanOrEqual(Utils::MAX_UNBREAKABLE_BYTES, \strlen($line));
             }
         }
     }
@@ -1038,7 +1052,7 @@ class TaskTest extends TestCase
             $completeTask = new Task(limit: 10);
             (new ReflectionMethod($completeTask, 'addLogLines'))->invoke($completeTask, $output);
 
-            for ($offset = 0; $offset <= strlen($output); ++$offset) {
+            for ($offset = 0; $offset <= \strlen($output); ++$offset) {
                 $partialTask = new Task(limit: 10);
                 $logger = new InProcessLogger($partialTask);
                 $prefix = substr($output, 0, $offset);
@@ -1100,7 +1114,7 @@ class TaskTest extends TestCase
 
                 $this->assertSame(['aZ'], $completeTask->logs);
 
-                for ($offset = 1; $offset < strlen($output); ++$offset) {
+                for ($offset = 1; $offset < \strlen($output); ++$offset) {
                     $partialTask = new Task(limit: 10);
                     $logger = new InProcessLogger($partialTask);
                     $logger->partial(substr($output, 0, $offset));
@@ -1146,9 +1160,9 @@ class TaskTest extends TestCase
 
             $this->assertLessThanOrEqual(
                 4096,
-                strlen((new ReflectionProperty($task, 'partialControlBuffer'))->getValue($task)),
+                \strlen((new ReflectionProperty($task, 'partialControlBuffer'))->getValue($task)),
             );
-            $this->assertLessThanOrEqual(3, strlen((new ReflectionProperty($task, 'partialInputBuffer'))->getValue($task)));
+            $this->assertLessThanOrEqual(3, \strlen((new ReflectionProperty($task, 'partialInputBuffer'))->getValue($task)));
 
             $logger->partial(str_starts_with($control, "\e[") ? 'mvisible' : "\x07visible");
             $logger->commitPartial();
@@ -1176,10 +1190,10 @@ class TaskTest extends TestCase
         foreach (['é', '€', '😀'] as $character) {
             $task = new Task(limit: 10);
             $logger = new InProcessLogger($task);
-            $split = strlen($character) - 1;
+            $split = \strlen($character) - 1;
 
             $logger->partial("a\xffb" . substr($character, 0, $split));
-            $this->assertLessThanOrEqual(3, strlen((new ReflectionProperty($task, 'partialInputBuffer'))->getValue($task)));
+            $this->assertLessThanOrEqual(3, \strlen((new ReflectionProperty($task, 'partialInputBuffer'))->getValue($task)));
 
             $logger->partial(substr($character, $split) . "c\x80");
             $logger->commitPartial();

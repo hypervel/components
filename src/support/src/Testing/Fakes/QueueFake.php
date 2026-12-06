@@ -28,7 +28,20 @@ use Hypervel\Support\Traits\ReflectsClosures;
 use PHPUnit\Framework\Assert as PHPUnit;
 use UnitEnum;
 
+use function array_all;
+use function array_filter;
+use function array_keys;
+use function array_values;
+use function func_get_args;
+use function get_class;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function is_numeric;
+use function is_object;
+use function method_exists;
+use function serialize;
+use function sprintf;
+use function unserialize;
 
 /**
  * @phpstan-type RawPushType array{payload: string, queue: ?string, options: array<array-key, mixed>}

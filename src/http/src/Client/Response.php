@@ -22,6 +22,12 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\UriInterface;
 use Stringable;
 
+use function is_callable;
+use function is_null;
+use function json_decode;
+use function json_last_error;
+use function trim;
+
 /**
  * @mixin ResponseInterface
  */

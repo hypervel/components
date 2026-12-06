@@ -23,6 +23,16 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Storage;
 use InvalidArgumentException;
 
+use function array_filter;
+use function pathinfo;
+use function preg_replace;
+use function rtrim;
+use function strlen;
+use function strtok;
+use function strtolower;
+use function substr;
+use function trim;
+
 trait MapsAttachments
 {
     protected const int MAX_DOCUMENT_NAME_LENGTH = 200;

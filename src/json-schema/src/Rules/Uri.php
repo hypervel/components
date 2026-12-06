@@ -8,6 +8,10 @@ use Closure;
 use Hypervel\Contracts\Validation\ValidationRule;
 use Hypervel\Translation\PotentiallyTranslatedString;
 
+use function filter_var;
+use function is_string;
+use function preg_match;
+
 /**
  * Validate the JSON Schema "uri" format: an absolute URI as defined by RFC 3986, in which
  * non-ASCII characters must be percent-encoded.

@@ -9,6 +9,8 @@ use Hypervel\Di\Exceptions\Exception;
 use Hypervel\Support\ClassMetadataCache;
 use ReflectionMethod;
 
+use function is_string;
+
 class ProceedingJoinPoint
 {
     public mixed $result;

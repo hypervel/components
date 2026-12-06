@@ -30,6 +30,8 @@ use Hypervel\Tests\Ai\Fixtures\Providers\FakeStreamingProvider;
 use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 
+use function array_column;
+
 class AgentStreamFailoverTest extends TestCase
 {
     public function testStreamFailsOverToNextProviderWhenPrimaryIsRateLimited(): void

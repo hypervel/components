@@ -7,6 +7,8 @@ namespace Hypervel\ServerProcess;
 use Hypervel\Support\Attributes\BootOnly;
 use Swoole\Process;
 
+use function array_merge;
+
 /**
  * Collect coroutine-enabled Swoole processes by name.
  */

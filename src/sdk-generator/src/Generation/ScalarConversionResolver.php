@@ -11,6 +11,14 @@ use Hypervel\SdkGenerator\OpenApi\Model\SchemaNode;
 use Hypervel\SdkGenerator\OpenApi\SchemaTypes;
 use Hypervel\Support\CarbonImmutable;
 
+use function array_diff;
+use function array_map;
+use function array_values;
+use function implode;
+use function in_array;
+use function ksort;
+use function serialize;
+
 class ScalarConversionResolver
 {
     /**

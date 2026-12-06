@@ -13,6 +13,9 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_filter;
+
 class ConversationMigrationTest extends TestCase
 {
     /**

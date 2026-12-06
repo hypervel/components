@@ -8,6 +8,11 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Support\Str;
 use Throwable;
 
+use function is_array;
+use function rtrim;
+use function sprintf;
+use function str_replace;
+
 /**
  * Resolve source links for consumers that provide a $basePath property.
  */

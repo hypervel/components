@@ -27,6 +27,7 @@ use UnexpectedValueException;
 
 use function Hypervel\Coroutine\go;
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class CachedTokenAuthenticatorTest extends TestCase
 {

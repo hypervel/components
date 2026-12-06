@@ -10,6 +10,10 @@ use Hypervel\Database\Eloquent\JsonEncodingException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Fluent;
 
+use function is_array;
+use function is_object;
+use function json_last_error_msg;
+
 class AsFluent implements Castable
 {
     /**

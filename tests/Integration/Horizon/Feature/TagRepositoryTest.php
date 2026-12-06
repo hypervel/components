@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Integration\Horizon\Feature;
 use Hypervel\Horizon\Contracts\TagRepository;
 use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
 
+use function array_keys;
+
 class TagRepositoryTest extends IntegrationTestCase
 {
     public function testPaginationOfJobIdsCanBeAccomplished(): void

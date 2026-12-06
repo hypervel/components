@@ -6,6 +6,10 @@ namespace Hypervel\Http\Resources\JsonApi\Exceptions;
 
 use RuntimeException;
 
+use function gettype;
+use function is_object;
+use function sprintf;
+
 class ResourceIdentificationException extends RuntimeException
 {
     /**

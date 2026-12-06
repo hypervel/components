@@ -15,6 +15,12 @@ use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 use Hypervel\SdkGenerator\OpenApi\SourceUri;
 use InvalidArgumentException;
 
+use function in_array;
+use function ksort;
+use function preg_match;
+use function str_starts_with;
+use function strtolower;
+
 class SecuritySchemeNormalizer
 {
     /**

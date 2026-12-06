@@ -12,7 +12,9 @@ use Hypervel\Tests\Ai\Fixtures\Agents\ProviderOptionsWithToolsAgent;
 use Hypervel\Tests\Ai\Fixtures\CohereHelpers;
 use Hypervel\Tests\Ai\TestCase;
 
+use function array_key_exists;
 use function Hypervel\Ai\agent;
+use function json_decode;
 
 class ProviderOptionsTest extends TestCase
 {

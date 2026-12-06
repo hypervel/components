@@ -18,6 +18,25 @@ use Psr\Http\Message\ServerRequestInterface;
 use SensitiveParameter;
 use UnexpectedValueException;
 
+use function array_key_exists;
+use function array_map;
+use function base64_decode;
+use function ceil;
+use function count;
+use function explode;
+use function in_array;
+use function is_array;
+use function is_finite;
+use function is_float;
+use function is_int;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function str_contains;
+use function stripos;
+use function strlen;
+use function substr;
+
 class ClientAuthenticator
 {
     public const array METHODS = ['none', 'client_secret_basic', 'client_secret_post', 'private_key_jwt'];

@@ -8,6 +8,11 @@ use Closure;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Foundation\Queue\Queueable;
 
+use function call_user_func;
+use function func_get_args;
+use function hash;
+use function json_encode;
+
 class FakeSqsJobWithDeduplication implements ShouldQueue
 {
     use Queueable;

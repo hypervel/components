@@ -8,6 +8,10 @@ use Hypervel\Testing\PHPUnit\AfterEachTestCleanup;
 use Hypervel\Tests\TestCase;
 use RuntimeException;
 
+use function file_put_contents;
+use function getenv;
+use function is_string;
+
 class FinalUnpreparedCleanupFixture extends TestCase
 {
     /**

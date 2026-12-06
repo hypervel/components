@@ -14,6 +14,9 @@ use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_keys;
+use function array_reverse;
+
 class SchemaAncestryTest extends TestCase
 {
     #[DataProvider('featureLines')]

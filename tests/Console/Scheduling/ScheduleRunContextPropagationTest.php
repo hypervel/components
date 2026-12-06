@@ -27,6 +27,10 @@ use ReflectionMethod;
 use ReflectionProperty;
 use Swoole\Coroutine;
 
+use function base64_decode;
+use function serialize;
+use function unserialize;
+
 class ScheduleRunContextPropagationTest extends TestCase
 {
     use VerifiesDoubles;

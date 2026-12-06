@@ -9,6 +9,8 @@ use Hypervel\Support\Facades\Storage;
 use Hypervel\Testbench\TestCase;
 use Symfony\Component\Process\Process;
 
+use function clearstatcache;
+
 class StorageTest extends TestCase
 {
     protected $stubFile;

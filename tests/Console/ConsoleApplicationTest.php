@@ -26,6 +26,8 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Throwable;
 
 use function Hypervel\Coroutine\parallel;
+use function json_decode;
+use function usleep;
 
 class ConsoleApplicationTest extends TestCase
 {

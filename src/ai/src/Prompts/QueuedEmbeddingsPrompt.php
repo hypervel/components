@@ -13,6 +13,10 @@ use Hypervel\Ai\Files\Video;
 use Hypervel\Ai\Providers\Provider;
 use Hypervel\Support\Str;
 
+use function array_any;
+use function count;
+use function is_string;
+
 class QueuedEmbeddingsPrompt implements Countable
 {
     /**

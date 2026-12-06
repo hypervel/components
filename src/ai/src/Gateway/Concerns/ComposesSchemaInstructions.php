@@ -6,6 +6,9 @@ namespace Hypervel\Ai\Gateway\Concerns;
 
 use Hypervel\Ai\ObjectSchema;
 
+use function json_encode;
+use function sprintf;
+
 trait ComposesSchemaInstructions
 {
     /**

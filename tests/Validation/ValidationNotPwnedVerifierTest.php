@@ -20,6 +20,10 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function sha1;
+use function strtoupper;
+use function substr;
+
 class ValidationNotPwnedVerifierTest extends TestCase
 {
     #[DataProvider('dataProviderEmptyValues')]

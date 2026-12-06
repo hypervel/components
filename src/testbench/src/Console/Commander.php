@@ -30,10 +30,17 @@ use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
+use function array_filter;
+use function array_unique;
+use function array_values;
+use function fwrite;
 use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Support\throw_with_previous;
 use function Hypervel\Testbench\is_symlink;
 use function Hypervel\Testbench\package_path;
+use function is_file;
+use function pcntl_async_signals;
+use function pcntl_signal;
 
 /**
  * @phpstan-import-type TOptionalConfig from Config

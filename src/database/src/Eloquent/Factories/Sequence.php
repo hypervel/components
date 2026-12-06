@@ -7,6 +7,8 @@ namespace Hypervel\Database\Eloquent\Factories;
 use Countable;
 use Hypervel\Database\Eloquent\Model;
 
+use function count;
+
 class Sequence implements Countable
 {
     /**

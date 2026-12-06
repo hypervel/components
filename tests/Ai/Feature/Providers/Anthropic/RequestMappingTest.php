@@ -29,6 +29,12 @@ use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_intersect_key;
+use function array_key_exists;
+use function count;
+use function is_string;
+use function str_contains;
+
 class RequestMappingTest extends TestCase
 {
     use AnthropicHelpers;

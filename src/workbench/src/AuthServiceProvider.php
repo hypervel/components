@@ -14,6 +14,7 @@ use Hypervel\Workbench\View\Components\GuestLayout;
 use Override;
 
 use function Hypervel\Filesystem\join_paths;
+use function realpath;
 
 class AuthServiceProvider extends ServiceProvider
 {

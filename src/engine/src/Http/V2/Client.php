@@ -14,6 +14,8 @@ use Swoole\Coroutine\Http2\Client\Exception as NativeHttp2Exception;
 use Swoole\Http2\Request as SwRequest;
 use Swoole\Http2\Response as SwResponse;
 
+use function is_finite;
+
 class Client implements ClientInterface
 {
     protected HTTP2Client $client;

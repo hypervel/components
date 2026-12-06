@@ -9,6 +9,10 @@ use Hypervel\Ssh\Exceptions\SftpException;
 use Hypervel\Ssh\Sftp\Sftp;
 use LogicException;
 
+use function lstat;
+use function sort;
+use function stat;
+
 class FakeSftp extends Sftp
 {
     public function __construct(

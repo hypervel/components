@@ -17,6 +17,9 @@ use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_map;
+use function strtolower;
+
 class OperationSelectorTest extends TestCase
 {
     #[DataProvider('filters')]

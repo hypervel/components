@@ -16,6 +16,8 @@ use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\TestCase;
 
+use function dirname;
+
 class SaloonServiceProviderTest extends TestCase
 {
     protected function getPackageProviders(ApplicationContract $app): array

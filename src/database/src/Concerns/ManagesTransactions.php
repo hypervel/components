@@ -12,6 +12,10 @@ use LogicException;
 use RuntimeException;
 use Throwable;
 
+use function is_null;
+use function max;
+use function min;
+
 /**
  * @mixin Connection
  */

@@ -27,6 +27,13 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_map;
+use function json_decode;
+use function json_encode;
+use function range;
+use function str_ends_with;
+use function str_repeat;
+
 class SqsOutboxPublicationTest extends TestCase
 {
     use VerifiesDoubles;

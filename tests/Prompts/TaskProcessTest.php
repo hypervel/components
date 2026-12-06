@@ -14,8 +14,23 @@ use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use ReflectionProperty;
 use RuntimeException;
 
+use function feof;
+use function fread;
 use function Hypervel\Coroutine\run;
 use function Hypervel\Prompts\task;
+use function microtime;
+use function pcntl_alarm;
+use function pcntl_async_signals;
+use function pcntl_fork;
+use function pcntl_get_last_error;
+use function pcntl_signal;
+use function pcntl_signal_get_handler;
+use function pcntl_waitpid;
+use function sleep;
+use function str_repeat;
+use function stream_set_blocking;
+use function stream_socket_pair;
+use function usleep;
 
 class TaskProcessTest extends TestCase
 {

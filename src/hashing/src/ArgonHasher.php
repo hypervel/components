@@ -10,6 +10,11 @@ use Hypervel\Support\Attributes\BootOnly;
 use RuntimeException;
 use SensitiveParameter;
 
+use function defined;
+use function is_int;
+use function password_hash;
+use function password_needs_rehash;
+
 class ArgonHasher extends AbstractHasher implements HasherContract
 {
     /**

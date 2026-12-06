@@ -17,6 +17,8 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function json_decode;
+
 // REMOVED: RedirectRuleTest covers validation owned by the deprecated client JSON API; applications validate their own client-management input.
 class PassportTest extends TestCase
 {

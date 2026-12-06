@@ -28,7 +28,10 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_key_first;
+use function compact;
 use function Hypervel\Support\defer;
+use function reset;
 
 class CacheStackStoreTest extends TestCase
 {

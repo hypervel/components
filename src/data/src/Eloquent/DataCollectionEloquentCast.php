@@ -16,6 +16,9 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Enumerable;
 use Hypervel\Support\Facades\Crypt;
 
+use function is_array;
+use function json_last_error_msg;
+
 /**
  * @template TData of (BaseData&TransformableData)
  * @template TDataCollection of DataCollection<array-key, TData>

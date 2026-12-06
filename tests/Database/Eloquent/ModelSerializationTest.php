@@ -21,6 +21,12 @@ use Hypervel\Tests\Database\Concerns\InteractsWithInMemoryConnection;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function date_default_timezone_get;
+use function date_default_timezone_set;
+use function str_replace;
+use function strtolower;
+use function ucfirst;
+
 class ModelSerializationTest extends TestCase
 {
     use InteractsWithInMemoryConnection;

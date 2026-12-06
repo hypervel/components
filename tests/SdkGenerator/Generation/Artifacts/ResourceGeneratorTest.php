@@ -33,6 +33,11 @@ use PhpParser\ParserFactory;
 use ReflectionMethod;
 use SensitiveParameter;
 
+use function array_map;
+use function dirname;
+use function hash;
+use function preg_match_all;
+
 class ResourceGeneratorTest extends TestCase
 {
     use VerifiesDoubles;

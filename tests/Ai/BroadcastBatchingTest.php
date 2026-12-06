@@ -33,6 +33,10 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_column;
+use function array_map;
+use function iterator_to_array;
+
 class BroadcastBatchingTest extends TestCase
 {
     use VerifiesDoubles;

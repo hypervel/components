@@ -17,6 +17,8 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function json_encode;
+
 class DatabaseEloquentPivotTest extends TestCase
 {
     use VerifiesDoubles;

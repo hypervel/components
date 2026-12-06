@@ -18,6 +18,13 @@ use Hypervel\Reverb\Webhooks\Contracts\WebhookDispatcher;
 use Hypervel\Support\Str;
 use JsonException;
 
+use function array_filter;
+use function in_array;
+use function is_array;
+use function is_string;
+use function json_decode;
+use function json_encode;
+
 class EventHandler
 {
     /**

@@ -22,6 +22,22 @@ use Hypervel\Testbench\Concerns\WithHypervelMigrations;
 use Hypervel\Tests\Passport\Fixtures\UserFactory;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function base64_decode;
+use function base64_encode;
+use function hash;
+use function http_build_query;
+use function in_array;
+use function json_decode;
+use function json_encode;
+use function parse_str;
+use function parse_url;
+use function rtrim;
+use function str_contains;
+use function strlen;
+use function strtr;
+use function substr;
+use function time;
+
 class StatelessClientTest extends PassportTestCase
 {
     use WithHypervelMigrations;

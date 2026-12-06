@@ -11,6 +11,8 @@ use Hypervel\Http\Client\PendingRequest;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Http;
 
+use function strtolower;
+
 trait CreatesClient
 {
     /**

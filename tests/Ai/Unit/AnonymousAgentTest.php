@@ -12,6 +12,9 @@ use Hypervel\Tests\Ai\Fixtures\Tools\NamedTool;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function serialize;
+use function unserialize;
+
 class AnonymousAgentTest extends TestCase
 {
     #[DataProvider('agentClasses')]

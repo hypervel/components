@@ -36,6 +36,33 @@ use Swoole\Coroutine as SwooleCoroutine;
 use Throwable;
 use TypeError;
 
+use function array_key_exists;
+use function array_last;
+use function array_map;
+use function array_merge;
+use function array_pop;
+use function array_slice;
+use function call_user_func;
+use function class_exists;
+use function count;
+use function end;
+use function explode;
+use function func_get_args;
+use function implode;
+use function in_array;
+use function interface_exists;
+use function is_a;
+use function is_array;
+use function is_int;
+use function is_null;
+use function is_object;
+use function is_string;
+use function is_subclass_of;
+use function method_exists;
+use function spl_object_id;
+use function str_contains;
+use function trait_exists;
+
 class Container implements ContainerContract
 {
     use ReflectsClosures;

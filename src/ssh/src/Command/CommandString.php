@@ -9,6 +9,10 @@ use InvalidArgumentException;
 use SensitiveParameter;
 use ValueError;
 
+use function implode;
+use function preg_match;
+use function str_contains;
+
 class CommandString
 {
     public const SUDO_PROMPT = 'hypervel-sudo-password:';

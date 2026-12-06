@@ -12,6 +12,10 @@ use JsonException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 
+use function getenv;
+use function json_decode;
+use function putenv;
+
 class ConfigShowCommandTest extends \Hypervel\Testbench\TestCase
 {
     protected string|false $previousColumns = false;

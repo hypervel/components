@@ -15,6 +15,10 @@ use Swoole\Coroutine\Channel;
 use Throwable;
 
 use function Hypervel\Coroutine\parallel;
+use function preg_replace_callback;
+use function serialize;
+use function substr;
+use function unserialize;
 
 class CallQueuedListenerTest extends TestCase
 {

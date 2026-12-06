@@ -11,6 +11,9 @@ use Hypervel\Data\Attributes\MapOutputName;
 use Hypervel\Data\Mappers\NameMapper;
 use Hypervel\Data\Mappers\ProvidedNameMapper;
 
+use function is_a;
+use function is_string;
+
 class NameMapperResolver
 {
     /**

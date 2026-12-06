@@ -52,6 +52,8 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
+use function json_encode;
+
 class TenantHttpMiddlewareTest extends TestCase
 {
     use VerifiesDoubles;

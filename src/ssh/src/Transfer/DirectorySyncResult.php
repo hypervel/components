@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Ssh\Transfer;
 
+use function array_sum;
+
 class DirectorySyncResult
 {
     /**

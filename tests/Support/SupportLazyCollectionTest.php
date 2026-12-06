@@ -15,6 +15,9 @@ use Hypervel\Support\Sleep;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 
+use function array_keys;
+use function range;
+
 class SupportLazyCollectionTest extends TestCase
 {
     public function testCanCreateEmptyCollection(): void

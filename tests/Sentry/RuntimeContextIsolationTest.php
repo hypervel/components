@@ -9,6 +9,7 @@ use Hypervel\Engine\Channel;
 use Hypervel\Sentry\State\RuntimeContextBoundary;
 use Sentry\EventType;
 
+use function array_map;
 use function Sentry\logger;
 use function Sentry\traceMetrics;
 

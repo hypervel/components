@@ -16,6 +16,20 @@ use Stringable;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Process\Process;
 
+use function array_key_exists;
+use function array_keys;
+use function array_merge;
+use function call_user_func;
+use function clearstatcache;
+use function explode;
+use function is_file;
+use function is_null;
+use function is_string;
+use function preg_match;
+use function realpath;
+use function reset;
+use function str_starts_with;
+
 class Composer
 {
     use GuardsProcessOutput;

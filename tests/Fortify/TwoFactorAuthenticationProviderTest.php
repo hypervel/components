@@ -16,6 +16,10 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use OTPHP\TOTP;
 use OTPHP\TOTPInterface;
 
+use function hash;
+use function intdiv;
+use function strlen;
+
 class TwoFactorAuthenticationProviderTest extends TestCase
 {
     use VerifiesDoubles;

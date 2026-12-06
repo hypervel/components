@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\OpenTelemetry\Deferred\Metrics;
 
+use function spl_object_id;
+
 /**
  * Detach deferred callbacks when their bound target is collected.
  *

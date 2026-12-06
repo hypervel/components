@@ -14,6 +14,8 @@ use Hypervel\Support\Facades\RateLimiter;
 use Hypervel\Support\Str;
 use Hypervel\Validation\ValidationException;
 
+use function ceil;
+
 class LoginRequest extends FormRequest
 {
     /**

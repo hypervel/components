@@ -17,6 +17,7 @@ use Throwable;
 
 use function Hypervel\Filesystem\glob_quote;
 use function Hypervel\Filesystem\join_paths;
+use function str_contains;
 
 #[AsCommand(name: 'package:purge-skeleton', description: 'Purge skeleton folder to original state')]
 class PurgeSkeletonCommand extends Command

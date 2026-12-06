@@ -12,6 +12,21 @@ use Hypervel\Validation\Rules\Exists;
 use Hypervel\Validation\Rules\Unique;
 use WeakMap;
 
+use function array_all;
+use function array_any;
+use function array_map;
+use function count;
+use function filter_var;
+use function in_array;
+use function is_array;
+use function is_float;
+use function is_numeric;
+use function is_scalar;
+use function is_string;
+use function preg_match;
+use function serialize;
+use function trim;
+
 /**
  * Compile pipe-string or array rules into an AttributePlan.
  *

@@ -7,6 +7,8 @@ namespace Hypervel\Tenancy\Database\Archive;
 use Hypervel\Tenancy\Contracts\TenantTableTransformer;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 
+use function array_key_exists;
+
 class TenantRootTransformer implements TenantTableTransformer
 {
     /**

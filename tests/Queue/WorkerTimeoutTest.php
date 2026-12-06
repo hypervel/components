@@ -15,6 +15,9 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\Process;
 
+use function json_decode;
+use function touch;
+
 #[RequiresPhpExtension('pdo_sqlite')]
 class WorkerTimeoutTest extends TestCase
 {

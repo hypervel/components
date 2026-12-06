@@ -16,6 +16,8 @@ use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubIncomingMessageHandler;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubProvider;
 use Throwable;
 
+use function json_encode;
+
 class RedisPubSubProvider implements PubSubProvider
 {
     /**

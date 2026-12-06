@@ -26,8 +26,15 @@ use Swoole\Http\Request as ServerRequest;
 use Swoole\Http\Response as ServerResponse;
 use Throwable;
 
+use function array_fill;
+use function array_map;
+use function array_merge;
+use function array_unique;
+use function count;
 use function Hypervel\Coroutine\parallel;
 use function Hypervel\Coroutine\run;
+use function range;
+use function substr_count;
 
 class HttpConnectionTest extends TestCase
 {

@@ -10,6 +10,8 @@ use League\OAuth2\Server\Entities\ClientEntityInterface;
 use League\OAuth2\Server\Entities\Traits\ClientTrait;
 use League\OAuth2\Server\Entities\Traits\EntityTrait;
 
+use function in_array;
+
 class Client implements ClientEntityInterface, Transient
 {
     use ClientTrait;

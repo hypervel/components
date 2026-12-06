@@ -13,6 +13,15 @@ use PHPUnit\Framework\Assert as PHPUnit;
 use RuntimeException;
 use Throwable;
 
+use function class_exists;
+use function end;
+use function explode;
+use function get_class;
+use function is_array;
+use function is_null;
+use function is_string;
+use function method_exists;
+
 trait InteractsWithQueue
 {
     use InteractsWithTime;

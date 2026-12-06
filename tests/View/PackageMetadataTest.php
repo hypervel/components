@@ -8,6 +8,9 @@ use Hypervel\Tests\TestCase;
 use Hypervel\View\ViewServiceProvider;
 use JsonException;
 
+use function json_decode;
+use function trim;
+
 class PackageMetadataTest extends TestCase
 {
     /**

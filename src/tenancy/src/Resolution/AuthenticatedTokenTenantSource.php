@@ -13,6 +13,9 @@ use Hypervel\Sanctum\Contracts\HasApiTokens as HasApiTokensContract;
 use Hypervel\Sanctum\Sanctum;
 use Hypervel\Tenancy\Contracts\TokenTenantSource;
 
+use function class_exists;
+use function is_string;
+
 class AuthenticatedTokenTenantSource implements TokenTenantSource
 {
     /**

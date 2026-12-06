@@ -9,6 +9,8 @@ use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisRequirements;
 use Throwable;
 
+use function version_compare;
+
 /**
  * Checks that Redis/Valkey version meets requirements.
  *

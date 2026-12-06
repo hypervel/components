@@ -11,6 +11,20 @@ use Hypervel\Jwt\Contracts\JwtSubject;
 use Hypervel\Jwt\Exceptions\JwtException;
 use Hypervel\Support\Facades\Date;
 
+use function array_diff_key;
+use function array_flip;
+use function array_intersect;
+use function array_intersect_key;
+use function array_key_exists;
+use function array_keys;
+use function array_merge;
+use function hash;
+use function hash_equals;
+use function implode;
+use function is_object;
+use function method_exists;
+use function sort;
+
 class ClaimFactory
 {
     /**

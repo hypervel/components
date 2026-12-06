@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Sentry\Util;
 
+use function floor;
+use function sprintf;
+use function strlen;
+
 /**
  * @internal
  */

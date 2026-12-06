@@ -14,6 +14,15 @@ use Hypervel\Database\Eloquent\Relations\Concerns\SupportsInverseRelations;
 use Hypervel\Database\UniqueConstraintViolationException;
 use Hypervel\Support\Arr;
 
+use function array_first;
+use function array_key_exists;
+use function array_last;
+use function array_merge;
+use function explode;
+use function is_array;
+use function is_null;
+use function reset;
+
 /**
  * @template TRelatedModel of Model
  * @template TDeclaringModel of Model

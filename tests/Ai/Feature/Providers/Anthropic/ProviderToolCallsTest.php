@@ -10,6 +10,8 @@ use Hypervel\Tests\Ai\Fixtures\Agents\AssistantAgent;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_map;
+
 class ProviderToolCallsTest extends TestCase
 {
     public function testServerToolUseAndResultBlocksLandOnTheStepKeyedByTheToolUse(): void

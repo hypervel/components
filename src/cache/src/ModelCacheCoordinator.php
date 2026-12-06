@@ -18,6 +18,14 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Collection;
 use RuntimeException;
 
+use function array_chunk;
+use function array_key_exists;
+use function array_unique;
+use function count;
+use function hash;
+use function is_array;
+use function sprintf;
+
 /**
  * Coordinate shared model cache fills and exact invalidations.
  */

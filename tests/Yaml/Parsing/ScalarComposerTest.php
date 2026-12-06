@@ -26,6 +26,9 @@ use Hypervel\Yaml\Schema\Tags\UnknownScalarTag;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function iterator_to_array;
+use function strlen;
+
 class ScalarComposerTest extends TestCase
 {
     #[DataProvider('typedScalars')]

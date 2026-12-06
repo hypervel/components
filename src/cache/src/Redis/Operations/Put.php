@@ -8,6 +8,8 @@ use Hypervel\Cache\Redis\Support\Serialization;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
+use function max;
+
 /**
  * Store an item in the cache for a given number of seconds.
  */

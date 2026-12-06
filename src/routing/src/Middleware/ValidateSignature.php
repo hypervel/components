@@ -11,6 +11,13 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_merge;
+use function array_shift;
+use function array_unique;
+use function array_values;
+use function implode;
+use function property_exists;
+
 class ValidateSignature
 {
     /**

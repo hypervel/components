@@ -11,6 +11,13 @@ use Hypervel\Validation\Rules\Exists;
 use Hypervel\Validation\Rules\Unique;
 use Hypervel\Validation\ValidationRuleParser;
 
+use function array_keys;
+use function array_push;
+use function array_replace;
+use function count;
+use function is_array;
+use function is_object;
+
 class ValidationAccumulator
 {
     /** @var array<string, list<array|object|string>> */

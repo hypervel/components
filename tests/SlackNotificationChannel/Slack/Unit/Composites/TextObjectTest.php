@@ -8,6 +8,8 @@ use Hypervel\Notifications\Slack\BlockKit\Composites\TextObject;
 use Hypervel\Tests\TestCase;
 use LogicException;
 
+use function str_repeat;
+
 class TextObjectTest extends TestCase
 {
     public function testItIsArrayable(): void

@@ -16,6 +16,7 @@ use Hypervel\Testbench\TestCase;
 use RuntimeException;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class NotificationFailedEventTest extends TestCase
 {

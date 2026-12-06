@@ -10,6 +10,8 @@ use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Integration\Queue\Database\OutboxClaimTestCase;
 
+use function touch;
+
 #[RequiresDatabase('sqlite')]
 class OutboxClaimTest extends OutboxClaimTestCase
 {

@@ -16,6 +16,10 @@ use RuntimeException;
 use Sentry\ClientBuilder;
 use Sentry\Options;
 
+use function array_fill_keys;
+use function dirname;
+use function ksort;
+
 class ConfigTest extends TestCase
 {
     public function testPoolIsConstructedFromSentryPoolConfig(): void

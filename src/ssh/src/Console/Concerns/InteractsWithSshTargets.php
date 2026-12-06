@@ -19,6 +19,18 @@ use InvalidArgumentException;
 use Symfony\Component\Console\Question\Question;
 use Throwable;
 
+use function array_filter;
+use function array_key_first;
+use function count;
+use function explode;
+use function hrtime;
+use function is_file;
+use function is_readable;
+use function str_contains;
+use function strpos;
+use function substr;
+use function trim;
+
 /**
  * Build benchmark and soak targets from their shared console options.
  *

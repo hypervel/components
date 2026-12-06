@@ -14,6 +14,15 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
+use function date_default_timezone_get;
+use function explode;
+use function hash;
+use function is_bool;
+use function is_int;
+use function is_numeric;
+use function is_string;
+use function rtrim;
+
 class SetCacheHeaders
 {
     /**

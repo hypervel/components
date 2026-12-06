@@ -33,7 +33,15 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_column;
+use function array_fill;
+use function array_shift;
+use function array_sum;
 use function Hypervel\Coroutine\parallel;
+use function ksort;
+use function max;
+use function str_contains;
+use function usleep;
 
 class ConnectionPoolTest extends TestCase
 {

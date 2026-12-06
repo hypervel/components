@@ -12,6 +12,9 @@ use Hypervel\Support\Facades\Redis;
 use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
 use LogicException;
 
+use function json_encode;
+use function setlocale;
+
 class RedisJobRepositoryTest extends IntegrationTestCase
 {
     public function testAQueuedJobIdIsRejectedBeforeItIncrementsTheCounter(): void

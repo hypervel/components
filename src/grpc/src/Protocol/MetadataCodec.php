@@ -8,6 +8,23 @@ use Hypervel\Grpc\Exceptions\ProtocolException;
 use Hypervel\Grpc\Metadata;
 use InvalidArgumentException;
 
+use function array_is_list;
+use function base64_decode;
+use function base64_encode;
+use function explode;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_string;
+use function preg_match;
+use function rtrim;
+use function str_ends_with;
+use function str_repeat;
+use function str_starts_with;
+use function strlen;
+use function strtolower;
+use function trim;
+
 /**
  * @internal
  */

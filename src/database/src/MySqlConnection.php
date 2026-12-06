@@ -18,6 +18,14 @@ use PDO;
 use RuntimeException;
 use Throwable;
 
+use function bin2hex;
+use function implode;
+use function is_null;
+use function preg_match;
+use function str_contains;
+use function strtoupper;
+use function version_compare;
+
 class MySqlConnection extends PdoConnection
 {
     /**

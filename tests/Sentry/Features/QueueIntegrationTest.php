@@ -29,7 +29,15 @@ use Sentry\Tracing\Span;
 use Sentry\Tracing\SpanStatus;
 use Swoole\Coroutine\CanceledException;
 
+use function array_filter;
+use function array_map;
+use function array_slice;
+use function array_values;
 use function Hypervel\Coroutine\wait;
+use function in_array;
+use function is_array;
+use function json_decode;
+use function json_encode;
 use function Sentry\addBreadcrumb;
 use function Sentry\captureException;
 

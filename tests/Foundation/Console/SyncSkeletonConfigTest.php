@@ -10,6 +10,12 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Process\Process;
 
+use function clearstatcache;
+use function dirname;
+use function filemtime;
+use function touch;
+use function var_export;
+
 class SyncSkeletonConfigTest extends TestCase
 {
     protected string $root;

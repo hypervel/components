@@ -18,6 +18,10 @@ use Hypervel\Yaml\Schema\Tags\Yaml11\BooleanTag as Yaml11BooleanTag;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function get_debug_type;
+use function sprintf;
+use function strtolower;
+
 class BuiltinScalarTagTest extends TestCase
 {
     #[DataProvider('resolvedScalars')]

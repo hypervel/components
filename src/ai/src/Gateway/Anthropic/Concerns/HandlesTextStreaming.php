@@ -28,6 +28,15 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use Psr\Http\Message\StreamInterface;
 
+use function array_filter;
+use function array_merge;
+use function array_values;
+use function count;
+use function in_array;
+use function json_decode;
+use function strtolower;
+use function time;
+
 trait HandlesTextStreaming
 {
     use StreamsToolInput;

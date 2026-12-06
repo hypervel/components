@@ -11,6 +11,11 @@ use Hypervel\Redis\RedisConnection;
 use LogicException;
 use Redis;
 
+use function is_array;
+use function str_starts_with;
+use function strlen;
+use function substr;
+
 /**
  * Safely scan the Redis keyspace for keys matching a pattern.
  *

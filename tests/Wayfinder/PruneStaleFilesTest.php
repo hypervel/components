@@ -12,7 +12,13 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Wayfinder\WayfinderServiceProvider;
 use RuntimeException;
 
+use function clearstatcache;
+use function filemtime;
 use function Hypervel\Filesystem\join_paths;
+use function sprintf;
+use function time;
+use function touch;
+use function umask;
 
 class PruneStaleFilesTest extends TestCase
 {

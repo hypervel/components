@@ -6,6 +6,9 @@ namespace Hypervel\Queue\Events;
 
 use stdClass;
 
+use function is_null;
+use function json_decode;
+
 class JobRetryRequested
 {
     /**

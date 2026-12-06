@@ -14,6 +14,8 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function date_default_timezone_get;
+use function date_default_timezone_set;
 use function Hypervel\Prompts\timepicker;
 
 class TimePickerPromptTest extends TestCase

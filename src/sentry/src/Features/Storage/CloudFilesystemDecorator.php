@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Sentry\Features\Storage;
 
+use function compact;
+use function func_get_args;
+
 trait CloudFilesystemDecorator
 {
     use FilesystemDecorator;

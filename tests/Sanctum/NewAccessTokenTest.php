@@ -9,6 +9,8 @@ use Hypervel\Sanctum\PersonalAccessToken;
 use Hypervel\Tests\TestCase;
 use JsonException;
 
+use function json_decode;
+
 class NewAccessTokenTest extends TestCase
 {
     /**

@@ -63,8 +63,61 @@ use Stringable;
 use UnitEnum;
 use ValueError;
 
+use function abs;
+use function array_combine;
+use function array_diff_key;
+use function array_flip;
+use function array_intersect_key;
+use function array_key_exists;
+use function array_merge;
+use function array_replace;
+use function array_shift;
+use function array_slice;
+use function array_unique;
+use function array_values;
+use function call_user_func;
+use function checkdate;
+use function class_exists;
+use function constant;
+use function count;
+use function date_default_timezone_get;
+use function enum_exists;
+use function explode;
+use function filter_var;
+use function func_get_args;
+use function get_class;
+use function get_class_methods;
 use function Hypervel\Support\enum_from;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function in_array;
+use function intdiv;
+use function is_array;
+use function is_callable;
+use function is_float;
+use function is_int;
+use function is_null;
+use function is_numeric;
+use function is_object;
+use function is_resource;
+use function is_string;
+use function is_subclass_of;
+use function json_last_error_msg;
+use function lcfirst;
+use function method_exists;
+use function preg_match;
+use function preg_match_all;
+use function serialize;
+use function sprintf;
+use function str_contains;
+use function str_replace;
+use function str_starts_with;
+use function strcmp;
+use function strlen;
+use function strtolower;
+use function substr;
+use function trim;
+use function var_export;
 
 trait HasAttributes
 {
@@ -2795,7 +2848,7 @@ trait HasAttributes
         // instance on retrieval, which makes it quite convenient to work with
         // date fields without having to create a mutator for each property.
         if ($value !== null
-            && \in_array($key, $this->getDates(), false)) {
+            && in_array($key, $this->getDates(), false)) {
             return $this->asDateTime($value);
         }
 

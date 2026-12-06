@@ -11,6 +11,8 @@ use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function dirname;
+
 class PermissionServiceProviderTest extends TestCase
 {
     protected function getPackageProviders(ApplicationContract $app): array

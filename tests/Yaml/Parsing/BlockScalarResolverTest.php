@@ -16,6 +16,13 @@ use Hypervel\Yaml\Exceptions\ParseException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function array_column;
+use function json_decode;
+use function str_repeat;
+use function strlen;
+use function strpos;
+use function substr;
+
 class BlockScalarResolverTest extends TestCase
 {
     #[DataProvider('scalarValues')]

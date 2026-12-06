@@ -10,6 +10,11 @@ use Hypervel\Grpc\Status;
 use Hypervel\Grpc\StatusCode;
 use InvalidArgumentException;
 
+use function ceil;
+use function floor;
+use function intdiv;
+use function is_finite;
+
 class RpcException extends GrpcException
 {
     private Status $status;

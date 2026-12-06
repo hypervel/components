@@ -8,6 +8,9 @@ use Hypervel\Sanctum\SanctumServiceProvider;
 use Hypervel\Tests\TestCase;
 use JsonException;
 
+use function json_decode;
+use function trim;
+
 class PackageMetadataTest extends TestCase
 {
     /**

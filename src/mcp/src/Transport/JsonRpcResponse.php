@@ -6,6 +6,8 @@ namespace Hypervel\Mcp\Transport;
 
 use Hypervel\Contracts\Support\Arrayable;
 
+use function json_encode;
+
 /**
  * @implements Arrayable<array<string, mixed>>
  */

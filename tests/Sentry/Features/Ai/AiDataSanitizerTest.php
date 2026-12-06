@@ -7,6 +7,10 @@ namespace Hypervel\Tests\Sentry\Features\Ai;
 use Hypervel\Sentry\Features\Ai\AiDataSanitizer;
 use Hypervel\Tests\TestCase;
 
+use function json_decode;
+use function str_repeat;
+use function strlen;
+
 class AiDataSanitizerTest extends TestCase
 {
     public function testTruncateStringKeepsValuesWithinTheByteLimit(): void

@@ -16,6 +16,8 @@ use RuntimeException;
 use Symfony\Component\Console\Application as ConsoleApplication;
 use Symfony\Component\Console\Tester\CommandTester;
 
+use function dirname;
+
 class LangPublishCommandTest extends TestCase
 {
     use VerifiesDoubles;

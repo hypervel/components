@@ -11,6 +11,22 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function feof;
+use function fread;
+use function hrtime;
+use function pcntl_fork;
+use function pcntl_waitpid;
+use function pcntl_wexitstatus;
+use function pcntl_wifexited;
+use function rewind;
+use function str_repeat;
+use function stream_get_contents;
+use function stream_get_meta_data;
+use function stream_set_blocking;
+use function stream_socket_pair;
+use function strlen;
+use function usleep;
+
 class LoggerTest extends TestCase
 {
     protected bool $runTestsInCoroutine = false;

@@ -6,6 +6,10 @@ namespace Hypervel\Tests\Integration\Scout\Algolia;
 
 use Hypervel\Tests\Support\AlgoliaIntegrationTestCase;
 
+use function in_array;
+use function microtime;
+use function usleep;
+
 /**
  * Basic connectivity test for Algolia.
  */

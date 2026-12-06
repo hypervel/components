@@ -9,6 +9,19 @@ use Hypervel\Cookie\CookieJar;
 use Hypervel\Support\Facades\Date;
 use InvalidArgumentException;
 
+use function base64_encode;
+use function bin2hex;
+use function hash;
+use function hash_hmac;
+use function is_array;
+use function is_int;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function random_bytes;
+use function rtrim;
+use function strtr;
+
 class BrowserSession
 {
     /**

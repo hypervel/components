@@ -23,6 +23,9 @@ use Hypervel\Tests\Notifications\Fixtures\Models\NotifiableUser;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 
+use function array_map;
+use function trim;
+
 #[WithConfig('database.default', 'testing')]
 class SendingMailNotificationsTest extends TestCase
 {

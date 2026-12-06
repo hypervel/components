@@ -20,6 +20,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function array_keys;
+use function http_build_query;
+
 class JsonApiResourceTest extends TestCase
 {
     public function testResponseWrapperIsHardCodedToData(): void

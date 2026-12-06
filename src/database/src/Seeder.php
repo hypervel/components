@@ -12,6 +12,12 @@ use Hypervel\Database\Console\Seeds\WithoutModelEvents;
 use Hypervel\Support\Arr;
 use InvalidArgumentException;
 
+use function get_class;
+use function in_array;
+use function method_exists;
+use function microtime;
+use function number_format;
+
 abstract class Seeder implements Transient
 {
     /**

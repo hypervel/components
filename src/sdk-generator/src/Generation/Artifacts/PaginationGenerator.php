@@ -34,6 +34,23 @@ use Nette\PhpGenerator\PhpNamespace;
 use Psr\Http\Message\UriInterface;
 use ReflectionClass;
 
+use function array_diff;
+use function array_fill_keys;
+use function array_filter;
+use function array_key_last;
+use function array_keys;
+use function array_map;
+use function array_values;
+use function count;
+use function implode;
+use function in_array;
+use function rtrim;
+use function str_replace;
+use function strrpos;
+use function strtr;
+use function substr;
+use function ucfirst;
+
 class PaginationGenerator
 {
     private readonly CompiledPagination $pagination;
@@ -405,7 +422,7 @@ class PaginationGenerator
                     . 'if (! ' . $this->wire($scope, 'boolean') . "(\$value, \$pointer)) {\n    {$terminal}\n}\n\n";
             }
 
-            if (is_string($field)) {
+            if (\is_string($field)) {
                 $usesResponse = true;
                 $header = ValueRenderer::literal($field);
                 $read .= '$pointer = ' . ValueRenderer::literal('/headers/' . strtr($field, ['~' => '~0', '/' => '~1'])) . ";\n\n";
@@ -420,7 +437,7 @@ class PaginationGenerator
             if ($next || $last) {
                 $terminals = $last ? [null] : $configuration->terminalValues;
 
-                if (is_string($field)) {
+                if (\is_string($field)) {
                     $terminals = array_values(array_filter($terminals, is_string(...)));
                 }
 
@@ -438,7 +455,7 @@ class PaginationGenerator
                 $collection = $this->wire($scope, $map ? 'object' : 'list') . '($value, $pointer)';
                 $read .= 'return ' . ($map ? 'get_object_vars(' . $collection . ')' : $collection) . ' === [];';
             } else {
-                $read .= is_string($field)
+                $read .= \is_string($field)
                     ? "\$value = filter_var(\$value, FILTER_VALIDATE_INT);\n\nif (\$value === false) {\n    throw new {$exception}('Expected integer at [' . \$pointer . '].');\n}\n\nreturn \$value;"
                     : 'return ' . $this->wire($scope, 'integer') . '($value, $pointer);';
             }

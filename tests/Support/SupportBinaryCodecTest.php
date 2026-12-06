@@ -11,6 +11,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Uid\Ulid;
 use Symfony\Component\Uid\Uuid;
 
+use function array_is_list;
+use function str_repeat;
+
 class SupportBinaryCodecTest extends TestCase
 {
     private const string UTF8_SAFE_BINARY_UUID = '21107c1e-6448-43c2-b80b-40491d165946';

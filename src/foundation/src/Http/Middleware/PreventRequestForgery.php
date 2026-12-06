@@ -21,6 +21,13 @@ use Hypervel\Support\InteractsWithTime;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function hash_equals;
+use function in_array;
+use function is_string;
+
 // REMOVED: Deprecated VerifyCsrfToken and ValidateCsrfToken aliases; use this middleware directly.
 class PreventRequestForgery
 {

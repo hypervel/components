@@ -7,6 +7,9 @@ namespace Hypervel\Tests\Cache\Redis\Operations\AnyTag;
 use Hypervel\Tests\Cache\Redis\RedisCacheTestCase;
 use JMac\Testing\Matching\Argument;
 
+use function serialize;
+use function time;
+
 /**
  * Tests for the PutMany operation (union tags).
  */

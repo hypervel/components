@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Support;
 
+use function array_merge;
+use function is_int;
+
 /**
  * Core framework service providers loaded for every Hypervel application.
  *

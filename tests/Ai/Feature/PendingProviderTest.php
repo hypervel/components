@@ -44,6 +44,9 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function base64_encode;
+use function in_array;
+
 class PendingProviderTest extends TestCase
 {
     use VerifiesDoubles;

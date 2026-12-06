@@ -14,6 +14,8 @@ use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function end;
+
 class PromptCacheTest extends TestCase
 {
     use BedrockHelpers;

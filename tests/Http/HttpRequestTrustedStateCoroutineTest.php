@@ -10,6 +10,7 @@ use Hypervel\Tests\TestCase;
 use Symfony\Component\HttpFoundation\Exception\SuspiciousOperationException;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class HttpRequestTrustedStateCoroutineTest extends TestCase
 {

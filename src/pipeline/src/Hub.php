@@ -11,6 +11,8 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use InvalidArgumentException;
 
+use function call_user_func;
+
 class Hub implements HubContract
 {
     /**

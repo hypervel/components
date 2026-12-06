@@ -12,6 +12,15 @@ use Hypervel\Redis\Subscriber\Exceptions\SocketException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function count;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_string;
+use function sprintf;
+use function strcasecmp;
+use function strtolower;
+
 class CommandInvoker
 {
     private const float MESSAGE_PUSH_TIMEOUT = 30.0;

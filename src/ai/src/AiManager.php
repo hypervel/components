@@ -54,6 +54,13 @@ use Hypervel\Support\MultipleInstanceManager;
 use InvalidArgumentException;
 use LogicException;
 
+use function hash;
+use function is_array;
+use function is_string;
+use function json_encode;
+use function preg_match;
+use function str_starts_with;
+
 class AiManager extends MultipleInstanceManager
 {
     use InteractsWithFakeAgents;

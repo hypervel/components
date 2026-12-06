@@ -8,6 +8,10 @@ use Exception;
 use Hypervel\Routing\Route;
 use Hypervel\Support\Str;
 
+use function count;
+use function implode;
+use function sprintf;
+
 class UrlGenerationException extends Exception
 {
     /**

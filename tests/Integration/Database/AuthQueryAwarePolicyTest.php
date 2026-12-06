@@ -15,6 +15,8 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tests\Integration\Database\DatabaseTestCase;
 
+use function str_repeat;
+
 class AuthQueryAwarePolicyTest extends DatabaseTestCase
 {
     protected function setUp(): void

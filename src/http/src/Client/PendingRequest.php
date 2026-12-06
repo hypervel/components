@@ -55,6 +55,51 @@ use Symfony\Component\VarDumper\VarDumper;
 use Throwable;
 use UnitEnum;
 
+use function array_filter;
+use function array_key_exists;
+use function array_map;
+use function array_merge;
+use function array_merge_recursive;
+use function array_replace;
+use function array_values;
+use function call_user_func;
+use function count;
+use function dirname;
+use function file_put_contents;
+use function func_get_args;
+use function func_num_args;
+use function fwrite;
+use function get_resource_id;
+use function hrtime;
+use function implode;
+use function in_array;
+use function ini_get;
+use function is_array;
+use function is_callable;
+use function is_dir;
+use function is_finite;
+use function is_float;
+use function is_nan;
+use function is_null;
+use function is_numeric;
+use function is_object;
+use function is_resource;
+use function is_scalar;
+use function is_string;
+use function ltrim;
+use function min;
+use function parse_str;
+use function rewind;
+use function rtrim;
+use function sprintf;
+use function str_contains;
+use function strcasecmp;
+use function stream_get_meta_data;
+use function stripos;
+use function strlen;
+use function substr;
+use function trim;
+
 /**
  * @template TAsync of bool = bool
  */

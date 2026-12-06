@@ -19,6 +19,18 @@ use Redis;
 use RuntimeException;
 use Throwable;
 
+use function array_chunk;
+use function array_column;
+use function array_combine;
+use function array_keys;
+use function assert;
+use function count;
+use function date_default_timezone_get;
+use function hash;
+use function in_array;
+use function max;
+use function time;
+
 class RedisBatchRepository extends DatabaseBatchRepository
 {
     protected const string DRIVER = 'redis';

@@ -16,6 +16,8 @@ use PHPUnit\Framework\Attributes\TestWith;
 use stdClass;
 use Symfony\Component\HttpFoundation\Cookie;
 
+use function time;
+
 enum CookieJarTestNameEnum: string
 {
     case Session = 'session_id';

@@ -11,6 +11,8 @@ use Hypervel\Permission\Middleware\PermissionMiddleware;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Tests\Permission\TestCase;
 
+use function dirname;
+
 class PassportTest extends TestCase
 {
     /**

@@ -12,6 +12,8 @@ use Hypervel\Saloon\Pagination\OffsetPaginator;
 use Hypervel\Saloon\Pagination\Paginator;
 use Hypervel\Tests\Saloon\Pagination\Fixtures\Connectors\TestConnector;
 
+use function ceil;
+
 class OffsetConnector extends TestConnector implements HasPagination
 {
     /**

@@ -11,6 +11,13 @@ use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
+use function array_map;
+use function array_values;
+use function explode;
+use function is_array;
+use function is_int;
+use function is_string;
+
 class TrustProxies
 {
     /**

@@ -26,6 +26,23 @@ use Pdo\Mysql;
 use RuntimeException;
 use stdClass;
 
+use function array_chunk;
+use function array_diff_key;
+use function array_intersect_key;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_values;
+use function count;
+use function implode;
+use function in_array;
+use function intdiv;
+use function json_decode;
+use function json_encode;
+use function sort;
+use function str_ends_with;
+use function strlen;
+
 class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScopes, Driver, UsesDatabaseConnection
 {
     /**

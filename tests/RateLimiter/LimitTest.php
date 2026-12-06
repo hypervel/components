@@ -10,6 +10,8 @@ use Hypervel\RateLimiter\Unlimited;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function intdiv;
+
 class LimitTest extends TestCase
 {
     public function testFactoriesCreateFixedWindowPolicies(): void

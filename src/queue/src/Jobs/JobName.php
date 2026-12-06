@@ -6,6 +6,8 @@ namespace Hypervel\Queue\Jobs;
 
 use Hypervel\Support\Str;
 
+use function is_string;
+
 class JobName
 {
     /**

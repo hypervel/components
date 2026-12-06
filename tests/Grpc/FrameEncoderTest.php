@@ -10,6 +10,11 @@ use Hypervel\Grpc\Protocol\FrameEncoder;
 use Hypervel\Grpc\StatusCode;
 use Hypervel\Tests\TestCase;
 
+use function gzdecode;
+use function strlen;
+use function substr;
+use function unpack;
+
 class FrameEncoderTest extends TestCase
 {
     public function testEncodesAnIdentityFrameWithAnExactFiveByteHeader(): void

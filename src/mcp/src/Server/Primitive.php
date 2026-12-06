@@ -14,6 +14,9 @@ use Hypervel\Mcp\Server\Concerns\HasIcons;
 use Hypervel\Mcp\Server\Concerns\HasMeta;
 use Hypervel\Support\Str;
 
+use function array_map;
+use function method_exists;
+
 /**
  * @implements Arrayable<array<string, mixed>>
  */

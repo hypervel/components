@@ -10,7 +10,13 @@ use Hypervel\Support\CarbonImmutable;
 use InvalidArgumentException;
 use UnitEnum;
 
+use function count;
+use function explode;
+use function func_get_args;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function is_array;
+use function preg_split;
 
 trait ManagesFrequencies
 {

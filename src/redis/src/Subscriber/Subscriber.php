@@ -10,6 +10,11 @@ use Hypervel\Redis\Subscriber\Exceptions\SocketException;
 use Hypervel\Redis\Subscriber\Exceptions\SubscribeException;
 use Throwable;
 
+use function array_map;
+use function count;
+use function is_array;
+use function max;
+
 class Subscriber
 {
     public bool $closed = false;

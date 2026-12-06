@@ -6,6 +6,8 @@ namespace Hypervel\Cache;
 
 use Hypervel\Core\Swoole\StripedLock;
 
+use function random_int;
+
 /**
  * Row stripes serialize compound mutations and let a flush hold back concurrent writers.
  */

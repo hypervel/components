@@ -9,6 +9,9 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Foundation\Http\FormRequest;
 use Hypervel\Validation\Validator;
 
+use function hash_equals;
+use function sha1;
+
 class EmailVerificationRequest extends FormRequest
 {
     /**

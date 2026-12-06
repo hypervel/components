@@ -16,6 +16,9 @@ use Hypervel\Tenancy\Support\ModelPersistence;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantDomainManager;
 
+use function array_keys;
+use function in_array;
+
 class CreateTenant
 {
     /**

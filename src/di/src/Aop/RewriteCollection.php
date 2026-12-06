@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Di\Aop;
 
+use function in_array;
+use function preg_match;
+use function str_contains;
+use function str_replace;
+
 class RewriteCollection
 {
     public const int CLASS_LEVEL = 1;

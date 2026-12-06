@@ -8,6 +8,15 @@ use Hypervel\SdkGenerator\OpenApi\Model\PresenceGroup;
 use Hypervel\SdkGenerator\OpenApi\Model\SchemaNode;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 
+use function array_keys;
+use function array_map;
+use function array_pop;
+use function array_unique;
+use function implode;
+use function json_encode;
+use function preg_match;
+use function sort;
+
 readonly class SchemaDocumentation
 {
     /**

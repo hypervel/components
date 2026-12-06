@@ -8,6 +8,13 @@ use Hypervel\Events\QueuedClosure;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Collection as BaseCollection;
 
+use function array_key_exists;
+use function array_keys;
+use function defined;
+use function func_get_args;
+use function is_array;
+use function is_null;
+
 /**
  * @method static Builder<static> withTrashed(bool $withTrashed = true)
  * @method static Builder<static> onlyTrashed()

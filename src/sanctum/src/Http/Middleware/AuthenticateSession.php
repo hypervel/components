@@ -13,6 +13,15 @@ use Hypervel\Contracts\Session\Middleware\AuthenticatesSessions;
 use Hypervel\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_filter;
+use function array_keys;
+use function array_unique;
+use function array_values;
+use function explode;
+use function hash_equals;
+use function is_array;
+use function is_string;
+
 class AuthenticateSession implements AuthenticatesSessions
 {
     /**

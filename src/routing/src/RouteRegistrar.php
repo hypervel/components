@@ -13,6 +13,18 @@ use Hypervel\Support\Traits\Macroable;
 use InvalidArgumentException;
 use UnitEnum;
 
+use function array_filter;
+use function array_is_list;
+use function array_key_exists;
+use function array_merge;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_object;
+use function is_string;
+use function sprintf;
+use function strncmp;
+
 /**
  * @method Route any(string $uri, callable|array|string|null $action = null)
  * @method Route delete(string $uri, callable|array|string|null $action = null)

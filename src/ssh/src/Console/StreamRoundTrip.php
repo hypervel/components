@@ -9,6 +9,18 @@ use Hypervel\Ssh\Exceptions\TimeoutException;
 use Hypervel\Support\Sleep;
 use InvalidArgumentException;
 
+use function feof;
+use function fread;
+use function fwrite;
+use function hash_final;
+use function hash_init;
+use function hash_update;
+use function hrtime;
+use function min;
+use function stream_set_blocking;
+use function strlen;
+use function substr;
+
 class StreamRoundTrip
 {
     protected const int MIN_BACKOFF_US = 200;

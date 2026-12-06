@@ -10,6 +10,8 @@ use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\TestCase;
 
+use function array_push;
+
 class HasUuidsTest extends TestCase
 {
     use RefreshDatabase;

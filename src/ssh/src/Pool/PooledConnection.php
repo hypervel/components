@@ -15,6 +15,8 @@ use Hypervel\Ssh\OperationContext;
 use Hypervel\Ssh\PendingConnection;
 use Throwable;
 
+use function hrtime;
+
 class PooledConnection extends BaseConnection
 {
     protected float $createdAt = 0.0;

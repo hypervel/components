@@ -15,6 +15,10 @@ use InvalidArgumentException;
 use OutOfBoundsException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_keys;
+use function array_map;
+use function iterator_to_array;
+
 class SequenceTest extends TestCase
 {
     public function testIndexesSupportNegativeOffsetsAndAppendingWithoutGaps(): void

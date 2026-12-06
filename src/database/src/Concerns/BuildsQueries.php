@@ -27,6 +27,14 @@ use InvalidArgumentException;
 use RuntimeException;
 use SortDirection;
 
+use function array_key_exists;
+use function is_null;
+use function is_string;
+use function max;
+use function min;
+use function strripos;
+use function substr;
+
 /**
  * @template TKey of array-key
  * @template TValue

@@ -17,6 +17,9 @@ use Hypervel\Support\Str;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Ai\TestCase;
 
+use function array_column;
+use function json_encode;
+
 #[WithConfig('database.connections.testing.foreign_key_constraints', true)]
 class ConversationRelationshipTest extends TestCase
 {

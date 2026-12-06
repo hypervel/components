@@ -16,7 +16,12 @@ use Sentry\SentrySdk;
 use Sentry\Severity;
 use Sentry\State\Scope;
 
+use function array_key_exists;
+use function array_merge;
+use function get_class;
 use function Hypervel\Support\defer;
+use function implode;
+use function is_array;
 
 abstract class ModelViolationReporter
 {

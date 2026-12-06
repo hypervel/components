@@ -48,7 +48,22 @@ use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use UnitEnum;
 
+use function array_key_exists;
+use function array_merge;
+use function array_search;
+use function array_slice;
+use function call_user_func;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_callable;
+use function is_null;
+use function is_scalar;
+use function is_string;
+use function method_exists;
+use function trim;
+use function ucfirst;
 
 /**
  * @mixin Mailer

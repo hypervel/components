@@ -6,6 +6,8 @@ namespace Hypervel\Mail\Mailables;
 
 use InvalidArgumentException;
 
+use function preg_match;
+
 class Address
 {
     /**

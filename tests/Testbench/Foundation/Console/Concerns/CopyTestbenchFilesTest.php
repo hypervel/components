@@ -15,6 +15,8 @@ use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 
 use function Hypervel\Filesystem\join_paths;
+use function in_array;
+use function is_string;
 
 class CopyTestbenchFilesTest extends TestCase
 {

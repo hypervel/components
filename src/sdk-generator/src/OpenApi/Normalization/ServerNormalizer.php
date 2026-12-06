@@ -20,6 +20,17 @@ use Hypervel\SdkGenerator\OpenApi\SourceUri;
 use InvalidArgumentException;
 use Psr\Http\Message\UriInterface;
 
+use function array_filter;
+use function array_key_exists;
+use function current;
+use function in_array;
+use function parse_url;
+use function preg_match_all;
+use function str_starts_with;
+use function strpbrk;
+use function strtr;
+use function substr;
+
 class ServerNormalizer
 {
     private readonly SourceTarget $entry;

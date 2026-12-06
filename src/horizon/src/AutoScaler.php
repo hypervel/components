@@ -8,6 +8,13 @@ use Hypervel\Contracts\Queue\Factory as QueueFactory;
 use Hypervel\Horizon\Contracts\MetricsRepository;
 use Hypervel\Support\Collection;
 
+use function ceil;
+use function count;
+use function explode;
+use function log1p;
+use function max;
+use function min;
+
 class AutoScaler
 {
     /**

@@ -17,6 +17,10 @@ use Hypervel\Support\Facades\File;
 use Hypervel\Tests\Doctor\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function base64_encode;
+use function is_file;
+use function str_repeat;
+
 class ApplicationKeyIsSetTest extends TestCase
 {
     private string $environmentPath;

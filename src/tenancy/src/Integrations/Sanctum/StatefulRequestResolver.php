@@ -16,6 +16,9 @@ use Hypervel\Tenancy\TenantRepository;
 use Hypervel\Tenancy\Urls\TenantOriginGenerator;
 use League\Uri\Contracts\UriException;
 
+use function in_array;
+use function is_string;
+
 class StatefulRequestResolver
 {
     /**

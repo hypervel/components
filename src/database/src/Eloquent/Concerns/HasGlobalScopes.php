@@ -17,6 +17,15 @@ use InvalidArgumentException;
 use ReflectionAttribute;
 use ReflectionClass;
 
+use function class_exists;
+use function get_class;
+use function get_parent_class;
+use function is_null;
+use function is_object;
+use function is_string;
+use function is_subclass_of;
+use function spl_object_id;
+
 trait HasGlobalScopes
 {
     /**

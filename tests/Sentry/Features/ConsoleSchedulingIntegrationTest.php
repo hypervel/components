@@ -30,7 +30,14 @@ use Sentry\Tracing\SpanStatus;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_map;
 use function Hypervel\Coroutine\parallel;
+use function is_array;
+use function realpath;
+use function restore_error_handler;
+use function set_error_handler;
+use function str_starts_with;
+use function usleep;
 
 class ConsoleSchedulingIntegrationTest extends TestCase
 {

@@ -17,6 +17,8 @@ use Hypervel\Tenancy\Support\ModelPersistence;
 use Hypervel\Tenancy\TenancyManager;
 use Throwable;
 
+use function in_array;
+
 class ArchiveTenant
 {
     /**

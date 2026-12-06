@@ -9,6 +9,15 @@ use Hypervel\Yaml\Diagnostic;
 use Hypervel\Yaml\Exceptions\ParseException;
 use RuntimeException;
 
+use function mb_check_encoding;
+use function mb_convert_encoding;
+use function mb_ord;
+use function preg_last_error_msg;
+use function preg_match;
+use function sprintf;
+use function str_starts_with;
+use function strlen;
+
 class Input
 {
     /**

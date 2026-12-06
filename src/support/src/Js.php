@@ -12,6 +12,10 @@ use JsonSerializable;
 use Stringable;
 use UnitEnum;
 
+use function is_string;
+use function json_encode;
+use function substr;
+
 class Js implements Htmlable, Stringable
 {
     /**

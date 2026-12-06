@@ -14,6 +14,19 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Str;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
+use function abs;
+use function hash_equals;
+use function hash_hmac;
+use function implode;
+use function is_array;
+use function is_numeric;
+use function is_string;
+use function ksort;
+use function ltrim;
+use function md5;
+use function rtrim;
+use function time;
+
 abstract class Controller
 {
     /**

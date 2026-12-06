@@ -7,6 +7,8 @@ namespace Hypervel\Inertia\DevTools\Data;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Str;
 
+use function microtime;
+
 class IncomingEntry
 {
     public string $id;

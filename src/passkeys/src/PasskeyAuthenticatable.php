@@ -8,6 +8,9 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphMany;
 use Hypervel\Passkeys\Contracts\PasskeyUser;
 
+use function hash_hmac;
+use function method_exists;
+
 /**
  * @phpstan-require-implements PasskeyUser
  */

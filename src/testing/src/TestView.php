@@ -15,6 +15,11 @@ use Hypervel\Testing\Constraints\SeeInOrder;
 use Hypervel\View\View;
 use Stringable;
 
+use function array_map;
+use function is_array;
+use function is_int;
+use function is_null;
+
 class TestView implements Stringable
 {
     use Macroable;

@@ -15,6 +15,8 @@ use League\Flysystem\UnableToReadFile;
 use RuntimeException;
 use Throwable;
 
+use function array_merge;
+
 class AwsS3V3Adapter extends FilesystemAdapter
 {
     use Conditionable;

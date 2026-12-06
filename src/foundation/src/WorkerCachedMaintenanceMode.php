@@ -7,6 +7,8 @@ namespace Hypervel\Foundation;
 use Hypervel\Contracts\Foundation\MaintenanceMode as MaintenanceModeContract;
 use Hypervel\Support\CarbonImmutable;
 
+use function microtime;
+
 class WorkerCachedMaintenanceMode implements MaintenanceModeContract
 {
     /**

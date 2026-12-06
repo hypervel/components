@@ -21,6 +21,7 @@ use RuntimeException;
 use Throwable;
 
 use function Hypervel\Coroutine\parallel;
+use function str_contains;
 
 class ActivityLogLifecycleTest extends TestCase
 {

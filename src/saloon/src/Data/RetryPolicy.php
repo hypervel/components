@@ -10,6 +10,10 @@ use Hypervel\Saloon\Exceptions\Request\RequestException;
 use Hypervel\Saloon\Http\PendingRequest;
 use InvalidArgumentException;
 
+use function count;
+use function is_array;
+use function is_int;
+
 final readonly class RetryPolicy
 {
     /**

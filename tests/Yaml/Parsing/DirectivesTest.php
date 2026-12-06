@@ -10,6 +10,10 @@ use Hypervel\Yaml\Parsing\Directives;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_reverse;
+use function rawurlencode;
+use function str_repeat;
+
 class DirectivesTest extends TestCase
 {
     public function testYaml12ResetsDirectivesBetweenDocuments(): void

@@ -10,6 +10,10 @@ use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Queue\Attributes\UniqueFor;
 use Hypervel\Support\Traits\ReadsClassAttributes;
 
+use function get_class;
+use function hash;
+use function method_exists;
+
 class UniqueLock
 {
     use ReadsClassAttributes;

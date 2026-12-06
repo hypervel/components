@@ -27,6 +27,26 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
 use InvalidArgumentException;
 
+use function array_filter;
+use function array_flip;
+use function array_merge;
+use function call_user_func;
+use function count;
+use function filter_var;
+use function in_array;
+use function is_bool;
+use function is_finite;
+use function is_float;
+use function is_int;
+use function is_scalar;
+use function is_string;
+use function json_encode;
+use function method_exists;
+use function preg_match;
+use function str_replace;
+use function str_starts_with;
+use function trim;
+
 /**
  * Algolia search engine implementation (v4 client).
  *

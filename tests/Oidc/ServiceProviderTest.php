@@ -28,6 +28,8 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\TestWith;
 use UnitEnum;
 
+use function array_find;
+
 class ServiceProviderTest extends TestCase
 {
     protected ?string $invalidModel = null;

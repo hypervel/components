@@ -8,6 +8,9 @@ use Closure;
 use Hypervel\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_filter;
+use function implode;
+
 class HandlePrecognitiveRequests
 {
     /**

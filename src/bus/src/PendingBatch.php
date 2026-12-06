@@ -18,7 +18,12 @@ use RuntimeException;
 use Throwable;
 use UnitEnum;
 
+use function function_exists;
 use function Hypervel\Support\enum_value;
+use function is_bool;
+use function is_callable;
+use function is_iterable;
+use function sprintf;
 use function value;
 
 class PendingBatch

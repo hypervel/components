@@ -7,6 +7,11 @@ namespace Hypervel\SdkGenerator\OpenApi;
 use Hypervel\SdkGenerator\Definition\PatchOperation;
 use Hypervel\SdkGenerator\Exceptions\InvalidDefinitionException;
 
+use function array_values;
+use function count;
+use function is_array;
+use function substr;
+
 readonly class SourcePatch
 {
     /**

@@ -20,6 +20,13 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\StreamableInputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function filter_var;
+use function implode;
+use function json_decode;
+use function json_encode;
+use function str_replace;
+use function stream_get_contents;
+
 #[AsCommand(name: 'jmespath:search')]
 class SearchCommand extends Command
 {

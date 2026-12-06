@@ -25,6 +25,10 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use UnitEnum;
 
+use function array_filter;
+use function dirname;
+use function str_contains;
+
 class PassportServiceProviderTest extends PassportTestCase
 {
     public function testCanUseCryptoKeysFromConfig(): void

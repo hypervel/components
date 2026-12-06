@@ -8,6 +8,9 @@ use Closure;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Str;
 
+use function call_user_func;
+use function md5;
+
 class Avatar
 {
     /**

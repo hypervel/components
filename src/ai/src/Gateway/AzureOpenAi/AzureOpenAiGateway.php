@@ -36,6 +36,10 @@ use Hypervel\JsonSchema\JsonSchemaTypeFactory;
 use Hypervel\Support\Arr;
 use InvalidArgumentException;
 
+use function array_filter;
+use function array_merge;
+use function count;
+
 class AzureOpenAiGateway implements EmbeddingGateway, ImageGateway, StepTextGateway
 {
     use BuildsTextRequests;

@@ -10,6 +10,7 @@ use Hypervel\Filesystem\LocalFilesystemAdapter;
 use Hypervel\Support\Attributes\TestsOnly;
 use UnitEnum;
 
+use function array_merge;
 use function Hypervel\Support\enum_value;
 
 /**

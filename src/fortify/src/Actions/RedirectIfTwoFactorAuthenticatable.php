@@ -23,6 +23,9 @@ use Hypervel\Validation\ValidationException;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
+use function in_array;
+use function method_exists;
+
 class RedirectIfTwoFactorAuthenticatable implements RedirectsIfTwoFactorAuthenticatable
 {
     use DispatchesEvents;

@@ -15,6 +15,9 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Doctor\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function file_put_contents;
+use function implode;
+
 class ComposerLockIsFreshTest extends TestCase
 {
     private string $basePath;

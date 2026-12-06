@@ -12,6 +12,10 @@ use Hypervel\SdkGenerator\OpenApi\SourcePointer;
 use InvalidArgumentException;
 use Nette\PhpGenerator\Helpers as PhpHelpers;
 
+use function dirname;
+use function str_starts_with;
+use function trim;
+
 class OpenApiSource
 {
     private string $sourceKey = 'default';

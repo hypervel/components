@@ -12,6 +12,8 @@ use Hypervel\Ai\Enums\Lab;
 use Hypervel\Ai\Promptable;
 use Hypervel\Contracts\JsonSchema\JsonSchema;
 
+use function is_string;
+
 #[Strict]
 class OllamaStructuredProviderOptionsAgent implements Agent, HasProviderOptions, HasStructuredOutput
 {

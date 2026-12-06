@@ -8,6 +8,16 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Support\Arr;
 use Hypervel\Telescope\Telescope;
 
+use function array_shift;
+use function explode;
+use function implode;
+use function in_array;
+use function strlen;
+use function strpos;
+use function strstr;
+use function substr;
+use function urldecode;
+
 abstract class Watcher
 {
     /**

@@ -8,6 +8,18 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Attributes\BootOnly;
 use InvalidArgumentException;
 
+use function array_map;
+use function array_merge;
+use function array_search;
+use function array_unshift;
+use function count;
+use function explode;
+use function realpath;
+use function str_replace;
+use function strlen;
+use function strpos;
+use function trim;
+
 class FileViewFinder implements ViewFinderInterface
 {
     /**

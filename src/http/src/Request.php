@@ -36,6 +36,41 @@ use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 use Symfony\Component\HttpFoundation\ServerBag;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
 
+use function array_diff;
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_reverse;
+use function array_search;
+use function array_values;
+use function call_user_func;
+use function count;
+use function explode;
+use function filter_var;
+use function hash;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_string;
+use function json_decode;
+use function microtime;
+use function preg_match;
+use function preg_replace;
+use function rawurldecode;
+use function rtrim;
+use function sprintf;
+use function str_ends_with;
+use function str_starts_with;
+use function strcasecmp;
+use function strpos;
+use function strrchr;
+use function strrpos;
+use function strtolower;
+use function substr;
+use function trim;
+
 /**
  * @method array validate(array $rules, ...$params)
  * @method array validateWithBag(string $errorBag, array $rules, ...$params)

@@ -7,6 +7,14 @@ namespace Hypervel\Prompts;
 use Closure;
 use Hypervel\Support\Collection;
 
+use function array_filter;
+use function array_slice;
+use function array_values;
+use function count;
+use function is_array;
+use function mb_strtolower;
+use function str_starts_with;
+
 class SuggestPrompt extends Prompt
 {
     use Concerns\HasInfo;

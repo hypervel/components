@@ -58,6 +58,35 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
+use function call_user_func;
+use function clearstatcache;
+use function count;
+use function feof;
+use function fread;
+use function fseek;
+use function ftell;
+use function func_get_args;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_resource;
+use function is_string;
+use function json_decode;
+use function ltrim;
+use function max;
+use function method_exists;
+use function min;
+use function parse_url;
+use function rawurlencode;
+use function rewind;
+use function rtrim;
+use function str_contains;
+use function str_replace;
+use function stream_context_set_option;
+use function stream_get_meta_data;
+use function strlen;
+use function trim;
+
 /**
  * @mixin FilesystemOperator
  */

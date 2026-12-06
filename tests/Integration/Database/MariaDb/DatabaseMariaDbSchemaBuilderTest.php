@@ -9,6 +9,9 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
+use function json_decode;
+use function json_encode;
+
 #[RequiresPhpExtension('pdo_mysql')]
 class DatabaseMariaDbSchemaBuilderTest extends MariaDbTestCase
 {

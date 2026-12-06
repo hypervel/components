@@ -22,7 +22,10 @@ use Hypervel\Tests\Ai\Fixtures\MistralHelpers;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_filter;
+use function array_values;
 use function Hypervel\Tests\Ai\Fixtures\toolInputEvents;
+use function json_encode;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';
 

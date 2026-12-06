@@ -19,6 +19,13 @@ use Hypervel\Ai\Responses\ImageResponse;
 use Hypervel\Http\UploadedFile;
 use InvalidArgumentException;
 
+use function array_map;
+use function array_merge;
+use function array_values;
+use function base64_encode;
+use function count;
+use function get_debug_type;
+
 class XaiImageGateway implements ImageGateway
 {
     use Concerns\CreatesXaiClient;

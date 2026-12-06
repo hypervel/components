@@ -18,8 +18,14 @@ use Hypervel\Testbench\Database\MigrateProcessor;
 use InvalidArgumentException;
 use Throwable;
 
+use function array_unshift;
+use function count;
 use function Hypervel\Testbench\default_migration_path;
 use function Hypervel\Testbench\load_migration_paths;
+use function is_array;
+use function is_bool;
+use function is_string;
+use function property_exists;
 
 /**
  * @internal

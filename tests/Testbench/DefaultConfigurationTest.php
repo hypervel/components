@@ -17,6 +17,8 @@ use PHPUnit\Framework\Attributes\Test;
 use ReflectionMethod;
 use Workbench\App\Models\User as WorkbenchUser;
 
+use function array_keys;
+
 class DefaultConfigurationTest extends TestCase
 {
     #[Test]

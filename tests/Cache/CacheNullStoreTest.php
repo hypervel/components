@@ -14,6 +14,8 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function array_map;
+
 class CacheNullStoreTest extends TestCase
 {
     use VerifiesDoubles;

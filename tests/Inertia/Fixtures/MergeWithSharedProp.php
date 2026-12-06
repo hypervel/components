@@ -8,6 +8,8 @@ use Hypervel\Inertia\Inertia;
 use Hypervel\Inertia\PropertyContext;
 use Hypervel\Inertia\ProvidesInertiaProperty;
 
+use function array_merge;
+
 class MergeWithSharedProp implements ProvidesInertiaProperty
 {
     /**

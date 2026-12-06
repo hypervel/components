@@ -15,6 +15,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 use TypeError;
 
+use function serialize;
+
 class ValidationProhibitedIfTest extends TestCase
 {
     public function testItReturnsStringVersionOfRuleWhenCast(): void

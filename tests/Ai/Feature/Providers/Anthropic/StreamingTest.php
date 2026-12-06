@@ -41,7 +41,16 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use stdClass;
 
+use function array_filter;
+use function array_key_exists;
+use function array_map;
+use function array_search;
+use function array_values;
+use function end;
 use function Hypervel\Tests\Ai\Fixtures\toolInputEvents;
+use function implode;
+use function iterator_to_array;
+use function json_decode;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';
 

@@ -34,6 +34,11 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function count;
+use function intdiv;
+use function json_decode;
+use function json_encode;
+
 class RedisOutboxPublicationTest extends TestCase
 {
     use VerifiesDoubles;

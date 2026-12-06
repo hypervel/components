@@ -29,7 +29,13 @@ use ReflectionProperty;
 use stdClass;
 use TypeError;
 
+use function array_keys;
+use function get_debug_type;
 use function Hypervel\Coroutine\parallel;
+use function is_string;
+use function sort;
+use function ucfirst;
+use function usleep;
 
 class TenantFilesystemTest extends TestCase
 {

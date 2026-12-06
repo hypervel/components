@@ -54,8 +54,18 @@ use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function array_filter;
+use function array_pop;
+use function array_values;
+use function count;
+use function dirname;
 use function Hypervel\Coroutine\parallel;
 use function Hypervel\Support\defer;
+use function is_string;
+use function microtime;
+use function spl_object_id;
+use function substr_count;
+use function usleep;
 
 class ScheduleRunCommandTest extends TestCase
 {

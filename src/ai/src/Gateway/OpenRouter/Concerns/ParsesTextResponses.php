@@ -20,6 +20,14 @@ use Hypervel\Ai\Responses\Data\ToolCall;
 use Hypervel\Ai\Responses\Data\UrlCitation;
 use Hypervel\Support\Collection;
 
+use function array_map;
+use function array_values;
+use function in_array;
+use function is_array;
+use function is_int;
+use function json_decode;
+use function sprintf;
+
 trait ParsesTextResponses
 {
     use DecodesStructuredOutput;

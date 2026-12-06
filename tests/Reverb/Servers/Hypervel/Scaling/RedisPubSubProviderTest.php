@@ -35,6 +35,9 @@ use Swoole\Coroutine as SwooleCoroutine;
 use Swoole\Coroutine\CanceledException;
 
 use function Hypervel\Coroutine\go;
+use function is_int;
+use function json_decode;
+use function usleep;
 
 class RedisPubSubProviderTest extends ReverbTestCase
 {

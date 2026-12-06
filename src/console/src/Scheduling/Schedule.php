@@ -35,7 +35,24 @@ use stdClass;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use UnitEnum;
 
+use function array_any;
+use function array_filter;
+use function array_last;
+use function array_pop;
+use function array_values;
+use function class_exists;
+use function get_class;
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_numeric;
+use function is_string;
+use function method_exists;
+use function preg_match;
+use function spl_object_id;
+use function sprintf;
+use function str_starts_with;
 
 /**
  * @mixin PendingEventAttributes

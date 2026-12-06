@@ -7,6 +7,9 @@ namespace Hypervel\Tests\Support;
 use Hypervel\Support\SplPriorityQueue;
 use Hypervel\Tests\TestCase;
 
+use function is_int;
+use function join;
+
 class SplPriorityQueueTest extends TestCase
 {
     public function testQueueWithPriority(): void

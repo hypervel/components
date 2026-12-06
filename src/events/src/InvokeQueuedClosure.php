@@ -8,6 +8,8 @@ use Hypervel\Support\Collection;
 use Laravel\SerializableClosure\SerializableClosure;
 use Throwable;
 
+use function call_user_func;
+
 class InvokeQueuedClosure
 {
     /**

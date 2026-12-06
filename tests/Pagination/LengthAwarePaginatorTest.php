@@ -10,6 +10,10 @@ use Hypervel\Support\Collection;
 use Hypervel\Testbench\TestCase;
 use JsonException;
 
+use function array_is_list;
+use function array_map;
+use function json_encode;
+
 class LengthAwarePaginatorTest extends TestCase
 {
     private LengthAwarePaginator $p;

@@ -12,6 +12,11 @@ use Hypervel\Support\Traits\InteractsWithData;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Validation\ValidationException;
 
+use function array_flip;
+use function array_intersect_key;
+use function func_get_args;
+use function is_array;
+
 class Request implements Arrayable, ArrayAccess
 {
     use Conditionable;

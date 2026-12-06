@@ -18,6 +18,12 @@ use ReflectionMethod;
 use ReflectionParameter;
 use WeakMap;
 
+use function array_filter;
+use function class_exists;
+use function is_string;
+use function method_exists;
+use function unserialize;
+
 class RouteSignatureParameters
 {
     /**

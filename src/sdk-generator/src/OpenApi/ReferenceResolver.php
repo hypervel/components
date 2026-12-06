@@ -10,6 +10,14 @@ use Hypervel\SdkGenerator\Exceptions\InvalidOpenApiException;
 use InvalidArgumentException;
 use Psr\Http\Message\UriInterface;
 
+use function explode;
+use function preg_match;
+use function rawurldecode;
+use function rawurlencode;
+use function str_starts_with;
+use function strtr;
+use function substr;
+
 class ReferenceResolver
 {
     private readonly SchemaIndex $schemas;

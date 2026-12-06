@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Tenancy;
 use Hypervel\Testbench\Foundation\Env;
 use Hypervel\Tests\TestCase;
 
+use function dirname;
+
 class ConfigTest extends TestCase
 {
     public function testCastsEnvironmentValuesAtTheConfigBoundary(): void

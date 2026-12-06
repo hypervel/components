@@ -10,6 +10,11 @@ use Hypervel\Ssh\Terminal\Terminal;
 use Hypervel\Tests\TestCase;
 use RuntimeException;
 
+use function fwrite;
+use function rewind;
+use function serialize;
+use function stream_wrapper_unregister;
+
 class TerminalTest extends TestCase
 {
     protected const STREAM_SCHEME = 'hypervel-terminal-test';

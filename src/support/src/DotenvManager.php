@@ -7,6 +7,8 @@ namespace Hypervel\Support;
 use Dotenv\Dotenv;
 use Hypervel\Support\Attributes\BootOnly;
 
+use function array_keys;
+
 class DotenvManager
 {
     /**

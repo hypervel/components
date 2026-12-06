@@ -8,6 +8,10 @@ use Hypervel\Console\Command;
 use Hypervel\Foundation\Support\Providers\EventServiceProvider;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function array_filter;
+use function preg_replace;
+use function str_contains;
+
 #[AsCommand(name: 'event:generate')]
 class EventGenerateCommand extends Command
 {

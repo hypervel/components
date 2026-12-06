@@ -10,6 +10,12 @@ use Hypervel\Horizon\Contracts\SupervisorRepository;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 
+use function array_keys;
+use function array_values;
+use function explode;
+use function in_array;
+use function round;
+
 class WaitTimeCalculator
 {
     /**

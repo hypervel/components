@@ -24,6 +24,18 @@ use ReflectionMethod;
 use RuntimeException;
 use ValueError;
 
+use function bin2hex;
+use function dirname;
+use function hash;
+use function method_exists;
+use function preg_quote;
+use function random_bytes;
+use function strlen;
+use function strpos;
+use function strrpos;
+use function substr;
+use function substr_count;
+
 class ProxyCallVisitorTest extends TestCase
 {
     public function testConstructorInterceptionDoesNotOptClassAspectsIntoTheConstructor(): void

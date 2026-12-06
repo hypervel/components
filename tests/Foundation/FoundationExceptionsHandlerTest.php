@@ -72,6 +72,11 @@ use Throwable;
 use UnitEnum;
 use WeakReference;
 
+use function array_key_exists;
+use function array_map;
+use function array_merge;
+use function in_array;
+
 class FoundationExceptionsHandlerTest extends TestCase
 {
     use InteractsWithExceptionHandling;

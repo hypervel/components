@@ -7,6 +7,12 @@ namespace Hypervel\Database\Eloquent\Relations;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\MissingAttributeException;
 
+use function array_values;
+use function explode;
+use function is_array;
+use function sprintf;
+use function str_contains;
+
 class MorphPivot extends Pivot
 {
     /**

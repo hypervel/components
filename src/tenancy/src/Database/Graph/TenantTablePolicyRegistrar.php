@@ -7,6 +7,9 @@ namespace Hypervel\Tenancy\Database\Graph;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 
+use function array_keys;
+use function array_map;
+
 class TenantTablePolicyRegistrar
 {
     /**

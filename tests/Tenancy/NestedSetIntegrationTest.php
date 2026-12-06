@@ -36,7 +36,15 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Throwable;
 
+use function array_column;
+use function array_filter;
+use function array_map;
+use function array_values;
 use function Hypervel\Coroutine\parallel;
+use function preg_match;
+use function str_repeat;
+use function ucfirst;
+use function usleep;
 
 #[WithConfig('database.default', 'testing')]
 class NestedSetIntegrationTest extends TestCase

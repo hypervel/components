@@ -9,6 +9,8 @@ use Hypervel\Http\Request;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
+use function class_exists;
+
 class HandshakeHandler
 {
     public function __construct(

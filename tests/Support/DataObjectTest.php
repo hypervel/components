@@ -30,6 +30,9 @@ use Stringable;
 use TypeError;
 use ValueError;
 
+use function date_default_timezone_get;
+use function date_default_timezone_set;
+
 class DataObjectTest extends TestCase
 {
     public function testItConstructsFromExactKeysAndIgnoresUnknownKeys(): void

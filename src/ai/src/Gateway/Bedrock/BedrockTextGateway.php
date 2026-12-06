@@ -60,6 +60,20 @@ use Hypervel\Support\Str;
 use InvalidArgumentException;
 use Throwable;
 
+use function array_filter;
+use function array_is_list;
+use function array_map;
+use function array_merge;
+use function array_values;
+use function count;
+use function in_array;
+use function json_decode;
+use function json_encode;
+use function preg_match;
+use function round;
+use function str_contains;
+use function time;
+
 class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
 {
     use CreatesBedrockClient;

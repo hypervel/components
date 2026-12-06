@@ -6,6 +6,8 @@ namespace Hypervel\Tests\ServerProcess\Fixtures;
 
 use Swoole\Coroutine\Socket;
 
+use function count;
+
 /**
  * Fake socket for testing AbstractProcess::listen().
  *

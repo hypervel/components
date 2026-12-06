@@ -23,6 +23,21 @@ use InvalidArgumentException;
 use ReflectionClass;
 use Stringable;
 
+use function array_diff;
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function count;
+use function implode;
+use function is_callable;
+use function is_null;
+use function is_object;
+use function is_string;
+use function property_exists;
+use function round;
+use function str_contains;
+use function trim;
+
 // @phpstan-ignore class.implementsDeprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.)
 class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
 {
@@ -238,7 +253,7 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
             return $size;
         }
 
-        $size = strtolower(trim($size));
+        $size = \strtolower(trim($size));
 
         $value = (float) $size;
 

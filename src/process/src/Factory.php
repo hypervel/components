@@ -11,6 +11,11 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Traits\Macroable;
 use PHPUnit\Framework\Assert as PHPUnit;
 
+use function count;
+use function is_array;
+use function is_null;
+use function is_numeric;
+
 /**
  * @mixin PendingProcess
  */

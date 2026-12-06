@@ -83,6 +83,8 @@ use Hypervel\Validation\ValidationException;
 use Hypervel\Validation\Validator;
 use InvalidArgumentException;
 
+use function strtoupper;
+
 class ValidationTest extends TestCase
 {
     use BindsRouteParameters;

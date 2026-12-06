@@ -15,8 +15,13 @@ use RuntimeException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function escapeshellarg;
 use function Hypervel\Support\artisan_binary;
 use function Hypervel\Support\php_binary;
+use function ini_get;
+use function ini_set;
+use function memory_get_usage;
+use function sys_get_temp_dir;
 
 class QueueListenerTest extends TestCase
 {

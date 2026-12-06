@@ -7,6 +7,8 @@ namespace Hypervel\Tests\SlackNotificationChannel\Slack\Unit\Composites;
 use Hypervel\Notifications\Slack\BlockKit\Composites\ConfirmObject;
 use Hypervel\Tests\TestCase;
 
+use function str_repeat;
+
 class ConfirmObjectTest extends TestCase
 {
     public function testItIsArrayable(): void

@@ -22,7 +22,12 @@ use RuntimeException;
 use Swoole\Coroutine as SwooleCoroutine;
 use Swoole\Coroutine\CanceledException;
 
+use function feof;
+use function fread;
 use function Hypervel\Coroutine\run;
+use function is_resource;
+use function stream_set_timeout;
+use function stream_socket_client;
 
 class LocalForwardCreateFailureTest extends TestCase
 {

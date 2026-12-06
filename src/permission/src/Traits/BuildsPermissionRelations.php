@@ -19,6 +19,8 @@ use Hypervel\Permission\Support\Config;
 use Hypervel\Permission\Support\PermissionPartition;
 use Hypervel\Permission\Support\PermissionRelationContext;
 
+use function array_key_exists;
+
 /**
  * Build Permission relations from one immutable partition and team snapshot.
  *

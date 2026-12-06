@@ -52,8 +52,26 @@ use ReflectionMethod;
 use Throwable;
 use UnitEnum;
 
+use function array_keys;
+use function array_map;
+use function array_values;
+use function ceil;
+use function count;
+use function filter_var;
+use function func_get_args;
+use function gettype;
 use function Hypervel\Support\defer;
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_float;
+use function is_int;
+use function is_null;
+use function is_string;
+use function iterator_to_array;
+use function method_exists;
+use function sprintf;
 
 /**
  * @mixin Store

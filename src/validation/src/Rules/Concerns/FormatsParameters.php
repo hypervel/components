@@ -6,6 +6,15 @@ namespace Hypervel\Validation\Rules\Concerns;
 
 use Hypervel\Support\Number;
 
+use function array_map;
+use function array_shift;
+use function array_values;
+use function implode;
+use function is_float;
+use function is_null;
+use function str_contains;
+use function str_replace;
+
 trait FormatsParameters
 {
     /**

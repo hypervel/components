@@ -13,6 +13,8 @@ use Hypervel\Queue\Middleware\Skip;
 use Hypervel\Testbench\TestCase;
 use Laravel\SerializableClosure\SerializableClosure;
 
+use function serialize;
+
 class SkipMiddlewareTest extends TestCase
 {
     public function testJobIsSkippedWhenConditionIsTrue(): void

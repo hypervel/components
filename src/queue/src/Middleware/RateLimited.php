@@ -14,7 +14,9 @@ use Hypervel\Support\Collection;
 use InvalidArgumentException;
 use UnitEnum;
 
+use function array_values;
 use function Hypervel\Support\enum_value;
+use function is_null;
 
 class RateLimited
 {

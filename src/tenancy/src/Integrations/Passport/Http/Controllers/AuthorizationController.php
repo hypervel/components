@@ -22,6 +22,10 @@ use Hypervel\Tenancy\Urls\TenantUrlGenerator;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use Psr\Http\Message\ServerRequestInterface;
 
+use function explode;
+use function in_array;
+use function trim;
+
 #[Middleware(SetAuthorizationResponseHeaders::class)]
 class AuthorizationController
 {

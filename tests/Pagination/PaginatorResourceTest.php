@@ -11,6 +11,8 @@ use Hypervel\Tests\TestCase;
 use LogicException;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 
+use function class_alias;
+
 class PaginatorResourceTest extends TestCase
 {
     public function testItCanTransformToExplicitResource(): void

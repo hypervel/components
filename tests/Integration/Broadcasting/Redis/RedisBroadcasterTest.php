@@ -13,6 +13,11 @@ use Hypervel\Redis\Subscriber\Message;
 use Hypervel\Support\Facades\Redis;
 use Hypervel\Testbench\TestCase;
 
+use function array_map;
+use function count;
+use function json_decode;
+use function uniqid;
+
 class RedisBroadcasterTest extends TestCase
 {
     use InteractsWithRedis;

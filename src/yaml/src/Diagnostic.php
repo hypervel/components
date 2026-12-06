@@ -7,6 +7,17 @@ namespace Hypervel\Yaml;
 use Hypervel\Yaml\Enums\Severity;
 use Hypervel\Yaml\Parsing\LineCounter;
 
+use function intdiv;
+use function max;
+use function mb_strcut;
+use function mb_strlen;
+use function ord;
+use function str_repeat;
+use function str_replace;
+use function strcspn;
+use function strrpos;
+use function substr;
+
 readonly class Diagnostic
 {
     private const int EXCERPT_BYTES = 160;

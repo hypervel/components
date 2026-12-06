@@ -36,6 +36,20 @@ use RuntimeException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function abs;
+use function array_merge;
+use function base64_encode;
+use function hash;
+use function in_array;
+use function is_a;
+use function is_null;
+use function is_string;
+use function preg_replace;
+use function serialize;
+use function spl_object_id;
+use function str_replace;
+use function strlen;
+
 class Event
 {
     use Macroable;

@@ -14,6 +14,22 @@ use Hypervel\Prompts\Elements\NumberedList;
 use InvalidArgumentException;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 
+use function array_keys;
+use function array_map;
+use function count;
+use function get_debug_type;
+use function implode;
+use function is_array;
+use function is_string;
+use function max;
+use function mb_str_pad;
+use function mb_strwidth;
+use function min;
+use function preg_replace;
+use function preg_replace_callback;
+use function str_contains;
+use function str_repeat;
+
 class CalloutRenderer extends Renderer
 {
     use Concerns\DrawsBoxes;

@@ -18,7 +18,26 @@ use InvalidArgumentException;
 use Override;
 use Stringable;
 
+use function array_any;
+use function array_key_first;
+use function array_map;
+use function array_unshift;
+use function array_values;
+use function explode;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function is_array;
+use function is_bool;
+use function is_float;
+use function is_numeric;
+use function is_string;
+use function json_encode;
+use function preg_match;
+use function preg_replace;
+use function reset;
+use function str_replace;
+use function trim;
+use function version_compare;
 
 /**
  * @property MySqlConnection $connection

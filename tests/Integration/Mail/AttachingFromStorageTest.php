@@ -11,6 +11,8 @@ use Hypervel\Support\Facades\Storage;
 use Hypervel\Testbench\TestCase;
 use League\Flysystem\Local\FallbackMimeTypeDetector;
 
+use function class_exists;
+
 class AttachingFromStorageTest extends TestCase
 {
     public function testItCanAttachFromStorage(): void

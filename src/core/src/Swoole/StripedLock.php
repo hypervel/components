@@ -7,6 +7,15 @@ namespace Hypervel\Core\Swoole;
 use RuntimeException;
 use Swoole\Atomic;
 
+use function array_keys;
+use function array_map;
+use function array_pop;
+use function crc32;
+use function hrtime;
+use function range;
+use function sort;
+use function usleep;
+
 /**
  * Coordinate short key-scoped critical sections across Swoole workers.
  *

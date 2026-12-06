@@ -27,7 +27,12 @@ use Hypervel\SdkGenerator\SdkDefinition;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_map;
+use function array_values;
+use function explode;
 use function Hypervel\Coroutine\parallel;
+use function json_encode;
+use function usleep;
 
 class ModelCompilerTest extends TestCase
 {

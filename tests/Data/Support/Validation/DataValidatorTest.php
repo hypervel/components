@@ -74,7 +74,17 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
+use function array_filter;
+use function array_is_list;
+use function array_key_first;
+use function array_keys;
+use function array_map;
+use function array_slice;
 use function Hypervel\Coroutine\parallel;
+use function str_ends_with;
+use function str_starts_with;
+use function strtoupper;
+use function usleep;
 
 class DataValidatorTest extends TestCase
 {

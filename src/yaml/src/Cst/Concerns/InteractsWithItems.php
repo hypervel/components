@@ -13,6 +13,11 @@ use Hypervel\Yaml\Enums\TokenType;
 use Hypervel\Yaml\Enums\VisitAction;
 use InvalidArgumentException;
 
+use function array_pop;
+use function array_splice;
+use function count;
+use function is_int;
+
 trait InteractsWithItems
 {
     /**

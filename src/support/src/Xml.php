@@ -9,6 +9,11 @@ use Hypervel\Contracts\Support\Xmlable;
 use InvalidArgumentException;
 use SimpleXMLElement;
 
+use function is_array;
+use function is_numeric;
+use function simplexml_load_string;
+use function trim;
+
 class Xml
 {
     /**

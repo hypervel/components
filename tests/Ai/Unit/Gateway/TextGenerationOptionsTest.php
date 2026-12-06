@@ -18,6 +18,9 @@ use Hypervel\Tests\TestCase;
 use Laravel\SerializableClosure\SerializableClosure;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function serialize;
+use function unserialize;
+
 class TextGenerationOptionsTest extends TestCase
 {
     public function testItNormalizesAStringDriverNameToALabEnumSoTheDocumentedMatchIdiomWorks(): void

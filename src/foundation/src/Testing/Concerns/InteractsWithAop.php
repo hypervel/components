@@ -10,6 +10,9 @@ use Hypervel\Di\Aop\ProxyMarker;
 use LogicException;
 use ReflectionMethod;
 
+use function array_key_exists;
+use function in_array;
+
 /**
  * Provides a test helper for invoking a method through the AOP pipeline
  * without relying on generated proxies.

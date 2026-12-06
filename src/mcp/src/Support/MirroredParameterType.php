@@ -6,6 +6,14 @@ namespace Hypervel\Mcp\Support;
 
 use Hypervel\Mcp\Transport\HeaderValue;
 
+use function abs;
+use function floor;
+use function is_bool;
+use function is_float;
+use function is_int;
+use function is_numeric;
+use function is_string;
+
 enum MirroredParameterType: string
 {
     case String = 'string';

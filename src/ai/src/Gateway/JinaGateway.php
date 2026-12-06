@@ -19,6 +19,10 @@ use Hypervel\Http\Client\PendingRequest;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 
+use function array_map;
+use function array_merge;
+use function rtrim;
+
 class JinaGateway implements EmbeddingGateway, RerankingGateway
 {
     use Concerns\CreatesClient;

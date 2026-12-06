@@ -6,6 +6,16 @@ namespace Hypervel\SdkGenerator\Definition;
 
 use Hypervel\SdkGenerator\Exceptions\InvalidDefinitionException;
 
+use function array_map;
+use function array_unique;
+use function count;
+use function explode;
+use function implode;
+use function in_array;
+use function sort;
+use function str_starts_with;
+use function substr;
+
 class NativeType
 {
     /**
@@ -13,7 +23,7 @@ class NativeType
      */
     public static function normalize(string $type, string $definition): string
     {
-        $type = trim($type);
+        $type = \trim($type);
 
         if (str_starts_with($type, '?')) {
             $type = substr($type, 1) . '|null';

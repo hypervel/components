@@ -24,6 +24,10 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 use TypeError;
 
+use function gzcompress;
+use function json_decode;
+use function str_starts_with;
+
 class DatabaseEntriesRepositoryTest extends FeatureTestCase
 {
     public function testFindEntryByUuid(): void

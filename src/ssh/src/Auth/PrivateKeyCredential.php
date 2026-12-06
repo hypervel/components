@@ -8,6 +8,8 @@ use Hypervel\Ssh\Keys\KeyPair;
 use Hypervel\Ssh\Keys\PrivateKey;
 use Hypervel\Ssh\Keys\PublicKey;
 
+use function hash;
+
 class PrivateKeyCredential extends Credential
 {
     public function __construct(

@@ -7,6 +7,9 @@ namespace Hypervel\Tests\Ssh;
 use Hypervel\ConnectionPool\PoolOptions;
 use Hypervel\Tests\TestCase;
 
+use function getenv;
+use function putenv;
+
 class ConfigTest extends TestCase
 {
     public function testDefaultPoolConfigUsesTheConnectionPoolOptions(): void

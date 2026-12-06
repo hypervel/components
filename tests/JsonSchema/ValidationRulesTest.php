@@ -24,6 +24,14 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use TypeError;
 
+use function array_fill;
+use function array_keys;
+use function array_reverse;
+use function array_unique;
+use function in_array;
+use function range;
+use function str_repeat;
+
 class ValidationRulesTest extends TestCase
 {
     protected function setUp(): void

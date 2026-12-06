@@ -39,6 +39,9 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionClass;
 
+use function json_decode;
+use function strtoupper;
+
 class DatabaseEloquentFactoryTest extends TestCase
 {
     use VerifiesDoubles;

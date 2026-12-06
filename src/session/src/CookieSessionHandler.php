@@ -11,6 +11,14 @@ use Hypervel\Support\InteractsWithTime;
 use RuntimeException;
 use SessionHandlerInterface;
 
+use function is_array;
+use function is_int;
+use function is_string;
+use function serialize;
+use function session_create_id;
+use function spl_object_id;
+use function unserialize;
+
 class CookieSessionHandler implements SessionHandlerInterface
 {
     use InteractsWithTime;

@@ -18,6 +18,11 @@ use Hypervel\Ssh\PendingConnection;
 use InvalidArgumentException;
 use Throwable;
 
+use function array_pop;
+use function hash;
+use function hrtime;
+use function ksort;
+
 class ConnectionGovernor
 {
     public function __construct(

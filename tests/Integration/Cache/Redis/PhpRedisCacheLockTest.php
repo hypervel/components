@@ -11,6 +11,10 @@ use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 use Redis;
 
+use function constant;
+use function defined;
+use function usleep;
+
 /**
  * Configure serialization and compression on the pool so every connection
  * uses the same options. Lock release and refresh must pack the owner for

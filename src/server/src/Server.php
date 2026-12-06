@@ -26,6 +26,20 @@ use Swoole\Server\Port as SwoolePort;
 use Swoole\WebSocket\Server as SwooleWebSocketServer;
 use Throwable;
 
+use function array_key_exists;
+use function array_map;
+use function array_merge;
+use function array_replace;
+use function array_values;
+use function current;
+use function error_log;
+use function in_array;
+use function is_array;
+use function is_callable;
+use function method_exists;
+use function sprintf;
+use function usort;
+
 class Server implements ServerInterface
 {
     protected ?SwooleServer $server = null;

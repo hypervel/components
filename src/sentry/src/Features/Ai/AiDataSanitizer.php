@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Sentry\Features\Ai;
 
+use function is_string;
+use function json_encode;
+use function mb_strcut;
+use function preg_match;
+use function strlen;
+
 /**
  * @internal
  */

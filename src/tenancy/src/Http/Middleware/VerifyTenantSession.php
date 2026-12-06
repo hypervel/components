@@ -16,6 +16,8 @@ use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
 use Hypervel\Tenancy\Support\TenantSession;
 use Hypervel\Tenancy\TenancyManager;
 
+use function is_string;
+
 class VerifyTenantSession
 {
     /**

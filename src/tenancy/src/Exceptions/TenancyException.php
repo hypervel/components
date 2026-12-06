@@ -7,6 +7,8 @@ namespace Hypervel\Tenancy\Exceptions;
 use Hypervel\Database\Eloquent\Model;
 use RuntimeException;
 
+use function sprintf;
+
 class TenancyException extends RuntimeException
 {
     /**

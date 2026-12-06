@@ -16,6 +16,15 @@ use Hypervel\Grpc\StatusCode;
 use Hypervel\Tests\Grpc\Fixtures\TestReply;
 use Hypervel\Tests\Grpc\Fixtures\TestRequest;
 
+use function ceil;
+use function filter_var;
+use function preg_match;
+use function str_repeat;
+use function str_starts_with;
+use function strlen;
+use function substr;
+use function usleep;
+
 class TestService
 {
     private const int MAX_TEST_RESPONSE_SIZE = 5 * 1024 * 1024;

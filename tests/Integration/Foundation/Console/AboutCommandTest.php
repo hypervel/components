@@ -14,6 +14,8 @@ use Hypervel\Testing\ParallelTesting;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function Hypervel\Testbench\remote;
+use function json_decode;
+use function swoole_version;
 
 class AboutCommandTest extends TestCase
 {

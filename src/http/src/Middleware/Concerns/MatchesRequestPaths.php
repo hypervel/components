@@ -7,6 +7,10 @@ namespace Hypervel\Http\Middleware\Concerns;
 use Hypervel\Http\Request;
 use Hypervel\Support\Str;
 
+use function str_starts_with;
+use function strstr;
+use function trim;
+
 trait MatchesRequestPaths
 {
     /**

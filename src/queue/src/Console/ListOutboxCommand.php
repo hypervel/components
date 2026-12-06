@@ -13,6 +13,11 @@ use InvalidArgumentException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function array_map;
+use function json_decode;
+use function json_encode;
+use function max;
+
 #[AsCommand(name: 'queue:outbox')]
 class ListOutboxCommand extends Command
 {

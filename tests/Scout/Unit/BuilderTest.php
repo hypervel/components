@@ -33,6 +33,9 @@ use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 
+use function count;
+use function range;
+
 class BuilderTest extends TestCase
 {
     use VerifiesDoubles;

@@ -35,6 +35,9 @@ use Hypervel\Tests\Data\Fixtures\SimpleDto;
 use Hypervel\Tests\Data\Fixtures\SimpleResource;
 use Hypervel\Validation\ValidationException;
 
+use function get_class_methods;
+use function is_a;
+
 class DataTest extends TestCase
 {
     /**

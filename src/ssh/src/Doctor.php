@@ -7,6 +7,17 @@ namespace Hypervel\Ssh;
 use Hypervel\Ssh\Exceptions\SshExtensionMissingException;
 use ReflectionFunction;
 
+use function constant;
+use function defined;
+use function explode;
+use function file_exists;
+use function function_exists;
+use function getenv;
+use function in_array;
+use function is_executable;
+use function is_string;
+use function stream_get_wrappers;
+
 class Doctor
 {
     protected const REQUIRED_SSH2_FUNCTIONS = [

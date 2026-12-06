@@ -63,7 +63,48 @@ use Stringable;
 use Throwable;
 use UnitEnum;
 
+use function array_diff;
+use function array_diff_key;
+use function array_filter;
+use function array_flip;
+use function array_intersect_key;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_replace;
+use function array_unique;
+use function array_values;
+use function call_user_func;
+use function count;
+use function ctype_lower;
+use function filter_var;
+use function func_get_args;
+use function get_class;
+use function get_class_vars;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_callable;
+use function is_int;
+use function is_null;
+use function is_object;
+use function is_scalar;
+use function is_string;
+use function is_subclass_of;
+use function json_encode;
+use function method_exists;
+use function preg_match;
+use function preg_replace;
+use function sprintf;
+use function str_contains;
+use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function strtolower;
+use function substr;
+use function ucfirst;
 
 abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToString, HasBroadcastChannel, Jsonable, JsonSerializable, QueueableEntity, Stringable, Transient, UrlRoutable
 {

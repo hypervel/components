@@ -14,6 +14,8 @@ use Hypervel\Support\Collection;
 use IteratorAggregate;
 use Override;
 
+use function is_null;
+
 class ResourceCollection extends JsonResource implements Countable, IteratorAggregate
 {
     use CollectsResources;

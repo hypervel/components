@@ -18,6 +18,20 @@ use Hypervel\Support\Collection;
 use InvalidArgumentException;
 use JsonException;
 
+use function array_filter;
+use function array_push;
+use function array_values;
+use function count;
+use function is_array;
+use function is_string;
+use function is_subclass_of;
+use function json_encode;
+use function max;
+use function mb_strtolower;
+use function preg_split;
+use function str_contains;
+use function strlen;
+
 class ToolSearch
 {
     protected int $maxToolCalls;

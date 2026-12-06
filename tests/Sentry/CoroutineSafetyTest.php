@@ -30,7 +30,9 @@ use Sentry\Tracing\SpanStatus;
 use Sentry\Tracing\TransactionContext;
 use Swoole\Coroutine\Channel;
 
+use function count;
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class CoroutineSafetyTest extends TestCase
 {

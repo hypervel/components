@@ -12,6 +12,9 @@ use Hypervel\Support\Facades\Config;
 use LogicException;
 use RuntimeException;
 
+use function array_merge;
+use function is_string;
+
 class SlackChannel
 {
     /**

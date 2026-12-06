@@ -7,6 +7,9 @@ namespace Hypervel\Database\Schema;
 use Override;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 
+use function array_merge;
+use function preg_match;
+
 class MariaDbSchemaState extends MySqlSchemaState
 {
     /**

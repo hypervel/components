@@ -15,6 +15,9 @@ use Hypervel\Tenancy\Integrations\NestedSet\TenantNestedSetBuilder;
 use Hypervel\Tenancy\Observers\TenantScopedObserver;
 use Hypervel\Tenancy\TenancyManager;
 
+use function in_array;
+use function is_a;
+
 /**
  * Keep a tenant-owned nested set as one tree per tenant.
  *

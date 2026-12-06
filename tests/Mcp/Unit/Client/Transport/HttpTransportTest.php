@@ -33,6 +33,11 @@ use Throwable;
 use function Hypervel\Coroutine\parallel;
 use function Hypervel\Tests\Mcp\Fixtures\legacyEndpoint;
 use function Hypervel\Tests\Mcp\Fixtures\sseStream;
+use function implode;
+use function json_decode;
+use function json_encode;
+use function str_starts_with;
+use function strtolower;
 
 class HttpTransportTest extends TestCase
 {

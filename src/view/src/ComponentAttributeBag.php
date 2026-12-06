@@ -21,6 +21,21 @@ use IteratorAggregate;
 use JsonSerializable;
 use Stringable;
 
+use function array_filter;
+use function array_key_exists;
+use function array_map;
+use function array_merge;
+use function array_unique;
+use function implode;
+use function is_bool;
+use function is_null;
+use function is_numeric;
+use function is_object;
+use function is_string;
+use function str_replace;
+use function str_starts_with;
+use function trim;
+
 class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate, JsonSerializable, Htmlable, Stringable
 {
     use Conditionable;

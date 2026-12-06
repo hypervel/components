@@ -9,6 +9,9 @@ use Hypervel\Ai\Streaming\Events\Citation;
 use Hypervel\Ai\Streaming\Events\TextDelta;
 use Hypervel\Tests\TestCase;
 
+use function time;
+use function uniqid;
+
 class CitationTest extends TestCase
 {
     public function testCombineCollectsTheSourcesARunCited(): void

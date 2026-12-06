@@ -15,7 +15,19 @@ use Hypervel\Testing\ParallelTesting;
 use JsonException;
 use ReflectionMethod;
 
+use function array_keys;
+use function count;
+use function dirname;
+use function file_exists;
+use function file_put_contents;
+use function glob;
 use function Hypervel\Coroutine\parallel;
+use function is_dir;
+use function json_encode;
+use function stream_wrapper_unregister;
+use function strpos;
+use function substr_count;
+use function usleep;
 
 class FoundationViteFontsTest extends TestCase
 {

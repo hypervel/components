@@ -10,6 +10,9 @@ use Hypervel\Session\CookieSessionHandler;
 use Hypervel\Tests\TestCase;
 
 use function Hypervel\Coroutine\parallel;
+use function serialize;
+use function time;
+use function usleep;
 
 class CookieSessionHandlerCoroutineSafetyTest extends TestCase
 {

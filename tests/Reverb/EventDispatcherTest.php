@@ -25,6 +25,8 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Swoole\Server;
 
+use function array_replace;
+
 class EventDispatcherTest extends ReverbTestCase
 {
     public function testCanPublishAnEventWhenEnabled(): void

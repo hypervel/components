@@ -32,6 +32,13 @@ use Sentry\Tracing\Transaction;
 use Sentry\Tracing\TransactionContext;
 use Throwable;
 
+use function array_key_last;
+use function array_pop;
+use function count;
+use function is_float;
+use function is_int;
+use function mt_getrandmax;
+use function mt_rand;
 use function sprintf;
 
 /**
@@ -621,7 +628,7 @@ class Hub implements HubInterface
      */
     private function isValidSampleRate(mixed $sampleRate): bool
     {
-        if (! \is_float($sampleRate) && ! \is_int($sampleRate)) {
+        if (! is_float($sampleRate) && ! is_int($sampleRate)) {
             return false;
         }
 

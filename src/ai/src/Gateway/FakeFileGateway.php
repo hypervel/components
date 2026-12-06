@@ -14,6 +14,11 @@ use Hypervel\Ai\Responses\StoredFileResponse;
 use Hypervel\Support\Attributes\TestsOnly;
 use RuntimeException;
 
+use function call_user_func;
+use function is_array;
+use function is_null;
+use function is_string;
+
 class FakeFileGateway implements FileGateway
 {
     protected int $currentResponseIndex = 0;

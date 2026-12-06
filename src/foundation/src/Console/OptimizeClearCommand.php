@@ -10,6 +10,8 @@ use Hypervel\Support\ServiceProvider;
 use Hypervel\Support\Stringable;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function trim;
+
 #[AsCommand(name: 'optimize:clear')]
 class OptimizeClearCommand extends Command
 {

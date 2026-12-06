@@ -18,7 +18,15 @@ use Symfony\Component\Mercure\Jwt\TokenFactoryInterface;
 use Symfony\Component\Mercure\Jwt\WebTokenFactory;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
+use function base64_decode;
 use function Hypervel\Support\enum_value;
+use function method_exists;
+use function parse_url;
+use function sprintf;
+use function str_starts_with;
+use function strlen;
+use function strtolower;
+use function substr;
 
 trait CreatesMercureDrivers
 {

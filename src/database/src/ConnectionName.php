@@ -6,6 +6,10 @@ namespace Hypervel\Database;
 
 use InvalidArgumentException;
 
+use function str_ends_with;
+use function strlen;
+use function substr;
+
 final readonly class ConnectionName
 {
     public const string READ = 'read';

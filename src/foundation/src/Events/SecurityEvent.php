@@ -8,6 +8,9 @@ use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Security\SecurityEvent as SecurityEventContract;
 use Hypervel\Support\CarbonImmutable;
 
+use function array_diff_key;
+use function array_filter;
+
 /**
  * The event captures occurred_at, ip_address, user_agent and request_id at
  * creation. Event details cannot override these keys, even when a request

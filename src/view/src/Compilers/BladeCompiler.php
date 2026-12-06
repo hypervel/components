@@ -24,6 +24,37 @@ use Hypervel\View\View;
 use InvalidArgumentException;
 use ParseError;
 
+use function array_last;
+use function array_reverse;
+use function bin2hex;
+use function call_user_func;
+use function count;
+use function explode;
+use function hash;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_numeric;
+use function ltrim;
+use function method_exists;
+use function preg_match;
+use function preg_match_all;
+use function preg_replace_callback;
+use function random_bytes;
+use function str_contains;
+use function str_ends_with;
+use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function strpos;
+use function substr;
+use function substr_replace;
+use function token_get_all;
+use function touch;
+use function trim;
+use function ucfirst;
+
 class BladeCompiler extends Compiler implements CompilerInterface
 {
     use Concerns\CompilesAuthorizations;

@@ -19,6 +19,13 @@ use Hypervel\SdkGenerator\OpenApi\YamlLoader;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_key_exists;
+use function array_map;
+use function dirname;
+use function json_encode;
+use function str_starts_with;
+use function symlink;
+
 class ReferenceResolverTest extends TestCase
 {
     public function testOperationReferenceStubsDoNotDeclareIdentifiersFromTheirSiblings(): void

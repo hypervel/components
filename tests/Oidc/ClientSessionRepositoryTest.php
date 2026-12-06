@@ -26,6 +26,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use RuntimeException;
 
+use function str_repeat;
+
 class ClientSessionRepositoryTest extends FeatureTestCase
 {
     use VerifiesDoubles;

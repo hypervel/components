@@ -17,6 +17,10 @@ use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 
+use function array_key_exists;
+use function base64_encode;
+use function json_decode;
+
 class EmbeddingTest extends TestCase
 {
     /**

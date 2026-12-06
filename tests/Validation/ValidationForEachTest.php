@@ -12,6 +12,8 @@ use Hypervel\Validation\Rule;
 use Hypervel\Validation\Validator;
 use RuntimeException;
 
+use function array_keys;
+
 class ValidationForEachTest extends TestCase
 {
     public function testForEachCallbacksCanProperlySegmentRules(): void

@@ -8,6 +8,13 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Support\LazyCollection;
 use stdClass;
 
+use function array_last;
+use function array_merge;
+use function array_pop;
+use function count;
+use function end;
+use function is_countable;
+
 trait ManagesLoops
 {
     /**

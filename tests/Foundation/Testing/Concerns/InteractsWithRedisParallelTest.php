@@ -18,6 +18,10 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
 
+use function array_key_exists;
+use function getenv;
+use function putenv;
+
 class InteractsWithRedisParallelTest extends TestCase
 {
     use VerifiesDoubles;

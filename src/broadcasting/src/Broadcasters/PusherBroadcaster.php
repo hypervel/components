@@ -15,6 +15,12 @@ use Pusher\ApiErrorException;
 use Pusher\Pusher;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
+use function is_string;
+use function json_decode;
+use function method_exists;
+use function sprintf;
+use function str_starts_with;
+
 class PusherBroadcaster extends Broadcaster
 {
     use UsePusherChannelConventions;

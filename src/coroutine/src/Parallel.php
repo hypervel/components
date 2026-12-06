@@ -14,6 +14,11 @@ use Hypervel\Engine\Exceptions\RunningInNonCoroutineException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_keys;
+use function count;
+use function get_class;
+use function is_array;
+use function is_null;
 use function sprintf;
 
 class Parallel

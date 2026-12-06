@@ -29,7 +29,29 @@ use InvalidArgumentException;
 use ReflectionMethod;
 use RuntimeException;
 
+use function array_diff;
+use function array_fill;
+use function array_filter;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_unique;
+use function array_values;
 use function blank;
+use function call_user_func;
+use function count;
+use function filter_var;
+use function get_class;
+use function implode;
+use function in_array;
+use function json_encode;
+use function ltrim;
+use function method_exists;
+use function min;
+use function preg_match;
+use function str_starts_with;
+use function substr;
 
 /**
  * Database search engine implementation.

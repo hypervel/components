@@ -6,6 +6,11 @@ namespace Hypervel\Tests\Redis\Fixtures;
 
 use Redis;
 
+use function array_merge;
+use function compact;
+use function count;
+use function is_array;
+
 /**
  * Fake Redis client for testing SCAN/HSCAN operations with proper reference parameter handling.
  *

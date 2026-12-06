@@ -11,6 +11,15 @@ use Hypervel\Mcp\Enums\ProtocolVersion;
 use RuntimeException;
 use Throwable;
 
+use function array_key_exists;
+use function array_shift;
+use function array_unshift;
+use function is_array;
+use function is_int;
+use function is_string;
+use function json_decode;
+use function json_encode;
+
 class FakeTransport implements Transport, UsesProtocol
 {
     public bool $connected = false;

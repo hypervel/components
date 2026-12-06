@@ -14,6 +14,12 @@ use Hypervel\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
+use function array_column;
+use function array_filter;
+use function array_merge;
+use function in_array;
+use function ksort;
+
 #[RequiresPhpExtension('pdo_pgsql')]
 class TablePartitioningTest extends PostgresTestCase
 {

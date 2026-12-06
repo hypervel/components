@@ -31,6 +31,11 @@ use Hypervel\Tests\Data\Fixtures\SimpleData;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SplObjectStorage;
 
+use function array_map;
+use function json_encode;
+use function strtolower;
+use function strtoupper;
+
 class MagicalCreationTest extends TestCase
 {
     /**

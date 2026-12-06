@@ -14,6 +14,11 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use stdClass;
 
+use function array_keys;
+use function array_map;
+use function property_exists;
+use function serialize;
+
 class CacheArrayStoreTest extends TestCase
 {
     public function testItemsCanBeSetAndRetrieved(): void

@@ -10,6 +10,10 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function implode;
+use function preg_match;
+use function preg_quote;
+
 class ResolvedDestinationTest extends TestCase
 {
     #[DataProvider('targetPorts')]

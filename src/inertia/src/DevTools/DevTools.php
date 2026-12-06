@@ -7,6 +7,9 @@ namespace Hypervel\Inertia\DevTools;
 use Hypervel\Http\Request;
 use Hypervel\Support\Arr;
 
+use function array_filter;
+use function array_values;
+
 class DevTools
 {
     /**

@@ -23,6 +23,11 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_column;
+use function array_filter;
+use function dirname;
+use function str_starts_with;
+
 class DatabaseOutboxPublicationTest extends TestCase
 {
     use VerifiesDoubles;

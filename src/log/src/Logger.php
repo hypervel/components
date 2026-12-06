@@ -18,6 +18,13 @@ use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Stringable;
 
+use function array_diff_key;
+use function array_flip;
+use function array_replace;
+use function is_array;
+use function method_exists;
+use function var_export;
+
 class Logger implements LoggerInterface
 {
     use Conditionable;

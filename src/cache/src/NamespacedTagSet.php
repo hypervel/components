@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Cache;
 
+use function array_map;
+use function implode;
+
 /**
  * Base for tag sets whose tags namespace the item keyspace.
  *

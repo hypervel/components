@@ -13,6 +13,17 @@ use Hypervel\SdkGenerator\OpenApi\Model\SchemaDirection;
 use Hypervel\SdkGenerator\OpenApi\Model\SchemaGroup;
 use Hypervel\SdkGenerator\OpenApi\Normalization\SchemaNormalizer;
 
+use function array_fill_keys;
+use function array_key_exists;
+use function array_keys;
+use function array_pop;
+use function array_push;
+use function array_reverse;
+use function array_unshift;
+use function count;
+use function in_array;
+use function ksort;
+
 class SchemaResolver
 {
     /** @var array<string, Schema> */

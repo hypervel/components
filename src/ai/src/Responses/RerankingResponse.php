@@ -15,6 +15,8 @@ use IteratorAggregate;
 use JsonSerializable;
 use Traversable;
 
+use function count;
+
 class RerankingResponse implements Arrayable, Countable, IteratorAggregate, JsonSerializable
 {
     use HasRawResponse;

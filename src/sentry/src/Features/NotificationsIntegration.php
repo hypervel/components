@@ -18,6 +18,13 @@ use Sentry\SentrySdk;
 use Sentry\Tracing\SpanContext;
 use Sentry\Tracing\SpanStatus;
 
+use function array_pop;
+use function end;
+use function get_class;
+use function is_numeric;
+use function is_object;
+use function is_string;
+
 class NotificationsIntegration extends Feature
 {
     use TracksPushedScopesAndSpans;

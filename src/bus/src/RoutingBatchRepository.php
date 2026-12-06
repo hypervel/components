@@ -10,6 +10,7 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Database\ConnectionResolverInterface;
 use InvalidArgumentException;
 
+use function array_any;
 use function Hypervel\Support\enum_value;
 
 class RoutingBatchRepository extends DatabaseBatchRepository

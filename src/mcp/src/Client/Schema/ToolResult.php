@@ -8,6 +8,12 @@ use Hypervel\Mcp\Exceptions\ClientException;
 use Hypervel\Support\Arr;
 use Stringable;
 
+use function array_filter;
+use function array_values;
+use function implode;
+use function is_bool;
+use function is_string;
+
 class ToolResult implements Stringable
 {
     /**
@@ -37,15 +43,15 @@ class ToolResult implements Stringable
         $structuredContent = Arr::get($result, 'structuredContent');
         $meta = Arr::get($result, '_meta');
 
-        if (! is_array($content) || ! is_bool($isError)) {
+        if (! \is_array($content) || ! is_bool($isError)) {
             throw new ClientException('Invalid tools/call result from server.');
         }
 
         return new self(
             content: array_values(array_filter($content, is_array(...))),
             isError: $isError,
-            structuredContent: is_array($structuredContent) ? $structuredContent : null,
-            meta: is_array($meta) ? $meta : null,
+            structuredContent: \is_array($structuredContent) ? $structuredContent : null,
+            meta: \is_array($meta) ? $meta : null,
         );
     }
 

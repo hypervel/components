@@ -12,6 +12,10 @@ use Hypervel\Foundation\Console\EventListCommand;
 use Hypervel\Support\Facades\Artisan;
 use Hypervel\Testing\ParallelTesting;
 
+use function dirname;
+use function json_decode;
+use function json_encode;
+
 class EventListCommandTest extends \Hypervel\Testbench\TestCase
 {
     public $dispatcher;

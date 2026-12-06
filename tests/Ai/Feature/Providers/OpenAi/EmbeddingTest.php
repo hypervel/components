@@ -15,6 +15,8 @@ use Hypervel\Http\Client\Response;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 
+use function json_decode;
+
 class EmbeddingTest extends TestCase
 {
     /**

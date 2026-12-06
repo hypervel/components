@@ -11,6 +11,12 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Fluent;
 use Stringable;
 
+use function call_user_func;
+use function explode;
+use function is_bool;
+use function is_callable;
+use function is_string;
+
 class ConditionalRules
 {
     /**

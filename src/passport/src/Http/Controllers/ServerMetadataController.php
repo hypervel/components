@@ -9,6 +9,8 @@ use Hypervel\Http\Request;
 use Hypervel\Passport\ServerFactory;
 use Hypervel\Passport\ServerMetadata;
 
+use function rtrim;
+
 class ServerMetadataController
 {
     /**

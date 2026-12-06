@@ -21,6 +21,8 @@ use PDO;
 use Throwable;
 use UnitEnum;
 
+use function spl_object_id;
+
 /**
  * Database connection resolver for the testing environment.
  *

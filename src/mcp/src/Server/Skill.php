@@ -22,6 +22,29 @@ use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 use Throwable;
 
+use function array_map;
+use function basename;
+use function count;
+use function explode;
+use function filesize;
+use function hash;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_dir;
+use function is_file;
+use function method_exists;
+use function preg_match;
+use function rawurldecode;
+use function realpath;
+use function rtrim;
+use function sort;
+use function sprintf;
+use function str_ends_with;
+use function str_starts_with;
+use function strlen;
+use function substr;
+
 /**
  * @implements Arrayable<array<string, mixed>>
  */
@@ -284,7 +307,7 @@ abstract class Skill implements Arrayable
      */
     protected function uriFor(array $frontmatter): string
     {
-        $uri = $this->resolveAttribute(Uri::class)->value ?? 'skill://' . rawurlencode($frontmatter['name']) . '/SKILL.md';
+        $uri = $this->resolveAttribute(Uri::class)->value ?? 'skill://' . \rawurlencode($frontmatter['name']) . '/SKILL.md';
 
         if (! str_ends_with($uri, '/SKILL.md') || rawurldecode(basename(substr($uri, 0, -strlen('/SKILL.md')))) !== $frontmatter['name']) {
             throw new InvalidArgumentException("The skill URI [{$uri}] must end with [/{$frontmatter['name']}/SKILL.md].");

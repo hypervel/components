@@ -19,6 +19,10 @@ use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\DTORequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_merge_recursive;
+use function dirname;
+use function json_encode;
+
 class FixtureDataTest extends TestCase
 {
     /**

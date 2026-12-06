@@ -27,9 +27,14 @@ use Hypervel\Tests\Ai\Fixtures\Agents\ToolUsingAgent;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_key_exists;
+use function base64_encode;
 use function Hypervel\Ai\agent;
 use function Hypervel\Tests\Ai\Fixtures\fakeOpenAiResponse;
 use function Hypervel\Tests\Ai\Fixtures\fakeOpenAiToolCallResponse;
+use function json_decode;
+use function str_contains;
+use function str_starts_with;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';
 

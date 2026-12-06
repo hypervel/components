@@ -16,7 +16,11 @@ use Hypervel\Tests\Mcp\Fixtures\Client\FakeTransport;
 use Hypervel\Tests\Mcp\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_merge;
+use function base64_encode;
 use function Hypervel\Tests\Mcp\Fixtures\initializeResponse;
+use function json_decode;
+use function json_encode;
 
 class ResourcesTest extends TestCase
 {

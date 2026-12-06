@@ -43,6 +43,11 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 use UnitEnum;
 
+use function class_alias;
+use function class_exists;
+use function func_get_args;
+use function json_encode;
+
 class QueueSyncQueueTest extends TestCase
 {
     use VerifiesDoubles;

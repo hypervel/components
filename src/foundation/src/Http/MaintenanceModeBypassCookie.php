@@ -7,6 +7,16 @@ namespace Hypervel\Foundation\Http;
 use Hypervel\Support\CarbonImmutable;
 use Symfony\Component\HttpFoundation\Cookie;
 
+use function base64_decode;
+use function base64_encode;
+use function hash_equals;
+use function hash_hmac;
+use function is_array;
+use function is_numeric;
+use function is_string;
+use function json_decode;
+use function json_encode;
+
 class MaintenanceModeBypassCookie
 {
     /**

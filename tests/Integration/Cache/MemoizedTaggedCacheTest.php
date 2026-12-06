@@ -19,6 +19,8 @@ use Hypervel\Support\Facades\Event;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 
+use function array_map;
+
 #[WithConfig('cache.default', 'redis')]
 class MemoizedTaggedCacheTest extends TestCase
 {

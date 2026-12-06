@@ -9,6 +9,10 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Traits\Conditionable;
 
+use function array_merge;
+use function is_null;
+use function is_string;
+
 class Envelope
 {
     use Conditionable;

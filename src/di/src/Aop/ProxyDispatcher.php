@@ -9,6 +9,14 @@ use Hypervel\Container\Container;
 use Hypervel\Support\SplPriorityQueue;
 use ValueError;
 
+use function array_merge;
+use function array_reverse;
+use function array_slice;
+use function count;
+use function is_int;
+use function max;
+use function min;
+
 class ProxyDispatcher
 {
     /**

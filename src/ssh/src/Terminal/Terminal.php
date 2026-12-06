@@ -11,6 +11,17 @@ use Hypervel\Ssh\Exceptions\SshException;
 use Hypervel\Ssh\Exceptions\TimeoutException;
 use Throwable;
 
+use function feof;
+use function fread;
+use function fwrite;
+use function is_int;
+use function is_resource;
+use function is_string;
+use function ssh2_shell_resize;
+use function stream_get_meta_data;
+use function strlen;
+use function substr;
+
 class Terminal
 {
     /**

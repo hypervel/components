@@ -22,6 +22,8 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function array_replace;
+
 class HttpWebhookDispatcherTest extends ReverbTestCase
 {
     public function testDispatchesJobForAllowedEvent(): void

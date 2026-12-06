@@ -11,7 +11,9 @@ use Hypervel\Support\Collection;
 use InvalidArgumentException;
 use UnitEnum;
 
+use function constant;
 use function Hypervel\Support\enum_from;
+use function is_subclass_of;
 
 class AsEnumCollection implements RequestCastable
 {

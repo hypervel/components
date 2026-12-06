@@ -22,6 +22,9 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\BufferedOutput;
 use UnexpectedValueException;
 
+use function array_merge;
+use function array_replace;
+
 class DatabaseDbCommandTest extends TestCase
 {
     use VerifiesDoubles;

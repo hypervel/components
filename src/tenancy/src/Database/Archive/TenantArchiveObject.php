@@ -6,6 +6,18 @@ namespace Hypervel\Tenancy\Database\Archive;
 
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 
+use function array_all;
+use function explode;
+use function ltrim;
+use function preg_match;
+use function sprintf;
+use function str_contains;
+use function str_ends_with;
+use function str_starts_with;
+use function strcmp;
+use function strlen;
+use function substr;
+
 final readonly class TenantArchiveObject
 {
     /**

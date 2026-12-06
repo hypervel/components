@@ -58,6 +58,8 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function array_replace;
+
 class HttpServerInstrumentationTest extends TestCase
 {
     use CountsMetricDataPoints;

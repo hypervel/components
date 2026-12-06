@@ -21,6 +21,8 @@ use stdClass;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function gc_collect_cycles;
+
 class LeaseTest extends TestCase
 {
     use VerifiesDoubles;

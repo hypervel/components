@@ -7,6 +7,8 @@ namespace Hypervel\Doctor\Results;
 use Hypervel\Contracts\Support\Arrayable;
 use JsonSerializable;
 
+use function array_map;
+
 /**
  * @implements Arrayable<array<string, mixed>>
  */

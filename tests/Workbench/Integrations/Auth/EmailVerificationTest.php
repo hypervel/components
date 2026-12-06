@@ -11,6 +11,8 @@ use Hypervel\Support\Facades\URL;
 use Hypervel\Tests\Workbench\Integrations\TestCase;
 use Workbench\Database\Factories\UserFactory;
 
+use function sha1;
+
 class EmailVerificationTest extends TestCase
 {
     use RefreshDatabase;

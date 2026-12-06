@@ -15,6 +15,18 @@ use RuntimeException;
 use SplFileInfo;
 use Symfony\Component\Finder\Finder;
 
+use function array_key_exists;
+use function array_merge;
+use function basename;
+use function date_default_timezone_set;
+use function dirname;
+use function file_exists;
+use function ksort;
+use function mb_internal_encoding;
+use function realpath;
+use function str_replace;
+use function trim;
+
 class LoadConfiguration
 {
     /**

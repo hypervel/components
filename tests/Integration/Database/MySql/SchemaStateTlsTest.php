@@ -14,6 +14,16 @@ use Pdo\Mysql;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 
+use function array_replace;
+use function filter_var;
+use function getenv;
+use function openssl_csr_new;
+use function openssl_csr_sign;
+use function openssl_pkey_export_to_file;
+use function openssl_pkey_new;
+use function openssl_x509_export_to_file;
+use function rtrim;
+
 #[RequiresDatabase('mysql', '>=8.0.16')]
 class SchemaStateTlsTest extends MySqlTestCase
 {

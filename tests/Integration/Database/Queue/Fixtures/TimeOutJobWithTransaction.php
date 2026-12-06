@@ -10,6 +10,8 @@ use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Support\Facades\DB;
 
+use function sleep;
+
 class TimeOutJobWithTransaction implements ShouldQueue
 {
     use InteractsWithQueue;

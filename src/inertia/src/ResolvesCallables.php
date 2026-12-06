@@ -6,6 +6,9 @@ namespace Hypervel\Inertia;
 
 use Hypervel\Support\Facades\App;
 
+use function is_callable;
+use function is_object;
+
 trait ResolvesCallables
 {
     /**

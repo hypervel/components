@@ -13,6 +13,9 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Swoole\Coroutine as SwooleCoroutine;
 
+use function array_map;
+use function array_sum;
+
 class PendingConnectionCreateFailureTest extends TestCase
 {
     protected bool $runTestsInCoroutine = false;

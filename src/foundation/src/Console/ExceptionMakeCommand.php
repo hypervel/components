@@ -9,6 +9,7 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function class_exists;
 use function Hypervel\Prompts\confirm;
 
 #[AsCommand(name: 'make:exception')]

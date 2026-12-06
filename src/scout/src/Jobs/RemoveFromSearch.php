@@ -12,6 +12,9 @@ use Hypervel\Foundation\Queue\Queueable;
 use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Scout\Traits\ConfiguresJobOptions;
 
+use function array_map;
+use function is_string;
+
 /**
  * Queue job that removes models from the search index.
  */

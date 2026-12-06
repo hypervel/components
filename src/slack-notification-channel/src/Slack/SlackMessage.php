@@ -18,6 +18,16 @@ use Hypervel\Support\Traits\Conditionable;
 use JsonException;
 use LogicException;
 
+use function array_filter;
+use function array_key_exists;
+use function array_map;
+use function array_merge;
+use function array_push;
+use function count;
+use function json_decode;
+use function json_encode;
+use function rawurlencode;
+
 class SlackMessage implements Arrayable
 {
     use Conditionable;

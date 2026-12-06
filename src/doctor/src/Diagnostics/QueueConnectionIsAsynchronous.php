@@ -12,6 +12,8 @@ use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\ActiveDrivers;
 use Hypervel\Doctor\Support\Configured;
 
+use function in_array;
+
 class QueueConnectionIsAsynchronous extends Diagnostic
 {
     public string $name = 'Queue runs asynchronously';

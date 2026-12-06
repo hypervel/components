@@ -12,6 +12,9 @@ use Hypervel\Engine\Channel;
 use LogicException;
 use Throwable;
 
+use function max;
+use function usleep;
+
 class ClientCallClient implements ClientInterface
 {
     public bool $connected = true;

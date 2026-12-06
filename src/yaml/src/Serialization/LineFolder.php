@@ -8,6 +8,13 @@ use Closure;
 use Hypervel\Yaml\Enums\FoldMode;
 use Hypervel\Yaml\Options\DumpOptions;
 
+use function max;
+use function ord;
+use function str_contains;
+use function strlen;
+use function strspn;
+use function substr;
+
 class LineFolder
 {
     /**

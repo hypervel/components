@@ -9,6 +9,12 @@ use Hypervel\Data\Support\DataClass;
 use Hypervel\Data\Support\DataMethod;
 use Hypervel\Data\Support\DataProperty;
 
+use function array_key_exists;
+use function array_keys;
+use function count;
+use function get_debug_type;
+use function implode;
+
 class CannotCreateData extends Exception
 {
     /**

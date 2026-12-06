@@ -8,6 +8,10 @@ use Hypervel\PHPStan\Rules\Validation\NoPipeSeparatedValidationRulesRule;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 
+use function array_map;
+use function explode;
+use function implode;
+
 /** @extends RuleTestCase<NoPipeSeparatedValidationRulesRule> */
 class NoPipeSeparatedValidationRulesRuleTest extends RuleTestCase
 {

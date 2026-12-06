@@ -8,6 +8,9 @@ use Hypervel\Console\Command;
 use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function file_exists;
+use function is_link;
+
 #[AsCommand(name: 'storage:link')]
 class StorageLinkCommand extends Command
 {

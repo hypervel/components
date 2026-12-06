@@ -15,6 +15,10 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Pdp\TopLevelDomains;
 
+use function dirname;
+use function iterator_to_array;
+use function str_replace;
+
 class CurrentTopLevelDomainListTest extends TestCase
 {
     use VerifiesDoubles;

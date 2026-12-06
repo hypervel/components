@@ -14,6 +14,11 @@ use Hypervel\Routing\Router;
 use Hypervel\Support\Uri;
 use LogicException;
 
+use function array_keys;
+use function array_unique;
+use function array_values;
+use function rtrim;
+
 class ProviderMetadata implements Arrayable
 {
     /**

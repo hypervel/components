@@ -6,6 +6,14 @@ namespace Hypervel\ObjectPool;
 
 use InvalidArgumentException;
 
+use function array_diff;
+use function array_key_exists;
+use function array_keys;
+use function implode;
+use function is_finite;
+use function is_float;
+use function is_int;
+
 final readonly class PoolOptions
 {
     public const float DEFAULT_POOL_IDLE_TIMEOUT = 300.0;

@@ -6,6 +6,10 @@ namespace Hypervel\Foundation\Testing\Concerns;
 
 use ErrorException;
 
+use function error_reporting;
+use function in_array;
+use function set_error_handler;
+
 trait InteractsWithDeprecationHandling
 {
     /**

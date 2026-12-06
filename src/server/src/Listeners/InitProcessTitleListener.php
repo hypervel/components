@@ -10,6 +10,9 @@ use Hypervel\Core\Events\OnManagerStart;
 use Hypervel\Core\Events\OnStart;
 use Hypervel\ServerProcess\Events\BeforeProcessHandle;
 
+use function cli_set_process_title;
+use function implode;
+
 class InitProcessTitleListener
 {
     protected string $dot = '.';

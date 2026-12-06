@@ -10,6 +10,8 @@ use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\Fixtures\Agents\AssistantAgent;
 use Hypervel\Tests\Ai\TestCase;
 
+use function array_map;
+
 class ProviderToolCallsTest extends TestCase
 {
     /**

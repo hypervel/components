@@ -17,6 +17,9 @@ use Hypervel\Yaml\Yaml;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function json_decode;
+use function str_repeat;
+
 class StringFormatterTest extends TestCase
 {
     #[DataProvider('strings')]

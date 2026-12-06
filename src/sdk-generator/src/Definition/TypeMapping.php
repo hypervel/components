@@ -12,6 +12,16 @@ use Hypervel\Yaml\BigInteger;
 use InvalidArgumentException;
 use stdClass;
 
+use function array_key_exists;
+use function array_keys;
+use function implode;
+use function is_string;
+use function preg_match;
+use function serialize;
+use function str_starts_with;
+use function trim;
+use function usort;
+
 class TypeMapping
 {
     /** @var list<array{kind: 'extension'|'format'|'pointer'|'schema', selector: string, type: ExternalType|string, source: ?string, file: ?string, value: mixed}> */

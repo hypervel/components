@@ -9,6 +9,12 @@ use Hypervel\Tests\ConnectionPool\Fixtures\BorrowRateTrackerStub;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_fill_keys;
+use function array_sum;
+use function hrtime;
+use function intdiv;
+use function range;
+
 class BorrowRateTrackerTest extends TestCase
 {
     public function testDefaultClockUsesMonotonicSeconds(): void

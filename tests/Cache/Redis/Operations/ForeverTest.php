@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Cache\Redis\Operations;
 use Hypervel\Tests\Cache\Redis\RedisCacheTestCase;
 use RedisException;
 
+use function serialize;
+
 /**
  * Tests for the Forever operation.
  */

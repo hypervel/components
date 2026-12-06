@@ -17,6 +17,10 @@ use ReflectionClass;
 use ReflectionProperty;
 use stdClass;
 
+use function get_class;
+use function is_object;
+use function method_exists;
+
 class Tags
 {
     protected const string CONTEXT_KEY = '__horizon.tags';

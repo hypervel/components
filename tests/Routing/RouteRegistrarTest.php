@@ -21,6 +21,8 @@ use Hypervel\Tests\Routing\RoutingTestCase;
 use InvalidArgumentException;
 use Stringable;
 
+use function ltrim;
+
 class RouteRegistrarTest extends RoutingTestCase
 {
     protected Router $router;

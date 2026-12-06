@@ -6,6 +6,8 @@ namespace Hypervel\Foundation\Testing;
 
 use Exception;
 
+use function method_exists;
+
 trait WithoutEvents
 {
     /**

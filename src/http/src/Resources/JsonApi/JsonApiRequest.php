@@ -8,6 +8,15 @@ use Hypervel\Http\Request;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 
+use function array_key_exists;
+use function array_keys;
+use function explode;
+use function implode;
+use function is_null;
+use function is_string;
+use function max;
+use function str_contains;
+
 class JsonApiRequest extends Request
 {
     /**

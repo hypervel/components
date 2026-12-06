@@ -14,6 +14,13 @@ use Hypervel\Scout\Jobs\MakeRangeSearchable;
 use Hypervel\Scout\Scout;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function filter_var;
+use function in_array;
+use function is_int;
+use function is_string;
+use function max;
+use function preg_match;
+
 /**
  * Import the given model into the search index via chunked, queued jobs.
  */

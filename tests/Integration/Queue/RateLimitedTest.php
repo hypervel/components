@@ -17,6 +17,9 @@ use Hypervel\RateLimiter\Unlimited;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Testbench\TestCase;
 
+use function serialize;
+use function unserialize;
+
 class RateLimitedTest extends TestCase
 {
     public function testUnlimitedJobsAreExecuted(): void

@@ -8,6 +8,10 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Notifications\Notification;
 use RuntimeException;
 
+use function get_class;
+use function is_array;
+use function method_exists;
+
 class DatabaseChannel
 {
     /**

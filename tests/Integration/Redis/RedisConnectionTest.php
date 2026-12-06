@@ -16,6 +16,21 @@ use Hypervel\Testbench\TestCase;
 use Redis as PhpRedis;
 use RedisCluster;
 
+use function array_column;
+use function array_filter;
+use function array_find_key;
+use function array_flip;
+use function array_intersect_key;
+use function array_keys;
+use function array_push;
+use function array_replace;
+use function array_reverse;
+use function array_unique;
+use function array_values;
+use function defined;
+use function ksort;
+use function sort;
+
 class RedisConnectionTest extends TestCase
 {
     use InteractsWithRedis;

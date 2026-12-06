@@ -20,6 +20,17 @@ use Hypervel\Support\Str;
 use RuntimeException;
 use Throwable;
 
+use function array_diff;
+use function array_filter;
+use function array_intersect;
+use function array_unique;
+use function array_values;
+use function implode;
+use function in_array;
+use function is_string;
+use function parse_url;
+use function rtrim;
+
 class OAuthRegisterController
 {
     /**

@@ -35,6 +35,13 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 
+use function array_column;
+use function array_map;
+use function base64_encode;
+use function file_put_contents;
+use function json_encode;
+use function str_repeat;
+
 function textGateway(): object
 {
     return new class extends BedrockTextGateway {

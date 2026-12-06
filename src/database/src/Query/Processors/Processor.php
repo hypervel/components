@@ -6,6 +6,9 @@ namespace Hypervel\Database\Query\Processors;
 
 use Hypervel\Database\Query\Builder;
 
+use function array_map;
+use function is_numeric;
+
 class Processor
 {
     /**

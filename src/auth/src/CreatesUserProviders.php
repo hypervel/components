@@ -9,7 +9,10 @@ use Hypervel\Database\ConnectionResolverInterface;
 use InvalidArgumentException;
 use UnitEnum;
 
+use function call_user_func;
 use function Hypervel\Support\enum_value;
+use function is_int;
+use function is_null;
 
 trait CreatesUserProviders
 {

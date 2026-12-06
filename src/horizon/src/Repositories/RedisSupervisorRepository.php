@@ -12,6 +12,12 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\CarbonImmutable;
 use stdClass;
 
+use function array_merge;
+use function count;
+use function explode;
+use function implode;
+use function json_decode;
+
 class RedisSupervisorRepository implements SupervisorRepository
 {
     use UsesClusterAwarePipeline;

@@ -31,6 +31,28 @@ use RuntimeException;
 use Throwable;
 use UnitEnum;
 
+use function array_column;
+use function array_fill_keys;
+use function array_filter;
+use function array_keys;
+use function array_values;
+use function call_user_func;
+use function count;
+use function filter_var;
+use function is_callable;
+use function is_null;
+use function is_object;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function max;
+use function method_exists;
+use function min;
+use function rtrim;
+use function sprintf;
+use function str_ends_with;
+use function strlen;
+
 class SqsQueue extends Queue implements QueueContract, ClearableQueue, PublishesOutboxMessages
 {
     use EnqueuesPreparedBatches;

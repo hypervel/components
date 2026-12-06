@@ -15,6 +15,11 @@ use Hypervel\Yaml\Nodes\CopyContext;
 use Hypervel\Yaml\Nodes\Node;
 use InvalidArgumentException;
 
+use function array_keys;
+use function get_object_vars;
+use function is_array;
+use function iterator_to_array;
+
 class NodeTest extends TestCase
 {
     public function testCopiesOwnedNodesAndMetadataWhilePreservingSharedIdentity(): void

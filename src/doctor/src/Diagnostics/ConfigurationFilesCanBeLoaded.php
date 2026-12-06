@@ -12,6 +12,9 @@ use Hypervel\Doctor\Results\Message;
 use Symfony\Component\Finder\Finder;
 use Throwable;
 
+use function is_dir;
+use function sprintf;
+
 class ConfigurationFilesCanBeLoaded extends Diagnostic
 {
     public string $name = 'Config files load';

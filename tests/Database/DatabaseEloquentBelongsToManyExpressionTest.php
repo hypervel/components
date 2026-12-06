@@ -15,6 +15,8 @@ use Hypervel\Database\Schema\Builder;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function str_starts_with;
+
 class DatabaseEloquentBelongsToManyExpressionTest extends TestCase
 {
     /**

@@ -12,6 +12,15 @@ use Hypervel\Ssh\Support\EndpointParser;
 use Hypervel\Ssh\Support\StreamBridge;
 use Throwable;
 
+use function array_keys;
+use function is_resource;
+use function is_string;
+use function ssh2_send_eof;
+use function stream_socket_accept;
+use function stream_socket_get_name;
+use function stream_socket_server;
+use function swoole_last_error;
+
 class LocalForward
 {
     /**

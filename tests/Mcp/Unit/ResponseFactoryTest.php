@@ -10,6 +10,8 @@ use Hypervel\Mcp\Server\Content\StructuredContentText;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 
+use function json_encode;
+
 class ResponseFactoryTest extends TestCase
 {
     public function testCreatesAFactoryWithASingleResponse(): void

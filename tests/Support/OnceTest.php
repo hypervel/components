@@ -8,8 +8,16 @@ use Hypervel\Support\Once;
 use Hypervel\Tests\TestCase;
 use stdClass;
 
+use function array_map;
+use function count;
+use function gc_collect_cycles;
+use function get_debug_type;
 use function Hypervel\Coroutine\parallel;
 use function Hypervel\Coroutine\run;
+use function mt_rand;
+use function range;
+use function sort;
+use function spl_object_id;
 
 class OnceTest extends TestCase
 {

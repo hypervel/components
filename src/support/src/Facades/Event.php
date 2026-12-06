@@ -8,6 +8,8 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Testing\Fakes\EventFake;
 
+use function in_array;
+
 /**
  * @method static \Closure createClassListener(array|string $listener, bool $wildcard = false)
  * @method static TResult defer<TResult>((callable(): TResult) $callback, null|string[] $events = null)

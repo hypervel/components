@@ -10,6 +10,15 @@ use Hypervel\Http\Request;
 use Hypervel\Support\Attributes\BootOnly;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_filter;
+use function array_values;
+use function is_array;
+use function is_callable;
+use function is_null;
+use function is_string;
+use function parse_url;
+use function preg_quote;
+
 class TrustHosts
 {
     // Never matches; keeps trusted-host validation enabled when no hosts are trusted.

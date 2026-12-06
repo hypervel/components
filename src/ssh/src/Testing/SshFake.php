@@ -19,6 +19,8 @@ use Hypervel\Support\Collection;
 use PHPUnit\Framework\Assert as PHPUnit;
 use RuntimeException;
 
+use function is_string;
+
 class SshFake implements Driver
 {
     /**

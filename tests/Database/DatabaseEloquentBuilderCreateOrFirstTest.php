@@ -15,6 +15,12 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_map;
+use function implode;
+use function sprintf;
+use function strtok;
+
 class DatabaseEloquentBuilderCreateOrFirstTest extends TestCase
 {
     /**

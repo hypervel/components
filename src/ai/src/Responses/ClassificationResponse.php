@@ -18,6 +18,8 @@ use JsonSerializable;
 use LogicException;
 use Traversable;
 
+use function count;
+
 class ClassificationResponse implements Arrayable, ArrayAccess, Countable, IteratorAggregate, JsonSerializable
 {
     use HasRawResponse;

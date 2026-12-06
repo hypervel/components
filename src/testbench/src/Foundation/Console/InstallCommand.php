@@ -14,10 +14,18 @@ use Hypervel\Testbench\Foundation\Console\Actions\GeneratesFile;
 use LogicException;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function array_key_exists;
+use function array_keys;
+use function array_values;
 use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Prompts\confirm;
 use function Hypervel\Prompts\select;
 use function Hypervel\Testbench\package_path;
+use function is_string;
+use function rtrim;
+use function sprintf;
+use function str_replace;
+use function trim;
 
 #[AsCommand(name: 'package:install', description: 'Setup Workbench for package development')]
 class InstallCommand extends Command

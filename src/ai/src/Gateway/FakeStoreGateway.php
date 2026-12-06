@@ -20,6 +20,12 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
 use RuntimeException;
 
+use function array_values;
+use function call_user_func;
+use function is_array;
+use function is_null;
+use function is_string;
+
 class FakeStoreGateway implements StoreGateway, ListsStoreFiles
 {
     /**

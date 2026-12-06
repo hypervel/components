@@ -13,6 +13,9 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function hash;
+use function strlen;
+
 class CacheTokenRepositoryTest extends TestCase
 {
     use VerifiesDoubles;

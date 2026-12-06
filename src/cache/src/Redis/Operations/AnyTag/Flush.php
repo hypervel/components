@@ -7,6 +7,9 @@ namespace Hypervel\Cache\Redis\Operations\AnyTag;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
+use function array_map;
+use function count;
+
 /**
  * Flush scanned tag members without deleting concurrently added memberships.
  *

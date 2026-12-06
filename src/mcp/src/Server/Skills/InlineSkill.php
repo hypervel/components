@@ -10,6 +10,14 @@ use ReflectionMethod;
 use Stringable;
 use Symfony\Component\Yaml\Yaml;
 
+use function array_keys;
+use function array_map;
+use function array_sum;
+use function count;
+use function preg_match;
+use function sort;
+use function sprintf;
+
 class InlineSkill extends Skill
 {
     /**
@@ -70,7 +78,7 @@ class InlineSkill extends Skill
             default => null,
         };
 
-        if ($contents === null || strlen($contents) > self::MAX_SIZE) {
+        if ($contents === null || \strlen($contents) > self::MAX_SIZE) {
             throw new InvalidArgumentException("The skill file [{$file}] is not readable.");
         }
 

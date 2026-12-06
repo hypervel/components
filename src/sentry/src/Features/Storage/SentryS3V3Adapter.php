@@ -7,6 +7,9 @@ namespace Hypervel\Sentry\Features\Storage;
 use Hypervel\Contracts\ObjectPool\InvalidatesPool;
 use Hypervel\Filesystem\AwsS3V3Adapter;
 
+use function compact;
+use function func_get_args;
+
 class SentryS3V3Adapter extends AwsS3V3Adapter implements DecoratedFilesystem, InvalidatesPool
 {
     use FilesystemAdapterDecorator;

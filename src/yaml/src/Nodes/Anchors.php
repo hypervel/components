@@ -9,6 +9,10 @@ use Hypervel\Yaml\Yaml;
 use InvalidArgumentException;
 use SplObjectStorage;
 
+use function mb_check_encoding;
+use function preg_match;
+use function sprintf;
+
 class Anchors
 {
     /** @var array<string, int> */

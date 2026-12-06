@@ -8,7 +8,9 @@ use Hypervel\Coroutine\Channel\Manager as ChannelManager;
 use Hypervel\Engine\Channel;
 use Hypervel\Tests\TestCase;
 
+use function count;
 use function Hypervel\Coroutine\go;
+use function usleep;
 
 class ChannelManagerTest extends TestCase
 {

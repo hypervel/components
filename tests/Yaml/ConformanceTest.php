@@ -21,6 +21,21 @@ use Hypervel\Yaml\Yaml;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
 use stdClass;
 
+use function array_column;
+use function array_is_list;
+use function array_map;
+use function array_push;
+use function basename;
+use function count;
+use function get_object_vars;
+use function in_array;
+use function is_array;
+use function is_file;
+use function is_float;
+use function is_int;
+use function json_decode;
+use function property_exists;
+
 class ConformanceTest extends TestCase
 {
     #[DataProviderExternal(ConformanceSuite::class, 'cases')]

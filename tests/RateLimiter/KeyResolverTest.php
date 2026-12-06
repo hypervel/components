@@ -14,6 +14,8 @@ use Hypervel\RateLimiter\SlidingWindow;
 use Hypervel\Tests\TestCase;
 use Stringable;
 
+use function array_unique;
+
 enum KeyResolverKey: int
 {
     case One = 1;

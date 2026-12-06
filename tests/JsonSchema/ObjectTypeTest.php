@@ -9,6 +9,10 @@ use Hypervel\JsonSchema\JsonSchemaTypeFactory;
 use Hypervel\Tests\TestCase;
 use stdClass;
 
+use function array_keys;
+use function json_decode;
+use function json_encode;
+
 class ObjectTypeTest extends TestCase
 {
     public function testItMayNotHaveProperties(): void

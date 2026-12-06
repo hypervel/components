@@ -32,6 +32,8 @@ use Pheanstalk\Values\JobStats;
 use RuntimeException;
 use stdClass;
 
+use function json_encode;
+
 class PooledJobWorkerTest extends TestCase
 {
     use VerifiesDoubles;

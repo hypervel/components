@@ -19,6 +19,8 @@ use Hypervel\Passport\Passport;
 use Hypervel\Passport\ServerFactory;
 use League\OAuth2\Server\Exception\OAuthServerException;
 
+use function in_array;
+
 class UserInfoController
 {
     /**

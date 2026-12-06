@@ -15,6 +15,17 @@ use InvalidArgumentException;
 use JsonSerializable;
 use Traversable;
 
+use function array_pad;
+use function array_values;
+use function implode;
+use function is_a;
+use function is_array;
+use function is_callable;
+use function is_null;
+use function is_string;
+use function iterator_to_array;
+use function json_last_error_msg;
+
 class AsEncryptedCollection implements Castable
 {
     /**

@@ -22,6 +22,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 
+use function array_replace;
+
 class ClearCommandTest extends IntegrationTestCase
 {
     use VerifiesDoubles;

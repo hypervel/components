@@ -24,7 +24,10 @@ use Sentry\Tracing\TransactionSource;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
+use function ltrim;
 use function Sentry\continueTrace;
+use function sprintf;
+use function strtoupper;
 
 /**
  * @internal

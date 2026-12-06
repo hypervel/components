@@ -10,6 +10,8 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Swoole\Coroutine as SwooleCoroutine;
 
+use function swoole_strerror;
+
 class CoroutineCreateFailureTest extends TestCase
 {
     protected bool $runTestsInCoroutine = false;

@@ -22,6 +22,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use ReflectionProperty;
 
+use function dirname;
 use function Hypervel\Testbench\load_migration_paths;
 
 #[WithMigration]

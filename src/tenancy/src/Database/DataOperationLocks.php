@@ -14,6 +14,12 @@ use Hypervel\Tenancy\Database\Archive\TenantArchivePath;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
 
+use function hash_final;
+use function hash_init;
+use function hash_update;
+use function pack;
+use function strlen;
+
 class DataOperationLocks
 {
     /**

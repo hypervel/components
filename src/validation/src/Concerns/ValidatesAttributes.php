@@ -46,6 +46,83 @@ use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use ValueError;
 
+use function abs;
+use function array_any;
+use function array_combine;
+use function array_diff_key;
+use function array_fill_keys;
+use function array_filter;
+use function array_first;
+use function array_is_list;
+use function array_key_exists;
+use function array_map;
+use function array_merge;
+use function array_pad;
+use function array_reduce;
+use function array_replace;
+use function array_slice;
+use function array_unique;
+use function array_values;
+use function base64_decode;
+use function base64_encode;
+use function checkdate;
+use function class_exists;
+use function constant;
+use function count;
+use function date_parse;
+use function dns_get_record;
+use function end;
+use function explode;
+use function filter_var;
+use function get_debug_type;
+use function get_resource_id;
+use function getimagesize;
+use function gettype;
+use function in_array;
+use function is_a;
+use function is_array;
+use function is_bool;
+use function is_countable;
+use function is_finite;
+use function is_float;
+use function is_infinite;
+use function is_int;
+use function is_nan;
+use function is_null;
+use function is_numeric;
+use function is_object;
+use function is_resource;
+use function is_scalar;
+use function is_string;
+use function max;
+use function mb_check_encoding;
+use function mb_chr;
+use function mb_convert_case;
+use function mb_list_encodings;
+use function mb_strlen;
+use function method_exists;
+use function pack;
+use function parse_url;
+use function preg_match;
+use function preg_quote;
+use function property_exists;
+use function range;
+use function reset;
+use function rtrim;
+use function serialize;
+use function spl_object_id;
+use function sprintf;
+use function sscanf;
+use function str_contains;
+use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function strpbrk;
+use function strtolower;
+use function strtotime;
+use function strtr;
+use function timezone_identifiers_list;
+use function trim;
 use function with;
 
 trait ValidatesAttributes
@@ -1409,7 +1486,7 @@ trait ValidatesAttributes
 
         static::$encodingNames ??= array_fill_keys(array_map(mb_strtolower(...), mb_list_encodings()), true);
 
-        if (! isset(static::$encodingNames[mb_strtolower($parameters[0])])) {
+        if (! isset(static::$encodingNames[\mb_strtolower($parameters[0])])) {
             throw new InvalidArgumentException("Validation rule encoding parameter [{$parameters[0]}] is not a valid encoding.");
         }
 

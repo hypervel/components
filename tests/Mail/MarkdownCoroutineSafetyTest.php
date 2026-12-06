@@ -32,7 +32,11 @@ use Hypervel\View\FileViewFinder;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function call_user_func;
 use function Hypervel\Coroutine\parallel;
+use function is_null;
+use function str_starts_with;
+use function usleep;
 
 class MarkdownCoroutineSafetyTest extends TestCase
 {

@@ -7,6 +7,9 @@ namespace Hypervel\SdkGenerator\OpenApi\Model;
 use Generator;
 use Hypervel\SdkGenerator\Definition\ExternalTypeMapping;
 
+use function array_pop;
+use function array_reverse;
+
 readonly class SchemaNode
 {
     /**

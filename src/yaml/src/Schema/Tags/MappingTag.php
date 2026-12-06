@@ -7,6 +7,9 @@ namespace Hypervel\Yaml\Schema\Tags;
 use Hypervel\Yaml\Nodes\Mapping;
 use stdClass;
 
+use function array_is_list;
+use function is_array;
+
 class MappingTag extends CollectionTag
 {
     /**

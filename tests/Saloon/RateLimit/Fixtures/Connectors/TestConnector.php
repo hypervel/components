@@ -10,6 +10,8 @@ use Hypervel\RateLimiter\Cooldown;
 use Hypervel\Saloon\Http\PendingRequest;
 use Hypervel\Saloon\RateLimit\Traits\HasRateLimits;
 
+use function in_array;
+
 // The store comes from the saloon.rate_limiter.store configuration instead of the constructor, and the limits to
 // wait for replace upstream's sleep() on each limit.
 class TestConnector extends BaseConnector

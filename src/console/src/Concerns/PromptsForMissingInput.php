@@ -14,6 +14,9 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
 use function Hypervel\Prompts\text;
+use function is_array;
+use function is_null;
+use function lcfirst;
 
 trait PromptsForMissingInput
 {

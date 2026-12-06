@@ -6,6 +6,10 @@ namespace Hypervel\SchemaParser\Parsing;
 
 use Hypervel\SchemaParser\ParseException;
 
+use function count;
+use function strlen;
+use function substr;
+
 /**
  * The tokens of one statement, read in runs and never past its terminator.
  *

@@ -40,6 +40,9 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use stdClass;
 
+use function json_encode;
+use function serialize;
+
 class CallQueuedHandlerTest extends TestCase
 {
     use VerifiesDoubles;

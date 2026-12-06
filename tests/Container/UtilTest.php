@@ -9,6 +9,9 @@ use Hypervel\Tests\TestCase;
 use ReflectionParameter;
 use stdClass;
 
+use function serialize;
+use function unserialize;
+
 class UtilTest extends TestCase
 {
     public function testUnwrapIfClosure(): void

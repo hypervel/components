@@ -20,6 +20,7 @@ use Throwable;
 use UnitEnum;
 
 use function Hypervel\Support\enum_value;
+use function is_null;
 
 /**
  * Tagged cache for any-mode tag semantics.

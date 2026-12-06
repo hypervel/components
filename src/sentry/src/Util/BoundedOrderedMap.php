@@ -8,6 +8,12 @@ use Closure;
 use Generator;
 use InvalidArgumentException;
 
+use function array_key_exists;
+use function array_reverse;
+use function count;
+use function key;
+use function reset;
+
 /**
  * @template T
  *

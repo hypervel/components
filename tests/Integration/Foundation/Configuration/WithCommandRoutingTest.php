@@ -11,6 +11,9 @@ use Hypervel\Support\Facades\Facade;
 use Hypervel\Testbench\TestCase;
 use ReflectionProperty;
 
+use function count;
+use function range;
+
 class WithCommandRoutingTest extends TestCase
 {
     /**

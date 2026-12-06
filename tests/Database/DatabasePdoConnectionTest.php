@@ -37,6 +37,17 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 use WeakReference;
 
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function count;
+use function error_reporting;
+use function iterator_to_array;
+use function restore_error_handler;
+use function set_error_handler;
+use function str_starts_with;
+use function trigger_error;
+
 class DatabasePdoConnectionTest extends TestCase
 {
     use VerifiesDoubles;

@@ -17,6 +17,9 @@ use Hypervel\Yaml\Yaml;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_key_last;
+use function iterator_to_array;
+
 class ScalarTokensTest extends TestCase
 {
     public function testCreationDoesNotResolveNumericOrBooleanSpellings(): void

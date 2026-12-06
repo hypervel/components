@@ -21,6 +21,12 @@ use Monolog\LogRecord;
 use Override;
 use RuntimeException;
 
+use function array_merge;
+use function file_put_contents;
+use function is_file;
+use function serialize;
+use function trim;
+
 class ContextTest extends TestCase
 {
     protected string $logPath;

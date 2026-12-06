@@ -31,6 +31,11 @@ use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionClass;
 use UnitEnum;
 
+use function restore_error_handler;
+use function serialize;
+use function set_error_handler;
+use function unserialize;
+
 class DatabaseEloquentModelAttributesTest extends TestCase
 {
     protected function setUp(): void

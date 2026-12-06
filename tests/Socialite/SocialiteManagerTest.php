@@ -29,6 +29,10 @@ use ReflectionProperty;
 use Swoole\Coroutine\Channel;
 
 use function Hypervel\Coroutine\parallel;
+use function parse_str;
+use function parse_url;
+use function urlencode;
+use function usleep;
 
 class SocialiteManagerTest extends TestCase
 {

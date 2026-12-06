@@ -58,6 +58,18 @@ use JsonException;
 use stdClass;
 use Throwable;
 
+use function array_is_list;
+use function array_key_exists;
+use function explode;
+use function in_array;
+use function is_array;
+use function is_iterable;
+use function is_subclass_of;
+use function json_decode;
+use function json_last_error;
+use function str_contains;
+use function strspn;
+
 /**
  * @mixin PendingTestResponse
  */

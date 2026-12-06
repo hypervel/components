@@ -20,6 +20,17 @@ use SplObjectStorage;
 use stdClass;
 use UnitEnum;
 
+use function array_is_list;
+use function array_key_first;
+use function array_pop;
+use function count;
+use function get_debug_type;
+use function is_array;
+use function is_iterable;
+use function is_object;
+use function spl_object_id;
+use function sprintf;
+
 class CreateContext
 {
     private int $depth = 0;

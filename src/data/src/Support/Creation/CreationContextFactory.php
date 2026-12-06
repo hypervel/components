@@ -28,6 +28,9 @@ use Hypervel\Support\Enumerable;
 use Hypervel\Support\LazyCollection;
 use Traversable;
 
+use function array_push;
+use function array_replace;
+
 /**
  * @template TData of BaseData
  */

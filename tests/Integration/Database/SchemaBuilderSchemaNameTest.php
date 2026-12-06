@@ -11,6 +11,9 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function in_array;
+
 class SchemaBuilderSchemaNameTest extends DatabaseTestCase
 {
     protected function setUp(): void

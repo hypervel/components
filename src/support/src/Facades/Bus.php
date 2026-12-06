@@ -10,6 +10,10 @@ use Hypervel\Foundation\Bus\PendingChain;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Testing\Fakes\BusFake;
 
+use function array_shift;
+use function func_get_args;
+use function is_array;
+
 /**
  * @method static \Hypervel\Bus\PendingBatch batch(mixed $jobs)
  * @method static void bulk(iterable $jobs)

@@ -10,6 +10,7 @@ use Hypervel\Http\Request;
 use Hypervel\Tests\TestCase;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class RequestContextTest extends TestCase
 {

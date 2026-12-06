@@ -9,6 +9,8 @@ use Hypervel\Notifications\Support\TransportSnapshot;
 use Hypervel\Queue\SerializesModels;
 use Throwable;
 
+use function array_key_exists;
+
 trait SerializesTransport
 {
     use SerializesModels {

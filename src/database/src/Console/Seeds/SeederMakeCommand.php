@@ -8,6 +8,11 @@ use Hypervel\Console\GeneratorCommand;
 use Hypervel\Support\Str;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function is_dir;
+use function is_file;
+use function str_replace;
+use function trim;
+
 #[AsCommand(name: 'make:seeder')]
 class SeederMakeCommand extends GeneratorCommand
 {

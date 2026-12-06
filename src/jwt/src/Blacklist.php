@@ -11,6 +11,10 @@ use Hypervel\Jwt\Exceptions\TokenInvalidException;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Facades\Date;
 
+use function ceil;
+use function is_int;
+use function is_string;
+
 class Blacklist implements BlacklistContract
 {
     /**

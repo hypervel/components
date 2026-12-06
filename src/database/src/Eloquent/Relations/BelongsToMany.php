@@ -30,7 +30,22 @@ use Hypervel\Support\StrCache;
 use InvalidArgumentException;
 use SortDirection;
 
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function array_unique;
+use function class_exists;
+use function count;
+use function explode;
+use function get_class;
 use function Hypervel\Support\enum_value;
+use function is_array;
+use function is_null;
+use function is_string;
+use function str_contains;
+use function str_starts_with;
+use function strlen;
+use function substr;
 
 /**
  * @template TRelatedModel of Model

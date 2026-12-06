@@ -22,6 +22,7 @@ use RuntimeException;
 
 use function Hypervel\Coroutine\parallel;
 use function Hypervel\Tests\Ai\Fixtures\fakeGroqResponse;
+use function str_repeat;
 
 require_once __DIR__ . '/../Fixtures/helpers.php';
 

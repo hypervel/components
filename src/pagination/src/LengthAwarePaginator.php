@@ -16,6 +16,15 @@ use IteratorAggregate;
 use JsonException;
 use JsonSerializable;
 
+use function array_filter;
+use function array_merge;
+use function ceil;
+use function function_exists;
+use function is_array;
+use function json_encode;
+use function max;
+use function rtrim;
+
 /**
  * @template TKey of array-key
  *

@@ -11,6 +11,12 @@ use Hypervel\Http\Client\Factory as HttpClientFactory;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Stringable;
 
+use function explode;
+use function sha1;
+use function str_contains;
+use function strtoupper;
+use function substr;
+
 class NotPwnedVerifier implements UncompromisedVerifier
 {
     /**

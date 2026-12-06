@@ -8,6 +8,9 @@ use Hypervel\Redis\RedisConnection;
 use Redis;
 use RedisException;
 
+use function count;
+use function is_int;
+
 /**
  * Flush (delete) Redis keys matching a pattern.
  *

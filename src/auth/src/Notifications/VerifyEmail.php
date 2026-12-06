@@ -14,6 +14,9 @@ use Hypervel\Support\Facades\Config;
 use Hypervel\Support\Facades\Lang;
 use Hypervel\Support\Facades\URL;
 
+use function call_user_func;
+use function sha1;
+
 class VerifyEmail extends Notification
 {
     /**

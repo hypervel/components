@@ -6,6 +6,8 @@ namespace Hypervel\Ai\Concerns;
 
 use Hypervel\Support\Collection;
 
+use function trim;
+
 trait JoinsReasoning
 {
     /**

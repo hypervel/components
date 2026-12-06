@@ -12,6 +12,11 @@ use Hypervel\Support\Str;
 use Hypervel\Support\Traits\ReadsClassAttributes;
 use Throwable;
 
+use function get_class;
+use function hash;
+use function max;
+use function method_exists;
+
 class DebounceLock
 {
     use ReadsClassAttributes;

@@ -18,6 +18,10 @@ use Hypervel\Tests\Integration\Horizon\Feature\Fixtures\Jobs\ConditionallyFailin
 use Hypervel\Tests\Integration\Horizon\Feature\Fixtures\Jobs\FailingJob;
 use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
 
+use function json_decode;
+use function json_encode;
+use function serialize;
+
 class RetryJobTest extends IntegrationTestCase
 {
     /**

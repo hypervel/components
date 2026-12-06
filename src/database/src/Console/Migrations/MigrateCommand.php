@@ -14,7 +14,12 @@ use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Throwable;
 
+use function array_filter;
+use function array_keys;
 use function Hypervel\Prompts\confirm;
+use function implode;
+use function is_file;
+use function sprintf;
 
 #[AsCommand(name: 'migrate')]
 class MigrateCommand extends BaseCommand implements Isolatable

@@ -6,6 +6,8 @@ namespace Hypervel\Saloon\Traits\RequestProperties;
 
 use InvalidArgumentException;
 
+use function intdiv;
+
 trait HasDelay
 {
     /**

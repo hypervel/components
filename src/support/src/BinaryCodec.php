@@ -9,6 +9,15 @@ use InvalidArgumentException;
 use Symfony\Component\Uid\Ulid;
 use Symfony\Component\Uid\Uuid;
 
+use function array_keys;
+use function array_unique;
+use function array_values;
+use function in_array;
+use function is_string;
+use function mb_check_encoding;
+use function str_contains;
+use function strlen;
+
 class BinaryCodec
 {
     private const array BUILT_IN_FORMATS = ['uuid', 'ulid'];

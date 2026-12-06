@@ -11,6 +11,9 @@ use Hypervel\Queue\ListenerOptions;
 use Hypervel\Support\Stringable;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function explode;
+use function sprintf;
+
 #[AsCommand(name: 'queue:listen')]
 class ListenCommand extends Command
 {

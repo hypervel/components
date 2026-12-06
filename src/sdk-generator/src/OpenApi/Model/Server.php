@@ -7,6 +7,8 @@ namespace Hypervel\SdkGenerator\OpenApi\Model;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 use Psr\Http\Message\UriInterface;
 
+use function rtrim;
+
 readonly class Server
 {
     /**

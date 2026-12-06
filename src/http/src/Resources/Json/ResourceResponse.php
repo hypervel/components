@@ -10,6 +10,10 @@ use Hypervel\Http\JsonResponse;
 use Hypervel\Http\Request;
 use Hypervel\Support\Collection;
 
+use function array_key_exists;
+use function array_merge_recursive;
+use function get_class;
+
 class ResourceResponse implements Responsable
 {
     /**

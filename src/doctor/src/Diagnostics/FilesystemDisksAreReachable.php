@@ -15,6 +15,12 @@ use Hypervel\Support\Facades\Storage;
 use RuntimeException;
 use Throwable;
 
+use function is_dir;
+use function is_readable;
+use function is_string;
+use function sprintf;
+use function trim;
+
 class FilesystemDisksAreReachable extends Diagnostic
 {
     public string $name = 'Filesystem disks connect';

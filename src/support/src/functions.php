@@ -16,6 +16,15 @@ use Symfony\Component\Process\PhpExecutableFinder;
 use Throwable;
 use UnitEnum;
 
+use function ceil;
+use function defined;
+use function filter_var;
+use function floor;
+use function intdiv;
+use function is_float;
+use function is_int;
+use function round;
+
 /**
  * Determine the PHP Binary.
  */

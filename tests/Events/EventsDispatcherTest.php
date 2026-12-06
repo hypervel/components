@@ -30,6 +30,11 @@ use ReflectionClass;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function class_exists;
+use function count;
+use function is_array;
+use function ksort;
+
 class EventsDispatcherTest extends TestCase
 {
     protected function setUp(): void

@@ -14,6 +14,12 @@ use Hypervel\Http\Client\ConnectionException;
 use Hypervel\Http\Client\RequestException;
 use Throwable;
 
+use function ctype_digit;
+use function in_array;
+use function is_string;
+use function str_contains;
+use function strtolower;
+
 trait HandlesFailoverErrors
 {
     /**

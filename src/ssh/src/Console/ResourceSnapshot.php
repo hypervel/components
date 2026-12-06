@@ -7,6 +7,13 @@ namespace Hypervel\Ssh\Console;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Ssh\Pool\PoolManager;
 
+use function count;
+use function is_dir;
+use function is_readable;
+use function memory_get_peak_usage;
+use function memory_get_usage;
+use function preg_match;
+
 final readonly class ResourceSnapshot
 {
     /**

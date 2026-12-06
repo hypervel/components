@@ -12,6 +12,8 @@ use Sentry\Integration\IntegrationInterface;
 use Sentry\SentrySdk;
 use Sentry\State\Scope;
 
+use function in_array;
+
 /**
  * Adds log context data to Sentry events.
  */

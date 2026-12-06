@@ -9,11 +9,16 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Process\Process;
 
+use function dirname;
 use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Support\php_binary;
 use function Hypervel\Testbench\package_path;
 use function Hypervel\Testbench\testbench_path;
 use function Hypervel\Testbench\testbench_relative_path;
+use function implode;
+use function realpath;
+use function sprintf;
+use function var_export;
 
 class PackagePathTest extends TestCase
 {

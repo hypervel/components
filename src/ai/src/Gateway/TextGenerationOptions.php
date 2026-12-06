@@ -19,6 +19,10 @@ use Hypervel\Support\ClassMetadataCache;
 use Laravel\SerializableClosure\SerializableClosure;
 use ReflectionClass;
 
+use function get_object_vars;
+use function in_array;
+use function method_exists;
+
 class TextGenerationOptions
 {
     /** @var array<int, object|string> */

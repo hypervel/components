@@ -30,6 +30,8 @@ use InvalidArgumentException;
 use RuntimeException;
 use stdClass;
 
+use function array_replace;
+
 class ActivityLoggerTest extends TestCase
 {
     protected string $activityDescription = 'My activity';

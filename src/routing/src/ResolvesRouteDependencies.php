@@ -12,6 +12,11 @@ use ReflectionMethod;
 use ReflectionParameter;
 use stdClass;
 
+use function array_splice;
+use function array_values;
+use function is_null;
+use function method_exists;
+
 trait ResolvesRouteDependencies
 {
     /**

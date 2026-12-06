@@ -13,6 +13,8 @@ use Hypervel\View\Component;
 use Hypervel\View\View;
 use Stringable;
 
+use function array_map;
+
 /**
  * @template TComponent of Component = Component
  *

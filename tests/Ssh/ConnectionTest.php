@@ -40,6 +40,30 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function array_key_first;
+use function array_shift;
+use function dirname;
+use function file_put_contents;
+use function fseek;
+use function ftell;
+use function fwrite;
+use function ini_set;
+use function is_dir;
+use function is_file;
+use function is_int;
+use function is_resource;
+use function lstat;
+use function ltrim;
+use function print_r;
+use function rewind;
+use function str_ends_with;
+use function str_repeat;
+use function str_starts_with;
+use function stream_get_contents;
+use function stream_wrapper_unregister;
+use function strlen;
+use function substr;
+
 class ConnectionTest extends TestCase
 {
     use VerifiesDoubles;

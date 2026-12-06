@@ -6,6 +6,9 @@ namespace Hypervel\Ai\Gateway\Concerns;
 
 use InvalidArgumentException;
 
+use function in_array;
+use function rawurlencode;
+
 trait EncodesResourceIds
 {
     /**

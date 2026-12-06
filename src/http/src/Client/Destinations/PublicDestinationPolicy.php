@@ -10,6 +10,25 @@ use Psr\Http\Message\UriInterface;
 use Swoole\Coroutine\System;
 use Symfony\Component\HttpFoundation\IpUtils;
 
+use function array_unique;
+use function array_values;
+use function filter_var;
+use function hrtime;
+use function in_array;
+use function inet_ntop;
+use function inet_pton;
+use function is_array;
+use function is_finite;
+use function min;
+use function preg_match;
+use function rtrim;
+use function sort;
+use function str_ends_with;
+use function str_starts_with;
+use function strlen;
+use function strtolower;
+use function substr;
+
 class PublicDestinationPolicy implements DestinationPolicy
 {
     /** @var list<string> */

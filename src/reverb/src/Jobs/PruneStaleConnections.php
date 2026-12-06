@@ -16,6 +16,8 @@ use Hypervel\Reverb\Servers\Hypervel\ConnectionLifecycle;
 use Hypervel\Reverb\Servers\Hypervel\WebSocketHandler;
 use Throwable;
 
+use function json_encode;
+
 class PruneStaleConnections
 {
     use Dispatchable;

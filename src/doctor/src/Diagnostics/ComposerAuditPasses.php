@@ -12,6 +12,12 @@ use Hypervel\Doctor\Support\Details;
 use Hypervel\Support\Facades\Process;
 use Hypervel\Support\Str;
 
+use function count;
+use function is_array;
+use function is_file;
+use function json_decode;
+use function sprintf;
+
 class ComposerAuditPasses extends Diagnostic
 {
     public string $name = 'Composer audit passes';

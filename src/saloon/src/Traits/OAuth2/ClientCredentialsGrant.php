@@ -16,6 +16,9 @@ use Hypervel\Saloon\Http\Response;
 use Hypervel\Saloon\Http\UrlResolver;
 use SensitiveParameter;
 
+use function implode;
+use function serialize;
+
 /**
  * @phpstan-require-extends Connector
  * @phpstan-ignore trait.unused (user-facing OAuth 2 trait)

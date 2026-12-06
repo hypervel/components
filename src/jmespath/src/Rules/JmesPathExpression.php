@@ -10,6 +10,8 @@ use Hypervel\Contracts\Validation\ValidationRule;
 use Hypervel\JmesPath\ExpressionLimits;
 use Hypervel\JmesPath\Factory;
 
+use function is_string;
+
 class JmesPathExpression implements ValidationRule
 {
     /**

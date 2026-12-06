@@ -10,6 +10,9 @@ use Hypervel\Yaml\Position;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function str_repeat;
+use function strlen;
+
 class LineCounterTest extends TestCase
 {
     public function testFindsLinesAndBothColumnFormatsAtByteOffsets(): void

@@ -23,7 +23,36 @@ use PhpToken;
 use RuntimeException;
 use Throwable;
 
+use function array_filter;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_reverse;
+use function array_shift;
+use function array_slice;
+use function array_splice;
+use function array_values;
+use function basename;
+use function count;
+use function dirname;
+use function explode;
+use function file_put_contents;
+use function fwrite;
+use function glob;
 use function Hypervel\Filesystem\glob_quote;
+use function in_array;
+use function is_array;
+use function is_dir;
+use function is_file;
+use function preg_match;
+use function preg_quote;
+use function rtrim;
+use function str_contains;
+use function str_starts_with;
+use function strlen;
+use function strtolower;
+use function substr;
+use function substr_replace;
 
 require dirname(__DIR__, 2) . '/vendor/autoload.php';
 

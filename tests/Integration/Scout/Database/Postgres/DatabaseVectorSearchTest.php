@@ -16,6 +16,12 @@ use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
 use Hypervel\Tests\Scout\ScoutTestCase;
 
+use function array_keys;
+use function json_encode;
+use function range;
+use function str_contains;
+use function version_compare;
+
 #[RequiresDatabase('pgsql')]
 class DatabaseVectorSearchTest extends ScoutTestCase
 {

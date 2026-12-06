@@ -9,6 +9,8 @@ use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 use Redis;
 
+use function in_array;
+
 /**
  * Store an item in the cache indefinitely with all tag tracking.
  *

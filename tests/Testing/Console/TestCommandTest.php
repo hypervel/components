@@ -26,7 +26,31 @@ use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Tester\CommandTester;
 use Throwable;
 
+use function array_filter;
+use function array_key_exists;
+use function array_values;
+use function basename;
+use function bin2hex;
+use function dirname;
+use function file_put_contents;
+use function function_exists;
+use function getenv;
+use function glob;
 use function Hypervel\Testbench\package_path;
+use function implode;
+use function is_dir;
+use function is_file;
+use function is_string;
+use function posix_geteuid;
+use function preg_match;
+use function putenv;
+use function random_bytes;
+use function realpath;
+use function str_starts_with;
+use function strlen;
+use function substr;
+use function symlink;
+use function sys_get_temp_dir;
 
 class TestCommandTest extends TestCase
 {

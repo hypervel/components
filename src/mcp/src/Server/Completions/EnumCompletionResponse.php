@@ -8,6 +8,11 @@ use BackedEnum;
 use InvalidArgumentException;
 use UnitEnum;
 
+use function array_map;
+use function array_slice;
+use function count;
+use function enum_exists;
+
 class EnumCompletionResponse extends CompletionResponse
 {
     /**

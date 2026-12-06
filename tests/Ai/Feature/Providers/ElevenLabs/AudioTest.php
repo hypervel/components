@@ -16,6 +16,12 @@ use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function base64_encode;
+use function json_decode;
+use function parse_str;
+use function parse_url;
+use function str_starts_with;
+
 class AudioTest extends TestCase
 {
     /**

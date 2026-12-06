@@ -18,6 +18,11 @@ use JMac\Testing\Matching\Argument;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_keys;
+use function array_unique;
+use function array_values;
+use function json_decode;
+
 class ClaimResolverTest extends TestCase
 {
     use VerifiesDoubles;

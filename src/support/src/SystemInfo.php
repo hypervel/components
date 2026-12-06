@@ -4,6 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Support;
 
+use function file_exists;
+use function ini_get;
+use function preg_match;
+use function preg_match_all;
+use function shell_exec;
+use function str_contains;
+use function strtolower;
+use function trim;
+
 /**
  * System information utilities for benchmarking and diagnostics.
  *

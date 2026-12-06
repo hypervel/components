@@ -7,6 +7,15 @@ namespace Hypervel\JmesPath;
 use Closure;
 use InvalidArgumentException;
 
+use function array_map;
+use function array_values;
+use function count;
+use function explode;
+use function in_array;
+use function preg_match;
+use function str_ends_with;
+use function substr;
+
 /**
  * A JMESPath function's name and signature, with the callback that implements an extension.
  *

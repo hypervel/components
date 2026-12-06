@@ -20,6 +20,10 @@ use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Input\InputInterface;
 use WeakMap;
 
+use function array_filter;
+use function array_merge;
+use function is_int;
+
 class ConsoleIntegration extends Feature
 {
     use TracksPushedScopesAndSpans;

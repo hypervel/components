@@ -8,6 +8,8 @@ use Hypervel\Contracts\Auth\Authenticatable as AuthenticatableContract;
 use Hypervel\Contracts\Auth\UserProvider;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 
+use function is_null;
+
 /**
  * These methods are typically the same across all guards.
  *

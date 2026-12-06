@@ -23,6 +23,8 @@ use Hypervel\Support\Facades\Redis;
 use InvalidArgumentException;
 use Swoole\Table;
 
+use function sprintf;
+
 class HypervelServerProvider extends ServerProvider
 {
     /**

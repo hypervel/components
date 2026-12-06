@@ -8,6 +8,9 @@ use BadMethodCallException;
 use Closure;
 use Hypervel\Container\NativeInvoker;
 
+use function array_values;
+use function sprintf;
+
 abstract class Controller
 {
     /**

@@ -14,6 +14,10 @@ use InvalidArgumentException;
 use ReflectionException;
 use RuntimeException;
 
+use function array_key_exists;
+use function method_exists;
+use function ucfirst;
+
 abstract class MultipleInstanceManager
 {
     use RebindsCallbacksToSelf;

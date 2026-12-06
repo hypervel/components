@@ -13,6 +13,13 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function hash_equals;
+use function is_string;
+use function trim;
+
 class PreventRequestsDuringMaintenance
 {
     use ExcludesPaths;

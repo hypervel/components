@@ -9,6 +9,9 @@ use Hypervel\Http\Exceptions\MalformedUrlException;
 use Hypervel\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+use function mb_check_encoding;
+use function rawurldecode;
+
 class ValidatePathEncoding
 {
     /**

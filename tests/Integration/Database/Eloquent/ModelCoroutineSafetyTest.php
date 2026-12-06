@@ -15,6 +15,8 @@ use RuntimeException;
 
 use function Hypervel\Coroutine\go;
 use function Hypervel\Coroutine\parallel;
+use function sort;
+use function usleep;
 
 /**
  * Tests that Model's scoped state methods use Context (per-coroutine storage)

@@ -14,6 +14,9 @@ use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function array_filter;
+use function array_values;
+
 class SnapshotCommandTest extends TestCase
 {
     use VerifiesDoubles;

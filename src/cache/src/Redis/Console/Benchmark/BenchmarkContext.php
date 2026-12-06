@@ -16,6 +16,10 @@ use Hypervel\Support\SystemInfo;
 use RuntimeException;
 use Symfony\Component\Console\Helper\ProgressBar;
 
+use function array_filter;
+use function memory_get_usage;
+use function str_starts_with;
+
 /**
  * Context object that bundles shared state for benchmark scenarios.
  */

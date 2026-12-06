@@ -26,6 +26,10 @@ use LogicException;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function array_map;
+use function count;
+use function max;
+
 class SigningKeyRepositoryTest extends TestCase
 {
     use VerifiesDoubles;

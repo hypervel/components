@@ -23,6 +23,8 @@ use Hypervel\Tests\Saloon\Fixtures\Requests\ErrorRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 use WeakReference;
 
+use function array_map;
+
 class MiddlewarePipelineTest extends TestCase
 {
     /**

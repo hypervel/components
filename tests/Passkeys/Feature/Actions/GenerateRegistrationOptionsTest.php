@@ -14,6 +14,8 @@ use ParagonIE\ConstantTime\Base64UrlSafe;
 use Webauthn\AuthenticatorSelectionCriteria;
 use Webauthn\PublicKeyCredentialCreationOptions;
 
+use function random_bytes;
+
 class GenerateRegistrationOptionsTest extends TestCase
 {
     public function testItGeneratesRegistrationOptionsWithUserData(): void

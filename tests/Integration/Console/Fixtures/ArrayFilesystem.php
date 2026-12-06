@@ -9,6 +9,10 @@ use Hypervel\Filesystem\Filesystem;
 use RuntimeException;
 use SensitiveParameter;
 
+use function array_key_exists;
+use function sprintf;
+use function strlen;
+
 class ArrayFilesystem extends Filesystem
 {
     /**

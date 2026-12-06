@@ -10,6 +10,9 @@ use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Support\Str;
 
+use function get_class;
+use function in_array;
+
 trait HasUniqueStringIds
 {
     /**

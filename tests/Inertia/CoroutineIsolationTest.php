@@ -16,6 +16,7 @@ use Hypervel\Inertia\ScrollMetadata;
 use Hypervel\Inertia\ScrollProp;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class CoroutineIsolationTest extends TestCase
 {

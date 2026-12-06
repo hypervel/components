@@ -9,6 +9,9 @@ use Hypervel\Config\Repository;
 use Hypervel\Contracts\Config\Repository as RepositoryContract;
 use Hypervel\Support\Attributes\BootOnly;
 
+use function array_keys;
+use function array_map;
+
 /**
  * Record directly written configuration keys during static analysis bootstrap.
  *

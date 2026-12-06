@@ -35,6 +35,37 @@ use Typesense\Exceptions\RequestUnauthorized;
 use Typesense\Exceptions\ServiceUnavailable;
 use Typesense\Exceptions\TypesenseClientError;
 
+use function array_chunk;
+use function array_diff;
+use function array_fill;
+use function array_filter;
+use function array_flip;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_search;
+use function array_sum;
+use function array_values;
+use function call_user_func;
+use function class_exists;
+use function count;
+use function explode;
+use function filter_var;
+use function get_class;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_string;
+use function json_decode;
+use function max;
+use function method_exists;
+use function min;
+use function sprintf;
+use function str_contains;
+use function trim;
+
 /**
  * Typesense search engine implementation.
  *

@@ -31,6 +31,9 @@ use Hypervel\SdkGenerator\OpenApi\SchemaResolver;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_keys;
+use function iterator_to_array;
+
 class RequestBodyCompilerTest extends TestCase
 {
     public function testSelectionRetainsPresenceWithoutReadingUnusedRepresentations(): void

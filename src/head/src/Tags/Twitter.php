@@ -9,6 +9,14 @@ use Hypervel\Head\Rendering\ResolvedHead;
 use Hypervel\Head\Rendering\TagRenderer;
 use Hypervel\Support\Arr;
 
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function array_replace;
+use function is_array;
+use function is_null;
+use function is_string;
+
 /**
  * @phpstan-consistent-constructor
  *

@@ -13,6 +13,12 @@ use RuntimeException;
 use stdClass;
 use WeakReference;
 
+use function gc_collect_cycles;
+use function serialize;
+use function spl_autoload_register;
+use function spl_autoload_unregister;
+use function spl_object_id;
+
 class SerializableClassPolicyTest extends TestCase
 {
     public function testNoConfiguredResolverIsUnrestrictedAndSkipsDeclarations(): void

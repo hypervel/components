@@ -11,6 +11,9 @@ use Nette\PhpGenerator\PhpFile;
 use PhpParser\Error;
 use PhpParser\Parser;
 
+use function array_values;
+use function ltrim;
+
 class PhpRenderer
 {
     /**

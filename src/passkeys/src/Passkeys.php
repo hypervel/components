@@ -16,6 +16,11 @@ use Hypervel\Passkeys\Contracts\PasskeyUser;
 use Hypervel\Support\Attributes\BootOnly;
 use RuntimeException;
 
+use function array_filter;
+use function array_values;
+use function is_array;
+use function is_string;
+
 class Passkeys
 {
     public const int DEFAULT_TIMEOUT = 60_000;

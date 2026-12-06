@@ -9,6 +9,13 @@ use Hypervel\Database\Eloquent\Attributes\Hidden;
 use Hypervel\Database\Eloquent\Attributes\Initialize;
 use Hypervel\Database\Eloquent\Attributes\Visible;
 
+use function array_diff;
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function func_get_args;
+use function is_array;
+
 trait HidesAttributes
 {
     /**

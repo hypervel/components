@@ -13,7 +13,20 @@ use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function array_filter;
+use function array_search;
+use function class_exists;
+use function glob;
 use function Hypervel\Filesystem\glob_quote;
+use function in_array;
+use function is_array;
+use function is_callable;
+use function is_link;
+use function is_string;
+use function json_encode;
+use function phpversion;
+use function strip_tags;
+use function swoole_version;
 
 #[AsCommand(name: 'about')]
 class AboutCommand extends Command

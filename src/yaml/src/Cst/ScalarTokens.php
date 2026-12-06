@@ -11,6 +11,15 @@ use Hypervel\Yaml\Schema;
 use Hypervel\Yaml\Serialization\StringifyContext;
 use InvalidArgumentException;
 
+use function array_filter;
+use function array_key_last;
+use function array_slice;
+use function array_values;
+use function str_repeat;
+use function str_starts_with;
+use function strpos;
+use function substr;
+
 class ScalarTokens
 {
     /**

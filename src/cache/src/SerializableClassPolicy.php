@@ -9,6 +9,13 @@ use Hypervel\Support\Attributes\BootOnly;
 use InvalidArgumentException;
 use LogicException;
 
+use function array_unique;
+use function array_values;
+use function get_debug_type;
+use function is_array;
+use function is_string;
+use function unserialize;
+
 final class SerializableClassPolicy
 {
     /**

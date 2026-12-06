@@ -41,6 +41,20 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function base64_encode;
+use function count;
+use function hash;
+use function http_build_query;
+use function in_array;
+use function parse_str;
+use function parse_url;
+use function rtrim;
+use function str_contains;
+use function str_starts_with;
+use function strtr;
+use function substr;
+use function time;
+
 #[WithConfig('passport.issuer', 'https://identity.example.com')]
 class TokenExtensionsTest extends PassportTestCase
 {

@@ -33,7 +33,12 @@ use RuntimeException;
 use stdClass;
 use Swoole\Coroutine\CanceledException;
 
+use function count;
 use function Hypervel\Coroutine\parallel;
+use function intdiv;
+use function json_decode;
+use function str_contains;
+use function usleep;
 
 class RedisQueueTest extends UnitTestCase
 {

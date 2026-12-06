@@ -11,6 +11,7 @@ use Hypervel\Tests\TestCase;
 use ReflectionProperty;
 
 use function Hypervel\Coroutine\go;
+use function usleep;
 
 class MutexTest extends TestCase
 {

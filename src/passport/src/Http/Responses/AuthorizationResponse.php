@@ -10,6 +10,14 @@ use Hypervel\Passport\ServerFactory;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use Symfony\Component\HttpFoundation\Response;
 
+use function base64_encode;
+use function htmlspecialchars;
+use function http_build_query;
+use function parse_str;
+use function parse_url;
+use function random_bytes;
+use function str_contains;
+
 class AuthorizationResponse
 {
     /**

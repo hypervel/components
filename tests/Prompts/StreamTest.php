@@ -14,7 +14,13 @@ use ReflectionProperty;
 use RuntimeException;
 use WeakReference;
 
+use function count;
+use function gc_disable;
+use function gc_enable;
+use function gc_enabled;
 use function Hypervel\Prompts\stream;
+use function implode;
+use function str_repeat;
 
 class StreamTest extends TestCase
 {

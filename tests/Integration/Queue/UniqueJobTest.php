@@ -42,6 +42,12 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use UnitEnum;
 
+use function get_class;
+use function hash;
+use function is_string;
+use function serialize;
+use function unserialize;
+
 #[WithMigration]
 #[WithMigration('cache')]
 #[WithMigration('queue')]

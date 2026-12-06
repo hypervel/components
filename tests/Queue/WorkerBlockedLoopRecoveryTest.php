@@ -20,7 +20,15 @@ use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
 use Throwable;
 
+use function hrtime;
 use function Hypervel\Coroutine\run;
+use function is_callable;
+use function pcntl_async_signals;
+use function pcntl_signal;
+use function pcntl_signal_get_handler;
+use function restore_error_handler;
+use function set_error_handler;
+use function usleep;
 
 class WorkerBlockedLoopRecoveryTest extends TestCase
 {

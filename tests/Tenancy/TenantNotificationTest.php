@@ -25,6 +25,9 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Tenancy\TestCase;
 use RuntimeException;
 
+use function dirname;
+use function ucfirst;
+
 #[WithConfig('database.default', 'testing')]
 class TenantNotificationTest extends TestCase
 {

@@ -14,6 +14,9 @@ use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function array_find_key;
+use function str_contains;
+
 class SearchableSchemaTest extends TestCase
 {
     use VerifiesDoubles;

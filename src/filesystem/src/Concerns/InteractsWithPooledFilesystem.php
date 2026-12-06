@@ -32,6 +32,12 @@ use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
+use function in_array;
+use function is_resource;
+use function method_exists;
+use function stream_context_get_options;
+use function stream_get_meta_data;
+
 trait InteractsWithPooledFilesystem
 {
     use Conditionable;

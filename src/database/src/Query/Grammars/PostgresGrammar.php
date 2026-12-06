@@ -14,6 +14,35 @@ use Hypervel\Support\Str;
 use Override;
 use RuntimeException;
 
+use function abs;
+use function array_filter;
+use function array_key_first;
+use function array_merge;
+use function array_pop;
+use function array_shift;
+use function array_unique;
+use function array_values;
+use function count;
+use function explode;
+use function filter_var;
+use function func_get_arg;
+use function func_num_args;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_numeric;
+use function is_string;
+use function preg_match;
+use function preg_match_all;
+use function reset;
+use function sprintf;
+use function str_contains;
+use function str_replace;
+use function strtolower;
+use function trim;
+use function vsprintf;
+
 class PostgresGrammar extends Grammar
 {
     /**

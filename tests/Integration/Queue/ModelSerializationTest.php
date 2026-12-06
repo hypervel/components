@@ -26,6 +26,12 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use LogicException;
 
+use function is_array;
+use function serialize;
+use function sprintf;
+use function strlen;
+use function unserialize;
+
 class ModelSerializationTest extends TestCase
 {
     use RefreshDatabase;

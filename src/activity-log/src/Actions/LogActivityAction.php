@@ -16,6 +16,12 @@ use Hypervel\Support\Str;
 use Stringable;
 
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function is_scalar;
+use function method_exists;
+use function preg_replace_callback;
+use function strpos;
+use function substr;
 
 class LogActivityAction
 {

@@ -8,6 +8,8 @@ use Exception;
 use Hypervel\Http\Request;
 use Hypervel\Support\Attributes\BootOnly;
 
+use function call_user_func;
+
 class AuthenticationException extends Exception
 {
     /**

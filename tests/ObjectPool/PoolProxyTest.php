@@ -21,6 +21,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use RuntimeException;
 
+use function method_exists;
+
 class PoolProxyTest extends TestCase
 {
     use VerifiesDoubles;

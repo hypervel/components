@@ -18,6 +18,8 @@ use Hypervel\Validation\Validator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
 
+use function strtolower;
+
 class ValidationNotInRuleTest extends TestCase
 {
     public function testConstructorUsesTheSameInputTypeAsTheInRule(): void

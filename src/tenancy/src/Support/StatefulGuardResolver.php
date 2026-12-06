@@ -10,6 +10,8 @@ use Hypervel\Contracts\Auth\UserProvider;
 use Hypervel\Contracts\Config\Repository;
 use InvalidArgumentException;
 
+use function is_string;
+
 class StatefulGuardResolver
 {
     /**

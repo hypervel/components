@@ -33,6 +33,18 @@ use SortDirection;
 use stdClass;
 use WeakMap;
 
+use function array_intersect_assoc;
+use function array_values;
+use function is_numeric;
+use function is_string;
+use function iterator_to_array;
+use function range;
+use function serialize;
+use function sort;
+use function str_contains;
+use function strrev;
+use function unserialize;
+
 class SupportArrTest extends TestCase
 {
     use CountsEnumerations;

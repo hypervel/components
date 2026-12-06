@@ -7,6 +7,21 @@ namespace Hypervel\Prompts;
 use Closure;
 use Hypervel\Prompts\Support\Utils;
 
+use function array_combine;
+use function array_diff;
+use function array_filter;
+use function array_is_list;
+use function array_key_exists;
+use function array_keys;
+use function array_merge;
+use function array_search;
+use function array_slice;
+use function array_values;
+use function count;
+use function in_array;
+use function is_array;
+use function strlen;
+
 class MultiSearchPrompt extends Prompt
 {
     use Concerns\HasInfo;

@@ -15,6 +15,17 @@ use PHPUnit\Framework\Attributes\Group;
 use ReflectionClass;
 use ReflectionMethod;
 
+use function array_diff;
+use function array_filter;
+use function array_intersect;
+use function array_map;
+use function array_unique;
+use function array_values;
+use function count;
+use function preg_split;
+use function sort;
+use function trim;
+
 class TenantBuilderWriteSurfaceTest extends TestCase
 {
     private const string QUERY_BUILDER_PUBLIC_METHODS = <<<'METHODS'

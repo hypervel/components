@@ -45,7 +45,17 @@ use Swoole\Coroutine\CanceledException;
 use Swoole\Coroutine\Channel as SwooleChannel;
 use Throwable;
 
+use function array_filter;
+use function array_replace;
+use function array_shift;
+use function array_values;
+use function fread;
+use function fwrite;
 use function Hypervel\Coroutine\go;
+use function is_array;
+use function sprintf;
+use function strlen;
+use function strtoupper;
 
 /**
  * Tests for RedisProxy — the pool-aware connection proxy.

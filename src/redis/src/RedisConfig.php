@@ -9,6 +9,19 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\ConfigurationUrlParser;
 use InvalidArgumentException;
 
+use function array_key_exists;
+use function array_map;
+use function array_replace;
+use function array_unique;
+use function array_values;
+use function count;
+use function in_array;
+use function is_array;
+use function is_string;
+use function preg_match;
+use function sprintf;
+use function strtolower;
+
 class RedisConfig
 {
     /**

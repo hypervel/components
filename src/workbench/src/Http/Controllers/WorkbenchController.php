@@ -12,6 +12,8 @@ use Hypervel\Support\Facades\Session;
 use Hypervel\Support\Str;
 use Hypervel\Workbench\Workbench;
 
+use function is_null;
+
 class WorkbenchController extends Controller
 {
     /**
@@ -21,7 +23,7 @@ class WorkbenchController extends Controller
     {
         $workbench = Workbench::config();
 
-        if (\is_null($workbench['user'])) {
+        if (is_null($workbench['user'])) {
             return $this->logout($workbench['guard']);
         }
 

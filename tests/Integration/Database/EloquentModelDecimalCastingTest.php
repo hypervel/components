@@ -13,6 +13,8 @@ use Hypervel\Tests\Integration\Database\DatabaseTestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function str_repeat;
+
 class EloquentModelDecimalCastingTest extends DatabaseTestCase
 {
     protected function afterRefreshingDatabase(): void

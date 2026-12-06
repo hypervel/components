@@ -14,6 +14,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Throwable;
 
+use function str_contains;
+
 class DatabaseConnectionLostTest extends TestCase
 {
     #[DataProvider('shouldBeLostProvider')]

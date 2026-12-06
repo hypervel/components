@@ -15,6 +15,10 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 use UnitEnum;
 
+use function in_array;
+use function is_object;
+use function max;
+
 /** @phpstan-import-type LockSnapshot from DispatchLockContext */
 abstract class CoroutineQueue extends SyncQueue
 {

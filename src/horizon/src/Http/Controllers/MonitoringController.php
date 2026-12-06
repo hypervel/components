@@ -11,6 +11,8 @@ use Hypervel\Horizon\Jobs\StopMonitoringTag;
 use Hypervel\Http\Request;
 use Hypervel\Support\Collection;
 
+use function json_decode;
+
 class MonitoringController extends Controller
 {
     /**

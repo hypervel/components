@@ -12,6 +12,16 @@ use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
 
+use function hash;
+use function is_null;
+use function json_decode;
+use function json_encode;
+use function mt_rand;
+use function range;
+use function serialize;
+use function strtoupper;
+use function unserialize;
+
 class DatabaseEloquentModelAttributeCastingTest extends DatabaseTestCase
 {
     protected function afterRefreshingDatabase(): void

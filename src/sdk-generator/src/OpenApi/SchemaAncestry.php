@@ -6,6 +6,15 @@ namespace Hypervel\SdkGenerator\OpenApi;
 
 use Hypervel\SdkGenerator\Exceptions\InvalidOpenApiException;
 
+use function array_map;
+use function array_pop;
+use function array_values;
+use function count;
+use function implode;
+use function ksort;
+use function reset;
+use function sort;
+
 class SchemaAncestry
 {
     private readonly SchemaRegistry $registry;

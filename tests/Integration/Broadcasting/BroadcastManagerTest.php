@@ -79,6 +79,20 @@ use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Mercure\Exception\InvalidArgumentException as MercureInvalidArgumentException;
 use Throwable;
 
+use function array_key_first;
+use function array_merge;
+use function base64_decode;
+use function base64_encode;
+use function explode;
+use function hash;
+use function hash_hmac;
+use function json_decode;
+use function random_bytes;
+use function rtrim;
+use function str_repeat;
+use function str_starts_with;
+use function strtr;
+
 class BroadcastManagerTest extends TestCase
 {
     use VerifiesDoubles;

@@ -8,6 +8,8 @@ use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Facades\View;
 use Hypervel\Testing\TestResponse;
 
+use function dirname;
+
 class RouteViewTest extends RoutingTestCase
 {
     public function testRouteView(): void

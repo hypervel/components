@@ -21,6 +21,10 @@ use JMac\Testing\Matching\Argument;
 use PhpParser\ParserFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function hash;
+use function iterator_to_array;
+use function method_exists;
+
 class ParameterGeneratorTest extends TestCase
 {
     use VerifiesDoubles;

@@ -8,6 +8,8 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Stringable;
 use Hypervel\Support\Traits\Conditionable;
 
+use function array_merge;
+
 class Headers
 {
     use Conditionable;

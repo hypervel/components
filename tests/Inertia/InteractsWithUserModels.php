@@ -6,6 +6,8 @@ namespace Hypervel\Tests\Inertia;
 
 use Hypervel\Support\Facades\DB;
 
+use function array_fill;
+
 trait InteractsWithUserModels
 {
     protected function setUpInteractsWithUserModels(): void

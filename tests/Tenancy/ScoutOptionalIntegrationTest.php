@@ -8,6 +8,8 @@ use Hypervel\Scout\ScoutServiceProvider;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\Integrations\Scout\ScoutIntegration;
 
+use function iterator_to_array;
+
 class ScoutOptionalIntegrationTest extends TestCase
 {
     /**

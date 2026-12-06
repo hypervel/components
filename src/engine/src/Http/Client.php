@@ -8,6 +8,9 @@ use Hypervel\Contracts\Engine\Http\ClientInterface;
 use Hypervel\Engine\Exceptions\HttpClientException;
 use Swoole\Coroutine\Http\Client as HttpClient;
 
+use function implode;
+use function is_array;
+
 class Client extends HttpClient implements ClientInterface
 {
     /**

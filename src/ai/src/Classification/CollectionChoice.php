@@ -15,6 +15,11 @@ use InvalidArgumentException;
 use Stringable;
 use UnitEnum;
 
+use function array_key_exists;
+use function is_array;
+use function is_null;
+use function is_string;
+
 final class CollectionChoice
 {
     /**

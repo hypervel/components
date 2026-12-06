@@ -12,6 +12,9 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function date_default_timezone_get;
+use function date_default_timezone_set;
+
 class CalendarWindowTest extends TestCase
 {
     public function testFactoriesCreateCalendarWindowPolicies(): void

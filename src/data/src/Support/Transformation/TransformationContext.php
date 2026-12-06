@@ -8,6 +8,8 @@ use Hypervel\Data\Support\Partials\PartialDefinition;
 use Hypervel\Data\Support\Wrapping\WrapExecutionType;
 use Hypervel\Data\Transformers\Transformer;
 
+use function array_map;
+
 final readonly class TransformationContext
 {
     /**

@@ -11,6 +11,22 @@ use Hypervel\Ssh\SshManager;
 use Hypervel\Testing\ParallelTesting;
 use Throwable;
 
+use function basename;
+use function bin2hex;
+use function escapeshellarg;
+use function exec;
+use function getenv;
+use function getmypid;
+use function implode;
+use function is_string;
+use function preg_match;
+use function preg_replace;
+use function putenv;
+use function random_bytes;
+use function shell_exec;
+use function str_replace;
+use function trim;
+
 trait InteractsWithSshServer
 {
     protected const string SSH_CLIENT_KEYS = __DIR__ . '/../Fixtures/server/keys/clients/';

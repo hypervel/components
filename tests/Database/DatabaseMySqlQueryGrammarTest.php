@@ -19,6 +19,8 @@ use JsonException;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function substr_count;
+
 class DatabaseMySqlQueryGrammarTest extends TestCase
 {
     use VerifiesDoubles;

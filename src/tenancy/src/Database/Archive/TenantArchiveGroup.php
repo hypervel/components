@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Database\Archive;
 
+use function array_map;
+use function implode;
+
 final class TenantArchiveGroup
 {
     /**
@@ -11,7 +14,7 @@ final class TenantArchiveGroup
      */
     public static function table(string $table): string
     {
-        return 'tables/t-' . rawurlencode($table);
+        return 'tables/t-' . \rawurlencode($table);
     }
 
     /**
@@ -27,11 +30,11 @@ final class TenantArchiveGroup
         array $foreignColumns,
     ): string {
         return 'global-references/from-'
-            . rawurlencode($table)
+            . \rawurlencode($table)
             . '/columns-'
             . self::columns($columns)
             . '/to-'
-            . rawurlencode($foreignTable)
+            . \rawurlencode($foreignTable)
             . '/columns-'
             . self::columns($foreignColumns);
     }
@@ -45,11 +48,11 @@ final class TenantArchiveGroup
         string $alias,
     ): string {
         return 'global-morphs/t-'
-            . rawurlencode($table)
+            . \rawurlencode($table)
             . '/m-'
-            . rawurlencode($morph)
+            . \rawurlencode($morph)
             . '/a-'
-            . rawurlencode($alias);
+            . \rawurlencode($alias);
     }
 
     /**

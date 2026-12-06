@@ -19,6 +19,12 @@ use InvalidArgumentException;
 use LogicException;
 use Throwable;
 
+use function array_filter;
+use function array_key_exists;
+use function array_values;
+use function is_subclass_of;
+use function sprintf;
+
 /**
  * @phpstan-import-type GroupContinuation from PendingRun
  */

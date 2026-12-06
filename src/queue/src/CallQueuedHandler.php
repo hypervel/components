@@ -31,6 +31,16 @@ use Hypervel\Queue\Events\JobDebounced;
 use RuntimeException;
 use Throwable;
 
+use function array_map;
+use function array_merge;
+use function is_a;
+use function is_null;
+use function is_string;
+use function json_encode;
+use function method_exists;
+use function str_starts_with;
+use function unserialize;
+
 class CallQueuedHandler
 {
     /**

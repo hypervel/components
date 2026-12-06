@@ -11,6 +11,8 @@ use Hypervel\Testbench\PHPUnit\AttributeParser;
 use PHPUnit\Framework\TestCase as PHPUnitTestCase;
 use ReflectionClass;
 
+use function array_merge;
+
 /**
  * @internal
  *

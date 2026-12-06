@@ -15,6 +15,13 @@ use Hypervel\Testbench\Attributes\WithMigration;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function array_key_exists;
+use function array_keys;
+use function count;
+use function in_array;
+use function serialize;
+use function time;
+
 #[WithMigration('cache')]
 class DatabaseCacheStoreTest extends DatabaseTestCase
 {

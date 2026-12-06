@@ -18,6 +18,14 @@ use Symfony\Component\Mime\Message;
 use Symfony\Component\Mime\MessageConverter;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function in_array;
+use function is_int;
+use function sprintf;
+use function str_replace;
+
 class CloudflareTransport extends AbstractTransport
 {
     /**

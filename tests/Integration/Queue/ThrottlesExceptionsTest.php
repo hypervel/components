@@ -31,6 +31,9 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function get_class;
+use function serialize;
+
 class ThrottlesExceptionsTest extends TestCase
 {
     use VerifiesDoubles;

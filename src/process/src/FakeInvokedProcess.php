@@ -9,6 +9,14 @@ use Hypervel\Contracts\Process\InvokedProcess as InvokedProcessContract;
 use Hypervel\Contracts\Process\ProcessResult as ProcessResultContract;
 use Throwable;
 
+use function call_user_func;
+use function count;
+use function implode;
+use function in_array;
+use function is_null;
+use function min;
+use function rtrim;
+
 class FakeInvokedProcess implements InvokedProcessContract
 {
     /**

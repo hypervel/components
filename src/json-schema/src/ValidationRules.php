@@ -16,6 +16,26 @@ use Hypervel\Validation\Rule;
 use InvalidArgumentException;
 use stdClass;
 
+use function array_diff;
+use function array_fill_keys;
+use function array_is_list;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_pop;
+use function array_values;
+use function count;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_null;
+use function is_numeric;
+use function preg_match;
+use function preg_replace;
+use function str_ends_with;
+use function str_replace;
+
 class ValidationRules
 {
     /**

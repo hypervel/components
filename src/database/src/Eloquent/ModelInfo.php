@@ -11,6 +11,8 @@ use Hypervel\Support\Collection as BaseCollection;
 use InvalidArgumentException;
 use LogicException;
 
+use function property_exists;
+
 /**
  * @template TModel of Model = Model
  *

@@ -27,6 +27,9 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function array_column;
+use function array_keys;
+
 class TenancyManagerTest extends TestCase
 {
     use VerifiesDoubles;

@@ -10,6 +10,8 @@ use Hypervel\Reverb\ConfigApplicationProvider;
 use Hypervel\Reverb\Contracts\ApplicationProvider;
 use Hypervel\Tests\Reverb\Fixtures\FakeApplicationProvider;
 
+use function array_replace;
+
 class ApplicationProviderTest extends ReverbTestCase
 {
     public function testRetrievesApplicationsFromCustomProvider(): void

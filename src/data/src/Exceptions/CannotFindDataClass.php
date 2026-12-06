@@ -7,6 +7,9 @@ namespace Hypervel\Data\Exceptions;
 use Exception;
 use Hypervel\Data\Contracts\BaseData;
 
+use function get_debug_type;
+use function is_string;
+
 class CannotFindDataClass extends Exception
 {
     /**

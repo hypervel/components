@@ -11,6 +11,8 @@ use Hypervel\Support\InteractsWithTime;
 use RuntimeException;
 
 use function Hypervel\Support\now;
+use function serialize;
+use function unserialize;
 
 abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks, LockProvider
 {

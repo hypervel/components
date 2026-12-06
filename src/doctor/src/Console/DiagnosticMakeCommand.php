@@ -10,7 +10,9 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function file_exists;
 use function Hypervel\Prompts\confirm;
+use function trim;
 
 #[AsCommand(name: 'make:diagnostic')]
 class DiagnosticMakeCommand extends GeneratorCommand

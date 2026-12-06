@@ -27,7 +27,28 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Stringable;
 
+use function array_column;
+use function array_fill_keys;
+use function array_filter;
+use function array_map;
+use function array_values;
+use function base64_encode;
+use function count;
+use function end;
+use function file_put_contents;
+use function filesize;
+use function ftruncate;
+use function hash;
 use function Hypervel\Tests\Mcp\Fixtures\protocolMeta;
+use function json_decode;
+use function json_encode;
+use function range;
+use function str_contains;
+use function str_repeat;
+use function str_starts_with;
+use function strlen;
+use function symlink;
+use function touch;
 
 class SkillsTest extends TestCase
 {

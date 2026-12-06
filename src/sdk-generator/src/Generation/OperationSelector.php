@@ -10,6 +10,9 @@ use Hypervel\SdkGenerator\OpenApi\Model\OperationMetadata;
 use Hypervel\SdkGenerator\OpenApi\SourceNode;
 use Hypervel\Support\Str;
 
+use function array_values;
+use function in_array;
+
 class OperationSelector
 {
     /**

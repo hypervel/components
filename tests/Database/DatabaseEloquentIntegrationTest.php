@@ -47,6 +47,18 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Stringable;
 use UnitEnum;
 
+use function array_column;
+use function array_fill;
+use function array_keys;
+use function array_merge;
+use function array_shift;
+use function array_slice;
+use function count;
+use function in_array;
+use function json_encode;
+use function strstr;
+use function substr_count;
+
 class DatabaseEloquentIntegrationTest extends TestCase
 {
     protected DB $db;

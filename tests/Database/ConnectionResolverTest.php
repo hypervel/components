@@ -25,6 +25,7 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_values;
 use function Hypervel\Coroutine\run;
 
 /**

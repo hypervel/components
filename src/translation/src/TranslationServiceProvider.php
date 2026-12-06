@@ -9,6 +9,8 @@ use Hypervel\Contracts\Translation\Loader;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\ServiceProvider;
 
+use function dirname;
+
 class TranslationServiceProvider extends ServiceProvider
 {
     /**

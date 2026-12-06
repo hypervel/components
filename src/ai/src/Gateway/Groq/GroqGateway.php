@@ -28,6 +28,9 @@ use Hypervel\Contracts\Events\Dispatcher;
 use LogicException;
 use RuntimeException;
 
+use function array_filter;
+use function array_merge;
+
 class GroqGateway implements StepTextGateway, TranscriptionGateway
 {
     use Concerns\BuildsTextRequests;

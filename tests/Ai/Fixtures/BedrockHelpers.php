@@ -19,6 +19,14 @@ use Hypervel\Ai\Gateway\TextGenerationOptions;
 use Hypervel\Ai\Providers\BedrockProvider;
 use Hypervel\Ai\Providers\Provider;
 
+use function array_map;
+use function chr;
+use function hash;
+use function is_string;
+use function json_encode;
+use function pack;
+use function strlen;
+
 trait BedrockHelpers
 {
     /**

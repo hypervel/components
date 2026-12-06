@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Integration\Database\MySql;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use RuntimeException;
 
+use function hex2bin;
+
 #[RequiresPhpExtension('pdo_mysql')]
 class EscapeTest extends MySqlTestCase
 {

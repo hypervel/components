@@ -48,6 +48,7 @@ use PHPStan\Rules\Rule;
 use PHPStan\Testing\CompositeRule;
 use PHPStan\Testing\RuleTestCase;
 
+use function dirname;
 use function sprintf;
 
 /** @extends RuleTestCase<CompositeRule> */

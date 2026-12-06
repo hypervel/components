@@ -7,6 +7,8 @@ namespace Hypervel\Database\Eloquent;
 use Hypervel\Http\Resources\Json\JsonResource;
 use RuntimeException;
 
+use function get_class;
+
 class JsonEncodingException extends RuntimeException
 {
     /**

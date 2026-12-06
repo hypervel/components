@@ -22,6 +22,11 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use stdClass;
 
+use function gmp_init;
+use function gmp_strval;
+use function json_decode;
+use function json_encode;
+
 class EloquentModelCustomCastingTest extends TestCase
 {
     /**

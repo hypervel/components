@@ -9,6 +9,10 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Tests\Ai\TestCase;
 
+use function array_column;
+use function dirname;
+use function getenv;
+
 #[RequiresDatabase('pgsql')]
 class ConversationMigrationTest extends TestCase
 {

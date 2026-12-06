@@ -8,6 +8,12 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use Psy\Shell;
 
+use function class_alias;
+use function dirname;
+use function spl_autoload_register;
+use function spl_autoload_unregister;
+use function trim;
+
 class ClassAliasAutoloader
 {
     /**

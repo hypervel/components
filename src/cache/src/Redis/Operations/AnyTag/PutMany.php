@@ -9,6 +9,14 @@ use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 use Redis;
 
+use function array_chunk;
+use function array_diff;
+use function array_fill_keys;
+use function in_array;
+use function is_array;
+use function max;
+use function time;
+
 /**
  * Store multiple items in the cache with tags support.
  *

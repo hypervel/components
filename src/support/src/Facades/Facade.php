@@ -21,6 +21,9 @@ use Mockery\MockInterface;
 use RuntimeException;
 use Throwable;
 
+use function func_get_args;
+use function get_class;
+
 abstract class Facade
 {
     /**

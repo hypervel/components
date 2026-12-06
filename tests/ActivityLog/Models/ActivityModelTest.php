@@ -8,6 +8,8 @@ use Hypervel\ActivityLog\Models\Activity;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Tests\ActivityLog\TestCase;
 
+use function range;
+
 class ActivityModelTest extends TestCase
 {
     /**

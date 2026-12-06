@@ -9,6 +9,9 @@ use Hypervel\Contracts\Pagination\Paginator;
 use Hypervel\Head\Rendering\ResolvedHead;
 use Hypervel\Head\Rendering\TagRenderer;
 
+use function array_keys;
+use function array_map;
+
 /**
  * @phpstan-consistent-constructor
  */

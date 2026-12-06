@@ -13,6 +13,8 @@ use Hypervel\Tests\Support\Fixtures\StringBackedEnum;
 use Hypervel\Tests\TestCase;
 use JsonSerializable;
 
+use function json_encode;
+
 class SupportJsTest extends TestCase
 {
     public function testScalars(): void

@@ -85,6 +85,25 @@ use LogicException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_filter;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_reverse;
+use function count;
+use function hrtime;
+use function implode;
+use function intdiv;
+use function is_string;
+use function iterator_to_array;
+use function ksort;
+use function max;
+use function min;
+use function round;
+use function strlen;
+use function strtolower;
+use function time;
+
 class TextGenerationLoop
 {
     use HandlesToolApprovals;

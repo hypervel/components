@@ -18,6 +18,11 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use ReflectionClass;
 
+use function array_map;
+use function dirname;
+use function get_class;
+use function str_contains;
+
 class InteractsWithDatabaseTest extends TestCase
 {
     use RefreshDatabase;

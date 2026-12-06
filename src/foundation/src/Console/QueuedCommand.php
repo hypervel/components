@@ -9,6 +9,8 @@ use Hypervel\Contracts\Console\Kernel as KernelContract;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Foundation\Bus\Dispatchable;
 
+use function array_values;
+
 class QueuedCommand implements ShouldQueue
 {
     use Dispatchable;

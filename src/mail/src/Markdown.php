@@ -17,6 +17,16 @@ use League\CommonMark\MarkdownConverter;
 use Stringable;
 use TijsVerkoyen\CssToInlineStyles\CssToInlineStyles;
 
+use function array_diff_key;
+use function array_map;
+use function array_merge;
+use function array_unique;
+use function html_entity_decode;
+use function preg_replace;
+use function str_contains;
+use function str_replace;
+use function strtr;
+
 class Markdown
 {
     /**

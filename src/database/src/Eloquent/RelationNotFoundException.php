@@ -6,6 +6,9 @@ namespace Hypervel\Database\Eloquent;
 
 use RuntimeException;
 
+use function get_class;
+use function is_null;
+
 class RelationNotFoundException extends RuntimeException
 {
     /**

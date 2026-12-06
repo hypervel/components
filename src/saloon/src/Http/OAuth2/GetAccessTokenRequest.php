@@ -11,6 +11,8 @@ use Hypervel\Saloon\Traits\Body\HasFormBody;
 use Hypervel\Saloon\Traits\Plugins\AcceptsJson;
 use SensitiveParameter;
 
+use function array_filter;
+
 class GetAccessTokenRequest extends Request
 {
     use AcceptsJson;

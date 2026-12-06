@@ -20,6 +20,7 @@ use Hypervel\Tests\Ai\TestCase;
 use Hypervel\Tests\Integration\Ai\Fixtures\Providers;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
 
+use function count;
 use function Hypervel\Tests\Ai\Fixtures\requiresApiKey;
 
 require_once __DIR__ . '/../../Ai/Fixtures/helpers.php';

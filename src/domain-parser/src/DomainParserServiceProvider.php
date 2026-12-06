@@ -16,6 +16,8 @@ use Hypervel\Support\ServiceProvider;
 use Pdp\PublicSuffixList;
 use Pdp\TopLevelDomainList;
 
+use function dirname;
+
 class DomainParserServiceProvider extends ServiceProvider
 {
     /**

@@ -10,7 +10,12 @@ use Hypervel\RateLimiter\Exceptions\InvalidRateLimitException;
 use Hypervel\Support\CarbonImmutable;
 use UnitEnum;
 
+use function count;
 use function Hypervel\Support\enum_value;
+use function intdiv;
+use function microtime;
+use function reset;
+use function sprintf;
 
 class Limiter
 {

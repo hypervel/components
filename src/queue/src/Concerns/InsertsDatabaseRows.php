@@ -8,6 +8,11 @@ use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\PdoConnection;
 use RuntimeException;
 
+use function array_chunk;
+use function count;
+use function intdiv;
+use function reset;
+
 trait InsertsDatabaseRows
 {
     /**

@@ -26,6 +26,7 @@ use RuntimeException;
 use Throwable;
 
 use function Hypervel\Coroutine\parallel;
+use function str_replace;
 
 class DatabaseDriverConnectionLeaseTest extends TestCase
 {

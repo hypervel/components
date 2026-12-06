@@ -7,6 +7,8 @@ namespace Hypervel\Database\Connectors;
 use InvalidArgumentException;
 use PDO;
 
+use function implode;
+
 class MariaDbConnector extends MySqlConnector
 {
     /**

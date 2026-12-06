@@ -6,6 +6,11 @@ namespace Hypervel\Ssh\Support;
 
 use InvalidArgumentException;
 
+use function filter_var;
+use function preg_match;
+use function str_contains;
+use function str_starts_with;
+
 final class EndpointParser
 {
     /**

@@ -21,6 +21,9 @@ use ReflectionProperty;
 use Swoole\Table;
 use Throwable;
 
+use function array_replace_recursive;
+use function str_contains;
+
 class ReverbServiceProviderTest extends ReverbTestCase
 {
     // REMOVED: standalone development commands are owned by Hypervel's Swoole server lifecycle.

@@ -9,6 +9,9 @@ use Hypervel\Yaml\Schema\FloatParser;
 use OverflowException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function pack;
+use function str_repeat;
+
 class FloatParserTest extends TestCase
 {
     #[DataProvider('finiteFloats')]

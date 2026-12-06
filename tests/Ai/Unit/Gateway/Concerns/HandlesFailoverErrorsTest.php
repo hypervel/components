@@ -16,6 +16,8 @@ use Hypervel\Support\Sleep;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function json_encode;
+
 class HandlesFailoverErrorsTest extends TestCase
 {
     use HandlesFailoverErrors;

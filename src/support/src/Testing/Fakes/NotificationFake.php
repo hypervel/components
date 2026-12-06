@@ -21,6 +21,17 @@ use PHPUnit\Framework\Assert as PHPUnit;
 use UnitEnum;
 use WeakMap;
 
+use function array_filter;
+use function array_values;
+use function count;
+use function get_class;
+use function is_array;
+use function is_numeric;
+use function method_exists;
+use function serialize;
+use function sprintf;
+use function unserialize;
+
 class NotificationFake implements Fake, NotificationDispatcher, NotificationFactory
 {
     use Conditionable;

@@ -6,6 +6,8 @@ namespace Hypervel\Inertia\DevTools;
 
 use Hypervel\Http\Request;
 
+use function is_string;
+
 class DevToolsHeader
 {
     /**

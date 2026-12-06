@@ -10,6 +10,9 @@ use Hypervel\Support\Facades\Route;
 use Hypervel\Support\ServiceProvider;
 use InvalidArgumentException;
 
+use function parse_url;
+use function rtrim;
+
 class FilesystemServiceProvider extends ServiceProvider
 {
     /**

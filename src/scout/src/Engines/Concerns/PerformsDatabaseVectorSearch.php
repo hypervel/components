@@ -13,6 +13,20 @@ use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Scout\Exceptions\NotSupportedException;
 use Hypervel\Scout\Exceptions\ScoutException;
 
+use function array_chunk;
+use function array_keys;
+use function array_map;
+use function array_values;
+use function class_exists;
+use function count;
+use function is_array;
+use function is_string;
+use function json_encode;
+use function method_exists;
+use function strcmp;
+use function trim;
+use function uksort;
+
 trait PerformsDatabaseVectorSearch
 {
     /**

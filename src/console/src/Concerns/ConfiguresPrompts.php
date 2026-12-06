@@ -33,6 +33,21 @@ use RuntimeException;
 use stdClass;
 use Symfony\Component\Console\Input\InputInterface;
 
+use function array_filter;
+use function array_is_list;
+use function array_map;
+use function array_values;
+use function current;
+use function defined;
+use function implode;
+use function is_array;
+use function is_callable;
+use function is_string;
+use function key;
+use function preg_replace;
+use function stream_isatty;
+use function trim;
+
 trait ConfiguresPrompts
 {
     /**

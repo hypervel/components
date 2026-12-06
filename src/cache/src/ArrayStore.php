@@ -7,6 +7,8 @@ namespace Hypervel\Cache;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Support\CarbonImmutable;
 
+use function array_key_exists;
+
 class ArrayStore extends AbstractArrayStore
 {
     /**

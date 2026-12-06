@@ -6,6 +6,9 @@ namespace Hypervel\Database\Eloquent\Attributes;
 
 use Attribute;
 
+use function array_values;
+use function is_array;
+
 #[Attribute(Attribute::TARGET_CLASS)]
 class Hidden
 {

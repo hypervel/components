@@ -10,6 +10,11 @@ use InvalidArgumentException;
 use Nette\PhpGenerator\Helpers as PhpHelpers;
 use stdClass;
 
+use function array_change_key_case;
+use function array_values;
+use function in_array;
+use function strtolower;
+
 class OperationVariant
 {
     private ?ParameterMapping $parameters = null;

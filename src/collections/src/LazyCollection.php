@@ -28,6 +28,32 @@ use Traversable;
 use UnitEnum;
 use ValueError;
 
+use function abs;
+use function array_flip;
+use function array_key_exists;
+use function array_slice;
+use function ceil;
+use function class_exists;
+use function count;
+use function explode;
+use function func_get_args;
+use function func_num_args;
+use function in_array;
+use function is_array;
+use function is_infinite;
+use function is_int;
+use function is_null;
+use function is_object;
+use function is_string;
+use function is_subclass_of;
+use function iterator_count;
+use function iterator_to_array;
+use function method_exists;
+use function microtime;
+use function min;
+use function time;
+use function usleep;
+
 /**
  * @template TKey of array-key
  *

@@ -16,6 +16,16 @@ use Override;
 use PDO;
 use RuntimeException;
 
+use function array_map;
+use function array_values;
+use function bin2hex;
+use function explode;
+use function is_bool;
+use function is_null;
+use function json_encode;
+use function preg_match;
+use function version_compare;
+
 class PostgresConnection extends PdoConnection
 {
     /**

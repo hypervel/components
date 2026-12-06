@@ -33,6 +33,9 @@ use ReflectionMethod;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Session\Storage\Handler\NullSessionHandler;
 
+use function dirname;
+use function str_repeat;
+
 class FortifyServiceProviderTest extends TestCase
 {
     use VerifiesDoubles;

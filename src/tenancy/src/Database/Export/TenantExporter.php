@@ -40,6 +40,23 @@ use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 use RuntimeException;
 
+use function array_flip;
+use function array_is_list;
+use function array_key_exists;
+use function array_key_first;
+use function array_key_last;
+use function array_keys;
+use function array_map;
+use function array_unique;
+use function array_values;
+use function count;
+use function implode;
+use function is_array;
+use function json_encode;
+use function str_contains;
+use function strrpos;
+use function substr;
+
 class TenantExporter
 {
     /**

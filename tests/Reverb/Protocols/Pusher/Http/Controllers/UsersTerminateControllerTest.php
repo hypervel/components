@@ -13,6 +13,8 @@ use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 use Swoole\Server;
 
+use function json_encode;
+
 class UsersTerminateControllerTest extends ReverbTestCase
 {
     public function testReturns404ForNonMatchingRoute(): void

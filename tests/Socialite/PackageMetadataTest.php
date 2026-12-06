@@ -9,6 +9,8 @@ use Hypervel\Tests\TestCase;
 use JsonException;
 use ReflectionClass;
 
+use function json_decode;
+
 class PackageMetadataTest extends TestCase
 {
     /**

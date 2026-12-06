@@ -18,6 +18,12 @@ use InvalidArgumentException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function count;
+use function in_array;
+use function memory_get_usage;
+use function microtime;
+use function min;
+
 class OutboxWorker
 {
     /**

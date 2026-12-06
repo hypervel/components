@@ -12,6 +12,12 @@ use Hypervel\Contracts\Session\Middleware\AuthenticatesSessions;
 use Hypervel\Http\Request;
 use Hypervel\Support\Attributes\BootOnly;
 
+use function call_user_func;
+use function explode;
+use function hash_equals;
+use function is_null;
+use function is_string;
+
 class AuthenticateSession implements AuthenticatesSessions
 {
     /**

@@ -7,6 +7,9 @@ namespace Hypervel\Mcp\Server\Annotations;
 use Attribute;
 use InvalidArgumentException;
 
+use function checkdate;
+use function preg_match;
+
 #[Attribute(Attribute::TARGET_CLASS)]
 class LastModified extends Annotation
 {

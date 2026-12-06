@@ -15,6 +15,11 @@ use Hypervel\Support\Stringable;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function array_merge;
+use function array_pad;
+use function explode;
+use function str_contains;
+
 #[AsCommand(name: 'queue:monitor')]
 class MonitorCommand extends Command
 {

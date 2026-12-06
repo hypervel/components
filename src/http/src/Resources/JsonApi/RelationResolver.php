@@ -9,6 +9,9 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Collection;
 use InvalidArgumentException;
 
+use function class_exists;
+use function is_string;
+
 /**
  * @internal
  */

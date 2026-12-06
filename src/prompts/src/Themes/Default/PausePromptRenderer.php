@@ -6,6 +6,8 @@ namespace Hypervel\Prompts\Themes\Default;
 
 use Hypervel\Prompts\PausePrompt;
 
+use function explode;
+
 class PausePromptRenderer extends Renderer
 {
     use Concerns\DrawsBoxes;

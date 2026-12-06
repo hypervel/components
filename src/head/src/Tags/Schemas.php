@@ -8,6 +8,15 @@ use Hypervel\Head\Rendering\ResolvedHead;
 use Hypervel\Head\Rendering\TagRenderer;
 use Hypervel\Head\Schema\SchemaObject;
 
+use function array_is_list;
+use function array_map;
+use function array_replace;
+use function array_values;
+use function hash;
+use function is_array;
+use function json_encode;
+use function spl_object_id;
+
 /**
  * @phpstan-consistent-constructor
  *

@@ -14,7 +14,11 @@ use Hypervel\Grpc\StatusCode;
 use Hypervel\Tests\Grpc\Fixtures\TestReply;
 use Hypervel\Tests\Grpc\Fixtures\TestRequest;
 
+use function array_map;
+use function bin2hex;
 use function Hypervel\Coroutine\parallel;
+use function iterator_to_array;
+use function random_bytes;
 
 class HypervelServerTest extends GrpcIntegrationTestCase
 {

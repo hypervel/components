@@ -14,6 +14,14 @@ use Hypervel\Data\Support\Types\NamedType;
 use Hypervel\Pagination\AbstractCursorPaginator;
 use Hypervel\Pagination\AbstractPaginator;
 
+use function array_key_exists;
+use function array_pop;
+use function array_push;
+use function array_reverse;
+use function array_slice;
+use function count;
+use function is_array;
+
 final class ConstructionState
 {
     /** @var array<array-key, mixed> */

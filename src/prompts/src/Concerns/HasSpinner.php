@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Prompts\Concerns;
 
+use function count;
+
 trait HasSpinner
 {
     /**

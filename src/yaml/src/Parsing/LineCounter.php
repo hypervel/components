@@ -7,6 +7,13 @@ namespace Hypervel\Yaml\Parsing;
 use Hypervel\Yaml\Position;
 use InvalidArgumentException;
 
+use function count;
+use function intdiv;
+use function ord;
+use function preg_match_all;
+use function strlen;
+use function substr;
+
 class LineCounter
 {
     private const int COLUMN_STRIDE = 1024;

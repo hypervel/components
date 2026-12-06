@@ -8,8 +8,11 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 
+use function defined;
+use function glob;
 use function Hypervel\Filesystem\glob_quote;
 use function Hypervel\Filesystem\glob_quote_prefix;
+use function touch;
 
 class GlobQuoteHelperTest extends TestCase
 {

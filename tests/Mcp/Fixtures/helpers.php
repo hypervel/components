@@ -8,6 +8,14 @@ use Hypervel\Http\Client\ResponseSequence;
 use Hypervel\Support\Facades\Http;
 use stdClass;
 
+use function array_filter;
+use function explode;
+use function json_decode;
+use function json_encode;
+use function strlen;
+use function substr;
+use function trim;
+
 /**
  * Return the modern protocol metadata.
  */

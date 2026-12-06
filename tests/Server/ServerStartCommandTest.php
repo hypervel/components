@@ -22,6 +22,10 @@ use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
 
+use function array_filter;
+use function array_replace;
+use function defined;
+
 class ServerStartCommandTest extends TestCase
 {
     use VerifiesDoubles;

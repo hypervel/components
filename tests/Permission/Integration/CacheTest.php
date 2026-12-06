@@ -17,6 +17,8 @@ use Hypervel\Tests\Permission\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function array_filter;
+
 class CacheTest extends TestCase
 {
     use VerifiesDoubles;

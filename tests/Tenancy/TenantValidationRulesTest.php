@@ -18,6 +18,8 @@ use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Validation\Rule;
 
+use function ucfirst;
+
 #[WithConfig('database.default', 'testing')]
 class TenantValidationRulesTest extends TestCase
 {

@@ -27,6 +27,25 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 
+use function array_is_list;
+use function array_values;
+use function base64_encode;
+use function count;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_iterable;
+use function is_string;
+use function method_exists;
+use function str_contains;
+use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function strpos;
+use function strstr;
+use function strtolower;
+use function substr;
+
 class Vercel
 {
     /**

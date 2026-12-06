@@ -13,6 +13,8 @@ use IteratorAggregate;
 use Throwable;
 use Traversable;
 
+use function count;
+
 /**
  * @implements IteratorAggregate<int|string, InvokedProcess>
  */

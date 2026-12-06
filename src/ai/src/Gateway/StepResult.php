@@ -10,6 +10,8 @@ use Hypervel\Ai\PendingStep;
 use Hypervel\Ai\Streaming\Events\StreamEvent;
 use IteratorAggregate;
 
+use function iterator_to_array;
+
 /**
  * @implements IteratorAggregate<int, StreamEvent>
  */

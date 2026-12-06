@@ -9,6 +9,10 @@ use Hypervel\SdkGenerator\OpenApi\SourceNode;
 use Hypervel\SdkGenerator\OpenApi\SourcePointer;
 use stdClass;
 
+use function in_array;
+use function serialize;
+use function strtolower;
+
 class ParameterMapping
 {
     /** @var list<array{name: string, in: ?string, action: 'exclude'|'fixed'|'required', value?: null|array|bool|float|int|stdClass|string}> */

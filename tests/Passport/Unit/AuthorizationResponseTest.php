@@ -15,6 +15,10 @@ use League\OAuth2\Server\Exception\OAuthServerException;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpFoundation\Response;
 
+use function json_decode;
+use function parse_str;
+use function parse_url;
+
 class AuthorizationResponseTest extends TestCase
 {
     use VerifiesDoubles;

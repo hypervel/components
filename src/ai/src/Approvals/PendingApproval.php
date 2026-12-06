@@ -6,6 +6,8 @@ namespace Hypervel\Ai\Approvals;
 
 use Hypervel\Contracts\Support\Arrayable;
 
+use function array_key_exists;
+
 class PendingApproval implements Arrayable
 {
     /**

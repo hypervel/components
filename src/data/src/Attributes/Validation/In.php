@@ -12,6 +12,9 @@ use Hypervel\Support\Arr;
 use Hypervel\Validation\Rules\In as BaseIn;
 use UnitEnum;
 
+use function array_map;
+use function count;
+
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 class In extends ObjectValidationAttribute
 {

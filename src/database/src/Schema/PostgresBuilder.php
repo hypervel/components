@@ -8,6 +8,12 @@ use Hypervel\Database\Concerns\ParsesSearchPath;
 use Hypervel\Database\Schema\Grammars\PostgresGrammar;
 use Override;
 
+use function array_column;
+use function array_intersect;
+use function array_map;
+use function count;
+use function strtolower;
+
 /**
  * @property PostgresGrammar $grammar
  */

@@ -38,7 +38,12 @@ use Swoole\Coroutine as SwooleCoroutine;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_replace;
+use function count;
+use function hrtime;
 use function Hypervel\Coroutine\run;
+use function is_array;
+use function is_int;
 
 class RedisPoolHeartbeatTest extends TestCase
 {

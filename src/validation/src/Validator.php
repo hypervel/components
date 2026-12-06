@@ -33,6 +33,45 @@ use Throwable;
 use ValueError;
 use WeakMap;
 
+use function array_all;
+use function array_combine;
+use function array_diff_key;
+use function array_intersect;
+use function array_intersect_key;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_merge_recursive;
+use function array_shift;
+use function array_slice;
+use function array_splice;
+use function array_values;
+use function count;
+use function explode;
+use function get_class;
+use function in_array;
+use function is_a;
+use function is_array;
+use function is_callable;
+use function is_null;
+use function is_object;
+use function is_scalar;
+use function is_string;
+use function method_exists;
+use function preg_match;
+use function preg_quote;
+use function serialize;
+use function sprintf;
+use function str_contains;
+use function str_ends_with;
+use function str_replace;
+use function strpos;
+use function strrchr;
+use function substr;
+use function trim;
+use function vsprintf;
+
 /**
  * @phpstan-import-type RuleDeclarations from RuleCompiler
  */

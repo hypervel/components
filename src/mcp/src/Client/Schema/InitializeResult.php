@@ -9,6 +9,13 @@ use Hypervel\Mcp\Exceptions\ClientException;
 use Hypervel\Mcp\Schema\Implementation;
 use Hypervel\Support\Arr;
 
+use function array_intersect;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_string;
+use function sprintf;
+
 class InitializeResult
 {
     /**

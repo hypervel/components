@@ -11,6 +11,8 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Enumerable;
 use Throwable;
 
+use function in_array;
+
 class BatchFake extends Batch
 {
     /**

@@ -24,6 +24,16 @@ use Symfony\Component\HttpFoundation\InputBag;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
 
+use function array_keys;
+use function array_merge;
+use function hash;
+use function implode;
+use function json_encode;
+use function json_last_error;
+use function microtime;
+use function round;
+use function strlen;
+
 class HttpRequestTest extends TestCase
 {
     use TestsInteractsWithDataContract;

@@ -14,6 +14,8 @@ use ParagonIE\ConstantTime\Base64UrlSafe;
 use Webauthn\PublicKeyCredentialDescriptor;
 use Webauthn\PublicKeyCredentialRequestOptions;
 
+use function random_bytes;
+
 class GenerateVerificationOptionsTest extends TestCase
 {
     public function testItGeneratesVerificationOptions(): void

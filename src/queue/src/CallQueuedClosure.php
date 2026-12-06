@@ -14,6 +14,9 @@ use Laravel\SerializableClosure\SerializableClosure;
 use ReflectionFunction;
 use Throwable;
 
+use function basename;
+use function is_null;
+
 class CallQueuedClosure implements ShouldQueue
 {
     use Batchable;

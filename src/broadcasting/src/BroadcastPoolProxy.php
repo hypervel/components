@@ -14,6 +14,8 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Collection;
 use RuntimeException;
 
+use function func_get_args;
+
 class BroadcastPoolProxy extends PoolProxy implements Broadcaster
 {
     /**

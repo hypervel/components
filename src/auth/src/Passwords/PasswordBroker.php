@@ -17,6 +17,8 @@ use Hypervel\Support\Timebox;
 use SensitiveParameter;
 use UnexpectedValueException;
 
+use function is_null;
+
 class PasswordBroker implements PasswordBrokerContract
 {
     /**

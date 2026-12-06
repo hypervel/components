@@ -8,6 +8,8 @@ use Hypervel\Grpc\Protocol\Deadline;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 
+use function hrtime;
+
 class DeadlineTest extends TestCase
 {
     public function testRepresentsAnAbsentDeadline(): void

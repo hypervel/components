@@ -10,6 +10,8 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function json_decode;
+
 class DatabaseSqliteConnectionTest extends SqliteTestCase
 {
     protected function defineEnvironment(ApplicationContract $app): void

@@ -51,6 +51,17 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_keys;
+use function array_slice;
+use function end;
+use function explode;
+use function json_decode;
+use function ob_end_clean;
+use function ob_start;
+use function str_replace;
+use function time;
+use function trim;
+
 /**
  * Render supplied stream events through the AG-UI protocol.
  */

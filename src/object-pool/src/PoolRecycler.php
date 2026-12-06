@@ -14,6 +14,8 @@ use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
 
+use function is_finite;
+
 class PoolRecycler implements Recycler
 {
     protected Timer $timer;

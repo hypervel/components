@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Inertia;
 
+use function array_map;
+use function explode;
+use function implode;
+use function trim;
+
 class Directive
 {
     /**

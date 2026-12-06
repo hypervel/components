@@ -11,6 +11,13 @@ use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\DatabaseTransactionsManager;
 use LogicException;
 
+use function array_key_first;
+use function array_keys;
+use function count;
+use function implode;
+use function in_array;
+use function is_object;
+
 class OutboxDispatcher
 {
     /**

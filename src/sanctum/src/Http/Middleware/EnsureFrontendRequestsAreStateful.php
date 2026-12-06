@@ -17,6 +17,16 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_filter;
+use function array_replace;
+use function array_unshift;
+use function array_values;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_string;
+use function trim;
+
 class EnsureFrontendRequestsAreStateful
 {
     /**

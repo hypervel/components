@@ -7,6 +7,10 @@ namespace Hypervel\Cache\Redis\Console\Benchmark\Scenarios;
 use Hypervel\Cache\Redis\Console\Benchmark\BenchmarkContext;
 use Hypervel\Cache\Redis\Console\Benchmark\ScenarioResult;
 
+use function count;
+use function hrtime;
+use function min;
+
 /**
  * Tests non-tagged cache operations (put, get, forget, remember, putMany, add).
  */

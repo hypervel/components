@@ -12,6 +12,8 @@ use Hypervel\Tests\Doctor\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Swoole\Coroutine\CanceledException;
 
+use function file_put_contents;
+
 class ConfigurationFilesCanBeLoadedTest extends TestCase
 {
     private string $directory;

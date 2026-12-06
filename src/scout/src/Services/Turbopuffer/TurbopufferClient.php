@@ -13,6 +13,11 @@ use Hypervel\Http\Client\RequestException;
 use Hypervel\Scout\Exceptions\ScoutException;
 use Throwable;
 
+use function in_array;
+use function preg_match;
+use function rtrim;
+use function sprintf;
+
 /**
  * Turbopuffer API client.
  *

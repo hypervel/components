@@ -11,6 +11,9 @@ use Hypervel\Coroutine\Exceptions\WaitTimeoutException;
 use RuntimeException;
 use Swoole\Runtime;
 
+use function is_array;
+use function is_callable;
+
 /**
  * @param callable[] $callables
  * @param int $concurrent if $concurrent is equal to 0, that means unlimited

@@ -29,6 +29,8 @@ use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\ExpectationFailedException;
 use RuntimeException;
 
+use function get_class;
+
 class SupportTestingBusFakeTest extends TestCase
 {
     use VerifiesDoubles;

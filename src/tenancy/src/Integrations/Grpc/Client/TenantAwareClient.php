@@ -13,6 +13,8 @@ use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Exceptions\TenantMismatchException;
 use Hypervel\Tenancy\TenancyManager;
 
+use function count;
+
 abstract class TenantAwareClient extends BaseClient
 {
     protected readonly string $tenantMetadataName;

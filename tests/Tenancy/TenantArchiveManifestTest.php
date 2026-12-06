@@ -15,6 +15,12 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function hash;
+use function json_decode;
+use function json_encode;
+use function str_repeat;
+use function str_replace;
+
 class TenantArchiveManifestTest extends TestCase
 {
     /**

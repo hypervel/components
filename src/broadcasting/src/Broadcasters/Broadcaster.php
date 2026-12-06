@@ -22,6 +22,17 @@ use ReflectionFunction;
 use ReflectionParameter;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
+use function array_map;
+use function call_user_func;
+use function class_exists;
+use function is_a;
+use function is_callable;
+use function is_null;
+use function is_numeric;
+use function preg_match;
+use function preg_replace;
+use function str_replace;
+
 abstract class Broadcaster implements BroadcasterContract
 {
     /**

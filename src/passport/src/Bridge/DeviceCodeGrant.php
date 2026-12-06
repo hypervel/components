@@ -20,6 +20,9 @@ use League\OAuth2\Server\ResponseTypes\DeviceCodeResponse;
 use Override;
 use Psr\Http\Message\ServerRequestInterface;
 
+use function array_fill_keys;
+use function array_map;
+
 class DeviceCodeGrant extends LeagueDeviceCodeGrant
 {
     use AuthenticatesClients;

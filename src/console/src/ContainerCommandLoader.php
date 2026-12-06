@@ -9,6 +9,9 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\CommandLoader\CommandLoaderInterface;
 use Symfony\Component\Console\Exception\CommandNotFoundException;
 
+use function array_keys;
+use function sprintf;
+
 class ContainerCommandLoader implements CommandLoaderInterface
 {
     /**

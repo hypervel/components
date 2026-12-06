@@ -8,6 +8,8 @@ use BackedEnum;
 use Closure;
 use Laravel\SerializableClosure\SerializableClosure;
 
+use function get_object_vars;
+
 class LogOptions
 {
     public ?string $logName = null;

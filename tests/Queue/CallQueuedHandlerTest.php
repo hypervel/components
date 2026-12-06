@@ -35,6 +35,7 @@ use RuntimeException;
 use Swoole\Coroutine\Channel;
 
 use function Hypervel\Coroutine\parallel;
+use function serialize;
 
 class CallQueuedHandlerTest extends TestCase
 {

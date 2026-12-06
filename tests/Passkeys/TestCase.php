@@ -13,6 +13,10 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\TestCase as TestbenchTestCase;
 use Hypervel\Tests\Passkeys\Fixtures\User;
 
+use function base64_encode;
+use function dirname;
+use function str_repeat;
+
 abstract class TestCase extends TestbenchTestCase
 {
     use RefreshDatabase;

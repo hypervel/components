@@ -26,6 +26,32 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
 use InvalidArgumentException;
 
+use function array_chunk;
+use function array_diff;
+use function array_filter;
+use function array_flip;
+use function array_intersect_key;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_slice;
+use function array_unique;
+use function array_values;
+use function call_user_func;
+use function class_exists;
+use function count;
+use function filter_var;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_numeric;
+use function is_string;
+use function max;
+use function method_exists;
+use function min;
+use function trim;
+
 /**
  * Turbopuffer search engine implementation.
  *

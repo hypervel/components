@@ -10,6 +10,11 @@ use Hypervel\Reverb\Protocols\Pusher\Channels\Channel;
 use Hypervel\Reverb\Protocols\Pusher\Channels\Concerns\InteractsWithPresenceChannels;
 use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
 
+use function array_filter;
+use function count;
+use function explode;
+use function in_array;
+
 trait InteractsWithChannelInformation
 {
     /**

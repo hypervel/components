@@ -8,6 +8,8 @@ use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 use Redis;
 
+use function is_int;
+
 /**
  * Decrement a value in the cache with all tag tracking.
  *

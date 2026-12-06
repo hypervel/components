@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\View\Blade;
 
+use function sprintf;
+use function str_repeat;
+
 class BladeCommentsTest extends AbstractBladeTestCase
 {
     public function testCommentsAreCompiled(): void

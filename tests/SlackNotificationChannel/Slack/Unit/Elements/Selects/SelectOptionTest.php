@@ -10,6 +10,8 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Stringable;
 
+use function str_repeat;
+
 class SelectOptionTest extends TestCase
 {
     #[DataProvider('validOptionValues')]

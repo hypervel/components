@@ -13,6 +13,12 @@ use Lcobucci\JWT\Signer\Key\InMemory;
 use Lcobucci\JWT\Signer\Rsa;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function openssl_pkey_export;
+use function openssl_pkey_get_details;
+use function openssl_pkey_get_private;
+use function openssl_pkey_new;
+use function str_repeat;
+
 class OpenSslSignerTest extends TestCase
 {
     #[DataProvider('algorithms')]

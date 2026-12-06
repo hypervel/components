@@ -7,6 +7,13 @@ namespace Hypervel\Tenancy\Database\Archive;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tenancy\Models\Tenant;
 
+use function hash_final;
+use function hash_init;
+use function hash_update;
+use function pack;
+use function preg_match;
+use function strlen;
+
 final class TenantArchiveIdentity
 {
     /**

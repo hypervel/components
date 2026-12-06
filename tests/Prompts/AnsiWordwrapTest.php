@@ -7,6 +7,9 @@ namespace Hypervel\Tests\Prompts;
 use Hypervel\Prompts\Themes\Default\Concerns\InteractsWithAnsi;
 use Hypervel\Tests\TestCase;
 
+use function count;
+use function str_contains;
+
 class AnsiWordwrapTest extends TestCase
 {
     public function testWrapsPlainTextWithoutAnsiCodes(): void

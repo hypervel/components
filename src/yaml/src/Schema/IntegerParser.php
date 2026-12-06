@@ -6,6 +6,25 @@ namespace Hypervel\Yaml\Schema;
 
 use Hypervel\Yaml\BigInteger;
 
+use function abs;
+use function array_pop;
+use function array_reverse;
+use function count;
+use function decbin;
+use function dechex;
+use function decoct;
+use function explode;
+use function implode;
+use function intdiv;
+use function is_int;
+use function ltrim;
+use function max;
+use function ord;
+use function str_pad;
+use function strcmp;
+use function strlen;
+use function substr;
+
 /**
  * Convert integer spellings after the owning tag has validated their grammar
  * and removed radix prefixes and separators other than sexagesimal colons.

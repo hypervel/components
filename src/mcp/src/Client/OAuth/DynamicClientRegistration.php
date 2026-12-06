@@ -8,6 +8,9 @@ use Hypervel\Mcp\Client\Exceptions\OAuthException;
 use Hypervel\Mcp\Client\OAuth\Concerns\InteractsWithOAuthEndpoints;
 use Hypervel\Mcp\Client\OAuth\Enums\TokenEndpointAuthMethod;
 
+use function array_filter;
+use function is_array;
+
 class DynamicClientRegistration
 {
     use InteractsWithOAuthEndpoints;

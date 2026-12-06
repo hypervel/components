@@ -6,6 +6,8 @@ namespace Hypervel\Ai\Responses\Concerns;
 
 use Hypervel\Http\Client\Response as HttpResponse;
 
+use function get_mangled_object_vars;
+
 trait HasRawResponse
 {
     /**

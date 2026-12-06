@@ -10,6 +10,9 @@ use Hypervel\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\UnauthorizedHttpException;
 
+use function func_get_args;
+use function implode;
+
 class AuthenticateWithBasicAuth
 {
     /**

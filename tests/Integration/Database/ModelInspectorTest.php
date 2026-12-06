@@ -21,6 +21,8 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Tests\Integration\Http\Fixtures\ModelInspectorTestModelResource;
 
+use function json_decode;
+
 class ModelInspectorTest extends DatabaseTestCase
 {
     protected function setUp(): void

@@ -8,6 +8,8 @@ use Hypervel\Mcp\Support\UriTemplate;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 
+use function str_repeat;
+
 class UriTemplateTest extends TestCase
 {
     public function testRequiresAValidUriScheme(): void

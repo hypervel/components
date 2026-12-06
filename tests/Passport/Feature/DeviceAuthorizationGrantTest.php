@@ -19,6 +19,10 @@ use Hypervel\Tests\Passport\Fixtures\UserFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_keys;
+use function base64_encode;
+use function strtolower;
+
 class DeviceAuthorizationGrantTest extends PassportTestCase
 {
     use WithHypervelMigrations;

@@ -13,6 +13,9 @@ use Hypervel\Mcp\Server\Ui\Enums\Permission;
 use Hypervel\Mcp\Server\Ui\Permissions;
 use Hypervel\Tests\TestCase;
 
+use function array_filter;
+use function count;
+
 class AppMetaTest extends TestCase
 {
     public function testSerializesAsEmptyWhenNoFieldsSet(): void

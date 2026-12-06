@@ -8,6 +8,10 @@ use Hypervel\Contracts\Process\ProcessResult as ProcessResultContract;
 use Hypervel\Process\Exceptions\ProcessFailedException;
 use Hypervel\Support\Collection;
 
+use function is_string;
+use function rtrim;
+use function str_contains;
+
 class FakeProcessResult implements ProcessResultContract
 {
     /**

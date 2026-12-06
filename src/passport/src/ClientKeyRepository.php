@@ -11,6 +11,13 @@ use Hypervel\Contracts\Config\Repository;
 use LogicException;
 use UnexpectedValueException;
 
+use function array_is_list;
+use function array_key_exists;
+use function hash;
+use function is_array;
+use function is_string;
+use function json_encode;
+
 class ClientKeyRepository
 {
     protected const int REFRESH_LOCK_SECONDS = 30;

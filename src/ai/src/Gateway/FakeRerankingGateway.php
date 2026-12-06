@@ -16,6 +16,13 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\TestsOnly;
 use RuntimeException;
 
+use function array_keys;
+use function array_slice;
+use function call_user_func;
+use function count;
+use function is_array;
+use function is_null;
+
 class FakeRerankingGateway implements RerankingGateway
 {
     protected int $currentResponseIndex = 0;

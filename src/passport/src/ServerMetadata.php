@@ -11,6 +11,10 @@ use Hypervel\Routing\Router;
 use Hypervel\Support\Uri;
 use LogicException;
 
+use function array_diff;
+use function array_values;
+use function rtrim;
+
 class ServerMetadata implements Arrayable
 {
     /**

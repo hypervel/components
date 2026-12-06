@@ -13,6 +13,20 @@ use Hypervel\Support\Json;
 use RuntimeException;
 use UnexpectedValueException;
 
+use function array_filter;
+use function array_key_exists;
+use function array_merge;
+use function class_exists;
+use function dirname;
+use function in_array;
+use function is_array;
+use function is_file;
+use function is_null;
+use function is_string;
+use function is_writable;
+use function str_replace;
+use function var_export;
+
 class PackageManifest
 {
     /**

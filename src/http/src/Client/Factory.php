@@ -34,6 +34,23 @@ use JsonException;
 use PHPUnit\Framework\Assert as PHPUnit;
 use Psr\Http\Message\StreamInterface;
 
+use function array_key_exists;
+use function array_values;
+use function count;
+use function get_resource_type;
+use function is_array;
+use function is_callable;
+use function is_finite;
+use function is_float;
+use function is_int;
+use function is_nan;
+use function is_null;
+use function is_resource;
+use function is_scalar;
+use function is_string;
+use function json_encode;
+use function spl_object_id;
+
 /**
  * @mixin PendingRequest<false>
  */

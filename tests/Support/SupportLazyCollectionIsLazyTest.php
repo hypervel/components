@@ -13,6 +13,10 @@ use Hypervel\Support\Sleep;
 use Hypervel\Tests\TestCase;
 use stdClass;
 
+use function array_sum;
+use function max;
+use function range;
+
 class SupportLazyCollectionIsLazyTest extends TestCase
 {
     use Concerns\CountsEnumerations;

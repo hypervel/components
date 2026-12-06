@@ -15,6 +15,15 @@ use Hypervel\Tests\TestCase;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_key_first;
+use function array_reverse;
+use function array_values;
+use function fwrite;
+use function ini_set;
+use function is_resource;
+use function rewind;
+
 class TenantArchiveRowCodecTest extends TestCase
 {
     /**

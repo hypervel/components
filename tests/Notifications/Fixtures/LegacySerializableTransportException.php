@@ -7,6 +7,9 @@ namespace Hypervel\Tests\Notifications\Fixtures;
 use RuntimeException;
 use Serializable;
 
+use function serialize;
+use function unserialize;
+
 class LegacySerializableTransportException extends RuntimeException implements Serializable
 {
     public bool $restored = false;

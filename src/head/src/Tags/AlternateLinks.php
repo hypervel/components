@@ -7,6 +7,12 @@ namespace Hypervel\Head\Tags;
 use Hypervel\Head\Rendering\ResolvedHead;
 use Hypervel\Head\Rendering\TagRenderer;
 
+use function array_keys;
+use function array_map;
+use function array_replace;
+use function is_array;
+use function is_string;
+
 /**
  * @phpstan-consistent-constructor
  */

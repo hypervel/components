@@ -8,6 +8,8 @@ use Hypervel\Telescope\TelescopeServiceProvider;
 use Hypervel\Tests\TestCase;
 use JsonException;
 
+use function json_decode;
+
 class PackageMetadataTest extends TestCase
 {
     /**

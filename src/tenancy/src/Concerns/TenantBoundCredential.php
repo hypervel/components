@@ -17,6 +17,8 @@ use Hypervel\Tenancy\Models\Scopes\TenantCredentialScope;
 use Hypervel\Tenancy\Observers\TenantCredentialObserver;
 use Hypervel\Tenancy\TenancyManager;
 
+use function is_a;
+
 trait TenantBoundCredential
 {
     /** @use HasBuilder<TenantCredentialBuilder<static>> */

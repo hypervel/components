@@ -17,6 +17,7 @@ use Hypervel\Tests\Permission\Fixtures\Models\UserWithoutHasRoles;
 use Hypervel\Tests\Permission\TestCase as PermissionTestCase;
 use UnitEnum;
 
+use function getenv;
 use function Hypervel\Coroutine\parallel;
 
 #[RequiresDatabase('pgsql')]
