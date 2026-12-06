@@ -20,7 +20,8 @@ class MariaDbGrammar extends MySqlGrammar
     {
         $isJson = "c.data_type = 'longtext' and exists (select 1 from information_schema.check_constraints k "
             . 'where k.constraint_schema = c.table_schema and k.table_name = c.table_name '
-            . "and k.check_clause = concat('json_valid(`', replace(c.column_name, '`', '``'), '`)'))";
+            . "and k.check_clause in (concat('json_valid(`', replace(c.column_name, '`', '``'), '`)'), "
+            . "concat('json_valid(\"', replace(c.column_name, '\"', '\"\"'), '\")')))";
 
         return sprintf(
             "select c.column_name as `name`, if({$isJson}, 'json', c.data_type) as `type_name`, "

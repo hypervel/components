@@ -36,6 +36,7 @@ class DatabaseMariaDbSchemaBuilderTest extends MariaDbTestCase
         Schema::create('users', function (Blueprint $table) {
             $table->json('options');
             $table->jsonb('settings')->nullable();
+            $table->json('quoted"field');
             $table->longText('bio');
         });
 
@@ -47,6 +48,12 @@ class DatabaseMariaDbSchemaBuilderTest extends MariaDbTestCase
         $this->assertSame('longtext', $columns['bio']['type_name']);
         $this->assertSame('json', Schema::getColumnType('users', 'options'));
         $this->assertSame('longtext', Schema::getColumnType('users', 'bio'));
+
+        config(['database.connections.mariadb_ansi' => [
+            ...config()->array('database.connections.mariadb'),
+            'modes' => ['ANSI_QUOTES'],
+        ]]);
+        $this->assertSame('json', Schema::connection('mariadb_ansi')->getColumnType('users', 'quoted"field'));
 
         Schema::drop('users');
     }
