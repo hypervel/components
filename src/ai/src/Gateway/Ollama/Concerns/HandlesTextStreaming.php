@@ -42,6 +42,7 @@ trait HandlesTextStreaming
         $streamStartEmitted = false;
         $textStartEmitted = false;
         $currentText = '';
+        $currentThinking = '';
         $toolCalls = [];
         $usage = null;
         $lastData = [];
@@ -77,6 +78,8 @@ trait HandlesTextStreaming
             $content = $data['message']['content'] ?? '';
 
             if ($thinking !== '') {
+                $currentThinking .= $thinking;
+
                 if ($reasoningId === null) {
                     $reasoningId = $this->generateEventId();
 
@@ -193,6 +196,7 @@ trait HandlesTextStreaming
             finishReason: $finishReason,
             usage: $usage ?? new TextUsage(0, 0),
             meta: new Meta($provider->name(), $lastData['model'] ?? $model),
+            replayBlocks: $this->thinkingReplayBlocks($currentThinking),
         );
     }
 
