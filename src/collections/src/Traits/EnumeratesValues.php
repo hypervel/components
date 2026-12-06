@@ -8,6 +8,7 @@ use BackedEnum;
 use CachingIterator;
 use Closure;
 use Exception;
+use Generator;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\Support\Jsonable;
 use Hypervel\Support\Arr;
@@ -1083,15 +1084,231 @@ trait EnumeratesValues
     }
 
     /**
+     * Prepare items for array_merge(), appending every integer-keyed row in a stream.
+     *
+     * @template TMergeValue
+     *
+     * @param Arrayable<array<TKey, TMergeValue>>|iterable<TKey, TMergeValue> $items
+     * @return array<int|TKey, TMergeValue>
+     */
+    protected function getItemsForMerge(mixed $items): array
+    {
+        if (! $this->mayRepeatKeys($items)) {
+            return $this->getArrayableItems($items);
+        }
+
+        $result = [];
+
+        foreach ($items as $key => $value) {
+            $key = is_int($key) ? $key : array_key_first([$key => null]);
+
+            if (is_int($key)) {
+                $result[] = $value;
+            } else {
+                $result[$key] = $value;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Filter the source by key and string value, retaining every pair from a traversable argument.
+     *
+     * @param iterable<TKey, TValue> $source
+     * @return Generator<TKey, TValue>
+     */
+    protected function filterByKeyAndValue(iterable $source, mixed $items, bool $keepMatches): Generator
+    {
+        $repeated = [];
+
+        if ($this->mayRepeatKeys($items)) {
+            $compared = [];
+
+            foreach ($items as $key => $value) {
+                if (array_key_exists($key, $compared)) {
+                    $repeated[$key][] = $value;
+                } else {
+                    $compared[$key] = $value;
+                }
+            }
+        } else {
+            $compared = $this->getArrayableItems($items);
+        }
+
+        $sets = [];
+
+        foreach ($source as $key => $value) {
+            // Only matching keys require string conversion. Index repeated values once per key.
+            if (isset($repeated[$key])) {
+                $sets[$key] = [(string) $compared[$key] => true];
+
+                foreach ($repeated[$key] as $other) {
+                    $sets[$key][(string) $other] = true;
+                }
+
+                unset($repeated[$key]);
+            }
+
+            $matches = isset($sets[$key])
+                ? isset($sets[$key][(string) $value])
+                : array_key_exists($key, $compared) && (string) $compared[$key] === (string) $value;
+
+            if ($matches === $keepMatches) {
+                yield $key => $value;
+            }
+        }
+    }
+
+    /**
+     * Buffer items without losing rows when a source yields the same key more than once.
+     *
+     * @template TItemKey of array-key
+     * @template TItem
+     *
+     * @param iterable<TItemKey, TItem> $source
+     * @return array{array<TItemKey, TItem>, null}|array{list<TItem>, list<TItemKey>}
+     */
+    protected function bufferKeyedItems(iterable $source): array
+    {
+        $items = [];
+        $keys = null;
+
+        foreach ($source as $key => $value) {
+            if ($keys === null) {
+                if (! array_key_exists($key, $items)) {
+                    $items[$key] = $value;
+
+                    continue;
+                }
+
+                $keys = array_keys($items);
+                $items = array_values($items);
+            }
+
+            $keys[] = is_int($key) ? $key : array_key_first([$key => null]);
+            $items[] = $value;
+        }
+
+        return [$items, $keys];
+    }
+
+    /**
+     * Filter pairs by their string value and the caller's key comparison.
+     *
+     * @param array<array-key, TValue> $source
+     * @param null|list<TKey> $sourceKeys
+     * @return array<array-key, TValue>
+     */
+    protected function filterByKeyAndValueUsing(array $source, ?array $sourceKeys, mixed $items, callable $callback, bool $keepMatches): array
+    {
+        [$compared, $comparedKeys] = $this->mayRepeatKeys($items)
+            ? $this->bufferKeyedItems($items)
+            : [$this->getArrayableItems($items), null];
+
+        if ($source === [] || $compared === []) {
+            return $keepMatches ? [] : $source;
+        }
+
+        $firstKeys = [];
+        $additionalKeys = [];
+
+        foreach ($this->comparableItems($compared, $comparedKeys, $source, $sourceKeys, $callback) as $position => $value) {
+            $key = $comparedKeys[$position] ?? $position;
+            $value = (string) $value;
+
+            if (isset($firstKeys[$value])) {
+                $additionalKeys[$value][] = $key;
+            } else {
+                $firstKeys[$value] = $key;
+            }
+        }
+
+        $eligible = $this->comparableItems($source, $sourceKeys, $compared, $comparedKeys, $callback);
+        $result = $keepMatches ? $eligible : $source;
+        $groups = [];
+
+        foreach ($eligible as $position => $value) {
+            $key = $sourceKeys[$position] ?? $position;
+            $value = (string) $value;
+
+            if (isset($additionalKeys[$value])) {
+                if ($sourceKeys === null) {
+                    $groups[$value][] = $key;
+                } else {
+                    $groups[$value][$position] = $key;
+                }
+
+                continue;
+            }
+
+            // Native set comparisons also preserve PHP's argument coercion for key callbacks.
+            $matches = isset($firstKeys[$value]) && array_uintersect([$key], [$firstKeys[$value]], $callback) !== [];
+
+            if ($matches !== $keepMatches) {
+                unset($result[$position]);
+            }
+        }
+
+        // Compare all keys sharing a value together so a common value never requires a scan per row.
+        foreach ($groups as $value => $keys) {
+            $additionalKeys[$value][] = $firstKeys[$value];
+            $remove = $keepMatches
+                ? array_udiff($keys, $additionalKeys[$value], $callback)
+                : array_uintersect($keys, $additionalKeys[$value], $callback);
+
+            foreach ($remove as $position => $key) {
+                unset($result[$sourceKeys === null ? $key : $position]);
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Exclude non-scalar values whose keys cannot match before casting them to strings.
+     *
+     * @template TItem
+     *
+     * @param array<array-key, TItem> $items
+     * @param null|list<array-key> $keys
+     * @param array<array-key, mixed> $other
+     * @param null|list<array-key> $otherKeys
+     * @return array<array-key, TItem>
+     */
+    protected function comparableItems(array $items, ?array $keys, array $other, ?array $otherKeys, callable $callback): array
+    {
+        $nonScalar = array_filter($items, static fn ($value) => $value !== null && ! is_scalar($value));
+
+        if ($nonScalar === []) {
+            return $items;
+        }
+
+        if ($keys === null) {
+            $positions = array_keys($nonScalar);
+            $keysToCheck = array_combine($positions, $positions);
+        } else {
+            $keysToCheck = array_intersect_key($keys, $nonScalar);
+        }
+
+        $missing = array_udiff($keysToCheck, $otherKeys ?? array_keys($other), $callback);
+
+        return $missing === [] ? $items : array_diff_key($items, $missing);
+    }
+
+    /**
      * Determine if the given items are traversed lazily and so may yield the same key more than once.
      *
-     * @phpstan-assert-if-true Traversable $items
+     * @phpstan-assert-if-true =Traversable $items
      */
     protected function mayRepeatKeys(mixed $items): bool
     {
+        if ($items instanceof LazyCollection) {
+            return $items::class !== LazyCollection::class || ! is_array($items->source);
+        }
+
         // WeakMap keys are objects, so Arr::from() already takes its values.
-        return $items instanceof LazyCollection
-            || ($items instanceof Traversable && ! $items instanceof Arrayable && ! $items instanceof WeakMap);
+        return $items instanceof Traversable && ! $items instanceof Arrayable && ! $items instanceof WeakMap;
     }
 
     /**
@@ -1173,8 +1390,9 @@ trait EnumeratesValues
      *
      * @param iterable<TKey, TValue> $items
      * @param Closure(array=): Collection $newCollection
+     * @param null|list<array-key> $originalKeys
      */
-    protected function groupItems(iterable $items, callable|array|string $groupBy, bool $preserveKeys, Closure $newCollection): Collection
+    protected function groupItems(iterable $items, callable|array|string $groupBy, bool $preserveKeys, Closure $newCollection, ?array $originalKeys = null): Collection
     {
         if (! $this->useAsCallable($groupBy) && is_array($groupBy)) {
             $nextGroups = $groupBy;
@@ -1182,11 +1400,26 @@ trait EnumeratesValues
             $groupBy = array_shift($nextGroups);
         }
 
+        $nested = ! empty($nextGroups);
+        $recordKeys = $nested && $preserveKeys && ! is_array($items);
+        $normalizeKeys = ! is_array($items) && ($recordKeys || $this->useAsCallable($groupBy));
         $groupBy = $this->valueRetriever($groupBy);
 
         $results = [];
+        $nextPosition = 0;
 
-        foreach ($items as $key => $value) {
+        foreach ($items as $position => $value) {
+            $key = $normalizeKeys && ! is_int($position) ? array_key_first([$position => null]) : $position;
+
+            if ($recordKeys) {
+                // Intermediate groups need distinct positions until every grouping criterion has run.
+                $originalKeys[] = $key;
+                $position = $nextPosition++;
+            } elseif ($originalKeys !== null) {
+                $key = $originalKeys[$position];
+            }
+
+            $groupItemKey = $nested && $originalKeys !== null ? $position : $key;
             $groupKeys = $groupBy($value, $key);
 
             if (! is_array($groupKeys)) {
@@ -1206,13 +1439,17 @@ trait EnumeratesValues
                     $results[$groupKey] = $newCollection();
                 }
 
-                $results[$groupKey]->offsetSet($preserveKeys ? $key : null, $value);
+                $results[$groupKey]->offsetSet($preserveKeys ? $groupItemKey : null, $value);
             }
         }
 
         $result = $newCollection($results);
 
-        if (! empty($nextGroups)) {
+        if ($nested && $originalKeys !== null) {
+            return $result->map(fn (Collection $group) => $this->groupItems($group->all(), $nextGroups, true, $newCollection, $originalKeys));
+        }
+
+        if ($nested) {
             return $result->map->groupBy($nextGroups, $preserveKeys);
         }
 

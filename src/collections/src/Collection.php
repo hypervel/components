@@ -321,18 +321,24 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function diffAssoc(mixed $items): static
     {
+        if ($this->mayRepeatKeys($items)) {
+            return $this->newInstance($this->filterByKeyAndValue($this->items, $items, keepMatches: false));
+        }
+
         return $this->newInstance(array_diff_assoc($this->items, $this->getArrayableItems($items)));
     }
 
     /**
      * Get the items in the collection whose keys and values are not present in the given items, using the callback.
      *
-     * @param Arrayable<array<TKey, TValue>>|iterable<TKey, TValue> $items
-     * @param callable(TKey, TKey): int $callback
+     * @template TComparedKey of array-key
+     *
+     * @param Arrayable<array<TComparedKey, TValue>>|iterable<TComparedKey, TValue> $items
+     * @param callable(TComparedKey|TKey, TComparedKey|TKey): int $callback
      */
     public function diffAssocUsing(mixed $items, callable $callback): static
     {
-        return $this->newInstance(array_diff_uassoc($this->items, $this->getArrayableItems($items), $callback));
+        return $this->newInstance($this->filterByKeyAndValueUsing($this->items, null, $items, $callback, keepMatches: false));
     }
 
     /**
@@ -348,8 +354,10 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Get the items in the collection whose keys are not present in the given items, using the callback.
      *
-     * @param Arrayable<array<TKey, mixed>>|iterable<TKey, mixed> $items
-     * @param callable(TKey, TKey): int $callback
+     * @template TComparedKey of array-key
+     *
+     * @param Arrayable<array<TComparedKey, mixed>>|iterable<TComparedKey, mixed> $items
+     * @param callable(TComparedKey|TKey, TComparedKey|TKey): int $callback
      */
     public function diffKeysUsing(mixed $items, callable $callback): static
     {
@@ -671,18 +679,24 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function intersectAssoc(mixed $items): static
     {
+        if ($this->mayRepeatKeys($items)) {
+            return $this->newInstance($this->filterByKeyAndValue($this->items, $items, keepMatches: true));
+        }
+
         return $this->newInstance(array_intersect_assoc($this->items, $this->getArrayableItems($items)));
     }
 
     /**
      * Intersect the collection with the given items with additional index check, using the callback.
      *
-     * @param Arrayable<array<array-key, TValue>>|iterable<array-key, TValue> $items
-     * @param callable(TValue, TValue): int $callback
+     * @template TComparedKey of array-key
+     *
+     * @param Arrayable<array<TComparedKey, TValue>>|iterable<TComparedKey, TValue> $items
+     * @param callable(TComparedKey|TKey, TComparedKey|TKey): int $callback
      */
     public function intersectAssocUsing(mixed $items, callable $callback): static
     {
-        return $this->newInstance(array_intersect_uassoc($this->items, $this->getArrayableItems($items), $callback));
+        return $this->newInstance($this->filterByKeyAndValueUsing($this->items, null, $items, $callback, keepMatches: true));
     }
 
     /**
@@ -850,26 +864,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function merge(mixed $items): static
     {
-        if (! $this->mayRepeatKeys($items)) {
-            return $this->newInstance(array_merge($this->items, $this->getArrayableItems($items)));
-        }
-
-        // Lazy sources may repeat keys, so apply array_merge() per item: integer keys append and string keys replace.
-        $merged = array_merge($this->items, []);
-
-        /** @var Traversable<TKey, TMergeValue> $items */
-        foreach ($items as $key => $value) {
-            // Normalize keys as an array would, so integer strings append like integers.
-            $key = is_int($key) ? $key : array_key_first([$key => null]);
-
-            if (is_int($key)) {
-                $merged[] = $value;
-            } else {
-                $merged[$key] = $value;
-            }
-        }
-
-        return $this->newInstance($merged);
+        return $this->newInstance(array_merge($this->items, $this->getItemsForMerge($items)));
     }
 
     /**

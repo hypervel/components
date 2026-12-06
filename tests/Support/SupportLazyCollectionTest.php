@@ -601,8 +601,8 @@ class SupportLazyCollectionTest extends TestCase
             yield 'z' => 0;
             yield 'z' => 0;
         });
-        $this->assertSame([], $this->pairs($unrelated->intersectAssocUsing(['a' => 1, 'A' => 2], strcasecmp(...))), 'A repeated key leaves the native result for other keys.');
-        $this->assertSame([['a', 2], ['z', 0], ['z', 0]], $this->pairs($unrelated->diffAssocUsing(['a' => 1, 'A' => 2], strcasecmp(...))));
+        $this->assertSame([['a', 2]], $this->pairs($unrelated->intersectAssocUsing(['a' => 1, 'A' => 2], strcasecmp(...))));
+        $this->assertSame([['z', 0], ['z', 0]], $this->pairs($unrelated->diffAssocUsing(['a' => 1, 'A' => 2], strcasecmp(...))));
 
         $repeatedA = LazyCollection::make(function () {
             yield 'a' => 1;
@@ -671,6 +671,64 @@ class SupportLazyCollectionTest extends TestCase
         })->merge(['z'])->all());
     }
 
+    public function testNestedGroupingPreservesKeysUntilTheLastCriterion(): void
+    {
+        $rows = LazyCollection::make(function () {
+            yield '5' => ['team' => 'ops', 'role' => 'reader'];
+            yield '5' => ['team' => 'ops', 'role' => 'writer'];
+        });
+        $role = static fn (array $row, int $key) => $row['role'] . $key;
+
+        $this->assertSame([
+            'ops' => [
+                'reader5' => [5 => ['team' => 'ops', 'role' => 'reader']],
+                'writer5' => [5 => ['team' => 'ops', 'role' => 'writer']],
+            ],
+        ], $rows->groupBy(['team', $role], preserveKeys: true)->toArray());
+        $this->assertSame([5 => ['reader5', 'writer5']], $rows->mapToDictionary(
+            static fn (array $row, int $key) => [$key => $role($row, $key)]
+        )->all());
+    }
+
+    public function testMappedOperationsPreserveNativeCallbackCoercionWithRepeatedKeys(): void
+    {
+        $rows = $this->repeatedKeys(10, 7, 20, 9);
+
+        $this->assertSame('2,1,2,1', $rows->implode(strlen(...), ','));
+        $this->assertSame([['a', 2], ['b', 1]], $this->pairs($rows->duplicates(strlen(...))));
+    }
+
+    public function testExceptAppliesPathsInOrderToSharedNestedCollections(): void
+    {
+        $shared = new Collection(['secret' => 1]);
+        $items = LazyCollection::make(function () use ($shared) {
+            yield 'a' => $shared;
+            yield 'a' => new Collection(['secret' => 2]);
+            yield 'b' => $shared;
+        });
+
+        $this->assertSame(['b' => []], $items->except(['a.secret', 'a'])->toArray());
+    }
+
+    public function testReorderingReadsEachIteratorValueOnce(): void
+    {
+        $iterator = new class([1, 2]) extends ArrayIterator {
+            private int $reads = 0;
+
+            public function key(): string
+            {
+                return 'a';
+            }
+
+            public function current(): int
+            {
+                return ++$this->reads;
+            }
+        };
+
+        $this->assertSame([2, 1], LazyCollection::make(fn () => $iterator)->reverse()->values()->all());
+    }
+
     public function testPaddingCountsItemsAndPreservesRepeatedKeys(): void
     {
         $items = LazyCollection::make(static function () {
@@ -683,6 +741,17 @@ class SupportLazyCollectionTest extends TestCase
         $this->assertSame([[0, 0], ['a', 1], [1, 2], ['a', 3]], $this->pairs($items->pad(-4, 0)));
         $this->assertSame([['a', 1], [8, 2], ['a', 3]], $this->pairs($items->pad(3, 0)));
         $this->assertSame([['a', 1], [0, 2], ['a', 3], [1, 0]], $this->pairs($items->pad(4, 0)));
+    }
+
+    public function testPadUsesTheItemsActuallyYieldedByAnArrayIterator(): void
+    {
+        $source = new ArrayIterator(['a', 'b']);
+        $padded = LazyCollection::make(fn () => $source)->pad(2, 'fill')->getIterator();
+
+        $this->assertSame('a', $padded->current());
+        unset($source[1]);
+        $padded->next();
+        $this->assertSame('fill', $padded->current());
     }
 
     public function testWindowsCountAndKeepItemsWithRepeatedKeys(): void
@@ -724,6 +793,42 @@ class SupportLazyCollectionTest extends TestCase
                 yield 'c' => 4;
             })->chunkWhile(fn ($value, $key, Collection $chunk) => $value === $chunk->last() + 1)->map($this->pairs(...))->all()
         );
+    }
+
+    public function testChunkWhileKeepsCallbackEditsAndInsertionOrder(): void
+    {
+        $chunk = LazyCollection::make([1, 2])->chunkWhile(function ($value, $key, Collection $chunk) {
+            $chunk[0] = 10;
+            $chunk[1] = 20;
+            $chunk['tail'] = 30;
+
+            return true;
+        })->first();
+
+        $this->assertSame([0 => 10, 1 => 2, 'tail' => 30], $chunk->all());
+    }
+
+    public function testChunkWhileKeepsRepeatedRowsAndHonorsDeletedKeys(): void
+    {
+        $source = LazyCollection::make(function () {
+            yield '5' => null;
+            yield '5' => 2;
+            yield 'b' => 3;
+            yield 'a' => 1;
+            yield 'a' => 2;
+            yield 'c' => 4;
+            yield 'a' => 9;
+        });
+        $chunk = $source->chunkWhile(function ($value, $key, Collection $chunk) {
+            if ($key === 'c') {
+                $chunk->forget('a');
+                $chunk['b'] = 30;
+            }
+
+            return true;
+        })->first();
+
+        $this->assertSame([[5, null], [5, 2], ['b', 30], ['c', 4], ['a', 9]], $this->pairs($chunk));
     }
 
     /**

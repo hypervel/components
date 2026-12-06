@@ -415,6 +415,10 @@ class Arr
         }
 
         foreach ($keys as $key) {
+            if (is_float($key) && is_array($array)) {
+                $key = (string) $key;
+            }
+
             // if the exact key exists in the top-level, remove it
             if (static::exists($array, $key)) {
                 unset($array[$key]);
@@ -500,6 +504,10 @@ class Arr
 
         if (is_null($key)) {
             return $array;
+        }
+
+        if (is_float($key) && is_array($array)) {
+            $key = (string) $key;
         }
 
         if (static::exists($array, $key)) {
@@ -735,7 +743,7 @@ class Arr
      */
     public static function only(array $array, array|string|int|float|null $keys): array
     {
-        return array_intersect_key($array, array_flip((array) $keys));
+        return array_intersect_key($array, array_fill_keys((array) $keys, true));
     }
 
     /**
@@ -761,10 +769,12 @@ class Arr
             $result = [];
 
             foreach ($keys as $key) {
+                $resultKey = is_float($key) ? (string) $key : $key;
+
                 if (Arr::accessible($item) && Arr::exists($item, $key)) {
-                    $result[$key] = $item[$key];
+                    $result[$resultKey] = $item[is_array($item) ? $resultKey : $key];
                 } elseif (is_object($item) && isset($item->{$key})) {
-                    $result[$key] = $item->{$key};
+                    $result[$resultKey] = $item->{$key};
                 }
             }
 

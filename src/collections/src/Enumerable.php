@@ -200,8 +200,10 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Get the items whose keys and values are not present in the given items, using the callback.
      *
-     * @param Arrayable<array<TKey, TValue>>|iterable<TKey, TValue> $items
-     * @param callable(TKey, TKey): int $callback
+     * @template TComparedKey of array-key
+     *
+     * @param Arrayable<array<TComparedKey, TValue>>|iterable<TComparedKey, TValue> $items
+     * @param callable(TComparedKey|TKey, TComparedKey|TKey): int $callback
      */
     public function diffAssocUsing(Arrayable|iterable $items, callable $callback): static;
 
@@ -215,8 +217,10 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Get the items whose keys are not present in the given items, using the callback.
      *
-     * @param Arrayable<array<TKey, mixed>>|iterable<TKey, mixed> $items
-     * @param callable(TKey, TKey): int $callback
+     * @template TComparedKey of array-key
+     *
+     * @param Arrayable<array<TComparedKey, mixed>>|iterable<TComparedKey, mixed> $items
+     * @param callable(TComparedKey|TKey, TComparedKey|TKey): int $callback
      */
     public function diffKeysUsing(Arrayable|iterable $items, callable $callback): static;
 
@@ -518,8 +522,10 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Intersect the collection with the given items with additional index check, using the callback.
      *
-     * @param Arrayable<array<array-key, TValue>>|iterable<array-key, TValue> $items
-     * @param callable(TValue, TValue): int $callback
+     * @template TComparedKey of array-key
+     *
+     * @param Arrayable<array<TComparedKey, TValue>>|iterable<TComparedKey, TValue> $items
+     * @param callable(TComparedKey|TKey, TComparedKey|TKey): int $callback
      */
     public function intersectAssocUsing(mixed $items, callable $callback): static;
 

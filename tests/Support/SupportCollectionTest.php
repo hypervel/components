@@ -1555,6 +1555,25 @@ class SupportCollectionTest extends TestCase
     }
 
     #[DataProvider('collectionClassProvider')]
+    public function testMergeKeepsReferencedSourceValues(string $collection): void
+    {
+        $name = 'before';
+        $source = new $collection(['name' => &$name]);
+
+        $this->assertSame(['name' => 'after'], $source->merge(LazyCollection::make(fn () => yield 'name' => 'after'))->all());
+        $this->assertSame('before', $name);
+    }
+
+    public function testMergeAppendsEveryItemKeyedByABoolean(): void
+    {
+        $items = [['active' => true], ['active' => true]];
+        $stream = LazyCollection::make($items)->keyBy('active');
+
+        $this->assertSame(['before', ...$items], collect(['before'])->merge($stream)->all());
+        $this->assertSame([...$items, 'after'], $stream->merge(['after'])->all());
+    }
+
+    #[DataProvider('collectionClassProvider')]
     public function testMergeRecursiveNull($collection): void
     {
         $c = new $collection(['name' => 'Hello']);
@@ -1743,6 +1762,23 @@ class SupportCollectionTest extends TestCase
         $c1 = new $collection(['id' => 1, 'first_word' => 'Hello', 'not_affected' => 'value']);
         $c2 = new $collection(['id' => 123, 'foo_bar' => 'Hello', 'not_affected' => 'value']);
         $this->assertEquals(['id' => 1, 'first_word' => 'Hello'], $c1->diffAssoc($c2)->all());
+    }
+
+    public function testAssociativeComparisonsMatchEarlierValuesUnderARepeatedKey(): void
+    {
+        $items = ['a' => 1, 'b' => 3, 'A' => 1];
+        $compared = LazyCollection::make(function () {
+            yield 'a' => '1';
+            yield 'a' => 2;
+            yield 'b' => 2;
+        });
+
+        foreach ([new Collection($items), new LazyCollection($items), LazyCollection::make(fn () => yield from $items)] as $collection) {
+            $this->assertSame(['a' => 1], $collection->intersectAssoc($compared)->all());
+            $this->assertSame(['b' => 3, 'A' => 1], $collection->diffAssoc($compared)->all());
+            $this->assertSame(['a' => 1, 'A' => 1], $collection->intersectAssocUsing($compared, strcasecmp(...))->all());
+            $this->assertSame(['b' => 3], $collection->diffAssocUsing($compared, strcasecmp(...))->all());
+        }
     }
 
     #[DataProvider('collectionClassProvider')]

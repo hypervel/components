@@ -739,6 +739,8 @@ class SupportArrTest extends TestCase
 
     public function testGet(): void
     {
+        $this->assertSame('decimal', Arr::get([2 => 'integer', '2.3' => 'decimal'], 2.3));
+
         $array = ['products.desk' => ['price' => 100]];
         $this->assertEquals(['price' => 100], Arr::get($array, 'products.desk'));
 
@@ -1146,6 +1148,8 @@ class SupportArrTest extends TestCase
 
     public function testOnly(): void
     {
+        $this->assertSame(['2.3' => 'decimal'], Arr::only([2 => 'integer', '2.3' => 'decimal'], 2.3));
+
         $array = ['name' => 'Desk', 'price' => 100, 'orders' => 10];
         $array = Arr::only($array, ['name', 'price']);
         $this->assertEquals(['name' => 'Desk', 'price' => 100], $array);
@@ -1950,6 +1954,10 @@ class SupportArrTest extends TestCase
         Arr::forget($array, 2.3);
         $this->assertEquals([2 => [1 => 'products']], $array);
 
+        $array = [2 => 'integer', '2.3' => 'decimal'];
+        Arr::forget($array, 2.3);
+        $this->assertSame([2 => 'integer'], $array);
+
         // A top-level key following a "dot" key is resolved against the top-level array
         $array = ['users' => ['name' => 'Joe', 'id' => 1], 'id' => 99];
         Arr::forget($array, ['users.name', 'id']);
@@ -2164,6 +2172,8 @@ class SupportArrTest extends TestCase
 
     public function testSelect(): void
     {
+        $this->assertSame([['2.3' => 'decimal']], Arr::select([[2 => 'integer', '2.3' => 'decimal']], 2.3));
+
         $array = [
             [
                 'name' => 'Taylor',
