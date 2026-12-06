@@ -21,7 +21,7 @@ class SystemInfo
     /**
      * Get the number of CPUs available to the runtime.
      */
-    public function getCpuCores(): int
+    public function getCpuCount(): int
     {
         return swoole_cpu_num();
     }
