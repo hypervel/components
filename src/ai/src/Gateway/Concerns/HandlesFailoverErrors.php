@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Ai\Gateway\Concerns;
 
 use Closure;
-use GuzzleHttp\Psr7\Utils;
 use Hypervel\Ai\Exceptions\InsufficientCreditsException;
 use Hypervel\Ai\Exceptions\InvalidApiKeyException;
 use Hypervel\Ai\Exceptions\ProviderConnectionException;
@@ -19,6 +18,8 @@ use Throwable;
 
 trait HandlesFailoverErrors
 {
+    use BuffersErrorResponses;
+
     /**
      * Execute a callback with failoverable error handling.
      *
@@ -119,22 +120,19 @@ trait HandlesFailoverErrors
     protected function withBufferedBody(RequestException $exception): RequestException
     {
         $psrResponse = $exception->response->toPsrResponse();
-        $body = $psrResponse->getBody();
 
-        if ($body->isSeekable()
-            || in_array($psrResponse->getStatusCode(), $this->overloadedStatusCodes(), true)
+        if (in_array($psrResponse->getStatusCode(), $this->overloadedStatusCodes(), true)
             || Coroutine::causedByCancellation($exception)) {
             return $exception;
         }
 
-        $contents = $body->getContents();
+        $buffered = $this->bufferErrorResponse($psrResponse);
 
-        // A response listener may already have read the body and cached the decoded JSON.
-        if ($contents === '') {
+        if ($buffered === $psrResponse) {
             return $exception;
         }
 
-        $response = new Response($psrResponse->withBody(Utils::streamFor($contents)));
+        $response = new Response($buffered);
         $response->cookies = $exception->response->cookies;
         $response->transferStats = $exception->response->transferStats;
 

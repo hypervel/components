@@ -367,7 +367,9 @@ class TextGenerationLoop
                             );
 
                             // Await the first event here so early transfer failures can trigger failover.
-                            $stream->valid();
+                            if (! $stream->valid()) {
+                                return $stream->getReturn();
+                            }
                         } catch (ResponseTransferException|TimeoutException $exception) {
                             if (Coroutine::causedByCancellation($exception)) {
                                 throw $exception;
