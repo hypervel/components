@@ -239,6 +239,14 @@ class RerankingFakeTest extends TestCase
         Reranking::assertReranked(fn (RerankingPrompt $prompt): bool => $prompt->timeout === 45);
     }
 
+    public function testFirstReturnsTheTopRankedDocumentWhenKeysAreSparse(): void
+    {
+        $top = new RankedDocument(index: 1, document: 'Second', score: 0.95);
+        Reranking::fake([[2 => $top, 5 => new RankedDocument(index: 0, document: 'First', score: 0.75)]]);
+
+        $this->assertSame($top, Reranking::of(['First', 'Second'])->rerank('query')->first());
+    }
+
     public function testEmptyResultsCanBeFaked(): void
     {
         Reranking::fake([[]]);
