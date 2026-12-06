@@ -43,7 +43,7 @@
         "hypervel/events": "^0.4",
         "hypervel/filesystem": "^0.4",
         "hypervel/foundation": "^0.4",
-        "hypervel/guzzle-promises": "^3.2",
+        "hypervel/guzzle-promises": "^3.2.0.2",
         "hypervel/log": "^0.4",
         "hypervel/object-pool": "^0.4",
         "hypervel/pipeline": "^0.4",
