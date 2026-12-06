@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Database\MariaDb;
 
 use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
@@ -26,6 +27,26 @@ class DatabaseMariaDbSchemaBuilderTest extends MariaDbTestCase
             ->first();
 
         $this->assertSame('This is a comment', $tableInfo->table_comment);
+
+        Schema::drop('users');
+    }
+
+    public function testGetColumnsReportsJsonColumnsAsJson(): void
+    {
+        Schema::create('users', function (Blueprint $table) {
+            $table->json('options');
+            $table->jsonb('settings')->nullable();
+            $table->longText('bio');
+        });
+
+        $columns = (new Collection(Schema::getColumns('users')))->keyBy('name');
+
+        $this->assertSame('json', $columns['options']['type_name']);
+        $this->assertSame('json', $columns['options']['type']);
+        $this->assertSame('json', $columns['settings']['type_name']);
+        $this->assertSame('longtext', $columns['bio']['type_name']);
+        $this->assertSame('json', Schema::getColumnType('users', 'options'));
+        $this->assertSame('longtext', Schema::getColumnType('users', 'bio'));
 
         Schema::drop('users');
     }

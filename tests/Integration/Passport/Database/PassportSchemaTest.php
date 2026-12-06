@@ -138,8 +138,7 @@ class PassportSchemaTest extends TestCase
     {
         $jsonType = match (DB::connection()->getDriverName()) {
             'pgsql' => 'jsonb',
-            'mysql' => 'json',
-            'mariadb' => 'longtext',
+            'mysql', 'mariadb' => 'json',
             'sqlite' => 'text',
         };
 
