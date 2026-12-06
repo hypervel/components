@@ -13,7 +13,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
     '.github/workflows/doctum.yml':
         - 'actions/checkout@v7.0.1'
-        - 'actions/setup-node@v7.1.0'
+        - 'voidzero-dev/setup-vp@v1.22.0'
     '.github/workflows/engine.yml':
         - 'actions/checkout@v7.0.1'
     '.github/workflows/framework.yml':
