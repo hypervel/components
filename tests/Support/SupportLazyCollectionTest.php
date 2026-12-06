@@ -604,6 +604,15 @@ class SupportLazyCollectionTest extends TestCase
         $this->assertSame([['a', 2]], $this->pairs($unrelated->intersectAssocUsing(['a' => 1, 'A' => 2], strcasecmp(...))));
         $this->assertSame([['z', 0], ['z', 0]], $this->pairs($unrelated->diffAssocUsing(['a' => 1, 'A' => 2], strcasecmp(...))));
 
+        $rows = LazyCollection::make(function () {
+            yield 'a' => 2;
+            yield 'a' => 2;
+            yield 'z' => 2;
+            yield 'z' => 0;
+        });
+        $this->assertSame([['a', 2], ['a', 2]], $this->pairs($rows->intersectAssocUsing(['A' => 2, 'b' => 2], strcasecmp(...))));
+        $this->assertSame([['z', 2], ['z', 0]], $this->pairs($rows->diffAssocUsing(['A' => 2, 'b' => 2], strcasecmp(...))));
+
         $repeatedA = LazyCollection::make(function () {
             yield 'a' => 1;
             yield 'a' => 2;
