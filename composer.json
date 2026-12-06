@@ -535,6 +535,7 @@
         ],
         "check": [
             "@check:skeleton-config",
+            "@check:native-functions",
             "@test",
             "@test:phpstan",
             "@test:testbench",
@@ -542,9 +543,11 @@
             "@analyse",
             "@lint"
         ],
+        "check:native-functions": "@php bin/native-functions/sync.php --check",
         "check:skeleton-config": "@php bin/sync-skeleton-config/sync.php --check",
         "facade": "php -f src/facade-documenter/facade.php --",
         "fix": [
+            "@sync:native-functions",
             "@lint:fix",
             "@sync:skeleton-config",
             "@analyse",
@@ -565,6 +568,7 @@
         "lint:skeletons": "@composer --working-dir=skeletons/hypervel lint",
         "lint:skeletons:fix": "@composer --working-dir=skeletons/hypervel lint:fix",
         "sync:grpc-health": "php src/grpc/resources/proto/sync-health-protocol.php",
+        "sync:native-functions": "@php bin/native-functions/sync.php",
         "sync:skeleton-config": "@php bin/sync-skeleton-config/sync.php",
         "test": [
             "Composer\\Config::disableProcessTimeout",

@@ -118,7 +118,7 @@ return (new Config)
             ->exclude('src/testbench/workbench/runtime')
             ->exclude('src/testbench/workbench/storage')
             ->exclude('vendor')
-            ->notPath('#^bin/(?!sync-skeleton-config/)#')
+            ->notPath('#^bin/(?!sync-skeleton-config/|native-functions/)#')
             // These deliberately omit strict_types so PHP applies its native weak scalar conversion.
             ->notPath('src/container/src/NativeInvoker.php')
             ->notPath('src/data/src/Support/Creation/NativeScalar.php')
@@ -126,6 +126,10 @@ return (new Config)
             ->exclude('types/SdkGenerator/AnalysedSdk/generated')
             ->notPath('tests/Data/Fixtures/PhpDocTypeContext.php')
             ->notPath('tests/Foundation/Fixtures/fake-compiled-view.php')
+            // The unqualified strlen() call must resolve to the fixture's namespaced strlen().
+            ->notPath('tests/PHPStan/Fixtures/Macros/namespaced-macros.php')
+            // These fixtures declare namespaced native functions for the native function scanner's tests.
+            ->notPath('tests/Foundation/Console/Fixtures/NativeFunctions/')
             // Analyzer data and the fixture application mirror upstream Larastan fixtures, whose syntax and line numbers are deliberate.
             ->notPath('#^tests/PHPStan/((.+/)?data|application)/#')
             ->name('hypervel-sdk')
