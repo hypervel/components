@@ -218,7 +218,7 @@ class NativeFunctionsSync
      */
     protected function declaredFunctions(array $tokens): array
     {
-        $tokens = array_values(array_filter($tokens, static fn (PhpToken $token): bool => ! $token->isIgnorable()));
+        $tokens = $this->codeTokens($tokens);
         $names = [];
         $namespace = '';
         $depth = 0;
@@ -281,7 +281,7 @@ class NativeFunctionsSync
      */
     protected function globalBindings(array $tokens): array
     {
-        $tokens = array_values(array_filter($tokens, static fn (PhpToken $token): bool => ! $token->isIgnorable()));
+        $tokens = $this->codeTokens($tokens);
         $bindings = [];
         $namespace = '';
 
@@ -333,6 +333,23 @@ class NativeFunctionsSync
         }
 
         return $names;
+    }
+
+    /**
+     * Return the tokens that are PHP code.
+     *
+     * String content and inline HTML are dropped, because `PhpToken::is()` compares text and
+     * would match a `}` or `(` inside them as punctuation.
+     *
+     * @param list<PhpToken> $tokens
+     * @return list<PhpToken>
+     */
+    protected function codeTokens(array $tokens): array
+    {
+        return array_values(array_filter(
+            $tokens,
+            static fn (PhpToken $token): bool => ! $token->isIgnorable() && ! $token->is([T_ENCAPSED_AND_WHITESPACE, T_INLINE_HTML]),
+        ));
     }
 
     /**

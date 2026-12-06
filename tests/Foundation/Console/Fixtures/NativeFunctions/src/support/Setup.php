@@ -18,6 +18,17 @@ $counter = new class(function (): void {}) {
 
 class Setup
 {
+    public function describe(string $value): string
+    {
+        // The last brace is string content, so it does not close this method.
+        return "{$value}}";
+    }
+
+    public function count(): int
+    {
+        return 0;
+    }
+
     public function boot(): void
     {
         // PHP declares Example\Support\unlink() when this method runs.
