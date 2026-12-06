@@ -7,8 +7,7 @@ on:
     paths:
       - .github/docker/ci/Dockerfile
       - .github/workflows/ci-images.yml
-  schedule:
-    - cron: "17 3 * * 1"
+  workflow_call:
   workflow_dispatch:
 
 permissions:

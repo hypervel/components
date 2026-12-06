@@ -1,6 +1,11 @@
 name: static analysis
 
 on:
+  workflow_call:
+    inputs:
+      swoole:
+        type: string
+        required: true
   push:
     branches:
       - 0.4
@@ -49,7 +54,7 @@ jobs:
     name: ${{ matrix.name }}
 
     container:
-      image: ghcr.io/hypervel/components-ci:php8.4-swoole-nightly
+      image: ghcr.io/hypervel/components-ci:php8.4-${{ inputs.swoole || 'swoole6.3.0' }}
 
     steps:
       - name: Checkout code

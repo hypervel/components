@@ -1,6 +1,11 @@
 name: tests
 
 on:
+  workflow_call:
+    inputs:
+      swoole:
+        type: string
+        required: true
   push:
     branches:
       - 0.4
@@ -21,7 +26,7 @@ jobs:
     name: Code Style and Skeleton Config
 
     container:
-      image: ghcr.io/hypervel/components-ci:php8.4-swoole-nightly
+      image: ghcr.io/hypervel/components-ci:php8.4-${{ inputs.swoole || 'swoole6.3.0' }}
 
     steps:
       - name: Checkout code
@@ -57,10 +62,10 @@ jobs:
       matrix: &runtime_matrix
         php: ["8.4", "8.5"]
 
-    name: Framework Tests (PHP ${{ matrix.php }}, Swoole nightly)
+    name: Framework Tests (PHP ${{ matrix.php }}, ${{ inputs.swoole || 'swoole6.3.0' }})
 
     container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-swoole-nightly
+      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.0' }}
 
     services:
       mailpit:
@@ -95,10 +100,10 @@ jobs:
       fail-fast: false
       matrix: *runtime_matrix
 
-    name: PHPStan and Package Tests (PHP ${{ matrix.php }}, Swoole nightly)
+    name: PHPStan and Package Tests (PHP ${{ matrix.php }}, ${{ inputs.swoole || 'swoole6.3.0' }})
 
     container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-swoole-nightly
+      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.0' }}
 
     steps:
       - name: Checkout code
@@ -144,7 +149,7 @@ jobs:
     name: JavaScript
 
     container:
-      image: ghcr.io/hypervel/components-ci:php8.4-swoole-nightly
+      image: ghcr.io/hypervel/components-ci:php8.4-${{ inputs.swoole || 'swoole6.3.0' }}
 
     steps:
       - name: Checkout code

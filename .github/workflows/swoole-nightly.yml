@@ -1,0 +1,96 @@
+name: Swoole nightly
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    if: github.repository == 'hypervel/components'
+    uses: ./.github/workflows/ci-images.yml
+    permissions:
+      contents: read
+      packages: write
+
+  tests:
+    needs: images
+    uses: ./.github/workflows/tests.yml
+    with:
+      swoole: swoole-nightly
+
+  engine:
+    needs: images
+    uses: ./.github/workflows/engine.yml
+    with:
+      swoole: swoole-nightly
+
+  grpc:
+    needs: images
+    uses: ./.github/workflows/grpc.yml
+    with:
+      swoole: swoole-nightly
+
+  databases:
+    needs: images
+    uses: ./.github/workflows/databases.yml
+    with:
+      swoole: swoole-nightly
+
+  redis:
+    needs: images
+    uses: ./.github/workflows/redis.yml
+    with:
+      swoole: swoole-nightly
+
+  scout:
+    needs: images
+    uses: ./.github/workflows/scout.yml
+    with:
+      swoole: swoole-nightly
+    secrets: inherit
+
+  reverb:
+    needs: images
+    uses: ./.github/workflows/reverb.yml
+    with:
+      swoole: swoole-nightly
+
+  mercure:
+    needs: images
+    uses: ./.github/workflows/mercure.yml
+    with:
+      swoole: swoole-nightly
+
+  static-analysis:
+    needs: images
+    uses: ./.github/workflows/static-analysis.yml
+    with:
+      swoole: swoole-nightly
+
+  ssh:
+    needs: images
+    uses: ./.github/workflows/ssh.yml
+    with:
+      swoole: swoole-nightly
+
+  framework:
+    needs: images
+    uses: ./.github/workflows/framework.yml
+    with:
+      swoole: swoole-nightly
+      published: true
+
+  skeletons:
+    needs: images
+    uses: ./.github/workflows/skeletons.yml
+    with:
+      swoole: swoole-nightly
+      published: true
+
+  databases-nightly:
+    needs: images
+    uses: ./.github/workflows/databases-nightly.yml

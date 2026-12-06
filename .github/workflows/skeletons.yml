@@ -1,12 +1,18 @@
 name: skeleton installation
 
 on:
+  workflow_call:
+    inputs:
+      swoole:
+        type: string
+        required: true
+      published:
+        type: boolean
+        default: false
   push:
     branches: ['0.4']
   pull_request:
     branches: ['0.4']
-  schedule:
-    - cron: '47 0 * * *'
   workflow_dispatch:
 
 permissions:
@@ -14,13 +20,12 @@ permissions:
 
 jobs:
   install:
-    name: Hypervel skeleton (${{ github.event_name == 'schedule' && 'published' || 'checkout' }})
-    if: github.event_name != 'schedule' || github.repository == 'hypervel/components'
+    name: Hypervel skeleton (${{ inputs.published && 'published' || 'checkout' }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
     container:
-      image: ghcr.io/hypervel/components-ci:php8.4-swoole-nightly
+      image: ghcr.io/hypervel/components-ci:php8.4-${{ inputs.swoole || 'swoole6.3.0' }}
 
     env:
       HYPERVEL_APP_DIR: ${{ github.workspace }}/.tmp/skeleton-app
@@ -39,7 +44,7 @@ jobs:
         run: composer validate --strict --no-check-lock skeletons/hypervel/composer.json
 
       - name: Copy the checked-out skeleton and configure local packages
-        if: github.event_name != 'schedule'
+        if: ${{ !inputs.published }}
         run: |
           mkdir -p "$HYPERVEL_APP_DIR"
           cp -a skeletons/hypervel/. "$HYPERVEL_APP_DIR/"
@@ -48,7 +53,7 @@ jobs:
       # Published installs catch split or Packagist problems without blocking PRs
       # on changes that have not been merged and published yet.
       - name: Download the published skeleton
-        if: github.event_name == 'schedule'
+        if: inputs.published
         run: composer create-project hypervel/hypervel "$HYPERVEL_APP_DIR" 0.4.x-dev --no-install --no-scripts --no-interaction
 
       - name: Initialize the environment

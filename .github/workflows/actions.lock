@@ -52,6 +52,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/github-script@v9.0.0'
         - 'actions/setup-node@v7.1.0'
+    '.github/workflows/swoole-nightly.yml': []
     '.github/workflows/sync-grpc-health-protocol.yml':
         - 'actions/checkout@v7.0.1'
         - 'peter-evans/create-pull-request@v8.1.3'
