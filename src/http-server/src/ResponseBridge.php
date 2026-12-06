@@ -159,10 +159,6 @@ class ResponseBridge
         ?Request $request,
     ): void {
         $state = static::binaryFileState($response);
-        $shouldSendBody = $withBody
-            && $response->isSuccessful()
-            && ! $response->isEmpty()
-            && $state['maxlen'] !== 0;
         $shouldDelete = $state['tempFileObject'] === null
             && $response->shouldDeleteFileAfterSend();
         $delegated = false;
@@ -178,29 +174,41 @@ class ResponseBridge
             $delegated = $xSendfileType !== null && $response->headers->has($xSendfileType);
         }
 
+        // Symfony reads full files to EOF, which can move if the file grows after preparation.
+        if ($state['maxlen'] === -1 && ($length = $response->headers->get('Content-Length')) !== null) {
+            $state['maxlen'] = (int) $length;
+        }
+
+        $shouldSendBody = $withBody
+            && $response->isSuccessful()
+            && ! $response->isEmpty()
+            && $state['maxlen'] !== 0;
         $shouldDelete = $shouldDelete && ! $delegated;
-        $shouldStream = $shouldSendBody && (
-            $state['tempFileObject'] !== null
-            || $shouldDelete
-            || $protocol === 'HTTP/2'
-        );
+        $isHttp1 = static::isHttp1($protocol);
+        // HTTP/1 native sendfile queues deletion and cannot report an unlink failure.
+        // TODO: Use HTTP/2 sendfile when a local read failure leaves sibling streams open.
+        $shouldStream = $shouldSendBody && ($state['tempFileObject'] !== null || $shouldDelete || ! $isHttp1);
+        $response->headers->remove('Transfer-Encoding');
 
         if ($shouldSendBody && ! $shouldStream) {
-            static::sendStatusAndHeaders($response, $swooleResponse);
-            static::sendFile(
-                $swooleResponse,
-                $response->getFile()->getPathname(),
-                $state['offset'],
-                $state['maxlen'],
-            );
+            try {
+                static::sendStatusAndHeaders($response, $swooleResponse);
+                static::sendFile(
+                    $swooleResponse,
+                    $response->getFile()->getPathname(),
+                    $state['offset'],
+                    $state['maxlen'],
+                );
+            } catch (Throwable $throwable) {
+                $swooleResponse->close();
+                throw $throwable;
+            }
 
             return;
         }
 
-        if ($shouldStream) {
-            // TODO: Preserve Content-Length for HTTP/2 when Swoole accepts known-length write streams.
+        if ($shouldStream && $isHttp1) {
             $response->headers->remove('Content-Length');
-            $response->headers->remove('Transfer-Encoding');
         }
 
         $exception = null;
@@ -209,15 +217,13 @@ class ResponseBridge
             static::sendStatusAndHeaders($response, $swooleResponse);
 
             if ($shouldStream) {
-                // TODO: Return HTTP/2 files to native sendfile when Swoole supports bounded file framing.
-                // TODO: Return delete-after-send files to native sendfile when Swoole owns completion-time deletion.
                 static::streamBinaryFile($response, $swooleResponse, $state);
             }
         } catch (Throwable $throwable) {
             $exception = $throwable;
         }
 
-        $abortOnFailure = $shouldStream && static::isHttp1($protocol);
+        $abortOnFailure = $shouldStream && $isHttp1;
 
         try {
             if ($exception === null) {
@@ -512,8 +518,11 @@ class ResponseBridge
      */
     protected static function sendStreamedResponse(StreamedResponse $response, SwooleResponse $swooleResponse, string $protocol): void
     {
-        // Swoole's write() supplies its own framing and rejects a Content-Length header.
-        $response->headers->remove('Content-Length');
+        // Swoole frames HTTP/1 writes as chunked, even when the length is known.
+        if (static::isHttp1($protocol)) {
+            $response->headers->remove('Content-Length');
+        }
+
         $response->headers->remove('Transfer-Encoding');
 
         $registration = null;

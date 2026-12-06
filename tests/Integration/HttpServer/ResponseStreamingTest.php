@@ -97,6 +97,19 @@ class ResponseStreamingTest extends HttpServerIntegrationTestCase
                 headers: ['range' => 'bytes=10-14'],
             ));
             $range = $client->recv(5);
+
+            foreach (['/temporary-binary' => 'temporary binary body', '/delete-binary' => 'delete after send'] as $path => $body) {
+                $client->send(new Http2Request($path));
+                $file = $client->recv(5);
+                $this->assertNotNull($file);
+                $this->assertSame($body, $file->getBody());
+                $this->assertSame((string) strlen($body), $file->getHeaders()['content-length']);
+            }
+
+            $client->send(new Http2Request('/delete-state'));
+            $state = $client->recv(5);
+            $this->assertNotNull($state);
+            $this->assertJsonStringEqualsJsonString('{"exists":false}', $state->getBody());
         } finally {
             $client->close();
         }
@@ -104,13 +117,13 @@ class ResponseStreamingTest extends HttpServerIntegrationTestCase
         $this->assertNotNull($response);
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame(self::BINARY_CONTENTS, $response->getBody());
-        $this->assertArrayNotHasKey('content-length', $response->getHeaders());
+        $this->assertSame('36', $response->getHeaders()['content-length']);
 
         $this->assertNotNull($range);
         $this->assertSame(206, $range->getStatusCode());
         $this->assertSame('abcde', $range->getBody());
         $this->assertSame('bytes 10-14/36', $range->getHeaders()['content-range']);
-        $this->assertArrayNotHasKey('content-length', $range->getHeaders());
+        $this->assertSame('5', $range->getHeaders()['content-length']);
     }
 
     public function testHttpTwoPingWhileALargeResponseWaitsForTheClientDoesNotKillTheWorker(): void
