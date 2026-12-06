@@ -41,7 +41,16 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_column;
+use function array_map;
 use function Hypervel\Ai\agent;
+use function implode;
+use function in_array;
+use function is_array;
+use function iterator_to_array;
+use function json_decode;
+use function json_encode;
+use function str_ends_with;
 
 class LaravelCloudGatewayTest extends TestCase
 {

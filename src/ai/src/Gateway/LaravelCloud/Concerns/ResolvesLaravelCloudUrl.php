@@ -6,6 +6,11 @@ namespace Hypervel\Ai\Gateway\LaravelCloud\Concerns;
 
 use Hypervel\Ai\Providers\Provider;
 
+use function rtrim;
+use function str_ends_with;
+use function strlen;
+use function substr;
+
 trait ResolvesLaravelCloudUrl
 {
     /**

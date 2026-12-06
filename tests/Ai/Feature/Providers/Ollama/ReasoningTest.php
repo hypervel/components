@@ -16,6 +16,8 @@ use Hypervel\Tests\Ai\Fixtures\Agents\ToolUsingAgent;
 use Hypervel\Tests\Ai\Fixtures\OllamaHelpers;
 use Hypervel\Tests\Ai\TestCase;
 
+use function json_decode;
+
 class ReasoningTest extends TestCase
 {
     use OllamaHelpers;

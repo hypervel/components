@@ -46,6 +46,7 @@ use function str_replace;
 use function str_starts_with;
 use function strlen;
 use function strtoupper;
+use function strtr;
 use function substr;
 
 #[AsCommand(name: 'route:list')]

@@ -14,6 +14,9 @@ use Hypervel\Mcp\Server\Methods\Concerns\InteractsWithResponses;
 use InvalidArgumentException;
 use Traversable;
 
+use function array_merge;
+use function iterator_to_array;
+
 class ResourceInvoker
 {
     use InteractsWithResponses;

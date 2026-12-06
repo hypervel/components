@@ -17,6 +17,8 @@ use Hypervel\Mcp\Support\UriTemplate;
 use Hypervel\Tests\Mcp\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function iterator_to_array;
+
 class ResourceInvokerTest extends TestCase
 {
     #[TestWith([false], 'eager')]

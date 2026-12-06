@@ -11,11 +11,16 @@ use Stringable;
 use function array_unique;
 use function array_values;
 use function implode;
+use function is_int;
+use function is_string;
 use function preg_match;
 use function preg_match_all;
 use function preg_quote;
+use function preg_replace_callback;
 use function preg_split;
+use function rawurlencode;
 use function sprintf;
+use function substr_count;
 
 class UriTemplate implements Stringable
 {

@@ -27,7 +27,9 @@ use InvalidArgumentException;
 use JsonException;
 use League\Flysystem\UnableToReadFile;
 
+use function array_filter;
 use function array_merge;
+use function base64_encode;
 use function file_exists;
 use function is_string;
 use function is_subclass_of;

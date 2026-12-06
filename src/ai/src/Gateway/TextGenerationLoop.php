@@ -97,6 +97,7 @@ use function array_reverse;
 use function count;
 use function hrtime;
 use function implode;
+use function in_array;
 use function intdiv;
 use function is_string;
 use function iterator_to_array;

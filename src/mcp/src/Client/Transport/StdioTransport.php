@@ -16,7 +16,6 @@ use Symfony\Component\Process\Process;
 use Throwable;
 
 use function microtime;
-use function str_contains;
 use function strpos;
 use function substr;
 use function trim;

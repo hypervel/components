@@ -36,7 +36,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 
 use function array_column;
+use function array_filter;
 use function array_map;
+use function array_slice;
+use function array_values;
 use function base64_encode;
 use function file_put_contents;
 use function json_encode;

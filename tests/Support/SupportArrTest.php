@@ -35,6 +35,7 @@ use WeakMap;
 
 use function array_intersect_assoc;
 use function array_values;
+use function in_array;
 use function is_numeric;
 use function is_string;
 use function iterator_to_array;

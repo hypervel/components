@@ -26,8 +26,10 @@ use Hypervel\Tests\Mcp\TestCase;
 use InvalidArgumentException;
 use JsonException;
 
+use function base64_encode;
 use function file_put_contents;
 use function is_dir;
+use function json_decode;
 use function json_encode;
 
 class ResponseTest extends TestCase

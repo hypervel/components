@@ -50,6 +50,8 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function array_column;
+use function iterator_to_array;
+use function strstr;
 
 class AgentStreamFailoverTest extends TestCase
 {

@@ -16,6 +16,7 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\TestsOnly;
 use RuntimeException;
 
+use function array_all;
 use function array_keys;
 use function array_slice;
 use function call_user_func;

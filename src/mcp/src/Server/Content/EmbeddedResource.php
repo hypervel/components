@@ -12,6 +12,9 @@ use Hypervel\Mcp\Server\Tool;
 use Hypervel\Support\Attributes\Unsupported;
 use InvalidArgumentException;
 
+use function array_key_exists;
+use function is_string;
+
 class EmbeddedResource implements Content
 {
     use HasMeta;

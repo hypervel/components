@@ -25,6 +25,8 @@ use Hypervel\Support\Str;
 use InvalidArgumentException;
 use Override;
 
+use function array_filter;
+
 class LaravelCloudAnthropicGateway extends AnthropicGateway
 {
     use Concerns\HandlesLaravelCloudErrors;

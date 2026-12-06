@@ -12,6 +12,14 @@ use Hypervel\Ai\Gateway\StepResponse;
 use Hypervel\Ai\Gateway\TextGenerationOptions;
 use Hypervel\Contracts\Events\Dispatcher;
 
+use function array_all;
+use function array_any;
+use function in_array;
+use function is_array;
+use function str_contains;
+use function str_ends_with;
+use function str_starts_with;
+
 class LaravelCloudGateway implements StepTextGateway
 {
     protected ?LaravelCloudAnthropicGateway $anthropicGateway = null;
