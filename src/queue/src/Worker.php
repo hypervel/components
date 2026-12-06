@@ -814,7 +814,8 @@ class Worker
     protected function waitForBlockedLoopNotification(?string $jobId): void
     {
         if ($jobId !== null && $this->blockedLoopInterruptedJobId === $jobId) {
-            // A neighbor interrupted for another job's timeout stays here until process exit.
+            // A job interrupted because another job timed out waits for its own notification
+            // unless worker teardown cancels the wait or the process exits first.
             $this->blockedLoopHandoff?->wait();
         }
     }

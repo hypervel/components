@@ -79,7 +79,7 @@ class CallQueuedHandler
             $this->dispatchThroughMiddleware($job, $command);
         } finally {
             // Keep the command available for timeout notification before publishing success.
-            // A neighbor interrupted for another job's timeout waits here until process exit.
+            // If another job timed out, this job may wait for its own notification until process exit.
             try {
                 $interruption = CoroutineContext::get(Worker::TIMEOUT_INTERRUPTION_CONTEXT_KEY);
                 $interrupted = $interruption !== null && $interruption['job'] === $job;
@@ -87,6 +87,7 @@ class CallQueuedHandler
                     $interruption['notification']?->wait();
                 }
             } finally {
+                // Worker teardown can cancel the wait.
                 $this->runningCommand = null;
             }
         }
