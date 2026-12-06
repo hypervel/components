@@ -875,9 +875,6 @@ The `maxAttempts` value includes the original call. Hypervel uses capped exponen
 
 Retries are only available for unary and server-streaming calls that have not received initial metadata or a response message. Hypervel does not retry a failed send because the server may already have received part or all of the request. All attempts and delays share the call's original deadline.
 
-> [!NOTE]
-> An explicitly retry-enabled call may retry a zero-message response that contains early metadata. Swoole presents this response as a single event that cannot be distinguished from a Trailers-Only response. See [Platform Limitations](#platform-limitations) for details.
-
 <a name="compression"></a>
 ## Compression
 
@@ -946,6 +943,5 @@ Hypervel's gRPC client and server are tested against an independent grpc-go impl
 
 - Hypervel servers support unary and server-streaming methods. Server-side client streaming and bidirectional streaming are not available because Swoole gives the request handler the complete body instead of exposing each incoming HTTP/2 data frame. Hypervel clients may use all four call types against compatible servers.
 - Swoole cannot reset an individual client stream. Calling `cancel` abandons the stream locally, reports `CANCELLED`, and retires the connection instead of sending `RST_STREAM`. Deadlines are still enforced.
-- Swoole may reduce independently repeated metadata fields to one value and does not expose the inbound `:scheme` pseudo-header. Hypervel preserves repeated values whenever the transport exposes them, but inbound duplicate-field and metadata-size validation can only cover the values Swoole provides.
-- Swoole merges initial response metadata immediately followed by final metadata without a response message into one uncommitted response. Since this cannot be distinguished from a Trailers-Only response, an explicitly retry-enabled call may retry it.
+- Swoole may reduce independently repeated metadata fields to one value and does not expose the inbound `:scheme` pseudo-header. Hypervel preserves repeated values whenever the transport exposes them, but inbound duplicate-field and metadata-size validation can only cover the values Swoole provides. When a call ends without a response message and the same field appears in initial and trailing metadata, only its trailing value is available.
 - The built-in health service returns `Unimplemented` from `Watch` because it does not publish health changes across workers.

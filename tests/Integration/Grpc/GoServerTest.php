@@ -219,7 +219,7 @@ class GoServerTest extends GrpcIntegrationTestCase
         $this->assertSame('unary:after-bidi-stream', $reply->getValue());
     }
 
-    public function testMergedHeaderOnlyRetryBehaviorMatchesTheDocumentedSwooleBoundary(): void
+    public function testInitialMetadataCommitsACallWithNoResponseMessage(): void
     {
         $client = $this->newTestClient(['timeout' => 2.0]);
         $retry = new RetryPolicy(
@@ -232,7 +232,7 @@ class GoServerTest extends GrpcIntegrationTestCase
             options: ['retry' => $retry],
         );
 
-        $this->assertSame('retried:1', $call->wait()->getValue());
+        $this->assertSame(StatusCode::Unavailable, $call->status()->code());
         $this->assertSame(['x-test-peer' => ['grpc-go']], $call->metadata()->all());
         $this->assertSame(['x-test-trailer' => ['grpc-go']], $call->trailers()->all());
     }

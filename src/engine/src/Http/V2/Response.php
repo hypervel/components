@@ -18,6 +18,7 @@ class Response implements ResponseInterface
         protected ?string $body,
         protected bool $pipeline,
         protected ?int $resetCode = null,
+        protected ?array $trailers = null,
     ) {
     }
 
@@ -51,6 +52,14 @@ class Response implements ResponseInterface
     public function getHeaders(): array
     {
         return $this->headers;
+    }
+
+    /**
+     * Get the trailing fields also present in getHeaders(), or null when none were received separately.
+     */
+    public function getTrailers(): ?array
+    {
+        return $this->trailers;
     }
 
     /**

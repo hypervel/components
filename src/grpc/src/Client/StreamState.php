@@ -23,6 +23,7 @@ use SplQueue;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_diff_key;
 use function array_key_exists;
 use function is_string;
 use function str_contains;
@@ -144,18 +145,27 @@ final class StreamState
         $headers = $response->getHeaders();
         $endStream = $response->isEndStream();
         $initialEvent = $this->initialEvent;
+        $separateTrailers = $initialEvent ? $response->getTrailers() : null;
+        if ($separateTrailers !== null) {
+            // Swoole also merges trailers into headers, overwriting same-name initial values.
+            $headers = array_diff_key($headers, $separateTrailers);
+        }
+
         $headerSize = MetadataCodec::wireSize($headers);
 
         if ($initialEvent) {
             $headerSize += strlen(':status') + strlen((string) $response->getStatusCode()) + 32;
         }
 
-        if ($headerSize > $this->maxMetadataSize) {
+        if ($headerSize > $this->maxMetadataSize
+            || ($separateTrailers !== null && MetadataCodec::wireSize($separateTrailers) > $this->maxMetadataSize)
+        ) {
             throw new ProtocolException('The peer response metadata exceeds the configured limit.');
         }
 
         if ($initialEvent) {
-            $this->initializeResponse($response, $headers, $endStream);
+            $this->initializeResponse($response, $headers, $endStream && $separateTrailers === null);
+            $headers = $separateTrailers ?? $headers;
         }
 
         if (! $this->grpcResponse) {
@@ -191,7 +201,7 @@ final class StreamState
         if ($endStream) {
             $this->decoder?->finish();
             $this->decoder = null;
-            $this->trailers = $initialEvent && ! $this->trailersOnly
+            $this->trailers = $initialEvent && $separateTrailers === null && ! $this->trailersOnly
                 ? Metadata::make()
                 : MetadataCodec::decode($headers);
             $this->hasRetryPushback = array_key_exists('grpc-retry-pushback-ms', $headers);

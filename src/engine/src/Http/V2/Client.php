@@ -158,6 +158,7 @@ class Client implements ClientInterface
             $response->data,
             $response->pipeline,
             $response->statusCode === SWOOLE_HTTP_CLIENT_ESTATUS_SERVER_RESET ? $response->errCode : null,
+            $response->trailers, // @phpstan-ignore property.notFound (@TODO: Remove once PHPStan's bundled Swoole stub declares the trailers property.)
         );
     }
 

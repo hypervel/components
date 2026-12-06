@@ -27,6 +27,11 @@ interface ResponseInterface
     public function getHeaders(): array;
 
     /**
+     * Get the trailing fields also present in getHeaders(), or null when none were received separately.
+     */
+    public function getTrailers(): ?array;
+
+    /**
      * Get the response body.
      */
     public function getBody(): ?string;
