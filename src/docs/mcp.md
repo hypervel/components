@@ -747,6 +747,27 @@ You may also pass a registered resource class or instance, which will automatica
 return Response::resourceLink(new WeatherForecastResource);
 ```
 
+Resource templates have no single URI to link, so pass the resolved URI string when linking to one of their resources.
+
+<a name="embedded-resource-responses"></a>
+#### Embedded Resource Responses
+
+To include a resource's contents directly in a tool or prompt response, use the `embeddedResource` method. The resource's `handle` method is called to read its contents, and the resource's annotations are merged with any you provide:
+
+```php
+return Response::embeddedResource(WeatherForecastResource::class);
+
+return Response::embeddedResource(UserFileResource::class, ['userId' => 42, 'fileId' => 'notes.md'], annotations: ['priority' => 0.8]);
+```
+
+For resource templates, the given arguments fill in the URI template. The embedded resource's handler receives its own request containing the template variables and the calling request's metadata, but not the calling request's arguments. It must return exactly one content item; if it returns an error, the error is returned instead.
+
+You may also embed text or binary content under a URI without defining a resource by calling `asResource` on a text or blob response:
+
+```php
+return Response::text('# Standup Notes')->asResource('file:///notes/standup.md', 'text/markdown');
+```
+
 <a name="multiple-content-responses"></a>
 #### Multiple Content Responses
 

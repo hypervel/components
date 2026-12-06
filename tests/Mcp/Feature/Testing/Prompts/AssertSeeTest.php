@@ -18,6 +18,7 @@ class HotelP extends Server
 {
     protected array $prompts = [
         BookingPrompt::class,
+        BookingTermsPrompt::class,
     ];
 }
 
@@ -50,6 +51,22 @@ class BookingPrompt extends Prompt
     public function shouldRegister(Request $request): bool
     {
         return $request->boolean('register', true);
+    }
+}
+
+class BookingTermsPrompt extends Prompt
+{
+    /**
+     * Return the booking terms as an embedded resource.
+     *
+     * @return array<int, Response>
+     */
+    public function handle(): array
+    {
+        return [
+            Response::text('Answer using the booking terms.'),
+            Response::text('Cancellations are free until 48 hours before arrival.')->asResource('file:///hotel/terms.md', 'text/markdown'),
+        ];
     }
 }
 
@@ -135,6 +152,12 @@ class AssertSeeTest extends TestCase
         $response->assertHasErrors([
             'Prompt [booking-prompt] not found',
         ]);
+    }
+
+    public function testMayAssertThatEmbeddedResourceContentsAreSeen(): void
+    {
+        HotelP::prompt(BookingTermsPrompt::class)
+            ->assertSee(['Answer using the booking terms.', 'Cancellations are free until 48 hours before arrival.']);
     }
 
     #[DataProvider('zeroResponses')]
