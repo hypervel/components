@@ -214,7 +214,7 @@ class RedisCancellationLifecycleTest extends TestCase
     }
 
     /**
-     * Provide native-client operations that wait outside command dispatch, in both cancellation modes.
+     * Provide native-client operations that wait outside command dispatch.
      */
     public static function nativeClientOperations(): iterable
     {

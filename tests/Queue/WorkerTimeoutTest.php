@@ -62,11 +62,15 @@ class WorkerTimeoutTest extends TestCase
     }
 
     /**
-     * Cover yielding jobs and their failure cleanup.
+     * Cover blocked PHP, yielding jobs and their failure cleanup.
      */
     public static function timeoutModes(): array
     {
         return [
+            'CPU-bound job' => ['blocked', ''],
+            'CPU-bound job cleanup finishes before failure handling' => ['blocked-unwind', "unwind-start\nunwind-finished\n"],
+            'CPU-bound job catches cancellation' => ['blocked-return', ''],
+            'cleanup blocks after ordinary timeout notification' => ['cleanup-blocks', ''],
             'slow failure cleanup' => ['yielding', ''],
             'manually suspended job' => ['suspended', ''],
             'job cleanup finishes before failure handling' => ['unwind', "unwind-start\nunwind-finished\n"],
@@ -131,8 +135,131 @@ class WorkerTimeoutTest extends TestCase
         $this->assertNotNull($jobs[0]['reserved_at']);
     }
 
+    public function testAttemptBlockingTheLoopForATimedOutNeighborIsLeftReserved(): void
+    {
+        $process = $this->runWorker('blocked-neighbor');
+
+        $this->assertSame(SIGKILL, $process->getTermSignal());
+        $this->assertSame("attempt:1\nattempt:1\nfailed-start\nfailed-finished\nfailure-recorded\ntimed-out\nstopping\nkill-callback\n", $process->getOutput());
+        $database = new PDO('sqlite:' . $this->directory . '/queue.sqlite');
+        $this->assertSame(['timeout-worker-job'], $database->query('SELECT uuid FROM failed_jobs')->fetchAll(PDO::FETCH_COLUMN));
+        $jobs = $database->query('SELECT payload, attempts, reserved_at FROM jobs')->fetchAll(PDO::FETCH_ASSOC);
+        $this->assertCount(1, $jobs);
+        $this->assertSame('neighbor-job', json_decode($jobs[0]['payload'], true)['uuid']);
+        $this->assertSame(1, (int) $jobs[0]['attempts']);
+        $this->assertNotNull($jobs[0]['reserved_at']);
+    }
+
+    public function testWorkerTerminatesWhenAnotherAttemptBlocksTheLoopDuringRecovery(): void
+    {
+        $process = $this->runWorker('blocked-pair');
+
+        // The timed-out attempt blocks the loop as soon as recovery interrupts its neighbor.
+        $this->assertSame(SIGKILL, $process->getTermSignal());
+        $this->assertSame("attempt:1\nattempt:1\n", $process->getOutput());
+        $database = new PDO('sqlite:' . $this->directory . '/queue.sqlite');
+        $this->assertSame(0, (int) $database->query('SELECT COUNT(*) FROM failed_jobs')->fetchColumn());
+        $this->assertSame(2, (int) $database->query('SELECT COUNT(*) FROM jobs WHERE reserved_at IS NOT NULL AND attempts = 1')->fetchColumn());
+    }
+
+    public function testWorkerTerminatesWhenACoroutineStartedByAJobBlocksTheLoop(): void
+    {
+        $process = $this->runWorker('blocked-child');
+
+        // Only the job's own coroutine can be canceled, so the worker ends the process instead.
+        $this->assertSame(SIGKILL, $process->getTermSignal());
+        $this->assertSame("attempt:1\n", $process->getOutput());
+        $database = new PDO('sqlite:' . $this->directory . '/queue.sqlite');
+        $this->assertSame(0, (int) $database->query('SELECT COUNT(*) FROM failed_jobs')->fetchColumn());
+        $jobs = $database->query('SELECT attempts, reserved_at FROM jobs')->fetchAll(PDO::FETCH_ASSOC);
+        $this->assertCount(1, $jobs);
+        $this->assertSame(1, (int) $jobs[0]['attempts']);
+        $this->assertNotNull($jobs[0]['reserved_at']);
+    }
+
+    #[TestWith(['processed-blocks', 'processed'])]
+    #[TestWith(['failed-blocks', 'failed-start'])]
+    public function testBlockingAfterTheJobBodyStopsTheWorkerBeforeItReservesAnotherJob(string $mode, string $lastJobEvent): void
+    {
+        $process = $this->runWorker($mode);
+
+        $this->assertSame(SIGKILL, $process->getTermSignal());
+        $this->assertSame("attempt:1\n{$lastJobEvent}\ntimed-out\nstopping\nkill-callback\n", $process->getOutput());
+
+        $database = new PDO('sqlite:' . $this->directory . '/queue.sqlite');
+        $this->assertSame(0, (int) $database->query('SELECT COUNT(*) FROM failed_jobs')->fetchColumn());
+        $jobs = $database->query('SELECT payload, attempts, reserved_at FROM jobs')->fetchAll(PDO::FETCH_ASSOC);
+        $this->assertCount(1, $jobs);
+        $this->assertSame('neighbor-job', json_decode($jobs[0]['payload'], true)['uuid']);
+        $this->assertSame(0, (int) $jobs[0]['attempts']);
+        $this->assertNull($jobs[0]['reserved_at']);
+    }
+
+    public function testYieldingFailureHandlingCannotOutliveBlockedLoopRecovery(): void
+    {
+        $process = $this->runWorker('blocked-slow-failure');
+
+        $this->assertSame(SIGKILL, $process->getTermSignal());
+        $this->assertSame("attempt:1\nfailed-start\n", $process->getOutput());
+    }
+
+    public function testWorkerTerminatesWhenTimeoutHandlingBlocksTheLoop(): void
+    {
+        $process = $this->runWorker('blocked-cleanup');
+
+        $this->assertSame(SIGKILL, $process->getTermSignal());
+        $this->assertSame("attempt:1\nfailed-start\nfailed-finished\nfailure-recorded\ntimed-out\n", $process->getOutput());
+    }
+
+    #[TestWith(['command-yields'])]
+    #[TestWith(['command-blocks'])]
+    public function testReturningAfterTimeoutInterruptionFailsTheCommandWithoutAdvancingItsChain(string $mode): void
+    {
+        $process = $this->runWorker($mode);
+        $this->assertSame(SIGKILL, $process->getTermSignal());
+        $this->assertSame("caught\nfailure-recorded\ntimed-out\nstopping\nkill-callback\n", $process->getOutput());
+
+        $database = new PDO('sqlite:' . $this->directory . '/queue.sqlite');
+        $this->assertSame(0, (int) $database->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+        $failures = $database->query('SELECT uuid, exception FROM failed_jobs')->fetchAll(PDO::FETCH_ASSOC);
+        $this->assertCount(1, $failures);
+        $this->assertSame('timeout-worker-job', $failures[0]['uuid']);
+        $this->assertStringContainsString(TimeoutExceededException::class, $failures[0]['exception']);
+    }
+
+    public function testReturningAfterNonKillingTimeoutRetriesTheCommandWithoutAdvancingItsChain(): void
+    {
+        $process = $this->runWorker('command-retries');
+        $this->assertTrue($process->isSuccessful());
+        $this->assertSame("caught\ntimed-out\nreported-timeout\nstopping\nfinished\n", $process->getOutput());
+
+        $database = new PDO('sqlite:' . $this->directory . '/queue.sqlite');
+        $this->assertSame(0, (int) $database->query('SELECT COUNT(*) FROM failed_jobs')->fetchColumn());
+        $jobs = $database->query('SELECT payload, attempts, reserved_at FROM jobs')->fetchAll(PDO::FETCH_ASSOC);
+        $this->assertCount(1, $jobs);
+        $this->assertSame('timeout-worker-job', json_decode($jobs[0]['payload'], true)['uuid']);
+        $this->assertSame(1, (int) $jobs[0]['attempts']);
+        $this->assertNull($jobs[0]['reserved_at']);
+    }
+
+    #[TestWith(['command-deletes', "caught\n"], 'explicit deletion during cancellation')]
+    #[TestWith(['command-finishes', ''], 'completion during notification before cancellation')]
+    public function testCompletedCommandStillAdvancesItsChain(string $mode, string $cleanupOutput): void
+    {
+        $process = $this->runWorker($mode);
+        $this->assertSame(SIGKILL, $process->getTermSignal());
+        $this->assertSame($cleanupOutput . "timed-out\nstopping\nkill-callback\n", $process->getOutput());
+
+        $database = new PDO('sqlite:' . $this->directory . '/queue.sqlite');
+        $this->assertSame(0, (int) $database->query('SELECT COUNT(*) FROM failed_jobs')->fetchColumn());
+        $payloads = $database->query('SELECT payload FROM jobs')->fetchAll(PDO::FETCH_COLUMN);
+        $this->assertCount(1, $payloads);
+        $this->assertSame('TimeoutWorkerCommand', json_decode($payloads[0], true)['data']['commandName']);
+    }
+
     #[TestWith(['released-timeout'])]
     #[TestWith(['catch-release'])]
+    #[TestWith(['blocked-command'])]
     public function testReleasedAttemptIsNotFailedByTimeoutHandling(string $mode): void
     {
         $process = $this->runWorker($mode);
