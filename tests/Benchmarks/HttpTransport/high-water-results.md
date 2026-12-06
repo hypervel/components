@@ -4,7 +4,7 @@ The native readiness regression test passed on the build measured below. When th
 
 ## Comparison
 
-Measured November 24, 2026, on Linux x86-64 with six logical CPUs available on an Intel Core i7-7700. Both checkouts used PHP 8.4.27, [Swoole commit `62310ca5f`](https://github.com/swoole/swoole-src/commit/62310ca5fa8ae63d725226c53cd237bb00e7e581), libcurl 8.5.0 with OpenSSL 3.0.13, CLI OPcache enabled, JIT disabled and GC enabled.
+Measured November 24, 2026, on Linux x86-64 with six logical CPUs available on an Intel Core i7-7700. Both checkouts used PHP 8.4.27, [Swoole 6.3.0RC2](https://github.com/swoole/swoole-src/commit/62310ca5fa8ae63d725226c53cd237bb00e7e581), libcurl 8.5.0 with OpenSSL 3.0.13, CLI OPcache enabled, JIT disabled and GC enabled.
 
 The baseline, `0085a640f`, paused cURL after each received chunk. Its immediate successor, `7c0550d03`, paused when the receive buffer reached 16 KiB and resumed after draining it. Both kept the original three-idle-connection limit and used independently installed copies of the same Composer lock, including Guzzle 8.6.0. Both used the same harness, `Response::lines()` and a named connection to a separate, certificate-verified local HTTPS origin.
 

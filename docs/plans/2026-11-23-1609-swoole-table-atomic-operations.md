@@ -4,7 +4,7 @@
 
 Adopt the single-row operations from [swoole-src#6126](https://github.com/swoole/swoole-src/pull/6126) in the Swoole cache, Reverb shared state and Swoole rate limiter. Fix collision-chain flushes, stale eviction decisions, connection-slot admission and capacity failures on the affected paths. Keep existing public methods, parameter names, return types, schemas, config, cache events and backend selection. Stack cache delegates to stores and its bottom lock provider. The private packages and apps have no corresponding production Table implementation.
 
-The framework requires `^6.3.0`. All five methods shipped in RC1. Each operation checks and mutates one physical key under its native bucket lock. Missing and logically expired rows are different. Pass values read from the table back as expected columns. Numbers compare by native bytes and strings by length and bytes. Use PHP for TTL and ownership decisions. Relevant upstream code is in the [PHP binding](https://github.com/swoole/swoole-src/blob/v6.3.0/ext-src/swoole_table.cc) and [native table](https://github.com/swoole/swoole-src/blob/v6.3.0/src/memory/table.cc).
+The framework requires `^6.3.0RC2`. All five methods shipped in RC1. Each operation checks and mutates one physical key under its native bucket lock. Missing and logically expired rows are different. Pass values read from the table back as expected columns. Numbers compare by native bytes and strings by length and bytes. Use PHP for TTL and ownership decisions. Relevant upstream code is in the [RC2 binding](https://github.com/swoole/swoole-src/blob/v6.3.0-rc2/ext-src/swoole_table.cc) and [native table](https://github.com/swoole/swoole-src/blob/v6.3.0-rc2/src/memory/table.cc).
 
 ## Cache
 
@@ -22,7 +22,7 @@ Implement in `src/cache/src/SwooleStore.php`. Keep ordinary writers and cleanup 
 
 Work in `src/reverb/src/Servers/Hypervel/Scaling/SwooleTableSharedState.php`. The webhook table holds timestamps for independent keys. The counter table holds subscription, presence and connection counts. Only the latter needs PHP stripes.
 
-**Distinguish insert outcomes.** A duplicate `add()` returns false and leaves the last Swoole error alone. Exhaustion sets `SWOOLE_ERROR_PHP_RUNTIME_NOTICE` and returns false, or emits a warning converted to `ErrorException` by Hypervel. `swoole.display_errors=0` silences this warning independently of PHP’s error handler. Use one Reverb-local insertion helper returning `?bool` for the two tables. Its callers supply bounded hashed keys and known numeric columns and values. No callbacks or yielding operations belong between clearing the error and inspecting it. [Native error macros](https://github.com/swoole/swoole-src/blob/v6.3.0/ext-src/php_swoole_private.h)
+**Distinguish insert outcomes.** On RC2, duplicate `add()` returns false and leaves the last Swoole error alone. Exhaustion sets `SWOOLE_ERROR_PHP_RUNTIME_NOTICE` and returns false, or emits a warning converted to `ErrorException` by Hypervel. `swoole.display_errors=0` silences this warning independently of PHP’s error handler. Use one Reverb-local insertion helper returning `?bool` for the two tables. Its callers supply bounded hashed keys and known numeric columns and values. No callbacks or yielding operations belong between clearing the error and inspecting it. [Native error macros](https://github.com/swoole/swoole-src/blob/v6.3.0-rc2/ext-src/php_swoole_private.h)
 
 ```php
 // true = inserted, false = already present, null = no capacity
