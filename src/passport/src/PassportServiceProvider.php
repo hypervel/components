@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Passport;
 
 use Hypervel\Auth\AuthManager;
+use Hypervel\Auth\Events\CurrentDeviceLogout;
 use Hypervel\Auth\Events\Login;
 use Hypervel\Auth\Events\Logout;
 use Hypervel\Cache\CacheManager;
@@ -13,7 +14,6 @@ use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Auth\StatefulGuard;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
-use Hypervel\Core\Events\AfterWorkerStart;
 use Hypervel\Http\Middleware\SetCacheHeaders;
 use Hypervel\Http\Request as HttpRequest;
 use Hypervel\Passport\Contracts\ApprovedDeviceAuthorizationResponse as ApprovedDeviceAuthorizationResponseContract;
@@ -55,13 +55,7 @@ class PassportServiceProvider extends ServiceProvider
         $this->configureRateLimiter();
         $this->scheduleMaintenance();
 
-        if ($this->app->runningInConsole()) {
-            $this->app->booted(fn () => $this->validateConfiguration());
-        } else {
-            Event::listen(AfterWorkerStart::class, function (): void {
-                $this->validateConfiguration();
-            });
-        }
+        $this->app->booted(fn () => $this->validateConfiguration());
     }
 
     /**
@@ -205,7 +199,7 @@ class PassportServiceProvider extends ServiceProvider
      */
     protected function deleteCookieOnLogout(): void
     {
-        Event::listen(Logout::class, function (): void {
+        Event::listen([Logout::class, CurrentDeviceLogout::class], function (): void {
             if (Request::hasCookie(Passport::cookie())) {
                 Cookie::queue($this->app->make(ApiTokenCookieFactory::class)->forget());
             }

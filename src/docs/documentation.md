@@ -17,6 +17,7 @@
     - [Request Lifecycle](/docs/{{version}}/lifecycle)
     - [Service Container](/docs/{{version}}/container)
     - [Service Providers](/docs/{{version}}/providers)
+    - [Multi-Tenancy](/docs/{{version}}/tenancy)
     - [Facades](/docs/{{version}}/facades)
     - [AOP](/docs/{{version}}/aop)
 - ## The Basics

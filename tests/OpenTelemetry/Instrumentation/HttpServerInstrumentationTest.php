@@ -21,6 +21,7 @@ use Hypervel\OpenTelemetry\Support\LogContextScopeFactory;
 use Hypervel\OpenTelemetry\Support\RequestTelemetryState;
 use Hypervel\OpenTelemetry\Support\UserContextResolver;
 use Hypervel\Routing\Route;
+use Hypervel\Tests\OpenTelemetry\Fixtures\CountsMetricDataPoints;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -61,6 +62,7 @@ use function array_replace;
 
 class HttpServerInstrumentationTest extends TestCase
 {
+    use CountsMetricDataPoints;
     use VerifiesDoubles;
 
     private ContextStorageInterface&ExecutionContextAwareInterface $previousStorage;
@@ -324,9 +326,7 @@ class HttpServerInstrumentationTest extends TestCase
         $this->assertNull(RequestTelemetryState::current());
         $this->assertSame([], $this->spanExporter->getSpans());
         $this->metricReader->collect();
-        $duration = $this->metric(HttpMetrics::HTTP_SERVER_REQUEST_DURATION);
-        $this->assertInstanceOf(Histogram::class, $duration->data);
-        $this->assertSame([], $duration->data->dataPoints);
+        $this->assertSame(0, $this->pointCount($this->metricExporter->collect(), HttpMetrics::HTTP_SERVER_REQUEST_DURATION));
         $this->assertSame(1_000_000_000, $this->clock->timestamp);
     }
 

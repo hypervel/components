@@ -386,14 +386,20 @@ class CacheManager implements FactoryContract
      */
     protected function createSwooleDriver(array $config): Repository
     {
-        $tableState = $this->app->make(SwooleTableManager::class)->get($config['table']);
-        $store = new SwooleStore(
-            $tableState,
+        $tables = $this->app->make(SwooleTableManager::class);
+        $table = $config['table'];
+        $tables->ensureAvailable($table);
+        $policy = $this->serializableClassPolicy;
+
+        // Console commands may inspect the store without ever using the table.
+        // Keep initialization free of yielding I/O so another coroutine cannot enter it.
+        $store = lazy(SwooleStore::class, static fn (): array => [
+            $tables->get($table),
             $config['memory_limit_buffer'] ?? 0.05,
             $config['eviction_policy'] ?? SwooleStore::EVICTION_POLICY_LRU,
             $config['eviction_proportion'] ?? 0.05,
-            serializableClassPolicy: $this->serializableClassPolicy,
-        );
+            $policy,
+        ]);
 
         return $this->repository($store, $config);
     }
@@ -692,11 +698,8 @@ class CacheManager implements FactoryContract
     /**
      * Register classes that cache stores may unserialize.
      *
-     * The resolver contributes to the worker-lifetime cache policy and is
-     * evaluated when the application finishes booting in console processes, when
-     * a Swoole worker starts, or before a custom server process
-     * starts handling work. An earlier cache read evaluates the current
-     * contributions without memoizing them.
+     * The resolver is evaluated after the providers boot. Earlier cache reads
+     * evaluate the current contributions without memoizing them.
      *
      * @param Closure(): array<array-key, class-string> $resolver
      * @return $this

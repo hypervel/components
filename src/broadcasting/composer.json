@@ -46,13 +46,16 @@
         "psr/log": "^3.0",
         "symfony/http-kernel": "^8.1.11"
     },
+    "conflict": {
+        "web-token/jwt-library": "<4.3.1"
+    },
     "suggest": {
         "ably/pubsub-server": "Required to use the Ably broadcast driver (^1.1.10|^2.0).",
         "hypervel/redis": "Required to use the Redis broadcast driver (^0.4).",
         "pusher/pusher-php-server": "Required to use the Pusher broadcast driver (^7.2).",
         "symfony/http-client": "Required to use the Mercure broadcast driver (^8.1.11).",
         "symfony/mercure": "Required to use the Mercure broadcast driver (^0.8).",
-        "web-token/jwt-library": "Required to use the Mercure broadcast driver (^4.2.3)."
+        "web-token/jwt-library": "Required to use the Mercure broadcast driver (^4.3.1)."
     },
     "autoload": {
         "psr-4": {

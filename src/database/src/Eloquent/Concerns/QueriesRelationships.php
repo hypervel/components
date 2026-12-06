@@ -70,6 +70,7 @@ trait QueriesRelationships
         }
 
         if ($relation instanceof MorphTo) {
+            /** @var MorphTo<TRelatedModel, *> $relation */
             return $this->hasMorph($relation, ['*'], $operator, $count, $boolean, $callback);
         }
 

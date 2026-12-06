@@ -359,7 +359,7 @@ $commitId = DB::mergeCommitIds([$profileCommitId, $orderCommitId]);
 
 Commit IDs require MySQL with `log_bin` and `gtid_mode` enabled, MariaDB with its binary log enabled, or PostgreSQL. Waiting on PostgreSQL requires PostgreSQL 19 or newer and should happen before you start a transaction. Commit IDs can only be compared within the same replication setup.
 
-The check applies to the database session your connection currently holds. Since Hypervel may return idle sessions to the pool during [external calls](#releasing-and-pinning-connections), a later query may use a session on another replica. If reads after an external call depend on the check, perform the check and those reads within `withPinnedSession`:
+The check applies to the database session your connection currently holds. Since Hypervel may return idle sessions to the pool during [external calls](#releasing-and-pinning-connections), a later query may use a session on another replica. If reads after an external call depend on the check, perform the check and those reads within `withPinnedSession`. Pass `reconnect: false` so a lost connection raises an exception before reads can continue on an unchecked session.
 
 ```php
 $connection = DB::connection();
@@ -368,7 +368,7 @@ $connection->withPinnedSession(function () use ($connection, $commitId) {
     $applied = $connection->hasCommitId($commitId, wait: 2);
 
     // External calls, then reads that rely on $applied...
-});
+}, reconnect: false);
 ```
 
 <a name="connection-pooling"></a>
@@ -507,10 +507,10 @@ $response = $connection->withPinnedSession(function () use ($connection, $accoun
     } finally {
         $connection->selectFromWriteConnection('select pg_advisory_unlock(?)', [$accountId]);
     }
-});
+}, reconnect: false);
 ```
 
-Pinning is also needed for temporary tables, retained raw PDOs or statements, and manual session changes spanning a release boundary. It applies to a manual `disableForeignKeyConstraints` / `enableForeignKeyConstraints` pair; prefer the scoped `withoutForeignKeyConstraints` method. Each pin protects its connection until the callback returns or throws, and pins may be nested. Complete any lazy work inside the callback rather than returning it for later execution. Pinning prevents early release but does not prevent replacing a broken connection during the normal lost-connection retry.
+Pinning is also needed for temporary tables, retained raw PDOs or statements, and manual session changes spanning a release boundary. It applies to a manual `disableForeignKeyConstraints` / `enableForeignKeyConstraints` pair; prefer the scoped `withoutForeignKeyConstraints` method. Each pin protects its connection until the callback returns or throws, and pins may be nested. Complete any lazy work inside the callback rather than returning it for later execution. By default, a lost connection may reconnect. Pass `reconnect: false` when the rest of the operation depends on the original session. A lost connection then raises an exception. The scoped `withoutForeignKeyConstraints` method also stops if the session that disabled the checks is lost.
 
 Connections registered through `DB::extend` retain their complete driver object until execution ends; early release leaves them alone unless the driver [opts in](#early-release-for-custom-drivers). This includes extensions selected by read records in an explicit `::read` pool. All drivers retain their complete connection when selectable write records (or read records in an explicit `::read` pool) specify different drivers, database names or table prefixes. PDO drivers registered through `Connection::resolverFor` participate in early release when those values agree.
 

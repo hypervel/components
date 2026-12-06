@@ -1,0 +1,55 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hypervel\Tenancy\Casts;
+
+use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
+use Hypervel\Database\Eloquent\Model;
+use InvalidArgumentException;
+use stdClass;
+
+/**
+ * @implements CastsAttributes<array<string, mixed>, array<string, mixed>>
+ */
+class AsTenantSettings implements CastsAttributes
+{
+    /**
+     * Cast the stored JSON object to a keyed array.
+     *
+     * @param array<string, mixed> $attributes
+     * @return array<string, mixed>
+     */
+    public function get(Model $model, string $key, mixed $value, array $attributes): array
+    {
+        if ($value === null || $value === '') {
+            return [];
+        }
+
+        $settings = json_decode((string) $value, true, flags: JSON_THROW_ON_ERROR);
+
+        if (! is_array($settings) || ($settings !== [] && array_is_list($settings))) {
+            throw new InvalidArgumentException('Tenant settings must be stored as a JSON object.');
+        }
+
+        return $settings;
+    }
+
+    /**
+     * Encode a keyed settings array as a JSON object.
+     *
+     * @param array<string, mixed> $attributes
+     */
+    public function set(Model $model, string $key, mixed $value, array $attributes): string
+    {
+        if (! is_array($value)) {
+            throw new InvalidArgumentException('Tenant settings must be assigned as a keyed array.');
+        }
+
+        if ($value !== [] && array_is_list($value)) {
+            throw new InvalidArgumentException('Tenant settings cannot be a list.');
+        }
+
+        return json_encode($value === [] ? new stdClass : $value, JSON_THROW_ON_ERROR);
+    }
+}

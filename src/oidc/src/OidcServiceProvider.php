@@ -75,6 +75,7 @@ class OidcServiceProvider extends ServiceProvider
             }
         });
 
+        $this->registerModels();
         $this->registerRoutes();
         $events->listen(ClientMetadataValidated::class, function (ClientMetadataValidated $event): void {
             $this->app->make(ValidateClientMetadata::class)->handle($event);
@@ -96,7 +97,6 @@ class OidcServiceProvider extends ServiceProvider
         });
 
         $this->app->booted(function (): void {
-            $this->registerModels();
             $this->validateModels();
             Passport::deviceCodeModel()::creating(static function (PassportDeviceCode $code): void {
                 $audience = TokenIssuance::current()?->publicClientId;

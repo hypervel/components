@@ -1,0 +1,428 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hypervel\Tests\Tenancy;
+
+use Closure;
+use Hypervel\Console\Command;
+use Hypervel\Console\CommandMutex;
+use Hypervel\Console\Events\AfterExecute;
+use Hypervel\Console\Events\AfterHandle;
+use Hypervel\Console\Events\BeforeHandle;
+use Hypervel\Contracts\Config\Repository;
+use Hypervel\Contracts\Console\Isolatable;
+use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Database\Eloquent\Builder;
+use Hypervel\Support\LazyCollection;
+use Hypervel\Tenancy\Concerns\TenantAwareCommand;
+use Hypervel\Tenancy\Enums\TenantStatus;
+use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\TenancyManager;
+use Hypervel\Tenancy\TenantRepository;
+use JMac\Testing\Double;
+use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use JMac\Testing\Matching\Argument;
+use RuntimeException;
+use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Tester\CommandTester;
+
+use function Hypervel\Support\defer;
+
+class TenantAwareCommandTest extends TestCase
+{
+    use VerifiesDoubles;
+
+    /**
+     * Assert the concern adds tenant-selection options to the command definition.
+     */
+    public function testAddsTenantSelectionOptions(): void
+    {
+        $command = new TenantAwareCommandFixture;
+        $definition = $command->getDefinition();
+
+        $this->assertTrue($definition->hasOption('tenant'));
+        $this->assertTrue($definition->hasOption('all-tenants'));
+        $this->assertTrue($definition->getOption('tenant')->isValueRequired());
+        $this->assertFalse($definition->getOption('all-tenants')->acceptValue());
+    }
+
+    /**
+     * Assert exactly one tenant selection option is required.
+     */
+    public function testRequiresExactlyOneTenantSelectionOption(): void
+    {
+        $manager = $this->manager();
+        $command = $this->newCommand($manager);
+        $tester = new CommandTester($command);
+
+        $this->assertSame(Command::FAILURE, $tester->execute([]));
+        $this->assertStringContainsString(
+            'Specify exactly one of --tenant or --all-tenants.',
+            $tester->getDisplay(),
+        );
+
+        $tester = new CommandTester($command);
+
+        $this->assertSame(Command::FAILURE, $tester->execute([
+            '--tenant' => 'acme',
+            '--all-tenants' => true,
+        ]));
+        $this->assertStringContainsString(
+            'Specify exactly one of --tenant or --all-tenants.',
+            $tester->getDisplay(),
+        );
+        $this->assertSame([], $command->visited);
+    }
+
+    /**
+     * Assert a single tenant resolves through the operator lookup and restores the caller.
+     */
+    public function testRunsForOneTenantAndRestoresTheCaller(): void
+    {
+        $repository = Double::for(TenantRepository::class)->strict();
+        $manager = $this->manager($repository);
+        $caller = $this->tenant('018f89b4-8c37-7af8-a207-cc7ca9781501', 'caller');
+        $target = $this->tenant('018f89b4-8c37-7af8-a207-cc7ca9781502', 'acme');
+        $manager->setTenant($caller);
+        $repository->expects('findByKeyOrSlug')
+            ->with($target->id)
+            ->returns($target);
+        $command = $this->newCommand($manager, $repository);
+        $tester = new CommandTester($command);
+
+        $status = $tester->execute(['--tenant' => $target->id]);
+
+        $this->assertSame(Command::SUCCESS, $status);
+        $this->assertSame([$target->id], $command->visited);
+        $this->assertSame($caller, $manager->tenant());
+    }
+
+    /**
+     * Assert a single tenant resolves by its public slug.
+     */
+    public function testResolvesBySlug(): void
+    {
+        $repository = Double::for(TenantRepository::class)->strict();
+        $manager = $this->manager($repository);
+        $target = $this->tenant('018f89b4-8c37-7af8-a207-cc7ca9781503', 'acme');
+        $repository->expects('findByKeyOrSlug')
+            ->with('acme')
+            ->returns($target);
+        $command = $this->newCommand($manager, $repository);
+        $tester = new CommandTester($command);
+
+        $status = $tester->execute(['--tenant' => 'acme']);
+
+        $this->assertSame(Command::SUCCESS, $status);
+        $this->assertSame([$target->id], $command->visited);
+        $this->assertNull($manager->tenant());
+    }
+
+    /**
+     * Assert an unknown tenant fails without executing the command.
+     */
+    public function testUnknownTenantFailsClosed(): void
+    {
+        $repository = Double::for(TenantRepository::class)->strict();
+        $manager = $this->manager($repository);
+        $repository->expects('findByKeyOrSlug')
+            ->with('missing')
+            ->returns(null);
+        $command = $this->newCommand($manager, $repository);
+        $tester = new CommandTester($command);
+        $events = [
+            BeforeHandle::class => 0,
+            AfterHandle::class => 0,
+            AfterExecute::class => 0,
+        ];
+
+        foreach (array_keys($events) as $event) {
+            $this->app->make(Dispatcher::class)->listen(
+                $event,
+                static function () use (&$events, $event): void {
+                    ++$events[$event];
+                },
+            );
+        }
+
+        $status = $tester->execute(['--tenant' => 'missing']);
+
+        $this->assertSame(Command::FAILURE, $status);
+        $this->assertSame([], $command->visited);
+        $this->assertSame(0, $events[BeforeHandle::class]);
+        $this->assertSame(0, $events[AfterHandle::class]);
+        $this->assertSame(1, $events[AfterExecute::class]);
+        $this->assertStringContainsString(
+            'Tenant [missing] was not found.',
+            $tester->getDisplay(),
+        );
+    }
+
+    /**
+     * Assert all-tenant execution continues, aggregates failures, and resets status.
+     */
+    public function testRunsForEveryCustomerAndAggregatesFailures(): void
+    {
+        $repository = Double::for(TenantRepository::class)->strict();
+        $manager = $this->manager($repository);
+        $caller = $this->tenant('018f89b4-8c37-7af8-a207-cc7ca9781504', 'caller');
+        $first = $this->tenant('018f89b4-8c37-7af8-a207-cc7ca9781505', 'first');
+        $second = $this->tenant('018f89b4-8c37-7af8-a207-cc7ca9781506', 'second');
+        $third = $this->tenant('018f89b4-8c37-7af8-a207-cc7ca9781507', 'third');
+        $builder = Double::for(Builder::class)->strict();
+        $builder->expects('lazyById')
+            ->returns(LazyCollection::make([$first, $second, $third]));
+        $repository->expects('tenantSelection')
+            ->with(false)
+            ->returns($builder);
+        $manager->setTenant($caller);
+        $command = $this->newCommand($manager);
+        $deferred = [];
+        defer(function () use (&$deferred, $manager): void {
+            $deferred[] = ['outer', $manager->tenantKey()];
+        }, 'ordinary');
+        $command->onTenant = static function () use (&$deferred, $manager): void {
+            defer(function () use (&$deferred, $manager): void {
+                $deferred[] = ['ordinary', $manager->tenantKey()];
+                defer(function () use (&$deferred, $manager): void {
+                    $deferred[] = ['nested', $manager->tenantKey()];
+                });
+            }, 'ordinary');
+            defer(function () use (&$deferred, $manager): void {
+                $deferred[] = ['always', $manager->tenantKey()];
+            })->always();
+        };
+        $command->statuses[$first->id] = 7;
+        $command->throwFor = $second->id;
+        $tester = new CommandTester($command);
+
+        $status = $tester->execute(['--all-tenants' => true]);
+        $display = $tester->getDisplay();
+
+        defer()->invoke();
+        $this->assertSame([
+            ['always', $first->id],
+            ['always', $second->id],
+            ['ordinary', $third->id],
+            ['always', $third->id],
+            ['nested', $third->id],
+            ['outer', $caller->id],
+        ], $deferred);
+        $this->assertSame(Command::FAILURE, $status);
+        $this->assertSame(
+            [$first->id, $second->id, $third->id],
+            $command->visited,
+        );
+        $this->assertSame($caller, $manager->tenant());
+        $this->assertStringContainsString(
+            "Tenant [{$first->id}] exited with status [7].",
+            $display,
+        );
+        $this->assertStringContainsString(
+            "Tenant [{$second->id}] failed: Tenant command failed.",
+            $display,
+        );
+        $this->assertStringContainsString(
+            'Processed 3 tenants: 1 succeeded, 2 failed.',
+            $display,
+        );
+    }
+
+    /**
+     * Assert a multi-tenant run shares invocation-wide command phases.
+     */
+    public function testAllTenantRunSharesInvocationWideCommandPhases(): void
+    {
+        $repository = Double::for(TenantRepository::class)->strict();
+        $manager = $this->manager($repository);
+        $first = $this->tenant('018f89b4-8c37-7af8-a207-cc7ca9781508', 'first');
+        $second = $this->tenant('018f89b4-8c37-7af8-a207-cc7ca9781509', 'second');
+        $builder = Double::for(Builder::class)->strict();
+        $builder->expects('lazyById')
+            ->returns(LazyCollection::make([$first, $second]));
+        $repository->expects('tenantSelection')
+            ->with(false)
+            ->returns($builder);
+        $this->app->instance(TenancyManager::class, $manager);
+        $command = new IsolatedTenantAwareCommandFixture;
+        $command->setHypervel($this->app);
+        $mutex = Double::for(CommandMutex::class)->strict();
+        $mutex->expects('create')->with(Argument::same($command))->returns(true);
+        $mutex->expects('forget')->with(Argument::same($command))->returns(true);
+        $this->app->instance(CommandMutex::class, $mutex);
+        $events = [
+            BeforeHandle::class => 0,
+            AfterHandle::class => 0,
+            AfterExecute::class => 0,
+        ];
+
+        foreach (array_keys($events) as $event) {
+            $this->app->make(Dispatcher::class)->listen(
+                $event,
+                static function () use (&$events, $event): void {
+                    ++$events[$event];
+                },
+            );
+        }
+
+        $status = (new CommandTester($command))->execute([
+            '--all-tenants' => true,
+            '--isolated' => true,
+        ]);
+
+        $this->assertSame(Command::SUCCESS, $status);
+        $this->assertSame([$first->id, $second->id], $command->visited);
+        $this->assertSame(2, $events[BeforeHandle::class]);
+        $this->assertSame(2, $events[AfterHandle::class]);
+        $this->assertSame(1, $events[AfterExecute::class]);
+    }
+
+    /**
+     * Assert a manually failed tenant handler does not stop the batch.
+     */
+    public function testAllTenantRunContinuesAfterAHandlerFailsManually(): void
+    {
+        $repository = Double::for(TenantRepository::class)->strict();
+        $manager = $this->manager($repository);
+        $first = $this->tenant('018f89b4-8c37-7af8-a207-cc7ca9781510', 'first');
+        $second = $this->tenant('018f89b4-8c37-7af8-a207-cc7ca9781511', 'second');
+        $builder = Double::for(Builder::class)->strict();
+        $builder->expects('lazyById')
+            ->returns(LazyCollection::make([$first, $second]));
+        $repository->expects('tenantSelection')
+            ->with(false)
+            ->returns($builder);
+        $command = $this->newCommand($manager);
+        $command->failFor = $first->id;
+        $tester = new CommandTester($command);
+        $events = [
+            BeforeHandle::class => 0,
+            AfterHandle::class => 0,
+            AfterExecute::class => 0,
+        ];
+
+        foreach (array_keys($events) as $event) {
+            $this->app->make(Dispatcher::class)->listen(
+                $event,
+                static function () use (&$events, $event): void {
+                    ++$events[$event];
+                },
+            );
+        }
+
+        $status = $tester->execute(['--all-tenants' => true]);
+        $display = $tester->getDisplay();
+
+        $this->assertSame(Command::FAILURE, $status);
+        $this->assertSame([$first->id, $second->id], $command->visited);
+        $this->assertSame(2, $events[BeforeHandle::class]);
+        $this->assertSame(1, $events[AfterHandle::class]);
+        $this->assertSame(1, $events[AfterExecute::class]);
+        $this->assertStringContainsString(
+            'Tenant command failed manually.',
+            $display,
+        );
+        $this->assertStringContainsString(
+            "Tenant [{$first->id}] exited with status [1].",
+            $display,
+        );
+        $this->assertStringContainsString(
+            'Processed 2 tenants: 1 succeeded, 1 failed.',
+            $display,
+        );
+    }
+
+    /**
+     * Create a command using the supplied manager.
+     */
+    protected function newCommand(
+        TenancyManager $manager,
+        ?TenantRepository $repository = null,
+    ): TenantAwareCommandFixture {
+        $this->app->instance(TenancyManager::class, $manager);
+
+        if ($repository !== null) {
+            $this->app->instance(TenantRepository::class, $repository);
+        }
+
+        $command = new TenantAwareCommandFixture;
+        $command->setHypervel($this->app);
+
+        return $command;
+    }
+
+    /**
+     * Create a tenancy manager.
+     */
+    protected function manager(
+        ?TenantRepository $repository = null,
+    ): TenancyManager {
+        return new TenancyManager(
+            $repository ?? Double::for(TenantRepository::class)->strict(),
+            Double::for(Repository::class)->strict(),
+        );
+    }
+
+    /**
+     * Create a hydrated tenant fixture.
+     */
+    protected function tenant(string $id, string $slug): Tenant
+    {
+        return (new Tenant)
+            ->newInstance([], true)
+            ->setRawAttributes([
+                'id' => $id,
+                'name' => ucfirst($slug),
+                'slug' => $slug,
+                'status' => TenantStatus::Active->value,
+                'settings' => '{}',
+            ], true);
+    }
+}
+
+#[AsCommand(name: 'tenancy:test-aware')]
+class TenantAwareCommandFixture extends Command
+{
+    use TenantAwareCommand;
+
+    /** @var list<string> */
+    public array $visited = [];
+
+    /** @var array<string, int> */
+    public array $statuses = [];
+
+    public ?Closure $onTenant = null;
+
+    public ?string $throwFor = null;
+
+    public ?string $failFor = null;
+
+    /**
+     * Execute the command.
+     */
+    public function handle(TenancyManager $tenancy): int
+    {
+        $tenantKey = $tenancy->tenantKey()
+            ?? throw new RuntimeException('Tenant context was not established.');
+        $this->visited[] = $tenantKey;
+        if ($this->onTenant !== null) {
+            ($this->onTenant)();
+        }
+
+        if ($tenantKey === $this->throwFor) {
+            throw new RuntimeException('Tenant command failed.');
+        }
+
+        if ($tenantKey === $this->failFor) {
+            $this->fail('Tenant command failed manually.');
+        }
+
+        return $this->statuses[$tenantKey] ?? self::SUCCESS;
+    }
+}
+
+#[AsCommand(name: 'tenancy:test-aware-isolated')]
+class IsolatedTenantAwareCommandFixture extends TenantAwareCommandFixture implements Isolatable
+{
+}

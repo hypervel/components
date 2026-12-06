@@ -36,7 +36,7 @@ class StorageLinkCommand extends Command
             }
 
             if (is_link($link) && ! $files->delete($link)) {
-                if (file_exists($link) || is_link($link)) { // @phpstan-ignore booleanOr.rightAlwaysTrue (delete may have changed the link state)
+                if (file_exists($link) || is_link($link)) {
                     throw new RuntimeException("Unable to delete the existing link [{$link}].");
                 }
             }

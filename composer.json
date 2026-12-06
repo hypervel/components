@@ -31,6 +31,7 @@
         "ext-dom": "*",
         "ext-fileinfo": "*",
         "ext-filter": "*",
+        "ext-gmp": "*",
         "ext-intl": "*",
         "ext-mbstring": "*",
         "ext-openssl": "*",
@@ -140,7 +141,7 @@
         "opis/json-schema": "^2.6.0",
         "pda/pheanstalk": "^8.0.2",
         "phpstan/extension-installer": "^1.4.3",
-        "phpstan/phpstan": "^2.3.6",
+        "phpstan/phpstan": "^2.4.0",
         "phpstan/phpstan-deprecation-rules": "^2.0.5",
         "phpunit/phpunit": "~13.4.3",
         "pusher/pusher-php-server": "^7.2",
@@ -153,7 +154,7 @@
         "symfony/mercure": "^0.8",
         "symfony/postmark-mailer": "^8.1",
         "typesense/typesense-php": "^5.2",
-        "web-token/jwt-library": "^4.2.3"
+        "web-token/jwt-library": "^4.3.1"
     },
     "provide": {
         "ext-ftp": "*"
@@ -244,6 +245,7 @@
         "hypervel/ssh": "self.version",
         "hypervel/support": "self.version",
         "hypervel/telescope": "self.version",
+        "hypervel/tenancy": "self.version",
         "hypervel/testbench": "self.version",
         "hypervel/testing": "self.version",
         "hypervel/tinker": "self.version",
@@ -261,7 +263,8 @@
         "intervention/image": "<4.2 || >=5.0",
         "league/flysystem-ftp": "<3.13",
         "league/flysystem-sftp-v3": "<3.13",
-        "spatie/laravel-activitylog": "*"
+        "spatie/laravel-activitylog": "*",
+        "web-token/jwt-library": "<4.3.1"
     },
     "minimum-stability": "stable",
     "prefer-stable": true,
@@ -357,6 +360,8 @@
             ],
             "Hypervel\\Telescope\\": "src/telescope/src/",
             "Hypervel\\Telescope\\Database\\Factories\\": "src/telescope/database/factories/",
+            "Hypervel\\Tenancy\\Database\\Seeders\\": "src/tenancy/database/seeders/",
+            "Hypervel\\Tenancy\\": "src/tenancy/src/",
             "Hypervel\\Testbench\\": "src/testbench/src/",
             "Hypervel\\Testing\\": "src/testing/src/",
             "Hypervel\\Tinker\\": "src/tinker/src/",
@@ -389,6 +394,7 @@
             "src/support/src/functions.php",
             "src/support/src/helpers.php",
             "src/inertia/src/helpers.php",
+            "src/tenancy/src/helpers.php",
             "src/testbench/src/functions.php"
         ]
     },
@@ -438,7 +444,14 @@
         "policy": {
             "cooldown": {
                 "period": "1 day",
-                "ignore": ["hypervel/guzzle", "hypervel/guzzle-promises"]
+                "ignore": {
+                    "hypervel/guzzle": null,
+                    "hypervel/guzzle-promises": null,
+                    "web-token/jwt-library": {
+                        "constraint": "4.3.1",
+                        "reason": "Allow the patched release while earlier versions are blocked by security advisories."
+                    }
+                }
             }
         }
     },
