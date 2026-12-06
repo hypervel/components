@@ -11,7 +11,6 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Process\Process;
 
 use function chr;
-use function defined;
 use function dirname;
 use function feof;
 use function fgets;

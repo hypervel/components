@@ -13,6 +13,7 @@ use RuntimeException;
 
 use function rewind;
 use function serialize;
+use function stream_socket_server;
 
 class TunnelTest extends TestCase
 {
@@ -105,16 +106,27 @@ class TunnelTest extends TestCase
     }
 
     /**
-     * Assert local forwards allow an ephemeral listen port.
+     * Assert a stopped local forward releases its assigned port.
      */
-    public function testLocalForwardAllowsEphemeralListenPort(): void
+    public function testLocalForwardReleasesItsEphemeralListenPort(): void
     {
         $forward = (new TunnelTestManager)
             ->to('bastion.internal')
-            ->forwardLocal('127.0.0.1:0', '10.0.0.5:5432');
+            ->forwardLocal('127.0.0.1:0', '10.0.0.5:5432')
+            ->start();
 
-        $this->assertSame(0, $forward->listenPort);
-        $this->assertSame(5432, $forward->remotePort);
+        try {
+            $address = $forward->address();
+            $this->assertNotSame('127.0.0.1:0', $address);
+            $this->assertSame(0, $forward->listenPort);
+            $this->assertSame(5432, $forward->remotePort);
+        } finally {
+            $forward->stop();
+        }
+
+        $listener = stream_socket_server("tcp://{$address}");
+        $this->assertIsResource($listener);
+        fclose($listener);
     }
 
     /**

@@ -19,7 +19,6 @@ use function stream_set_timeout;
 use function stream_socket_client;
 use function strlen;
 use function substr_count;
-use function version_compare;
 
 class RequestFramingTest extends HttpServerIntegrationTestCase
 {

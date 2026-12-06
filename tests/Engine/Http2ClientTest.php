@@ -22,7 +22,6 @@ use Swoole\Http2\Response as NativeResponse;
 
 use function method_exists;
 use function str_repeat;
-use function version_compare;
 
 class Http2ClientTest extends TestCase
 {

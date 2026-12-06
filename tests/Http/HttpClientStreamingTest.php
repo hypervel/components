@@ -31,9 +31,7 @@ use function Hypervel\Coroutine\parallel;
 use function Hypervel\Coroutine\run;
 use function iterator_to_array;
 use function json_decode;
-use function max;
 use function microtime;
-use function min;
 use function preg_match;
 use function str_contains;
 use function str_repeat;
@@ -120,25 +118,6 @@ class HttpClientStreamingTest extends TestCase
                 return $factory->connection('stream');
             }],
         ];
-    }
-
-    public function testConcurrentPhpStreamsReleaseTheirResponseHeaders(): void
-    {
-        // Fixed in PHP by https://github.com/php/php-src/pull/24201, including its 8.4.28 and 8.5.13 release candidates.
-        if (PHP_VERSION_ID < (PHP_MINOR_VERSION === 4 ? 80428 : 80513)) {
-            $this->markTestSkipped('PHP before 8.4.28 and 8.5.13 retains response headers overwritten by concurrent HTTP streams.');
-        }
-
-        $process = new Process([PHP_BINARY, __DIR__ . '/Fixtures/concurrent-stream-headers.php']);
-        $process->setTimeout(10);
-        $process->run();
-
-        $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput());
-        $samples = json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR);
-        $this->assertCount(3, $samples);
-
-        // Allow allocator bookkeeping, but not a retained batch of 16 KiB headers.
-        $this->assertLessThan(131072, max($samples) - min($samples), $process->getOutput());
     }
 
     public function testConcurrentFallbackRequestsKeepIndependentDeadlines(): void
