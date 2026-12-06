@@ -22,6 +22,7 @@ use Hypervel\Queue\Events\JobTimedOut;
 use Hypervel\Queue\Events\WorkerStopping;
 use Hypervel\Queue\Failed\DatabaseUuidFailedJobProvider;
 use Hypervel\Queue\InteractsWithQueue;
+use Hypervel\Queue\TimeoutExceededException;
 use Hypervel\Queue\Worker;
 use Hypervel\Queue\WorkerOptions;
 use JMac\Testing\Double;
@@ -181,7 +182,7 @@ class TimeoutWorkerCommand implements Interruptible, ShouldQueue
         try {
             while (true);
         } catch (CanceledException) {
-            // Returning normally would advance the chain unless the worker coordinates notification.
+            // Let a second job block the loop while this attempt waits for notification.
             TimeoutWorkerJob::$neighborInterrupted?->push(true);
         }
     }
@@ -196,6 +197,47 @@ class TimeoutWorkerCommand implements Interruptible, ShouldQueue
     }
 }
 
+class ReturningTimeoutCommand implements ShouldQueue
+{
+    use InteractsWithQueue;
+    use Queueable;
+
+    public static ?int $finishingCoroutineId = null;
+
+    /**
+     * Configure how this command returns to the queued handler.
+     */
+    public function __construct(private string $mode)
+    {
+    }
+
+    /**
+     * Return to the handler after interruption or when notification starts.
+     */
+    public function handle(): void
+    {
+        if ($this->mode === 'command-finishes') {
+            self::$finishingCoroutineId = Coroutine::getCid();
+            Coroutine::yield();
+
+            return;
+        }
+
+        try {
+            if ($this->mode === 'command-blocks') {
+                while (true);
+            }
+
+            Coroutine::sleep(30);
+        } catch (CanceledException) {
+            echo "caught\n";
+            if ($this->mode === 'command-deletes') {
+                $this->delete();
+            }
+        }
+    }
+}
+
 class YieldingCommandLookup extends CallQueuedHandler
 {
     /**
@@ -203,7 +245,15 @@ class YieldingCommandLookup extends CallQueuedHandler
      */
     public function getRunningCommand(): mixed
     {
-        Coroutine::sleep(0.02);
+        if (($coroutineId = ReturningTimeoutCommand::$finishingCoroutineId) !== null) {
+            // Let the command and its chain publication finish before the worker can cancel it.
+            Coroutine::resume($coroutineId);
+            if (Coroutine::exists($coroutineId)) {
+                Coroutine::join([$coroutineId]);
+            }
+        } else {
+            Coroutine::sleep(0.02);
+        }
 
         return parent::getRunningCommand();
     }
@@ -212,6 +262,7 @@ class YieldingCommandLookup extends CallQueuedHandler
 Runtime::enableCoroutine(SWOOLE_HOOK_ALL);
 
 [$script, $databasePath, $mode] = $argv;
+Worker::$killOnTimeout = $mode !== 'command-retries';
 $container = new Container;
 Container::setInstance($container);
 $events = new Dispatcher($container);
@@ -219,7 +270,13 @@ $container->instance('events', $events);
 $container->instance(DispatcherContract::class, $events);
 $manager = Double::for(Factory::class)->strict();
 $exceptions = Double::for(ExceptionHandler::class)->strict();
-$exceptions->allows('report')->resolves(static function (Throwable $exception): void {
+$exceptions->allows('shouldStopRetries')->returns(false);
+$exceptions->allows('report')->resolves(static function (Throwable $exception) use ($mode): void {
+    if ($mode === 'command-retries' && $exception instanceof TimeoutExceededException) {
+        echo "reported-timeout\n";
+        return;
+    }
+
     fwrite(STDERR, (string) $exception);
 });
 $worker = new Worker($manager, $events, $exceptions, static fn (): bool => false);
@@ -275,9 +332,10 @@ $run = static fn () => Coroutine\run(static function () use ($container, $events
     $bus = new BusDispatcher($container, static fn () => $queue);
     $container->instance(BusDispatcherContract::class, $bus);
     $container->instance(CallQueuedHandler::class, new YieldingCommandLookup($bus, $container));
-    $command = (new TimeoutWorkerCommand)->chain([new TimeoutWorkerCommand]);
-    $commandData = ['commandName' => TimeoutWorkerCommand::class, 'command' => serialize($command)];
-    [$handler, $data] = $mode === 'blocked-command'
+    $command = str_starts_with($mode, 'command-') ? new ReturningTimeoutCommand($mode) : new TimeoutWorkerCommand;
+    $command->chain([new TimeoutWorkerCommand]);
+    $commandData = ['commandName' => $command::class, 'command' => serialize($command)];
+    [$handler, $data] = $command instanceof ReturningTimeoutCommand || $mode === 'blocked-command'
         ? [CallQueuedHandler::class . '@call', $commandData]
         : [TimeoutWorkerJob::class . '@fire', ['mode' => $mode]];
 
@@ -288,7 +346,7 @@ $run = static fn () => Coroutine\run(static function () use ($container, $events
             'data' => $data,
             'maxTries' => $mode === 'failed-blocks' ? 1 : 3,
             'timeout' => 1,
-            'failOnTimeout' => $mode !== 'retry',
+            'failOnTimeout' => ! in_array($mode, ['retry', 'command-retries'], true),
         ], JSON_THROW_ON_ERROR));
     }
 

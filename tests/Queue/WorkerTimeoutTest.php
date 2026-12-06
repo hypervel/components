@@ -209,6 +209,52 @@ class WorkerTimeoutTest extends TestCase
         $this->assertSame("attempt:1\nfailed-start\nfailed-finished\nfailure-recorded\ntimed-out\n", $process->getOutput());
     }
 
+    #[TestWith(['command-yields'])]
+    #[TestWith(['command-blocks'])]
+    public function testReturningAfterTimeoutInterruptionFailsTheCommandWithoutAdvancingItsChain(string $mode): void
+    {
+        $process = $this->runWorker($mode);
+        $this->assertSame(SIGKILL, $process->getTermSignal());
+        $this->assertSame("caught\nfailure-recorded\ntimed-out\nstopping\nkill-callback\n", $process->getOutput());
+
+        $database = new PDO('sqlite:' . $this->directory . '/queue.sqlite');
+        $this->assertSame(0, (int) $database->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+        $failures = $database->query('SELECT uuid, exception FROM failed_jobs')->fetchAll(PDO::FETCH_ASSOC);
+        $this->assertCount(1, $failures);
+        $this->assertSame('timeout-worker-job', $failures[0]['uuid']);
+        $this->assertStringContainsString(TimeoutExceededException::class, $failures[0]['exception']);
+    }
+
+    public function testReturningAfterNonKillingTimeoutRetriesTheCommandWithoutAdvancingItsChain(): void
+    {
+        $process = $this->runWorker('command-retries');
+        $this->assertTrue($process->isSuccessful());
+        $this->assertSame("caught\ntimed-out\nreported-timeout\nstopping\nfinished\n", $process->getOutput());
+
+        $database = new PDO('sqlite:' . $this->directory . '/queue.sqlite');
+        $this->assertSame(0, (int) $database->query('SELECT COUNT(*) FROM failed_jobs')->fetchColumn());
+        $jobs = $database->query('SELECT payload, attempts, reserved_at FROM jobs')->fetchAll(PDO::FETCH_ASSOC);
+        $this->assertCount(1, $jobs);
+        $this->assertSame('timeout-worker-job', json_decode($jobs[0]['payload'], true)['uuid']);
+        $this->assertSame(1, (int) $jobs[0]['attempts']);
+        $this->assertNull($jobs[0]['reserved_at']);
+    }
+
+    #[TestWith(['command-deletes', "caught\n"], 'explicit deletion during cancellation')]
+    #[TestWith(['command-finishes', ''], 'completion during notification before cancellation')]
+    public function testCompletedCommandStillAdvancesItsChain(string $mode, string $cleanupOutput): void
+    {
+        $process = $this->runWorker($mode);
+        $this->assertSame(SIGKILL, $process->getTermSignal());
+        $this->assertSame($cleanupOutput . "timed-out\nstopping\nkill-callback\n", $process->getOutput());
+
+        $database = new PDO('sqlite:' . $this->directory . '/queue.sqlite');
+        $this->assertSame(0, (int) $database->query('SELECT COUNT(*) FROM failed_jobs')->fetchColumn());
+        $payloads = $database->query('SELECT payload FROM jobs')->fetchAll(PDO::FETCH_COLUMN);
+        $this->assertCount(1, $payloads);
+        $this->assertSame('TimeoutWorkerCommand', json_decode($payloads[0], true)['data']['commandName']);
+    }
+
     #[TestWith(['released-timeout'])]
     #[TestWith(['catch-release'])]
     #[TestWith(['blocked-command'])]

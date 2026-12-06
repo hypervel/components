@@ -104,9 +104,9 @@ class Worker
     protected const int BLOCKED_LOOP_CHECK_MICROSECONDS = 1_000_000;
 
     /**
-     * The interrupted attempt and the notification it must wait for.
+     * The attempt interrupted for a timeout and any pending notification.
      */
-    public const string BLOCKED_LOOP_HANDOFF_CONTEXT_KEY = '__queue.worker.blocked_loop_handoff';
+    public const string TIMEOUT_INTERRUPTION_CONTEXT_KEY = '__queue.worker.timeout_interruption';
 
     /**
      * The name of the worker.
@@ -796,11 +796,12 @@ class Worker
         // A job already notified by the monitor may now be unwinding inside its join.
         if (! ($this->timeoutJobIds[$currentJobId] ?? false)) {
             $this->blockedLoopHandoff = new WaitGroup(1);
-            CoroutineContext::set(self::BLOCKED_LOOP_HANDOFF_CONTEXT_KEY, [
-                'job' => $this->runningJobs[$currentJobId]['job'],
-                'notification' => $this->blockedLoopHandoff,
-            ]);
         }
+
+        CoroutineContext::set(self::TIMEOUT_INTERRUPTION_CONTEXT_KEY, [
+            'job' => $this->runningJobs[$currentJobId]['job'],
+            'notification' => $this->blockedLoopHandoff,
+        ]);
 
         // PHP delivers no further alarm until this handler returns, so it must not suspend
         // the coroutine. The attempt unwinds first and then yields to the timeout monitor.
@@ -893,8 +894,16 @@ class Worker
             if ($jobId === $this->blockedLoopInterruptedJobId) {
                 $this->blockedLoopHandoff?->done();
             } elseif (isset($this->runningJobs[$jobId]) && Coroutine::exists($job['coroutine_id'])) {
+                // Cancellation may resume the job before cancelById returns.
+                CoroutineContext::set(self::TIMEOUT_INTERRUPTION_CONTEXT_KEY, [
+                    'job' => $job['job'],
+                    'notification' => null,
+                ], $job['coroutine_id']);
+
                 // @TODO: Pass TimeoutExceededException as the cancellation reason if Swoole adds cancellation reasons.
-                Coroutine::cancelById($job['coroutine_id'], throwException: true);
+                if (! Coroutine::cancelById($job['coroutine_id'], throwException: true)) {
+                    CoroutineContext::forget(self::TIMEOUT_INTERRUPTION_CONTEXT_KEY, $job['coroutine_id']);
+                }
             }
         }
     }

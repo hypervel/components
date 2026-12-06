@@ -81,13 +81,19 @@ class CallQueuedHandler
             // Keep the command available for timeout notification before publishing success.
             // A neighbor interrupted for another job's timeout waits here until process exit.
             try {
-                $handoff = CoroutineContext::get(Worker::BLOCKED_LOOP_HANDOFF_CONTEXT_KEY);
-                if ($handoff !== null && $handoff['job'] === $job) {
-                    $handoff['notification']->wait();
+                $interruption = CoroutineContext::get(Worker::TIMEOUT_INTERRUPTION_CONTEXT_KEY);
+                $interrupted = $interruption !== null && $interruption['job'] === $job;
+                if ($interrupted) {
+                    $interruption['notification']?->wait();
                 }
             } finally {
                 $this->runningCommand = null;
             }
+        }
+
+        // Leave the attempt to the worker's timeout policy if the command caught cancellation and returned.
+        if ($interrupted && ! $job->isDeletedOrReleased() && ! $job->hasFailed()) {
+            return;
         }
 
         if (! $job->isReleased() && ! $this->commandShouldBeUniqueUntilProcessing($command)) {
