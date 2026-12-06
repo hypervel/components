@@ -500,11 +500,7 @@ class BenchmarkCommand extends Command
         $phpVersion = PHP_VERSION;
         $this->line("  PHP: <fg=cyan>{$phpVersion}</>");
 
-        $cpuCores = $systemInfo->getCpuCores();
-
-        if ($cpuCores) {
-            $this->line("  CPU Cores: <fg=cyan>{$cpuCores}</>");
-        }
+        $this->line("  Available CPUs: <fg=cyan>{$systemInfo->getCpuCores()}</>");
 
         $totalMemory = $systemInfo->getTotalMemory();
 
