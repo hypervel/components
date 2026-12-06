@@ -79,6 +79,7 @@ use Hypervel\Log\Context\Repository as ContextRepository;
 use Hypervel\Support\ClassMetadataCache;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\DB;
+use Hypervel\Support\Facades\Log;
 use Hypervel\Support\Str;
 use Laravel\SerializableClosure\SerializableClosure;
 use LogicException;
@@ -1509,14 +1510,14 @@ class TextGenerationLoop
     }
 
     /**
-     * Drop provider tools the provider cannot run, unwrapping tool search into its deferred tools.
+     * Drop and log provider tools the provider cannot run, unwrapping tool search into its deferred tools.
      *
      * @param array<ProviderTool|Tool> $tools
      * @return array<ProviderTool|Tool>
      */
     protected function toolsSupportedBy(TextProvider $provider, array $tools): array
     {
-        return (new Collection($tools))->flatMap(fn (mixed $tool): array => match (true) {
+        $supported = (new Collection($tools))->flatMap(fn (mixed $tool): array => match (true) {
             $tool instanceof CodeExecution => $provider instanceof SupportsCodeExecution ? [$tool] : [],
             $tool instanceof FileSearch => $provider instanceof SupportsFileSearch ? [$tool] : [],
             $tool instanceof ToolSearch => $provider instanceof SupportsToolSearch ? [$tool] : $tool->tools,
@@ -1525,5 +1526,15 @@ class TextGenerationLoop
             $tool instanceof ProviderTool => [],
             default => [$tool],
         })->all();
+
+        $skipped = (new Collection($tools))
+            ->filter(fn (mixed $tool): bool => $tool instanceof ProviderTool && ! $tool instanceof ToolSearch && ! in_array($tool, $supported, true))
+            ->map(fn (ProviderTool $tool): string => class_basename($tool));
+
+        if ($skipped->isNotEmpty()) {
+            Log::warning('AI provider [' . $provider->name() . '] skipped provider tools it does not support: [' . $skipped->implode(', ') . '].');
+        }
+
+        return $supported;
     }
 }

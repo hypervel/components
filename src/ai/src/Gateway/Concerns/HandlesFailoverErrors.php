@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Ai\Gateway\Concerns;
 
 use Closure;
+use GuzzleHttp\Psr7\Utils;
 use Hypervel\Ai\Exceptions\InsufficientCreditsException;
 use Hypervel\Ai\Exceptions\InvalidApiKeyException;
 use Hypervel\Ai\Exceptions\ProviderConnectionException;
@@ -12,6 +13,7 @@ use Hypervel\Ai\Exceptions\ProviderOverloadedException;
 use Hypervel\Ai\Exceptions\RateLimitedException;
 use Hypervel\Http\Client\ConnectionException;
 use Hypervel\Http\Client\RequestException;
+use Hypervel\Http\Client\Response;
 use Throwable;
 
 trait HandlesFailoverErrors
@@ -29,7 +31,14 @@ trait HandlesFailoverErrors
         try {
             return retry(
                 2,
-                $callback,
+                function () use ($callback): mixed {
+                    try {
+                        return $callback();
+                    } catch (RequestException $exception) {
+                        // The retry checks read the body, so buffer a stream that can't be rewound first.
+                        throw $this->withBufferedBody($exception);
+                    }
+                },
                 fn (int $attempt, Throwable $exception): int => $this->retryAfterSeconds($exception) * 1000,
                 fn (Throwable $exception): bool => $this->retryAfterSeconds($exception) !== null,
             );
@@ -93,6 +102,24 @@ trait HandlesFailoverErrors
 
             throw $requestException;
         }
+    }
+
+    /**
+     * Read a streamed error body into memory so the exception can report what the provider said.
+     */
+    protected function withBufferedBody(RequestException $exception): RequestException
+    {
+        $psrResponse = $exception->response->toPsrResponse();
+
+        if ($psrResponse->getBody()->isSeekable()) {
+            return $exception;
+        }
+
+        $response = new Response($psrResponse->withBody(Utils::streamFor($psrResponse->getBody()->getContents())));
+        $response->cookies = $exception->response->cookies;
+        $response->transferStats = $exception->response->transferStats;
+
+        return new RequestException($response, $exception->truncateExceptionsAt);
     }
 
     /**

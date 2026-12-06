@@ -78,6 +78,7 @@ use Hypervel\Support\Facades\Facade;
  * @method static \Hypervel\Ai\Providers\GeminiProvider createGeminiDriver(array $config)
  * @method static \Hypervel\Ai\Providers\GroqProvider createGroqDriver(array $config)
  * @method static \Hypervel\Ai\Providers\JinaProvider createJinaDriver(array $config)
+ * @method static \Hypervel\Ai\Providers\LaravelCloudProvider createLaravelCloudDriver(array $config)
  * @method static \Hypervel\Ai\Providers\MistralProvider createMistralDriver(array $config)
  * @method static \Hypervel\Ai\Providers\OllamaProvider createOllamaDriver(array $config)
  * @method static \Hypervel\Ai\Providers\OpenAiCompatibleProvider createOpenaiCompatibleDriver(array $config)
