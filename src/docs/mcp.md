@@ -1266,7 +1266,7 @@ new UriTemplate('file://users/{userId}/files/{fileId}');
 new UriTemplate('https://api.example.com/{version}/{resource}/{id}');
 ```
 
-When several placeholders share a URI segment, choose a separator that cannot occur in their values so the handler can distinguish them.
+When several placeholders share a URI segment, choose a separator that cannot occur in their URL-encoded values so the handler can distinguish them.
 
 <a name="accessing-template-variables"></a>
 #### Accessing Template Variables
