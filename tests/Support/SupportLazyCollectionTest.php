@@ -553,6 +553,34 @@ class SupportLazyCollectionTest extends TestCase
         $this->assertTrue((new LazyCollection([1, 2, 3]))->has([]));
     }
 
+    public function testKeyPresenceChecksAcceptKeysYieldedByKeyBy(): void
+    {
+        $items = LazyCollection::make([['price' => 2.0]])->keyBy('price');
+        $other = LazyCollection::make([['price' => 9.0]])->keyBy('price');
+
+        $this->assertFalse($items->has($other->keys()->all()));
+        $this->assertTrue($items->hasAny($items->keys()->all()));
+    }
+
+    public function testBufferedOperationsUseTheSubclassIterator(): void
+    {
+        $collection = new class([]) extends LazyCollection {
+            public function getIterator(): Generator
+            {
+                if ($this->source === []) {
+                    yield 'a' => 2;
+                    yield 'b' => 4;
+                } else {
+                    yield from parent::getIterator();
+                }
+            }
+        };
+
+        $this->assertSame(['b' => 4, 'a' => 2], $collection->reverse()->all());
+        $this->assertSame(3, $collection->median());
+        $this->assertSame([[2, 4]], $collection->groupBy(fn () => 0)->map->all()->all());
+    }
+
     public function testValueResultsKeepItemsWithRepeatedKeys(): void
     {
         $collection = $this->repeatedKeys();
@@ -765,6 +793,10 @@ class SupportLazyCollectionTest extends TestCase
 
     public function testWindowsCountAndKeepItemsWithRepeatedKeys(): void
     {
+        $flags = LazyCollection::make([['active' => false], ['active' => false]])->keyBy('active');
+        $this->assertSame([0], $flags->chunk(1)->first()->keys()->all());
+        $this->assertSame([0, 0], $flags->sliding(2)->first()->keys()->all());
+
         $collection = LazyCollection::make(function () {
             foreach ([1, 2, 3, 4] as $value) {
                 yield 'a' => $value;

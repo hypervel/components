@@ -727,7 +727,7 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
     /**
      * Get the items with the specified keys.
      *
-     * @param null|array<array-key, TKey>|Enumerable<array-key, TKey>|string $keys
+     * @param null|array<array-key, float|TKey>|Enumerable<array-key, float|TKey>|float|int|string $keys
      */
     public function only(mixed $keys): static;
 

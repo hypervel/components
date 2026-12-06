@@ -1766,18 +1766,19 @@ class SupportCollectionTest extends TestCase
 
     public function testAssociativeComparisonsMatchEarlierValuesUnderARepeatedKey(): void
     {
-        $items = ['a' => 1, 'b' => 3, 'A' => 1];
+        $items = ['a' => 1, 'b' => 3, 'A' => 1, 'z' => 1];
         $compared = LazyCollection::make(function () {
             yield 'a' => '1';
             yield 'a' => 2;
             yield 'b' => 2;
+            yield 'x' => 1;
         });
 
         foreach ([new Collection($items), new LazyCollection($items), LazyCollection::make(fn () => yield from $items)] as $collection) {
             $this->assertSame(['a' => 1], $collection->intersectAssoc($compared)->all());
-            $this->assertSame(['b' => 3, 'A' => 1], $collection->diffAssoc($compared)->all());
+            $this->assertSame(['b' => 3, 'A' => 1, 'z' => 1], $collection->diffAssoc($compared)->all());
             $this->assertSame(['a' => 1, 'A' => 1], $collection->intersectAssocUsing($compared, strcasecmp(...))->all());
-            $this->assertSame(['b' => 3], $collection->diffAssocUsing($compared, strcasecmp(...))->all());
+            $this->assertSame(['b' => 3, 'z' => 1], $collection->diffAssocUsing($compared, strcasecmp(...))->all());
         }
     }
 

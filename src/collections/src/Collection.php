@@ -950,7 +950,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Get the items with the specified keys.
      *
-     * @param null|array<array-key, TKey>|Enumerable<array-key, TKey>|string $keys
+     * @param null|array<array-key, float|TKey>|Enumerable<array-key, float|TKey>|float|int|string $keys
      */
     public function only(mixed $keys): static
     {
@@ -970,7 +970,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Select specific values from the items within the collection.
      *
-     * @param null|array<array-key, array-key>|Enumerable<array-key, array-key>|int|string $keys
+     * @param null|array<array-key, array-key|float>|Enumerable<array-key, array-key|float>|float|int|string $keys
      */
     public function select(mixed $keys): static
     {

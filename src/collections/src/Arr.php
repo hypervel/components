@@ -126,15 +126,21 @@ class Arr
                 break;
             }
 
-            // Each dimension is read once per product, so single-use iterables are buffered first.
-            if (! is_array($array)) {
-                $array = iterator_to_array($array, false);
+            // Snapshot yielded values so a single-use dimension can be replayed even if it yields references.
+            if (is_array($array)) {
+                $values = $array;
+            } else {
+                $values = [];
+
+                foreach ($array as $value) {
+                    $values[] = $value;
+                }
             }
 
             $append = [];
 
             foreach ($results as $product) {
-                foreach ($array as $item) {
+                foreach ($values as $item) {
                     $product[$index] = $item;
 
                     $append[] = $product;
@@ -415,13 +421,9 @@ class Arr
         }
 
         foreach ($keys as $key) {
-            if (is_float($key) && is_array($array)) {
-                $key = (string) $key;
-            }
-
             // if the exact key exists in the top-level, remove it
             if (static::exists($array, $key)) {
-                unset($array[$key]);
+                unset($array[is_float($key) && is_array($array) ? (string) $key : $key]);
 
                 continue;
             }
@@ -506,12 +508,8 @@ class Arr
             return $array;
         }
 
-        if (is_float($key) && is_array($array)) {
-            $key = (string) $key;
-        }
-
         if (static::exists($array, $key)) {
-            return $array[$key];
+            return $array[is_float($key) && is_array($array) ? (string) $key : $key];
         }
 
         if (! str_contains((string) $key, '.')) {

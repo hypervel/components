@@ -231,9 +231,10 @@ class SupportArrTest extends TestCase
         // Single-use and key-repeating iterables keep every value
         $this->assertSame(
             [[1, 'a'], [1, 'b'], [2, 'a'], [2, 'b']],
-            Arr::crossJoin([1, 2], (function () {
-                yield 'key' => 'a';
-                yield 'key' => 'b';
+            Arr::crossJoin([1, 2], (function &() {
+                foreach (['a', 'b'] as $value) {
+                    yield 'key' => $value;
+                }
             })())
         );
 
@@ -827,12 +828,17 @@ class SupportArrTest extends TestCase
         $this->assertSame('bar', Arr::get(['' => ['' => 'bar']], '.'));
     }
 
-    public function testGetHonorsSubclassExistsOnNestedSegments(): void
+    public function testGetAndForgetHonorSubclassKeyChecks(): void
     {
         $array = ['user' => ['name' => 'Taylor']];
 
         $this->assertSame('Taylor', Arr::get($array, 'user.name'));
-        $this->assertNull(SupportArrTestNameHidingArr::get($array, 'user.name'));
+        $this->assertNull(SupportArrTestHiddenKeys::get($array, 'user.name'));
+
+        $array = ['2.3' => 'literal', 2 => [3 => 'nested']];
+        $this->assertSame('nested', SupportArrTestHiddenKeys::get($array, 2.3));
+        SupportArrTestHiddenKeys::forget($array, 2.3);
+        $this->assertSame(['2.3' => 'literal', 2 => []], $array);
     }
 
     public function testItGetsAString(): void
@@ -2256,10 +2262,10 @@ class SupportArrTest extends TestCase
     }
 }
 
-class SupportArrTestNameHidingArr extends Arr
+class SupportArrTestHiddenKeys extends Arr
 {
     public static function exists(ArrayAccess|array $array, string|int|float|null $key): bool
     {
-        return $key !== 'name' && parent::exists($array, $key);
+        return ! in_array($key, ['name', 2.3], true) && parent::exists($array, $key);
     }
 }

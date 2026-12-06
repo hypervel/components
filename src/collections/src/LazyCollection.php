@@ -679,7 +679,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     {
         // Collecting the source before grouping would discard items whose keys repeat.
         return $this->newInstance(fn () => $this->groupItems(
-            is_array($this->source) ? $this->source : $this,
+            $this->arraySource() ?? $this,
             $groupBy,
             $preserveKeys,
             Collection::make(...),
@@ -720,7 +720,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      */
     public function has(mixed $key): bool
     {
-        $keys = array_flip(is_array($key) ? $key : func_get_args());
+        $keys = $this->keyLookup(is_array($key) ? $key : func_get_args());
 
         if ($keys === []) {
             return true;
@@ -742,7 +742,11 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      */
     public function hasAny(mixed $key): bool
     {
-        $keys = array_flip(is_array($key) ? $key : func_get_args());
+        $keys = $this->keyLookup(is_array($key) ? $key : func_get_args());
+
+        if ($keys === []) {
+            return false;
+        }
 
         foreach ($this as $key => $value) {
             if (array_key_exists($key, $keys)) {
@@ -751,6 +755,20 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
         }
 
         return false;
+    }
+
+    /**
+     * Index the requested keys using the same offsets as an eager collection.
+     */
+    protected function keyLookup(array $keys): array
+    {
+        $lookup = [];
+
+        foreach ($keys as $key) {
+            $lookup[$key ?? ''] = true;
+        }
+
+        return $lookup;
     }
 
     /**
@@ -1152,7 +1170,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     /**
      * Get the items with the specified keys.
      *
-     * @param null|array<array-key, TKey>|Enumerable<array-key, TKey>|string $keys
+     * @param null|array<array-key, float|TKey>|Enumerable<array-key, float|TKey>|float|int|string $keys
      */
     public function only(mixed $keys): static
     {
@@ -1166,6 +1184,10 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
             if (is_null($keys)) {
                 yield from $this;
 
+                return;
+            }
+
+            if ($keys === []) {
                 return;
             }
 
@@ -1188,7 +1210,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     /**
      * Select specific values from the items within the collection.
      *
-     * @param null|array<array-key, array-key>|Enumerable<array-key, array-key>|int|string $keys
+     * @param null|array<array-key, array-key|float>|Enumerable<array-key, array-key|float>|float|int|string $keys
      */
     public function select(mixed $keys): static
     {
@@ -1448,7 +1470,8 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
             $values = [];
 
             while ($iterator->valid()) {
-                $keys[] = $iterator->key();
+                $key = $iterator->key();
+                $keys[] = is_int($key) ? $key : array_key_first([$key => null]);
                 $values[] = $iterator->current();
 
                 if (count($keys) === $size) {
@@ -1674,7 +1697,8 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
 
                 while (true) {
                     if ($preserveKeys) {
-                        $keys[] = $iterator->key();
+                        $key = $iterator->key();
+                        $keys[] = is_int($key) ? $key : array_key_first([$key => null]);
                     }
 
                     $values[] = $iterator->current();
@@ -2173,7 +2197,8 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
         return $this->newInstance(function () use ($size, $value) {
             $iterator = $this->getIterator();
             // A caller-owned iterator can change size between yields. Only our array snapshot has a fixed count.
-            $knownCount = $this::class === self::class && is_array($this->source) ? count($this->source) : null;
+            $source = $this->arraySource();
+            $knownCount = $source === null ? null : count($source);
 
             if ($knownCount !== null && $knownCount >= $size) {
                 yield from $iterator;
@@ -2327,6 +2352,16 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     }
 
     /**
+     * Get the backing array when direct access preserves the collection's iteration behavior.
+     *
+     * @return null|array<TKey, TValue>
+     */
+    protected function arraySource(): ?array
+    {
+        return $this::class === self::class && is_array($this->source) ? $this->source : null;
+    }
+
+    /**
      * Read every item, keeping a keyed array until a key repeats and value and key lists from then on.
      *
      * Lazy sources may yield a key more than once, so a keyed array alone could silently drop items.
@@ -2335,9 +2370,9 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      */
     protected function bufferItems(): array
     {
-        return is_array($this->source)
-            ? [$this->source, null]
-            : $this->bufferKeyedItems($this->getIterator());
+        $source = $this->arraySource();
+
+        return $source === null ? $this->bufferKeyedItems($this->getIterator()) : [$source, null];
     }
 
     /**
@@ -2347,7 +2382,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      */
     protected function bufferValues(): array
     {
-        return is_array($this->source) ? $this->source : iterator_to_array($this->getIterator(), false);
+        return $this->arraySource() ?? iterator_to_array($this->getIterator(), false);
     }
 
     /**
