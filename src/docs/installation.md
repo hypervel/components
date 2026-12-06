@@ -63,10 +63,10 @@ If your application uses Redis for cache, queues, sessions, or broadcasting, you
 You may install Swoole using [PIE](https://github.com/php/pie):
 
 ```shell
-pie install "swoole/swoole:^6.3.0" --enable-swoole-curl --enable-swoole-sqlite --enable-swoole-pgsql
+pie install "swoole/swoole:^6.3.0" --enable-swoole-curl --enable-swoole-sqlite
 ```
 
-Building Swoole requires the OpenSSL development library. For Hypervel, enable native cURL support and install the libcurl development library. To use SQLite or PostgreSQL, enable its build option and install the corresponding SQLite or libpq development library. Applications using FTP disks also need `--enable-swoole-ftp`; see [FTP configuration](/docs/{{version}}/filesystem#ftp-driver-configuration).
+The command above enables SQLite for the default application and requires the OpenSSL, libcurl and SQLite development libraries. For PostgreSQL, add `--enable-swoole-pgsql` and install the libpq development library. Applications using FTP disks also need `--enable-swoole-ftp`; see [FTP configuration](/docs/{{version}}/filesystem#ftp-driver-configuration).
 
 On macOS, you may also install Swoole via Homebrew. The formula already includes the required build options. Replace `8.4` with your installed PHP version:
 
