@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Horizon\Feature;
 
 use Hypervel\Contracts\Queue\Factory as QueueFactory;
+use Hypervel\Contracts\Queue\Queue;
 use Hypervel\Horizon\Contracts\MetricsRepository;
 use Hypervel\Horizon\Contracts\SupervisorRepository;
-use Hypervel\Horizon\RedisQueue;
 use Hypervel\Horizon\WaitTimeCalculator;
 use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
 use JMac\Testing\Double;
@@ -215,7 +215,7 @@ class WaitTimeCalculatorTest extends IntegrationTestCase
      */
     protected function with_scenario(array $supervisorSettings, array $queues): WaitTimeCalculator
     {
-        $queue = Double::for(RedisQueue::class)->strict();
+        $queue = Double::for(Queue::class)->strict();
         $queueFactory = Double::for(QueueFactory::class)->strict();
         $supervisors = Double::for(SupervisorRepository::class)->strict();
         $metrics = Double::for(MetricsRepository::class)->strict();
@@ -224,7 +224,7 @@ class WaitTimeCalculatorTest extends IntegrationTestCase
         $queueFactory->allows('connection')->returns($queue);
 
         foreach ($queues as $name => $queueSettings) {
-            $queue->allows('readyNow')->with($name)->returns($queueSettings['size']);
+            $queue->allows('pendingSize')->with($name)->returns($queueSettings['size']);
             $metrics->allows('runtimeForQueue')->with($name)->returns($queueSettings['runtime']);
         }
 

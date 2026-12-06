@@ -50,11 +50,11 @@ class RedisWorkloadRepository implements WorkloadRepository
 
                 $totalProcesses = $processes[$queue] ?? 0;
 
+                // The Queue contract's pendingSize() returns readyNow()'s count and also works for pooled connections.
                 $length = ! Str::contains($queue, ',')
-                    ? collect([$queueName => $this->queue->connection($connection)->readyNow($queueName)]) // @phpstan-ignore method.notFound (RedisQueue has readyNow method)
+                    ? collect([$queueName => $this->queue->connection($connection)->pendingSize($queueName)])
                     : collect(explode(',', $queueName))->mapWithKeys(function ($queueName) use ($connection) {
-                        // @phpstan-ignore method.notFound (RedisQueue has readyNow method)
-                        return [$queueName => $this->queue->connection($connection)->readyNow($queueName)];
+                        return [$queueName => $this->queue->connection($connection)->pendingSize($queueName)];
                     });
 
                 $splitQueues = Str::contains($queue, ',') ? $length->map(function ($length, $queueName) use ($connection, $totalProcesses, &$wait) {

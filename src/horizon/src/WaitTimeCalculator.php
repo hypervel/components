@@ -123,8 +123,8 @@ class WaitTimeCalculator
      */
     protected function timeToClearFor(string $connection, string $queue): float
     {
-        // @phpstan-ignore method.notFound (RedisQueue has readyNow method)
-        $size = $this->queue->connection($connection)->readyNow($queue);
+        // The Queue contract's pendingSize() returns readyNow()'s count and also works for pooled connections.
+        $size = $this->queue->connection($connection)->pendingSize($queue);
 
         return $size * $this->metrics->runtimeForQueue($queue);
     }
