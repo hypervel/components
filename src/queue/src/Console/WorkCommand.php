@@ -93,8 +93,8 @@ class WorkCommand extends Command
      */
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        // Recovery relies on a process timer that Swoole only allows the worker to
-        // install here, before the command enters the coroutine runtime.
+        // Install the CPU-time alarm before Swoole starts its timers and restricts
+        // process signal registration inside the coroutine runtime.
         if ($input->getOption('once') || Coroutine::inCoroutine()) {
             return parent::execute($input, $output);
         }

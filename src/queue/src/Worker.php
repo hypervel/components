@@ -94,14 +94,19 @@ class Worker
     protected const float SHUTDOWN_WAIT_SECONDS = 0.1;
 
     /**
+     * The process user-CPU timer (ITIMER_VIRTUAL in setitimer, not exposed by PHP).
+     */
+    protected const int ITIMER_VIRTUAL = 1;
+
+    /**
      * The interval between checks for a blocked event loop.
      */
     protected const int BLOCKED_LOOP_CHECK_MICROSECONDS = 1_000_000;
 
     /**
-     * The time a canceled attempt yields so the timeout monitor can run.
+     * The interrupted attempt and the notification it must wait for.
      */
-    protected const float BLOCKED_LOOP_YIELD_SECONDS = 0.001;
+    public const string BLOCKED_LOOP_HANDOFF_CONTEXT_KEY = '__queue.worker.blocked_loop_handoff';
 
     /**
      * The name of the worker.
@@ -126,9 +131,9 @@ class Worker
     protected array $runningJobs = [];
 
     /**
-     * The timeout job IDs.
+     * Declared timeouts, keyed by attempt ID. In kill mode, true means notification has finished.
      *
-     * @var array<string, true>
+     * @var array<string, bool>
      */
     protected array $timeoutJobIds = [];
 
@@ -172,12 +177,12 @@ class Worker
     /**
      * The running job that blocked-loop recovery canceled.
      */
-    protected ?string $blockedLoopCanceledJobId = null;
+    protected ?string $blockedLoopInterruptedJobId = null;
 
     /**
-     * The command that job was running, kept for its timeout notification.
+     * The handoff released when the monitor finishes notifying the interrupted attempt.
      */
-    protected mixed $blockedLoopCanceledCommand = null;
+    protected ?WaitGroup $blockedLoopHandoff = null;
 
     /**
      * The timer that owns the timeout monitor.
@@ -271,13 +276,6 @@ class Worker
     protected static mixed $killCallback = null;
 
     /**
-     * Indicates whether a worker has armed the process timer that checks for a blocked event loop.
-     *
-     * A process has one alarm, so nested recovery scopes share the timer of the outermost one.
-     */
-    protected static bool $blockedLoopAlarmArmed = false;
-
-    /**
      * Indicates if the worker should report job exceptions.
      *
      * Setting this mutates process-global worker configuration; runtime use
@@ -353,38 +351,25 @@ class Worker
      */
     public function withBlockedLoopRecovery(Closure $callback): mixed
     {
-        if (! static::$killOnTimeout) {
+        if (! static::$killOnTimeout || pcntl_signal_get_handler(SIGVTALRM) !== SIG_DFL) {
             return $callback();
         }
 
-        // A nested call shares the timer that is already running and only redirects it to this worker.
-        $armsAlarm = ! static::$blockedLoopAlarmArmed;
-        $checksBlockedLoop = $this->checksBlockedLoop;
-        $handler = pcntl_signal_get_handler(SIGALRM);
-        $pendingAlarm = $armsAlarm ? pcntl_alarm(0) : 0;
-        $asyncSignals = pcntl_async_signals(true);
-
-        // Restarting system calls keeps the recurring alarm from failing blocking I/O.
-        pcntl_signal(SIGALRM, fn () => $this->handleBlockedLoop(), true);
-
-        if ($armsAlarm) {
-            static::$blockedLoopAlarmArmed = Process::alarm(self::BLOCKED_LOOP_CHECK_MICROSECONDS);
-        }
-
-        $this->checksBlockedLoop = static::$blockedLoopAlarmArmed;
+        $asyncSignals = pcntl_async_signals();
 
         try {
+            pcntl_signal(SIGVTALRM, fn () => $this->handleBlockedLoop(), true);
+            pcntl_async_signals(true);
+            $this->checksBlockedLoop = Process::alarm(self::BLOCKED_LOOP_CHECK_MICROSECONDS, self::ITIMER_VIRTUAL);
+
             return $callback();
         } finally {
-            $this->checksBlockedLoop = $checksBlockedLoop;
-
-            if ($armsAlarm) {
-                static::$blockedLoopAlarmArmed = false;
-                Process::alarm(-1);
-                pcntl_alarm($pendingAlarm);
+            if ($this->checksBlockedLoop) {
+                Process::alarm(-1, self::ITIMER_VIRTUAL);
+                $this->checksBlockedLoop = false;
             }
 
-            pcntl_signal(SIGALRM, $handler);
+            pcntl_signal(SIGVTALRM, SIG_DFL);
             pcntl_async_signals($asyncSignals);
         }
     }
@@ -432,7 +417,7 @@ class Worker
             $this->monitorTimeoutJobs($options, $connectionName, $queue);
 
             while (true) {
-                if (static::$killOnTimeout && $this->hasTimeoutJobs()) {
+                if ($this->stoppingForTimeout()) {
                     $this->sleep(self::SHUTDOWN_WAIT_SECONDS);
 
                     continue;
@@ -473,11 +458,11 @@ class Worker
                 // If there are timeout jobs or the concurrency limit is hit, we should
                 // not accept new jobs. A full worker waits on capacity so completed jobs
                 // wake it immediately instead of limiting throughput to the poll interval.
-                $hasTimeoutJobs = static::$killOnTimeout && $this->hasTimeoutJobs();
-                if ($hasTimeoutJobs || $concurrent->isFull()) {
+                $stoppingForTimeout = $this->stoppingForTimeout();
+                if ($stoppingForTimeout || $concurrent->isFull()) {
                     $waitInterval = $options->sleep > 0 ? $options->sleep : 1;
 
-                    if ($hasTimeoutJobs) {
+                    if ($stoppingForTimeout) {
                         $this->sleep($waitInterval);
                     } else {
                         $concurrent->waitForAvailableSlot($waitInterval);
@@ -524,7 +509,7 @@ class Worker
                         return $job;
                     },
                 ));
-                if (static::$killOnTimeout && $this->hasTimeoutJobs()) {
+                if ($this->stoppingForTimeout()) {
                     // Leave an already reserved job for its normal reservation expiry.
                     continue;
                 }
@@ -624,7 +609,7 @@ class Worker
 
             // A timeout can arrive while a normal shutdown waits for these jobs.
             // Keep the monitor alive until it publishes the timeout outcome and exits.
-            if ($finished && static::$killOnTimeout && $this->hasTimeoutJobs()) {
+            if ($finished && $this->stoppingForTimeout()) {
                 $this->sleep(self::SHUTDOWN_WAIT_SECONDS);
                 $finished = false;
             }
@@ -702,7 +687,7 @@ class Worker
             $this->withCoroutineContext($options, function () use ($options, $connectionName, $queue): void {
                 $this->terminateTimeoutJobs($options);
 
-                if (static::$killOnTimeout && $this->hasTimeoutJobs()) {
+                if ($this->stoppingForTimeout()) {
                     $this->shouldQuit = true;
                     $this->kill(
                         $connectionName,
@@ -735,14 +720,25 @@ class Worker
 
         $this->blockedLoopGrace = $this->timeoutGracePeriod($options);
         $this->blockedLoopRecoveryStartedAt = null;
-        $this->blockedLoopCanceledJobId = null;
-        $this->blockedLoopCanceledCommand = null;
+        $this->blockedLoopInterruptedJobId = null;
+        $this->blockedLoopHandoff = null;
         $this->lastLoopProgressAt = $this->currentTime();
 
         // The timeout monitor can itself wait on yielding failure callbacks.
         // Track the loop independently so those callbacks retain time to finish.
         $this->livenessTimerId = $this->timer->tick(max(1, $options->monitorInterval), function (): void {
             $this->lastLoopProgressAt = $this->currentTime();
+
+            // The CPU timer cannot enforce the deadline while a failure callback is waiting on I/O.
+            if ($this->blockedLoopRecoveryStartedAt !== null) {
+                $remaining = $this->blockedLoopRecoveryStartedAt + $this->blockedLoopGrace - $this->lastLoopProgressAt;
+                if ($remaining > 0) {
+                    // Swoole requires at least one millisecond.
+                    SwooleCoroutine::sleep(max(0.001, $remaining));
+                }
+
+                $this->terminateProcess(static::$timedOutExitCode ?? static::EXIT_ERROR);
+            }
         });
     }
 
@@ -795,10 +791,16 @@ class Worker
             return;
         }
 
-        // The command is no longer running once the attempt has unwound,
-        // so it is kept for the monitor to notify of the timeout.
-        $this->blockedLoopCanceledJobId = $currentJobId;
-        $this->blockedLoopCanceledCommand = $this->runningCommand($this->runningJobs[$currentJobId]['job']);
+        $this->blockedLoopInterruptedJobId = $currentJobId;
+
+        // A job already notified by the monitor may now be unwinding inside its join.
+        if (! ($this->timeoutJobIds[$currentJobId] ?? false)) {
+            $this->blockedLoopHandoff = new WaitGroup(1);
+            CoroutineContext::set(self::BLOCKED_LOOP_HANDOFF_CONTEXT_KEY, [
+                'job' => $this->runningJobs[$currentJobId]['job'],
+                'notification' => $this->blockedLoopHandoff,
+            ]);
+        }
 
         // PHP delivers no further alarm until this handler returns, so it must not suspend
         // the coroutine. The attempt unwinds first and then yields to the timeout monitor.
@@ -806,16 +808,14 @@ class Worker
     }
 
     /**
-     * Let the timeout monitor run before an attempt canceled by blocked-loop recovery ends.
+     * Keep an interrupted attempt registered until the monitor has notified it.
      */
-    protected function yieldCanceledJobToMonitor(string $jobId): void
+    protected function waitForBlockedLoopNotification(?string $jobId): void
     {
-        if ($this->blockedLoopCanceledJobId !== $jobId || isset($this->timeoutJobIds[$jobId])) {
-            return;
+        if ($jobId !== null && $this->blockedLoopInterruptedJobId === $jobId) {
+            // A neighbor interrupted for another job's timeout stays here until process exit.
+            $this->blockedLoopHandoff?->wait();
         }
-
-        // The attempt unwound without yielding, so the monitor has not seen its timeout yet.
-        SwooleCoroutine::sleep(self::BLOCKED_LOOP_YIELD_SECONDS);
     }
 
     /**
@@ -833,7 +833,7 @@ class Worker
             }
 
             if ($job['expires_at'] !== null && $job['expires_at'] <= $currentTime) {
-                $this->timeoutJobIds[$jobId] = true;
+                $this->timeoutJobIds[$jobId] = false;
 
                 if (! static::$killOnTimeout) {
                     $this->interruptTimeoutJob($jobId, $job);
@@ -881,14 +881,18 @@ class Worker
         try {
             $this->notifyTimeoutJob($job['job']);
         } finally {
+            if (static::$killOnTimeout) {
+                $this->timeoutJobIds[$jobId] = true;
+            }
+
             unset($this->timeoutNotifications[$jobId]);
             $notification?->done();
 
             // An attempt that blocked-loop recovery canceled is already unwinding.
             // Canceling it again would interrupt its cleanup.
-            if (isset($this->runningJobs[$jobId])
-                && $jobId !== $this->blockedLoopCanceledJobId
-                && Coroutine::exists($job['coroutine_id'])) {
+            if ($jobId === $this->blockedLoopInterruptedJobId) {
+                $this->blockedLoopHandoff?->done();
+            } elseif (isset($this->runningJobs[$jobId]) && Coroutine::exists($job['coroutine_id'])) {
                 // @TODO: Pass TimeoutExceededException as the cancellation reason if Swoole adds cancellation reasons.
                 Coroutine::cancelById($job['coroutine_id'], throwException: true);
             }
@@ -896,7 +900,7 @@ class Worker
     }
 
     /**
-     * Notify a job before cancellation unwinds its running command.
+     * Notify a job that its timeout has been declared.
      */
     protected function notifyTimeoutJob(JobContract $job): void
     {
@@ -913,6 +917,14 @@ class Worker
     protected function hasTimeoutJobs(): bool
     {
         return $this->timeoutJobIds !== [];
+    }
+
+    /**
+     * Determine if the monitor owns shutdown for a timeout.
+     */
+    protected function stoppingForTimeout(): bool
+    {
+        return static::$killOnTimeout && ($this->blockedLoopRecoveryStartedAt !== null || $this->hasTimeoutJobs());
     }
 
     /**
@@ -1379,7 +1391,7 @@ class Worker
                     }
                 }
 
-                $this->yieldCanceledJobToMonitor($runningJobId);
+                $this->waitForBlockedLoopNotification($runningJobId);
             }
 
             // A declared timeout must not also report normal completion.
@@ -1449,6 +1461,8 @@ class Worker
                 throw $exception;
             }
         } finally {
+            // A failure callback or completion listener can block after fire() has returned.
+            $this->waitForBlockedLoopNotification($runningJobId);
             $timedOut = $runningJobId !== null && isset($this->timeoutJobIds[$runningJobId]);
 
             if ($runningJobId) {
@@ -1948,7 +1962,19 @@ class Worker
      */
     protected function notifyJobOfSignal(JobContract $job, int $signal): void
     {
-        $command = $this->runningCommand($job) ?? $this->canceledCommand($job);
+        $getResolvedJob = [$job, 'getResolvedJob'];
+
+        if (! is_callable($getResolvedJob)) {
+            return;
+        }
+
+        $handler = $getResolvedJob();
+
+        if (! $handler instanceof CallQueuedHandler) {
+            return;
+        }
+
+        $command = $handler->getRunningCommand();
 
         if ($command instanceof Interruptible) {
             $command->interrupted($signal);
@@ -1961,36 +1987,6 @@ class Worker
                 ));
             }
         }
-    }
-
-    /**
-     * Get the command the given job is currently running.
-     */
-    protected function runningCommand(JobContract $job): mixed
-    {
-        $getResolvedJob = [$job, 'getResolvedJob'];
-
-        if (! is_callable($getResolvedJob)) {
-            return null;
-        }
-
-        $handler = $getResolvedJob();
-
-        return $handler instanceof CallQueuedHandler ? $handler->getRunningCommand() : null;
-    }
-
-    /**
-     * Get the command the given job was running when blocked-loop recovery canceled it.
-     */
-    protected function canceledCommand(JobContract $job): mixed
-    {
-        if ($this->blockedLoopCanceledJobId === null) {
-            return null;
-        }
-
-        $canceledJob = $this->runningJobs[$this->blockedLoopCanceledJobId]['job'] ?? null;
-
-        return $canceledJob === $job ? $this->blockedLoopCanceledCommand : null;
     }
 
     /**
@@ -2252,7 +2248,6 @@ class Worker
         static::$timedOutExitCode = null;
         static::$killOnTimeout = true;
         static::$killCallback = null;
-        static::$blockedLoopAlarmArmed = false;
         static::$reportJobExceptions = true;
         static::$reportCallback = null;
         static::$stopOnLostConnection = true;

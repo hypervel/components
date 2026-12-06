@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Queue;
 
 use Closure;
+use ErrorException;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Queue\Console\WorkCommand;
@@ -12,7 +13,9 @@ use Hypervel\Queue\Worker;
 use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\Attributes\TestWith;
+use Swoole\Timer;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
 use Throwable;
@@ -83,27 +86,64 @@ class WorkerBlockedLoopRecoveryTest extends TestCase
         $this->assertTrue($command->handledInCoroutine);
     }
 
-    #[TestWith([true], 'timeouts stop the worker')]
-    #[TestWith([false], 'timeouts keep the worker running')]
-    public function testWorkerBorrowsTheProcessAlarmOnlyWhileTimeoutsStopIt(bool $killOnTimeout): void
+    #[TestWith([true, SIG_DFL, true], 'timeouts stop the worker')]
+    #[TestWith([false, SIG_DFL, false], 'timeouts keep the worker running')]
+    #[TestWith([true, SIG_IGN, false], 'another caller owns the signal')]
+    public function testWorkerInstallsRecoveryOnlyWhenItCanOwnTheTimer(bool $killOnTimeout, int $handler, bool $expected): void
     {
         Worker::$killOnTimeout = $killOnTimeout;
-        $handler = pcntl_signal_get_handler(SIGALRM);
-        // Stand in for an alarm the caller already had pending, such as a test time limit.
-        $callerAlarm = pcntl_alarm(60);
+        $previous = pcntl_signal_get_handler(SIGVTALRM);
+        pcntl_signal(SIGVTALRM, $handler);
 
         try {
-            $handlerDuringCallback = $this->app->make('queue.worker')->withBlockedLoopRecovery(
-                static fn (): mixed => pcntl_signal_get_handler(SIGALRM),
+            $installed = $this->app->make('queue.worker')->withBlockedLoopRecovery(
+                static fn (): bool => is_callable(pcntl_signal_get_handler(SIGVTALRM)),
             );
-            $remaining = pcntl_alarm(0);
-        } finally {
-            pcntl_alarm($callerAlarm);
-        }
 
-        $this->assertSame($killOnTimeout, $handlerDuringCallback !== $handler);
-        $this->assertSame($handler, pcntl_signal_get_handler(SIGALRM));
-        $this->assertGreaterThanOrEqual(59, $remaining);
+            $this->assertSame($expected, $installed);
+            $this->assertSame($handler, pcntl_signal_get_handler(SIGVTALRM));
+        } finally {
+            pcntl_signal(SIGVTALRM, $previous);
+        }
+    }
+
+    public function testRecoveryDoesNotShortenAnUnhookedSleep(): void
+    {
+        $elapsed = 0;
+
+        $this->app->make('queue.worker')->withBlockedLoopRecovery(static function () use (&$elapsed): void {
+            run(static function () use (&$elapsed): void {
+                $start = hrtime(true);
+                usleep(1_300_000);
+                $elapsed = hrtime(true) - $start;
+            }, SWOOLE_HOOK_ALL & ~SWOOLE_HOOK_SLEEP);
+        });
+
+        $this->assertGreaterThanOrEqual(1_200_000_000, $elapsed);
+    }
+
+    #[RunInSeparateProcess]
+    public function testRejectedTimerRestoresTheCallersSignalState(): void
+    {
+        $previous = pcntl_async_signals(false);
+        $timer = Timer::after(60_000, static fn () => null);
+        set_error_handler(static fn (int $level, string $message): never => throw new ErrorException($message, severity: $level));
+
+        try {
+            try {
+                $this->app->make('queue.worker')->withBlockedLoopRecovery(static fn () => null);
+                $this->fail('Swoole accepted conflicting timers.');
+            } catch (ErrorException $exception) {
+                $this->assertStringContainsString('alarm', $exception->getMessage());
+            }
+
+            $this->assertFalse(pcntl_async_signals());
+            $this->assertSame(SIG_DFL, pcntl_signal_get_handler(SIGVTALRM));
+        } finally {
+            restore_error_handler();
+            Timer::clear($timer);
+            pcntl_async_signals($previous);
+        }
     }
 
     /**

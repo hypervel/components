@@ -78,7 +78,16 @@ class CallQueuedHandler
         try {
             $this->dispatchThroughMiddleware($job, $command);
         } finally {
-            $this->runningCommand = null;
+            // Keep the command available for timeout notification before publishing success.
+            // A neighbor interrupted for another job's timeout waits here until process exit.
+            try {
+                $handoff = CoroutineContext::get(Worker::BLOCKED_LOOP_HANDOFF_CONTEXT_KEY);
+                if ($handoff !== null && $handoff['job'] === $job) {
+                    $handoff['notification']->wait();
+                }
+            } finally {
+                $this->runningCommand = null;
+            }
         }
 
         if (! $job->isReleased() && ! $this->commandShouldBeUniqueUntilProcessing($command)) {
