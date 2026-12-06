@@ -75,7 +75,8 @@ PHP, $this->files->get($this->root . '/bin/native-functions/excluded.php'));
 
 namespace Example\Filesystem;
 
-use function flock;
+use function count as rename, flock;
+use function Example\Other\{fopen};
 
 function acquire(mixed $stream): bool
 {
@@ -92,9 +93,11 @@ PHP);
                 $process->getErrorOutput(),
             );
             $this->assertStringContainsString(
-                'Bypassed replacement: src/filesystem/Lock.php:9 calls \fopen, so Example\Filesystem\fopen() in tests/Filesystem/StreamProbe.php never runs there.',
+                'Bypassed replacement: src/filesystem/Lock.php:10 calls \fopen, so Example\Filesystem\fopen() in tests/Filesystem/StreamProbe.php never runs there.',
                 $process->getErrorOutput(),
             );
+            $this->assertStringNotContainsString('rename', $process->getErrorOutput());
+            $this->assertStringNotContainsString('imports fopen', $process->getErrorOutput());
             $this->assertStringNotContainsString('strlen', $process->getErrorOutput());
         }
     }

@@ -293,15 +293,46 @@ class NativeFunctionsSync
                 $namespace = $next->is('{') ? '' : $next->text;
             } elseif ($namespace === '') {
                 continue;
-            } elseif ($token->is(T_USE) && $next?->is(T_FUNCTION) && ($name = $tokens[$index + 2] ?? null)?->is([T_STRING, T_NAME_FULLY_QUALIFIED])) {
-                $function = ltrim($name->text, '\\');
-                $bindings[] = [strtolower($namespace . '\\' . $function), $token->line, "imports {$function}"];
+            } elseif ($token->is(T_USE) && $next?->is(T_FUNCTION)) {
+                foreach ($this->importedGlobalFunctions($tokens, $index + 2) as $name) {
+                    $function = ltrim($name->text, '\\');
+                    $bindings[] = [strtolower($namespace . '\\' . $function), $name->line, "imports {$function}"];
+                }
             } elseif ($token->is(T_NAME_FULLY_QUALIFIED) && substr_count($token->text, '\\') === 1 && $next?->is('(') && ! $previous?->is(T_NEW)) {
                 $bindings[] = [strtolower($namespace . $token->text), $token->line, "calls {$token->text}"];
             }
         }
 
         return $bindings;
+    }
+
+    /**
+     * Return the global function names a `use function` statement imports.
+     *
+     * A statement may list several names, and an alias after `as` is not an imported name. A
+     * group import always names a namespace prefix, so it never imports a global function.
+     *
+     * @param list<PhpToken> $tokens
+     * @return list<PhpToken>
+     */
+    protected function importedGlobalFunctions(array $tokens, int $start): array
+    {
+        $names = [];
+
+        for ($index = $start; isset($tokens[$index]) && ! $tokens[$index]->is(';'); ++$index) {
+            if ($tokens[$index]->is('{')) {
+                return [];
+            }
+
+            $global = $tokens[$index]->is(T_STRING)
+                || ($tokens[$index]->is(T_NAME_FULLY_QUALIFIED) && substr_count($tokens[$index]->text, '\\') === 1);
+
+            if ($global && ! $tokens[$index - 1]->is(T_AS)) {
+                $names[] = $tokens[$index];
+            }
+        }
+
+        return $names;
     }
 
     /**
