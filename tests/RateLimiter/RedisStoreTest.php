@@ -108,6 +108,7 @@ class RedisStoreTest extends TestCase
             $proxy = Double::for(RedisProxy::class)->strict();
             $connection = Double::for(RedisConnection::class)->strict();
             $redis->expects('connection')->with('limiter')->returns($proxy);
+            $proxy->allows('ensureNotQueueing');
             $proxy->expects('withConnection')->with(Argument::type('callable'), false)
                 ->resolves(static fn (callable $callback): mixed => $callback($connection));
             $connection->expects('isCluster')->returns(true);
@@ -181,6 +182,7 @@ class RedisStoreTest extends TestCase
         $connection = (new PhpRedisConnectionStub)->setActiveConnection($client)->shouldTransform(false);
 
         $redis->expects('connection')->with('limiter')->returns($proxy);
+        $proxy->allows('ensureNotQueueing');
         $proxy->expects('withConnection')
             ->with(Argument::type('callable'), false)
             ->resolves(static fn (callable $callback): mixed => $callback($connection));
@@ -197,6 +199,7 @@ class RedisStoreTest extends TestCase
         $connection->allows('isCluster')->returns(false);
 
         $redis->expects('connection')->with('limiter')->returns($proxy);
+        $proxy->allows('ensureNotQueueing');
         $proxy->expects('withConnection')
             ->with(Argument::type('callable'), false)
             ->resolves(static fn (callable $callback): mixed => $callback($connection));

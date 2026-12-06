@@ -1,0 +1,62 @@
+{
+    "name": "hypervel/domain-parser",
+    "description": "Domain parsing and managed Public Suffix List data for Hypervel.",
+    "license": "MIT",
+    "type": "library",
+    "keywords": [
+        "php",
+        "hypervel",
+        "domain-parser",
+        "public-suffix-list"
+    ],
+    "authors": [
+        {
+            "name": "Albert Chen",
+            "email": "albert@hypervel.org"
+        },
+        {
+            "name": "Raj Siva-Rajah",
+            "homepage": "https://github.com/binaryfire"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/hypervel/components/issues",
+        "source": "https://github.com/hypervel/components"
+    },
+    "require": {
+        "php": "^8.4",
+        "ext-intl": "*",
+        "hypervel/config": "^0.4",
+        "hypervel/console": "^0.4",
+        "hypervel/container": "^0.4",
+        "hypervel/contracts": "^0.4",
+        "hypervel/coroutine": "^0.4",
+        "hypervel/filesystem": "^0.4",
+        "hypervel/http": "^0.4",
+        "hypervel/support": "^0.4",
+        "jeremykendall/php-domain-parser": "^6.4.1",
+        "symfony/console": "^8.1.10"
+    },
+    "require-dev": {
+        "hypervel/testbench": "^0.4",
+        "hypervel/testing": "^0.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "Hypervel\\DomainParser\\": "src/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-main": "0.4-dev"
+        },
+        "hypervel": {
+            "providers": [
+                "Hypervel\\DomainParser\\DomainParserServiceProvider"
+            ]
+        }
+    }
+}

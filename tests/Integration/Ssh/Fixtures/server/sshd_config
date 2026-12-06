@@ -1,0 +1,21 @@
+Port 22
+ListenAddress 0.0.0.0
+HostKey /etc/ssh/ssh_host_ed25519_key
+
+PasswordAuthentication yes
+PubkeyAuthentication yes
+KbdInteractiveAuthentication no
+PermitRootLogin no
+
+# Parallel tests deliberately exercise authentication failures and share one
+# source address, so fixture-side penalties and probabilistic startup drops are disabled.
+PerSourcePenalties no
+MaxStartups 100
+
+AllowTcpForwarding yes
+X11Forwarding no
+
+ClientAliveInterval 30
+ClientAliveCountMax 3
+
+Subsystem sftp internal-sftp

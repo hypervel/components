@@ -85,21 +85,15 @@ class TrustProxies
      */
     protected function setTrustedProxyIpAddressesToSpecificIps(Request $request, array $trustedIps): void
     {
-        $request->setTrustedProxies(array_reduce($trustedIps, function ($ips, $trustedIp) use ($request) {
-            $ips[] = $trustedIp === 'REMOTE_ADDR'
-                ? $request->server->get('REMOTE_ADDR')
-                : $trustedIp;
-
-            return $ips;
-        }, []), $this->getTrustedHeaderNames());
+        $request->setTrustedProxies(array_values($trustedIps), $this->getTrustedHeaderNames());
     }
 
     /**
-     * Set the trusted proxies to catchall addresses for IPv4 and IPv6.
+     * Trust the proxy that connected to the server.
      */
     protected function setTrustedProxyIpAddressesToTheCallingIp(Request $request): void
     {
-        $request->setTrustedProxies(['0.0.0.0/0', '::/0'], $this->getTrustedHeaderNames());
+        $request->setTrustedProxies(['REMOTE_ADDR'], $this->getTrustedHeaderNames());
     }
 
     /**

@@ -370,6 +370,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
 
             $name = strtolower($name);
             $command = true;
+            $finishingTransaction = $this->watching && $name === 'exec' && $this->connection?->getMode() === Redis::MULTI;
             swoole_clear_error();
             $result = $this->executeCommand($name, $arguments);
         } catch (RedisException|RedisClusterException|ErrorException $exception) {
@@ -389,8 +390,8 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
         if ($name === 'watch' && $result !== false) {
             $this->watching = true;
         } elseif (
-            $name === 'exec'
-            || ($name === 'unwatch' && $result !== false)
+            $finishingTransaction
+            || ($name === 'unwatch' && $result === true)
         ) {
             $this->watching = false;
         }
@@ -915,13 +916,15 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     public function discardTransaction(): bool|Redis
     {
         try {
+            // Discarding a pipeline drops local commands, including a queued UNWATCH.
+            $discardingTransaction = $this->watching && $this->connection?->getMode() === Redis::MULTI;
             swoole_clear_error();
             $result = $this->connection->discard();
         } catch (RedisException|RedisClusterException $exception) {
             throw RedisCancellation::cancellationFrom($exception, 'Discarding the Redis transaction was canceled.') ?? $exception;
         }
 
-        if ($result !== false) {
+        if ($result !== false && $discardingTransaction) {
             $this->watching = false;
         }
 

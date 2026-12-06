@@ -1,0 +1,150 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hypervel\Tenancy\Database\Archive;
+
+use Hypervel\Contracts\Filesystem\Filesystem;
+use Hypervel\Tenancy\Exceptions\TenantImportException;
+use RuntimeException;
+use UnexpectedValueException;
+
+class TenantArchiveObjectWriter
+{
+    /**
+     * Create a tenant archive object writer.
+     */
+    public function __construct(
+        protected TenantArchiveObjectReader $reader,
+    ) {
+    }
+
+    /**
+     * Write and verify one deterministic archive object.
+     *
+     * @param iterable<array<string, mixed>> $rows
+     */
+    public function write(
+        Filesystem $disk,
+        string $path,
+        TenantArchiveObject $object,
+        string $operationUuid,
+        string $groupIdentity,
+        iterable $rows,
+        ?TenantArchiveObjectHeader $previous = null,
+    ): TenantArchiveObjectHeader {
+        $stream = fopen('php://temp', 'w+b');
+
+        if (! is_resource($stream)) {
+            throw new RuntimeException(
+                'Unable to create the tenant archive object buffer.',
+            );
+        }
+
+        try {
+            $this->writeAll(
+                $stream,
+                str_repeat(' ', TenantArchiveObjectHeader::BYTE_LENGTH),
+            );
+
+            $hash = hash_init('xxh128');
+            $rowCount = 0;
+
+            foreach ($rows as $row) {
+                if (! is_array($row) || array_is_list($row)) {
+                    throw new UnexpectedValueException(
+                        'Tenant archive rows must be associative arrays.',
+                    );
+                }
+
+                ksort($row, SORT_STRING);
+
+                $line = json_encode(
+                    $row,
+                    JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES,
+                ) . "\n";
+
+                $this->writeAll($stream, $line);
+                hash_update($hash, $line);
+                ++$rowCount;
+            }
+
+            $header = TenantArchiveObjectHeader::create(
+                group: $object->group,
+                operationUuid: $operationUuid,
+                groupIdentity: $groupIdentity,
+                sequence: $object->sequence,
+                rowCount: $rowCount,
+                bodyChecksum: hash_final($hash),
+                previous: $previous,
+            );
+
+            if (fseek($stream, 0) !== 0) {
+                throw new RuntimeException(
+                    'Unable to rewind the tenant archive object buffer.',
+                );
+            }
+
+            $this->writeAll($stream, $header->encode());
+
+            if (fseek($stream, 0) !== 0) {
+                throw new RuntimeException(
+                    'Unable to rewind the tenant archive object buffer.',
+                );
+            }
+
+            if (! $disk->writeStream($path, $stream)) {
+                throw new RuntimeException(
+                    "Unable to write tenant archive object [{$path}].",
+                );
+            }
+        } finally {
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+        }
+
+        $verified = $this->reader->read(
+            $disk,
+            $path,
+            $object,
+            $operationUuid,
+            $groupIdentity,
+            static fn (
+                TenantArchiveObjectHeader $verified,
+            ): TenantArchiveObjectHeader => $verified,
+            $previous,
+        );
+
+        if ($verified->encode() !== $header->encode()) {
+            throw TenantImportException::invalidArchive(
+                "archive object [{$path}] changed after it was written",
+            );
+        }
+
+        return $verified;
+    }
+
+    /**
+     * Write every byte to a local stream.
+     *
+     * @param resource $stream
+     */
+    protected function writeAll(mixed $stream, string $contents): void
+    {
+        $offset = 0;
+        $length = strlen($contents);
+
+        while ($offset < $length) {
+            $written = fwrite($stream, substr($contents, $offset));
+
+            if ($written === false || $written === 0) {
+                throw new RuntimeException(
+                    'Unable to write the tenant archive object buffer.',
+                );
+            }
+
+            $offset += $written;
+        }
+    }
+}

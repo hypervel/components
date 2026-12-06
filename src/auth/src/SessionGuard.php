@@ -533,7 +533,14 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
      */
     protected function updateSession(mixed $id): void
     {
-        $this->session->put($this->getName(), $id);
+        $key = $this->getName();
+        $confirmation = PasswordConfirmation::sessionKey($this->name);
+
+        if ($this->session->has($confirmation) && (string) $this->session->get($key) !== (string) $id) {
+            $this->session->remove($confirmation);
+        }
+
+        $this->session->put($key, $id);
 
         $this->session->regenerate(true);
     }
@@ -636,6 +643,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
     protected function clearUserDataFromStorage(): void
     {
         $this->session->remove($this->getName());
+        $this->session->remove(PasswordConfirmation::sessionKey($this->name));
 
         $this->getCookieJar()->unqueue($this->getRecallerName());
 

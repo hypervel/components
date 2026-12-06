@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Cookie\Middleware;
 
 use Hypervel\Container\Container;
+use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Encryption\Encrypter as EncrypterContract;
 use Hypervel\Cookie\CookieJar;
 use Hypervel\Cookie\CookieValuePrefix;
@@ -91,8 +92,10 @@ class EncryptCookiesTest extends TestCase
     public function testCookieDecryption(): void
     {
         $cookies = [
+            42 => $this->getEncryptedCookieValue('42', 'numbered'),
             'encrypted_cookie' => $this->getEncryptedCookieValue('encrypted_cookie', 'value'),
             'encrypted' => [
+                0 => $this->getEncryptedCookieValue('encrypted[0]', 'first'),
                 'array_cookie' => $this->getEncryptedCookieValue('encrypted[array_cookie]', 'value'),
                 'nested' => [
                     'array_cookie' => $this->getEncryptedCookieValue('encrypted[nested][array_cookie]', 'value'),
@@ -103,10 +106,15 @@ class EncryptCookiesTest extends TestCase
         ];
 
         $this->container->make(EncryptCookiesTestMiddleware::class)->handle(
-            Request::create('/cookie/read', 'GET', [], $cookies),
+            RequestContext::set(Request::create('/cookie/read', 'GET', [], $cookies)),
             function ($request) {
                 $cookies = $request->cookies->all();
-                $this->assertCount(4, $cookies);
+                $this->assertCount(5, $cookies);
+                $jar = new CookieJar;
+                $this->assertSame('numbered', $jar->getDecrypted('42'));
+                $this->assertNull($jar->getDecrypted('encrypted'));
+                $this->assertNull($jar->getDecrypted('unencrypted_cookie'));
+                $this->assertSame('first', $cookies['encrypted'][0]);
                 $this->assertArrayHasKey('encrypted_cookie', $cookies);
                 $this->assertSame('value', $cookies['encrypted_cookie']);
                 $this->assertArrayHasKey('encrypted', $cookies);

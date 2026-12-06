@@ -1,0 +1,11 @@
+providers:
+  - Hypervel\Tests\Oidc\Fixtures\Conformance\WorkbenchServiceProvider
+  - Hypervel\Passport\PassportServiceProvider
+  - Hypervel\Oidc\OidcServiceProvider
+
+dont-discover:
+  - '*'
+
+workbench:
+  install: true
+  health: true

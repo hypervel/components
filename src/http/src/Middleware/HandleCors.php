@@ -7,13 +7,15 @@ namespace Hypervel\Http\Middleware;
 use Closure;
 use Fruitcake\Cors\CorsService;
 use Hypervel\Contracts\Container\Container;
+use Hypervel\Http\Middleware\Concerns\MatchesRequestPaths;
 use Hypervel\Http\Request;
 use Hypervel\Support\Attributes\BootOnly;
-use Hypervel\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 class HandleCors
 {
+    use MatchesRequestPaths;
+
     /**
      * The container instance.
      */
@@ -63,21 +65,19 @@ class HandleCors
         // Middleware instances are shared by a worker, so mutable CORS state stays request-local.
         $cors = new CorsService($config);
 
-        if ($cors->isPreflightRequest($request)) {
-            $response = $cors->handlePreflightRequest($request);
-
-            $cors->varyHeader($response, 'Access-Control-Request-Method');
-
-            return $response;
-        }
-
-        $response = $next($request);
+        $response = $cors->isPreflightRequest($request)
+            ? $cors->handlePreflightRequest($request)
+            : $cors->addActualRequestHeaders($next($request), $request);
 
         if ($request->getMethod() === 'OPTIONS') {
             $cors->varyHeader($response, 'Access-Control-Request-Method');
         }
 
-        return $cors->addActualRequestHeaders($response, $request);
+        if (static::$configResolver !== null) {
+            $cors->varyHeader($response, 'Origin');
+        }
+
+        return $response;
     }
 
     /**
@@ -85,22 +85,7 @@ class HandleCors
      */
     protected function hasMatchingPath(Request $request, array $paths): bool
     {
-        $paths = $this->getPathsByHost($request->getHost(), $paths);
-        $fullUrl = null;
-        $decodedPath = null;
-
-        foreach ($paths as $path) {
-            if ($path !== '/') {
-                $path = trim($path, '/');
-            }
-
-            if (Str::is($path, $fullUrl ??= $request->fullUrl())
-                || Str::is($path, $decodedPath ??= $request->decodedPath())) {
-                return true;
-            }
-        }
-
-        return false;
+        return $this->requestMatchesPaths($request, $this->getPathsByHost($request->getHost(), $paths));
     }
 
     /**

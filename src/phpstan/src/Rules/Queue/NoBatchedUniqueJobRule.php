@@ -47,13 +47,13 @@ class NoBatchedUniqueJobRule implements Rule
     use InspectsQueuedJobs;
 
     /**
-     * The bulk and batch methods of each facade, keyed by its alias.
+     * The bulk and batch methods of each facade.
      *
-     * @var array<string, array{class-string, list<string>}>
+     * @var array<class-string, list<string>>
      */
     private const array FACADE_METHODS = [
-        'Bus' => [Bus::class, ['batch', 'bulk']],
-        'Queue' => [Queue::class, ['bulk']],
+        Bus::class => ['batch', 'bulk'],
+        Queue::class => ['bulk'],
     ];
 
     /**

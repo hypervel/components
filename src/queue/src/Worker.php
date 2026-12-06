@@ -286,6 +286,13 @@ class Worker
     public static bool $reportJobExceptions = true;
 
     /**
+     * The callback used to report job exceptions.
+     *
+     * @var null|(callable(Throwable, JobContract): mixed)
+     */
+    protected static mixed $reportCallback = null;
+
+    /**
      * Indicates if the worker should stop when a lost connection is detected.
      *
      * Setting this mutates process-global worker configuration; runtime use
@@ -533,8 +540,8 @@ class Worker
                             }
 
                             // @phpstan-ignore hypervel.cancellation.exactType (a direct cancellation ends the job quietly; a failure carrying it is reported)
-                            if (! $exception instanceof CanceledException && static::$reportJobExceptions) {
-                                $this->withCoroutineContext($options, fn () => $this->reportException($exception));
+                            if (! $exception instanceof CanceledException) {
+                                $this->withCoroutineContext($options, fn () => $this->reportJobException($exception, $job));
                             }
                         } finally {
                             ++$this->jobsProcessed;
@@ -985,15 +992,42 @@ class Worker
         try {
             $this->exceptions->report($exception);
         } catch (Throwable $reportingFailure) {
-            // A failed logger can rethrow the error we were already handling.
-            if ($reportingFailure !== $exception && FrameworkCoroutine::causedByCancellation($reportingFailure)) {
-                throw $reportingFailure;
-            }
+            $this->handleReportingFailure($exception, $reportingFailure);
+        }
+    }
 
-            try {
-                error_log((string) $exception . ($reportingFailure === $exception ? '' : PHP_EOL . (string) $reportingFailure));
-            } catch (Throwable) {
+    /**
+     * Report the exception from a job attempt.
+     */
+    private function reportJobException(Throwable $exception, JobContract $job): void
+    {
+        if (static::$reportCallback === null) {
+            if (static::$reportJobExceptions) {
+                $this->reportException($exception);
             }
+            return;
+        }
+
+        try {
+            (static::$reportCallback)($exception, $job);
+        } catch (Throwable $reportingFailure) {
+            $this->handleReportingFailure($exception, $reportingFailure);
+        }
+    }
+
+    /**
+     * Log a failure in the reporter while preserving cancellation.
+     */
+    private function handleReportingFailure(Throwable $exception, Throwable $reportingFailure): void
+    {
+        try {
+            error_log((string) $exception . ($reportingFailure === $exception ? '' : PHP_EOL . (string) $reportingFailure));
+        } catch (Throwable) {
+        }
+
+        // A failed logger can rethrow the error we were already handling.
+        if ($reportingFailure !== $exception && FrameworkCoroutine::causedByCancellation($reportingFailure)) {
+            throw $reportingFailure;
         }
     }
 
@@ -1205,10 +1239,7 @@ class Worker
                     throw $e;
                 }
 
-                if (static::$reportJobExceptions) {
-                    $this->reportException($e);
-                }
-
+                $this->reportJobException($e, $job);
                 $this->stopWorkerIfLostConnection($e);
             }
 
@@ -1386,9 +1417,9 @@ class Worker
                 }
 
                 // @phpstan-ignore hypervel.cancellation.exactType (the timeout's own cancellation is expected; a failure carrying it is reported)
-                if (! $e instanceof CanceledException && ! $e instanceof TimeoutExceededException && static::$reportJobExceptions) {
+                if (! $e instanceof CanceledException && ! $e instanceof TimeoutExceededException) {
                     try {
-                        $this->reportException($e);
+                        $this->reportJobException($e, $job);
                     } catch (Throwable $exception) {
                         $canceled = true;
                         $cancellation = $exception;
@@ -1445,8 +1476,8 @@ class Worker
                     ));
                 }
 
-                if ($invalidPayloadException !== null && static::$reportJobExceptions) {
-                    $this->reportException($invalidPayloadException);
+                if ($invalidPayloadException !== null) {
+                    $this->reportJobException($invalidPayloadException, $job);
                 }
             } elseif ($this->events->hasListeners(JobAttempted::class)) {
                 // Telemetry that JobProcessing began must end in this coroutine. The monitor
@@ -2181,6 +2212,17 @@ class Worker
     }
 
     /**
+     * Register the callback used to report job exceptions for this worker process.
+     *
+     * @param null|(callable(Throwable, JobContract): mixed) $callback
+     */
+    #[BootOnly]
+    public static function reportUsing(?callable $callback): void
+    {
+        static::$reportCallback = $callback;
+    }
+
+    /**
      * Get the queue manager instance.
      */
     public function getManager(): QueueManager
@@ -2212,6 +2254,7 @@ class Worker
         static::$killCallback = null;
         static::$blockedLoopAlarmArmed = false;
         static::$reportJobExceptions = true;
+        static::$reportCallback = null;
         static::$stopOnLostConnection = true;
         static::$restartable = true;
         static::$pausable = true;

@@ -17,6 +17,7 @@
     - [Request Lifecycle](/docs/{{version}}/lifecycle)
     - [Service Container](/docs/{{version}}/container)
     - [Service Providers](/docs/{{version}}/providers)
+    - [Multi-Tenancy](/docs/{{version}}/tenancy)
     - [Facades](/docs/{{version}}/facades)
     - [AOP](/docs/{{version}}/aop)
 - ## The Basics
@@ -93,6 +94,7 @@
     - [Serialization](/docs/{{version}}/eloquent-serialization)
     - [Factories](/docs/{{version}}/eloquent-factories)
 - ## AI
+    - [Getting Started](/docs/{{version}}/ai-getting-started)
     - [AI SDK](/docs/{{version}}/ai-sdk)
     - [MCP](/docs/{{version}}/mcp)
 - ## Testing
@@ -106,6 +108,7 @@
     - [Activity Log](/docs/{{version}}/activity-log)
     - [API Client](/docs/{{version}}/api-client)
     - [Doctor](/docs/{{version}}/doctor)
+    - [Domain Parser](/docs/{{version}}/domain-parser)
     - [Fortify](/docs/{{version}}/fortify)
     - [gRPC](/docs/{{version}}/grpc)
     - [Head](/docs/{{version}}/head)
@@ -115,6 +118,7 @@
     - [Nested Set](/docs/{{version}}/nested-set)
     - [OpenTelemetry](/docs/{{version}}/opentelemetry)
     - [Passport](/docs/{{version}}/passport)
+    - [OpenID Connect](/docs/{{version}}/oidc)
     - [Pennant](/docs/{{version}}/pennant)
     - [Precognition](/docs/{{version}}/precognition)
     - [Prompts](/docs/{{version}}/prompts)
@@ -125,6 +129,7 @@
     - [SDK Generator](/docs/{{version}}/sdk-generator)
     - [Sentry](/docs/{{version}}/sentry)
     - [Socialite](/docs/{{version}}/socialite)
+    - [SSH](/docs/{{version}}/ssh)
     - [Telescope](/docs/{{version}}/telescope)
     - [Testbench](/docs/{{version}}/testbench)
     - [YAML](/docs/{{version}}/yaml)

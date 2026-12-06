@@ -38,7 +38,7 @@ class RedisHorizonCommandQueue implements HorizonCommandQueue
     public function pending(string $name): array
     {
         /** @var int */
-        $length = $this->connection()->lLen('commands:' . $name);
+        $length = $this->connection()->ensureNotQueueing()->lLen('commands:' . $name);
 
         if ($length < 1) {
             return [];

@@ -54,7 +54,7 @@ class AppMakeHelper
         }
 
         // PHPStan reorders named arguments for extensions but leaves unpacked ones
-        // as-is, and its own evaluation of an unpacked key would apply a facade alias.
+        // as-is. Inferring a class from an unpacked service key can pick an unrelated class.
         if ($args[0]->unpack) {
             return new MixedType;
         }
@@ -95,7 +95,7 @@ class AppMakeHelper
         $class = (new ConstantStringType($abstract))->getClassStringObjectType()->getObjectClassReflections()[0] ?? null;
 
         // A class that does not resolve to an object keeps its type. Upstream applies this to any class-string,
-        // but facade aliases make keys such as 'session' class names, so only the class's own name qualifies.
+        // but a runtime class alias can share a name with a service key. Only the class's own name qualifies.
         if ($class === null || strcasecmp(ltrim($abstract, '\\'), $class->getName()) !== 0) {
             return new MixedType;
         }

@@ -234,10 +234,11 @@ class RedisConnectionTest extends TestCase
     public function testSuccessfulTerminalCommandsClearTrackedWatchState(
         string $command,
         mixed $result,
+        array $modes,
     ): void {
         $pool = $this->getMockedPool();
         $pool->expects('release')->with(Argument::type(RedisConnection::class));
-        $redis = $this->mockIdleRedisClient();
+        $redis = $this->mockIdleRedisClient($modes);
         $redis->expects('watch')->with('key')->returns(true);
         $redis->expects(strtolower($command))->returns($result);
         $connection = $this->mockRedisConnection(pool: $pool);
@@ -251,8 +252,8 @@ class RedisConnectionTest extends TestCase
     public static function watchTerminalCommandProvider(): array
     {
         return [
-            'unwatch' => ['UNWATCH', true],
-            'exec conflict' => ['EXEC', false],
+            'unwatch' => ['UNWATCH', true, [Redis::ATOMIC]],
+            'exec conflict' => ['EXEC', false, [Redis::MULTI, Redis::ATOMIC]],
         ];
     }
 
@@ -276,7 +277,7 @@ class RedisConnectionTest extends TestCase
     {
         $pool = $this->getMockedPool();
         $pool->expects('release')->with(Argument::type(RedisConnection::class));
-        $redis = $this->mockIdleRedisClient();
+        $redis = $this->mockIdleRedisClient([Redis::MULTI, Redis::ATOMIC]);
         $redis->expects('watch')->with('key')->returns(true);
         $redis->expects('discard')->returns(true);
         $connection = $this->mockRedisConnection(pool: $pool);
@@ -3841,10 +3842,10 @@ class RedisConnectionTest extends TestCase
     /**
      * Create a connected client ready to return to the pool on its default database.
      */
-    protected function mockIdleRedisClient(): Redis
+    protected function mockIdleRedisClient(array $modes = [Redis::ATOMIC]): Redis
     {
         $redis = Double::for(Redis::class)->strict();
-        $redis->expects('getMode')->returns(Redis::ATOMIC);
+        $redis->expects('getMode')->times(count($modes))->returns(...$modes);
         $redis->allows('isConnected')->returns(true);
         $redis->allows('getDBNum')->returns(0);
 

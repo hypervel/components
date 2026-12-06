@@ -115,7 +115,7 @@ public function boot(): void
 }
 ```
 
-The resolver is evaluated after every provider has booted and must be registered during process startup. Declare application relation models, morph targets, custom collections and pivots, and any other nested objects that may be cached. Unknown class names may be declared without loading them immediately.
+The resolver is evaluated after all providers have run their `boot` methods. Configure any values it reads, such as model classes, in `boot` as well. Declare application relation models, morph targets, custom collections and pivots, and any other nested objects that may be cached. Unknown class names may be declared without loading them immediately.
 
 The policy applies to serializing array and worker-array stores, database, file, storage, Redis using `Redis::SERIALIZER_NONE`, and Swoole. A stack applies the same policy through each serializing layer. Array stores with serialization disabled keep live values, while the session cache follows the separate serializer selected in `config/session.php`.
 
@@ -197,6 +197,8 @@ The `storage` cache driver allows you to store cached values on any of your appl
 
 The `swoole` cache driver stores cache values in a Swoole table. This can be useful for very hot cache values that should be served from memory without a Redis or database round trip. Swoole tables are stored in memory and are cleared when the server restarts. The table is shared by the workers forked from one server, so forgetting a key in one worker removes it for all of them. It is not shared with independently started processes, such as `queue:work`, other server instances, or other machines.
 
+Resolving a Swoole cache store, directly or inside a stack, leaves its table unallocated in a standalone command until the store needs it. Servers allocate their configured tables before forking workers.
+
 Swoole tables are bounded by their configured row count and column size. Hypervel's Swoole cache store supports `lru`, `lfu`, `ttl`, and `noeviction` eviction policies, as well as a memory-limit buffer and eviction proportion:
 
 ```php
@@ -268,7 +270,7 @@ Hypervel provides a multi-tier caching architecture. The `stack` driver allows y
 ],
 ```
 
-This configuration aggregates two other cache stores: `swoole` and `redis`. When caching data, both stores are written sequentially. The `ttl` option may be used to override the time to live for a specific layer.
+This configuration aggregates two other cache stores: `swoole` and `redis`. When caching data, both stores are written sequentially. Set a layer's `ttl` to a positive number of seconds to cap its lifetime, or omit it to inherit the item's lifetime.
 
 When retrieving data, if there is a cache hit in the `swoole` layer, the data will be returned immediately and the Redis cache will not be queried. If there is a cache miss in the `swoole` layer, the stack driver will check the Redis layer. If Redis contains the value, the value will be returned and backfilled into the Swoole layer for future requests.
 
@@ -276,7 +278,10 @@ If a later layer rejects a write or throws an exception, Hypervel removes the va
 
 Locks and lock-backed helpers, such as `Cache::lock`, `Cache::funnel`, and `Cache::withoutOverlapping`, are delegated to the bottom layer of the stack. Use a lock-capable bottom store, such as Redis, when a stack is your default cache store.
 
-Upper layers may continue serving a cached value until that layer's configured or item TTL expires after the value changes in a lower layer. `Cache::flexible()` preserves this normal microcache behavior, but rechecks its refresh marker against the bottom layer after acquiring the bottom-layer lock so a stale upper-layer marker does not trigger a duplicate refresh.
+> [!WARNING]
+> Each application server has its own Swoole table. When one server updates or forgets a key, another server can keep serving its local copy until it expires. Keep the local layer's `ttl` short enough for the data you cache. In the example above, another server can serve its existing copy for up to three seconds. Without a layer cap, the item's full lifetime applies.
+
+`Cache::flexible()` rechecks its refresh marker against the bottom layer after acquiring the lock so a stale local marker does not trigger a duplicate refresh.
 
 <a name="session-cache"></a>
 ### Session Cache

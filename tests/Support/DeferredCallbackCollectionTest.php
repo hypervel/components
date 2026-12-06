@@ -7,9 +7,35 @@ namespace Hypervel\Tests\Support;
 use Hypervel\Support\Defer\DeferredCallback;
 use Hypervel\Support\Defer\DeferredCallbackCollection;
 use Hypervel\Tests\TestCase;
+use RuntimeException;
 
 class DeferredCallbackCollectionTest extends TestCase
 {
+    public function testScopeReturnsTheResultAndRestoresPendingCallbacksAfterAnException(): void
+    {
+        $callbacks = new DeferredCallbackCollection;
+        $outer = new DeferredCallback(static fn () => 'outer');
+        $callbacks[] = $outer;
+        $failure = new RuntimeException('inner operation failed');
+
+        $result = $callbacks->withScope(function () use ($callbacks, $failure): DeferredCallback {
+            $inner = new DeferredCallback(static fn () => null, 'inner');
+            $callbacks[] = $inner;
+            try {
+                $callbacks->withScope(static fn () => throw $failure);
+                $this->fail('The inner failure must propagate.');
+            } catch (RuntimeException $exception) {
+                $this->assertSame($failure, $exception);
+            }
+
+            return $callbacks->first();
+        });
+
+        $this->assertSame('inner', $result->name);
+        $this->assertCount(1, $callbacks);
+        $this->assertSame($outer, $callbacks->first());
+    }
+
     public function testForgetRemovesCallbacksByName(): void
     {
         $callbacks = new DeferredCallbackCollection;

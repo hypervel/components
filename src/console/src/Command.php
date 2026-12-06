@@ -18,6 +18,8 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Console\Isolatable;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Coordinator\Constants;
+use Hypervel\Coordinator\CoordinatorManager;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Prompts\Prompt;
 use Hypervel\Support\Defer\DeferredCallback;
@@ -311,6 +313,10 @@ class Command extends SymfonyCommand
         $runsInOwnCoroutine = $this->coroutine && ! Coroutine::inCoroutine();
 
         $callback = function () use ($input, $output, $commandMutex, $runsInOwnCoroutine, &$exception): int {
+            if ($runsInOwnCoroutine) {
+                CoordinatorManager::initialize(Constants::COMMAND_EXIT);
+            }
+
             try {
                 $this->exitCode = $this->executeCommand($input, $output);
             } catch (Throwable $throwable) {
@@ -352,13 +358,22 @@ class Command extends SymfonyCommand
                         }
                     }
                 }
+
+                if ($runsInOwnCoroutine) {
+                    // Stop pool maintenance so the owned loop can finish draining application work.
+                    CoordinatorManager::until(Constants::COMMAND_EXIT)->resume();
+                }
             }
 
             return $this->exitCode;
         };
 
         if ($runsInOwnCoroutine) {
-            run($callback, $this->hookFlags);
+            try {
+                run($callback, $this->hookFlags);
+            } finally {
+                CoordinatorManager::clear(Constants::COMMAND_EXIT);
+            }
         } else {
             $callback();
         }

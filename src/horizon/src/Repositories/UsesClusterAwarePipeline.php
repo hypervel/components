@@ -11,7 +11,7 @@ trait UsesClusterAwarePipeline
      */
     protected function pipeline(callable $callback): array
     {
-        $connection = $this->connection();
+        $connection = $this->connection()->ensureNotQueueing();
 
         // Horizon hash-tags its Cluster prefix, so this remains one atomic
         // single-slot batch. Horizon never uses WATCH, so EXEC cannot abort.

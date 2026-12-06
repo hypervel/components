@@ -431,7 +431,7 @@ class JobDispatchedInTransactionUsesAfterCommitRule implements Rule
         }
 
         // Unlike upstream, Bus::dispatch() is checked too: it queues the job the same way.
-        if (ReflectionHelper::isFacade($node->class, Bus::class, 'Bus')) {
+        if (ReflectionHelper::isFacade($node->class, Bus::class)) {
             return $node->name->toLowerString() === 'dispatch';
         }
 
@@ -462,7 +462,7 @@ class JobDispatchedInTransactionUsesAfterCommitRule implements Rule
 
             if (($receiver instanceof FuncCall || $receiver instanceof StaticCall) && $this->isDispatchCall($receiver, $scope)) {
                 // Bus::dispatch() returns the handler's result, not a pending dispatch.
-                return $receiver instanceof StaticCall && $receiver->class instanceof Name && ReflectionHelper::isFacade($receiver->class, Bus::class, 'Bus')
+                return $receiver instanceof StaticCall && $receiver->class instanceof Name && ReflectionHelper::isFacade($receiver->class, Bus::class)
                     ? null
                     : $receiver;
             }
@@ -481,7 +481,7 @@ class JobDispatchedInTransactionUsesAfterCommitRule implements Rule
      */
     private function getDispatchedJob(FuncCall|StaticCall $dispatch, Scope $scope): ?ClassReflection
     {
-        if ($dispatch instanceof StaticCall && $dispatch->class instanceof Name && ! ReflectionHelper::isFacade($dispatch->class, Bus::class, 'Bus')) {
+        if ($dispatch instanceof StaticCall && $dispatch->class instanceof Name && ! ReflectionHelper::isFacade($dispatch->class, Bus::class)) {
             return $this->reflectionProvider->getClass($scope->resolveName($dispatch->class));
         }
 

@@ -25,6 +25,7 @@ use Hypervel\Tests\Mcp\Fixtures\TeamReleaseChecklistSkill;
 use Hypervel\Tests\Mcp\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Stringable;
 
 use function Hypervel\Tests\Mcp\Fixtures\protocolMeta;
 
@@ -503,6 +504,96 @@ class SkillsTest extends TestCase
 
         $second = $this->skillRequest($server, $this->transport, 'skills/list')['result']['skills'][0];
         $this->assertSame('Updated version.', $second['frontmatter']['description']);
+    }
+
+    public function testServesInlineSkillsRegisteredAtBoot(): void
+    {
+        $server = new class($this->transport) extends ExampleServer {
+            protected function boot(): void
+            {
+                $this->skills = [Skill::make(
+                    name: 'deploy',
+                    description: 'Deploy the app: staging, then production.',
+                    instructions: '# Deploy',
+                    files: ['references/steps.md' => "1. Ship it.\n"],
+                )];
+            }
+        };
+        $server->start();
+        $markdown = "---\nname: deploy\ndescription: 'Deploy the app: staging, then production.'\n---\n\n# Deploy\n";
+        $entry = [
+            'uri' => 'skill://deploy/SKILL.md',
+            'frontmatter' => ['name' => 'deploy', 'description' => 'Deploy the app: staging, then production.'],
+            'resources' => [
+                ['uri' => 'skill://deploy/SKILL.md', 'digest' => 'sha256:' . hash('sha256', $markdown), 'size' => strlen($markdown)],
+                ['uri' => 'skill://deploy/references/steps.md', 'digest' => 'sha256:' . hash('sha256', "1. Ship it.\n"), 'size' => 12],
+            ],
+        ];
+
+        $this->assertArrayHasKey('io.modelcontextprotocol/skills', $this->skillRequest($server, $this->transport, 'server/discover')['result']['capabilities']['extensions']);
+        $this->assertSame([$entry], $this->skillRequest($server, $this->transport, 'skills/list')['result']['skills']);
+        $this->assertSame($entry, $this->skillRequest($server, $this->transport, 'skills/get', ['uri' => $entry['uri']])['result']['skill']);
+        $this->assertSame($markdown, $this->skillRequest($server, $this->transport, 'resources/read', ['uri' => $entry['uri']])['result']['contents'][0]['text']);
+        $this->assertSame("1. Ship it.\n", $this->skillRequest($server, $this->transport, 'resources/read', ['uri' => 'skill://deploy/references/steps.md'])['result']['contents'][0]['text']);
+        $this->assertSame(-32602, $this->skillRequest($server, $this->transport, 'resources/read', ['uri' => 'skill://deploy/missing.md'])['error']['code']);
+    }
+
+    public function testValidatesInlineSkillNames(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The name field format is invalid.');
+        Skill::make('Bad Name', 'A demo skill.', '# Demo')->frontmatter();
+    }
+
+    public function testRefusesInlineSkillsOverTheFileCountLimit(): void
+    {
+        $files = array_fill_keys(array_map(fn (int $index): string => "file-{$index}.md", range(1, Skill::MAX_FILES)), 'x');
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('must not contain more than 512 files or 16 MiB');
+        Skill::make('demo', 'A demo skill.', '# Demo', $files)->files();
+    }
+
+    public function testReadsOnlyTheRequestedInlineFileAndPreservesNumericNames(): void
+    {
+        $counter = new class implements Stringable {
+            public int $reads = 0;
+
+            public function __toString(): string
+            {
+                return (string) ++$this->reads;
+            }
+        };
+
+        $skill = Skill::make('demo', 'A demo skill.', '# Demo', ['123' => $counter, 'notes.md' => 'Notes']);
+        $server = new class($this->transport) extends ExampleServer {
+            public array $skills = [];
+        };
+        $server->skills = [$skill];
+        $server->start();
+
+        $this->assertSame('Notes', $this->skillRequest($server, $this->transport, 'resources/read', ['uri' => 'skill://demo/notes.md'])['result']['contents'][0]['text']);
+        $this->assertSame(1, $counter->reads);
+        $this->assertSame('3', $this->skillRequest($server, $this->transport, 'resources/read', ['uri' => 'skill://demo/123'])['result']['contents'][0]['text']);
+        $this->assertSame(['123', 'SKILL.md', 'notes.md'], $skill->files());
+        $this->assertSame('5', $skill->read('123'));
+    }
+
+    public function testRefusesAnOversizedFilePublishedAsAnIndividualResource(): void
+    {
+        $skill = Skill::make('demo', 'A demo skill.', '# Demo', ['guide.md' => str_repeat('a', Skill::MAX_SIZE + 1)]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The skill file [guide.md] is not readable.');
+
+        $skill->resource('guide.md')->handle();
+    }
+
+    public function testRequiresCanonicalRelativePathsForInlineFiles(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('notes/./guide.md');
+
+        Skill::make('demo', 'A demo skill.', '# Demo', ['notes/./guide.md' => 'Notes'])->files();
     }
 
     public function testPreservesCustomSkillMethodsRegisteredInBoot(): void

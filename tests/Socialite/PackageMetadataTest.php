@@ -38,7 +38,6 @@ class PackageMetadataTest extends TestCase
             $composer['require']['firebase/php-jwt'],
         );
         $this->assertArrayNotHasKey('phpseclib/phpseclib', $composer['require']);
-        $this->assertArrayNotHasKey('phpseclib/phpseclib', $rootComposer['require']);
         $this->assertArrayHasKey('psr/http-message', $rootComposer['require']);
         $this->assertArrayHasKey('psr/http-message', $composer['require']);
         $this->assertSame(

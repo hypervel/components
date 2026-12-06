@@ -62,4 +62,64 @@ class Membership
             ? $hasNull
             : (is_scalar($value) || $value instanceof Stringable) && isset($lookup[self::normalize($value)]);
     }
+
+    /**
+     * Prepare exact and numeric comparisons for the not_in rule.
+     *
+     * @return array{array<int|string, true>, bool, array<string, list<string>>}
+     */
+    public static function exclusionLookup(array $parameters): array
+    {
+        [$exact, $hasNull] = self::lookup($parameters);
+        $numeric = [];
+
+        foreach ($exact as $key => $_) {
+            if (is_numeric($key) && is_finite($number = (float) $key)) {
+                $numeric[self::numericKey($number)][] = (string) $key;
+            }
+        }
+
+        return [$exact, $hasNull, $numeric];
+    }
+
+    /**
+     * Determine if the exclusion list matches a value or one of its array elements.
+     *
+     * @param array{array<int|string, true>, bool, array<string, list<string>>} $lookup
+     */
+    public static function matchesExclusion(array $lookup, mixed $value): bool
+    {
+        [$exact, $hasNull, $numeric] = $lookup;
+
+        foreach (is_array($value) ? $value : [$value] as $element) {
+            if ($element === null && $hasNull) {
+                return true;
+            }
+            if (! is_scalar($element) && ! $element instanceof Stringable) {
+                continue;
+            }
+
+            $normalized = self::normalize($element);
+            if (isset($exact[$normalized])) {
+                return true;
+            }
+
+            if ($numeric !== [] && is_numeric($normalized) && is_finite($number = (float) $normalized)) {
+                // Distinct large integers can share a float. Compare the original strings within the bucket.
+                if (in_array($normalized, $numeric[self::numericKey($number)] ?? [], false)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Group numeric candidates by their float representation, treating signed zeros alike.
+     */
+    private static function numericKey(float $number): string
+    {
+        return pack('E', $number === 0.0 ? 0.0 : $number);
+    }
 }

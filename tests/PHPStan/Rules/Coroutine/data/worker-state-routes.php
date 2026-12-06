@@ -21,7 +21,7 @@ Route::get('/a', function (): void {
 
 Route::post('/b', action: fn (): bool => CountingMiddleware::$seen = true);
 
-\Route::put('/c', function (): void {
+\Hypervel\Support\Facades\Route::put('/c', function (): void {
     CountingMiddleware::$seen = true;
 });
 

@@ -252,12 +252,12 @@ class ValidationRuleCompilerTest extends TestCase
         $this->assertSame('In', $plan->checks[1]->ruleName);
     }
 
-    public function testNotInWithSiblingArrayDelegates(): void
+    public function testNotInWithSiblingArrayIsInlined(): void
     {
         $plan = $this->compile(['array', 'not_in:a,b,c']);
 
         $this->assertCount(2, $plan->checks);
-        $this->assertInstanceOf(DelegatedCheck::class, $plan->checks[1]);
+        $this->assertInstanceOf(InlineCheck::class, $plan->checks[1]);
     }
 
     public function testArrayFormSiblingArrayTriggersDelegation(): void

@@ -11,6 +11,7 @@
     - [Read and Write Connections](#read-and-write-connections)
         - [Preventing Stale Database Reads](#preventing-stale-database-reads)
         - [Using the Write Connection for Reads](#using-the-write-connection-for-reads)
+        - [Reading From a Replica After a Write](#reading-from-a-replica-after-a-write)
         - [Waiting for Read Replicas](#waiting-for-read-replicas)
     - [Connection Pooling](#connection-pooling)
         - [Releasing and Pinning Connections](#releasing-and-pinning-connections)
@@ -318,6 +319,17 @@ $users = DB::connection()->usingWritePdo(fn ($connection) => $connection->table(
 
 This also applies to Eloquent queries and relationship queries executed within the callback using the same connection. The method returns the callback's result and restores the connection's previous read preference when the callback finishes, even if an exception is thrown.
 
+<a name="reading-from-a-replica-after-a-write"></a>
+#### Reading From a Replica After a Write
+
+If earlier writes made a connection sticky, you may use `usingReadPdo` for queries that can tolerate replication lag:
+
+```php
+$reports = DB::usingReadPdo(fn ($connection) => $connection->table('reports')->get());
+```
+
+The method returns the callback's result and restores the previous read preference even if the callback throws. A new write inside the callback makes a sticky connection use the writer again. Reads inside a transaction or on an explicit `::write` connection always use the writer.
+
 <a name="waiting-for-read-replicas"></a>
 #### Waiting for Read Replicas
 
@@ -347,7 +359,7 @@ $commitId = DB::mergeCommitIds([$profileCommitId, $orderCommitId]);
 
 Commit IDs require MySQL with `log_bin` and `gtid_mode` enabled, MariaDB with its binary log enabled, or PostgreSQL. Waiting on PostgreSQL requires PostgreSQL 19 or newer and should happen before you start a transaction. Commit IDs can only be compared within the same replication setup.
 
-The check applies to the database session your connection currently holds. Since Hypervel may return idle sessions to the pool during [external calls](#releasing-and-pinning-connections), a later query may use a session on another replica. If reads after an external call depend on the check, perform the check and those reads within `withPinnedSession`:
+The check applies to the database session your connection currently holds. Since Hypervel may return idle sessions to the pool during [external calls](#releasing-and-pinning-connections), a later query may use a session on another replica. If reads after an external call depend on the check, perform the check and those reads within `withPinnedSession`. Pass `reconnect: false` so a lost connection raises an exception before reads can continue on an unchecked session.
 
 ```php
 $connection = DB::connection();
@@ -356,7 +368,7 @@ $connection->withPinnedSession(function () use ($connection, $commitId) {
     $applied = $connection->hasCommitId($commitId, wait: 2);
 
     // External calls, then reads that rely on $applied...
-});
+}, reconnect: false);
 ```
 
 <a name="connection-pooling"></a>
@@ -480,7 +492,7 @@ $client->getHandlerList()->prependInit(
 
 Active queries, transactions, open cursors and `Schema::withoutForeignKeyConstraints` callbacks retain their sessions automatically. This includes transactions started directly through PDO or SQL, on either the read or write connection. In particular, an HTTP call inside `DB::transaction()` keeps the transaction's connection. Completed `chunk` or `lazy` query batches may release between batches.
 
-When a connection's writes may reach different servers, because its write side lists several hosts or records, a connection that has modified records keeps its session until the execution ends. Sticky and write-routed reads then reach the server that took its writes. Calling `forgetRecordModificationState()` on the connection gives this up, along with sticky routing for those writes. Writes made within `withoutAffectingStickiness` likewise do not keep the session after the callback returns.
+When a connection's writes may reach different servers, because its write side lists several hosts or records, a connection that has modified records keeps its session until the execution ends. Sticky and write-routed reads then reach the server that took its writes, even after a `usingReadPdo` callback. To give up the retained session and sticky routing for those writes, call `forgetRecordModificationState()` on the connection outside all `usingReadPdo` callbacks. Each callback restores the write state it inherited. Writes made within `withoutAffectingStickiness` likewise do not keep the session after the callback returns.
 
 If your code requires the same physical session across an external call, wrap the entire operation in `DB::withPinnedSession()`. For a named connection, call `withPinnedSession()` on that connection. For example, a PostgreSQL session-level advisory lock must be released on the session that acquired it:
 
@@ -495,10 +507,10 @@ $response = $connection->withPinnedSession(function () use ($connection, $accoun
     } finally {
         $connection->selectFromWriteConnection('select pg_advisory_unlock(?)', [$accountId]);
     }
-});
+}, reconnect: false);
 ```
 
-Pinning is also needed for temporary tables, retained raw PDOs or statements, and manual session changes spanning a release boundary. It applies to a manual `disableForeignKeyConstraints` / `enableForeignKeyConstraints` pair; prefer the scoped `withoutForeignKeyConstraints` method. Each pin protects its connection until the callback returns or throws, and pins may be nested. Complete any lazy work inside the callback rather than returning it for later execution. Pinning prevents early release but does not prevent replacing a broken connection during the normal lost-connection retry.
+Pinning is also needed for temporary tables, retained raw PDOs or statements, and manual session changes spanning a release boundary. It applies to a manual `disableForeignKeyConstraints` / `enableForeignKeyConstraints` pair; prefer the scoped `withoutForeignKeyConstraints` method. Each pin protects its connection until the callback returns or throws, and pins may be nested. Complete any lazy work inside the callback rather than returning it for later execution. By default, a lost connection may reconnect. Pass `reconnect: false` when the rest of the operation depends on the original session. A lost connection then raises an exception. The scoped `withoutForeignKeyConstraints` method also stops if the session that disabled the checks is lost.
 
 Connections registered through `DB::extend` retain their complete driver object until execution ends; early release leaves them alone unless the driver [opts in](#early-release-for-custom-drivers). This includes extensions selected by read records in an explicit `::read` pool. All drivers retain their complete connection when selectable write records (or read records in an explicit `::read` pool) specify different drivers, database names or table prefixes. PDO drivers registered through `Connection::resolverFor` participate in early release when those values agree.
 
@@ -630,7 +642,7 @@ Hypervel's database pool calls these connection methods without assuming PDO, so
 
 Drivers with separate read and write resources may call the protected `resolveReadWriteType` method before selecting a resource. It returns `read` or `write`, honoring active transactions, forced write routing, and sticky reads. Pass `false` for a write operation. The method also records the selected role for query events and exceptions. Resource lookup remains the driver's responsibility; if a read falls back to the write resource, record that fallback in `latestReadWriteTypeRetrieved`.
 
-An explicit `::read` connection with a configured read side carries `read_write_type = 'read'`. The driver must use that side for every operation, including statements and forced-write reads, just as Hypervel's PDO drivers do. Without a read side, use the connection's ordinary fallback behavior; direct resolution may still supply the read marker. Do not require a write marker for `::write`: pooled resolution forces write routing through `useWriteConnectionWhenReading`, which the role resolver already honors.
+An explicit `::read` connection with a configured read side carries `read_write_type = 'read'`. The driver must use that side for every operation, including statements and forced-write reads, just as Hypervel's PDO drivers do. Without a read side, use the connection's ordinary fallback behavior; direct resolution may still supply the read marker. For `::write`, use `resolveReadWriteType` to select the writer. The resolver enforces this role independently of the connection's diagnostic name.
 
 Use the protected `run` method when your execution callback returns a completed response. If execution continues while rows are consumed, use `runStreaming` instead. It accepts the same query, bindings, and callback arguments, with the callback returning an iterable. Hooks and execution begin when iteration starts, and success is logged only after normal exhaustion. The recorded duration includes consumer work between yields, which also counts toward cumulative query-duration thresholds. Iteration failures follow the normal query-exception and `QueryFailed` paths; cancellation passes through unchanged. The callback remains responsible for closing its resources in a `finally` block when iteration ends or is abandoned.
 

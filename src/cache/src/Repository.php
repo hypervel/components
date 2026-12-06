@@ -709,7 +709,7 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
      * @template TCacheValue
      *
      * @param array{ 0: DateInterval|DateTimeInterface|int, 1: DateInterval|DateTimeInterface|int } $ttl
-     * @param callable(): TCacheValue $callback
+     * @param (Closure(): TCacheValue)|TCacheValue $callback
      * @param null|array{ seconds?: int, owner?: string } $lock
      * @return TCacheValue
      */
@@ -775,7 +775,7 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
      * @template TCacheValue
      *
      * @param array{ 0: DateInterval|DateTimeInterface|int, 1: DateInterval|DateTimeInterface|int } $ttl
-     * @param callable(): TCacheValue $callback
+     * @param (Closure(): TCacheValue)|TCacheValue $callback
      * @param null|array{ seconds?: int, owner?: string } $lock
      * @return TCacheValue
      */

@@ -95,6 +95,15 @@ class PhpRedisClusterConnectionTest extends TestCase
         $this->assertTrue($connection->isCluster());
     }
 
+    public function testClosedClusterConnectionHasNoQueuedCommands(): void
+    {
+        $connection = new PhpRedisClusterConnectionStub;
+        $connection->setActiveConnection(new FakeRedisClusterClient);
+        $connection->close();
+
+        $this->assertFalse((new ClassInvoker($connection))->isQueueingMode());
+    }
+
     public function testTransformFiresInAtomicMode(): void
     {
         $connection = new PhpRedisClusterConnectionStub;

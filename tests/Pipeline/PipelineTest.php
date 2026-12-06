@@ -17,6 +17,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
 use stdClass;
+use Throwable;
 
 class PipelineTest extends TestCase
 {
@@ -264,6 +265,30 @@ class PipelineTest extends TestCase
             ->then(fn (mixed $piped): mixed => $piped);
 
         $this->assertSame('data:invoked', $result);
+    }
+
+    public function testPipeDescriptorIsResolvedThroughTheContainerAccessor(): void
+    {
+        $accessorContainer = new Container;
+        $accessorContainer->bind('accessor.pipe', fn () => new PipelineTestPipeTwo);
+
+        $result = (new PipelineTestAccessorPipeline(new Container, $accessorContainer))->send('foo')
+            ->through(new PipeDescriptor('accessor.pipe'))
+            ->then(fn (mixed $piped): mixed => $piped);
+
+        $this->assertSame('foo', $result);
+        $this->assertSame('foo', $_SERVER['__test.pipe.one']);
+
+        unset($_SERVER['__test.pipe.one']);
+    }
+
+    public function testPipeDescriptorCannotReplaceThePassableGivenToTheExceptionHandler(): void
+    {
+        $result = (new PipelineTestExceptionPassablePipeline(new Container))->send('original')
+            ->through(new PipeDescriptor(PipelineTestReferencePipe::class))
+            ->then(fn (mixed $piped): mixed => $piped);
+
+        $this->assertSame('original', $result);
     }
 
     public function testPipeDescriptorPreservesLazyContainerResolutionAndCallableFallback(): void
@@ -685,6 +710,37 @@ class PipelineTest extends TestCase
 enum PipelineConnectionName: int
 {
     case Zero = 0;
+}
+
+class PipelineTestAccessorPipeline extends Pipeline
+{
+    public function __construct(Container $container, private readonly Container $accessorContainer)
+    {
+        parent::__construct($container);
+    }
+
+    protected function getContainer(): Container
+    {
+        return $this->accessorContainer;
+    }
+}
+
+class PipelineTestExceptionPassablePipeline extends Pipeline
+{
+    protected function handleException(mixed $passable, Throwable $e): mixed
+    {
+        return $passable;
+    }
+}
+
+class PipelineTestReferencePipe
+{
+    public function handle(mixed &$piped, Closure $next): mixed
+    {
+        $piped = 'replaced';
+
+        throw new RuntimeException('The pipe failed.');
+    }
 }
 
 class PipelineTestPipeOne

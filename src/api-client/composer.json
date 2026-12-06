@@ -31,7 +31,7 @@
         "hypervel/conditionable": "^0.4",
         "hypervel/container": "^0.4",
         "hypervel/contracts": "^0.4",
-        "hypervel/guzzle": "^8.6.0.1",
+        "hypervel/guzzle": "^8.6.2.1",
         "hypervel/guzzle-promises": "^3.2",
         "hypervel/http": "^0.4",
         "hypervel/pipeline": "^0.4",

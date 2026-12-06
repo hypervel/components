@@ -16,6 +16,7 @@ class RedisMasterSupervisorRepositoryTest extends UnitTestCase
     {
         // Redis can answer pipelined commands with false while it is still starting.
         $connection = Double::for(RedisProxy::class)->strict();
+        $connection->allows('ensureNotQueueing');
         $connection->expects('isCluster')->returns(false);
         $connection->expects('pipeline')->returns([false]);
 

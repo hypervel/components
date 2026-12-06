@@ -541,7 +541,7 @@ class QueueDatabaseQueueUnitTest extends TestCase
         $report = $handler->expects('report')->with(Argument::same($listener));
         $reportingFailure = match ($reporting) {
             'ordinary' => new RuntimeException('Reporting failed.'),
-            'cancellation' => new CanceledException,
+            'cancellation' => new CanceledException('Reporting canceled.'),
             'wrapped' => new RuntimeException('Reporting cleanup failed.', previous: new CanceledException),
             default => null,
         };
@@ -564,10 +564,10 @@ class QueueDatabaseQueueUnitTest extends TestCase
                 $this->assertSame(in_array($reporting, ['cancellation', 'wrapped'], true) ? $reportingFailure : $exception, $actual);
             }
 
-            if ($reporting === 'ordinary') {
+            if ($reportingFailure !== null) {
                 $contents = $files->get($errorLog);
                 $this->assertStringContainsString('Listener failed.', $contents);
-                $this->assertStringContainsString('Reporting failed.', $contents);
+                $this->assertStringContainsString($reportingFailure->getMessage(), $contents);
             } else {
                 $this->assertFileDoesNotExist($errorLog);
             }

@@ -57,7 +57,12 @@ trait ParsesTextResponses
         Provider $provider,
         bool $structured,
     ): StepResponse {
-        $output = $data['output'] ?? [];
+        $output = $data['output'] ?? null;
+
+        if (! is_array($output)) {
+            throw new ProviderResponseException('Expected an output array.', usage: isset($data['usage']) ? $this->extractUsage($data) : null);
+        }
+
         $text = $this->extractText($output);
 
         return new StepResponse(

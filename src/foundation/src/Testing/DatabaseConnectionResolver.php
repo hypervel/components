@@ -261,7 +261,7 @@ class DatabaseConnectionResolver extends ConnectionResolver implements CachedCon
 
             if ($connectionName->isWrite()) {
                 // resetCachedConnections() runs resetForPool() between tests and clears this flag.
-                $connection->useWriteConnectionWhenReading();
+                $connection->useWriteConnectionExclusively();
             }
 
             return $connection;
@@ -286,7 +286,9 @@ class DatabaseConnectionResolver extends ConnectionResolver implements CachedCon
         try {
             $connection = $pooled->getConnection();
 
-            if ($connectionName->isWrite()) {
+            if ($connectionName->isWrite() && $cacheKey === $connectionName->requested) {
+                $connection->useWriteConnectionExclusively();
+            } elseif ($connectionName->isWrite()) {
                 $connection->useWriteConnectionWhenReading();
             }
 

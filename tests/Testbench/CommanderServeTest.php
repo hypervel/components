@@ -93,6 +93,7 @@ class CommanderServeTest extends TestCase
 
                 try {
                     $this->waitForWorkerStarts($process, 1);
+                    $this->waitForServeStartup($process, $port);
                     [, , $body] = $this->fetchFromServe($port, '/worker-config');
                     $initial = json_decode($body, true, flags: JSON_THROW_ON_ERROR);
                     $this->assertSame($expected, $initial['snapshot']);

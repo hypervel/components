@@ -41,6 +41,7 @@ use Hypervel\Ai\Providers\MistralProvider;
 use Hypervel\Ai\Providers\OllamaProvider;
 use Hypervel\Ai\Providers\OpenAiCompatibleProvider;
 use Hypervel\Ai\Providers\OpenAiProvider;
+use Hypervel\Ai\Providers\OpenResponsesProvider;
 use Hypervel\Ai\Providers\OpenRouterProvider;
 use Hypervel\Ai\Providers\Provider;
 use Hypervel\Ai\Providers\TypeSafeProvider;
@@ -563,6 +564,14 @@ class AiManager extends MultipleInstanceManager
             $config,
             $this->app->make(Dispatcher::class)
         );
+    }
+
+    /**
+     * Create an Open Responses powered instance.
+     */
+    public function createOpenResponsesDriver(array $config): OpenResponsesProvider
+    {
+        return new OpenResponsesProvider($config, $this->app->make(Dispatcher::class));
     }
 
     /**

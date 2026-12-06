@@ -1607,6 +1607,42 @@ class HttpRequestTest extends TestCase
         $this->assertTrue($request->expectsJson());
     }
 
+    #[DataProvider('jsonContentTypeCases')]
+    public function testIsJsonIsCaseInsensitive(string $contentType): void
+    {
+        $request = Request::create('/', 'POST', [], [], [], ['CONTENT_TYPE' => $contentType], json_encode(['name' => 'taylor']));
+
+        $this->assertTrue($request->isJson());
+        $this->assertSame('taylor', $request->input('name'));
+        $this->assertSame(['name' => 'taylor'], $request->all());
+    }
+
+    /**
+     * Provide JSON content type spellings.
+     */
+    public static function jsonContentTypeCases(): array
+    {
+        return [
+            'lowercase' => ['application/json'],
+            'uppercase' => ['APPLICATION/JSON'],
+            'mixed case' => ['Application/Json'],
+            'uppercase with charset' => ['application/JSON; charset=UTF-8'],
+            'uppercase structured suffix' => ['application/vnd.api+JSON'],
+        ];
+    }
+
+    public function testIsJsonIsFalseForNonJsonContentTypesRegardlessOfCase(): void
+    {
+        $request = Request::create('/', 'POST', [], [], [], ['CONTENT_TYPE' => 'APPLICATION/X-WWW-FORM-URLENCODED']);
+        $this->assertFalse($request->isJson());
+
+        $request = Request::create('/', 'POST', [], [], [], ['CONTENT_TYPE' => 'Text/Plain']);
+        $this->assertFalse($request->isJson());
+
+        $request = Request::create('/', 'POST');
+        $this->assertFalse($request->isJson());
+    }
+
     public function testSessionMethod(): void
     {
         $this->expectExceptionObject(new RuntimeException('Session store not set on request.'));

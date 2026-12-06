@@ -5,6 +5,7 @@
     - [Available Channel Drivers](#available-channel-drivers)
     - [Channel Prerequisites](#channel-prerequisites)
     - [Logging Deprecation Warnings](#logging-deprecation-warnings)
+    - [Logging Security Events](#logging-security-events)
 - [Building Log Stacks](#building-log-stacks)
 - [Writing Log Messages](#writing-log-messages)
     - [Contextual Information](#contextual-information)
@@ -157,6 +158,13 @@ Or, you may define a log channel named `deprecations`. If a log channel with thi
     ],
 ],
 ```
+
+<a name="logging-security-events"></a>
+### Logging Security Events
+
+The [`LogSecurityEvent` listener](/docs/{{version}}/events#security-events) writes each event's message at its declared severity. To find these records in a mixed log, look for the `security_event` context field. Its value is the fully qualified event class, so you can also filter for a particular event type.
+
+To send security events to a dedicated channel, set `LOG_SECURITY_CHANNEL` to the name of a channel in your logging configuration. Omitting `logging.security_channel` or leaving it null uses the default log channel.
 
 <a name="building-log-stacks"></a>
 ## Building Log Stacks

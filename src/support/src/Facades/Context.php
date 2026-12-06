@@ -14,7 +14,7 @@ use Hypervel\Log\Context\Repository;
  * @method static array<string, mixed> all()
  * @method static array<string, mixed> allHidden()
  * @method static \Hypervel\Log\Context\Repository decrement(string $key, int $amount = 1)
- * @method static \Hypervel\Log\Context\Repository dehydrating(callable $callback)
+ * @method static \Hypervel\Log\Context\Repository dehydrating((callable(\Hypervel\Log\Context\Repository): mixed) $callback)
  * @method static array<string, mixed> except(array<int, string> $keys)
  * @method static array<string, mixed> exceptHidden(array<int, string> $keys)
  * @method static \Hypervel\Log\Context\Repository flush()
@@ -31,7 +31,7 @@ use Hypervel\Log\Context\Repository;
  * @method static bool hasInstance()
  * @method static bool hasMacro(string $name)
  * @method static bool hiddenStackContains(string $key, mixed $value, bool $strict = false)
- * @method static \Hypervel\Log\Context\Repository hydrated(callable $callback)
+ * @method static \Hypervel\Log\Context\Repository hydrated((callable(\Hypervel\Log\Context\Repository): mixed) $callback)
  * @method static \Hypervel\Log\Context\Repository increment(string $key, int $amount = 1)
  * @method static bool isEmpty()
  * @method static void macro(string $name, callable|object $macro)
@@ -50,10 +50,10 @@ use Hypervel\Log\Context\Repository;
  * @method static mixed rememberHidden(string $key, mixed $value)
  * @method static \Hypervel\Log\Context\Repository replicate()
  * @method static \Hypervel\Database\Eloquent\Model restoreModel(\Hypervel\Contracts\Database\ModelIdentifier $value)
- * @method static mixed scope(callable $callback, array<string, mixed> $data = [], array<string, mixed> $hidden = [])
+ * @method static TReturn scope<TReturn of mixed>((callable(): TReturn) $callback, array<string, mixed> $data = [], array<string, mixed> $hidden = [])
  * @method static bool stackContains(string $key, mixed $value, bool $strict = false)
- * @method static mixed unless(mixed $value = null, null|callable $callback = null, null|callable $default = null)
- * @method static mixed when(mixed $value = null, null|callable $callback = null, null|callable $default = null)
+ * @method static ($callback is null ? ($default is null ? \Hypervel\Log\Context\Repository|\Hypervel\Support\HigherOrderWhenProxy<\Hypervel\Log\Context\Repository, bool>|TUnlessReturnType : \Hypervel\Log\Context\Repository|TUnlessReturnType) : \Hypervel\Log\Context\Repository|TUnlessReturnType) unless<TUnlessParameter, TUnlessReturnType = never>(null|\Closure(\Hypervel\Log\Context\Repository): TUnlessParameter|TUnlessParameter $value = null, null|callable(\Hypervel\Log\Context\Repository, TUnlessParameter): (null|TUnlessReturnType|void) $callback = null, null|callable(\Hypervel\Log\Context\Repository, TUnlessParameter): (null|TUnlessReturnType|void) $default = null)
+ * @method static ($callback is null ? ($default is null ? \Hypervel\Log\Context\Repository|\Hypervel\Support\HigherOrderWhenProxy<\Hypervel\Log\Context\Repository, bool>|TWhenReturnType : \Hypervel\Log\Context\Repository|TWhenReturnType) : \Hypervel\Log\Context\Repository|TWhenReturnType) when<TWhenParameter, TWhenReturnType = never>(null|\Closure(\Hypervel\Log\Context\Repository): TWhenParameter|TWhenParameter $value = null, null|callable(\Hypervel\Log\Context\Repository, TWhenParameter): (null|TWhenReturnType|void) $callback = null, null|callable(\Hypervel\Log\Context\Repository, TWhenParameter): (null|TWhenReturnType|void) $default = null)
  *
  * @see \Hypervel\Log\Context\Repository
  */

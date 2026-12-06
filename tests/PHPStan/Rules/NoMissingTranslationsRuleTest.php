@@ -267,6 +267,9 @@ class NoMissingTranslationsRuleTest extends RuleTestCase
             ['Translation "lookups.missing" has not been found.', 44],
             ['Translation "lookups.missing" has not been found.', 46],
             ['Translation "lookups.missing" has not been found.', 47],
+            ['Translation "lookups.missing" has not been found.', 50],
+            ['Translation "lookups.missing" has not been found.', 53],
+            ['Translation "lookups.missing" has not been found.', 54],
         ];
 
         try {
@@ -325,7 +328,7 @@ class NoMissingTranslationsRuleTest extends RuleTestCase
         ]);
     }
 
-    public function testViewsThatParseOnlyOnceCompiled(): void
+    public function testViewsWithNativePhp(): void
     {
         $root = ParallelTesting::tempDir('PHPStanNoMissingTranslationsRule');
         $finder = view()->getFinder();
@@ -335,6 +338,15 @@ class NoMissingTranslationsRuleTest extends RuleTestCase
         mkdir($root, 0777, true);
         // The native if is only closed once Blade compiles @endif, so the view parses only once compiled.
         file_put_contents($root . '/mixed.blade.php', "<?php if (true): ?>\n{{ __('package::lookups.missing') }}\n@endif\n");
+        file_put_contents($root . '/namespaced.blade.php', <<<'BLADE'
+            <?php namespace App\Views; use Hypervel\Support\Facades\Lang; ?>
+
+            {{ Lang::get('package::lookups.missing') }}
+            <?php namespace App\OtherViews; ?>
+            {{ Lang::get('package::lookups.missing') }}
+            @use('Hypervel\Support\Facades\Lang', 'Copy')
+            <?php Copy::get('package::lookups.missing'); ?>
+            BLADE);
 
         $translator = new Translator(new FileLoader(new Filesystem, []), 'en');
         $translator->addNamespace('package', __DIR__ . '/../Fixtures/Rules/lang');
@@ -346,6 +358,8 @@ class NoMissingTranslationsRuleTest extends RuleTestCase
             // PHPStan runs the rule only when a collector collected something, so the analyzed file makes a lookup too.
             $this->analyse([__DIR__ . '/data/NamespacedTranslationFunction.php'], [
                 ['Translation "package::lookups.missing" has not been found.', 2],
+                ['Translation "package::lookups.missing" has not been found.', 3],
+                ['Translation "package::lookups.missing" has not been found.', 7],
                 ['Translation "package::lookups.missing" has not been found.', 21],
             ]);
         } finally {

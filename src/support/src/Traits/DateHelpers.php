@@ -18,6 +18,9 @@ trait DateHelpers
 
     /**
      * Create a date from a specific format.
+     *
+     * @TODO: Once our minimum Carbon version includes https://github.com/CarbonPHP/carbon/pull/179,
+     * compare SQL timestamp parsing again and remove this override if it no longer saves time.
      */
     public static function rawCreateFromFormat(string $format, string $time, mixed $timezone = null): ?static
     {
@@ -40,6 +43,9 @@ trait DateHelpers
 
     /**
      * Format the date as an ISO 8601 timestamp with microseconds.
+     *
+     * @TODO: Remove this override once our minimum Carbon version includes
+     * https://github.com/CarbonPHP/carbon/pull/177 and preserves custom ISO tokens on subclasses.
      */
     public function toISOString(bool $keepOffset = false): ?string
     {

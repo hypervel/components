@@ -25,7 +25,7 @@ use Sentry\State\HubInterface;
  * @method static \Sentry\State\Scope pushScope()
  * @method static \Sentry\State\HubInterface setSpan(\Sentry\Tracing\Span|null $span)
  * @method static \Sentry\Tracing\Transaction startTransaction(\Sentry\Tracing\TransactionContext $context, array<string, mixed> $customSamplingContext = [])
- * @method static mixed withScope(callable $callback)
+ * @method static T withScope<T>((callable(\Sentry\State\Scope): T) $callback)
  *
  * @see \Sentry\State\HubInterface
  */

@@ -141,11 +141,11 @@ class ConfigPublishCommandTest extends \Hypervel\Testbench\TestCase
             file_get_contents($destination)
         );
 
-        // The stub must stay the framework app config without its provider and alias lists.
+        // The stub must stay the framework app config without its provider list.
         $framework = require $this->baseConfigPath . "/{$name}.php";
 
         $this->assertSame(
-            array_diff_key($framework, array_flip(['providers', 'aliases'])),
+            array_diff_key($framework, ['providers' => true]),
             require $destination
         );
     }

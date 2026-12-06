@@ -362,33 +362,43 @@ class ValidateMcpHeadersTest extends TestCase
         ])->assertStatus(200);
     }
 
-    public function testRejectsALegacyRequestWhosePresentMethodOrNameHeaderContradictsTheBody(): void
+    #[DataProvider('mismatchedLegacyHeaders')]
+    public function testRejectsALegacyRequestWhoseMethodOrNameHeadersDoNotMatchTheBody(array $headers, string $error): void
     {
         $message = callToolMessage();
         unset($message['params']['_meta']);
 
-        $response = $this->postJson('test-mcp', $message, [
-            'MCP-Protocol-Version' => '2025-11-25',
-            'Mcp-Name' => 'some-other-tool',
-        ]);
+        $response = $this->postJson('test-mcp', $message, $headers);
 
         $response->assertStatus(400);
 
-        $this->assertEquals([
-            'code' => -32020,
-            'message' => "Header mismatch: The [Mcp-Name] header value [some-other-tool] does not match the request body value [{$message['params']['name']}].",
-        ], $response->json('error'));
+        $this->assertEquals(['code' => -32020, 'message' => $error], $response->json('error'));
+    }
 
-        $methodResponse = $this->postJson('test-mcp', $message, [
-            'Mcp-Method' => 'tools/list',
-        ]);
+    /**
+     * Provide conflicting headers with and without the optional legacy headers.
+     */
+    public static function mismatchedLegacyHeaders(): array
+    {
+        $version = ['MCP-Protocol-Version' => '2025-11-25'];
+        $name = 'Header mismatch: The [Mcp-Name] header value [other-tool] does not match the request body value [say-hi-tool].';
+        $method = 'Header mismatch: The [Mcp-Method] header value [tools/list] does not match the request body value [tools/call].';
 
-        $methodResponse->assertStatus(400);
+        return [
+            'name' => [[...$version, 'Mcp-Method' => 'tools/call', 'Mcp-Name' => 'other-tool'], $name],
+            'name without method' => [[...$version, 'Mcp-Name' => 'other-tool'], $name],
+            'method' => [[...$version, 'Mcp-Method' => 'tools/list'], $method],
+            'method without version' => [['Mcp-Method' => 'tools/list'], $method],
+        ];
+    }
 
-        $this->assertEquals([
-            'code' => -32020,
-            'message' => 'Header mismatch: The [Mcp-Method] header value [tools/list] does not match the request body value [tools/call].',
-        ], $methodResponse->json('error'));
+    public function testServesALegacyRequestWhoseMethodAndNameHeadersMatchTheBody(): void
+    {
+        $message = callToolMessage();
+        unset($message['params']['_meta']);
+
+        $this->postJson('test-mcp', $message, ['Mcp-Method' => 'tools/call', 'Mcp-Name' => 'say-hi-tool'])
+            ->assertOk()->assertJsonPath('result.content.0.text', 'Hello, John Doe!');
     }
 
     #[DataProvider('legacyVersions')]
