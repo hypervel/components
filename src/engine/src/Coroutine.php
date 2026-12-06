@@ -152,11 +152,13 @@ class Coroutine implements CoroutineInterface
 
     /**
      * Cancel a coroutine by ID.
+     *
+     * @param mixed $reason non-null values require $throwException and are available through the cancellation exception's getReason()
      */
-    public static function cancelById(int $id, bool $throwException = false): bool
+    public static function cancelById(int $id, bool $throwException = false, mixed $reason = null): bool
     {
-        /* @phpstan-ignore arguments.count (@TODO: Remove once PHPStan's bundled JetBrains Swoole stub includes Swoole 6.2's throw_exception parameter.) */
-        return SwooleCo::cancel($id, $throwException);
+        /* @phpstan-ignore arguments.count (@TODO: Remove once PHPStan's bundled Swoole stub includes the throw_exception and reason parameters.) */
+        return SwooleCo::cancel($id, $throwException, $reason);
     }
 
     /**

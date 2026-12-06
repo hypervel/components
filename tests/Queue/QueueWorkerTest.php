@@ -745,6 +745,9 @@ class QueueWorkerTest extends TestCase
             $this->assertNull($monitorException);
             $this->assertTrue($unwound);
             $this->assertInstanceOf(CanceledException::class, $cancellation);
+            $reason = $cancellation->getReason();
+            $this->assertInstanceOf(TimeoutExceededException::class, $reason);
+            $this->assertSame($expired, $reason->job);
             $this->assertTrue($expired->released);
             $this->assertSame(7, $expired->releaseAfter);
             $this->assertFalse($expired->failed);

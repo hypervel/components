@@ -925,8 +925,11 @@ class Worker
                     'notification' => null,
                 ], $job['coroutine_id']);
 
-                // @TODO: Pass TimeoutExceededException as the cancellation reason if Swoole adds cancellation reasons.
-                if (! Coroutine::cancelById($job['coroutine_id'], throwException: true)) {
+                if (! Coroutine::cancelById(
+                    $job['coroutine_id'],
+                    throwException: true,
+                    reason: $this->timeoutExceededException($job['job']),
+                )) {
                     CoroutineContext::forget(self::TIMEOUT_INTERRUPTION_CONTEXT_KEY, $job['coroutine_id']);
                 }
             }
