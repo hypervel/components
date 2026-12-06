@@ -16,6 +16,8 @@ use Hypervel\Tenancy\Resolution\ResolutionOutcome;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 
+use function ucfirst;
+
 class TenantCorsPolicyTest extends TestCase
 {
     use RefreshDatabase;

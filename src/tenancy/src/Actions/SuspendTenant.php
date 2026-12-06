@@ -12,6 +12,8 @@ use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Support\ModelPersistence;
 use Hypervel\Tenancy\TenancyManager;
 
+use function in_array;
+
 class SuspendTenant
 {
     /**

@@ -7,6 +7,9 @@ namespace Hypervel\Tenancy\Resolution;
 use Hypervel\Tenancy\Contracts\TenantResolver;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 
+use function array_keys;
+use function implode;
+
 class TenantResolverRegistry
 {
     /**

@@ -6,6 +6,14 @@ namespace Hypervel\Tenancy\Database\Archive;
 
 use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
 
+use function array_key_last;
+use function explode;
+use function implode;
+use function preg_match;
+use function str_contains;
+use function str_replace;
+use function str_starts_with;
+
 final readonly class TenantArchivePath
 {
     /**

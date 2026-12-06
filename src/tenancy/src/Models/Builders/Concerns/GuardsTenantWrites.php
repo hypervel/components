@@ -15,6 +15,18 @@ use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Exceptions\TenantMismatchException;
 use Hypervel\Tenancy\Support\TenantColumn;
 
+use function array_diff;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_values;
+use function in_array;
+use function is_array;
+use function is_callable;
+use function is_int;
+use function is_string;
+use function reset;
+
 /**
  * Enforce tenant ownership and frozen-state rules on bulk Eloquent writes.
  *

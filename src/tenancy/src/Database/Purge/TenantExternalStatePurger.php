@@ -13,6 +13,9 @@ use Hypervel\Tenancy\Filesystem\TenantFilesystemDriver;
 use Hypervel\Tenancy\TenancyManager;
 use RuntimeException;
 
+use function is_array;
+use function is_string;
+
 class TenantExternalStatePurger
 {
     /**

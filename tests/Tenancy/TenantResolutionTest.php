@@ -34,6 +34,14 @@ use PHPUnit\Framework\Attributes\Group;
 use stdClass;
 use Swoole\Server as SwooleServer;
 
+use function array_any;
+use function array_keys;
+use function dirname;
+use function str_contains;
+use function strstr;
+use function strtoupper;
+use function ucfirst;
+
 #[WithConfig('database.default', 'testing')]
 class TenantResolutionTest extends TestCase
 {

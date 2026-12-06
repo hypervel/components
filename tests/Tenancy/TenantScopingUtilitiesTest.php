@@ -23,6 +23,9 @@ use Hypervel\Tests\Tenancy\TestCase;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_values;
+use function ucfirst;
+
 #[WithConfig('database.default', 'testing')]
 class TenantScopingUtilitiesTest extends TestCase
 {

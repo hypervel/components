@@ -6,6 +6,8 @@ namespace Hypervel\Tenancy\Database\Archive;
 
 use Hypervel\Contracts\Filesystem\Filesystem;
 
+use function intdiv;
+
 class TenantArchiveTailFinder
 {
     /**

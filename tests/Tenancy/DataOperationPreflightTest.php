@@ -28,6 +28,8 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use stdClass;
 
+use function array_column;
+
 #[WithConfig('database.default', 'testing')]
 class DataOperationPreflightTest extends TestCase
 {

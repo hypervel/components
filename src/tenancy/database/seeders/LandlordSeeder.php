@@ -12,6 +12,8 @@ use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenantRepository;
 use RuntimeException;
 
+use function sprintf;
+
 class LandlordSeeder extends Seeder
 {
     /**

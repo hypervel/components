@@ -19,6 +19,8 @@ use Lcobucci\JWT\Token\Parser;
 use PHPUnit\Framework\Attributes\TestWith;
 
 use function Hypervel\Testbench\default_migration_path;
+use function json_decode;
+use function serialize;
 
 class OidcLogoutQueueTest extends OidcTestCase
 {

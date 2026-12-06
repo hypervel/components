@@ -16,6 +16,8 @@ use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\TenancyManager;
 
+use function ucfirst;
+
 class ExplainHostCommandTest extends TestCase
 {
     use DatabaseTruncation;

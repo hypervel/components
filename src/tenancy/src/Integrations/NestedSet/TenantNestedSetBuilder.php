@@ -11,6 +11,8 @@ use Hypervel\Tenancy\Exceptions\TenantMismatchException;
 use Hypervel\Tenancy\Models\Builders\Concerns\GuardsTenantWrites;
 use Hypervel\Tenancy\TenancyManager;
 
+use function array_key_exists;
+
 /**
  * Enforce tenant ownership and frozen-state rules on nested set writes.
  *

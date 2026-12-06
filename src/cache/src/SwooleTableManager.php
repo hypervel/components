@@ -10,8 +10,6 @@ use InvalidArgumentException;
 use LogicException;
 use Swoole\Table;
 
-use function is_null;
-
 class SwooleTableManager
 {
     /**

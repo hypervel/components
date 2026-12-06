@@ -6,6 +6,10 @@ namespace Hypervel\Tenancy\Database\Archive;
 
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 
+use function max;
+use function strrpos;
+use function substr;
+
 final readonly class TenantArchiveObjectSet
 {
     /**

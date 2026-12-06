@@ -12,6 +12,8 @@ use Hypervel\Tenancy\Exceptions\TenantArchivedException;
 use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
 use Hypervel\Tenancy\Models\Tenant;
 
+use function in_array;
+
 /**
  * Restrict tenant-root writes to lifecycle-owned model persistence.
  *

@@ -20,6 +20,7 @@ use Symfony\Component\Process\Process;
 use Throwable;
 
 use function dirname;
+use function touch;
 
 class ArtisanCommandTest extends TestCase
 {

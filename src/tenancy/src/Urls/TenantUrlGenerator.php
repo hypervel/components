@@ -23,6 +23,12 @@ use Hypervel\Tenancy\TenantRepository;
 use InvalidArgumentException;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
 
+use function array_key_exists;
+use function in_array;
+use function is_string;
+use function ltrim;
+use function parse_url;
+
 class TenantUrlGenerator
 {
     /**

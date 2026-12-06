@@ -36,6 +36,8 @@ use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function getmypid;
+use function hrtime;
 use function realpath;
 use function spl_object_id;
 use function usleep;

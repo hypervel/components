@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Database\Purge;
 
+use function array_map;
+use function hash;
+use function serialize;
+
 final readonly class TenantPurgePlan
 {
     /**

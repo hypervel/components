@@ -28,6 +28,7 @@ use Hypervel\Tests\Tenancy\Fixtures\Passport\SigningKey;
 use Hypervel\Tests\Tenancy\Fixtures\Passport\User;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class PassportTenantServersTest extends PassportTestCase
 {

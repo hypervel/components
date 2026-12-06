@@ -23,6 +23,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
+use function ucfirst;
+
 class TenantBroadcastingTest extends TestCase
 {
     use RefreshDatabase;

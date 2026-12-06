@@ -24,6 +24,8 @@ use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\Resolution\ResolutionOutcome;
 use Throwable;
 
+use function is_string;
+
 class TenancyManager
 {
     private const string STACK_CONTEXT_KEY = '__tenancy.state_stack';

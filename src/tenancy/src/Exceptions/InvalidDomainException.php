@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Exceptions;
 
+use function implode;
+use function sprintf;
+
 class InvalidDomainException extends TenancyException
 {
     /**

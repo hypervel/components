@@ -15,6 +15,21 @@ use Hypervel\Tenancy\Database\Graph\TenantTableGraph;
 use Hypervel\Tenancy\Database\Graph\TenantTableNode;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 
+use function array_column;
+use function array_diff_key;
+use function array_map;
+use function array_merge;
+use function array_values;
+use function get_object_vars;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_object;
+use function ksort;
+use function preg_replace;
+use function str_replace;
+use function trim;
+
 class RlsManager
 {
     protected const POLICY_NAME = 'tenancy_isolation';

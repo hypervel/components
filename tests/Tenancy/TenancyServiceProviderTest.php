@@ -97,7 +97,16 @@ use Monolog\Handler\TestHandler;
 use ReflectionProperty;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 
+use function array_column;
+use function array_filter;
+use function array_map;
+use function array_search;
+use function array_values;
+use function dirname;
 use function Hypervel\Coroutine\parallel;
+use function ksort;
+use function str_contains;
+use function str_starts_with;
 
 class TenancyServiceProviderTest extends TestCase
 {

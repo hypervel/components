@@ -27,6 +27,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\Group;
 
+use function iterator_to_array;
+
 class TenantScoutIndexPurgerTest extends TestCase
 {
     use VerifiesDoubles;

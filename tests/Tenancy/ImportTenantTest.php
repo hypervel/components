@@ -28,6 +28,8 @@ use RuntimeException;
 use stdClass;
 use Throwable;
 
+use function str_repeat;
+
 class ImportTenantTest extends TestCase
 {
     use VerifiesDoubles;

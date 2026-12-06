@@ -21,8 +21,6 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use LogicException;
 
-use function array_key_last;
-
 class CacheServiceProviderTest extends TestCase
 {
     use VerifiesDoubles;

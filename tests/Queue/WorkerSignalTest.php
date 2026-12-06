@@ -11,6 +11,13 @@ use PDO;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use Symfony\Component\Process\Process;
 
+use function hrtime;
+use function sprintf;
+use function str_contains;
+use function touch;
+use function trim;
+use function usleep;
+
 #[RequiresPhpExtension('pdo_sqlite')]
 class WorkerSignalTest extends TestCase
 {

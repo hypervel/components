@@ -9,6 +9,10 @@ use Hypervel\Support\Facades\Schema;
 use RuntimeException;
 use Throwable;
 
+use function array_map;
+use function glob;
+use function implode;
+
 class InstallCommandTest extends TestCase
 {
     /**

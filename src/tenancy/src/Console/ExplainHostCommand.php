@@ -19,7 +19,12 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
+use function array_filter;
+use function array_values;
+use function get_debug_type;
 use function Hypervel\Coroutine\wait;
+use function in_array;
+use function is_string;
 
 #[AsCommand(name: 'tenancy:explain-host')]
 class ExplainHostCommand extends Command

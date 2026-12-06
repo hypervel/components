@@ -67,6 +67,15 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Throwable;
 
+use function array_find;
+use function array_unique;
+use function array_values;
+use function count;
+use function json_decode;
+use function json_encode;
+use function str_repeat;
+use function strtolower;
+
 #[WithConfig('database.default', 'testing')]
 class TenantImporterTest extends TestCase
 {

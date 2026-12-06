@@ -17,6 +17,12 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use RuntimeException;
 
+use function fwrite;
+use function hash;
+use function rewind;
+use function stream_get_contents;
+use function substr;
+
 class TenantArchiveObjectWriterTest extends TestCase
 {
     use VerifiesDoubles;
@@ -73,8 +79,8 @@ class TenantArchiveObjectWriterTest extends TestCase
             "{\"a\":1,\"b\":2}\n",
             substr($stored, TenantArchiveObjectHeader::BYTE_LENGTH),
         );
-        $this->assertFalse(is_resource($writeStream));
-        $this->assertFalse(is_resource($readStream));
+        $this->assertFalse(\is_resource($writeStream));
+        $this->assertFalse(\is_resource($readStream));
     }
 
     /**
@@ -170,7 +176,7 @@ class TenantArchiveObjectWriterTest extends TestCase
                 [['id' => 'one']],
             );
         } finally {
-            $this->assertFalse(is_resource($writeStream));
+            $this->assertFalse(\is_resource($writeStream));
         }
     }
 

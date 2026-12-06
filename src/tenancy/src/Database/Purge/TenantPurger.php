@@ -28,6 +28,10 @@ use Hypervel\Tenancy\TenantRepository;
 use RuntimeException;
 use Throwable;
 
+use function array_fill_keys;
+use function array_map;
+use function array_reverse;
+
 class TenantPurger
 {
     /**

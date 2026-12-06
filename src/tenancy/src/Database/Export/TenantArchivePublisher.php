@@ -27,6 +27,15 @@ use League\Flysystem\FilesystemOperator;
 use RuntimeException;
 use Throwable;
 
+use function array_fill_keys;
+use function array_keys;
+use function in_array;
+use function str_starts_with;
+use function strlen;
+use function strpos;
+use function strrpos;
+use function substr;
+
 class TenantArchivePublisher
 {
     private const array PACKAGE_ROOTS = [

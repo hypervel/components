@@ -23,6 +23,12 @@ use Hypervel\Tenancy\Integrations\Oidc\Concerns\TenantBoundOidcClientSession;
 use Hypervel\Tenancy\Integrations\Passport\Concerns\TenantBoundPassportClient;
 use ReflectionClass;
 
+use function array_values;
+use function basename;
+use function class_exists;
+use function dirname;
+use function glob;
+
 class OidcIntegration
 {
     /**

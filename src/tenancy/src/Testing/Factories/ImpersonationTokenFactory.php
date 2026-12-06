@@ -8,6 +8,8 @@ use Hypervel\Database\Eloquent\Factories\Factory;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tenancy\Models\ImpersonationToken;
 
+use function hash;
+
 /**
  * @extends Factory<ImpersonationToken>
  */

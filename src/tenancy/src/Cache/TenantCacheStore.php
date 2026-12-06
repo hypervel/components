@@ -12,6 +12,11 @@ use Hypervel\Contracts\Cache\Store;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\TenancyManager;
 
+use function array_keys;
+use function array_values;
+use function is_string;
+use function str_starts_with;
+
 class TenantCacheStore implements LockProvider, Store
 {
     /**

@@ -19,6 +19,8 @@ use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Testbench\Attributes\WithConfig;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function hash;
+
 #[WithConfig('database.default', 'testing')]
 class TenantBoundTokenTest extends TestCase
 {

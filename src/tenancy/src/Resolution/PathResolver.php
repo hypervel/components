@@ -15,6 +15,9 @@ use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenantRepository;
 
+use function is_string;
+use function strtolower;
+
 class PathResolver implements TenantResolver
 {
     /**

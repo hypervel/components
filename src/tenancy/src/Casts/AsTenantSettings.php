@@ -9,6 +9,11 @@ use Hypervel\Database\Eloquent\Model;
 use InvalidArgumentException;
 use stdClass;
 
+use function array_is_list;
+use function is_array;
+use function json_decode;
+use function json_encode;
+
 /**
  * @implements CastsAttributes<array<string, mixed>, array<string, mixed>>
  */

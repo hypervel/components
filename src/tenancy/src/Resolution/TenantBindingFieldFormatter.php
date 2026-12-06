@@ -11,6 +11,11 @@ use Hypervel\Tenancy\Contracts\Tenant;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Stringable;
 
+use function implode;
+use function in_array;
+use function is_int;
+use function is_string;
+
 class TenantBindingFieldFormatter
 {
     /**

@@ -23,6 +23,19 @@ use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 use League\Flysystem\FilesystemOperator;
 
+use function array_any;
+use function array_filter;
+use function array_keys;
+use function array_values;
+use function count;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_string;
+use function max;
+use function min;
+use function trim;
+
 class DataOperationPreflight
 {
     public const int SAFETY_MARGIN_SECONDS = 60;

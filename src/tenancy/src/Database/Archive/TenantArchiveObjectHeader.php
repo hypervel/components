@@ -9,6 +9,25 @@ use Hypervel\Tenancy\Exceptions\TenantImportException;
 use JsonException;
 use LogicException;
 
+use function array_keys;
+use function hash_equals;
+use function hash_final;
+use function hash_init;
+use function hash_update;
+use function is_array;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function ltrim;
+use function pack;
+use function preg_match;
+use function sprintf;
+use function str_ends_with;
+use function str_repeat;
+use function strcmp;
+use function strlen;
+use function substr;
+
 final readonly class TenantArchiveObjectHeader
 {
     public const FORMAT_VERSION = 1;

@@ -19,6 +19,12 @@ use Hypervel\Tenancy\TenancyState;
 use Hypervel\Tenancy\TenantRepository;
 use Throwable;
 
+use function class_exists;
+use function is_a;
+use function is_array;
+use function is_string;
+use function unserialize;
+
 class TenantJobContext
 {
     /**

@@ -56,6 +56,16 @@ use PHPUnit\Framework\Attributes\Group;
 use RuntimeException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
+use function basename;
+use function bin2hex;
+use function compact;
+use function dirname;
+use function hash;
+use function in_array;
+use function is_string;
+use function parse_url;
+use function random_bytes;
+
 class TenantImpersonationTest extends TestCase
 {
     use RefreshDatabase;
