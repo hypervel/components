@@ -6,6 +6,8 @@ namespace Hypervel\Reverb\Protocols\Pusher\Exceptions;
 
 use Exception;
 
+use function json_encode;
+
 abstract class PusherException extends Exception
 {
     /**

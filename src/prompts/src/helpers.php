@@ -11,6 +11,9 @@ use Hypervel\Prompts\Elements\ElementContract;
 use Hypervel\Prompts\Support\Logger;
 use Hypervel\Support\Collection;
 
+use function function_exists;
+use function get_defined_vars;
+
 if (! function_exists('\Hypervel\Prompts\text')) {
     /**
      * Prompt the user for text input.

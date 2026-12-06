@@ -19,6 +19,13 @@ use Hypervel\Foundation\Testing\DatabaseTransactionsManager as TestingTransactio
 use Hypervel\Support\Collection;
 use RuntimeException;
 
+use function array_key_first;
+use function array_key_last;
+use function array_keys;
+use function array_slice;
+use function count;
+use function ksort;
+
 class ActivityBuffer implements NonCopyableContext
 {
     protected const string CONTEXT_KEY = '__activity-log.buffer';

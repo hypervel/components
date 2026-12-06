@@ -73,6 +73,10 @@ use InvalidArgumentException;
 use Stringable;
 use UnitEnum;
 
+use function array_is_list;
+use function func_get_args;
+use function is_array;
+
 class Rule
 {
     use Macroable;

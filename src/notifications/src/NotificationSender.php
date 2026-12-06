@@ -27,6 +27,11 @@ use Symfony\Component\Mailer\Exception\HttpTransportException;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Throwable;
 
+use function array_merge;
+use function is_array;
+use function is_callable;
+use function is_null;
+use function method_exists;
 use function value;
 
 class NotificationSender

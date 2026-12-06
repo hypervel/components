@@ -23,6 +23,23 @@ use ReflectionNamedType;
 use ReflectionProperty;
 use Stringable as BaseStringable;
 
+use function array_key_exists;
+use function date_default_timezone_get;
+use function enum_exists;
+use function filter_var;
+use function get_debug_type;
+use function is_a;
+use function is_array;
+use function is_bool;
+use function is_float;
+use function is_int;
+use function is_object;
+use function is_scalar;
+use function is_string;
+use function json_encode;
+use function sprintf;
+use function var_export;
+
 /**
  * @phpstan-type Recipe array{
  *     name: string,

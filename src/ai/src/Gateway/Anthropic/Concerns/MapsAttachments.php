@@ -23,6 +23,17 @@ use Hypervel\Support\Facades\Storage;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 
+use function array_merge;
+use function base64_encode;
+use function in_array;
+use function mb_check_encoding;
+use function parse_url;
+use function pathinfo;
+use function str_contains;
+use function str_starts_with;
+use function strtolower;
+use function trim;
+
 trait MapsAttachments
 {
     /**

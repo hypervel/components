@@ -21,6 +21,8 @@ use Hypervel\Http\Exceptions\HttpResponseException;
 use Hypervel\Routing\Controller;
 use Symfony\Component\HttpFoundation\Response;
 
+use function is_string;
+
 class TwoFactorAuthenticatedSessionController extends Controller
 {
     use DispatchesEvents;

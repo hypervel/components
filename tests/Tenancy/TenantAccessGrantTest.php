@@ -47,6 +47,10 @@ use PHPUnit\Framework\Attributes\Group;
 use RuntimeException;
 use Throwable;
 
+use function count;
+use function str_repeat;
+use function ucfirst;
+
 #[WithConfig('database.default', 'testing')]
 class TenantAccessGrantTest extends TestCase
 {

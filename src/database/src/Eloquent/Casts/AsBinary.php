@@ -10,6 +10,13 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\BinaryCodec;
 use InvalidArgumentException;
 
+use function implode;
+use function in_array;
+use function is_resource;
+use function rewind;
+use function sprintf;
+use function stream_get_contents;
+
 class AsBinary implements Castable
 {
     /**

@@ -15,6 +15,8 @@ use Hypervel\Support\HtmlString;
 use Hypervel\Support\Js;
 use RuntimeException;
 
+use function htmlspecialchars;
+
 class Horizon
 {
     /**

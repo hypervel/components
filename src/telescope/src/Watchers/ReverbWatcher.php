@@ -10,6 +10,11 @@ use Hypervel\Telescope\Contracts\EntriesRepository;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Telescope;
 
+use function class_exists;
+use function mb_strcut;
+use function property_exists;
+use function strlen;
+
 class ReverbWatcher extends Watcher
 {
     /**

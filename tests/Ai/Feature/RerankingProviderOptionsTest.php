@@ -11,6 +11,9 @@ use Hypervel\Http\Client\Request;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 
+use function array_key_exists;
+use function json_decode;
+
 function fakeRerankingResponse(): array
 {
     return ['results' => [['index' => 0, 'relevance_score' => 0.9]]];

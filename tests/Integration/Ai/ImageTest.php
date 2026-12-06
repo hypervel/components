@@ -11,6 +11,7 @@ use Hypervel\Tests\Integration\Ai\Fixtures\Providers;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
 
+use function base64_decode;
 use function Hypervel\Tests\Ai\Fixtures\requiresApiKey;
 
 require_once __DIR__ . '/../../Ai/Fixtures/helpers.php';

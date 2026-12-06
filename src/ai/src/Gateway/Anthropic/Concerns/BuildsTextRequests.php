@@ -16,6 +16,17 @@ use Hypervel\Ai\ToolChoice;
 use Hypervel\Support\Arr;
 use InvalidArgumentException;
 
+use function array_filter;
+use function array_key_exists;
+use function array_key_last;
+use function array_keys;
+use function array_merge;
+use function array_reverse;
+use function in_array;
+use function is_array;
+use function is_string;
+use function preg_match;
+
 trait BuildsTextRequests
 {
     /**

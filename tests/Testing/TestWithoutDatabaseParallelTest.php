@@ -9,6 +9,9 @@ use Hypervel\Support\Facades\ParallelTesting;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\TestingServiceProvider;
 
+use function array_flip;
+use function array_intersect_key;
+
 class TestWithoutDatabaseParallelTest extends TestCase
 {
     protected function getPackageProviders(ApplicationContract $app): array

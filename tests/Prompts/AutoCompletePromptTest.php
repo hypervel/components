@@ -11,7 +11,21 @@ use Hypervel\Prompts\Prompt;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_filter;
+use function array_map;
+use function array_values;
+use function explode;
 use function Hypervel\Prompts\autocomplete;
+use function max;
+use function mb_str_split;
+use function mb_strwidth;
+use function mb_substr;
+use function str_starts_with;
+use function strlen;
+use function strrpos;
+use function strtolower;
+use function strtoupper;
+use function substr;
 
 class AutoCompletePromptTest extends TestCase
 {

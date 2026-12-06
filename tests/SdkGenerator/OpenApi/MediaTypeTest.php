@@ -9,6 +9,10 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_map;
+use function usort;
+
 class MediaTypeTest extends TestCase
 {
     public function testQuotedParametersRetainSeparatorsAndDecodeQuotedPairs(): void

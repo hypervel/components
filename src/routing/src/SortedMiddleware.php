@@ -7,6 +7,15 @@ namespace Hypervel\Routing;
 use Generator;
 use Hypervel\Support\Collection;
 
+use function array_search;
+use function array_splice;
+use function array_values;
+use function class_implements;
+use function class_parents;
+use function explode;
+use function is_null;
+use function is_string;
+
 class SortedMiddleware extends Collection
 {
     /**

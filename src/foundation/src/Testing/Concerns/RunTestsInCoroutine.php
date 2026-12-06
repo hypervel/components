@@ -22,7 +22,19 @@ use Swoole\Coroutine\Channel;
 use Swoole\Timer;
 use Throwable;
 
+use function array_filter;
+use function call_user_func;
+use function hrtime;
 use function Hypervel\Coroutine\run;
+use function is_callable;
+use function iterator_to_array;
+use function max;
+use function method_exists;
+use function min;
+use function pcntl_alarm;
+use function pcntl_signal;
+use function pcntl_signal_dispatch;
+use function pcntl_signal_get_handler;
 
 trait RunTestsInCoroutine
 {

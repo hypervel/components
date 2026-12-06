@@ -11,6 +11,8 @@ use Hypervel\Prompts\Prompt;
 use Hypervel\Tests\TestCase;
 
 use function Hypervel\Prompts\password;
+use function md5;
+use function strlen;
 
 class PasswordPromptTest extends TestCase
 {

@@ -10,6 +10,9 @@ use Hypervel\Support\Traits\Macroable;
 use OutOfBoundsException;
 use Psr\Http\Message\StreamInterface;
 
+use function array_shift;
+use function count;
+
 class ResponseSequence
 {
     use Macroable;

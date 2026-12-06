@@ -17,6 +17,10 @@ use League\Flysystem\UnableToMoveFile;
 use League\Flysystem\UnableToReadFile;
 use Throwable;
 
+use function is_resource;
+use function rewind;
+use function stream_copy_to_stream;
+
 class ReadThroughFilesystemAdapter implements FilesystemAdapter
 {
     /**

@@ -6,6 +6,8 @@ namespace Hypervel\Tests\NestedSet;
 
 use Hypervel\Tests\NestedSet\Fixtures\Models\CategoryUuid;
 
+use function sprintf;
+
 class NodeUuidTest extends NodeTestBase
 {
     protected string $category = CategoryUuid::class;

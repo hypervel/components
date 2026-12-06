@@ -24,6 +24,12 @@ use Hypervel\Http\Client\LineReader;
 use Hypervel\Support\Str;
 use Psr\Http\Message\StreamInterface;
 
+use function is_array;
+use function json_decode;
+use function strtolower;
+use function time;
+use function trim;
+
 trait HandlesTextStreaming
 {
     /**

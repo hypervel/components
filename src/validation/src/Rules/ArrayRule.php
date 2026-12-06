@@ -9,7 +9,15 @@ use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Support\Arr;
 use Stringable;
 
+use function array_map;
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function func_get_args;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function is_array;
+use function str_replace;
 
 class ArrayRule implements Stringable, Transient
 {

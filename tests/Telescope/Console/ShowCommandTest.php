@@ -9,6 +9,11 @@ use Hypervel\Support\Str;
 use Hypervel\Telescope\EntryType;
 use Hypervel\Tests\Telescope\FeatureTestCase;
 
+use function json_decode;
+use function str_repeat;
+use function strpos;
+use function substr;
+
 class ShowCommandTest extends FeatureTestCase
 {
     use CreatesTelescopeEntries;

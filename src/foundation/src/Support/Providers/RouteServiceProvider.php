@@ -11,6 +11,9 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Support\Traits\ForwardsCalls;
 
+use function is_null;
+use function method_exists;
+
 /**
  * @mixin Router
  */

@@ -12,6 +12,11 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Finder\Finder;
 use Symfony\Component\Finder\SplFileInfo;
 
+use function dirname;
+use function realpath;
+use function rtrim;
+use function str_starts_with;
+
 #[AsCommand(name: 'view:cache')]
 class ViewCacheCommand extends Command
 {

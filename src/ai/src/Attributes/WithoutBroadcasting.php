@@ -9,6 +9,9 @@ use Hypervel\Ai\Streaming\Events\StreamEvent;
 use Hypervel\Support\ClassMetadataCache;
 use InvalidArgumentException;
 
+use function in_array;
+use function is_subclass_of;
+
 #[Attribute(Attribute::TARGET_CLASS)]
 final class WithoutBroadcasting
 {

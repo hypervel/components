@@ -20,6 +20,8 @@ use Hypervel\Tests\TestCase;
 use stdClass;
 use Traversable;
 
+use function array_keys;
+
 class ConstructionStateTest extends TestCase
 {
     /**

@@ -17,6 +17,8 @@ use Hypervel\Tenancy\Integrations\Saloon\SaloonIntegration;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\Attributes\WithConfig;
 
+use function dirname;
+
 #[WithConfig('database.default', 'testing')]
 class SaloonConfigurationTest extends TestCase
 {

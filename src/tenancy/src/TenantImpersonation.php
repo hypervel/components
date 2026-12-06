@@ -41,6 +41,12 @@ use SensitiveParameter;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
 
+use function bin2hex;
+use function hash;
+use function is_array;
+use function is_string;
+use function random_bytes;
+
 class TenantImpersonation
 {
     use ValidatesAuthenticatableIdentifiers;

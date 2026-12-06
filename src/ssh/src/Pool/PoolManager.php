@@ -15,6 +15,12 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use LogicException;
 use Throwable;
 
+use function array_map;
+use function array_replace;
+use function hash;
+use function json_encode;
+use function spl_object_id;
+
 class PoolManager
 {
     /**

@@ -21,6 +21,19 @@ use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenantScoutException;
 use ReflectionClass;
 
+use function array_diff;
+use function array_is_list;
+use function array_key_exists;
+use function array_keys;
+use function class_exists;
+use function get_debug_type;
+use function in_array;
+use function is_a;
+use function is_array;
+use function is_string;
+use function reset;
+use function trim;
+
 class ScoutConfiguration
 {
     public const string TENANT_FIELD = '__tenant_id';

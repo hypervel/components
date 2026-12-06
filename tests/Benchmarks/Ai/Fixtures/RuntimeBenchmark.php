@@ -58,6 +58,27 @@ use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Message\RequestInterface;
 
+use function array_map;
+use function end;
+use function file_put_contents;
+use function gc_collect_cycles;
+use function gc_status;
+use function getenv;
+use function getrusage;
+use function hrtime;
+use function json_decode;
+use function json_encode;
+use function max;
+use function memory_get_peak_usage;
+use function memory_get_usage;
+use function memory_reset_peak_usage;
+use function range;
+use function str_repeat;
+use function substr;
+use function substr_count;
+use function time;
+use function usleep;
+
 class RuntimeBenchmark extends TestCase
 {
     use BedrockHelpers;

@@ -27,6 +27,14 @@ use Hypervel\Support\Traits\Conditionable;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Support\Traits\Tappable;
 
+use function call_user_func;
+use function count;
+use function func_num_args;
+use function max;
+use function min;
+use function strtolower;
+use function trim;
+
 /**
  * Fluent search query builder for searchable models.
  *

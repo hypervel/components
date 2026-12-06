@@ -7,6 +7,8 @@ namespace Hypervel\View;
 use Closure;
 use Hypervel\Context\CoroutineContext;
 
+use function array_merge;
+
 class RequestSharedData
 {
     /**

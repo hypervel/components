@@ -31,6 +31,12 @@ use Hypervel\Support\Attributes\BootOnly;
 use ReflectionMethod;
 use RuntimeException;
 
+use function array_map;
+use function array_values;
+use function count;
+use function func_get_args;
+use function is_array;
+
 class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
 {
     protected Redis $redis;

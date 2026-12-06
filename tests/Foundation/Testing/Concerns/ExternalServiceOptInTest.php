@@ -28,6 +28,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Throwable;
 
+use function array_key_exists;
+use function getenv;
+use function putenv;
+
 class ExternalServiceOptInTest extends TestCase
 {
     use VerifiesDoubles;

@@ -12,6 +12,23 @@ use Hypervel\View\ViewException;
 use Symfony\Component\ErrorHandler\Exception\FlattenException;
 use Throwable;
 
+use function array_reverse;
+use function count;
+use function explode;
+use function is_file;
+use function ltrim;
+use function mb_strlen;
+use function mb_substr;
+use function min;
+use function preg_match;
+use function preg_match_all;
+use function preg_replace;
+use function realpath;
+use function rtrim;
+use function sprintf;
+use function str_starts_with;
+use function substr;
+
 /*
  * This file contains parts of https://github.com/spatie/laravel-ignition.
  *

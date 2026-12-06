@@ -11,6 +11,8 @@ use Hypervel\Tests\Integration\Horizon\Feature\Fixtures\FakeSupervisorFactory;
 use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 
+use function pcntl_getpriority;
+
 class SupervisorCommandTest extends IntegrationTestCase
 {
     public const array OPTIONS = [

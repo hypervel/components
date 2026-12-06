@@ -11,6 +11,30 @@ use Hypervel\Support\Number;
 use Hypervel\Support\Str;
 use Symfony\Component\HttpFoundation\File\File;
 
+use function array_keys;
+use function array_last;
+use function array_slice;
+use function explode;
+use function extension_loaded;
+use function func_get_args;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_float;
+use function is_null;
+use function is_numeric;
+use function is_scalar;
+use function is_string;
+use function method_exists;
+use function preg_match;
+use function preg_quote;
+use function preg_replace;
+use function str_contains;
+use function str_ireplace;
+use function str_replace;
+use function strtolower;
+
 trait FormatsMessages
 {
     use ReplacesAttributes;

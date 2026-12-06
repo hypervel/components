@@ -13,6 +13,9 @@ use Lcobucci\JWT\Encoding\JoseEncoder;
 use Lcobucci\JWT\Token\Builder;
 use LogicException;
 
+use function bin2hex;
+use function random_bytes;
+
 class LogoutTokenFactory
 {
     /**

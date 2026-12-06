@@ -25,6 +25,11 @@ use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Redis as PhpRedis;
 
+use function array_fill;
+use function array_filter;
+use function count;
+use function defined;
+use function end;
 use function Hypervel\Coroutine\parallel;
 
 class RedisStoreTest extends TestCase

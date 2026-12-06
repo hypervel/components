@@ -20,6 +20,14 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use UnexpectedValueException;
 
+use function get_debug_type;
+use function is_a;
+use function is_callable;
+use function is_string;
+use function method_exists;
+use function sprintf;
+use function strtolower;
+
 /**
  * @see https://carbon.nesbot.com/docs/
  * @see https://github.com/briannesbitt/Carbon/blob/master/src/Carbon/Factory.php

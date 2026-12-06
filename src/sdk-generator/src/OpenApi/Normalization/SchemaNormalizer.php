@@ -11,6 +11,12 @@ use Hypervel\SdkGenerator\OpenApi\SourceKind;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 use Hypervel\Yaml\BigInteger;
 
+use function floor;
+use function in_array;
+use function is_float;
+use function is_int;
+use function str_starts_with;
+
 class SchemaNormalizer
 {
     /**

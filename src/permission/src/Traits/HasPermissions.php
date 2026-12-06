@@ -33,7 +33,22 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use UnitEnum;
 
+use function array_column;
+use function array_diff_key;
+use function array_filter;
+use function array_flip;
+use function array_key_exists;
+use function array_map;
+use function array_merge;
+use function array_values;
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_null;
+use function is_string;
+use function is_subclass_of;
+use function method_exists;
 
 trait HasPermissions
 {

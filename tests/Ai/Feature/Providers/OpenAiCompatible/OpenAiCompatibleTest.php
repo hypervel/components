@@ -33,8 +33,14 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function array_column;
+use function array_key_exists;
+use function array_map;
 use function Hypervel\Ai\agent;
 use function Hypervel\Tests\Ai\Fixtures\toolInputEvents;
+use function implode;
+use function json_decode;
+use function json_encode;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';
 

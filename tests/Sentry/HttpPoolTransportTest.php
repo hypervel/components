@@ -26,6 +26,8 @@ use Sentry\Transport\Result;
 use Sentry\Transport\ResultStatus;
 use Swoole\Coroutine\Channel;
 
+use function is_int;
+
 class HttpPoolTransportTest extends TestCase
 {
     use VerifiesDoubles;

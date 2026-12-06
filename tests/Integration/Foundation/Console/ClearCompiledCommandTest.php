@@ -8,6 +8,11 @@ use Hypervel\Support\Env;
 use Hypervel\Testbench\TestCase;
 use RuntimeException;
 
+use function dirname;
+use function file_put_contents;
+use function is_dir;
+use function stream_wrapper_unregister;
+
 class ClearCompiledCommandTest extends TestCase
 {
     public function testDeletesCachedPackagesFile(): void

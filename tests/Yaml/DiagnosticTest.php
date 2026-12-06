@@ -10,6 +10,10 @@ use Hypervel\Yaml\Enums\Severity;
 use Hypervel\Yaml\Exceptions\ParseException;
 use Hypervel\Yaml\Parsing\LineCounter;
 
+use function mb_check_encoding;
+use function str_repeat;
+use function strlen;
+
 class DiagnosticTest extends TestCase
 {
     public function testAddsContextWithoutChangingTheBareMessage(): void

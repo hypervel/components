@@ -12,7 +12,12 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
 use PHPUnit\Framework\Attributes\Test;
 
+use function array_keys;
+use function array_values;
+use function dirname;
 use function Hypervel\Testbench\join_paths;
+use function password_get_info;
+use function str_replace;
 
 class GeneratedUserFactoryTest extends TestCase
 {

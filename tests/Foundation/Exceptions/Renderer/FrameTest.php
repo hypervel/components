@@ -12,6 +12,8 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\ErrorHandler\Exception\FlattenException;
 
+use function basename;
+
 class FrameTest extends TestCase
 {
     protected string $directory;

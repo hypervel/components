@@ -30,6 +30,22 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function array_key_first;
+use function dirname;
+use function file_exists;
+use function file_put_contents;
+use function filemtime;
+use function filesize;
+use function glob;
+use function is_dir;
+use function is_resource;
+use function lstat;
+use function ltrim;
+use function stream_wrapper_unregister;
+use function symlink;
+use function time;
+use function touch;
+
 class TransferTest extends TestCase
 {
     use VerifiesDoubles;

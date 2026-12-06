@@ -65,6 +65,8 @@ use Sentry\State\RuntimeContext;
 use Sentry\State\RuntimeContextStorageInterface;
 use Symfony\Component\VarDumper\VarDumper;
 
+use function json_encode;
+
 class AfterEachTestSubscriberTest extends TestCase
 {
     use VerifiesDoubles;

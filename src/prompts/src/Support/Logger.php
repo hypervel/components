@@ -6,6 +6,8 @@ namespace Hypervel\Prompts\Support;
 
 use RuntimeException;
 
+use function rtrim;
+
 class Logger
 {
     /**

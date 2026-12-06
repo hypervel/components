@@ -22,7 +22,13 @@ use ReflectionProperty;
 use Throwable;
 use UnitEnum;
 
+use function array_merge;
+use function get_class;
 use function Hypervel\Support\enum_value;
+use function is_array;
+use function is_null;
+use function method_exists;
+use function property_exists;
 
 class BroadcastEvent implements ShouldQueue
 {

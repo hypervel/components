@@ -10,8 +10,10 @@ use Hypervel\Tests\TestCase;
 use Symfony\Component\Mime\Email;
 use WeakReference;
 
+use function gc_collect_cycles;
 use function Hypervel\Coroutine\parallel;
 use function Hypervel\Coroutine\run;
+use function usleep;
 
 class ArrayTransportTest extends TestCase
 {

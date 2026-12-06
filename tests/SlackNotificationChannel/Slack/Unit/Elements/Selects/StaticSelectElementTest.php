@@ -9,6 +9,12 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use LogicException;
 
+use function array_column;
+use function mb_strlen;
+use function range;
+use function str_repeat;
+use function strlen;
+
 class StaticSelectElementTest extends TestCase
 {
     public function testItCanAddInitialOption(): void

@@ -12,6 +12,9 @@ use Throwable;
 use Webauthn\PublicKeyCredential;
 use Webauthn\PublicKeyCredentialCreationOptions;
 
+use function is_string;
+use function json_encode;
+
 class PasskeyRegistrationRequest extends FormRequest
 {
     /**

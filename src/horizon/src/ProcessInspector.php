@@ -9,6 +9,8 @@ use Hypervel\Horizon\Contracts\SupervisorRepository;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 
+use function array_diff;
+
 class ProcessInspector
 {
     /**

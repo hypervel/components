@@ -28,6 +28,11 @@ use Hypervel\Validation\ValidatesWhenResolvedTrait;
 use Hypervel\Validation\ValidationException;
 use ReflectionClass;
 
+use function array_key_exists;
+use function array_keys;
+use function is_array;
+use function method_exists;
+
 class FormRequest extends Request implements SelfBuilding, ValidatesWhenResolved
 {
     use HasCasts;

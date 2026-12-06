@@ -16,6 +16,24 @@ use InvalidArgumentException;
 use LogicException;
 use stdClass;
 
+use function abs;
+use function array_flip;
+use function array_intersect_key;
+use function array_key_exists;
+use function array_key_last;
+use function array_keys;
+use function array_map;
+use function array_pop;
+use function array_replace;
+use function array_sum;
+use function array_unique;
+use function array_values;
+use function compact;
+use function count;
+use function max;
+use function min;
+use function sprintf;
+
 /**
  * @template TModel of Model
  *

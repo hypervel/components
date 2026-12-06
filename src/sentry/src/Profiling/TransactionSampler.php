@@ -10,6 +10,10 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Sentry\State\CoroutineRuntimeContextStorage;
 use Sentry\Options;
 
+use function array_diff_key;
+use function hrtime;
+use function spl_object_id;
+
 /**
  * @internal
  */

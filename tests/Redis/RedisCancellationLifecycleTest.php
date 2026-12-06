@@ -23,6 +23,14 @@ use RedisException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_replace;
+use function fread;
+use function fwrite;
+use function is_string;
+use function sprintf;
+use function str_contains;
+use function usleep;
+
 class RedisCancellationLifecycleTest extends TestCase
 {
     #[TestWith([true], 'throwing cancellation')]
@@ -206,7 +214,7 @@ class RedisCancellationLifecycleTest extends TestCase
     }
 
     /**
-     * Provide native-client operations that wait outside command dispatch, in both cancellation modes.
+     * Provide native-client operations that wait outside command dispatch.
      */
     public static function nativeClientOperations(): iterable
     {

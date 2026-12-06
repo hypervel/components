@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Integration\Cache\Redis;
 use Hypervel\Cache\TagMode;
 use Hypervel\Support\Facades\Cache;
 
+use function sort;
+
 /**
  * Integration tests for tag consistency and integrity.
  *

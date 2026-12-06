@@ -10,6 +10,11 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function fwrite;
+use function is_resource;
+use function rewind;
+use function tmpfile;
+
 class StreamBodyRepositoryTest extends TestCase
 {
     public function testTheStoreIsEmptyByDefault(): void

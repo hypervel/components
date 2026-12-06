@@ -19,6 +19,10 @@ use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 use LogicException;
 
+use function base64_encode;
+use function count;
+use function iterator_to_array;
+
 class AgentInputTest extends TestCase
 {
     public function testAUserMessageMayBeGivenAsThePrompt(): void

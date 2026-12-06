@@ -34,6 +34,12 @@ use Hypervel\Support\Traits\Macroable;
 use Stringable;
 use UnitEnum;
 
+use function base64_encode;
+use function getimagesizefromstring;
+use function in_array;
+use function is_null;
+use function trim;
+
 class Image implements Responsable, Stringable
 {
     use Conditionable;

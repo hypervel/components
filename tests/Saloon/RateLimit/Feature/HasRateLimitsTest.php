@@ -32,6 +32,8 @@ use Hypervel\Tests\Saloon\RateLimit\Fixtures\Requests\LimitedSoloRequest;
 use Hypervel\Tests\Saloon\RateLimit\Fixtures\Requests\UserRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function sprintf;
+
 // Limits are framework rate-limiter policies, so the cases inspect them with Saloon::inspectRateLimit() instead of
 // reading upstream's store records. Saloon fakes send nothing and consume no capacity, so the transport is faked with
 // Http::fake(). A resource's waitForRateLimits() replaces upstream's sleep() on each limit.

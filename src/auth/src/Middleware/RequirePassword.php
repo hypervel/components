@@ -14,6 +14,9 @@ use Hypervel\Http\Request;
 use Hypervel\Support\Facades\Date;
 use Symfony\Component\HttpFoundation\Response;
 
+use function func_get_args;
+use function implode;
+
 class RequirePassword
 {
     /**

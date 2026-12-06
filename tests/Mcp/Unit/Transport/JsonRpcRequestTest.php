@@ -10,6 +10,8 @@ use Hypervel\Tests\Mcp\TestCase;
 use JsonException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function json_decode;
+
 class JsonRpcRequestTest extends TestCase
 {
     public function testCanCreateAMessageFromValidJson(): void

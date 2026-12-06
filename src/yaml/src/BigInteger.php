@@ -6,6 +6,9 @@ namespace Hypervel\Yaml;
 
 use InvalidArgumentException;
 
+use function ltrim;
+use function preg_match;
+
 readonly class BigInteger
 {
     /**

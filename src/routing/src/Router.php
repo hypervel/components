@@ -42,6 +42,33 @@ use stdClass;
 use Symfony\Bridge\PsrHttpMessage\Factory\HttpFoundationFactory;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
+use function array_diff;
+use function array_flip;
+use function array_key_exists;
+use function array_last;
+use function array_map;
+use function array_merge;
+use function array_pop;
+use function array_unshift;
+use function call_user_func;
+use function class_exists;
+use function explode;
+use function func_get_args;
+use function in_array;
+use function is_a;
+use function is_array;
+use function is_callable;
+use function is_object;
+use function is_string;
+use function ltrim;
+use function method_exists;
+use function spl_object_id;
+use function str_contains;
+use function str_replace;
+use function str_starts_with;
+use function strrchr;
+use function trim;
+
 /**
  * @mixin RouteRegistrar
  */

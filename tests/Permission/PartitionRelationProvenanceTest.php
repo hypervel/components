@@ -11,6 +11,8 @@ use Hypervel\Tests\Permission\Fixtures\Models\PartitionedPermission;
 use Hypervel\Tests\Permission\Fixtures\Models\PartitionedRole;
 use WeakReference;
 
+use function gc_collect_cycles;
+
 class PartitionRelationProvenanceTest extends PartitionTestCase
 {
     public function testLoadedRoleAndPermissionRelationsReloadAfterPartitionSwitch(): void

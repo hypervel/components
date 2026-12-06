@@ -13,6 +13,9 @@ use DOMXPath;
 use Hypervel\Fortify\TwoFactorQrCodeRenderer;
 use Hypervel\Tests\TestCase;
 
+use function sprintf;
+use function str_replace;
+
 class TwoFactorQrCodeRendererTest extends TestCase
 {
     private const string URL = 'otpauth://totp/Hypervel:taylor%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=Hypervel&algorithm=SHA1&digits=6&period=30';

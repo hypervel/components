@@ -13,6 +13,12 @@ use Pdp\TopLevelDomains;
 use RuntimeException;
 use Throwable;
 
+use function clearstatcache;
+use function hrtime;
+use function implode;
+use function rtrim;
+use function stat;
+
 class DomainResources
 {
     protected static ?LoadedDomainResource $publicSuffixList = null;

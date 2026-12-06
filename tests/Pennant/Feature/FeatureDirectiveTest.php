@@ -10,6 +10,8 @@ use Hypervel\Pennant\Feature;
 use Hypervel\Support\Facades\Blade;
 use Hypervel\Tests\Pennant\TestCase;
 
+use function trim;
+
 class FeatureDirectiveTest extends TestCase
 {
     use LazilyRefreshDatabase;

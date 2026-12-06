@@ -11,6 +11,15 @@ use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Tests\Reverb\ReverbTestCase;
 use JMac\Testing\Double;
 
+use function explode;
+use function hash_hmac;
+use function implode;
+use function json_encode;
+use function md5;
+use function sort;
+use function strlen;
+use function time;
+
 class EventsControllerTest extends ReverbTestCase
 {
     public function testCanReceiveAnEventTrigger(): void

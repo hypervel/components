@@ -14,6 +14,10 @@ use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_reverse;
+use function json_decode;
+use function str_contains;
+
 class EmbeddingsTest extends TestCase
 {
     /**

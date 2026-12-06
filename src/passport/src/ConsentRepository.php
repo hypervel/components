@@ -9,6 +9,10 @@ use Hypervel\Passport\Bridge\TokenIssuance;
 use Hypervel\Support\Facades\Date;
 use RuntimeException;
 
+use function array_diff;
+use function array_unique;
+use function array_values;
+
 class ConsentRepository
 {
     /**

@@ -8,6 +8,18 @@ use Closure;
 use Hypervel\Prompts\Support\Utils;
 use Hypervel\Support\Collection;
 
+use function array_filter;
+use function array_values;
+use function count;
+use function in_array;
+use function is_array;
+use function mb_strimwidth;
+use function mb_strlen;
+use function mb_strtolower;
+use function mb_strwidth;
+use function mb_substr;
+use function str_starts_with;
+
 class AutoCompletePrompt extends Prompt
 {
     use Concerns\TypedValue;

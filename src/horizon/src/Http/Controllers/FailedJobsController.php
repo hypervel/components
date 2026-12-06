@@ -9,6 +9,9 @@ use Hypervel\Horizon\Contracts\TagRepository;
 use Hypervel\Http\Request;
 use Hypervel\Support\Collection;
 
+use function json_decode;
+use function mb_convert_encoding;
+
 class FailedJobsController extends Controller
 {
     /**

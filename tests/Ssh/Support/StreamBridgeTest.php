@@ -11,7 +11,27 @@ use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
 
+use function feof;
+use function fread;
+use function fwrite;
 use function Hypervel\Coroutine\parallel;
+use function is_resource;
+use function is_string;
+use function microtime;
+use function min;
+use function realpath;
+use function str_repeat;
+use function stream_set_blocking;
+use function stream_socket_accept;
+use function stream_socket_client;
+use function stream_socket_get_name;
+use function stream_socket_pair;
+use function stream_socket_server;
+use function stream_socket_shutdown;
+use function stream_wrapper_unregister;
+use function strlen;
+use function substr;
+use function usleep;
 
 class StreamBridgeTest extends TestCase
 {

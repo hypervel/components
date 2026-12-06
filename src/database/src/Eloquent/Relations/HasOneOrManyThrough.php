@@ -22,7 +22,14 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Collection as BaseCollection;
 use Hypervel\Support\LazyCollection;
 
+use function array_map;
+use function array_merge;
+use function array_unique;
+use function count;
+use function get_class;
 use function Hypervel\Support\enum_value;
+use function is_array;
+use function is_null;
 
 /**
  * @template TRelatedModel of Model

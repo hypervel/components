@@ -60,7 +60,30 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 use UnitEnum;
 
+use function array_column;
+use function array_diff_key;
+use function array_fill_keys;
+use function array_keys;
+use function array_replace;
+use function array_unique;
 use function Aws\serialize;
+use function basename;
+use function dirname;
+use function file_put_contents;
+use function function_exists;
+use function fwrite;
+use function get_resources;
+use function getenv;
+use function gmdate;
+use function is_dir;
+use function is_resource;
+use function json_encode;
+use function putenv;
+use function rewind;
+use function spl_object_id;
+use function stream_get_contents;
+use function strlen;
+use function time;
 
 enum FilesystemTestStringBackedDisk: string
 {

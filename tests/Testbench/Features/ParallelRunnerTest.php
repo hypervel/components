@@ -22,6 +22,13 @@ use ReflectionClass;
 use ReflectionMethod;
 use Symfony\Component\Process\Process;
 
+use function defined;
+use function dirname;
+use function json_decode;
+use function json_encode;
+use function realpath;
+use function sprintf;
+
 class ParallelRunnerTest extends TestCase
 {
     #[Test]

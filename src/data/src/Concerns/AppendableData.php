@@ -6,6 +6,8 @@ namespace Hypervel\Data\Concerns;
 
 use Closure;
 
+use function array_merge;
+
 trait AppendableData
 {
     protected array $_additional = [];

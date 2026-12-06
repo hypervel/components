@@ -11,6 +11,8 @@ use PHPUnit\Event\Test\Finished;
 use PHPUnit\Event\Test\FinishedSubscriber;
 use Throwable;
 
+use function class_exists;
+
 /**
  * Coordinates exactly one global cleanup after every test method.
  *

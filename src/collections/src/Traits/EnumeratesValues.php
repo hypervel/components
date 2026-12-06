@@ -25,8 +25,33 @@ use UnexpectedValueException;
 use UnitEnum;
 use WeakMap;
 
+use function array_filter;
+use function array_key_last;
+use function array_map;
+use function array_merge;
+use function call_user_func_array;
+use function count;
+use function end;
+use function func_get_args;
+use function func_num_args;
+use function get_debug_type;
+use function gettype;
 use function Hypervel\Support\enum_from;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_callable;
+use function is_null;
+use function is_scalar;
+use function is_string;
+use function is_subclass_of;
+use function json_decode;
+use function json_encode;
+use function max;
+use function reset;
+use function round;
+use function sprintf;
 
 /**
  * @template TKey of array-key

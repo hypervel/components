@@ -23,6 +23,15 @@ use Hypervel\Tests\Tenancy\Fixtures\Passport\SigningKey;
 use Hypervel\Tests\Tenancy\Fixtures\Passport\Token;
 use Hypervel\Tests\Tenancy\TestCase;
 
+use function array_reverse;
+use function array_values;
+use function basename;
+use function bin2hex;
+use function dirname;
+use function glob;
+use function ksort;
+use function random_bytes;
+
 abstract class PassportDatabaseTestCase extends TestCase
 {
     /** @var list<Migration> */

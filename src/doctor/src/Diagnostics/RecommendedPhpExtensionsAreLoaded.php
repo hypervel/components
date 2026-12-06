@@ -10,6 +10,11 @@ use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\ComposerJson;
 use Hypervel\Doctor\Support\InstalledPackages;
 
+use function array_filter;
+use function array_map;
+use function array_values;
+use function implode;
+
 class RecommendedPhpExtensionsAreLoaded extends Diagnostic
 {
     public string $name = 'Recommended PHP extensions loaded';

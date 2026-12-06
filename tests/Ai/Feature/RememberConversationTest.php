@@ -57,6 +57,11 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_filter;
+use function iterator_to_array;
+use function json_decode;
+use function str_starts_with;
+
 #[WithConfig('ai.conversations.generate_title', false)]
 class RememberConversationTest extends TestCase
 {

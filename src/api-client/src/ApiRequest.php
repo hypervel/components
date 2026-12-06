@@ -14,6 +14,15 @@ use JsonException;
 use Psr\Http\Message\RequestInterface;
 use SensitiveParameter;
 
+use function array_merge;
+use function http_build_query;
+use function in_array;
+use function is_string;
+use function json_encode;
+use function strlen;
+use function strtoupper;
+use function trim;
+
 class ApiRequest extends HttpClientRequest
 {
     use HasContext;

@@ -18,6 +18,23 @@ use Hypervel\Support\Facades\App;
 use JsonSerializable;
 use Throwable;
 
+use function array_filter;
+use function array_keys;
+use function array_merge;
+use function array_pop;
+use function array_unique;
+use function array_values;
+use function count;
+use function explode;
+use function in_array;
+use function is_array;
+use function is_numeric;
+use function is_string;
+use function method_exists;
+use function str_contains;
+use function str_starts_with;
+use function strstr;
+
 class PropsResolver
 {
     use ResolvesCallables;

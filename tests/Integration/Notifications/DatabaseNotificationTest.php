@@ -21,6 +21,8 @@ use Hypervel\Tests\Notifications\Fixtures\NotificationStub;
 use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_merge;
+
 #[WithMigration('hypervel', 'notifications')]
 class DatabaseNotificationTest extends TestCase
 {

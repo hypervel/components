@@ -7,6 +7,12 @@ namespace Hypervel\Prompts\Concerns;
 use DateTimeImmutable;
 use InvalidArgumentException;
 
+use function ctype_digit;
+use function implode;
+use function in_array;
+use function sprintf;
+use function strtolower;
+
 trait InteractsWithTime
 {
     /**

@@ -12,6 +12,8 @@ use Hypervel\Data\Support\DataConfig;
 use Hypervel\Data\Support\DataProperty;
 use Hypervel\Data\Support\Transformation\TransformationContext;
 
+use function ltrim;
+
 class DateTimeInterfaceTransformer implements Transformer
 {
     protected string $format;

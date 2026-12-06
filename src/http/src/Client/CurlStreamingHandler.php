@@ -28,6 +28,21 @@ use Swoole\Coroutine\CanceledException;
 use Swoole\Runtime;
 use Throwable;
 
+use function array_key_exists;
+use function array_shift;
+use function array_splice;
+use function count;
+use function curl_pause;
+use function function_exists;
+use function hash;
+use function hrtime;
+use function is_callable;
+use function is_finite;
+use function is_numeric;
+use function strlen;
+use function swoole_clear_error;
+use function swoole_last_error;
+
 /**
  * Deliver streaming responses without sharing an active cURL multi handle.
  *

@@ -20,6 +20,8 @@ use LogicException;
 use Swoole\Coroutine\CanceledException;
 
 use function Hypervel\Coroutine\parallel;
+use function iterator_to_array;
+use function usleep;
 
 class ServerStreamingCallTest extends TestCase
 {

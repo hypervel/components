@@ -19,6 +19,13 @@ use Swoole\Coroutine\Channel;
 use Swoole\Server;
 use Throwable;
 
+use function array_column;
+use function array_merge;
+use function array_sum;
+use function count;
+use function explode;
+use function in_array;
+
 class MetricsHandler
 {
     use InteractsWithChannelInformation;

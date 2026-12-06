@@ -13,6 +13,12 @@ use Hypervel\Horizon\ProcessInspector;
 use Hypervel\Support\Str;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function constant;
+use function exec;
+use function is_numeric;
+use function posix_get_last_error;
+use function posix_strerror;
+
 #[AsCommand(name: 'horizon:purge')]
 class PurgeCommand extends Command
 {

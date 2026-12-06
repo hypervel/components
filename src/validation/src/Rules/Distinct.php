@@ -8,6 +8,9 @@ use Hypervel\Contracts\Container\Transient;
 use Hypervel\Contracts\Validation\ParameterizedRule;
 use Hypervel\Validation\Rules\Concerns\FormatsParameters;
 
+use function array_unique;
+use function array_values;
+
 class Distinct implements ParameterizedRule, Transient
 {
     use FormatsParameters;

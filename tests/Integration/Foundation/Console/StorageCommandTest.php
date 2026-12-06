@@ -10,6 +10,11 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
 
+use function is_link;
+use function readlink;
+use function str_starts_with;
+use function symlink;
+
 class StorageCommandTest extends TestCase
 {
     use VerifiesDoubles;

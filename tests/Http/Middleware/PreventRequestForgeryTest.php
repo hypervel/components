@@ -16,6 +16,8 @@ use Hypervel\Session\TokenMismatchException;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function str_repeat;
+
 class PreventRequestForgeryTest extends TestCase
 {
     public function testSameOriginHeaderPasses(): void

@@ -11,6 +11,8 @@ use ReflectionClass;
 use Symfony\Component\Process\InputStream;
 use Symfony\Component\Process\Process;
 
+use function str_contains;
+
 class StdioTransportTest extends TestCase
 {
     public function testSetsReceiveHandler(): void

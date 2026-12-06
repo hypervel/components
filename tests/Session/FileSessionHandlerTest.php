@@ -17,6 +17,10 @@ use JMac\Testing\Matching\Argument;
 use RuntimeException;
 
 use function Hypervel\Filesystem\join_paths;
+use function str_repeat;
+use function strlen;
+use function time;
+use function touch;
 
 class FileSessionHandlerTest extends TestCase
 {

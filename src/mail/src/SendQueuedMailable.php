@@ -26,6 +26,11 @@ use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Support\CarbonImmutable;
 use Throwable;
 
+use function get_class;
+use function is_null;
+use function method_exists;
+use function property_exists;
+
 class SendQueuedMailable
 {
     use InteractsWithQueue;

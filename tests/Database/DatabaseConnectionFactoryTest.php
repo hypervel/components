@@ -25,6 +25,9 @@ use PDOException;
 use ReflectionProperty;
 use stdClass;
 
+use function count;
+use function get_class;
+
 class DatabaseConnectionFactoryTest extends TestCase
 {
     use VerifiesDoubles;

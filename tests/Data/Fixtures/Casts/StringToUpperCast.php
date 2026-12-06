@@ -9,6 +9,8 @@ use Hypervel\Data\Casts\IterableItemCast;
 use Hypervel\Data\Support\Creation\CreationContext;
 use Hypervel\Data\Support\DataProperty;
 
+use function strtoupper;
+
 class StringToUpperCast implements Cast, IterableItemCast
 {
     /**

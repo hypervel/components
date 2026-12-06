@@ -15,6 +15,18 @@ use Hypervel\NestedSet\NestedSet;
 use InvalidArgumentException;
 use LogicException;
 
+use function array_chunk;
+use function array_filter;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_multisort;
+use function array_values;
+use function count;
+use function spl_object_id;
+use function sprintf;
+use function usort;
+
 /**
  * Relate a node to other nodes of its own class.
  *

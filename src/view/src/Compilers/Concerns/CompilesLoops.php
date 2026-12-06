@@ -7,6 +7,11 @@ namespace Hypervel\View\Compilers\Concerns;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\View\ViewCompilationException;
 
+use function is_null;
+use function max;
+use function preg_match;
+use function trim;
+
 trait CompilesLoops
 {
     /**

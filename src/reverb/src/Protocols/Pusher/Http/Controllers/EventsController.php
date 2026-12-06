@@ -12,6 +12,9 @@ use Hypervel\Reverb\Protocols\Pusher\MetricsHandler;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Facades\Validator;
 
+use function array_map;
+use function json_decode;
+
 class EventsController extends Controller
 {
     use InteractsWithChannelInformation;

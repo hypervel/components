@@ -19,6 +19,17 @@ use Hypervel\Tests\Integration\Foundation\Fixtures\EventDiscovery\Listeners\List
 use ReflectionMethod;
 use stdClass;
 
+use function class_alias;
+use function class_exists;
+use function dirname;
+use function file_put_contents;
+use function getcwd;
+use function interface_exists;
+use function is_dir;
+use function iterator_to_array;
+use function touch;
+use function var_export;
+
 class EventServiceProviderTest extends TestCase
 {
     public function testGetEventsMergesDiscoveredEventsWithListens(): void

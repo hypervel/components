@@ -11,6 +11,10 @@ use Hypervel\Mcp\Exceptions\MirroredParameterException;
 use Hypervel\Mcp\Support\MirroredParameters;
 use Hypervel\Support\Arr;
 
+use function is_array;
+use function is_null;
+use function is_string;
+
 class Tool
 {
     protected MirroredParameters $mirroredParameters;

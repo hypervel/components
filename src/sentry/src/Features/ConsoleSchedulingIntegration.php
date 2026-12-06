@@ -34,6 +34,24 @@ use Sentry\Tracing\TransactionSource;
 use Throwable;
 use WeakMap;
 
+use function array_reverse;
+use function class_exists;
+use function count;
+use function date_default_timezone_get;
+use function explode;
+use function hash;
+use function implode;
+use function in_array;
+use function microtime;
+use function preg_match;
+use function preg_split;
+use function sprintf;
+use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function substr;
+use function trim;
+
 class ConsoleSchedulingIntegration extends Feature
 {
     use TracksPushedScopesAndSpans;

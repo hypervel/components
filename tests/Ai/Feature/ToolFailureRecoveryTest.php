@@ -22,6 +22,10 @@ use Hypervel\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function array_filter;
+use function array_values;
+use function iterator_to_array;
+
 class ToolFailureRecoveryTest extends TestCase
 {
     #[WithConfig('app.debug', true)]

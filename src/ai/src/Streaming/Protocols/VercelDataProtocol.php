@@ -28,6 +28,8 @@ use Hypervel\Ai\Streaming\Events\ToolInputStart;
 use Hypervel\Ai\Streaming\Events\ToolResult;
 use Hypervel\Support\Arr;
 
+use function array_is_list;
+
 /**
  * The Vercel AI SDK data stream protocol.
  *

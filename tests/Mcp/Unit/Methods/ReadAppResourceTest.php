@@ -25,7 +25,10 @@ use Hypervel\Tests\Mcp\Fixtures\ArrayTransport;
 use Hypervel\Tests\Mcp\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function hash;
 use function Hypervel\Tests\Mcp\Fixtures\readResourceMessage;
+use function json_decode;
+use function json_encode;
 
 class ReadAppResourceTest extends TestCase
 {

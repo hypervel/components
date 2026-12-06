@@ -15,6 +15,9 @@ use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_key_exists;
+use function json_decode;
+
 class RerankingTest extends TestCase
 {
     /**

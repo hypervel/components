@@ -16,6 +16,11 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_unique;
+use function array_values;
+use function count;
+use function substr;
+
 class SchemaTypeResolverTest extends TestCase
 {
     use VerifiesDoubles;

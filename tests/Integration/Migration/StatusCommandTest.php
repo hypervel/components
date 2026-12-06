@@ -10,6 +10,8 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
 
+use function copy;
+
 #[WithConfig('database.default', 'sqlite')]
 #[WithConfig('database.connections.sqlite.database', ':memory:')]
 class StatusCommandTest extends TestCase

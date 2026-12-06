@@ -9,6 +9,9 @@ use Hypervel\SdkGenerator\Exceptions\InvalidDefinitionException;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function json_encode;
+use function symlink;
+
 class PackageLayoutTest extends TestCase
 {
     /**

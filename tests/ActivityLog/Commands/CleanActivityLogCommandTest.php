@@ -11,6 +11,8 @@ use Hypervel\Tests\ActivityLog\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function range;
+
 class CleanActivityLogCommandTest extends TestCase
 {
     /**

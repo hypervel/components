@@ -24,6 +24,20 @@ use ReflectionType;
 use ReflectionUnionType;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
+use function array_filter;
+use function array_map;
+use function array_values;
+use function class_exists;
+use function count;
+use function get_debug_type;
+use function in_array;
+use function is_array;
+use function is_callable;
+use function is_object;
+use function is_string;
+use function is_subclass_of;
+use function method_exists;
+
 /**
  * Isolate gRPC routes while retaining Hypervel's normal dispatch machinery.
  *

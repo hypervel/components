@@ -45,7 +45,10 @@ use Swoole\WebSocket\Server as WebSocketSwooleServer;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
+use function hrtime;
 use function Hypervel\Support\defer;
+use function str_contains;
+use function usleep;
 
 class ServerTest extends TestCase
 {

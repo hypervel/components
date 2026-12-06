@@ -11,6 +11,10 @@ use Hypervel\Http\Client\Request;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 
+use function array_diff_key;
+use function base64_encode;
+use function str_starts_with;
+
 class BaseUrlTest extends TestCase
 {
     /**

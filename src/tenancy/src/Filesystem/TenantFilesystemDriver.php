@@ -25,6 +25,15 @@ use League\Flysystem\WhitespacePathNormalizer;
 use RuntimeException;
 use TypeError;
 
+use function array_filter;
+use function array_key_exists;
+use function array_values;
+use function get_debug_type;
+use function implode;
+use function is_a;
+use function is_array;
+use function is_string;
+
 class TenantFilesystemDriver
 {
     /**

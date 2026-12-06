@@ -16,6 +16,14 @@ use ReflectionClass;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Finder\Finder;
 
+use function class_exists;
+use function in_array;
+use function is_a;
+use function property_exists;
+use function realpath;
+use function sprintf;
+use function str_replace;
+
 #[AsCommand(name: 'model:prune')]
 class PruneCommand extends Command
 {

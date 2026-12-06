@@ -13,6 +13,13 @@ use RecursiveIteratorIterator;
 use SplFileInfo;
 use Throwable;
 
+use function array_pop;
+use function explode;
+use function hash;
+use function implode;
+use function is_dir;
+use function spl_object_id;
+
 class FakeSftpFilesystem
 {
     protected string $root;

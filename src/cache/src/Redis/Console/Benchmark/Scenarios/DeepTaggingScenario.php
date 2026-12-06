@@ -7,6 +7,8 @@ namespace Hypervel\Cache\Redis\Console\Benchmark\Scenarios;
 use Hypervel\Cache\Redis\Console\Benchmark\BenchmarkContext;
 use Hypervel\Cache\Redis\Console\Benchmark\ScenarioResult;
 
+use function hrtime;
+
 /**
  * Tests deep tagging with a single tag across many items.
  */

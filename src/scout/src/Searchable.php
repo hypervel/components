@@ -27,6 +27,11 @@ use Hypervel\Support\Collection as BaseCollection;
 use LogicException;
 use Throwable;
 
+use function call_user_func;
+use function get_class;
+use function in_array;
+use function sprintf;
+
 /**
  * Provides full-text search capabilities to Eloquent models.
  *

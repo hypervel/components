@@ -10,6 +10,8 @@ use Hypervel\Support\Facades\Event;
 use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Tests\Fortify\Fixtures\UserWithTwoFactor;
 
+use function json_decode;
+
 #[WithMigration]
 class RecoveryCodeControllerTest extends TestCase
 {

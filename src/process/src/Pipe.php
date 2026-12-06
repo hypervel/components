@@ -9,6 +9,8 @@ use Hypervel\Contracts\Process\ProcessResult as ProcessResultContract;
 use Hypervel\Support\Collection;
 use InvalidArgumentException;
 
+use function call_user_func;
+
 /**
  * @mixin Factory
  * @mixin PendingProcess

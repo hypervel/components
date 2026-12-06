@@ -9,6 +9,15 @@ use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\StrCache;
 
+use function array_key_exists;
+use function array_merge;
+use function array_values;
+use function explode;
+use function is_array;
+use function sprintf;
+use function str_contains;
+use function str_replace;
+
 trait AsPivot
 {
     /**

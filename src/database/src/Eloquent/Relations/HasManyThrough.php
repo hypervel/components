@@ -9,6 +9,8 @@ use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\Concerns\InteractsWithDictionary;
 
+use function is_null;
+
 /**
  * @template TRelatedModel of Model
  * @template TIntermediateModel of Model

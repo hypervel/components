@@ -19,6 +19,12 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
 
+use function array_map;
+use function array_merge;
+use function json_encode;
+use function mb_convert_encoding;
+use function range;
+
 class DatabaseFailedJobProviderTest extends TestCase
 {
     use RefreshDatabase;

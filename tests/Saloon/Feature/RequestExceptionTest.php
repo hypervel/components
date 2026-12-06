@@ -38,6 +38,8 @@ use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Throwable;
 
+use function sprintf;
+
 // Saloon request exceptions extend the HTTP client's request exception, so their messages use its format and they
 // have no sender exception as their previous exception. Custom exception classes set their message by overriding
 // prepareMessage().

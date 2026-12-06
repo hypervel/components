@@ -9,6 +9,9 @@ use InvalidArgumentException;
 use ReflectionAttribute;
 use ReflectionClass;
 
+use function implode;
+use function sprintf;
+
 trait HasAnnotations
 {
     /**

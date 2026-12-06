@@ -7,6 +7,8 @@ namespace Hypervel\Context\Traits;
 use Hypervel\Context\CoroutineContext;
 use RuntimeException;
 
+use function sprintf;
+
 trait CoroutineProxy
 {
     /**

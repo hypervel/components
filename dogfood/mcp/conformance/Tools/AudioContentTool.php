@@ -9,6 +9,8 @@ use Hypervel\Mcp\Request;
 use Hypervel\Mcp\Response;
 use Hypervel\Mcp\Server\Tool;
 
+use function base64_decode;
+
 class AudioContentTool extends Tool
 {
     protected string $name = 'test_audio_content';

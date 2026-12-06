@@ -13,6 +13,14 @@ use Hypervel\Yaml\Enums\ScalarStyle;
 use Hypervel\Yaml\Enums\TokenType;
 use Hypervel\Yaml\Exceptions\ParseException;
 
+use function max;
+use function min;
+use function str_repeat;
+use function strcspn;
+use function strlen;
+use function strspn;
+use function substr;
+
 class BlockScalarResolver
 {
     /**

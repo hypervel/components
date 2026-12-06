@@ -34,6 +34,13 @@ use Symfony\Component\Mime\Email;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function array_map;
+use function date_default_timezone_get;
+use function date_default_timezone_set;
+use function hash;
+use function spl_object_id;
+use function strlen;
+
 enum EventTestTimezoneStringEnum: string
 {
     case NewYork = 'America/New_York';

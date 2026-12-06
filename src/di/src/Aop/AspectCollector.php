@@ -11,6 +11,10 @@ use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\ClassMetadataCache;
 use ReflectionProperty;
 
+use function array_merge;
+use function array_unique;
+use function array_values;
+
 /**
  * Worker-wide aspect rules used to generate proxies and compile dispatch chains.
  */

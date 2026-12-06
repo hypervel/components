@@ -22,6 +22,15 @@ use Swoole\Coroutine\CanceledException;
 use Swoole\Coroutine\Socket;
 use Throwable;
 
+use function array_key_last;
+use function dechex;
+use function iterator_to_array;
+use function json_encode;
+use function strlen;
+use function strpos;
+use function substr;
+use function usleep;
+
 class HttpStreamingTest extends TestCase
 {
     use OpenAiHelpers;

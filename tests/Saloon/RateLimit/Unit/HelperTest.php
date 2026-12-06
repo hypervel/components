@@ -13,6 +13,10 @@ use Hypervel\Tests\Saloon\RateLimit\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\RateLimit\Fixtures\Requests\UserRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function date_default_timezone_get;
+use function date_default_timezone_set;
+use function str_repeat;
+
 // Upstream's RetryAfterHelper is the parsing inside HasRateLimits::resolveRateLimitCooldown(), so these cases read
 // it through the public resolveRateLimitCooldownFor(). Hypervel accepts only delay-seconds and the RFC 9110
 // HTTP-date formats, so a value strtotime() would read, such as an ISO date, gets the 60-second default.

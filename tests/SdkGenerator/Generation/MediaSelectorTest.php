@@ -15,6 +15,9 @@ use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_map;
+use function array_reverse;
+
 class MediaSelectorTest extends TestCase
 {
     #[DataProvider('selections')]

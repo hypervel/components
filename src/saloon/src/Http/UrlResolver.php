@@ -9,6 +9,22 @@ use GuzzleHttp\UriTemplate\UriTemplate;
 use Hypervel\Saloon\Exceptions\PendingRequestException;
 use Psr\Http\Message\UriInterface;
 
+use function array_filter;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function explode;
+use function http_build_query;
+use function implode;
+use function in_array;
+use function ltrim;
+use function preg_match;
+use function rtrim;
+use function str_contains;
+use function str_starts_with;
+use function strtolower;
+use function urldecode;
+
 final class UrlResolver
 {
     /**

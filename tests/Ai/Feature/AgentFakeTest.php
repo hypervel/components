@@ -49,6 +49,9 @@ use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\AssertionFailedError;
 use RuntimeException;
 
+use function json_decode;
+use function json_encode;
+
 class AgentFakeTest extends TestCase
 {
     /**

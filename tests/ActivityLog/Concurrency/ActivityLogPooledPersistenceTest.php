@@ -15,6 +15,10 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\ActivityLog\TestCase;
 
 use function Hypervel\Coroutine\parallel;
+use function spl_object_id;
+use function strtolower;
+use function touch;
+use function usleep;
 
 class ActivityLogPooledPersistenceTest extends TestCase
 {

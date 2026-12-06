@@ -31,6 +31,12 @@ use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 
+use function array_column;
+use function array_fill;
+use function array_map;
+use function count;
+use function iterator_to_array;
+
 class SchemaGraphTest extends TestCase
 {
     public function testInputObjectAlternativesRetainEnclosingFieldsAndBranchMembership(): void
@@ -49,10 +55,10 @@ class SchemaGraphTest extends TestCase
         $this->assertCount(2, $arms);
         $first = $nodes[$arms[0]->key()]->object;
         $second = $nodes[$arms[1]->key()]->object;
-        $this->assertSame(['name', 'trace'], array_keys($first->properties));
+        $this->assertSame(['name', 'trace'], \array_keys($first->properties));
         $this->assertSame(['name', 'trace'], $first->required);
         $this->assertFalse($first->additionalProperties);
-        $this->assertSame(['count', 'trace'], array_keys($second->properties));
+        $this->assertSame(['count', 'trace'], \array_keys($second->properties));
         $this->assertSame(['count', 'trace'], $second->required);
 
         $this->expectException(InvalidOpenApiException::class);
@@ -170,13 +176,13 @@ class SchemaGraphTest extends TestCase
         $node = $nodes[$root->key()];
 
         $this->assertSame([], $node->alternatives);
-        $this->assertSame(['children', 'id'], array_keys($node->object->properties));
+        $this->assertSame(['children', 'id'], \array_keys($node->object->properties));
         $this->assertSame(['id'], $node->object->required);
         $this->assertCount(1, $node->composition->consumedGroups);
         $children = SchemaUse::fromConstraints($node->object->properties['children'], SchemaDirection::Output);
         $this->assertSame('/components/schemas/Row/oneOf/0/properties/children', $children->source->address->pointer);
         $child = SchemaUse::fromConstraints($nodes[$children->key()]->array->items, SchemaDirection::Output);
-        $this->assertSame(['children', 'id'], array_keys($nodes[$child->key()]->object->properties));
+        $this->assertSame(['children', 'id'], \array_keys($nodes[$child->key()]->object->properties));
         $this->assertCount(4, $nodes);
     }
 
@@ -211,8 +217,8 @@ class SchemaGraphTest extends TestCase
         $output = new SchemaUse($schemas->get('Node'), SchemaDirection::Output);
         $nodes = $graph->build([$input, $output, $input]);
 
-        $this->assertSame(['name', 'parent'], array_keys($nodes[$input->key()]->object->properties));
-        $this->assertSame(['id', 'name', 'parent'], array_keys($nodes[$output->key()]->object->properties));
+        $this->assertSame(['name', 'parent'], \array_keys($nodes[$input->key()]->object->properties));
+        $this->assertSame(['id', 'name', 'parent'], \array_keys($nodes[$output->key()]->object->properties));
 
         foreach ([$input, $output] as $root) {
             $parent = SchemaUse::fromConstraints($nodes[$root->key()]->object->properties['parent'], $root->direction);
@@ -221,7 +227,7 @@ class SchemaGraphTest extends TestCase
         }
 
         $this->assertCount(7, $nodes);
-        $this->assertSame(array_keys($nodes), array_keys($graph->build([$output, $input])));
+        $this->assertSame(\array_keys($nodes), \array_keys($graph->build([$output, $input])));
     }
 
     public function testTupleAndBagChildrenKeepTheirPoliciesAndOriginalPositions(): void
@@ -270,9 +276,9 @@ class SchemaGraphTest extends TestCase
         $output = new SchemaUse($schemas->get('Value'), SchemaDirection::Output);
         $nodes = $graph->build([$input, $output]);
 
-        $this->assertSame(['inbound', 'outbound', 'secret'], array_keys($nodes[$input->key()]->object->properties));
+        $this->assertSame(['inbound', 'outbound', 'secret'], \array_keys($nodes[$input->key()]->object->properties));
         $this->assertSame(['secret'], $nodes[$input->key()]->object->required);
-        $this->assertSame(['id', 'inbound', 'outbound'], array_keys($nodes[$output->key()]->object->properties));
+        $this->assertSame(['id', 'inbound', 'outbound'], \array_keys($nodes[$output->key()]->object->properties));
         $this->assertSame(['id'], $nodes[$output->key()]->object->required);
 
         foreach ([$input, $output] as $root) {
@@ -811,7 +817,7 @@ class SchemaGraphTest extends TestCase
 
         $this->assertSame(['object'], $node->types);
         $this->assertSame([], $node->alternatives);
-        $this->assertSame(['dynamic', 'manual'], array_keys($node->discriminators[0]->cases));
+        $this->assertSame(['dynamic', 'manual'], \array_keys($node->discriminators[0]->cases));
 
         foreach ($node->discriminators[0]->cases as $tag => $case) {
             $child = $nodes[$case->key()];

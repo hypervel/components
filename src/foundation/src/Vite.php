@@ -17,6 +17,26 @@ use Hypervel\Support\Traits\Macroable;
 use JsonException;
 use RuntimeException;
 
+use function array_filter;
+use function array_key_exists;
+use function array_merge;
+use function array_unique;
+use function file_exists;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_callable;
+use function is_file;
+use function is_int;
+use function is_string;
+use function json_decode;
+use function preg_match;
+use function rtrim;
+use function sprintf;
+use function str_ends_with;
+use function str_starts_with;
+use function trim;
+
 class Vite implements Htmlable
 {
     use Macroable;

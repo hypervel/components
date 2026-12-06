@@ -7,6 +7,10 @@ namespace Hypervel\Foundation\Testing\Concerns;
 use Closure;
 use Hypervel\Support\Env;
 
+use function array_key_exists;
+use function getenv;
+use function putenv;
+
 trait InteractsWithEnvironment
 {
     /**

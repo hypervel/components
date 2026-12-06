@@ -225,6 +225,7 @@ Build complete, long-term solutions, not MVPs or local workarounds. A broad chan
 - **Prefer `timestamp` over `timestampTz` in migrations** — store times in UTC with plain `timestamp` columns, matching the normal convention in Laravel and Hypervel first-party migrations. Reserve `timestampTz` for columns that genuinely need database-level timezone semantics, such as existing timezone-aware schemas or columns written under different session timezones. The schema API supports both — this is a column-choice convention, not an API restriction.
 - **Guard optional event dispatches with `hasListeners()`** — before constructing and dispatching framework events, guard them with `hasListeners()` so hot paths skip event overhead when nobody is listening. Bare `*` listeners are passive observers and do not count; targeted wildcards do. Do not guard dispatches where dispatching is the side effect, such as jobs, broadcasts, webhooks, or command bus calls.
 - **Use `Sleep::usleep()` / `Sleep::sleep()` for delays in source code** — `Sleep` is fakeable in tests. Use raw `sleep()` / `usleep()` only where real time must pass, such as test harnesses and external-process polling.
+- **Leave native function imports to php-cs-fixer** — `composer lint:fix` adds `use function` imports for the native functions in `bin/native-functions/functions.php`, so PHP resolves them at compile time while call sites stay identical to upstream code. Write native calls unqualified and do not add or remove these imports by hand. Never import or qualify a function listed in `bin/native-functions/excluded.php` in the namespace that replaces it; that bypasses the namespaced function or test replacement the exclusion exists for. `composer check:native-functions` reports such calls.
 - **Use `xxh128` for internal non-cryptographic hashing** — cache and context keys, content checksums, and change detection. It is faster than `sha256`, which is reserved for trust boundaries: stored credential digests, signatures, and anything an attacker gains by forging. Seed it when the hashed value comes from user input, as `SwooleStore` does for its physical table keys.
 - **Use immutable dates** — For application-configurable dates, use `Date`, `now()` or `today()`. They create `Carbon\CarbonImmutable` instances. Use `Hypervel\Support\CarbonImmutable` for framework-owned dates. Keep the result when changing the date, time or timezone. Accept `CarbonInterface` for Carbon inputs and `DateTimeInterface` for native dates. Use `toMutable()` when an integration requires a mutable date.
 - **Always use American English spelling** — E.g., "behavior" vs "behaviour", "utilize" vs "utilise".
@@ -626,6 +627,10 @@ expectations are attributed to the test that created them. The global
 `AfterEachTestSubscriber` remains a fallback for tests using another base case
 and always resets framework state even when Mockery verification fails. Tests
 must not add their own `Mockery::close()` calls.
+
+### Replacing native functions
+
+Prefer an injected collaborator or a protected method that a test can override. When a test must replace a native function by declaring it in the source namespace, such as in a child-process fixture, run `composer sync:native-functions` to exclude the name from imports, then remove each `use function` import or leading backslash for that name in the replacement's namespace. The sync reports each one as a bypassed replacement, because `composer lint:fix` never removes them; until they are gone, the replacement never runs. The exclusion applies to every call of that function in the repository, so never add one for a function the compiler optimizes, such as `count()`, `strlen()` or `function_exists()`. See `bin/native-functions/README.md`.
 
 ### Stricter typing
 

@@ -7,6 +7,10 @@ namespace Hypervel\Cache;
 use Hypervel\Cache\Exceptions\ValueTooLargeForColumnException;
 use Swoole\Table;
 
+use function sprintf;
+use function strlen;
+use function substr;
+
 class SwooleTable extends Table
 {
     /**

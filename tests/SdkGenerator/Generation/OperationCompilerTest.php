@@ -55,6 +55,9 @@ use Hypervel\SdkGenerator\OpenApi\SchemaAncestry;
 use Hypervel\SdkGenerator\OpenApi\SchemaResolver;
 use Hypervel\Tests\SdkGenerator\TestCase;
 
+use function array_map;
+use function iterator_to_array;
+
 class OperationCompilerTest extends TestCase
 {
     public function testWatchVariantChangesOnlyItsOwnPoliciesAndRetainsOrdinaryRequest(): void

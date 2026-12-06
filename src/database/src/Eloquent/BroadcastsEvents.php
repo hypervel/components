@@ -10,6 +10,9 @@ use Hypervel\Contracts\Broadcasting\Factory as BroadcastFactory;
 use Hypervel\Contracts\Broadcasting\HasBroadcastChannel;
 use Hypervel\Support\Arr;
 
+use function method_exists;
+use function property_exists;
+
 trait BroadcastsEvents
 {
     /**

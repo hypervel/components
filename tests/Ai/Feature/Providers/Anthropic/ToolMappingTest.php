@@ -22,7 +22,10 @@ use Hypervel\Tests\Ai\Fixtures\AnthropicHelpers;
 use Hypervel\Tests\Ai\Fixtures\Tools\NonStrictTool;
 use Hypervel\Tests\Ai\TestCase;
 
+use function array_key_exists;
 use function Hypervel\Ai\agent;
+use function in_array;
+use function str_contains;
 
 class ToolMappingTest extends TestCase
 {

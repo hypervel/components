@@ -37,6 +37,16 @@ use Symfony\Component\Mailer\Exception\TransportException;
 use Throwable;
 use TypeError;
 
+use function array_map;
+use function fwrite;
+use function ini_set;
+use function is_resource;
+use function json_decode;
+use function serialize;
+use function substr;
+use function tmpfile;
+use function unserialize;
+
 class NotificationTransportSerializationTest extends TestCase
 {
     #[DataProvider('successEvents')]

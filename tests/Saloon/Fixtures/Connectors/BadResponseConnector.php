@@ -8,6 +8,8 @@ use Hypervel\Saloon\Http\Connector;
 use Hypervel\Saloon\Http\Response;
 use Hypervel\Saloon\Traits\Plugins\AcceptsJson;
 
+use function str_contains;
+
 class BadResponseConnector extends Connector
 {
     use AcceptsJson;

@@ -19,6 +19,15 @@ use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function dirname;
+use function escapeshellarg;
+use function get_class;
+use function implode;
+use function json_decode;
+use function openssl_get_cert_locations;
+use function str_replace;
+use function var_export;
+
 class DatabaseMySqlSchemaStateTest extends TestCase
 {
     #[TestWith([''])]

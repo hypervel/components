@@ -36,6 +36,15 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PhpParser\ParserFactory;
 
+use function array_filter;
+use function array_keys;
+use function array_reverse;
+use function dirname;
+use function hash;
+use function json_decode;
+use function str_ends_with;
+use function str_starts_with;
+
 class ArtifactGeneratorTest extends TestCase
 {
     use VerifiesDoubles;

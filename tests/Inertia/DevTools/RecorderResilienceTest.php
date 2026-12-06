@@ -13,6 +13,8 @@ use Hypervel\Support\Facades\Log;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Tests\Inertia\TestCase;
 
+use function touch;
+
 class RecorderResilienceTest extends TestCase
 {
     use InteractsWithDevToolsStorage;

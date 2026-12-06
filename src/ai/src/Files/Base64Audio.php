@@ -16,6 +16,8 @@ use InvalidArgumentException;
 use JsonSerializable;
 use Override;
 
+use function base64_encode;
+
 class Base64Audio extends Audio implements Arrayable, JsonSerializable, StorableFile, TranscribableAudio
 {
     use CanBeUploadedToProvider;

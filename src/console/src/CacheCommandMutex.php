@@ -11,6 +11,8 @@ use Hypervel\Contracts\Cache\Store;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\InteractsWithTime;
 
+use function method_exists;
+
 class CacheCommandMutex implements CommandMutex
 {
     use InteractsWithTime;

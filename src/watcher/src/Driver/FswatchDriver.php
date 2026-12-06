@@ -11,6 +11,31 @@ use Hypervel\Watcher\WatchPathType;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function array_any;
+use function array_column;
+use function array_fill_keys;
+use function array_filter;
+use function array_keys;
+use function array_push;
+use function array_values;
+use function clearstatcache;
+use function dirname;
+use function feof;
+use function fread;
+use function is_dir;
+use function is_resource;
+use function proc_close;
+use function proc_get_status;
+use function proc_open;
+use function proc_terminate;
+use function realpath;
+use function rtrim;
+use function str_starts_with;
+use function stream_select;
+use function strlen;
+use function strpos;
+use function substr;
+
 class FswatchDriver extends AbstractDriver
 {
     /** @var array<string, resource> */

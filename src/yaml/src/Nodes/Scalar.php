@@ -8,6 +8,8 @@ use Hypervel\Yaml\Enums\ScalarStyle;
 use Hypervel\Yaml\Schema;
 use Hypervel\Yaml\Schema\Tags\ScalarTag;
 
+use function is_string;
+
 class Scalar extends Node
 {
     public private(set) ?string $source = null;

@@ -11,6 +11,23 @@ use PHPUnit\Framework\Attributes\WithEnvironmentVariable;
 use Symfony\Component\Console\Output\StreamOutput;
 use Symfony\Component\Process\Process;
 
+use function array_unique;
+use function dirname;
+use function fwrite;
+use function get_resource_id;
+use function is_resource;
+use function json_decode;
+use function proc_close;
+use function proc_open;
+use function restore_error_handler;
+use function rewind;
+use function set_error_handler;
+use function sprintf;
+use function str_repeat;
+use function stream_get_contents;
+use function strlen;
+use function var_export;
+
 class TerminalTest extends TestCase
 {
     protected function setUp(): void

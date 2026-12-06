@@ -19,7 +19,13 @@ use ReflectionException;
 use RuntimeException;
 use UnitEnum;
 
+use function array_unique;
+use function array_values;
+use function count;
 use function Hypervel\Support\enum_value;
+use function is_null;
+use function method_exists;
+use function ucfirst;
 
 /**
  * @mixin Guard

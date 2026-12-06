@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Ai\Responses\Data;
 
+use function array_search;
+use function count;
+use function max;
+use function round;
+
 class ScoreAnswer extends Answer
 {
     /**

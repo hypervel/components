@@ -24,6 +24,12 @@ use Hypervel\Tests\Ai\Fixtures\OllamaHelpers;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_filter;
+use function array_values;
+use function count;
+use function json_decode;
+use function json_encode;
+
 class StreamingTest extends TestCase
 {
     use OllamaHelpers;

@@ -23,6 +23,11 @@ use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 use JsonException;
 
+use function array_key_exists;
+use function base64_encode;
+use function is_object;
+use function json_decode;
+
 class ClassificationTest extends TestCase
 {
     /**

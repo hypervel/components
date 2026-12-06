@@ -11,6 +11,8 @@ use Hypervel\Ai\Messages\ToolResultMessage;
 use Hypervel\Ai\Messages\UserMessage;
 use Hypervel\Ai\Responses\Data\ToolCall;
 
+use function array_is_list;
+
 trait MapsMessages
 {
     /**

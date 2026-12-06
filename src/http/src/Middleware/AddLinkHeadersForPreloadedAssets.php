@@ -11,6 +11,8 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Vite;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
+use function implode;
+
 class AddLinkHeadersForPreloadedAssets
 {
     /**

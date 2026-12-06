@@ -12,9 +12,20 @@ use Hypervel\Testbench\Contracts\Config as ConfigContract;
 use InvalidArgumentException;
 use Symfony\Component\Yaml\Yaml;
 
+use function array_is_list;
+use function array_key_exists;
+use function array_merge;
+use function array_replace;
+use function array_unique;
+use function array_values;
 use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Testbench\parse_environment_variables;
 use function Hypervel\Testbench\transform_relative_path;
+use function is_array;
+use function is_file;
+use function is_null;
+use function iterator_to_array;
+use function str_contains;
 
 /**
  * @api
@@ -220,7 +231,7 @@ class Config extends Fluent implements ConfigContract
         })->filter(static fn ($file) => is_file($file))
             ->first();
 
-        if (! \is_null($filename)) {
+        if (! is_null($filename)) {
             $parsed = Yaml::parseFile($filename);
 
             /**
@@ -243,7 +254,7 @@ class Config extends Fluent implements ConfigContract
                 static fn (?string $path): ?string => $path === '@testbench' ? null : transform_relative_path($path, $workingPath)
             );
 
-            if (isset($config['env']) && \is_array($config['env']) && Arr::isAssoc($config['env'])) {
+            if (isset($config['env']) && is_array($config['env']) && Arr::isAssoc($config['env'])) {
                 $config['env'] = parse_environment_variables($config['env']);
             }
         }

@@ -8,6 +8,9 @@ use Closure;
 use DateTimeInterface;
 use Hypervel\Filesystem\FilesystemAdapter;
 
+use function compact;
+use function func_get_args;
+
 trait FilesystemAdapterDecorator
 {
     use CloudFilesystemDecorator;

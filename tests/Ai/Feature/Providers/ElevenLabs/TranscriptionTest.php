@@ -13,6 +13,8 @@ use Hypervel\Http\Client\RequestException;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 
+use function base64_encode;
+
 class TranscriptionTest extends TestCase
 {
     /**

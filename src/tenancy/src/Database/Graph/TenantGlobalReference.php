@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Database\Graph;
 
+use function implode;
+
 final readonly class TenantGlobalReference
 {
     /**

@@ -12,6 +12,10 @@ use Hypervel\Routing\Controller;
 use Hypervel\Routing\Router;
 use Hypervel\Tests\TestCase;
 
+use function array_merge;
+use function get_class;
+use function implode;
+
 class AuthorizesResourcesTest extends TestCase
 {
     public function testCreateMethod(): void

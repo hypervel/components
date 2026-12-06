@@ -19,6 +19,7 @@ use function Hypervel\Tests\Ai\Fixtures\fakeOpenAiReasonedToolCallResponse;
 use function Hypervel\Tests\Ai\Fixtures\openAiReasoningItem;
 use function Hypervel\Tests\Ai\Fixtures\openAiReasoningItemWithBoth;
 use function Hypervel\Tests\Ai\Fixtures\openAiReasoningTextItem;
+use function iterator_to_array;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';
 

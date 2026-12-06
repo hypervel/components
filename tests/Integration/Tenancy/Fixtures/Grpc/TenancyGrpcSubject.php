@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Integration\Tenancy\Fixtures\Grpc;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
 use Hypervel\Tenancy\Contracts\Tenant;
 
+use function is_string;
+
 readonly class TenancyGrpcSubject implements HasTenantAccess
 {
     public function __construct(

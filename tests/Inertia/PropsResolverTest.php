@@ -27,6 +27,9 @@ use RuntimeException;
 use stdClass;
 use Swoole\Coroutine\CanceledException;
 
+use function array_keys;
+use function json_encode;
+
 class PropsResolverTest extends TestCase
 {
     public function testNestedClosureIsResolved(): void

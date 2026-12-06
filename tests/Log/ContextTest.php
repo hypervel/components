@@ -15,6 +15,9 @@ use JMac\Testing\Matching\Argument;
 use RuntimeException;
 use stdClass;
 
+use function serialize;
+use function unserialize;
+
 class ContextTest extends TestCase
 {
     use VerifiesDoubles;

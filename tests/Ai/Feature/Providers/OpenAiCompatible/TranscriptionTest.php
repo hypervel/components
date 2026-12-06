@@ -15,6 +15,9 @@ use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 
+use function base64_encode;
+use function str_contains;
+
 class TranscriptionTest extends TestCase
 {
     /**

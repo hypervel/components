@@ -9,6 +9,8 @@ use Hypervel\Tenancy\Database\Archive\TenantArchiveIdentity;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tests\TestCase;
 
+use function str_repeat;
+
 class TenantArchiveIdentityTest extends TestCase
 {
     /**

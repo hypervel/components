@@ -7,6 +7,27 @@ namespace Hypervel\Prompts\Concerns;
 use Hypervel\Prompts\Support\Utils;
 use Hypervel\Prompts\Themes\Default\Concerns\InteractsWithStrings;
 
+use function array_key_last;
+use function array_push;
+use function array_shift;
+use function array_slice;
+use function count;
+use function implode;
+use function in_array;
+use function max;
+use function mb_check_encoding;
+use function mb_strwidth;
+use function min;
+use function ord;
+use function preg_match;
+use function preg_match_all;
+use function str_ends_with;
+use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function strpos;
+use function substr;
+
 /**
  * Track bounded incremental output owned by a Task operation.
  */

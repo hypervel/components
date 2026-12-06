@@ -7,6 +7,10 @@ namespace Hypervel\View\Concerns;
 use Hypervel\Context\CoroutineContext;
 use InvalidArgumentException;
 
+use function array_pop;
+use function ob_get_clean;
+use function ob_start;
+
 trait ManagesFragments
 {
     /**

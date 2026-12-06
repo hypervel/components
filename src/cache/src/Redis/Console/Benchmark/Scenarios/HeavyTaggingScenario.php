@@ -7,6 +7,9 @@ namespace Hypervel\Cache\Redis\Console\Benchmark\Scenarios;
 use Hypervel\Cache\Redis\Console\Benchmark\BenchmarkContext;
 use Hypervel\Cache\Redis\Console\Benchmark\ScenarioResult;
 
+use function hrtime;
+use function max;
+
 /**
  * Tests heavy tagging with many tags per item.
  */

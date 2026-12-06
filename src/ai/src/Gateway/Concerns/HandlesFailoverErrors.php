@@ -16,6 +16,12 @@ use Hypervel\Http\Client\RequestException;
 use Hypervel\Http\Client\Response;
 use Throwable;
 
+use function ctype_digit;
+use function in_array;
+use function is_string;
+use function str_contains;
+use function strtolower;
+
 trait HandlesFailoverErrors
 {
     use BuffersErrorResponses;

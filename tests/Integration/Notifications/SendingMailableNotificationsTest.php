@@ -15,6 +15,11 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Stringable;
 use Hypervel\Testbench\TestCase;
 
+use function explode;
+use function is_null;
+use function preg_match;
+use function str_contains;
+
 class SendingMailableNotificationsTest extends TestCase
 {
     use RefreshDatabase;

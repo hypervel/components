@@ -25,6 +25,9 @@ use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 
+use function array_map;
+use function range;
+
 class DatabaseQueueRollbackTest extends TestCase
 {
     use VerifiesDoubles;

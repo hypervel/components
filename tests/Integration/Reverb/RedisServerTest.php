@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Reverb;
 
+use function json_decode;
+use function json_encode;
+
 /**
  * End-to-end integration tests for Reverb with Redis scaling enabled.
  *

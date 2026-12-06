@@ -10,6 +10,8 @@ use Hypervel\Saloon\Exceptions\DuplicatePipeNameException;
 use Hypervel\Saloon\Http\Pipeline;
 use Hypervel\Tests\TestCase;
 
+use function array_map;
+
 class PipelineTest extends TestCase
 {
     public function testAPipelineCanBeExecuted(): void

@@ -7,6 +7,9 @@ namespace Hypervel\Foundation;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Stringable;
 
+use function sprintf;
+use function trim;
+
 /*
                                                    .~))>>
                                                   .~)>>

@@ -16,6 +16,11 @@ use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 use RuntimeException;
 
+use function array_key_exists;
+use function base64_encode;
+use function json_decode;
+use function str_contains;
+
 class AudioTest extends TestCase
 {
     /**

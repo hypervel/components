@@ -23,7 +23,12 @@ use Hypervel\Yaml\Schema\Tags\StringTag;
 use Hypervel\Yaml\Serialization\StringifyContext;
 use Hypervel\Yaml\Yaml;
 
+use function array_map;
 use function Hypervel\Coroutine\parallel;
+use function is_string;
+use function iterator_to_array;
+use function str_ends_with;
+use function usleep;
 
 class CoroutineSafetyTest extends TestCase
 {

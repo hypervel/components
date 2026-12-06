@@ -8,6 +8,20 @@ use Hypervel\Http\Request;
 use Hypervel\Http\UploadedFile;
 use Swoole\Http\Request as SwooleRequest;
 
+use function array_keys;
+use function base64_decode;
+use function base64_encode;
+use function count;
+use function explode;
+use function is_array;
+use function is_string;
+use function str_contains;
+use function str_replace;
+use function stripos;
+use function strpos;
+use function strtoupper;
+use function substr;
+
 class RequestBridge
 {
     /**

@@ -11,7 +11,12 @@ use Hypervel\Engine\Exceptions\CoroutineDestroyedException;
 use Hypervel\Support\Attributes\TestsOnly;
 use UnitEnum;
 
+use function array_flip;
+use function array_intersect_key;
 use function Hypervel\Support\enum_value;
+use function is_null;
+use function is_string;
+use function sprintf;
 
 /**
  * @template TKey of string

@@ -20,6 +20,8 @@ use Hypervel\Tests\Saloon\Fixtures\Requests\QueryParameterConnectorRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\QueryParameterRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 
+use function array_keys;
+
 class QueryParameterTest extends TestCase
 {
     /**

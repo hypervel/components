@@ -15,6 +15,8 @@ use Throwable;
 use UnitEnum;
 
 use function Hypervel\Support\enum_value;
+use function is_array;
+use function is_null;
 
 /**
  * Any-mode tagged cache for the stack store.

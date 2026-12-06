@@ -82,6 +82,16 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_keys;
+use function array_map;
+use function array_shift;
+use function array_values;
+use function iterator_to_array;
+use function range;
+use function str_repeat;
+use function strlen;
+use function time;
+
 class TextGenerationLoopTest extends TestCase
 {
     use VerifiesDoubles;

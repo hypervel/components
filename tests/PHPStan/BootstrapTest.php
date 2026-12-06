@@ -11,7 +11,21 @@ use Hypervel\Tests\PHPStan\Fixtures\Bootstrap\BootstrapFixtureServiceProvider;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Process\Process;
 
+use function array_column;
+use function array_map;
+use function array_unique;
+use function basename;
+use function count;
+use function dirname;
+use function file;
+use function file_put_contents;
 use function Hypervel\Testbench\default_migration_path;
+use function implode;
+use function in_array;
+use function json_decode;
+use function json_encode;
+use function sort;
+use function str_replace;
 
 class BootstrapTest extends TestCase
 {

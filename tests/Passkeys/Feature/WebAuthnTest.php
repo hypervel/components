@@ -24,6 +24,9 @@ use Webauthn\PublicKeyCredentialRpEntity;
 use Webauthn\PublicKeyCredentialUserEntity;
 use Webauthn\TrustPath\EmptyTrustPath;
 
+use function dirname;
+use function random_bytes;
+
 class WebAuthnTest extends TestCase
 {
     use WebAuthnFixtures;

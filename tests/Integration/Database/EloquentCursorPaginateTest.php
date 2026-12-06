@@ -22,6 +22,21 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function array_first;
+use function array_map;
+use function array_push;
+use function array_slice;
+use function ceil;
+use function count;
+use function current;
+use function hex2bin;
+use function in_array;
+use function range;
+use function str_contains;
+use function str_ends_with;
+use function str_pad;
+use function str_starts_with;
+
 class EloquentCursorPaginateTest extends DatabaseTestCase
 {
     protected function afterRefreshingDatabase(): void

@@ -13,6 +13,12 @@ use ReflectionClass;
 use ReflectionParameter;
 use ReflectionProperty;
 
+use function array_merge;
+use function class_exists;
+use function class_implements;
+use function class_parents;
+use function in_array;
+
 class DataAttributesCollectionFactory
 {
     /**

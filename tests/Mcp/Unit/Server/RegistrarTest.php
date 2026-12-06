@@ -38,6 +38,11 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Swoole\Coroutine\CanceledException;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_keys;
+use function array_map;
+use function range;
+use function str_repeat;
+
 class RegistrarTest extends TestCase
 {
     use VerifiesDoubles;

@@ -6,6 +6,8 @@ namespace Hypervel\JmesPath;
 
 use InvalidArgumentException;
 
+use function array_values;
+
 /**
  * The functions an expression may call: the standard JMESPath functions and any extensions.
  */

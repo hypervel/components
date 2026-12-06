@@ -10,6 +10,8 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Routing\Router;
 use Hypervel\Testbench\Contracts\Attributes\Actionable;
 
+use function call_user_func;
+
 /**
  * Calls a test method with the router instance for route definition.
  */
@@ -34,7 +36,7 @@ final class DefineRoute implements Actionable
         /** @var Router $router */
         $router = $app->make('router');
 
-        \call_user_func($action, $this->method, [$router]);
+        call_user_func($action, $this->method, [$router]);
 
         return null;
     }

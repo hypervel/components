@@ -7,6 +7,9 @@ namespace Hypervel\Validation\Rules;
 use Closure;
 use Stringable;
 
+use function call_user_func;
+use function is_callable;
+
 class RequiredUnless implements Stringable
 {
     /**

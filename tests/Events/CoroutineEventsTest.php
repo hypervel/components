@@ -11,6 +11,8 @@ use Hypervel\Tests\TestCase;
 use RuntimeException;
 
 use function Hypervel\Coroutine\parallel;
+use function in_array;
+use function usleep;
 
 class CoroutineEventsTest extends TestCase
 {

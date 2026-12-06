@@ -19,6 +19,13 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
+use function array_map;
+use function count;
+use function implode;
+use function in_array;
+use function is_string;
+use function sprintf;
+
 /**
  * @mixin Handler
  */
@@ -84,7 +91,7 @@ class ExceptionHandlerFake implements ExceptionHandler, Fake
 
         PHPUnit::assertTrue(
             (new Collection($this->reported))->contains(
-                fn (Throwable $e) => $this->firstClosureParameterType($exception) === get_class($e)
+                fn (Throwable $e) => $this->firstClosureParameterType($exception) === \get_class($e)
                     && $exception($e) === true,
             ),
             $message,
@@ -174,7 +181,7 @@ class ExceptionHandlerFake implements ExceptionHandler, Fake
      */
     protected function isFakedException(Throwable $e): bool
     {
-        return $this->exceptions === [] || in_array(get_class($e), $this->exceptions, true);
+        return $this->exceptions === [] || in_array(\get_class($e), $this->exceptions, true);
     }
 
     /**

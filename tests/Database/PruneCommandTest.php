@@ -24,6 +24,8 @@ use InvalidArgumentException;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 
+use function array_column;
+
 class PruneCommandTest extends TestCase
 {
     protected function setUp(): void

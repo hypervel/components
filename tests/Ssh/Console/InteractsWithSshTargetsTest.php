@@ -25,6 +25,8 @@ use InvalidArgumentException;
 use Override;
 use Symfony\Component\Console\Tester\CommandTester;
 
+use function file_put_contents;
+
 class InteractsWithSshTargetsTest extends TestCase
 {
     protected TestSshTargetsCommand $command;

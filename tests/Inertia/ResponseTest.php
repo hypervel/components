@@ -30,6 +30,11 @@ use Hypervel\Tests\Inertia\Fixtures\MergeWithSharedProp;
 use Hypervel\View\View;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_key_exists;
+use function get_object_vars;
+use function json_encode;
+use function property_exists;
+
 class ResponseTest extends TestCase
 {
     public function testCanMacro(): void

@@ -10,6 +10,8 @@ use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 
+use function array_merge;
+
 /**
  * @template TRelatedModel of Model
  * @template TDeclaringModel of Model

@@ -8,6 +8,8 @@ use Closure;
 use Hypervel\Ai\Contracts\Providers\Provider;
 use Laravel\SerializableClosure\SerializableClosure;
 
+use function is_array;
+
 trait ResolvesProviderOptions
 {
     /** @var array<string, string>|SerializableClosure */

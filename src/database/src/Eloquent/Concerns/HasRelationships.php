@@ -29,6 +29,24 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\StrCache;
 
+use function array_key_exists;
+use function array_merge;
+use function array_pop;
+use function array_replace_recursive;
+use function array_search;
+use function call_user_func;
+use function debug_backtrace;
+use function get_class;
+use function get_parent_class;
+use function implode;
+use function in_array;
+use function is_iterable;
+use function is_null;
+use function is_string;
+use function preg_split;
+use function sort;
+use function strtolower;
+
 trait HasRelationships
 {
     /**

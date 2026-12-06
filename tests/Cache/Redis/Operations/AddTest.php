@@ -6,6 +6,8 @@ namespace Hypervel\Tests\Cache\Redis\Operations;
 
 use Hypervel\Tests\Cache\Redis\RedisCacheTestCase;
 
+use function serialize;
+
 /**
  * Tests for the Add operation.
  *

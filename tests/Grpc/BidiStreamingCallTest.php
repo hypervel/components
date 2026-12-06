@@ -26,6 +26,7 @@ use LogicException;
 use Throwable;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class BidiStreamingCallTest extends TestCase
 {

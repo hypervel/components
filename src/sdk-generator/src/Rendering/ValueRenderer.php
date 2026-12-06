@@ -22,6 +22,30 @@ use Nette\PhpGenerator\Helpers;
 use Nette\PhpGenerator\PhpNamespace;
 use stdClass;
 
+use function array_all;
+use function array_any;
+use function array_column;
+use function array_diff;
+use function array_intersect;
+use function array_key_last;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_push;
+use function array_unique;
+use function array_values;
+use function count;
+use function explode;
+use function implode;
+use function in_array;
+use function json_encode;
+use function preg_match;
+use function serialize;
+use function sort;
+use function spl_object_id;
+use function str_repeat;
+use function str_replace;
+
 class ValueRenderer
 {
     private ScalarRenderer $scalars;

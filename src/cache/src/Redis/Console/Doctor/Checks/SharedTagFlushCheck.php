@@ -7,6 +7,9 @@ namespace Hypervel\Cache\Redis\Console\Doctor\Checks;
 use Hypervel\Cache\Redis\Console\Doctor\CheckResult;
 use Hypervel\Cache\Redis\Console\Doctor\DoctorContext;
 
+use function bin2hex;
+use function random_bytes;
+
 /**
  * Tests shared tag flush behavior and orphan handling.
  *

@@ -37,6 +37,12 @@ use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\UnauthorizedHttpException;
 
+use function hash;
+use function hash_hmac;
+use function restore_error_handler;
+use function set_error_handler;
+use function time;
+
 class AuthGuardTest extends TestCase
 {
     use VerifiesDoubles;

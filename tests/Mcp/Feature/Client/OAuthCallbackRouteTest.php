@@ -25,6 +25,16 @@ use Hypervel\Tests\Mcp\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_key_first;
+use function base64_encode;
+use function http_build_query;
+use function parse_str;
+use function parse_url;
+use function random_bytes;
+use function str_replace;
+use function str_starts_with;
+use function urlencode;
+
 class OAuthCallbackRouteTest extends TestCase
 {
     /**

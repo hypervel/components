@@ -23,6 +23,9 @@ use Swoole\WebSocket\Server as WebSocketServer;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
+use function in_array;
+use function strlen;
+
 class WebSocketHandler implements OnOpenInterface, OnMessageInterface, OnCloseInterface
 {
     /**

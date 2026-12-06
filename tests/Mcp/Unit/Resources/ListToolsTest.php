@@ -15,6 +15,9 @@ use Hypervel\Mcp\Transport\JsonRpcResponse;
 use Hypervel\Tests\Mcp\Fixtures\SayHiTool;
 use Hypervel\Tests\Mcp\TestCase;
 
+use function array_map;
+use function range;
+
 class ListToolsTest extends TestCase
 {
     public function testReturnsAValidListToolsResponse(): void

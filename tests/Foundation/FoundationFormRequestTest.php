@@ -35,6 +35,9 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use ReflectionProperty;
 use Symfony\Component\HttpFoundation\InputBag;
 
+use function is_a;
+use function property_exists;
+
 class FoundationFormRequestTest extends TestCase
 {
     use VerifiesDoubles;

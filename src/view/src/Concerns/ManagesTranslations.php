@@ -6,6 +6,10 @@ namespace Hypervel\View\Concerns;
 
 use Hypervel\Context\CoroutineContext;
 
+use function ob_get_clean;
+use function ob_start;
+use function trim;
+
 trait ManagesTranslations
 {
     /**

@@ -11,6 +11,14 @@ use Hypervel\Support\Str;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function array_merge;
+use function array_replace;
+use function array_replace_recursive;
+use function is_array;
+use function is_null;
+use function is_string;
+use function json_decode;
+
 class FileLoader implements Loader
 {
     /**

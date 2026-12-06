@@ -7,6 +7,12 @@ namespace Hypervel\Telescope;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Mail\Mailable;
 
+use function array_merge;
+use function call_user_func;
+use function class_implements;
+use function get_class;
+use function in_array;
+
 trait ExtractsMailableTags
 {
     /**

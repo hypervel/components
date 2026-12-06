@@ -9,6 +9,14 @@ use Hypervel\Inertia\DevTools\EntriesRepository;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 
+use function array_filter;
+use function array_map;
+use function array_values;
+use function explode;
+use function is_numeric;
+use function is_string;
+use function max;
+
 class EntriesController
 {
     /**

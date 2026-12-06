@@ -9,6 +9,12 @@ use Hypervel\SdkGenerator\OpenApi\Model\ArrayShape;
 use Hypervel\SdkGenerator\OpenApi\Model\Schema;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 
+use function array_map;
+use function array_values;
+use function count;
+use function ksort;
+use function max;
+
 class ArrayNormalizer
 {
     /**

@@ -16,7 +16,11 @@ use ReflectionProperty;
 use Sentry\Tracing\Span;
 use Sentry\Tracing\Transaction;
 
+use function array_filter;
+use function count;
+use function end;
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class ViewEngineDecoratorTest extends TestCase
 {

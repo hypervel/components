@@ -11,6 +11,8 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\ClassInvoker;
 use Hypervel\Testbench\TestCase;
 
+use function strtoupper;
+
 class HasAttributesTest extends TestCase
 {
     public function testGetCastsIncludesCastsMethodForIncrementingModels(): void

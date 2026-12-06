@@ -17,6 +17,19 @@ use Hypervel\Doctor\Support\Details;
 use Hypervel\Support\Facades\Artisan;
 use Throwable;
 
+use function array_diff;
+use function array_filter;
+use function clearstatcache;
+use function file_exists;
+use function implode;
+use function in_array;
+use function is_dir;
+use function is_link;
+use function realpath;
+use function rtrim;
+use function sprintf;
+use function trim;
+
 class PublicStorageLinkExists extends Diagnostic implements Fixable
 {
     public string $name = 'Public storage is linked';

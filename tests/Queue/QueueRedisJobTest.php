@@ -13,6 +13,8 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 
+use function json_encode;
+
 class QueueRedisJobTest extends TestCase
 {
     use VerifiesDoubles;

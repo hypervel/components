@@ -13,8 +13,13 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function dirname;
+use function file_exists;
 use function Hypervel\Prompts\confirm;
 use function Hypervel\Prompts\text;
+use function sprintf;
+use function str_replace;
+use function trim;
 
 #[AsCommand(name: 'make:notification')]
 class NotificationMakeCommand extends GeneratorCommand

@@ -20,6 +20,11 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Http\Message\UriInterface;
 use Swoole\Coroutine\Socket;
 
+use function dechex;
+use function parse_url;
+use function str_repeat;
+use function strlen;
+
 class InteractsWithOAuthEndpointsTest extends TestCase
 {
     /**

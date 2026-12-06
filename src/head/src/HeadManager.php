@@ -23,6 +23,9 @@ use Hypervel\Support\HtmlString;
 use Hypervel\Support\Traits\Conditionable;
 use Hypervel\Support\Traits\Macroable;
 
+use function class_exists;
+use function is_null;
+
 /**
  * @implements Arrayable<array<string, mixed>>
  */

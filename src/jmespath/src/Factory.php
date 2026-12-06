@@ -10,6 +10,11 @@ use Hypervel\JmesPath\Exceptions\EvaluationException;
 use Hypervel\JmesPath\Exceptions\InvalidExpressionException;
 use Hypervel\Support\Attributes\BootOnly;
 
+use function array_key_first;
+use function hash;
+use function random_int;
+use function strlen;
+
 /**
  * Compiles expressions with the configured defaults and registered functions,
  * keeping recently used ones for the worker's lifetime within an estimated

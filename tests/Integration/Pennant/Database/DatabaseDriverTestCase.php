@@ -13,6 +13,10 @@ use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Tests\Integration\Database\DatabaseTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function json_encode;
+use function str_repeat;
+use function str_starts_with;
+
 abstract class DatabaseDriverTestCase extends DatabaseTestCase
 {
     protected function getPackageProviders(ApplicationContract $app): array

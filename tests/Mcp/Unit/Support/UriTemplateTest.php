@@ -9,6 +9,8 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function str_repeat;
+
 class UriTemplateTest extends TestCase
 {
     public function testRequiresAValidUriScheme(): void

@@ -15,6 +15,9 @@ use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
 use Meilisearch\Client;
 use Meilisearch\Exceptions\ApiException;
 
+use function serialize;
+use function unserialize;
+
 /**
  * Integration tests for MeilisearchEngine core operations.
  */

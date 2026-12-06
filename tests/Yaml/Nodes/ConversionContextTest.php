@@ -22,6 +22,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use stdClass;
 
+use function is_string;
+use function strtoupper;
+use function substr;
+
 class ConversionContextTest extends TestCase
 {
     #[DataProvider('scalarKeys')]

@@ -14,7 +14,10 @@ use Hypervel\Tests\Mcp\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 use stdClass;
 
+use function array_merge;
 use function Hypervel\Tests\Mcp\Fixtures\initializeResponse;
+use function json_decode;
+use function json_encode;
 
 class ToolsTest extends TestCase
 {

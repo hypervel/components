@@ -15,6 +15,12 @@ use ReflectionType;
 use ReflectionUnionType;
 use Traversable;
 
+use function count;
+use function in_array;
+use function is_a;
+use function method_exists;
+use function min;
+
 readonly class ExternalMethod
 {
     /**

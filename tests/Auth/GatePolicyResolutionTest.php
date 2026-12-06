@@ -18,6 +18,11 @@ use Hypervel\Tests\Integration\Auth\Fixtures\Models\Policies\Nested\SubTestUserP
 use Hypervel\Tests\Integration\Auth\Fixtures\Policies\AuthTestUserPolicy;
 use Hypervel\Tests\Integration\Auth\Fixtures\Policies\Nested\TopTestUserPolicy;
 
+use function class_alias;
+use function class_exists;
+use function str_replace;
+use function strtolower;
+
 class GatePolicyResolutionTest extends TestCase
 {
     public function testGateEvaluationEventIsFired(): void

@@ -27,6 +27,23 @@ use Nette\PhpGenerator\PhpNamespace;
 use SensitiveParameter;
 use stdClass;
 
+use function array_any;
+use function array_diff;
+use function array_fill_keys;
+use function array_filter;
+use function array_intersect;
+use function array_keys;
+use function array_map;
+use function array_values;
+use function count;
+use function implode;
+use function in_array;
+use function is_scalar;
+use function is_string;
+use function json_encode;
+use function rtrim;
+use function uksort;
+
 class DataGenerator
 {
     /** @var array<string, true> */

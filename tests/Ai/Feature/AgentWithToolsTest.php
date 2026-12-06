@@ -32,6 +32,9 @@ use Hypervel\Tests\Ai\Fixtures\Tools\FixedNumberGenerator;
 use Hypervel\Tests\Ai\Fixtures\Tools\NamedTool;
 use Hypervel\Tests\Ai\TestCase;
 
+use function range;
+use function str_contains;
+
 class AgentWithToolsTest extends TestCase
 {
     public function testRuntimeToolsReplaceTheToolsTheAgentDeclares(): void

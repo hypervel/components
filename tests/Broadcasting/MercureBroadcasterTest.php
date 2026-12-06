@@ -36,6 +36,22 @@ use Symfony\Component\Mercure\Jwt\DefaultClaimsTokenFactory;
 use Symfony\Component\Mercure\Jwt\WebTokenFactory;
 use Symfony\Component\Mercure\Update;
 
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function base64_decode;
+use function base64_encode;
+use function explode;
+use function hash;
+use function hash_hkdf;
+use function is_null;
+use function json_decode;
+use function range;
+use function rtrim;
+use function str_pad;
+use function strlen;
+use function strtr;
+
 class MercureBroadcasterTest extends TestCase
 {
     use VerifiesDoubles;

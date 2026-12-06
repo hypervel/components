@@ -13,6 +13,9 @@ use Hypervel\Yaml\Nodes\Scalar;
 use Hypervel\Yaml\Nodes\Sequence;
 use LogicException;
 
+use function implode;
+use function strtr;
+
 class Events
 {
     /**

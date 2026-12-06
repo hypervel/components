@@ -20,6 +20,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function str_contains;
+use function strtolower;
+
 class DatabaseSchemaBlueprintTest extends SqliteTestCase
 {
     protected function defineEnvironment(ApplicationContract $app): void

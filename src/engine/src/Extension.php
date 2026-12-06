@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Engine;
 
+use function extension_loaded;
+
 class Extension
 {
     /**

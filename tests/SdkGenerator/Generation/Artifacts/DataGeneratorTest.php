@@ -42,6 +42,15 @@ use ReflectionClass;
 use RuntimeException;
 use stdClass;
 
+use function array_fill;
+use function array_unique;
+use function dirname;
+use function json_decode;
+use function json_encode;
+use function property_exists;
+use function substr_count;
+use function ucfirst;
+
 class DataGeneratorTest extends TestCase
 {
     use VerifiesDoubles;

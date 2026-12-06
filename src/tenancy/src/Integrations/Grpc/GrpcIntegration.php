@@ -19,6 +19,9 @@ use Hypervel\Tenancy\Integrations\Grpc\Middleware\ResolveTenantFromToken;
 use Hypervel\Tenancy\Integrations\Grpc\Middleware\VerifyTenantAccess;
 use InvalidArgumentException;
 
+use function str_ends_with;
+use function strtolower;
+
 class GrpcIntegration
 {
     public const string TENANT_NOT_FOUND_MESSAGE = 'The requested tenant was not found.';

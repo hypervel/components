@@ -17,6 +17,9 @@ use Symfony\Component\HttpFoundation\Cookie;
 use UnitEnum;
 
 use function Hypervel\Support\enum_value;
+use function is_bool;
+use function is_null;
+use function is_string;
 
 class CookieJar implements JarContract
 {

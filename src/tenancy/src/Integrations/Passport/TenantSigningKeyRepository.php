@@ -21,6 +21,10 @@ use Hypervel\Tenancy\Jobs\RotatePassportKeys;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 
+use function array_filter;
+use function in_array;
+use function is_array;
+
 class TenantSigningKeyRepository extends SigningKeyRepository
 {
     /**

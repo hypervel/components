@@ -8,6 +8,8 @@ use Hypervel\Ai\Responses\Data\Step;
 use Hypervel\Ai\Responses\Data\TextUsage;
 use Hypervel\Support\Collection;
 
+use function is_array;
+
 class StreamEnd extends StreamEvent
 {
     /**

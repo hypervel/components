@@ -28,6 +28,19 @@ use RedisException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function ctype_digit;
+use function hrtime;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_null;
+use function is_string;
+use function round;
+use function sprintf;
+use function strtolower;
+use function swoole_clear_error;
+
 /**
  * Pool-aware Redis connection proxy.
  *

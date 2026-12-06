@@ -10,6 +10,14 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Integration\Console\Fixtures\ArrayFilesystem;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function base64_encode;
+use function explode;
+use function rtrim;
+use function str_repeat;
+use function str_replace;
+use function strlen;
+use function substr;
+
 class EnvironmentEncryptIncrementalCommandTest extends TestCase
 {
     protected string $key = 'ANvVbPbE0tWMHpUySh6liY4WaCmAYKXP';

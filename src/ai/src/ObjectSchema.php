@@ -7,6 +7,9 @@ namespace Hypervel\Ai;
 use Hypervel\JsonSchema\Types\ObjectType;
 use Override;
 
+use function in_array;
+use function is_array;
+
 class ObjectSchema extends Schema
 {
     /**

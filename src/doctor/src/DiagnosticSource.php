@@ -9,6 +9,14 @@ use Hypervel\Support\Composer;
 use ReflectionClass;
 use Throwable;
 
+use function array_key_exists;
+use function basename;
+use function is_string;
+use function realpath;
+use function str_starts_with;
+use function strlen;
+use function substr;
+
 class DiagnosticSource
 {
     /**

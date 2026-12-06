@@ -16,6 +16,10 @@ use PhpParser\ParserFactory;
 use RuntimeException;
 use stdClass;
 
+use function array_keys;
+use function dirname;
+use function json_encode;
+
 class WireGeneratorTest extends TestCase
 {
     public function testNarrowersPreserveValidValuesAndRejectWrongWireKinds(): void

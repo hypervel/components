@@ -28,6 +28,12 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_map;
+use function dirname;
+use function json_decode;
+use function json_encode;
+use function range;
+
 class OutboxTransactionTest extends TestCase
 {
     use VerifiesDoubles;

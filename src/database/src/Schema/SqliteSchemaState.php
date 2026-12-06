@@ -11,6 +11,14 @@ use Hypervel\Support\Collection;
 use LogicException;
 use Override;
 
+use function array_map;
+use function array_merge;
+use function implode;
+use function preg_match;
+use function preg_replace;
+use function preg_split;
+use function strtr;
+
 class SqliteSchemaState extends SchemaState
 {
     /**

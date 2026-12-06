@@ -13,6 +13,12 @@ use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionProperty;
 use UnexpectedValueException;
 
+use function openssl_pkey_get_details;
+use function openssl_pkey_new;
+use function random_bytes;
+use function str_pad;
+use function str_repeat;
+
 class JwkValidatorTest extends TestCase
 {
     #[TestWith(['RS256'])]

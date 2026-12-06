@@ -8,6 +8,9 @@ use Hypervel\PHPStan\Rules\Coroutine\BorrowedResourceEscapeRule;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 
+use function sprintf;
+use function str_starts_with;
+
 /** @extends RuleTestCase<BorrowedResourceEscapeRule> */
 class BorrowedResourceEscapeRuleTest extends RuleTestCase
 {

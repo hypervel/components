@@ -7,6 +7,10 @@ namespace Hypervel\Validation\Rules;
 use Hypervel\Contracts\Validation\ParameterizedRule;
 use Hypervel\Validation\Rules\Concerns\FormatsParameters;
 
+use function array_slice;
+use function func_get_args;
+use function is_array;
+
 class PresentIf implements ParameterizedRule
 {
     use FormatsParameters;

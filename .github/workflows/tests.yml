@@ -35,6 +35,10 @@ jobs:
       - name: Install dependencies
         run: COMPOSER_MEMORY_LIMIT=-1 composer install --prefer-dist -n -o
 
+      # Runs before the code style check, so a stale exclusion list fails with the clearer error.
+      - name: Check native function lists
+        run: php bin/native-functions/sync.php --check
+
       - name: Check code style
         run: |
           echo 'memory_limit=256M' > "$PHP_INI_DIR/conf.d/99-code-style.ini"

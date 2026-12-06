@@ -34,6 +34,12 @@ use League\OAuth2\Server\Exception\OAuthServerException;
 use Psr\Http\Message\ServerRequestInterface;
 use SensitiveParameter;
 
+use function hash;
+use function hash_equals;
+use function is_string;
+use function random_int;
+use function serialize;
+
 class TokenGuard implements Guard
 {
     /** @use GuardHelpers<PassportUserProvider> */

@@ -27,6 +27,15 @@ use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 use WeakReference;
 
+use function gc_disable;
+use function gc_enable;
+use function gc_enabled;
+use function get_class;
+use function is_string;
+use function json_encode;
+use function serialize;
+use function unserialize;
+
 class MailMailableTest extends TestCase
 {
     use VerifiesDoubles;

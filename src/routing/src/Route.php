@@ -47,7 +47,37 @@ use Symfony\Component\Routing\Route as SymfonyRoute;
 use UnexpectedValueException;
 use UnitEnum;
 
+use function array_fill_keys;
+use function array_filter;
+use function array_key_exists;
+use function array_keys;
+use function array_last;
+use function array_map;
+use function array_merge;
+use function array_reverse;
+use function array_search;
+use function array_values;
+use function explode;
+use function func_get_args;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function in_array;
+use function is_a;
+use function is_array;
+use function is_int;
+use function is_null;
+use function is_string;
+use function ltrim;
+use function method_exists;
+use function preg_match_all;
+use function preg_replace;
+use function rtrim;
+use function serialize;
+use function spl_object_id;
+use function str_replace;
+use function str_starts_with;
+use function trim;
+use function unserialize;
 
 class Route
 {

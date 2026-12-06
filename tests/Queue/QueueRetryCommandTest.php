@@ -39,6 +39,18 @@ use stdClass;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 
+use function array_keys;
+use function array_replace;
+use function array_shift;
+use function count;
+use function get_class;
+use function json_decode;
+use function json_encode;
+use function preg_quote;
+use function serialize;
+use function str_ends_with;
+use function substr_count;
+
 class QueueRetryCommandTest extends TestCase
 {
     use VerifiesDoubles;

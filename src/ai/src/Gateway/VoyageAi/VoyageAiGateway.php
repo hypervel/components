@@ -21,6 +21,8 @@ use Hypervel\Ai\Responses\RerankingResponse;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 
+use function array_merge;
+
 class VoyageAiGateway implements EmbeddingGateway, RerankingGateway
 {
     use CreatesVoyageAiClient;

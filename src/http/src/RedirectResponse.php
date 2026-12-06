@@ -19,6 +19,13 @@ use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\File\UploadedFile as SymfonyUploadedFile;
 use Symfony\Component\HttpFoundation\RedirectResponse as BaseRedirectResponse;
 
+use function func_get_args;
+use function is_array;
+use function is_null;
+use function preg_match;
+use function str_starts_with;
+use function substr;
+
 class RedirectResponse extends BaseRedirectResponse implements Responsable
 {
     use ForwardsCalls, ResponseTrait, Macroable {

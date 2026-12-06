@@ -19,6 +19,15 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Composer;
 use ReflectionClass;
 
+use function array_diff_key;
+use function array_keys;
+use function class_exists;
+use function explode;
+use function in_array;
+use function realpath;
+use function str_contains;
+use function trait_exists;
+
 /**
  * Generate AOP proxy classes for registered aspects.
  *

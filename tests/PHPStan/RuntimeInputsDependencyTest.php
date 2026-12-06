@@ -13,6 +13,7 @@ use function file_get_contents;
 use function file_put_contents;
 use function mkdir;
 use function preg_match;
+use function sort;
 use function symlink;
 use function unlink;
 

@@ -29,6 +29,16 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_column;
+use function array_map;
+use function array_replace;
+use function array_reverse;
+use function array_shift;
+use function defined;
+use function implode;
+use function is_array;
+use function stream_get_contents;
+
 class PhpRedisClusterConnectionTest extends TestCase
 {
     use VerifiesDoubles;

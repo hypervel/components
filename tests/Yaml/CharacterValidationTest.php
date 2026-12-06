@@ -12,6 +12,12 @@ use Hypervel\Yaml\Options\ParseOptions;
 use Hypervel\Yaml\Yaml;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function iterator_to_array;
+use function mb_convert_encoding;
+use function str_replace;
+use function strpos;
+
 class CharacterValidationTest extends TestCase
 {
     #[DataProvider('tokenPositions')]

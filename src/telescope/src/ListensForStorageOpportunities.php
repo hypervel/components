@@ -20,6 +20,9 @@ use Hypervel\Queue\Events\JobProcessing;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Telescope\Contracts\EntriesRepository;
 
+use function array_pop;
+use function is_null;
+
 trait ListensForStorageOpportunities
 {
     public const string PROCESSING_JOBS_CONTEXT_KEY = '__telescope.processing_jobs';

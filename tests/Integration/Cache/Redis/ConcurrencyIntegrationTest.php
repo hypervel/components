@@ -18,6 +18,10 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Swoole\Coroutine\CanceledException;
 
+use function array_keys;
+use function array_map;
+use function array_sum;
+
 /**
  * Integration tests for concurrent cache operations.
  *

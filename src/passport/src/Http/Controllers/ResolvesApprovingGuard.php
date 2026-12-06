@@ -20,6 +20,12 @@ use League\OAuth2\Server\Entities\ScopeEntityInterface;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use League\OAuth2\Server\RequestTypes\AuthorizationRequestInterface;
 
+use function array_fill_keys;
+use function array_keys;
+use function array_map;
+use function get_object_vars;
+use function is_string;
+
 trait ResolvesApprovingGuard
 {
     /**

@@ -17,6 +17,8 @@ use League\OAuth2\Server\Entities\AccessTokenEntityInterface;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use SensitiveParameter;
 
+use function in_array;
+
 class IdTokenResponse extends BearerTokenResponse
 {
     /**

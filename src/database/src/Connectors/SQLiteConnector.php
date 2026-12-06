@@ -12,6 +12,10 @@ use InvalidArgumentException;
 use PDO;
 use RuntimeException;
 
+use function defined;
+use function function_exists;
+use function realpath;
+
 class SQLiteConnector extends Connector implements ConnectorInterface
 {
     /**

@@ -19,6 +19,8 @@ use Hypervel\Support\Facades\Password;
 use InvalidArgumentException;
 use SensitiveParameter;
 
+use function call_user_func;
+
 class ResetPassword extends Notification
 {
     /**

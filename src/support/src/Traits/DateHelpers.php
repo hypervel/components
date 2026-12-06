@@ -11,6 +11,14 @@ use Symfony\Component\Uid\TimeBasedUidInterface;
 use Symfony\Component\Uid\Ulid;
 use Symfony\Component\Uid\Uuid;
 
+use function abs;
+use function compact;
+use function implode;
+use function is_float;
+use function is_string;
+use function number_format;
+use function str_contains;
+
 trait DateHelpers
 {
     use Conditionable;

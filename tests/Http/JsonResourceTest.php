@@ -11,6 +11,9 @@ use Hypervel\Http\Resources\Json\JsonResource;
 use Hypervel\Http\Resources\MissingValue;
 use Hypervel\Tests\TestCase;
 
+use function json_decode;
+use function json_last_error;
+
 class JsonResourceTest extends TestCase
 {
     public function testJsonResourceNullAttributes(): void

@@ -25,6 +25,13 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function array_column;
+use function array_push;
+use function array_slice;
+use function count;
+use function pack;
+use function str_contains;
+
 class DatabaseQueryBuilderPaginationTest extends TestCase
 {
     use VerifiesDoubles;

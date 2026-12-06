@@ -14,6 +14,10 @@ use Pdp\UnableToLoadTopLevelDomainList;
 use PHPUnit\Framework\Attributes\DataProvider;
 use UnexpectedValueException;
 
+use function dirname;
+use function rtrim;
+use function str_replace;
+
 class DomainResourceTest extends TestCase
 {
     /**

@@ -26,6 +26,8 @@ use Hypervel\Tenancy\Resolution\ResolutionOutcome;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 use Hypervel\Tenancy\TenancyManager;
 
+use function count;
+
 class ResolveTenant
 {
     use EstablishesResolvedTenant;

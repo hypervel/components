@@ -7,6 +7,8 @@ namespace Hypervel\Ssh\Auth;
 use SensitiveParameter;
 use SensitiveParameterValue;
 
+use function hash;
+
 class PasswordCredential extends Credential
 {
     protected SensitiveParameterValue $password;

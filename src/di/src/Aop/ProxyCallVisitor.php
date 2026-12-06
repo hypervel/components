@@ -51,6 +51,21 @@ use PhpParser\Node\Stmt\Use_;
 use PhpParser\NodeFinder;
 use PhpParser\NodeVisitorAbstract;
 
+use function array_any;
+use function array_map;
+use function array_pop;
+use function array_unshift;
+use function count;
+use function dirname;
+use function end;
+use function hash;
+use function in_array;
+use function is_string;
+use function ltrim;
+use function strcasecmp;
+use function strtolower;
+use function substr;
+
 class ProxyCallVisitor extends NodeVisitorAbstract
 {
     private const array ARGUMENT_FUNCTIONS = [

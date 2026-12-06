@@ -9,6 +9,11 @@ use Hypervel\Tenancy\Enums\DomainCanonicalBehavior;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use InvalidArgumentException;
 
+use function array_keys;
+use function is_bool;
+use function is_int;
+use function is_string;
+
 class DomainRoleRegistry
 {
     /**

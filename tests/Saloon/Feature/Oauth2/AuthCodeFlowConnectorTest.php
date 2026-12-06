@@ -36,6 +36,10 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use UnexpectedValueException;
 
+use function parse_str;
+use function parse_url;
+use function substr_count;
+
 // authorizationUrl() returns the URL with its paired state, replacing getAuthorizationUrl() and getState(). Connectors
 // take no mock client, so sends are faked through Saloon::fake(), and changed configuration is passed to the connector.
 // Upstream's global clock is the framework Date clock.

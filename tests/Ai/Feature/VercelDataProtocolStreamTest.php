@@ -40,6 +40,18 @@ use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function count;
+use function explode;
+use function json_decode;
+use function json_encode;
+use function ob_end_clean;
+use function ob_start;
+use function str_replace;
+use function str_starts_with;
+use function substr;
+use function time;
+use function trim;
+
 /**
  * Collect the Vercel protocol's streamed parts.
  */

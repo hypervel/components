@@ -13,6 +13,13 @@ use Redis;
 use RedisException;
 use Throwable;
 
+use function is_array;
+use function is_string;
+use function parse_url;
+use function strcasecmp;
+use function strtoupper;
+use function swoole_clear_error;
+
 /**
  * Standard phpredis connection for standalone Redis and Sentinel.
  */

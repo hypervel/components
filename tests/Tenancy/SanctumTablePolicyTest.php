@@ -26,6 +26,8 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function hash;
+
 #[WithConfig('database.default', 'testing')]
 class SanctumTablePolicyTest extends TestCase
 {

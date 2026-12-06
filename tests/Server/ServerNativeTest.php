@@ -20,6 +20,9 @@ use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Psr\Log\LoggerInterface;
 use Swoole\Exception as SwooleException;
 
+use function array_map;
+use function defined;
+
 class ServerNativeTest extends TestCase
 {
     use VerifiesDoubles;

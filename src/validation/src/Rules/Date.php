@@ -11,6 +11,10 @@ use Hypervel\Support\Traits\Conditionable;
 use Hypervel\Support\Traits\Macroable;
 use Stringable;
 
+use function array_merge;
+use function implode;
+use function str_replace;
+
 class Date implements Stringable, Transient
 {
     use Conditionable;

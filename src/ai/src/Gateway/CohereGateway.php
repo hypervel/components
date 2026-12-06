@@ -31,6 +31,9 @@ use Hypervel\Http\Client\PendingRequest;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 
+use function array_merge;
+use function str_starts_with;
+
 class CohereGateway implements EmbeddingGateway, RerankingGateway, StepTextGateway
 {
     use BuildsTextRequests;

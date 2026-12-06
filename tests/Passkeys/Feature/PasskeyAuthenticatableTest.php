@@ -19,6 +19,10 @@ use ParagonIE\ConstantTime\Base64UrlSafe;
 use Webauthn\AuthenticatorResponse;
 use Webauthn\PublicKeyCredential;
 
+use function hash_hmac;
+use function random_bytes;
+use function strlen;
+
 class PasskeyAuthenticatableTest extends TestCase
 {
     public function testItUsesTheNameColumnForTheDisplayName(): void

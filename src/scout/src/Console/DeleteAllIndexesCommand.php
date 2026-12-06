@@ -10,6 +10,8 @@ use Hypervel\Console\Command;
 use Hypervel\Scout\EngineManager;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function method_exists;
+
 /**
  * Delete all search indexes.
  */

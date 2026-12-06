@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Testbench\Bootstrap;
 
+use function array_merge;
+use function array_values;
+use function class_exists;
+use function file_exists;
+
 class RegisterProviders extends \Hypervel\Foundation\Bootstrap\RegisterProviders
 {
     /**

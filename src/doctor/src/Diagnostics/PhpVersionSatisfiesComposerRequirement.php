@@ -14,6 +14,9 @@ use Hypervel\Doctor\Support\ComposerJson;
 use Hypervel\Doctor\Support\InstalledPackages;
 use UnexpectedValueException;
 
+use function implode;
+use function preg_replace;
+
 class PhpVersionSatisfiesComposerRequirement extends Diagnostic
 {
     public string $name = 'PHP satisfies Composer';

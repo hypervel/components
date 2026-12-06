@@ -11,6 +11,8 @@ use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Tests\Oidc\Fixtures\FeatureTestCase;
 
+use function count;
+
 class PruneCommandTest extends FeatureTestCase
 {
     public function testPrunesAcrossBatchesWithoutDeletingLiveParticipation(): void

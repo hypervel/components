@@ -13,6 +13,9 @@ use Hypervel\Notifications\Slack\SlackMessage;
 use Hypervel\Support\Collection;
 use Psr\Http\Message\ResponseInterface;
 
+use function array_filter;
+use function array_merge;
+
 class SlackWebhookChannel
 {
     /**

@@ -7,6 +7,10 @@ namespace Hypervel\Routing\Matching;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Route;
 
+use function preg_match;
+use function rawurldecode;
+use function rtrim;
+
 class UriValidator implements ValidatorInterface
 {
     /**

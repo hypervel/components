@@ -9,6 +9,13 @@ use PHPUnit\Event\TestRunner\ExecutionFinished;
 use PHPUnit\Event\TestRunner\ExecutionFinishedSubscriber as ExecutionFinishedSubscriberContract;
 use RuntimeException;
 
+use function file_put_contents;
+use function getmypid;
+use function is_dir;
+use function json_encode;
+use function sprintf;
+use function strlen;
+
 class ExecutionFinishedSubscriber implements ExecutionFinishedSubscriberContract
 {
     /**

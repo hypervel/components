@@ -8,6 +8,8 @@ use Hypervel\Saloon\Contracts\Authenticator;
 use Hypervel\Saloon\Http\PendingRequest;
 use SensitiveParameter;
 
+use function trim;
+
 class TokenAuthenticator implements Authenticator
 {
     /**

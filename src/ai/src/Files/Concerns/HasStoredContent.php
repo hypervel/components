@@ -7,6 +7,8 @@ namespace Hypervel\Ai\Files\Concerns;
 use Hypervel\Support\Facades\Storage;
 use RuntimeException;
 
+use function basename;
+
 trait HasStoredContent
 {
     /**

@@ -7,6 +7,9 @@ namespace Hypervel\Tests\Cache\Redis\Operations\AnyTag;
 use Hypervel\Tests\Cache\Redis\RedisCacheTestCase;
 use Hypervel\Tests\Redis\Fixtures\FakeRedisClient;
 
+use function array_column;
+use function iterator_to_array;
+
 /**
  * Tests for the GetTaggedKeys operation (union tags).
  */

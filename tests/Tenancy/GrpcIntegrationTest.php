@@ -33,7 +33,10 @@ use Hypervel\Tests\Tenancy\Fixtures\Grpc\ClientCallClientFactory;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function array_filter;
 use function Hypervel\Coroutine\parallel;
+use function ksort;
+use function str_starts_with;
 
 class GrpcIntegrationTest extends TestCase
 {

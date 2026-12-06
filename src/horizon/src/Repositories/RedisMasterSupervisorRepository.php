@@ -13,6 +13,11 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\CarbonImmutable;
 use stdClass;
 
+use function array_merge;
+use function is_array;
+use function json_decode;
+use function json_encode;
+
 class RedisMasterSupervisorRepository implements MasterSupervisorRepository
 {
     use UsesClusterAwarePipeline;

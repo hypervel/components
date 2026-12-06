@@ -6,6 +6,9 @@ namespace Hypervel\Http;
 
 use Hypervel\Support\Str;
 
+use function getimagesize;
+use function rtrim;
+
 trait FileHelpers
 {
     /**

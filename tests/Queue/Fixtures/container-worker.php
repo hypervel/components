@@ -6,6 +6,10 @@ namespace Hypervel\Queue;
 
 use Hypervel\Foundation\Bootstrap\HandleExceptions;
 
+use function dirname;
+use function register_shutdown_function;
+use function set_error_handler;
+
 require dirname(__DIR__, 3) . '/vendor/autoload.php';
 
 // In a PID namespace, a worker running as PID 1 survives its own SIGKILL.

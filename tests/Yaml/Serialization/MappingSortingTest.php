@@ -12,6 +12,12 @@ use Hypervel\Yaml\Serialization\Stringifier;
 use Hypervel\Yaml\Yaml;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_keys;
+use function array_map;
+use function implode;
+use function iterator_to_array;
+use function strcmp;
+
 class MappingSortingTest extends TestCase
 {
     #[DataProvider('orderedKeys')]

@@ -11,6 +11,8 @@ use Hypervel\Database\Eloquent\Relations\HasOne;
 use Hypervel\Passport\Events\AccessTokenRevoked;
 use Hypervel\Support\Facades\Event;
 
+use function in_array;
+
 /**
  * @property string $id
  * @property null|int|string $user_id

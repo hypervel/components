@@ -17,6 +17,10 @@ use Hypervel\Jwt\Storage\CacheStorage;
 use Hypervel\Support\ServiceProvider;
 use InvalidArgumentException;
 
+use function array_key_exists;
+use function array_map;
+use function is_int;
+
 class JwtServiceProvider extends ServiceProvider
 {
     /**

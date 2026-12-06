@@ -26,7 +26,19 @@ use RuntimeException;
 use Throwable;
 use UnitEnum;
 
+use function array_push;
+use function array_unique;
+use function array_values;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_file;
+use function is_writable;
+use function sprintf;
+use function str_replace;
+use function trim;
+use function uniqid;
 
 class CacheStoreIsReachable extends Diagnostic implements Fixable
 {

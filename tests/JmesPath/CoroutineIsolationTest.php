@@ -13,7 +13,12 @@ use Hypervel\JmesPath\ExpressionFunctions;
 use Hypervel\JmesPath\ExpressionLimits;
 use Hypervel\Tests\TestCase;
 
+use function array_map;
+use function array_slice;
 use function Hypervel\Coroutine\parallel;
+use function range;
+use function str_repeat;
+use function usleep;
 
 class CoroutineIsolationTest extends TestCase
 {

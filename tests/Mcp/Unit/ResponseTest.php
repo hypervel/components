@@ -26,6 +26,10 @@ use Hypervel\Tests\Mcp\TestCase;
 use InvalidArgumentException;
 use JsonException;
 
+use function file_put_contents;
+use function is_dir;
+use function json_encode;
+
 class ResponseTest extends TestCase
 {
     protected array $createdFiles = [];

@@ -13,6 +13,9 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use stdClass;
 
+use function serialize;
+use function unserialize;
+
 #[WithConfig('auth.passwords.admins', [
     'driver' => 'database',
     'provider' => 'users',

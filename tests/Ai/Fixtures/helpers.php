@@ -19,6 +19,12 @@ use Hypervel\Support\Env;
 use Hypervel\Support\Facades\Http;
 use PHPUnit\Framework\Assert;
 
+use function array_map;
+use function array_values;
+use function implode;
+use function is_array;
+use function json_encode;
+
 function requiresApiKey(string ...$keys): void
 {
     foreach ($keys as $key) {

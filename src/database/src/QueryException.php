@@ -10,6 +10,11 @@ use Hypervel\Support\Str;
 use PDOException;
 use Throwable;
 
+use function array_map;
+use function implode;
+use function is_array;
+use function is_float;
+
 class QueryException extends PDOException
 {
     /**

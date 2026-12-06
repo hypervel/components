@@ -8,6 +8,8 @@ use Hypervel\Grpc\Metadata;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 
+use function iterator_to_array;
+
 class MetadataTest extends TestCase
 {
     public function testNormalizesKeysAndPreservesValueOrder(): void

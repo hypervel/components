@@ -14,6 +14,8 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
 use stdClass;
 
+use function in_array;
+
 #[WithConfig('logging.default', 'null')]
 class LogWatcherTest extends FeatureTestCase
 {

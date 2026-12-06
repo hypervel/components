@@ -11,6 +11,9 @@ use Hypervel\Saloon\Pagination\Contracts\HasRequestPagination;
 use Hypervel\Saloon\Pagination\CursorPaginator;
 use Hypervel\Saloon\Pagination\Paginator;
 
+use function parse_str;
+use function parse_url;
+
 class CursorConnector extends TestConnector implements HasPagination
 {
     /**

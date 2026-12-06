@@ -31,6 +31,13 @@ use InvalidArgumentException;
 use LogicException;
 use OutOfBoundsException;
 
+use function array_pop;
+use function array_values;
+use function count;
+use function explode;
+use function is_int;
+use function is_string;
+
 class Document
 {
     public ?string $commentBefore = null;

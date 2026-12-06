@@ -13,6 +13,8 @@ use ReflectionException;
 use ReflectionMethod;
 use Throwable;
 
+use function sprintf;
+
 trait Macroable
 {
     /**

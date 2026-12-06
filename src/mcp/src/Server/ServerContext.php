@@ -16,6 +16,12 @@ use Hypervel\Support\Collection;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\HeaderBag;
 
+use function array_key_exists;
+use function is_array;
+use function is_string;
+use function is_subclass_of;
+use function min;
+
 class ServerContext
 {
     /**

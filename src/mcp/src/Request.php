@@ -17,6 +17,18 @@ use Hypervel\Support\Traits\Macroable;
 use Hypervel\Validation\ValidationException;
 use stdClass;
 
+use function array_flip;
+use function array_intersect_key;
+use function array_is_list;
+use function array_merge;
+use function call_user_func;
+use function func_get_args;
+use function is_array;
+use function is_bool;
+use function is_null;
+use function json_decode;
+use function json_encode;
+
 /**
  * @implements Arrayable<array<array-key, mixed>>
  */

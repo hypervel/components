@@ -13,6 +13,9 @@ use Hypervel\Support\Traits\ForwardsCalls;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function in_array;
+use function str_contains;
+
 /**
  * Process result with additional passthrough methods for testbench.
  *

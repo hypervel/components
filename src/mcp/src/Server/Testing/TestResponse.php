@@ -23,7 +23,18 @@ use PHPUnit\Framework\Assert;
 use RuntimeException;
 use stdClass;
 
+use function array_filter;
+use function array_key_exists;
+use function count;
 use function Hypervel\Support\enum_value;
+use function is_array;
+use function is_iterable;
+use function is_null;
+use function json_decode;
+use function json_encode;
+use function ksort;
+use function str_contains;
+use function ucfirst;
 
 class TestResponse
 {

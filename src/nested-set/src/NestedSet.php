@@ -8,6 +8,11 @@ use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint;
 
+use function in_array;
+use function is_object;
+use function sprintf;
+use function strlen;
+
 class NestedSet
 {
     /**

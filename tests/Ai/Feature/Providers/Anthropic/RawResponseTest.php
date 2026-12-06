@@ -15,6 +15,9 @@ use Hypervel\Tests\Ai\Fixtures\Agents\ToolUsingAgent;
 use Hypervel\Tests\Ai\Fixtures\AnthropicHelpers;
 use Hypervel\Tests\Ai\TestCase;
 
+use function serialize;
+use function unserialize;
+
 class RawResponseTest extends TestCase
 {
     use AnthropicHelpers;

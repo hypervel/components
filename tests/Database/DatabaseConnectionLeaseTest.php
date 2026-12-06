@@ -70,7 +70,14 @@ use Symfony\Component\Process\InputStream;
 use Throwable;
 use WeakReference;
 
+use function error_reporting;
 use function Hypervel\Coroutine\parallel;
+use function in_array;
+use function restore_error_handler;
+use function set_error_handler;
+use function spl_object_id;
+use function str_contains;
+use function trigger_error;
 
 class DatabaseConnectionLeaseTest extends TestCase
 {

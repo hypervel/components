@@ -12,8 +12,14 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Collection;
 use UnitEnum;
 
+use function constant;
 use function Hypervel\Support\enum_from;
 use function Hypervel\Support\enum_value;
+use function is_array;
+use function is_int;
+use function is_string;
+use function is_subclass_of;
+use function json_last_error_msg;
 
 class AsEnumCollection implements Castable
 {

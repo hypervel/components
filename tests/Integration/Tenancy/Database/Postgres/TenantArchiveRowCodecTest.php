@@ -14,6 +14,9 @@ use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Integration\Tenancy\Fixtures\InteractsWithTenancyDatabases;
 
+use function base64_encode;
+use function ksort;
+
 #[RequiresDatabase('pgsql')]
 class TenantArchiveRowCodecTest extends TestCase
 {

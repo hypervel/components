@@ -16,6 +16,11 @@ use Hypervel\Tests\Permission\Fixtures\Models\PartitionedRole;
 use Hypervel\Tests\Permission\Fixtures\Models\PartitionWorkspaceTeam;
 use Hypervel\Tests\Permission\Fixtures\PartitionContext;
 
+use function array_filter;
+use function array_values;
+use function str_contains;
+use function str_starts_with;
+
 class PartitionTeamsTest extends PartitionTestCase
 {
     protected bool $partitionTeams = true;

@@ -6,6 +6,8 @@ namespace Hypervel\Testbench\Foundation;
 
 use Hypervel\Filesystem\Filesystem;
 
+use function array_unique;
+use function array_values;
 use function Hypervel\Testbench\join_paths;
 use function Hypervel\Testbench\testbench_path;
 

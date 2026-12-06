@@ -31,6 +31,18 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputOption;
 use Throwable;
 
+use function array_keys;
+use function array_sum;
+use function basename;
+use function count;
+use function escapeshellarg;
+use function implode;
+use function is_string;
+use function php_uname;
+use function str_repeat;
+use function str_replace;
+use function strtolower;
+
 #[AsCommand(name: 'cache:redis-benchmark')]
 class BenchmarkCommand extends Command
 {

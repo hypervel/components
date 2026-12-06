@@ -37,6 +37,11 @@ use Hypervel\Tests\Data\Fixtures\Transformers\StringToUpperTransformer;
 use Hypervel\Tests\Data\Fixtures\UlarData;
 use stdClass;
 
+use function array_keys;
+use function array_map;
+use function json_encode;
+use function range;
+
 class TransformationTest extends TestCase
 {
     /**

@@ -107,6 +107,14 @@ use Symfony\Component\ErrorHandler\ErrorRenderer\HtmlErrorRenderer;
 use Symfony\Component\VarDumper\Caster\StubCaster;
 use Symfony\Component\VarDumper\Cloner\AbstractCloner;
 
+use function array_key_exists;
+use function array_keys;
+use function class_exists;
+use function date_default_timezone_set;
+use function in_array;
+use function mb_internal_encoding;
+use function parse_url;
+
 class FoundationServiceProvider extends ServiceProvider
 {
     protected Repository $config;

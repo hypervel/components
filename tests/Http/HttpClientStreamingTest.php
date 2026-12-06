@@ -22,8 +22,25 @@ use Swoole\Coroutine\Channel;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function array_unique;
+use function count;
+use function dirname;
+use function end;
+use function fgets;
 use function Hypervel\Coroutine\parallel;
 use function Hypervel\Coroutine\run;
+use function iterator_to_array;
+use function json_decode;
+use function max;
+use function microtime;
+use function min;
+use function preg_match;
+use function str_contains;
+use function str_repeat;
+use function stream_set_timeout;
+use function stream_socket_client;
+use function trim;
+use function usleep;
 
 class HttpClientStreamingTest extends TestCase
 {

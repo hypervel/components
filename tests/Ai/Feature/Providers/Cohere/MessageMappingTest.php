@@ -21,7 +21,9 @@ use Hypervel\Tests\Ai\Fixtures\CohereHelpers;
 use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 
+use function base64_encode;
 use function Hypervel\Ai\agent;
+use function json_decode;
 
 class MessageMappingTest extends TestCase
 {

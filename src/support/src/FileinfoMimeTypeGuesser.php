@@ -21,6 +21,13 @@ use InvalidArgumentException;
 use LogicException;
 use RuntimeException;
 
+use function function_exists;
+use function is_file;
+use function is_readable;
+use function sprintf;
+use function strlen;
+use function substr;
+
 /**
  * Guesses the MIME type using the PECL extension FileInfo.
  */

@@ -24,6 +24,12 @@ use Psr\Http\Message\ServerRequestInterface;
 use SensitiveParameter;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_filter;
+use function implode;
+use function is_string;
+use function json_decode;
+use function str_contains;
+
 class TokenManagementController
 {
     /**

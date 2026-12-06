@@ -14,7 +14,13 @@ use Hypervel\Support\Str;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function array_values;
+use function class_exists;
+use function dirname;
 use function Hypervel\Filesystem\glob_quote;
+use function is_null;
+use function spl_object_id;
+use function str_replace;
 
 class MigrationCreator
 {

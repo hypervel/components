@@ -8,6 +8,8 @@ use Hypervel\Queue\Attributes\WithoutRelations;
 use Hypervel\Support\ClassMetadataCache;
 use ReflectionProperty;
 
+use function array_key_exists;
+
 trait SerializesModels
 {
     use SerializesAndRestoresModelIdentifiers;

@@ -12,6 +12,7 @@ use Hypervel\Http\Response;
 use Hypervel\Tests\TestCase;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class CoroutineIsolationTest extends TestCase
 {

@@ -6,6 +6,11 @@ namespace Hypervel\Database\Eloquent\Casts;
 
 use Hypervel\Support\Attributes\BootOnly;
 
+use function is_float;
+use function is_int;
+use function json_decode;
+use function json_encode;
+
 class Json
 {
     private const int MAXIMUM_NESTING_DEPTH = 512;

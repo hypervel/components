@@ -7,6 +7,12 @@ namespace Hypervel\Database\Query\Processors;
 use Hypervel\Database\Query\Builder;
 use Override;
 
+use function array_map;
+use function array_values;
+use function in_array;
+use function is_numeric;
+use function strtolower;
+
 class MySqlProcessor extends Processor
 {
     // REMOVED: Laravel's deprecated processColumnListing() forwarding is omitted;

@@ -14,7 +14,10 @@ use Mockery;
 use Mockery\MockInterface;
 use UnitEnum;
 
+use function array_map;
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function parse_url;
 
 class Sanctum
 {

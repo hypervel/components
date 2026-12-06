@@ -8,6 +8,8 @@ use Hypervel\Horizon\Contracts\JobRepository;
 use Hypervel\Horizon\Contracts\TagRepository;
 use Hypervel\Horizon\Events\JobDeleted;
 
+use function count;
+
 class MarkJobAsComplete
 {
     /**

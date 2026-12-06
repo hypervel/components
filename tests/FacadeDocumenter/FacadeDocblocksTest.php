@@ -20,6 +20,19 @@ use ReflectionClass;
 use SplFileInfo;
 use Symfony\Component\Process\Process;
 
+use function array_unique;
+use function array_values;
+use function class_exists;
+use function dirname;
+use function json_decode;
+use function preg_match;
+use function preg_quote;
+use function rtrim;
+use function sort;
+use function str_replace;
+use function strlen;
+use function substr;
+
 class FacadeDocblocksTest extends TestCase
 {
     /**

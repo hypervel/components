@@ -17,6 +17,7 @@ use Throwable;
 
 use function Hypervel\Coroutine\go;
 use function Hypervel\Coroutine\run;
+use function usleep;
 
 class SwooleTableSharedStateLockTest extends TestCase
 {

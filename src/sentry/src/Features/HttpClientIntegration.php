@@ -26,6 +26,9 @@ use Sentry\Tracing\SpanContext;
 use Sentry\Tracing\SpanStatus;
 use Throwable;
 
+use function debug_backtrace;
+use function in_array;
+use function microtime;
 use function Sentry\getBaggage;
 use function Sentry\getTraceparent;
 

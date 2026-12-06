@@ -11,6 +11,18 @@ use Monolog\LogRecord;
 use Monolog\Utils;
 use UnexpectedValueException;
 
+use function dirname;
+use function fileinode;
+use function fwrite;
+use function is_dir;
+use function is_resource;
+use function sprintf;
+use function str_starts_with;
+use function stream_set_chunk_size;
+use function strlen;
+use function strpos;
+use function substr;
+
 trait PerformsSafeStreamOperations
 {
     /** @var null|true */

@@ -14,6 +14,13 @@ use Hypervel\SdkGenerator\OpenApi\ReferenceResolver;
 use Hypervel\SdkGenerator\OpenApi\SchemaRegistry;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 
+use function array_keys;
+use function array_map;
+use function in_array;
+use function is_array;
+use function is_string;
+use function str_starts_with;
+
 class TypeSelector
 {
     /** @var array<string, array<int, true>> */

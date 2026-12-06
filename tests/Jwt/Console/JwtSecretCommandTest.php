@@ -13,6 +13,9 @@ use Hypervel\Testing\ParallelTesting;
 use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function file_exists;
+use function file_put_contents;
+
 class JwtSecretCommandTest extends TestCase
 {
     private string $environmentPath;

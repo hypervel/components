@@ -16,6 +16,19 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\InteractsWithTime;
 use RuntimeException;
 
+use function array_slice;
+use function dirname;
+use function hash;
+use function implode;
+use function intval;
+use function is_null;
+use function serialize;
+use function sprintf;
+use function str_split;
+use function strlen;
+use function substr;
+use function unserialize;
+
 class FileStore implements CanFlushLocks, LockProvider, Store
 {
     use InteractsWithTime;

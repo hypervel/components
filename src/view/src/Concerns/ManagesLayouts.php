@@ -9,6 +9,13 @@ use Hypervel\Contracts\View\View;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 
+use function array_key_exists;
+use function array_pop;
+use function hash;
+use function ob_get_clean;
+use function ob_start;
+use function str_replace;
+
 trait ManagesLayouts
 {
     /**

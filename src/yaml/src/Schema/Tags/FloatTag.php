@@ -12,6 +12,16 @@ use Hypervel\Yaml\Serialization\StringifyContext;
 use InvalidArgumentException;
 use OverflowException;
 
+use function in_array;
+use function is_finite;
+use function is_float;
+use function str_contains;
+use function str_ends_with;
+use function str_replace;
+use function strlen;
+use function strpos;
+use function strtolower;
+
 class FloatTag extends ScalarTag
 {
     /** @var array<string, string> */

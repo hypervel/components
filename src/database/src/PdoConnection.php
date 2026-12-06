@@ -21,6 +21,14 @@ use stdClass;
 use Throwable;
 use WeakMap;
 
+use function call_user_func;
+use function count;
+use function is_finite;
+use function is_float;
+use function is_int;
+use function is_resource;
+use function is_string;
+
 class PdoConnection extends Connection
 {
     /**

@@ -15,6 +15,15 @@ use Hypervel\Testbench\Concerns\WithHypervelMigrations;
 use Hypervel\Tests\Passport\Fixtures\UserFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_keys;
+use function base64_encode;
+use function hash;
+use function http_build_query;
+use function parse_str;
+use function parse_url;
+use function rtrim;
+use function strtr;
+
 class AuthorizationCodeGrantWithPkceTest extends PassportTestCase
 {
     use WithHypervelMigrations;

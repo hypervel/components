@@ -30,6 +30,8 @@ use Psr\Clock\ClockInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
 use function date_default_timezone_get;
+use function is_array;
+use function is_string;
 
 class BearerTokenValidator implements AuthorizationValidatorInterface
 {

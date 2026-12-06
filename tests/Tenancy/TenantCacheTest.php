@@ -12,6 +12,8 @@ use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 
+use function ucfirst;
+
 class TenantCacheTest extends TestCase
 {
     use RefreshDatabase;

@@ -12,6 +12,9 @@ use RuntimeException;
 use stdClass;
 use TypeError;
 
+use function array_key_exists;
+use function ucfirst;
+
 class ParallelTestingTest extends TestCase
 {
     private mixed $originalParallelTesting;

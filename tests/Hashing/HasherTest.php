@@ -18,6 +18,9 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\Depends;
 use RuntimeException;
 
+use function password_get_info;
+use function str_repeat;
+
 class HasherTest extends TestCase
 {
     use VerifiesDoubles;

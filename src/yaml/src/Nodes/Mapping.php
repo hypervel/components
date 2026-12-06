@@ -13,6 +13,9 @@ use InvalidArgumentException;
 use IteratorAggregate;
 use OutOfBoundsException;
 
+use function array_key_last;
+use function count;
+
 /** @implements IteratorAggregate<int, Pair> */
 class Mapping extends Collection implements IteratorAggregate
 {

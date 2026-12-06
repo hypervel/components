@@ -8,6 +8,8 @@ use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Mcp\Server\Ui\Enums\Permission;
 use stdClass;
 
+use function array_push;
+
 /**
  * @implements Arrayable<array<string, stdClass>>
  */

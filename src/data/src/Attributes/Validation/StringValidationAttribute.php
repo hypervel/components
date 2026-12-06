@@ -7,6 +7,8 @@ namespace Hypervel\Data\Attributes\Validation;
 use Hypervel\Data\Exceptions\CannotBuildValidationRule;
 use Hypervel\Support\ClassMetadataCache;
 
+use function count;
+
 abstract class StringValidationAttribute extends ValidationAttribute
 {
     /**

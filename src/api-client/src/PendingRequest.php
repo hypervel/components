@@ -32,6 +32,10 @@ use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\StreamInterface;
 use Throwable;
 
+use function func_num_args;
+use function is_a;
+use function sprintf;
+
 /**
  * @template TResource of ApiResource = ApiResource
  * @method static baseUrl(string $url)

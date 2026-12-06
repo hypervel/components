@@ -6,6 +6,15 @@ namespace Hypervel\Prompts\Themes\Default\Concerns;
 
 use Hypervel\Prompts\Prompt;
 
+use function array_filter;
+use function array_merge;
+use function count;
+use function explode;
+use function max;
+use function mb_strwidth;
+use function min;
+use function str_repeat;
+
 trait DrawsBoxes
 {
     use InteractsWithStrings;

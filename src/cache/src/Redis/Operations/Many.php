@@ -8,6 +8,8 @@ use Hypervel\Cache\Redis\Support\Serialization;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
+use function array_map;
+
 /**
  * Retrieve multiple items from the cache by key.
  */

@@ -16,6 +16,8 @@ use Hypervel\Testbench\TestCase;
 use RuntimeException;
 use Throwable;
 
+use function serialize;
+
 class User extends Model
 {
     protected ?string $table = 'users';

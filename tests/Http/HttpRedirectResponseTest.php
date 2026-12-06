@@ -18,6 +18,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Cookie;
 
+use function parse_url;
+
 class HttpRedirectResponseTest extends TestCase
 {
     use VerifiesDoubles;

@@ -8,6 +8,9 @@ use Hypervel\Mcp\Enums\ProtocolHandshake;
 use Hypervel\Mcp\Enums\ProtocolVersion;
 use Hypervel\Tests\TestCase;
 
+use function array_column;
+use function rsort;
+
 class ProtocolVersionTest extends TestCase
 {
     public function testDefinesTheHandshakeForEachProtocolVersionExplicitly(): void

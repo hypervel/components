@@ -15,6 +15,8 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tests\Permission\Fixtures\Models\UserWithoutHasRoles;
 
+use function count;
+
 class CustomPivotTest extends TestCase
 {
     protected function setUp(): void

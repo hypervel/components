@@ -49,6 +49,8 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_column;
+
 class AgentStreamFailoverTest extends TestCase
 {
     #[DataProvider('streamTimeouts')]

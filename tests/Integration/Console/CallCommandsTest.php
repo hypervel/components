@@ -11,6 +11,8 @@ use Hypervel\Support\Facades\Artisan;
 use Hypervel\Testbench\TestCase;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function substr_count;
+
 class CallCommandsTest extends TestCase
 {
     protected function defineEnvironment(ApplicationContract $app): void

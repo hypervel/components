@@ -13,6 +13,9 @@ use Hypervel\Tenancy\Database\Graph\TenantTableNode;
 use Hypervel\Tenancy\Enums\PurgeStrategy;
 use Hypervel\Testbench\TestCase;
 
+use function in_array;
+use function ksort;
+
 abstract class TenantArchiveRowCodecTestCase extends TestCase
 {
     use InteractsWithTenancyDatabases;

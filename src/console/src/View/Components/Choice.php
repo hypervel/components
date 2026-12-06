@@ -7,6 +7,8 @@ namespace Hypervel\Console\View\Components;
 use Hypervel\Console\OutputStyle;
 use Symfony\Component\Console\Question\ChoiceQuestion;
 
+use function array_is_list;
+
 class Choice extends Component
 {
     /**

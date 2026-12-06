@@ -40,6 +40,10 @@ use Hypervel\Support\Collection;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_filter;
+use function array_keys;
+use function array_map;
+
 class PaginationCompilerTest extends TestCase
 {
     public function testListResponseRetainsDefaultErrorWithoutRequiringItToProvideItems(): void

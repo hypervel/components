@@ -16,6 +16,16 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function array_column;
+use function array_merge;
+use function array_reverse;
+use function array_slice;
+use function file_put_contents;
+use function json_decode;
+use function microtime;
+use function sort;
+use function time;
+
 class EntriesRepositoryTest extends TestCase
 {
     use VerifiesDoubles;

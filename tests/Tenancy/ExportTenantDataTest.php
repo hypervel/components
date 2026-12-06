@@ -24,6 +24,8 @@ use JMac\Testing\Matching\Argument;
 use RuntimeException;
 use Throwable;
 
+use function str_repeat;
+
 class ExportTenantDataTest extends TestCase
 {
     use VerifiesDoubles;

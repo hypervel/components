@@ -16,6 +16,8 @@ use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Traits\Conditionable;
 use Hypervel\Support\Traits\Macroable;
 
+use function call_user_func;
+
 class ActivityLogger
 {
     use Conditionable;

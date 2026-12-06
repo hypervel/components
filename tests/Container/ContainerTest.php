@@ -49,7 +49,12 @@ use stdClass;
 use Swoole\Coroutine\CanceledException;
 use TypeError;
 
+use function count;
 use function Hypervel\Coroutine\parallel;
+use function in_array;
+use function spl_object_id;
+use function usleep;
+use function version_compare;
 
 class ContainerTest extends TestCase
 {

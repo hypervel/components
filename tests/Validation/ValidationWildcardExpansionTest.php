@@ -9,6 +9,8 @@ use Hypervel\Translation\ArrayLoader;
 use Hypervel\Translation\Translator;
 use Hypervel\Validation\Validator;
 
+use function rand;
+
 class ValidationWildcardExpansionTest extends TestCase
 {
     public function testLargeArrayWithSimpleRulesAllPass(): void

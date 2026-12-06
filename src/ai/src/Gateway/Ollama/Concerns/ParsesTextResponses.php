@@ -14,6 +14,11 @@ use Hypervel\Ai\Responses\Data\TextUsage;
 use Hypervel\Ai\Responses\Data\ToolCall;
 use Hypervel\Support\Str;
 
+use function array_map;
+use function is_array;
+use function json_decode;
+use function sprintf;
+
 trait ParsesTextResponses
 {
     use DecodesStructuredOutput;

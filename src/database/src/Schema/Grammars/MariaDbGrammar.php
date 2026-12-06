@@ -8,6 +8,10 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Fluent;
 use Override;
 
+use function in_array;
+use function sprintf;
+use function strtolower;
+
 class MariaDbGrammar extends MySqlGrammar
 {
     /**

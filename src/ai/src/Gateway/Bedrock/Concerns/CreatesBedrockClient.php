@@ -22,6 +22,11 @@ use Hypervel\Support\Facades\Http;
 use Psr\Http\Message\RequestInterface;
 use RuntimeException;
 
+use function array_filter;
+use function array_key_exists;
+use function class_exists;
+use function is_callable;
+
 trait CreatesBedrockClient
 {
     use CreatesClient;

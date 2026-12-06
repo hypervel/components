@@ -14,6 +14,9 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Inertia\DeferProp;
 use Hypervel\Testbench\TestCase;
 
+use function serialize;
+use function unserialize;
+
 class LazyTest extends TestCase
 {
     public function testItCreatesAndResolvesDefaultLazyValues(): void

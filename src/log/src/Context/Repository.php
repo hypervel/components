@@ -21,6 +21,21 @@ use RuntimeException;
 use SensitiveParameter;
 use Throwable;
 
+use function array_diff_key;
+use function array_flip;
+use function array_intersect_key;
+use function array_is_list;
+use function array_key_exists;
+use function array_map;
+use function array_pop;
+use function array_replace;
+use function function_exists;
+use function in_array;
+use function is_array;
+use function json_encode;
+use function serialize;
+use function unserialize;
+
 class Repository implements ReplicableContext
 {
     use Conditionable;

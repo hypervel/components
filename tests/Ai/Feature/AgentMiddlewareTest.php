@@ -67,6 +67,16 @@ use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function array_column;
+use function array_filter;
+use function array_map;
+use function array_slice;
+use function array_values;
+use function count;
+use function end;
+use function iterator_to_array;
+use function json_decode;
+
 #[WithConfig('ai.conversations.generate_title', false)]
 #[WithConfig('ai.default', 'anthropic')]
 class AgentMiddlewareTest extends TestCase

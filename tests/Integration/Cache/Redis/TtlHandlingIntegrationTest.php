@@ -10,6 +10,11 @@ use Hypervel\Cache\TagMode;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Cache;
 
+use function reset;
+use function sleep;
+use function time;
+use function unserialize;
+
 /**
  * Integration tests for TTL handling.
  *

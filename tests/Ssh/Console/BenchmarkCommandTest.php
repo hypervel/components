@@ -29,6 +29,16 @@ use RuntimeException;
 use Symfony\Component\Console\Tester\CommandTester;
 use Throwable;
 
+use function array_filter;
+use function array_map;
+use function array_replace;
+use function array_values;
+use function count;
+use function file_put_contents;
+use function is_resource;
+use function json_decode;
+use function stream_wrapper_unregister;
+
 class BenchmarkCommandTest extends TestCase
 {
     use VerifiesDoubles;

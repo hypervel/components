@@ -10,6 +10,11 @@ use Hypervel\SdkGenerator\Exceptions\InvalidOpenApiException;
 use InvalidArgumentException;
 use Psr\Http\Message\UriInterface;
 
+use function in_array;
+use function preg_match;
+use function strrpos;
+use function substr;
+
 class SchemaIndex
 {
     /** @var array<string, SourceTarget> */

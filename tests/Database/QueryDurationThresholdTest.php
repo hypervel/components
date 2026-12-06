@@ -13,6 +13,8 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Testbench\TestCase;
 use PDO;
 
+use function hrtime;
+
 class QueryDurationThresholdTest extends TestCase
 {
     protected ?CarbonImmutable $now = null;

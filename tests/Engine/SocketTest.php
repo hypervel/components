@@ -30,7 +30,14 @@ use Swoole\Coroutine\WaitGroup;
 use Throwable;
 use ValueError;
 
+use function hrtime;
 use function Hypervel\Coroutine\go;
+use function pack;
+use function str_repeat;
+use function strlen;
+use function substr;
+use function swoole_coroutine_socketpair;
+use function usleep;
 
 class SocketTest extends TestCase
 {

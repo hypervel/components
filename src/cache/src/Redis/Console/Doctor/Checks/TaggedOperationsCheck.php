@@ -8,6 +8,9 @@ use BadMethodCallException;
 use Hypervel\Cache\Redis\Console\Doctor\CheckResult;
 use Hypervel\Cache\Redis\Console\Doctor\DoctorContext;
 
+use function count;
+use function is_array;
+
 /**
  * Tests tagged cache operations: tagged put, get, flush.
  *

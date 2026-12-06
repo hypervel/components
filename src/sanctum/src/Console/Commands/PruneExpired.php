@@ -10,6 +10,7 @@ use Hypervel\Database\Query\Grammars\MySqlGrammar;
 use Hypervel\Sanctum\Sanctum;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function filter_var;
 use function Hypervel\Support\now;
 
 #[AsCommand(name: 'sanctum:prune-expired')]

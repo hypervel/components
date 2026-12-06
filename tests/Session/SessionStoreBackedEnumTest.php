@@ -10,6 +10,8 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use SessionHandlerInterface;
 
+use function serialize;
+
 enum SessionKey: string
 {
     case User = 'user';

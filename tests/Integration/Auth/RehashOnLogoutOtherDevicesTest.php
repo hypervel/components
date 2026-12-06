@@ -15,6 +15,8 @@ use Hypervel\Tests\Integration\Auth\Fixtures\AuthTestUser;
 use Override;
 use Symfony\Component\HttpFoundation\Response;
 
+use function password_hash;
+
 #[WithMigration]
 class RehashOnLogoutOtherDevicesTest extends TestCase
 {

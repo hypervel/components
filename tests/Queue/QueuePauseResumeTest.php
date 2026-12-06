@@ -26,6 +26,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use UnitEnum;
 
+use function count;
+use function in_array;
+
 class QueuePauseResumeTest extends TestCase
 {
     use VerifiesDoubles;

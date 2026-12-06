@@ -17,7 +17,22 @@ use ReflectionMethod;
 use ReflectionNamedType;
 use SplFileObject;
 
+use function array_filter;
+use function array_map;
+use function class_exists;
+use function count;
+use function get_class;
+use function get_class_methods;
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function is_dir;
+use function is_string;
+use function is_subclass_of;
+use function ltrim;
+use function preg_match;
+use function str_contains;
+use function str_replace;
+use function trim;
 
 class ModelInspector
 {

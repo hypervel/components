@@ -11,6 +11,20 @@ use Hypervel\Grpc\StatusCode;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function array_replace;
+use function fwrite;
+use function implode;
+use function is_string;
+use function ltrim;
+use function pack;
+use function str_repeat;
+use function str_starts_with;
+use function stream_get_contents;
+use function stream_set_timeout;
+use function stream_socket_client;
+use function strlen;
+use function strtolower;
+
 class PreflightTest extends GrpcIntegrationTestCase
 {
     public function testRejectsHttpOneBeforeGrpcMediaTypeHandling(): void

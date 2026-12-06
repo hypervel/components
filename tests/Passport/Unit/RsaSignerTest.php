@@ -13,6 +13,15 @@ use Lcobucci\JWT\Signer\Key\InMemory;
 use Lcobucci\JWT\Signer\Rsa\Sha256;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_keys;
+use function base64_decode;
+use function openssl_pkey_export;
+use function openssl_pkey_get_details;
+use function openssl_pkey_get_private;
+use function openssl_pkey_new;
+use function strlen;
+use function strtr;
+
 class RsaSignerTest extends TestCase
 {
     /**

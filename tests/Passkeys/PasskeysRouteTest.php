@@ -11,6 +11,11 @@ use Hypervel\Auth\Middleware\UseGuard;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Testbench\Attributes\WithConfig;
 
+use function array_any;
+use function dirname;
+use function is_string;
+use function str_starts_with;
+
 class PasskeysRouteTest extends TestCase
 {
     #[WithConfig('passkeys.guard', 'admin')]

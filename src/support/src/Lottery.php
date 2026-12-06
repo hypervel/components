@@ -7,6 +7,10 @@ namespace Hypervel\Support;
 use Hypervel\Support\Attributes\TestsOnly;
 use RuntimeException;
 
+use function array_key_exists;
+use function is_float;
+use function random_int;
+
 class Lottery
 {
     /**

@@ -12,6 +12,11 @@ use Psr\Log\LoggerInterface;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_keys;
+use function error_log;
+use function hrtime;
+use function max;
+
 class Timer
 {
     public const string STOP = 'stop';

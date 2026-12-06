@@ -11,6 +11,9 @@ use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
 use JsonSerializable;
 
+use function acos;
+use function json_encode;
+
 class JsonResponseTest extends TestCase
 {
     public function testResponseWithInvalidJsonThrowsException(): void

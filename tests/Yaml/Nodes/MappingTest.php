@@ -23,6 +23,11 @@ use InvalidArgumentException;
 use OutOfBoundsException;
 use OverflowException;
 
+use function array_keys;
+use function array_map;
+use function iterator_to_array;
+use function strtolower;
+
 class MappingTest extends TestCase
 {
     public function testSingleKeyAccessPreservesYamlTypesAndLiteralDots(): void

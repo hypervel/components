@@ -15,6 +15,25 @@ use Hypervel\Support\Fluent;
 use Override;
 use RuntimeException;
 
+use function array_diff;
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_values;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_string;
+use function preg_match;
+use function preg_replace;
+use function sprintf;
+use function strcasecmp;
+use function strtolower;
+use function ucfirst;
+use function version_compare;
+
 class SQLiteGrammar extends Grammar
 {
     /**

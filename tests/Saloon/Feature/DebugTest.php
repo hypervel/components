@@ -31,6 +31,9 @@ use Symfony\Component\VarDumper\Cloner\VarCloner;
 use Symfony\Component\VarDumper\Dumper\CliDumper;
 use Symfony\Component\VarDumper\VarDumper;
 
+use function rewind;
+use function stream_get_contents;
+
 // Connectors are read-only, so connector debuggers are registered on the pending request from the connector's boot
 // method, and the default dumpers are enabled on the request.
 class DebugTest extends TestCase

@@ -15,6 +15,9 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\TenancyManager;
 
+use function class_exists;
+use function is_a;
+
 class PermissionIntegration
 {
     /**

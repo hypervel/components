@@ -37,7 +37,18 @@ use Hypervel\Support\Queue\Concerns\ResolvesQueueRoutes;
 use InvalidArgumentException;
 use UnitEnum;
 
+use function array_filter;
+use function array_map;
+use function array_search;
+use function array_slice;
+use function array_values;
+use function call_user_func;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_string;
 
 /**
  * @mixin QueueContract

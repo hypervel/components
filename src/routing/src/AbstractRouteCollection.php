@@ -17,6 +17,17 @@ use Symfony\Component\Routing\Matcher\Dumper\CompiledUrlMatcherDumper;
 use Symfony\Component\Routing\RouteCollection as SymfonyRouteCollection;
 use Traversable;
 
+use function array_diff;
+use function array_filter;
+use function array_keys;
+use function array_unique;
+use function array_values;
+use function count;
+use function implode;
+use function is_null;
+use function sprintf;
+use function str_ends_with;
+
 abstract class AbstractRouteCollection implements Countable, IteratorAggregate, RouteCollectionInterface
 {
     /**

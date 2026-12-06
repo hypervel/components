@@ -8,6 +8,9 @@ use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Saloon\OAuthAccount;
 
+use function hash;
+use function serialize;
+
 final readonly class OAuthAccountIdentity
 {
     public string $key;

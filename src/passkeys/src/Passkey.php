@@ -12,6 +12,8 @@ use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Passkeys\Contracts\PasskeyUser;
 use Hypervel\Passkeys\Support\Aaguids;
 
+use function is_string;
+
 /**
  * @mixin Builder<Passkey>
  *

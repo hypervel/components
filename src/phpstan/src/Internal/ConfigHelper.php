@@ -49,9 +49,13 @@ use UnitEnum;
 
 use function array_all;
 use function array_any;
+use function count;
 use function in_array;
 use function sprintf;
+use function str_starts_with;
 use function strtolower;
+use function substr;
+use function ucfirst;
 
 /** @internal */
 #[AutowiredService]

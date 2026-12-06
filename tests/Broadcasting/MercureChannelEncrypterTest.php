@@ -14,6 +14,11 @@ use Jose\Component\Encryption\Algorithm\KeyEncryption\Dir;
 use Jose\Component\Encryption\JWEDecrypter;
 use Jose\Component\Encryption\Serializer\CompactSerializer;
 
+use function base64_decode;
+use function hash;
+use function hash_hkdf;
+use function strtr;
+
 class MercureChannelEncrypterTest extends TestCase
 {
     /**

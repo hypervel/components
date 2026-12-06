@@ -14,6 +14,19 @@ use Hypervel\Engine\Coroutine;
 use Hypervel\Support\Str;
 use ReflectionClass;
 
+use function array_flip;
+use function array_intersect_key;
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function count;
+use function get_class;
+use function in_array;
+use function mb_check_encoding;
+use function str_contains;
+use function str_starts_with;
+use function strcasecmp;
+
 trait GuardsAttributes
 {
     /**

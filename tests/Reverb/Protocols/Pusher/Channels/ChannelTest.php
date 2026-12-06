@@ -30,6 +30,8 @@ use JMac\Testing\Matching\Argument;
 use RuntimeException;
 use Swoole\Coroutine\Channel as CoroutineChannel;
 
+use function array_replace;
+use function array_slice;
 use function Hypervel\Coroutine\go;
 
 class ChannelTest extends ReverbTestCase

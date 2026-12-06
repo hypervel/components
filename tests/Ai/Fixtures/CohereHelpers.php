@@ -8,6 +8,11 @@ use GuzzleHttp\Promise\PromiseInterface;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\Fixtures\Agents\AssistantAgent;
 
+use function array_map;
+use function implode;
+use function is_array;
+use function json_encode;
+
 trait CohereHelpers
 {
     /**

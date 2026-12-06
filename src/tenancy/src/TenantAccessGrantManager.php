@@ -18,6 +18,8 @@ use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantAccessGrant;
 use Hypervel\Tenancy\Support\ModelPersistence;
 
+use function in_array;
+
 class TenantAccessGrantManager
 {
     /**

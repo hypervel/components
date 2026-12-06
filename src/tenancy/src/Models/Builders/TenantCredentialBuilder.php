@@ -6,6 +6,8 @@ namespace Hypervel\Tenancy\Models\Builders;
 
 use Hypervel\Database\Eloquent\Model;
 
+use function array_key_exists;
+
 /**
  * @template TModel of Model
  * @extends TenantEloquentBuilder<TModel>

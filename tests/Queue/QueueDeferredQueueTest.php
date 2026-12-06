@@ -36,7 +36,9 @@ use JMac\Testing\Matching\Argument;
 use RuntimeException;
 use Throwable;
 
+use function func_get_args;
 use function Hypervel\Coroutine\run;
+use function json_encode;
 
 class QueueDeferredQueueTest extends TestCase
 {

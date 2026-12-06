@@ -27,6 +27,8 @@ use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Tenancy\TestCase;
 
+use function strtolower;
+
 #[RequiresDatabase('sqlite')]
 class TenantImporterCollationTest extends TestCase
 {

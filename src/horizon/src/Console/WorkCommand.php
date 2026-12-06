@@ -6,6 +6,8 @@ namespace Hypervel\Horizon\Console;
 
 use Hypervel\Queue\Console\WorkCommand as BaseWorkCommand;
 
+use function ignore_user_abort;
+
 class WorkCommand extends BaseWorkCommand
 {
     /**

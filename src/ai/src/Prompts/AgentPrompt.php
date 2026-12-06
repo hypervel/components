@@ -22,6 +22,9 @@ use Hypervel\Support\Str;
 use Laravel\SerializableClosure\SerializableClosure;
 use Throwable;
 
+use function get_mangled_object_vars;
+use function is_array;
+
 class AgentPrompt extends Prompt
 {
     public readonly Agent $agent;

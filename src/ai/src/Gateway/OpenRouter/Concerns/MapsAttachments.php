@@ -24,6 +24,11 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Storage;
 use InvalidArgumentException;
 
+use function array_filter;
+use function base64_encode;
+use function in_array;
+use function str_starts_with;
+
 trait MapsAttachments
 {
     use ResolvesDocumentFilenames;

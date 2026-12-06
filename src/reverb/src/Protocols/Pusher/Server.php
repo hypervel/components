@@ -24,6 +24,14 @@ use Hypervel\Support\Str;
 use JsonException;
 use Throwable;
 
+use function in_array;
+use function is_array;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function json_last_error;
+use function parse_url;
+
 class Server
 {
     /**

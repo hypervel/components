@@ -13,6 +13,11 @@ use Hypervel\Telescope\Telescope;
 use Psr\Log\LogLevel;
 use Throwable;
 
+use function is_object;
+use function is_scalar;
+use function method_exists;
+use function strtr;
+
 class LogWatcher extends Watcher
 {
     /**

@@ -18,6 +18,9 @@ use Hypervel\Mcp\Transport\JsonRpcRequest;
 use Hypervel\Mcp\Transport\JsonRpcResponse;
 use InvalidArgumentException;
 
+use function is_iterable;
+use function is_string;
+
 class GetPrompt implements Method
 {
     use InteractsWithResponses;

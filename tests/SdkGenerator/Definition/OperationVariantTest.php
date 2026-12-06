@@ -14,6 +14,8 @@ use Hypervel\SdkGenerator\OpenApi\SourceKind;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+
 class OperationVariantTest extends TestCase
 {
     public function testWatchVariantRetainsFixedValuesAndMediaWithoutChangingTheResponseMapping(): void

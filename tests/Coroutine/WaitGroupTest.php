@@ -10,6 +10,8 @@ use Hypervel\Tests\TestCase;
 use Swoole\Coroutine;
 use Swoole\Coroutine\CanceledException;
 
+use function count;
+
 class WaitGroupTest extends TestCase
 {
     public function testWaitAgain(): void

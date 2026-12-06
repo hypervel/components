@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Prompts;
 
+use function is_array;
+
 class Key
 {
     public const string UP = "\e[A";

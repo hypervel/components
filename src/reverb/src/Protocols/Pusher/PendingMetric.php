@@ -6,6 +6,9 @@ namespace Hypervel\Reverb\Protocols\Pusher;
 
 use Hypervel\Reverb\Application;
 
+use function count;
+use function max;
+
 class PendingMetric
 {
     /**

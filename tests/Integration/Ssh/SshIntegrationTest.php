@@ -38,7 +38,36 @@ use Hypervel\Tests\Ssh\TestCase;
 use ReflectionMethod;
 use ReflectionProperty;
 
+use function array_keys;
+use function basename;
+use function bin2hex;
+use function clearstatcache;
+use function error_reporting;
+use function escapeshellarg;
+use function fgets;
+use function file_exists;
+use function file_put_contents;
+use function fwrite;
+use function hash;
+use function hrtime;
 use function Hypervel\Coroutine\parallel;
+use function is_resource;
+use function random_bytes;
+use function restore_error_handler;
+use function set_error_handler;
+use function setlocale;
+use function shell_exec;
+use function sort;
+use function ssh2_send_eof;
+use function str_repeat;
+use function stream_get_contents;
+use function stream_set_timeout;
+use function stream_socket_client;
+use function strlen;
+use function touch;
+use function trigger_error;
+use function trim;
+use function usleep;
 
 class SshIntegrationTest extends TestCase
 {

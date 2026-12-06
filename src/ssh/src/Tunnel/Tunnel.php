@@ -10,6 +10,12 @@ use Hypervel\Database\ConnectionResolver;
 use Hypervel\Ssh\Exceptions\SshException;
 use Throwable;
 
+use function fread;
+use function fwrite;
+use function is_resource;
+use function strlen;
+use function substr;
+
 class Tunnel
 {
     /**

@@ -18,6 +18,16 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function array_filter;
+use function basename;
+use function count;
+use function implode;
+use function is_string;
+use function round;
+use function str_starts_with;
+use function trim;
+use function ucfirst;
+
 #[AsCommand(name: 'telescope:show')]
 class ShowCommand extends Command
 {

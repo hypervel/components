@@ -8,6 +8,8 @@ use Hypervel\JmesPath\Exceptions\EvaluationException;
 use Hypervel\JmesPath\Expression;
 use Hypervel\Tests\TestCase;
 
+use function json_decode;
+
 class CompilerTest extends TestCase
 {
     public function testFlattenOfANonArrayIsNull(): void

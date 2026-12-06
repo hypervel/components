@@ -21,6 +21,10 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use UnexpectedValueException;
 
+use function dirname;
+use function str_contains;
+use function str_replace;
+
 class DomainResourcesTest extends TestCase
 {
     use VerifiesDoubles;

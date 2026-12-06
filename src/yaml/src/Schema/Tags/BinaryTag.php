@@ -9,6 +9,14 @@ use Hypervel\Yaml\Nodes\Scalar;
 use Hypervel\Yaml\Parsing\ParseContext;
 use Hypervel\Yaml\Serialization\StringifyContext;
 
+use function base64_decode;
+use function base64_encode;
+use function chunk_split;
+use function max;
+use function rtrim;
+use function strlen;
+use function strtr;
+
 class BinaryTag extends StringTag
 {
     /**

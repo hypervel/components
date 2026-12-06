@@ -17,7 +17,15 @@ use Hypervel\Contracts\Cache\RawReadable;
 use Hypervel\Contracts\Cache\Store;
 use UnitEnum;
 
+use function array_key_exists;
+use function array_map;
+use function array_values;
+use function func_get_args;
 use function Hypervel\Support\enum_value;
+use function is_array;
+use function is_object;
+use function serialize;
+use function sprintf;
 
 class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvider, RawReadable
 {

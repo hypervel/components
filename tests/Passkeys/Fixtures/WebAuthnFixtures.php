@@ -21,6 +21,19 @@ use Webauthn\PublicKeyCredentialUserEntity;
 use Webauthn\TrustPath\EmptyTrustPath;
 use Webauthn\U2FPublicKey;
 
+use function chr;
+use function hash;
+use function is_array;
+use function is_string;
+use function json_encode;
+use function openssl_pkey_get_details;
+use function openssl_pkey_get_private;
+use function openssl_sign;
+use function pack;
+use function parse_url;
+use function random_bytes;
+use function str_pad;
+
 trait WebAuthnFixtures
 {
     /**

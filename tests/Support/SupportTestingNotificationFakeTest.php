@@ -18,7 +18,10 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\ExpectationFailedException;
 
+use function array_column;
+use function get_class;
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class SupportTestingNotificationFakeTest extends TestCase
 {

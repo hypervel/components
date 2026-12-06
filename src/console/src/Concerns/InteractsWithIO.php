@@ -20,6 +20,15 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Question\ChoiceQuestion;
 use Symfony\Component\Console\Question\Question;
 
+use function count;
+use function is_callable;
+use function is_countable;
+use function is_int;
+use function is_iterable;
+use function is_null;
+use function str_repeat;
+use function strip_tags;
+
 trait InteractsWithIO
 {
     /**

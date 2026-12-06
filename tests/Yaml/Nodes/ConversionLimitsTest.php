@@ -16,6 +16,9 @@ use Hypervel\Yaml\Schema;
 use Hypervel\Yaml\Yaml;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_slice;
+use function implode;
+
 class ConversionLimitsTest extends TestCase
 {
     #[DataProvider('objectConversionLimits')]

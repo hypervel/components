@@ -17,6 +17,19 @@ use Laravel\SerializableClosure\SerializableClosure;
 use RuntimeException;
 use Throwable;
 
+use function array_keys;
+use function count;
+use function crc32;
+use function file_put_contents;
+use function hash;
+use function is_null;
+use function max;
+use function microtime;
+use function round;
+use function serialize;
+use function str_starts_with;
+use function unserialize;
+
 class SwooleStore implements CanFlushLocks, LockProvider, Store
 {
     public const string EVICTION_POLICY_LRU = 'lru';

@@ -16,6 +16,14 @@ use ReflectionMethod;
 use SplFileInfo;
 use Symfony\Component\Finder\Finder;
 
+use function array_filter;
+use function basename;
+use function call_user_func;
+use function is_subclass_of;
+use function str_replace;
+use function trim;
+use function ucfirst;
+
 class DiscoverEvents
 {
     /**

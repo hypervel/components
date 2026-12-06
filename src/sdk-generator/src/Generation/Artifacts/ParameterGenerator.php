@@ -18,6 +18,10 @@ use Nette\PhpGenerator\PhpNamespace;
 use Psr\Http\Message\StreamInterface;
 use stdClass;
 
+use function array_diff_key;
+use function array_fill_keys;
+use function sprintf;
+
 class ParameterGenerator
 {
     /**

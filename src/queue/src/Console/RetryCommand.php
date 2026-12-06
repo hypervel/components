@@ -28,6 +28,22 @@ use RuntimeException;
 use stdClass;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function array_filter;
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function count;
+use function explode;
+use function is_null;
+use function is_object;
+use function json_decode;
+use function json_encode;
+use function method_exists;
+use function preg_match;
+use function range;
+use function str_starts_with;
+use function unserialize;
+
 #[AsCommand(name: 'queue:retry')]
 class RetryCommand extends Command
 {

@@ -14,6 +14,14 @@ use League\OAuth2\Server\Exception\OAuthServerException;
 use League\OAuth2\Server\Exception\UniqueTokenIdentifierConstraintViolationException;
 use League\OAuth2\Server\Repositories\DeviceCodeRepositoryInterface;
 
+use function array_intersect;
+use function array_map;
+use function is_null;
+use function str_replace;
+use function str_starts_with;
+use function strtolower;
+use function strtoupper;
+
 class DeviceCodeRepository implements DeviceCodeRepositoryInterface
 {
     use PersistsTokens;

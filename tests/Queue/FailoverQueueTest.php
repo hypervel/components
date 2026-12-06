@@ -46,8 +46,12 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 use UnitEnum;
 
+use function array_map;
+use function count;
 use function Hypervel\Coroutine\parallel;
 use function Hypervel\Support\enum_value;
+use function is_object;
+use function usleep;
 
 class FailoverQueueTest extends TestCase
 {

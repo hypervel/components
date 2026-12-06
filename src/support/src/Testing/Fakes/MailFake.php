@@ -25,7 +25,14 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Assert as PHPUnit;
 use UnitEnum;
 
+use function count;
+use function get_class;
 use function Hypervel\Support\enum_value;
+use function is_array;
+use function is_int;
+use function is_null;
+use function is_string;
+use function sprintf;
 
 class MailFake implements Factory, Fake, Mailer, MailQueue
 {

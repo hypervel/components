@@ -14,6 +14,14 @@ use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 use UnexpectedValueException;
 
+use function array_filter;
+use function array_key_exists;
+use function array_merge;
+use function array_values;
+use function is_array;
+use function method_exists;
+use function ucfirst;
+
 #[AsCommand(name: 'db')]
 class DbCommand extends Command
 {

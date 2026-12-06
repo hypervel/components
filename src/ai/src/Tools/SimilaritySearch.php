@@ -16,6 +16,8 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use InvalidArgumentException;
 
+use function is_array;
+
 class SimilaritySearch implements Approvable, Tool, Transient
 {
     use InteractsWithApprovals;

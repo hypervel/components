@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Ai\Gateway\Concerns;
 
+use function intdiv;
+use function pack;
+use function strlen;
+
 trait WrapsPcmAudio
 {
     /**

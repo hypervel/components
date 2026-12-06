@@ -14,6 +14,8 @@ use Hypervel\Ssh\Exceptions\OperationCancelledException;
 use Hypervel\Tests\Integration\Ssh\Concerns\InteractsWithSshServer;
 use Hypervel\Tests\Ssh\TestCase;
 
+use function str_contains;
+
 class AsyncOperationTest extends TestCase
 {
     use InteractsWithRedis;

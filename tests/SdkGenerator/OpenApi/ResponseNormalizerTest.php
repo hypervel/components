@@ -12,6 +12,8 @@ use Hypervel\SdkGenerator\OpenApi\Normalization\ResponseNormalizer;
 use Hypervel\Tests\SdkGenerator\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_keys;
+
 class ResponseNormalizerTest extends TestCase
 {
     public function testDeclarationDiscoveryDoesNotLoadUnselectedResponses(): void

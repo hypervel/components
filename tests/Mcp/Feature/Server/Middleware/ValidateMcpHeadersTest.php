@@ -12,6 +12,8 @@ use Hypervel\Tests\Mcp\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function array_column;
+use function base64_encode;
 use function Hypervel\Tests\Mcp\Fixtures\callToolMessage;
 use function Hypervel\Tests\Mcp\Fixtures\initializeMessage;
 use function Hypervel\Tests\Mcp\Fixtures\listToolsMessage;

@@ -11,6 +11,8 @@ use Hypervel\Ai\Enums\Lab;
 use Hypervel\Ai\Promptable;
 use Hypervel\Tests\Ai\Fixtures\Tools\FixedNumberGenerator;
 
+use function is_string;
+
 class ProviderOptionsWithToolsAgent implements Agent, HasProviderOptions, HasTools
 {
     use Promptable;

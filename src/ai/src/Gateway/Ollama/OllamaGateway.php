@@ -27,6 +27,10 @@ use Hypervel\Ai\Responses\Data\Usage;
 use Hypervel\Ai\Responses\EmbeddingsResponse;
 use Hypervel\Contracts\Events\Dispatcher;
 
+use function array_filter;
+use function array_merge;
+use function sprintf;
+
 class OllamaGateway implements EmbeddingGateway, StepTextGateway
 {
     use BuildsTextRequests;

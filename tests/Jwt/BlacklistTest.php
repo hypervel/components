@@ -17,6 +17,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function strtotime;
+
 class BlacklistTest extends TestCase
 {
     use VerifiesDoubles;

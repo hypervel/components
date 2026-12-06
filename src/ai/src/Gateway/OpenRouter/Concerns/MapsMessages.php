@@ -8,6 +8,8 @@ use Hypervel\Ai\Gateway\OpenAiCompatible\Concerns\MapsChatCompletionMessages;
 use Hypervel\Ai\Messages\AssistantMessage;
 use Hypervel\Ai\Messages\Message;
 
+use function array_key_last;
+
 trait MapsMessages
 {
     use MapsChatCompletionMessages {

@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Foundation;
 use Hypervel\Foundation\Application;
 use Hypervel\Tests\TestCase;
 
+use function putenv;
+
 class ApplicationRunningInConsoleTest extends TestCase
 {
     private ?array $originalArgv = null;

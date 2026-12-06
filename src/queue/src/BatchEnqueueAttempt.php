@@ -7,6 +7,9 @@ namespace Hypervel\Queue;
 use Closure;
 use Throwable;
 
+use function array_fill_keys;
+use function array_keys;
+
 /**
  * An unmarked offset is definitely unsent and can be withdrawn. Mark uncertain
  * sends before calling the transport so a lost reply cannot finish the batch early.

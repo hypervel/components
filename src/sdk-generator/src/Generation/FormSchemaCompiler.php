@@ -16,6 +16,12 @@ use Hypervel\SdkGenerator\OpenApi\ReferenceResolver;
 use Hypervel\SdkGenerator\OpenApi\SchemaResolver;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 
+use function array_diff;
+use function array_intersect_key;
+use function array_keys;
+use function array_map;
+use function array_values;
+
 class FormSchemaCompiler
 {
     /**

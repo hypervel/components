@@ -8,6 +8,8 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tests\Cache\Redis\RedisCacheTestCase;
 use JMac\Testing\Matching\Argument;
 
+use function serialize;
+
 /**
  * Tests for the Add operation (intersection tags).
  *

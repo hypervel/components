@@ -37,6 +37,14 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Throwable;
 
+use function array_column;
+use function array_fill;
+use function array_map;
+use function array_merge;
+use function class_exists;
+use function count;
+use function range;
+
 class TurbopufferEngineTest extends TestCase
 {
     /**

@@ -8,6 +8,11 @@ use InvalidArgumentException;
 use UnitEnum;
 
 use function Hypervel\Support\enum_value;
+use function is_int;
+use function is_null;
+use function is_object;
+use function is_string;
+use function method_exists;
 
 trait InteractsWithDictionary
 {

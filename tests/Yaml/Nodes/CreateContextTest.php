@@ -27,6 +27,10 @@ use OverflowException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 
+use function array_map;
+use function count;
+use function iterator_to_array;
+
 class CreateContextTest extends TestCase
 {
     public function testNativeValuesSelectTypedNodesWithoutConflatingEmptyMapsAndLists(): void

@@ -21,6 +21,8 @@ use Hypervel\Yaml\Schema\Tags\NullTag;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SplObjectStorage;
 
+use function iterator_to_array;
+
 class CollectionTagTest extends TestCase
 {
     #[DataProvider('collectionClasses')]

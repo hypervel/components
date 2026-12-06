@@ -7,6 +7,8 @@ namespace Hypervel\Log\Context;
 use Hypervel\Contracts\Log\ContextLogProcessor as ContextLogProcessorContract;
 use Monolog\LogRecord;
 
+use function array_replace;
+
 class ContextLogProcessor implements ContextLogProcessorContract
 {
     /**

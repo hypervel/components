@@ -24,7 +24,22 @@ use Hypervel\Support\StrCache;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function array_key_exists;
+use function count;
+use function explode;
+use function func_get_args;
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function is_a;
+use function is_array;
+use function is_null;
+use function is_numeric;
+use function is_string;
+use function preg_replace;
+use function sprintf;
+use function str_contains;
+use function str_starts_with;
+use function strtolower;
 
 /**
  * Unlike Laravel, this declares no `@mixin Builder`: Builder is its only user, and the bare mixin made

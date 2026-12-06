@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Cookie;
 
+use function hash_hmac;
+use function str_starts_with;
+use function substr;
+
 class CookieValuePrefix
 {
     /**

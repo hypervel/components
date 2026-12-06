@@ -7,6 +7,8 @@ namespace Hypervel\Data\Concerns;
 use Hypervel\Data\Support\Wrapping\Wrap;
 use Hypervel\Data\Support\Wrapping\WrapType;
 
+use function method_exists;
+
 trait WrappableData
 {
     protected ?Wrap $wrap = null;

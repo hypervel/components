@@ -54,6 +54,8 @@ use Hypervel\Tests\Integration\Http\Fixtures\Subscription;
 use LogicException;
 use Symfony\Component\HttpFoundation\Response;
 
+use function json_decode;
+
 class ResourceTest extends TestCase
 {
     public function testResourceMayBeConvertedToArray(): void

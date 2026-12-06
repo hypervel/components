@@ -8,6 +8,10 @@ use GuzzleHttp\Promise\PromiseInterface;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\Fixtures\Agents\AssistantAgent;
 
+use function array_filter;
+use function array_map;
+use function implode;
+
 trait OllamaHelpers
 {
     /**

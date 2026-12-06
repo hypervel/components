@@ -8,6 +8,10 @@ use Hypervel\Http\Client\Destinations\PublicDestinationPolicy;
 use Hypervel\Http\Client\Destinations\ResolvedDestination;
 use Psr\Http\Message\UriInterface;
 
+use function filter_var;
+use function in_array;
+use function usleep;
+
 class FakeDestinationPolicy extends PublicDestinationPolicy
 {
     /**

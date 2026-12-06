@@ -18,6 +18,8 @@ use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function Hypervel\Tests\Ai\Fixtures\fakeOpenAiResponse;
+use function in_array;
+use function json_decode;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';
 

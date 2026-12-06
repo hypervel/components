@@ -8,6 +8,10 @@ use Hypervel\Http\Exceptions\HttpResponseException;
 use Symfony\Component\HttpFoundation\HeaderBag;
 use Throwable;
 
+use function func_get_args;
+use function function_exists;
+use function is_string;
+
 trait ResponseTrait
 {
     /**

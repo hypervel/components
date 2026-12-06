@@ -28,6 +28,16 @@ use RuntimeException;
 use Throwable;
 use WeakMap;
 
+use function class_exists;
+use function file_exists;
+use function is_array;
+use function is_callable;
+use function is_file;
+use function is_iterable;
+use function is_null;
+use function is_string;
+use function realpath;
+
 class ApplicationBuilder
 {
     /**

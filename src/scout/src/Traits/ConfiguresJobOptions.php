@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Scout\Traits;
 
+use function method_exists;
+
 trait ConfiguresJobOptions
 {
     /**

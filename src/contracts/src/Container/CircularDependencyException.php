@@ -7,6 +7,10 @@ namespace Hypervel\Contracts\Container;
 use Exception;
 use Psr\Container\ContainerExceptionInterface;
 
+use function array_unshift;
+use function implode;
+use function in_array;
+
 class CircularDependencyException extends Exception implements ContainerExceptionInterface
 {
     /**

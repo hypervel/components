@@ -12,6 +12,12 @@ use RuntimeException;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Process\Process;
 
+use function dirname;
+use function glob;
+use function json_encode;
+use function str_replace;
+use function strpos;
+
 class GenerateCommandTest extends TestCase
 {
     public function testDryRunDiffGenerationAndCheckUseDistinctExitCodes(): void

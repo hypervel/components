@@ -14,6 +14,7 @@ use Hypervel\Tests\TestCase;
 use RuntimeException;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class DatabaseEloquentRelationNoConstraintsTest extends TestCase
 {

@@ -50,6 +50,31 @@ use InvalidArgumentException;
 use SensitiveParameter;
 use Throwable;
 
+use function array_pad;
+use function array_reverse;
+use function bin2hex;
+use function ceil;
+use function count;
+use function explode;
+use function feof;
+use function fread;
+use function fwrite;
+use function hrtime;
+use function implode;
+use function is_int;
+use function is_resource;
+use function is_string;
+use function min;
+use function random_bytes;
+use function rtrim;
+use function sprintf;
+use function str_ends_with;
+use function stream_get_meta_data;
+use function stream_set_blocking;
+use function stream_set_timeout;
+use function strlen;
+use function substr;
+
 class Connection
 {
     use DispatchesSshEvents;

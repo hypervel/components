@@ -13,6 +13,10 @@ use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
+use function hash;
+use function readfile;
+use function time;
+
 class CacheTest extends TestCase
 {
     public function testItCanGenerateDefinitionViaStaticMethod(): void

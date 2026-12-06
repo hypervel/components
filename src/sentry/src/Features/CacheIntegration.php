@@ -41,6 +41,18 @@ use Sentry\Tracing\SpanContext;
 use Sentry\Tracing\SpanStatus;
 use Throwable;
 
+use function array_key_last;
+use function array_map;
+use function array_merge;
+use function array_pop;
+use function array_unique;
+use function count;
+use function implode;
+use function is_string;
+use function microtime;
+use function rtrim;
+use function strtoupper;
+
 class CacheIntegration extends Feature
 {
     use WorksWithSpans;

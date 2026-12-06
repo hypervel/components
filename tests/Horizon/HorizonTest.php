@@ -10,7 +10,9 @@ use Hypervel\Horizon\Horizon;
 use Hypervel\Horizon\HorizonServiceProvider;
 use Hypervel\Testbench\TestCase;
 
+use function array_column;
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class HorizonTest extends TestCase
 {

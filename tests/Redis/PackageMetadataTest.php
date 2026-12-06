@@ -11,6 +11,14 @@ use Hypervel\Tests\TestCase;
 use JsonException;
 use ReflectionClass;
 
+use function array_count_values;
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function json_decode;
+use function preg_match_all;
+use function trim;
+
 class PackageMetadataTest extends TestCase
 {
     /**
@@ -132,7 +140,7 @@ class PackageMetadataTest extends TestCase
         $connection = new ReflectionClass(RedisConnection::class);
         $docblock = $connection->getDocComment();
         $this->assertIsString($docblock);
-        $docblock = strtolower($docblock);
+        $docblock = \strtolower($docblock);
 
         foreach (['reset', 'subscribe', 'psubscribe', 'ssubscribe'] as $command) {
             $this->assertStringNotContainsString(" {$command}(", $docblock);
@@ -150,7 +158,7 @@ class PackageMetadataTest extends TestCase
         $ignored = array_map('strtolower', $ignoredMethod->invoke(null));
 
         foreach (['reset', 'ssubscribe'] as $method) {
-            $this->assertStringNotContainsString(" {$method}(", strtolower($docblock));
+            $this->assertStringNotContainsString(" {$method}(", \strtolower($docblock));
             $this->assertContains($method, $ignored);
         }
     }

@@ -11,6 +11,8 @@ use Hypervel\Tests\Ai\Fixtures\Agents\ProviderOptionsWithToolsAgent;
 use Hypervel\Tests\Ai\Fixtures\AnthropicHelpers;
 use Hypervel\Tests\Ai\TestCase;
 
+use function array_intersect_key;
+
 class ProviderOptionsTest extends TestCase
 {
     use AnthropicHelpers;

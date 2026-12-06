@@ -11,6 +11,8 @@ use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\TestCase;
 use Symfony\Component\Process\Process;
 
+use function dirname;
+
 class DataMakeCommandTest extends TestCase
 {
     /**

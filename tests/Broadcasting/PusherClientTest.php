@@ -31,7 +31,12 @@ use Swoole\Coroutine\Http\Server;
 use Swoole\Http\Request as ServerRequest;
 use Swoole\Http\Response as ServerResponse;
 
+use function array_fill;
+use function array_unique;
 use function Hypervel\Coroutine\parallel;
+use function json_decode;
+use function ksort;
+use function usleep;
 
 class PusherClientTest extends TestCase
 {

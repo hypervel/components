@@ -25,6 +25,21 @@ use Symfony\Component\Mercure\HubRegistry;
 use Symfony\Component\Mercure\Jwt\Grant;
 use Symfony\Component\Mercure\Update;
 
+use function array_filter;
+use function array_map;
+use function array_unique;
+use function array_unshift;
+use function class_exists;
+use function count;
+use function json_encode;
+use function method_exists;
+use function parse_url;
+use function rawurlencode;
+use function rtrim;
+use function sprintf;
+use function str_starts_with;
+use function strtolower;
+
 class MercureBroadcaster extends Broadcaster
 {
     use UsePusherChannelConventions;

@@ -7,6 +7,10 @@ namespace Hypervel\Tests\Ai\Fixtures;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\Fixtures\Agents\AssistantAgent;
 
+use function implode;
+use function json_decode;
+use function json_encode;
+
 trait DeepSeekHelpers
 {
     /**

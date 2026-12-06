@@ -14,6 +14,14 @@ use Hypervel\Support\Facades\Validator;
 use Hypervel\Validation\ValidationException;
 use stdClass;
 
+use function array_is_list;
+use function array_key_exists;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_string;
+use function json_encode;
+
 class JsonRpcRequest
 {
     /**

@@ -7,6 +7,8 @@ namespace Hypervel\Notifications\Messages;
 use Closure;
 use Hypervel\Notifications\Slack\SlackMessage as BlockKitSlackMessage;
 
+use function is_null;
+
 /**
  * Legacy Slack message with attachments.
  *

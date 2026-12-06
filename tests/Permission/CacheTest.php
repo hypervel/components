@@ -13,7 +13,13 @@ use Hypervel\Permission\Support\Config;
 use Hypervel\Tests\Permission\Fixtures\Models\User;
 use WeakReference;
 
+use function array_keys;
+use function dirname;
+use function gc_disable;
+use function gc_enable;
+use function gc_enabled;
 use function Hypervel\Coroutine\parallel;
+use function str_starts_with;
 
 class CacheTest extends TestCase
 {

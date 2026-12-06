@@ -13,6 +13,8 @@ use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
 use Hypervel\Tests\Scout\Fixtures\Models\UuidSearchableModel;
 use Hypervel\Tests\Scout\ScoutTestCase;
 
+use function is_string;
+
 class QueueImportCommandTest extends ScoutTestCase
 {
     public function testItProcessesModelsWithRecords(): void

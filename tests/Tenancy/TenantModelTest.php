@@ -33,6 +33,14 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\TestWith;
 use Throwable;
 
+use function in_array;
+use function range;
+use function sprintf;
+use function str_repeat;
+use function str_replace;
+use function strtoupper;
+use function ucfirst;
+
 #[WithConfig('database.default', 'testing')]
 class TenantModelTest extends TestCase
 {

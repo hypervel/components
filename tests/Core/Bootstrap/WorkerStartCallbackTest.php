@@ -23,6 +23,8 @@ use Psr\Log\LogLevel;
 use Swoole\Server;
 use Symfony\Component\Console\Output\BufferedOutput;
 
+use function json_decode;
+
 class WorkerStartCallbackTest extends TestCase
 {
     use VerifiesDoubles;

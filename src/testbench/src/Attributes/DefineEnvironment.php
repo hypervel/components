@@ -9,6 +9,8 @@ use Closure;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Testbench\Contracts\Attributes\Actionable;
 
+use function call_user_func;
+
 /**
  * Calls a test method with the application instance for environment setup.
  */
@@ -30,7 +32,7 @@ final class DefineEnvironment implements Actionable
      */
     public function handle(ApplicationContract $app, Closure $action): mixed
     {
-        \call_user_func($action, $this->method, [$app]);
+        call_user_func($action, $this->method, [$app]);
 
         return null;
     }

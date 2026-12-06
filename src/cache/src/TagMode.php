@@ -6,6 +6,10 @@ namespace Hypervel\Cache;
 
 use InvalidArgumentException;
 
+use function array_map;
+use function implode;
+use function sprintf;
+
 /**
  * Tag mode enum - describes the semantic of how tags participate in a
  * taggable store's behavior.

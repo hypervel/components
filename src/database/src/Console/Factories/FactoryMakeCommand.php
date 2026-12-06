@@ -9,6 +9,16 @@ use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function array_keys;
+use function array_values;
+use function class_exists;
+use function file_exists;
+use function is_dir;
+use function str_ends_with;
+use function str_replace;
+use function substr;
+use function trim;
+
 #[AsCommand(name: 'make:factory')]
 class FactoryMakeCommand extends GeneratorCommand
 {

@@ -125,6 +125,8 @@ use Hypervel\Data\Exceptions\CouldNotCreateValidationRule;
 use Hypervel\Support\StrCache;
 use Hypervel\Validation\ValidationRuleParser;
 
+use function is_string;
+
 class ValidationRuleFactory
 {
     /**

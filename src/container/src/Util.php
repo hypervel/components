@@ -10,6 +10,9 @@ use ReflectionAttribute;
 use ReflectionNamedType;
 use ReflectionParameter;
 
+use function is_array;
+use function is_null;
+
 /**
  * @internal
  */

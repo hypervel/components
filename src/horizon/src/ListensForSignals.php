@@ -6,6 +6,8 @@ namespace Hypervel\Horizon;
 
 use Hypervel\Coroutine\SignalRegistry;
 
+use function array_first;
+
 trait ListensForSignals
 {
     protected const array HANDLED_SIGNALS = [

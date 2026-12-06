@@ -8,6 +8,8 @@ use Hypervel\Saloon\Contracts\Authenticator;
 use Hypervel\Saloon\Exceptions\MissingAuthenticatorException;
 use Hypervel\Saloon\Http\PendingRequest;
 
+use function sprintf;
+
 trait RequiresAuth
 {
     /**

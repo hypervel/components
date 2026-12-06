@@ -26,8 +26,26 @@ use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function array_merge;
+use function array_slice;
+use function bin2hex;
+use function class_exists;
+use function dirname;
+use function getmypid;
+use function glob;
 use function Hypervel\Filesystem\glob_quote;
 use function Hypervel\Filesystem\join_paths;
+use function in_array;
+use function is_dir;
+use function is_file;
+use function is_string;
+use function json_decode;
+use function number_format;
+use function random_bytes;
+use function sprintf;
+use function str_starts_with;
+use function sys_get_temp_dir;
+use function usort;
 
 abstract class TestCommandBase extends Command
 {

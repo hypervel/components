@@ -25,6 +25,11 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Swoole\Coroutine\CanceledException;
 
+use function count;
+use function iterator_to_array;
+use function json_encode;
+use function min;
+
 class BedrockHttpHandlerTest extends TestCase
 {
     use BedrockHelpers;

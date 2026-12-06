@@ -11,6 +11,8 @@ use Hypervel\Tests\SchemaParser\Fixtures\LexesStatements;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+
 class SQLiteLexerTest extends TestCase
 {
     use LexesStatements;

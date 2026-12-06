@@ -10,6 +10,8 @@ use Hypervel\Mail\Attachment;
 use Hypervel\Mail\Mailable;
 use Hypervel\Tests\TestCase;
 
+use function func_get_args;
+
 class AttachableTest extends TestCase
 {
     public function testItCanHaveMacroConstructors(): void

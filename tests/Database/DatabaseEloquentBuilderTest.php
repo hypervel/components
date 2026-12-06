@@ -44,6 +44,25 @@ use stdClass;
 use Stringable;
 use WeakReference;
 
+use function array_column;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_push;
+use function array_values;
+use function count;
+use function gc_collect_cycles;
+use function gc_disable;
+use function gc_enable;
+use function gc_enabled;
+use function get_class;
+use function hex2bin;
+use function preg_replace;
+use function str_replace;
+use function strtolower;
+use function vsprintf;
+
 class DatabaseEloquentBuilderTest extends TestCase
 {
     use InteractsWithInMemoryConnection;

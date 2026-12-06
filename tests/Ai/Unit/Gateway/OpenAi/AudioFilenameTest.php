@@ -11,6 +11,8 @@ use Hypervel\Events\Dispatcher;
 use Hypervel\Tests\TestCase;
 use ReflectionMethod;
 
+use function base64_encode;
+
 function callAudioFilename(TranscribableAudio $audio): string
 {
     $gateway = new OpenAiGateway(new Dispatcher);

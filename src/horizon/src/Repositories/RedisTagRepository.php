@@ -8,6 +8,10 @@ use Hypervel\Contracts\Redis\Factory as Redis;
 use Hypervel\Horizon\Contracts\TagRepository;
 use Hypervel\Redis\RedisProxy;
 
+use function array_intersect;
+use function microtime;
+use function str_replace;
+
 class RedisTagRepository implements TagRepository
 {
     use UsesClusterAwarePipeline;

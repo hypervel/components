@@ -11,6 +11,8 @@ use Hypervel\Database\ConnectionResolverInterface as Resolver;
 use Hypervel\Database\Query\Builder;
 use WeakReference;
 
+use function spl_object_id;
+
 class DatabaseMigrationRepository implements MigrationRepositoryInterface
 {
     protected const string CONNECTION_CONTEXT_KEY_PREFIX = '__database.migration_repository.connection.';

@@ -7,6 +7,9 @@ namespace Hypervel\Tests\Mcp\Unit\Completions;
 use Hypervel\Mcp\Server\Completions\CompletionResponse;
 use Hypervel\Tests\TestCase;
 
+use function array_map;
+use function range;
+
 class CompletionResponseTest extends TestCase
 {
     public function testCreatesACompletionResultWithValues(): void

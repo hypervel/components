@@ -9,6 +9,10 @@ use InvalidArgumentException;
 use Stringable;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function class_exists;
+use function sprintf;
+use function ucfirst;
+
 /**
  * @method void alert(string $string, int $verbosity = OutputInterface::VERBOSITY_NORMAL)
  * @method mixed ask(string $question, ?string $default = null, bool $multiline = false)

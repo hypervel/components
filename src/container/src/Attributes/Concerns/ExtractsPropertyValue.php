@@ -6,6 +6,10 @@ namespace Hypervel\Container\Attributes\Concerns;
 
 use Hypervel\Contracts\Container\BindingResolutionException;
 
+use function get_debug_type;
+use function is_scalar;
+use function sprintf;
+
 trait ExtractsPropertyValue
 {
     /**

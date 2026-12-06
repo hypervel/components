@@ -8,6 +8,14 @@ use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Http\File;
 use Hypervel\Http\UploadedFile;
 
+use function array_filter;
+use function array_key_exists;
+use function array_keys;
+use function array_values;
+use function str_starts_with;
+use function strlen;
+use function trim;
+
 class ArrayFilesystem implements Filesystem
 {
     public array $files = [];

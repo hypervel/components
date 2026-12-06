@@ -24,6 +24,11 @@ use LogicException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function count;
+use function in_array;
+use function is_array;
+use function min;
+
 abstract class Call
 {
     private StreamState $state;

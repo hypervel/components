@@ -6,6 +6,8 @@ namespace Hypervel\RateLimiter;
 
 use Closure;
 
+use function intdiv;
+
 readonly class Limit extends AdmissionPolicy
 {
     /**

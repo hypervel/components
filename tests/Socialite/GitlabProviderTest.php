@@ -13,6 +13,8 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function json_encode;
+
 class GitlabProviderTest extends TestCase
 {
     use VerifiesDoubles;

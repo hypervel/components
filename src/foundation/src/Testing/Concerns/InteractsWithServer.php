@@ -8,6 +8,9 @@ use Hypervel\Support\Env;
 use RuntimeException;
 use Throwable;
 
+use function fsockopen;
+use function sprintf;
+
 /**
  * Provides test server integration testing support.
  *

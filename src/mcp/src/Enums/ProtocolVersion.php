@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Mcp\Enums;
 
+use function in_array;
+
 enum ProtocolVersion: string
 {
     case V2026_07_28 = '2026-07-28';

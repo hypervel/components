@@ -21,6 +21,10 @@ use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function base64_encode;
+use function str_ends_with;
+
 class ImageEditTest extends TestCase
 {
     /**

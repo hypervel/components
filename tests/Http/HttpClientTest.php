@@ -80,8 +80,37 @@ use Symfony\Component\VarDumper\VarDumper;
 use Throwable;
 use WeakReference;
 
+use function array_key_exists;
+use function count;
+use function explode;
+use function fread;
+use function ftell;
+use function fwrite;
+use function gc_disable;
+use function gc_enable;
+use function gc_enabled;
 use function Hypervel\Coroutine\parallel;
 use function Hypervel\Coroutine\run;
+use function is_resource;
+use function json_decode;
+use function json_encode;
+use function restore_error_handler;
+use function rewind;
+use function set_error_handler;
+use function sprintf;
+use function str_contains;
+use function str_repeat;
+use function str_replace;
+use function stream_context_create;
+use function stream_get_contents;
+use function stream_set_blocking;
+use function stream_socket_pair;
+use function stream_wrapper_unregister;
+use function strlen;
+use function strtolower;
+use function substr;
+use function substr_count;
+use function usleep;
 
 class HttpClientTest extends TestCase
 {

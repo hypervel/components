@@ -8,6 +8,9 @@ use Hypervel\Console\OutputStyle;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 
+use function fwrite;
+use function rewind;
+
 trait CreatesAnsweredOutputStyles
 {
     /**

@@ -7,6 +7,11 @@ namespace Hypervel\Prompts\Themes\Default;
 use Hypervel\Prompts\TextareaPrompt;
 use Hypervel\Prompts\Themes\Contracts\Scrolling;
 
+use function array_map;
+use function count;
+use function implode;
+use function min;
+
 class TextareaPromptRenderer extends Renderer implements Scrolling
 {
     use Concerns\DrawsBoxes;

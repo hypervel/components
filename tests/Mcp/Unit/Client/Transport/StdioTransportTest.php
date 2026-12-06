@@ -24,6 +24,12 @@ use Symfony\Component\Process\Process;
 use Throwable;
 
 use function Hypervel\Coroutine\parallel;
+use function is_file;
+use function json_decode;
+use function microtime;
+use function str_contains;
+use function strlen;
+use function usleep;
 
 class StdioTransportTest extends TestCase
 {

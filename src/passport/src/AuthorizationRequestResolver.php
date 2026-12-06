@@ -14,6 +14,17 @@ use League\OAuth2\Server\RequestTypes\AuthorizationRequestInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_filter;
+use function array_key_exists;
+use function array_unique;
+use function count;
+use function explode;
+use function implode;
+use function in_array;
+use function is_string;
+use function preg_match;
+use function trim;
+
 class AuthorizationRequestResolver
 {
     /**

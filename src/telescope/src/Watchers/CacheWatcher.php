@@ -15,6 +15,8 @@ use Hypervel\Support\Str;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Telescope;
 
+use function array_merge;
+
 class CacheWatcher extends Watcher
 {
     /**

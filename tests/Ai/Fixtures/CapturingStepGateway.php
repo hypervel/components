@@ -15,6 +15,8 @@ use Hypervel\Ai\Responses\Data\Meta;
 use Hypervel\Ai\Responses\Data\TextUsage;
 use Hypervel\Ai\Responses\Data\ToolCall;
 
+use function count;
+
 class CapturingStepGateway implements StepTextGateway
 {
     /** @var array<int, array{model: string, instructions: ?string, tools: array, schema: ?array, context: StepContext}> */

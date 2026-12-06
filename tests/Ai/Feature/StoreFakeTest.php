@@ -36,6 +36,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
 use function Hypervel\Support\days;
+use function trim;
 
 class StoreFakeTest extends TestCase
 {

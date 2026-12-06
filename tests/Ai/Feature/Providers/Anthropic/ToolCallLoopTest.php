@@ -24,7 +24,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use stdClass;
 
+use function array_column;
+use function array_key_last;
+use function count;
 use function Hypervel\Ai\agent;
+use function json_decode;
 
 class ToolCallLoopTest extends TestCase
 {

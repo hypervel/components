@@ -11,6 +11,8 @@ use Hypervel\Yaml\Yaml;
 use InvalidArgumentException;
 use SplObjectStorage;
 
+use function sprintf;
+
 class Aliases
 {
     /** @var SplObjectStorage<Alias, null|Node> */

@@ -18,6 +18,11 @@ use PhpParser\Parser;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 
+use function is_dir;
+use function sort;
+use function str_starts_with;
+use function strtolower;
+
 class PackageValidator
 {
     /**

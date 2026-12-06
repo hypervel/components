@@ -14,6 +14,11 @@ use Hypervel\Http\Client\Request;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 
+use function base64_encode;
+use function serialize;
+use function str_contains;
+use function unserialize;
+
 class TranscriptionProviderOptionsTest extends TestCase
 {
     /**

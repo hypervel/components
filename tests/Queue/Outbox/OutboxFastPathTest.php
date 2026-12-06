@@ -33,6 +33,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use UnitEnum;
 
+use function dirname;
+use function json_decode;
+
 class OutboxFastPathTest extends TestCase
 {
     use VerifiesDoubles;

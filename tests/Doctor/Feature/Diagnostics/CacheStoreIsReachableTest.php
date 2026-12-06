@@ -26,6 +26,11 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_key_exists;
+use function file_put_contents;
+use function is_file;
+use function substr_count;
+
 class CacheStoreIsReachableTest extends TestCase
 {
     use VerifiesDoubles;

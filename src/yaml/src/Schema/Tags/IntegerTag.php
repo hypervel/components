@@ -11,6 +11,11 @@ use Hypervel\Yaml\Schema\IntegerParser;
 use Hypervel\Yaml\Serialization\StringifyContext;
 use InvalidArgumentException;
 
+use function is_int;
+use function ltrim;
+use function str_replace;
+use function substr;
+
 class IntegerTag extends ScalarTag
 {
     /** @var array<string, array{10|16|2|60|8, int, string}> */

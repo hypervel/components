@@ -11,6 +11,10 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Doctor\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function file_put_contents;
+use function json_encode;
+use function phpversion;
+
 class RequiredPhpExtensionsAreLoadedTest extends TestCase
 {
     private string $basePath;

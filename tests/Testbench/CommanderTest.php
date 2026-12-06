@@ -33,6 +33,9 @@ use function Hypervel\Support\php_binary;
 use function Hypervel\Testbench\package_path;
 use function Hypervel\Testbench\remote;
 use function Hypervel\Testbench\uses_default_skeleton;
+use function json_decode;
+use function realpath;
+use function trim;
 
 class CommanderTest extends TestCase
 {

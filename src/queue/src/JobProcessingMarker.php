@@ -8,6 +8,8 @@ use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Coroutine\Locker;
 use RuntimeException;
 
+use function spl_object_id;
+
 /**
  * Coordinate cleanup for one attempt across its job coroutine and timeout monitor.
  */

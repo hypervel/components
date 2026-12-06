@@ -9,6 +9,10 @@ use Hypervel\Saloon\Contracts\Body\MergeableBody;
 use Hypervel\Support\Traits\Conditionable;
 use InvalidArgumentException;
 
+use function array_merge;
+use function is_array;
+use function is_null;
+
 abstract class ArrayBodyRepository implements BodyRepository, MergeableBody
 {
     use Conditionable;

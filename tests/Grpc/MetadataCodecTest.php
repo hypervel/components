@@ -10,6 +10,9 @@ use Hypervel\Grpc\Protocol\MetadataCodec;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 
+use function str_repeat;
+use function strlen;
+
 class MetadataCodecTest extends TestCase
 {
     public function testEncodesBinaryValuesWithoutPaddingAndCombinesRepeatedValues(): void

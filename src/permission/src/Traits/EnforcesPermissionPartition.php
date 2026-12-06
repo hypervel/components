@@ -12,6 +12,9 @@ use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Permission\Support\PermissionRelationContext;
 use Hypervel\Support\Collection;
 
+use function array_key_exists;
+use function array_replace;
+
 trait EnforcesPermissionPartition
 {
     protected PermissionRegistrar $permissionPartitionRegistrar;

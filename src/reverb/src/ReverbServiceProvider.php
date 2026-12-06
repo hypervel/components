@@ -66,6 +66,10 @@ use RuntimeException;
 use Swoole\Table;
 use Throwable;
 
+use function array_keys;
+use function array_replace;
+use function sprintf;
+
 class ReverbServiceProvider extends ServiceProvider
 {
     /**

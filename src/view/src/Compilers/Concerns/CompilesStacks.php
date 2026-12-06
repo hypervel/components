@@ -6,6 +6,8 @@ namespace Hypervel\View\Compilers\Concerns;
 
 use Hypervel\Support\Str;
 
+use function trim;
+
 trait CompilesStacks
 {
     /**

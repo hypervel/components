@@ -8,6 +8,8 @@ use Hypervel\Http\JsonResponse;
 use Hypervel\Http\Request;
 use Hypervel\Reverb\Protocols\Pusher\MetricsHandler;
 
+use function array_map;
+
 class ChannelsController extends Controller
 {
     /**

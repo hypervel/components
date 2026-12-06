@@ -7,6 +7,8 @@ namespace Hypervel\Mcp\Server\Attributes;
 use Attribute;
 use Hypervel\Mcp\Enums\CacheScope;
 
+use function max;
+
 #[Attribute(Attribute::TARGET_CLASS)]
 class Cacheable
 {

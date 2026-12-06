@@ -10,6 +10,8 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Facades\Validator;
 use Hypervel\Translation\PotentiallyTranslatedString;
 
+use function in_array;
+
 class MatchesAnyOf implements ValidationRule
 {
     /**

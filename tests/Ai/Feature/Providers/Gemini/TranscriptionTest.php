@@ -12,7 +12,9 @@ use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function base64_encode;
 use function Hypervel\Tests\Ai\Fixtures\sentRequest;
+use function json_encode;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';
 

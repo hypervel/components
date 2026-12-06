@@ -9,6 +9,9 @@ use ReflectionAttribute;
 use ReflectionParameter;
 use UnitEnum;
 
+use function is_array;
+use function is_object;
+
 /**
  * Cached dependency parameter metadata.
  *

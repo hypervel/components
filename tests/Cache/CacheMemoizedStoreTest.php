@@ -30,6 +30,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use stdClass;
 
+use function array_filter;
+use function serialize;
+use function sprintf;
+use function unserialize;
+
 class CacheMemoizedStoreTest extends TestCase
 {
     use VerifiesDoubles;

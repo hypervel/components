@@ -15,6 +15,16 @@ use Hypervel\SdkGenerator\OpenApi\SchemaAncestry;
 use Hypervel\SdkGenerator\OpenApi\SchemaRegistry;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 
+use function array_intersect_key;
+use function array_key_first;
+use function array_keys;
+use function array_map;
+use function array_values;
+use function count;
+use function implode;
+use function iterator_to_array;
+use function ksort;
+
 class DiscriminatorCaseResolver
 {
     /**

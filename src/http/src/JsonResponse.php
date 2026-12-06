@@ -18,6 +18,18 @@ use Symfony\Component\HttpFoundation\JsonResponse as BaseJsonResponse;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use TypeError;
 
+use function get_debug_type;
+use function gmdate;
+use function in_array;
+use function is_numeric;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function json_last_error;
+use function json_last_error_msg;
+use function sprintf;
+use function time;
+
 class JsonResponse extends BaseJsonResponse implements Transient
 {
     use Concerns\PreparesResponse;

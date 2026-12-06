@@ -29,6 +29,10 @@ use Hypervel\Yaml\Schema\Tags\UnknownCollectionTag;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function array_column;
+use function iterator_to_array;
+use function str_repeat;
+
 class NodeComposerTest extends TestCase
 {
     public function testBlockCollectionsResolveNestedTypedValuesAndEmptyItems(): void

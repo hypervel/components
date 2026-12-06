@@ -9,6 +9,17 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Stringable;
 use ReflectionClass;
 
+use function array_key_exists;
+use function array_merge;
+use function array_slice;
+use function array_values;
+use function func_get_args;
+use function func_num_args;
+use function is_array;
+use function is_null;
+use function is_numeric;
+use function property_exists;
+
 trait ConditionallyLoadsAttributes
 {
     /**

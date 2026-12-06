@@ -11,6 +11,8 @@ use Hypervel\Tests\Inertia\Fixtures\FakeGateway;
 use Hypervel\View\ViewException;
 use JsonException;
 
+use function substr_count;
+
 class DirectiveTest extends TestCase
 {
     protected function setUp(): void

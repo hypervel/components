@@ -8,6 +8,20 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Str;
 use Hypervel\Support\UndefinedValue;
 
+use function array_key_exists;
+use function array_merge;
+use function array_unique;
+use function count;
+use function explode;
+use function is_array;
+use function preg_match;
+use function preg_quote;
+use function rtrim;
+use function str_contains;
+use function str_ends_with;
+use function str_replace;
+use function substr;
+
 class ValidationData
 {
     /**

@@ -11,6 +11,25 @@ use Hypervel\SchemaParser\Parsing\TableDefinition;
 use Hypervel\SchemaParser\Parsing\TokenStream;
 use Hypervel\SchemaParser\Parsing\TokenType;
 
+use function array_any;
+use function array_column;
+use function array_filter;
+use function array_find;
+use function array_find_key;
+use function array_key_first;
+use function array_key_last;
+use function array_keys;
+use function array_pop;
+use function array_replace;
+use function array_slice;
+use function count;
+use function in_array;
+use function preg_match;
+use function str_contains;
+use function str_starts_with;
+use function strtolower;
+use function strtoupper;
+
 /**
  * @extends Parser<PostgresLexer>
  */

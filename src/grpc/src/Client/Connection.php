@@ -25,6 +25,9 @@ use LogicException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_keys;
+use function min;
+
 /**
  * @internal
  */

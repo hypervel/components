@@ -27,7 +27,11 @@ use stdClass;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function fread;
+use function fwrite;
 use function Hypervel\Coroutine\go;
+use function strlen;
+use function usleep;
 
 class CommandInvokerTest extends TestCase
 {

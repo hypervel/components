@@ -6,6 +6,8 @@ namespace Hypervel\Http\Client;
 
 use InvalidArgumentException;
 
+use function array_key_exists;
+
 final class ReservedOptions
 {
     /**

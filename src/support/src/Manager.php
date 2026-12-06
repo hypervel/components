@@ -15,6 +15,9 @@ use ReflectionException;
 use RuntimeException;
 use UnitEnum;
 
+use function method_exists;
+use function sprintf;
+
 abstract class Manager
 {
     use RebindsCallbacksToSelf;

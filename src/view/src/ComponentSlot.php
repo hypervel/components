@@ -8,6 +8,12 @@ use Hypervel\Contracts\Support\Htmlable;
 use InvalidArgumentException;
 use Stringable;
 
+use function filter_var;
+use function function_exists;
+use function is_string;
+use function preg_replace;
+use function trim;
+
 class ComponentSlot implements Htmlable, Stringable
 {
     /**

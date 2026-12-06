@@ -28,6 +28,8 @@ use Hypervel\Tests\Pennant\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function in_array;
+
 class ArrayDriverTest extends TestCase
 {
     protected function defineEnvironment(Application $app): void

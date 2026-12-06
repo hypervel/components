@@ -7,6 +7,8 @@ namespace Hypervel\Queue\Events;
 use Closure;
 use JsonException;
 
+use function json_decode;
+
 class JobQueueing
 {
     /**

@@ -7,6 +7,12 @@ namespace Hypervel\Notifications\Slack\BlockKit\Composites;
 use Hypervel\Notifications\Slack\Contracts\ObjectContract;
 use InvalidArgumentException;
 
+use function array_filter;
+use function array_merge;
+use function mb_check_encoding;
+use function mb_strlen;
+use function mb_substr;
+
 class PlainTextOnlyTextObject implements ObjectContract
 {
     /**

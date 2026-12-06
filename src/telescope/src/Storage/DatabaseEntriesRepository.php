@@ -26,6 +26,17 @@ use Hypervel\Telescope\Telescope;
 use JsonException;
 use Throwable;
 
+use function array_intersect;
+use function array_map;
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function count;
+use function ctype_xdigit;
+use function is_array;
+use function is_null;
+use function strlen;
+
 class DatabaseEntriesRepository implements EntriesRepository, ClearableRepository, PrunableRepository, TerminableRepository
 {
     /**

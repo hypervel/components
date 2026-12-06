@@ -14,6 +14,8 @@ use ReflectionMethod;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 
+use function get_class;
+
 class DatabaseMariaDbSchemaStateTest extends TestCase
 {
     #[DataProvider('provider')]

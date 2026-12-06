@@ -14,6 +14,8 @@ use Hypervel\Data\Support\Lazy\RelationalLazy;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Traits\Macroable;
 
+use function call_user_func_array;
+
 abstract class Lazy
 {
     use Macroable {

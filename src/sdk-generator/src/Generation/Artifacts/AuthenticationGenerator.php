@@ -27,6 +27,13 @@ use Nette\PhpGenerator\PhpNamespace;
 use Nette\PhpGenerator\PsrPrinter;
 use SensitiveParameter;
 
+use function array_keys;
+use function count;
+use function implode;
+use function in_array;
+use function ksort;
+use function strtolower;
+
 class AuthenticationGenerator
 {
     /**

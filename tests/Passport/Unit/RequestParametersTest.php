@@ -11,6 +11,9 @@ use League\OAuth2\Server\Exception\OAuthServerException;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function json_encode;
+use function str_repeat;
+
 class RequestParametersTest extends TestCase
 {
     #[TestWith(['GET'])]

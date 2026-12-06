@@ -22,6 +22,18 @@ use Hypervel\Support\Enumerable;
 use Hypervel\Support\Traits\ForwardsCalls;
 use Hypervel\Support\Traits\Macroable;
 
+use function array_chunk;
+use function array_combine;
+use function array_is_list;
+use function array_map;
+use function array_search;
+use function count;
+use function explode;
+use function get_class;
+use function in_array;
+use function is_array;
+use function is_null;
+
 /**
  * @template TRelatedModel of Model
  * @template TDeclaringModel of Model

@@ -11,6 +11,16 @@ use Hypervel\Yaml\BigInteger;
 use JsonException;
 use stdClass;
 
+use function hash;
+use function in_array;
+use function is_array;
+use function is_finite;
+use function is_float;
+use function is_string;
+use function json_decode;
+use function pathinfo;
+use function strtolower;
+
 class DocumentLoader
 {
     /**

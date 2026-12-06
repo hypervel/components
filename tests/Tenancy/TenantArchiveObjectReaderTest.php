@@ -15,6 +15,13 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function fwrite;
+use function hash;
+use function is_resource;
+use function iterator_to_array;
+use function rewind;
+use function stream_get_contents;
+
 class TenantArchiveObjectReaderTest extends TestCase
 {
     use VerifiesDoubles;

@@ -12,6 +12,10 @@ use Hypervel\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
+use function json_decode;
+use function json_encode;
+use function ksort;
+
 #[RequiresPhpExtension('pdo_mysql')]
 class DatabaseMariaDbConnectionTest extends MariaDbTestCase
 {

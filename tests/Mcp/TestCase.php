@@ -14,6 +14,10 @@ use Hypervel\Mcp\Transport\JsonRpcResponse;
 use Hypervel\Testbench\TestCase as TestbenchTestCase;
 use Hypervel\Tests\Mcp\Fixtures\Workbench\Providers\WorkbenchServiceProvider;
 
+use function array_merge;
+use function is_array;
+use function mime_content_type;
+
 require_once __DIR__ . '/Fixtures/helpers.php';
 
 abstract class TestCase extends TestbenchTestCase

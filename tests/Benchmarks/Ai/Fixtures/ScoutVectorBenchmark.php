@@ -42,7 +42,29 @@ use Random\Randomizer;
 use Symfony\Component\Console\Output\NullOutput;
 use Throwable;
 
+use function array_map;
+use function ceil;
+use function count;
+use function disk_free_space;
+use function end;
+use function file_put_contents;
+use function filter_var;
+use function fwrite;
+use function gc_collect_cycles;
+use function getenv;
+use function getrusage;
+use function hrtime;
 use function Hypervel\Coroutine\parallel;
+use function intdiv;
+use function json_encode;
+use function ltrim;
+use function max;
+use function memory_get_peak_usage;
+use function memory_reset_peak_usage;
+use function sort;
+use function strtok;
+use function strtolower;
+use function usleep;
 
 class ScoutVectorBenchmark extends TestCase
 {

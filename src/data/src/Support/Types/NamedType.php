@@ -9,6 +9,19 @@ use Hypervel\Data\Contracts\BaseData;
 use Hypervel\Data\Enums\DataTypeKind;
 use Traversable;
 
+use function class_exists;
+use function interface_exists;
+use function is_a;
+use function is_array;
+use function is_bool;
+use function is_callable;
+use function is_float;
+use function is_int;
+use function is_iterable;
+use function is_object;
+use function is_string;
+use function method_exists;
+
 class NamedType extends Type
 {
     public readonly bool $isCastable;

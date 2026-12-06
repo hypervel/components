@@ -10,6 +10,11 @@ use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testbench\TestCase;
 use PDO;
 
+use function array_replace;
+use function bin2hex;
+use function random_bytes;
+use function version_compare;
+
 #[RequiresDatabase('mysql')]
 class UnixSocketAuthenticationTest extends TestCase
 {

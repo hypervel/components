@@ -13,7 +13,13 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function array_search;
+use function count;
 use function Hypervel\Prompts\search;
+use function is_null;
+use function json_encode;
+use function str_contains;
+use function strtolower;
 
 #[AsCommand(name: 'db:table')]
 class TableCommand extends DatabaseInspectionCommand

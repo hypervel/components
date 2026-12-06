@@ -12,6 +12,21 @@ use ReflectionNamedType;
 use ReflectionParameter;
 use ReflectionUnionType;
 
+use function array_first;
+use function array_key_exists;
+use function array_map;
+use function class_exists;
+use function count;
+use function enum_exists;
+use function get_class;
+use function interface_exists;
+use function is_array;
+use function is_callable;
+use function is_null;
+use function is_object;
+use function is_string;
+use function method_exists;
+
 class Reflector
 {
     /**

@@ -18,6 +18,32 @@ use Hypervel\Support\Collection;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function array_filter;
+use function array_first;
+use function array_keys;
+use function array_last;
+use function array_map;
+use function array_merge;
+use function array_values;
+use function count;
+use function explode;
+use function gettype;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_resource;
+use function is_string;
+use function json_encode;
+use function ltrim;
+use function preg_replace;
+use function str_contains;
+use function str_replace;
+use function strlen;
+use function substr;
+use function trim;
+use function ucfirst;
+
 class Grammar extends BaseGrammar
 {
     use CompilesJsonPaths;

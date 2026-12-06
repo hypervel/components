@@ -27,6 +27,8 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Tenancy\TestCase;
 
 use function Hypervel\Coroutine\parallel;
+use function ucfirst;
+use function usleep;
 
 #[WithConfig('database.default', 'testing')]
 class TenantAuthCacheTest extends TestCase

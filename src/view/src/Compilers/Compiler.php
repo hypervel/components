@@ -8,6 +8,10 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 
+use function dirname;
+use function hash;
+use function rtrim;
+
 abstract class Compiler
 {
     /**

@@ -13,7 +13,14 @@ use Hypervel\Support\Facades\Event;
 use Hypervel\Support\LazyCollection;
 use Hypervel\Support\ServiceProvider;
 
+use function array_merge_recursive;
+use function array_unique;
+use function get_class;
+use function glob;
 use function Hypervel\Filesystem\glob_quote_prefix;
+use function in_array;
+use function is_dir;
+use function is_string;
 
 class EventServiceProvider extends ServiceProvider
 {

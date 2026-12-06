@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Queue;
 
+use function ini_get;
+use function ini_parse_quantity;
+use function str_ends_with;
+
 class MemoryLimit
 {
     /**

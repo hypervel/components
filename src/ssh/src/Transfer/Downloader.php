@@ -8,6 +8,21 @@ use ErrorException;
 use Hypervel\Ssh\Exceptions\SftpException;
 use Hypervel\Ssh\Sftp\Sftp;
 
+use function basename;
+use function clearstatcache;
+use function dirname;
+use function feof;
+use function fflush;
+use function file_exists;
+use function fread;
+use function fwrite;
+use function is_resource;
+use function is_string;
+use function realpath;
+use function strlen;
+use function substr;
+use function umask;
+
 class Downloader
 {
     public function __construct(

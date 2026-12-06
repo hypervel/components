@@ -29,6 +29,12 @@ use JMac\Testing\Matching\Argument;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_column;
+use function http_build_query;
+use function parse_str;
+use function parse_url;
+use function substr_count;
+
 class AuthorizationInteractionTest extends PassportTestCase
 {
     use VerifiesDoubles;

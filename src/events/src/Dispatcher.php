@@ -58,7 +58,29 @@ use ReflectionException;
 use Throwable;
 use UnitEnum;
 
+use function array_map;
+use function array_merge;
+use function array_push;
+use function array_values;
+use function call_user_func;
+use function class_exists;
+use function class_implements;
+use function func_get_args;
+use function get_class;
 use function Hypervel\Support\enum_value;
+use function in_array;
+use function interface_exists;
+use function is_a;
+use function is_array;
+use function is_null;
+use function is_object;
+use function is_string;
+use function method_exists;
+use function preg_match;
+use function preg_quote;
+use function property_exists;
+use function str_contains;
+use function str_replace;
 
 class Dispatcher implements DispatcherContract
 {

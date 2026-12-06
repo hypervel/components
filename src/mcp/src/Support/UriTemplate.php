@@ -8,6 +8,15 @@ use Hypervel\Support\Str;
 use InvalidArgumentException;
 use Stringable;
 
+use function array_unique;
+use function array_values;
+use function implode;
+use function preg_match;
+use function preg_match_all;
+use function preg_quote;
+use function preg_split;
+use function sprintf;
+
 class UriTemplate implements Stringable
 {
     private const int MAX_TEMPLATE_LENGTH = 1_000_000;

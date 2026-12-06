@@ -12,6 +12,8 @@ use Hypervel\Database\Events\DatabaseRefreshed;
 use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function array_filter;
+
 #[AsCommand(name: 'migrate:refresh')]
 class RefreshCommand extends Command
 {

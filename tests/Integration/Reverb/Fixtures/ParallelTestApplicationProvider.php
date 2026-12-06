@@ -8,6 +8,8 @@ use Hypervel\Reverb\Application;
 use Hypervel\Reverb\Contracts\ApplicationProvider;
 use Hypervel\Support\Collection;
 
+use function preg_match;
+
 /**
  * Test-only ApplicationProvider that dynamically resolves per-worker apps.
  *

@@ -7,6 +7,8 @@ namespace Workbench\App\Providers;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\ServiceProvider;
 
+use function realpath;
+
 class WorkbenchServiceProvider extends ServiceProvider
 {
     /**

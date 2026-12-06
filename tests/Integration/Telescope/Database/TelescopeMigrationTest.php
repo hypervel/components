@@ -13,6 +13,11 @@ use Hypervel\Telescope\EntryType;
 use Hypervel\Telescope\Storage\DatabaseEntriesRepository;
 use Hypervel\Tests\Integration\Database\DatabaseTestCase;
 
+use function array_find;
+use function array_map;
+use function dirname;
+use function in_array;
+
 class TelescopeMigrationTest extends DatabaseTestCase
 {
     protected function defineEnvironment(ApplicationContract $app): void

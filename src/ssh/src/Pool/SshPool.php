@@ -14,6 +14,11 @@ use InvalidArgumentException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function hrtime;
+use function is_finite;
+use function is_float;
+use function is_int;
+
 class SshPool extends ConnectionPool
 {
     protected float $lastReleaseAt = 0.0;

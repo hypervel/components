@@ -17,6 +17,8 @@ use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantRepository;
 use League\OAuth2\Server\Exception\OAuthServerException;
 
+use function is_string;
+
 class PassportCredentialObserver
 {
     /**

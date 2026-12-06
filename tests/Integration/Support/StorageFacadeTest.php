@@ -12,6 +12,8 @@ use Hypervel\Support\Facades\Storage;
 use Hypervel\Testbench\TestCase;
 use League\Flysystem\UnableToReadFile;
 
+use function file_put_contents;
+
 class StorageFacadeTest extends TestCase
 {
     /**

@@ -10,8 +10,16 @@ use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use Symfony\Component\Process\Process;
 
+use function file_put_contents;
+use function getmypid;
 use function Hypervel\Support\php_binary;
 use function Hypervel\Testbench\package_path;
+use function is_dir;
+use function realpath;
+use function str_replace;
+use function sys_get_temp_dir;
+use function uniqid;
+use function var_export;
 
 class CommanderPathResolutionTest extends TestCase
 {

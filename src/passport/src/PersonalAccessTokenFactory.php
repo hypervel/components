@@ -9,6 +9,9 @@ use Psr\Http\Message\ServerRequestInterface;
 use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
 use Symfony\Component\HttpFoundation\Request;
 
+use function implode;
+use function json_decode;
+
 class PersonalAccessTokenFactory
 {
     /**

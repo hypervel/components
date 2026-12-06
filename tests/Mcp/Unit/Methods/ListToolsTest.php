@@ -21,6 +21,10 @@ use Hypervel\Tests\Mcp\Fixtures\ToolWithOutputSchema;
 use Hypervel\Tests\Mcp\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_map;
+use function range;
+
 class ListToolsTest extends TestCase
 {
     public function testReturnsAValidListToolsResponse(): void

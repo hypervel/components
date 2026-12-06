@@ -14,6 +14,9 @@ use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Testbench\TestCase;
 
+use function assert;
+use function is_array;
+
 /**
  * Shared Redis cache integration setup and assertions.
  */

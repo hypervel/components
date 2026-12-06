@@ -9,6 +9,8 @@ use Hypervel\Contracts\View\Engine;
 use Sentry\SentrySdk;
 use Sentry\Tracing\SpanContext;
 
+use function basename;
+
 final class ViewEngineDecorator implements Engine
 {
     public const string CONTEXT_KEY = '__sentry.view_name';

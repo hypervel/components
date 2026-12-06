@@ -25,6 +25,24 @@ use InvalidArgumentException;
 use SplObjectStorage;
 use stdClass;
 
+use function array_is_list;
+use function array_key_exists;
+use function array_pop;
+use function count;
+use function get_object_vars;
+use function intdiv;
+use function is_array;
+use function is_bool;
+use function is_float;
+use function is_int;
+use function is_string;
+use function json_encode;
+use function max;
+use function sprintf;
+use function str_starts_with;
+use function substr;
+use function var_export;
+
 class ConversionContext
 {
     private readonly Aliases $aliases;

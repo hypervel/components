@@ -7,6 +7,15 @@ namespace Hypervel\Tests\Integration\HttpServer;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithServer;
 use Hypervel\Tests\TestCase;
 
+use function fwrite;
+use function is_resource;
+use function is_string;
+use function sprintf;
+use function stream_context_create;
+use function stream_get_contents;
+use function stream_set_timeout;
+use function stream_socket_client;
+
 class MutualTlsTest extends TestCase
 {
     use InteractsWithServer;

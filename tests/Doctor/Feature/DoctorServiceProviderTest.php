@@ -67,6 +67,16 @@ use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Process\Process;
 
+use function array_column;
+use function dirname;
+use function file_put_contents;
+use function is_file;
+use function json_decode;
+use function json_encode;
+use function putenv;
+use function substr_count;
+use function trim;
+
 class DoctorServiceProviderTest extends TestCase
 {
     private string $temporaryPath;

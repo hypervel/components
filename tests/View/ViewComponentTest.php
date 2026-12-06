@@ -13,6 +13,8 @@ use Hypervel\View\ComponentAttributeBag;
 use Hypervel\View\ComponentSlot;
 use ReflectionMethod;
 
+use function array_keys;
+
 class ViewComponentTest extends TestCase
 {
     public function testDataExposure(): void

@@ -17,6 +17,20 @@ use Psr\Http\Message\ServerRequestInterface;
 use SensitiveParameter;
 use UnexpectedValueException;
 
+use function ceil;
+use function count;
+use function explode;
+use function hash;
+use function hash_equals;
+use function in_array;
+use function is_array;
+use function is_float;
+use function is_int;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function strlen;
+
 class DpopProofValidator
 {
     protected const int MAX_PROOF_BYTES = 16384;

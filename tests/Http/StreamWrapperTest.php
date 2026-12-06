@@ -25,6 +25,22 @@ use Throwable;
 use XMLReader;
 use XMLWriter;
 
+use function array_values;
+use function feof;
+use function fflush;
+use function fread;
+use function fseek;
+use function fstat;
+use function ftell;
+use function fwrite;
+use function is_resource;
+use function libxml_set_streams_context;
+use function stat;
+use function stream_context_create;
+use function stream_get_contents;
+use function stream_select;
+use function stream_wrapper_unregister;
+
 class StreamWrapperTest extends TestCase
 {
     public function testResource(): void

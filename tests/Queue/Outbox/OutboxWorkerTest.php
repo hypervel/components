@@ -28,6 +28,11 @@ use JMac\Testing\Matching\Argument;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function ini_get;
+use function ini_set;
+use function max;
+use function memory_get_usage;
+
 class OutboxWorkerTest extends TestCase
 {
     use VerifiesDoubles;

@@ -35,6 +35,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use stdClass;
 
+use function dirname;
+use function hash;
+use function is_array;
+
 class ScalarRendererTest extends TestCase
 {
     #[DataProvider('nativeValues')]

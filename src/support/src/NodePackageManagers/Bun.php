@@ -6,6 +6,10 @@ namespace Hypervel\Support\NodePackageManagers;
 
 use Hypervel\Support\Contracts\NodePackageManager;
 
+use function array_any;
+use function file_exists;
+use function getcwd;
+
 class Bun implements NodePackageManager
 {
     /**

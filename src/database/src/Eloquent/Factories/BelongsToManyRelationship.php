@@ -7,6 +7,9 @@ namespace Hypervel\Database\Eloquent\Factories;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Collection;
 
+use function call_user_func;
+use function is_callable;
+
 class BelongsToManyRelationship
 {
     /**

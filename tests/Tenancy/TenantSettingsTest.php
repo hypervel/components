@@ -26,6 +26,9 @@ use League\Flysystem\Filesystem as Flysystem;
 use League\Flysystem\Local\LocalFilesystemAdapter;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function is_string;
+use function str_repeat;
+
 class TenantSettingsTest extends TestCase
 {
     use DatabaseTruncation;

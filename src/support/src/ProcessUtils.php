@@ -6,6 +6,9 @@ namespace Hypervel\Support;
 
 use Stringable;
 
+use function str_replace;
+use function strlen;
+
 /**
  * ProcessUtils is a bunch of utility methods.
  *

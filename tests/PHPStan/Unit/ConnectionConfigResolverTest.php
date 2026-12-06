@@ -16,6 +16,7 @@ use PDO;
 use PHPStan\Testing\PHPStanTestCase;
 use PHPUnit\Framework\Attributes\Test;
 
+use function array_keys;
 use function array_map;
 
 class ConnectionConfigResolverTest extends PHPStanTestCase

@@ -31,6 +31,16 @@ use Hypervel\Queue\Events\JobDebounced;
 use RuntimeException;
 use Throwable;
 
+use function array_map;
+use function array_merge;
+use function is_a;
+use function is_null;
+use function is_string;
+use function json_encode;
+use function method_exists;
+use function str_starts_with;
+use function unserialize;
+
 class CallQueuedHandler
 {
     /**
@@ -78,7 +88,23 @@ class CallQueuedHandler
         try {
             $this->dispatchThroughMiddleware($job, $command);
         } finally {
-            $this->runningCommand = null;
+            // Keep the command available for timeout notification before publishing success.
+            // If another job timed out, this job may wait for its own notification until process exit.
+            try {
+                $interruption = CoroutineContext::get(Worker::TIMEOUT_INTERRUPTION_CONTEXT_KEY);
+                $interrupted = $interruption !== null && $interruption['job'] === $job;
+                if ($interrupted) {
+                    $interruption['notification']?->wait();
+                }
+            } finally {
+                // Worker teardown can cancel the wait.
+                $this->runningCommand = null;
+            }
+        }
+
+        // Leave the attempt to the worker's timeout policy if the command caught cancellation and returned.
+        if ($interrupted && ! $job->isDeletedOrReleased() && ! $job->hasFailed()) {
+            return;
         }
 
         if (! $job->isReleased() && ! $this->commandShouldBeUniqueUntilProcessing($command)) {

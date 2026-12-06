@@ -12,6 +12,14 @@ use Symfony\Component\Finder\Exception\DirectoryNotFoundException;
 use Symfony\Component\Finder\Finder;
 use UnexpectedValueException;
 
+use function array_diff_key;
+use function array_keys;
+use function count;
+use function is_file;
+use function sprintf;
+use function strlen;
+use function substr;
+
 class ScanFileDriver extends AbstractDriver
 {
     protected Filesystem $filesystem;

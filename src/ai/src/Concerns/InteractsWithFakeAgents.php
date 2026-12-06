@@ -15,6 +15,12 @@ use Hypervel\Support\Str;
 use InvalidArgumentException;
 use PHPUnit\Framework\Assert as PHPUnit;
 
+use function array_key_exists;
+use function count;
+use function is_object;
+use function is_string;
+use function sprintf;
+
 trait InteractsWithFakeAgents
 {
     /**

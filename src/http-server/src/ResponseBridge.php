@@ -20,6 +20,29 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
+use function array_push;
+use function compact;
+use function count;
+use function explode;
+use function feof;
+use function fread;
+use function fseek;
+use function implode;
+use function in_array;
+use function is_file;
+use function is_resource;
+use function is_string;
+use function min;
+use function ob_end_clean;
+use function ob_get_level;
+use function ob_get_status;
+use function ob_start;
+use function preg_match;
+use function str_contains;
+use function strlen;
+use function strtolower;
+use function trim;
+
 class ResponseBridge
 {
     /**

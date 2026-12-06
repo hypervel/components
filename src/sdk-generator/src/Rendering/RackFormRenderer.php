@@ -13,6 +13,14 @@ use Nette\PhpGenerator\ClassType;
 use Nette\PhpGenerator\PhpNamespace;
 use stdClass;
 
+use function array_any;
+use function array_diff;
+use function array_intersect;
+use function array_values;
+use function count;
+use function in_array;
+use function serialize;
+
 class RackFormRenderer
 {
     /** @var array<string, string> */

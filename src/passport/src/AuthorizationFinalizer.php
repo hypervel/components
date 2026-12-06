@@ -21,7 +21,20 @@ use League\OAuth2\Server\Exception\OAuthServerException;
 use League\OAuth2\Server\RedirectUriValidators\RedirectUriValidator;
 use League\OAuth2\Server\RequestTypes\AuthorizationRequestInterface;
 
+use function array_diff_key;
+use function array_filter;
+use function array_intersect;
+use function array_is_list;
+use function array_key_exists;
+use function array_keys;
+use function array_merge;
+use function array_unique;
+use function array_values;
 use function Hypervel\Support\parse_boolean;
+use function in_array;
+use function is_array;
+use function is_scalar;
+use function is_string;
 
 class AuthorizationFinalizer
 {

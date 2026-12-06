@@ -18,6 +18,9 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function array_unique;
+use function array_values;
+
 class PartitionTest extends TestCase
 {
     use RefreshDatabase;

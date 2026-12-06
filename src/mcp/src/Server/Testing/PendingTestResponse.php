@@ -21,6 +21,15 @@ use Hypervel\Mcp\Transport\JsonRpcResponse;
 use InvalidArgumentException;
 use Stringable;
 
+use function array_key_exists;
+use function is_array;
+use function is_scalar;
+use function is_string;
+use function property_exists;
+use function str_contains;
+use function strtr;
+use function uniqid;
+
 class PendingTestResponse
 {
     /**

@@ -19,6 +19,9 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function dirname;
+use function touch;
+
 class ArtisanCommandTest extends TestCase
 {
     public function testConsoleCommandPasses(): void

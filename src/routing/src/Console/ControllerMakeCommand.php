@@ -12,9 +12,20 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function array_keys;
+use function array_merge;
+use function array_values;
+use function class_exists;
+use function file_exists;
 use function Hypervel\Prompts\confirm;
 use function Hypervel\Prompts\select;
 use function Hypervel\Prompts\suggest;
+use function in_array;
+use function is_null;
+use function lcfirst;
+use function preg_match;
+use function str_replace;
+use function trim;
 
 #[AsCommand(name: 'make:controller')]
 class ControllerMakeCommand extends GeneratorCommand

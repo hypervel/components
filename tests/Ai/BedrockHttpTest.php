@@ -17,6 +17,9 @@ use Swoole\Coroutine\CanceledException;
 use Swoole\Coroutine\Socket;
 use Throwable;
 
+use function iterator_to_array;
+use function usleep;
+
 class BedrockHttpTest extends TestCase
 {
     use BedrockHelpers;

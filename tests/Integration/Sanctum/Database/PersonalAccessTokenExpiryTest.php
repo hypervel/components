@@ -17,6 +17,12 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tests\Integration\Database\DatabaseTestCase;
 
+use function array_chunk;
+use function array_fill;
+use function array_find;
+use function hash;
+use function in_array;
+
 class PersonalAccessTokenExpiryTest extends DatabaseTestCase
 {
     protected function getPackageProviders(ApplicationContract $app): array

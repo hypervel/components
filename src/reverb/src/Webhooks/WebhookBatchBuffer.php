@@ -7,6 +7,12 @@ namespace Hypervel\Reverb\Webhooks;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\Str;
 
+use function hash;
+use function json_decode;
+use function json_encode;
+use function microtime;
+use function strlen;
+
 class WebhookBatchBuffer
 {
     /**

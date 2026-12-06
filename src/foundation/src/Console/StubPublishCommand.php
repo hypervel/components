@@ -11,6 +11,9 @@ use Hypervel\Foundation\Events\PublishingStubs;
 use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function ltrim;
+use function octdec;
+
 #[AsCommand(name: 'stub:publish')]
 class StubPublishCommand extends Command
 {

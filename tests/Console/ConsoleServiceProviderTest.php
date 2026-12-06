@@ -27,6 +27,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Process\Process;
 
+use function base64_encode;
+use function getenv;
+use function serialize;
+
 class ConsoleServiceProviderTest extends TestCase
 {
     public function testScheduleCommandsAreRegistered(): void

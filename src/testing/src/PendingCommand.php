@@ -27,6 +27,13 @@ use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Throwable;
 
+use function array_filter;
+use function array_keys;
+use function count;
+use function explode;
+use function strtolower;
+use function trim;
+
 class PendingCommand
 {
     use Conditionable;

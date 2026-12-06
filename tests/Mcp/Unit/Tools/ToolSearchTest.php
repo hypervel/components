@@ -32,6 +32,14 @@ use InvalidArgumentException;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_key_last;
+use function array_map;
+use function is_array;
+use function iterator_to_array;
+use function json_decode;
+use function str_repeat;
+
 class ToolSearchTest extends TestCase
 {
     public function testSupportsDeclaringASearchableToolGroupOnTheServer(): void

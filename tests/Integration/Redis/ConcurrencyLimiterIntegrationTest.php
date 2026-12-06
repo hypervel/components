@@ -15,6 +15,10 @@ use Hypervel\Testbench\TestCase;
 use Redis as PhpRedis;
 use Throwable;
 
+use function is_callable;
+use function range;
+use function usleep;
+
 /**
  * Integration tests for ConcurrencyLimiter with real Redis.
  *

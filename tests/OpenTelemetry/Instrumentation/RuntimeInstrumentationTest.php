@@ -22,6 +22,12 @@ use OpenTelemetry\SDK\Metrics\MetricReader\ExportingReader;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Swoole\Server;
 
+use function array_keys;
+use function function_exists;
+use function in_array;
+use function opcache_get_status;
+use function str_starts_with;
+
 class RuntimeInstrumentationTest extends TestCase
 {
     use VerifiesDoubles;

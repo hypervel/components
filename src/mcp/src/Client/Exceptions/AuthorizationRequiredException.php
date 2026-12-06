@@ -6,6 +6,8 @@ namespace Hypervel\Mcp\Client\Exceptions;
 
 use Hypervel\Mcp\Client\OAuth\WwwAuthenticateChallenge;
 
+use function array_filter;
+
 class AuthorizationRequiredException extends OAuthException
 {
     /**

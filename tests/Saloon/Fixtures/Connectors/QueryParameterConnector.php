@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Saloon\Fixtures\Connectors;
 use Hypervel\Saloon\Http\Connector;
 use Hypervel\Saloon\Traits\Plugins\AcceptsJson;
 
+use function is_null;
+
 class QueryParameterConnector extends Connector
 {
     use AcceptsJson;

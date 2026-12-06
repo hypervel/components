@@ -32,6 +32,11 @@ use stdClass;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_keys;
+use function serialize;
+use function sprintf;
+use function unserialize;
+
 class CacheFailoverStoreTest extends TestCase
 {
     use VerifiesDoubles;

@@ -8,6 +8,8 @@ use Hypervel\Support\InteractsWithTime;
 use RuntimeException;
 use SessionHandlerInterface;
 
+use function session_create_id;
+
 class ArraySessionHandler implements SessionHandlerInterface
 {
     use InteractsWithTime;

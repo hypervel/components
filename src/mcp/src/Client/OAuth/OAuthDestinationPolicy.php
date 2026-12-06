@@ -8,6 +8,10 @@ use Hypervel\Http\Client\Destinations\PublicDestinationPolicy;
 use Psr\Http\Message\UriInterface;
 use Symfony\Component\HttpFoundation\IpUtils;
 
+use function filter_var;
+use function in_array;
+use function trim;
+
 class OAuthDestinationPolicy extends PublicDestinationPolicy
 {
     public const array LOCALHOSTS = ['localhost', '127.0.0.1', '::1'];

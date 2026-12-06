@@ -22,6 +22,8 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function json_encode;
+
 class PooledOutboxPublicationTest extends TestCase
 {
     use VerifiesDoubles;

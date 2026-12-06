@@ -4,6 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Support;
 
+use function array_merge;
+use function array_slice;
+use function count;
+use function explode;
+use function implode;
+use function str_contains;
+
 class NamespacedItemResolver
 {
     /**

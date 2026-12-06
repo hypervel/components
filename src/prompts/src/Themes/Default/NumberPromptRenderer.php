@@ -6,6 +6,12 @@ namespace Hypervel\Prompts\Themes\Default;
 
 use Hypervel\Prompts\NumberPrompt;
 
+use function is_int;
+use function max;
+use function mb_strwidth;
+use function min;
+use function str_repeat;
+
 class NumberPromptRenderer extends Renderer
 {
     use Concerns\DrawsBoxes;

@@ -29,6 +29,12 @@ use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Mime\Email;
 use UnitEnum;
 
+use function array_key_exists;
+use function array_unique;
+use function is_null;
+use function is_string;
+use function preg_match_all;
+use function str_replace;
 use function value;
 
 class Mailer implements MailerContract, MailQueueContract

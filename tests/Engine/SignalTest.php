@@ -7,7 +7,9 @@ namespace Hypervel\Tests\Engine;
 use Hypervel\Engine\Signal;
 use Hypervel\Tests\TestCase;
 
+use function getmypid;
 use function Hypervel\Coroutine\go;
+use function usleep;
 
 class SignalTest extends TestCase
 {

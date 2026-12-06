@@ -7,6 +7,8 @@ namespace Hypervel\RateLimiter;
 use Closure;
 use Hypervel\RateLimiter\Exceptions\InvalidRateLimitException;
 
+use function intdiv;
+
 readonly class LeakyBucket extends AdmissionPolicy
 {
     /**

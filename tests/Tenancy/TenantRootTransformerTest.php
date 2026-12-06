@@ -8,6 +8,10 @@ use Hypervel\Tenancy\Database\Archive\TenantRootTransformer;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tests\TestCase;
 
+use function array_intersect;
+use function array_keys;
+use function str_repeat;
+
 class TenantRootTransformerTest extends TestCase
 {
     /**

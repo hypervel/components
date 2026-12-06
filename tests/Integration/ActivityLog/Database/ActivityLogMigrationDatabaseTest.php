@@ -11,6 +11,9 @@ use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Integration\ActivityLog\Fixtures\InteractsWithActivityLogDatabases;
 
+use function dirname;
+use function ksort;
+
 #[RequiresDatabase(['mysql', 'mariadb', 'pgsql'])]
 class ActivityLogMigrationDatabaseTest extends TestCase
 {

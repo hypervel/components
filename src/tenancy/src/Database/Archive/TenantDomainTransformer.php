@@ -15,6 +15,14 @@ use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\Resolution\NormalizedDomain;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 
+use function array_key_exists;
+use function bin2hex;
+use function is_array;
+use function is_bool;
+use function is_string;
+use function preg_match;
+use function random_bytes;
+
 class TenantDomainTransformer implements TenantTableTransformer
 {
     /**

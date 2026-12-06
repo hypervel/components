@@ -28,6 +28,19 @@ use ReflectionMethod;
 use RuntimeException;
 use Throwable;
 
+use function array_keys;
+use function basename;
+use function bin2hex;
+use function class_exists;
+use function file;
+use function filemtime;
+use function random_bytes;
+use function rawurlencode;
+use function realpath;
+use function strrpos;
+use function substr;
+use function touch;
+
 class GenerateProxiesTest extends TestCase
 {
     use VerifiesDoubles;

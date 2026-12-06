@@ -14,6 +14,9 @@ use Hypervel\Ai\Streaming\Events\ToolCall;
 use Hypervel\Ai\Streaming\Events\ToolResult;
 use Hypervel\Tests\TestCase;
 
+use function time;
+use function uniqid;
+
 class TextDeltaTest extends TestCase
 {
     public function testCombineJoinsTheDeltasOfASingleStepWithoutSeparators(): void

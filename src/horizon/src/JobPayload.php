@@ -14,6 +14,20 @@ use Hypervel\Queue\InvalidPayloadException;
 use Hypervel\Support\Arr;
 use JsonException;
 
+use function array_intersect;
+use function array_key_exists;
+use function array_merge;
+use function count;
+use function get_class;
+use function in_array;
+use function is_a;
+use function is_array;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function microtime;
+use function str_replace;
+
 class JobPayload implements ArrayAccess
 {
     /**

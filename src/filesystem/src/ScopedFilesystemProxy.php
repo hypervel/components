@@ -25,6 +25,17 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use UnitEnum;
 
+use function array_map;
+use function is_array;
+use function is_callable;
+use function is_string;
+use function ltrim;
+use function method_exists;
+use function str_starts_with;
+use function strlen;
+use function substr;
+use function trim;
+
 /**
  * Isolate every filesystem path behind a dynamically resolved prefix on a
  * fixed disk or one resolved for each operation.

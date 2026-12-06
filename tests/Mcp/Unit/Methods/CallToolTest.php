@@ -36,6 +36,13 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_column;
+use function array_map;
+use function array_slice;
+use function end;
+use function iterator_to_array;
+use function json_encode;
+
 class CallToolTest extends TestCase
 {
     public function testReturnsAValidCallToolResponse(): void

@@ -10,6 +10,26 @@ use Hypervel\Yaml\Enums\ScalarStyle;
 use Hypervel\Yaml\Exceptions\DumpException;
 use Hypervel\Yaml\Options\DumpOptions;
 
+use function json_encode;
+use function mb_check_encoding;
+use function mb_ord;
+use function ord;
+use function preg_match;
+use function preg_replace;
+use function preg_replace_callback;
+use function sprintf;
+use function str_contains;
+use function str_ends_with;
+use function str_repeat;
+use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function strpbrk;
+use function strpos;
+use function strspn;
+use function substr;
+use function substr_compare;
+
 class StringFormatter
 {
     /**

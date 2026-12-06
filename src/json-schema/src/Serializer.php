@@ -7,6 +7,16 @@ namespace Hypervel\JsonSchema;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function array_filter;
+use function array_is_list;
+use function array_keys;
+use function array_map;
+use function count;
+use function get_class;
+use function get_object_vars;
+use function in_array;
+use function is_array;
+
 class Serializer
 {
     /**

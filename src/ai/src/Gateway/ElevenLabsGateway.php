@@ -20,6 +20,13 @@ use Hypervel\Http\Client\PendingRequest;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function base64_encode;
+use function is_bool;
+use function rtrim;
+
 class ElevenLabsGateway implements AudioGateway, TranscriptionGateway
 {
     use Concerns\CreatesClient;

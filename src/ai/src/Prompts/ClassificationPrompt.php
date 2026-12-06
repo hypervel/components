@@ -11,6 +11,11 @@ use Hypervel\Ai\Files\File;
 use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Str;
 
+use function array_key_exists;
+use function count;
+use function is_string;
+use function json_encode;
+
 class ClassificationPrompt implements Countable
 {
     /**

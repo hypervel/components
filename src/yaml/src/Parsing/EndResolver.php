@@ -10,6 +10,9 @@ use Hypervel\Yaml\Diagnostic;
 use Hypervel\Yaml\Enums\TokenType;
 use Hypervel\Yaml\Exceptions\ParseException;
 
+use function strlen;
+use function substr;
+
 class EndResolver
 {
     /**

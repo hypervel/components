@@ -12,6 +12,10 @@ use Monolog\LogRecord;
 use Sentry\Logs\LogLevel;
 use Throwable;
 
+use function array_filter;
+use function array_merge;
+use function array_reduce;
+use function array_values;
 use function Sentry\logger;
 
 class LogsHandler extends AbstractProcessingHandler

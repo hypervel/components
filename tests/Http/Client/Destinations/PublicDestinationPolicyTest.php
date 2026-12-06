@@ -13,6 +13,13 @@ use Hypervel\Tests\Http\Fixtures\LoopbackHttpServer;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function curl_errno;
+use function curl_exec;
+use function curl_init;
+use function curl_setopt_array;
+use function curl_share_init;
+use function curl_share_setopt;
+
 class PublicDestinationPolicyTest extends TestCase
 {
     private const float TIMEOUT_SECONDS = 1.0;

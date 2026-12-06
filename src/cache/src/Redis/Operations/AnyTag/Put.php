@@ -8,6 +8,10 @@ use Hypervel\Cache\Redis\Support\Serialization;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
+use function array_diff;
+use function max;
+use function time;
+
 /**
  * Store an item in the cache with tags support.
  *

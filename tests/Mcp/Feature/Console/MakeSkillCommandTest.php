@@ -7,6 +7,10 @@ namespace Hypervel\Tests\Mcp\Feature\Console;
 use Hypervel\Tests\Mcp\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function basename;
+use function file_put_contents;
+use function str_repeat;
+
 class MakeSkillCommandTest extends TestCase
 {
     #[TestWith(['ReleaseChecklist', 'Mcp/Skills/ReleaseChecklist.php', 'skills/release-checklist'])]

@@ -28,6 +28,8 @@ use Hypervel\Tests\Permission\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 
+use function is_object;
+
 class HasPermissionsCustomPivot extends MorphPivot
 {
 }

@@ -7,6 +7,9 @@ namespace Hypervel\Ai\Gateway\Xai\Concerns;
 use Hypervel\Ai\Gateway\Concerns\HandlesFailoverErrors;
 use Hypervel\Http\Client\RequestException;
 
+use function is_string;
+use function str_starts_with;
+
 trait HandlesXaiErrors
 {
     use HandlesFailoverErrors;

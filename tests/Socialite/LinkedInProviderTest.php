@@ -16,6 +16,10 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use ReflectionMethod;
 
+use function json_encode;
+use function restore_error_handler;
+use function set_error_handler;
+
 class LinkedInProviderTest extends TestCase
 {
     use VerifiesDoubles;

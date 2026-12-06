@@ -21,6 +21,11 @@ use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\ExpectationFailedException;
 
+use function array_fill;
+use function array_key_first;
+use function array_keys;
+use function json_encode;
+
 class FoundationInteractsWithDatabaseTest extends TestCase
 {
     use InteractsWithDatabase;

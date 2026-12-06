@@ -22,6 +22,9 @@ use ReflectionParameter;
 use ReflectionProperty;
 use WeakMap;
 
+use function array_map;
+use function spl_object_id;
+
 class ReflectionParameterCachingTest extends RoutingTestCase
 {
     public function testClosureParametersAreCached(): void

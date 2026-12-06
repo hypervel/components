@@ -23,6 +23,14 @@ use Hypervel\Support\Queue\Concerns\ResolvesQueueRoutes;
 use Hypervel\Support\Traits\ReadsClassAttributes;
 use RuntimeException;
 
+use function array_key_exists;
+use function array_merge;
+use function call_user_func;
+use function get_class;
+use function is_object;
+use function json_encode;
+use function method_exists;
+
 class Dispatcher implements QueueingDispatcher
 {
     use ReadsClassAttributes;

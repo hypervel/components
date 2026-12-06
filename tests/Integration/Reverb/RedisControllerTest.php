@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Reverb;
 
+use function json_decode;
+use function json_encode;
+use function strlen;
+
 /**
  * HTTP API controller tests with Redis scaling enabled.
  *

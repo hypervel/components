@@ -20,7 +20,11 @@ use RuntimeException;
 use SensitiveParameter;
 use Throwable;
 
+use function base64_encode;
+use function bin2hex;
 use function Hypervel\Support\defer;
+use function random_bytes;
+use function serialize;
 
 /**
  * @phpstan-import-type ResultEnvelope from SerializedClosureResult

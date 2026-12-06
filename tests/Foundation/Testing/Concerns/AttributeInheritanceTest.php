@@ -8,6 +8,10 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\PHPUnit\AttributeParser;
 use Hypervel\Testbench\TestCase;
 
+use function array_filter;
+use function array_map;
+use function array_values;
+
 // Keep this parent above the test class because PHP resolves inheritance as the file is loaded.
 /**
  * Abstract parent test case with class-level attributes for inheritance testing.

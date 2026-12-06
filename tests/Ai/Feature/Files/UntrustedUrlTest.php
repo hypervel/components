@@ -27,6 +27,11 @@ use Swoole\Coroutine\CanceledException;
 use Swoole\Coroutine\Socket;
 use Throwable;
 
+use function gzencode;
+use function random_bytes;
+use function str_repeat;
+use function strlen;
+
 class UntrustedUrlTest extends TestCase
 {
     /**

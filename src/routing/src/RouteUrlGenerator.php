@@ -10,7 +10,31 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Stringable;
 
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_pop;
+use function array_push;
+use function array_reverse;
+use function array_search;
+use function array_shift;
+use function array_walk_recursive;
+use function count;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function is_null;
+use function is_string;
+use function ltrim;
+use function parse_url;
+use function preg_match_all;
+use function preg_quote;
+use function preg_replace;
+use function preg_replace_callback;
+use function rawurlencode;
+use function str_ends_with;
+use function strtr;
+use function trim;
 
 class RouteUrlGenerator
 {

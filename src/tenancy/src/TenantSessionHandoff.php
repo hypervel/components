@@ -33,6 +33,10 @@ use InvalidArgumentException;
 use SensitiveParameter;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
+use function bin2hex;
+use function hash;
+use function random_bytes;
+
 class TenantSessionHandoff
 {
     use ValidatesAuthenticatableIdentifiers;

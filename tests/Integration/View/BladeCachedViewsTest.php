@@ -12,6 +12,8 @@ use Hypervel\Testbench\Attributes\WithCachedViews;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
 
+use function file_put_contents;
+
 #[WithCachedViews]
 class BladeCachedViewsTest extends TestCase
 {

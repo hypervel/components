@@ -9,6 +9,8 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
 use Symfony\Component\VarDumper\VarDumper;
 
+use function implode;
+
 class Debugger
 {
     /**

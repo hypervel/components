@@ -7,6 +7,10 @@ namespace Hypervel\Http;
 use Override;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag as SymfonyResponseHeaderBag;
 
+use function array_key_exists;
+use function array_map;
+use function strtr;
+
 /**
  * Response headers optimized for Swoole emission.
  */

@@ -15,6 +15,9 @@ use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 
+use function getmypid;
+use function hrtime;
+
 class HorizonCommandTest extends IntegrationTestCase
 {
     public function testAlreadyRunningMasterIsASuccessfulNoOp(): void

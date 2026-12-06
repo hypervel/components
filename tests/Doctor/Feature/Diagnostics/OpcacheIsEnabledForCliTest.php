@@ -11,6 +11,8 @@ use Hypervel\Tests\Doctor\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Output\BufferedOutput;
 
+use function json_decode;
+
 class OpcacheIsEnabledForCliTest extends TestCase
 {
     public function testSkipsInLocalEnvironment(): void

@@ -19,6 +19,8 @@ use Hypervel\Telescope\TelescopeServiceProvider;
 use InvalidArgumentException;
 use ReflectionProperty;
 
+use function array_column;
+
 class TelescopeServiceProviderTest extends FeatureTestCase
 {
     protected bool $yieldBeforeTelescopeContextPropagation = false;

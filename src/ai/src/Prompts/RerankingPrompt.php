@@ -8,6 +8,9 @@ use Countable;
 use Hypervel\Ai\Contracts\Providers\RerankingProvider;
 use Hypervel\Support\Str;
 
+use function array_any;
+use function count;
+
 class RerankingPrompt implements Countable
 {
     /**

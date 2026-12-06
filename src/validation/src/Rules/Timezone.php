@@ -7,6 +7,8 @@ namespace Hypervel\Validation\Rules;
 use Hypervel\Contracts\Validation\ParameterizedRule;
 use Hypervel\Validation\Rules\Concerns\FormatsParameters;
 
+use function array_values;
+
 class Timezone implements ParameterizedRule
 {
     use FormatsParameters;

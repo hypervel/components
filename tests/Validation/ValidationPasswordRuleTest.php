@@ -16,6 +16,13 @@ use Hypervel\Validation\Rules\Password;
 use Hypervel\Validation\Validator;
 use InvalidArgumentException;
 
+use function array_values;
+use function is_object;
+use function sha1;
+use function str_starts_with;
+use function strtoupper;
+use function substr;
+
 class ValidationPasswordRuleTest extends TestCase
 {
     protected function setUp(): void

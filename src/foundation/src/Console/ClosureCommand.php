@@ -12,6 +12,8 @@ use Hypervel\Support\Facades\Schedule;
 use Hypervel\Support\Traits\ForwardsCalls;
 use ReflectionFunction;
 
+use function array_merge;
+
 /**
  * @mixin Event
  */

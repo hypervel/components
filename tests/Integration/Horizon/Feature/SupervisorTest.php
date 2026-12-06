@@ -32,8 +32,15 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
+
+use function getmypid;
+use function hrtime;
+use function realpath;
+use function spl_object_id;
+use function usleep;
 
 class SupervisorTest extends IntegrationTestCase
 {
@@ -228,6 +235,62 @@ class SupervisorTest extends IntegrationTestCase
         $this->expectExceptionObject($cancellation);
 
         $supervisor->loop();
+    }
+
+    // A missing registration lets the signal's default action end the process, so run it apart from the suite.
+    #[RunInSeparateProcess]
+    public function testProcessSignalsControlTheSupervisorThroughItsRegisteredHandlers(): void
+    {
+        $supervisor = new class($this->supervisorOptions()) extends Supervisor {
+            public function listen(): void
+            {
+                $this->listenForSignals();
+            }
+
+            public function stopListening(): void
+            {
+                $this->stopListeningForSignals();
+            }
+
+            public function deliver(int $signal): void
+            {
+                posix_kill(getmypid(), $signal);
+
+                $deadline = hrtime(true) + 2_000_000_000;
+
+                while ($this->pendingSignals === [] && hrtime(true) < $deadline) {
+                    usleep(1000);
+                }
+
+                $this->processPendingSignals();
+            }
+
+            public function exitStatus(): ?int
+            {
+                return $this->exitStatus;
+            }
+        };
+
+        $supervisor->listen();
+
+        try {
+            $supervisor->deliver(SIGUSR2);
+            $this->assertFalse($supervisor->working);
+
+            $supervisor->deliver(SIGCONT);
+            $this->assertTrue($supervisor->working);
+
+            $supervisor->deliver(SIGUSR2);
+            $supervisor->deliver(SIGUSR1);
+            $this->assertTrue($supervisor->working);
+            $this->assertNull($supervisor->exitStatus());
+
+            $supervisor->deliver(SIGTERM);
+            $this->assertFalse($supervisor->working);
+            $this->assertSame(0, $supervisor->exitStatus());
+        } finally {
+            $supervisor->stopListening();
+        }
     }
 
     public function testSupervisorInformationIsPersisted(): void

@@ -30,6 +30,11 @@ use Webauthn\PublicKeyCredentialRpEntity;
 use Webauthn\PublicKeyCredentialUserEntity;
 use Webauthn\TrustPath\EmptyTrustPath;
 
+use function chr;
+use function hash;
+use function json_encode;
+use function random_bytes;
+
 class StorePasskeyTest extends TestCase
 {
     use VerifiesDoubles;

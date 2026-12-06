@@ -44,7 +44,19 @@ use Stringable;
 use Throwable;
 use UnitEnum;
 
+use function array_merge;
+use function array_replace;
+use function explode;
+use function get_class;
 use function Hypervel\Support\enum_value;
+use function is_a;
+use function is_callable;
+use function is_string;
+use function method_exists;
+use function str_contains;
+use function strlen;
+use function trim;
+use function ucfirst;
 
 /**
  * @mixin Logger

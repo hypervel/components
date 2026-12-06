@@ -8,6 +8,8 @@ use Hypervel\Saloon\Enums\Method;
 use Hypervel\Saloon\Http\Request;
 use Hypervel\Saloon\Http\Response;
 
+use function str_contains;
+
 class CustomFailHandlerRequest extends Request
 {
     /**

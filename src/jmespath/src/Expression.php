@@ -11,6 +11,22 @@ use Hypervel\JmesPath\Exceptions\SyntaxErrorException;
 use JsonException;
 use stdClass;
 
+use function array_is_list;
+use function array_key_first;
+use function array_keys;
+use function count;
+use function get_object_vars;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_string;
+use function json_encode;
+use function max;
+use function mb_check_encoding;
+use function sprintf;
+use function str_starts_with;
+use function strlen;
+
 final class Expression
 {
     public const int DEFAULT_WORK_UNITS = 250_000;

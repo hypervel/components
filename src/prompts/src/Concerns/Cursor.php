@@ -6,6 +6,8 @@ namespace Hypervel\Prompts\Concerns;
 
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 
+use function abs;
+
 trait Cursor
 {
     /**

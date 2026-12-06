@@ -21,6 +21,11 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 
+use function hash;
+use function json_encode;
+use function serialize;
+use function unserialize;
+
 /**
  * Tests for RemoveFromSearch job.
  */

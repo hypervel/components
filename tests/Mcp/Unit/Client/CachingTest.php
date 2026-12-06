@@ -12,7 +12,12 @@ use Hypervel\Tests\Mcp\Fixtures\Client\FakeTransport;
 use Hypervel\Tests\Mcp\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_filter;
+use function count;
 use function Hypervel\Tests\Mcp\Fixtures\initializeResponse;
+use function json_encode;
+use function serialize;
+use function unserialize;
 
 /**
  * Create a cacheable resource response.

@@ -22,6 +22,10 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function hrtime;
+use function in_array;
+use function max;
+
 /**
  * Wraps a database Connection for use with Hypervel's connection pool.
  *

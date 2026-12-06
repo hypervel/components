@@ -12,6 +12,9 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Str;
 
+use function call_user_func;
+use function is_null;
+
 class Factory implements FactoryContract
 {
     /**

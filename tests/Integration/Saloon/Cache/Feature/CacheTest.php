@@ -11,6 +11,8 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Cache\Fixtures\Requests\CachedUserRequest;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 
+use function sprintf;
+
 // Upstream's live test API is replaced by the engine test server's /user route.
 class CacheTest extends TestCase
 {

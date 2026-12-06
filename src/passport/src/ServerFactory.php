@@ -42,6 +42,19 @@ use Psr\Http\Message\ServerRequestInterface;
 use SensitiveParameter;
 use Throwable;
 
+use function array_first;
+use function array_key_first;
+use function array_map;
+use function count;
+use function hash;
+use function hash_hkdf;
+use function is_file;
+use function min;
+use function random_int;
+use function serialize;
+use function str_replace;
+use function usort;
+
 class ServerFactory
 {
     public const string RESOURCE_SERVER_CONTEXT_KEY = '__passport.resource_server';

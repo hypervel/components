@@ -47,6 +47,7 @@ use ReflectionClass;
 use ReflectionProperty;
 
 use function Hypervel\Coroutine\parallel;
+use function usleep;
 
 class AuthManagerTest extends TestCase
 {

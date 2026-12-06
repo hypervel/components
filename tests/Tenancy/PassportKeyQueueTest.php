@@ -27,7 +27,9 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_fill;
 use function Hypervel\Testbench\default_migration_path;
+use function str_repeat;
 
 class PassportKeyQueueTest extends PassportTestCase
 {

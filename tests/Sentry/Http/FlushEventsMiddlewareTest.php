@@ -21,6 +21,8 @@ use Sentry\Transport\ResultStatus;
 use Swoole\Coroutine\Channel;
 use Symfony\Component\HttpFoundation\Response;
 
+use function method_exists;
+
 class FlushEventsMiddlewareTest extends TestCase
 {
     use VerifiesDoubles;

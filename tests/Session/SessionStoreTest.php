@@ -32,7 +32,16 @@ use RuntimeException;
 use SessionHandlerInterface;
 use UnitEnum;
 
+use function count;
 use function Hypervel\Coroutine\parallel;
+use function json_decode;
+use function json_encode;
+use function serialize;
+use function spl_object_id;
+use function str_repeat;
+use function strlen;
+use function unserialize;
+use function usleep;
 
 class SessionStoreTest extends TestCase
 {

@@ -36,6 +36,20 @@ use stdClass;
 use Swoole\Table;
 use TypeError;
 
+use function array_merge;
+use function error_reporting;
+use function in_array;
+use function ini_set;
+use function is_string;
+use function is_subclass_of;
+use function max;
+use function restore_error_handler;
+use function serialize;
+use function set_error_handler;
+use function str_repeat;
+use function strlen;
+use function time;
+
 class CacheSwooleStoreTest extends TestCase
 {
     use InteractsWithSwooleTables;

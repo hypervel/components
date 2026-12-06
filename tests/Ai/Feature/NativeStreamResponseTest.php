@@ -20,6 +20,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Throwable;
 use WeakReference;
 
+use function in_array;
+use function iterator_to_array;
+
 class NativeStreamResponseTest extends TestCase
 {
     use OpenAiHelpers;

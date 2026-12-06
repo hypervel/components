@@ -8,6 +8,9 @@ use Hypervel\Ai\Enums\Lab;
 use Hypervel\Ai\Files\Document;
 use Hypervel\Tests\Ai\TestCase;
 
+use function serialize;
+use function unserialize;
+
 class FileProviderOptionsTest extends TestCase
 {
     public function testArrayProviderOptionsResolveForTheGivenProvider(): void

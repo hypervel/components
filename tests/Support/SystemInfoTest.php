@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Support;
 use Hypervel\Tests\TestCase;
 use Symfony\Component\Process\Process;
 
+use function dirname;
+
 class SystemInfoTest extends TestCase
 {
     public function testMemoryFormattingMethodsExposeMissingIntlExtension(): void

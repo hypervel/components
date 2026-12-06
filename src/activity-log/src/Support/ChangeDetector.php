@@ -14,6 +14,19 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 
+use function array_find;
+use function array_keys;
+use function array_pop;
+use function array_shift;
+use function array_udiff_assoc;
+use function explode;
+use function get_debug_type;
+use function implode;
+use function is_array;
+use function is_object;
+use function json_encode;
+use function method_exists;
+
 class ChangeDetector
 {
     /**

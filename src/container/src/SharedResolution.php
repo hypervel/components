@@ -13,6 +13,8 @@ use Swoole\Coroutine\CanceledException;
 use Swoole\Coroutine\Channel;
 use Throwable;
 
+use function array_pop;
+
 /**
  * Coordinates one cacheable first resolution across coroutines.
  *

@@ -8,6 +8,8 @@ use Hypervel\Support\ClearStatCache;
 use Hypervel\Tests\TestCase;
 use ReflectionClass;
 
+use function time;
+
 class ClearStatCacheTest extends TestCase
 {
     protected function setUp(): void

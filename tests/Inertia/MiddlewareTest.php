@@ -35,6 +35,12 @@ use LogicException;
 use PHPUnit\Framework\Attributes\After;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
+use function array_merge;
+use function get_object_vars;
+use function hash;
+use function is_null;
+use function json_encode;
+
 class MiddlewareTest extends TestCase
 {
     #[After]

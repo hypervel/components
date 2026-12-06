@@ -20,6 +20,15 @@ use Hypervel\Support\InteractsWithTime;
 use RuntimeException;
 use SessionHandlerInterface;
 
+use function array_merge;
+use function base64_decode;
+use function base64_encode;
+use function is_null;
+use function mb_convert_encoding;
+use function mb_substr;
+use function session_create_id;
+use function spl_object_id;
+
 class DatabaseSessionHandler implements CanManageUserSessions, ExistenceAwareInterface, SessionHandlerInterface
 {
     use InteractsWithTime;
