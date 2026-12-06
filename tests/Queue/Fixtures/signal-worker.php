@@ -19,6 +19,7 @@ use Hypervel\Queue\Worker;
 use Hypervel\Queue\WorkerOptions;
 use JMac\Testing\Double;
 use Swoole\Coroutine;
+use Swoole\Coroutine\Channel;
 use Swoole\Runtime;
 
 require dirname(__DIR__, 3) . '/vendor/autoload.php';
@@ -28,13 +29,18 @@ require dirname(__DIR__, 3) . '/vendor/autoload.php';
  */
 class SignalWorkerJob
 {
+    public static Channel $signalObserved;
+
     /**
-     * Stay in flight long enough for a signal to arrive while the job is running.
+     * Keep the first job running until the worker observes the control signal.
      */
     public function fire(Job $job, array $data): void
     {
         echo 'started:', $data['name'], "\n";
-        Coroutine::sleep(0.3);
+        if ($data['name'] === 'first' && self::$signalObserved->pop(5) === false) {
+            throw new RuntimeException('The worker did not observe the control signal.');
+        }
+
         $job->delete();
         echo 'finished:', $data['name'], "\n";
     }
@@ -49,6 +55,7 @@ $container->instance('events', $events);
 $container->instance(DispatcherContract::class, $events);
 $manager = Double::for(Factory::class)->strict();
 $exceptions = Double::for(ExceptionHandler::class)->strict();
+$exceptions->allows('shouldStopRetries')->returns(false);
 $exceptions->allows('report')->resolves(static function (Throwable $exception): void {
     fwrite(STDERR, (string) $exception);
 });
@@ -57,6 +64,7 @@ $worker = new Worker($manager, $events, $exceptions, static fn (): bool => false
 // Like the work command, start blocked-loop recovery before entering the coroutine runtime.
 $worker->withBlockedLoopRecovery(static fn () => Coroutine\run(static function () use ($argv, $container, $events, $manager, $worker): void {
     [$script, $databasePath, $jobs] = $argv;
+    SignalWorkerJob::$signalObserved = new Channel(1);
     $database = new Manager($container);
     $database->addConnection(['driver' => 'sqlite', 'database' => $databasePath]);
     $connection = $database->getConnection();
@@ -71,9 +79,11 @@ $worker->withBlockedLoopRecovery(static fn () => Coroutine\run(static function (
     });
     $events->listen(WorkerInterrupted::class, static function (WorkerInterrupted $event): void {
         echo 'interrupted:', $event->signal, "\n";
+        SignalWorkerJob::$signalObserved->push(true);
     });
     $events->listen(WorkerPausing::class, static function (): void {
         echo "pausing\n";
+        SignalWorkerJob::$signalObserved->push(true);
     });
     $events->listen(WorkerResuming::class, static function (): void {
         echo "resuming\n";
