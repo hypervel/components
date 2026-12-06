@@ -11,6 +11,7 @@ use Hypervel\Ai\Exceptions\InvalidApiKeyException;
 use Hypervel\Ai\Exceptions\ProviderConnectionException;
 use Hypervel\Ai\Exceptions\ProviderOverloadedException;
 use Hypervel\Ai\Exceptions\RateLimitedException;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Http\Client\ConnectionException;
 use Hypervel\Http\Client\RequestException;
 use Hypervel\Http\Client\Response;
@@ -43,12 +44,20 @@ trait HandlesFailoverErrors
                 fn (Throwable $exception): bool => $this->retryAfterSeconds($exception) !== null,
             );
         } catch (ConnectionException $connectionException) {
+            if (Coroutine::causedByCancellation($connectionException)) {
+                throw $connectionException;
+            }
+
             throw ProviderConnectionException::forProvider(
                 $providerName,
                 $connectionException->getCode(),
                 $connectionException
             );
         } catch (RequestException $requestException) {
+            if (Coroutine::causedByCancellation($requestException)) {
+                throw $requestException;
+            }
+
             $status = $requestException->response->status();
 
             if ($this->isInvalidApiKey($requestException)) {
@@ -110,12 +119,22 @@ trait HandlesFailoverErrors
     protected function withBufferedBody(RequestException $exception): RequestException
     {
         $psrResponse = $exception->response->toPsrResponse();
+        $body = $psrResponse->getBody();
 
-        if ($psrResponse->getBody()->isSeekable()) {
+        if ($body->isSeekable()
+            || in_array($psrResponse->getStatusCode(), $this->overloadedStatusCodes(), true)
+            || Coroutine::causedByCancellation($exception)) {
             return $exception;
         }
 
-        $response = new Response($psrResponse->withBody(Utils::streamFor($psrResponse->getBody()->getContents())));
+        $contents = $body->getContents();
+
+        // A response listener may already have read the body and cached the decoded JSON.
+        if ($contents === '') {
+            return $exception;
+        }
+
+        $response = new Response($psrResponse->withBody(Utils::streamFor($contents)));
         $response->cookies = $exception->response->cookies;
         $response->transferStats = $exception->response->transferStats;
 

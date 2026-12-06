@@ -306,13 +306,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
         $timestamp = time();
         $totalUsage = new TextUsage;
 
-        yield (new StreamStart(
-            (string) Str::uuid(),
-            $provider->name(),
-            $model,
-            $timestamp,
-        ))->withInvocationId($invocationId);
-
+        $streamStarted = false;
         $assistantText = '';
         $pendingToolCalls = [];
         $incompleteToolCalls = [];
@@ -359,6 +353,17 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
         };
 
         foreach ($stream as $event) {
+            // Delivering StreamStart commits the caller to this provider.
+            if (! $streamStarted) {
+                $streamStarted = true;
+                yield (new StreamStart(
+                    (string) Str::uuid(),
+                    $provider->name(),
+                    $model,
+                    $timestamp,
+                ))->withInvocationId($invocationId);
+            }
+
             if (isset($event['contentBlockStart'])) {
                 $currentBlockIndex = $event['contentBlockStart']['contentBlockIndex'] ?? 0;
                 $start = $event['contentBlockStart']['start'] ?? [];

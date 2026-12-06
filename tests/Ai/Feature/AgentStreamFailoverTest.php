@@ -5,6 +5,14 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Ai\Feature;
 
 use Generator;
+use GuzzleHttp\Exception\ResponseTimeoutException;
+use GuzzleHttp\Promise\Create;
+use GuzzleHttp\Psr7\Exception\TimeoutException;
+use GuzzleHttp\Psr7\FnStream;
+use GuzzleHttp\Psr7\NoSeekStream;
+use GuzzleHttp\Psr7\Request as PsrRequest;
+use GuzzleHttp\Psr7\Response as PsrResponse;
+use GuzzleHttp\Psr7\Utils;
 use Hypervel\Ai\AiManager;
 use Hypervel\Ai\Contracts\Conversational;
 use Hypervel\Ai\Contracts\ConversationStore;
@@ -29,9 +37,73 @@ use Hypervel\Tests\Ai\Fixtures\ConversationStores\InMemoryConversationStore;
 use Hypervel\Tests\Ai\Fixtures\Providers\FakeStreamingProvider;
 use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Swoole\Coroutine\CanceledException;
+use Throwable;
 
 class AgentStreamFailoverTest extends TestCase
 {
+    #[DataProvider('streamTimeouts')]
+    public function testStreamFailsOverOnAReadTimeoutOnlyBeforeItsFirstEvent(string $driver, bool $sendEvent, Throwable $timeout, int $expectedRequests): void
+    {
+        config([
+            'ai.providers.primary' => ['driver' => $driver, 'key' => 'test-key'],
+            'ai.providers.backup' => ['driver' => 'groq', 'key' => 'test-key'],
+        ]);
+
+        $firstChunk = strstr(fakeGroqStreamBodyForStreamFailover(), "\n\n", true) . "\n\n";
+        $stream = FnStream::decorate(new NoSeekStream(Utils::streamFor('')), [
+            'eof' => static fn (): bool => false,
+            'read' => static function () use (&$sendEvent, $firstChunk, $timeout): string {
+                if ($sendEvent) {
+                    $sendEvent = false;
+
+                    return $firstChunk;
+                }
+
+                throw $timeout;
+            },
+        ]);
+
+        $requests = 0;
+        Http::fake(function () use (&$requests, $driver, $stream) {
+            return ++$requests === 1
+                ? Create::promiseFor(new PsrResponse(200, ['Content-Type' => $driver === 'bedrock' ? 'application/vnd.amazon.eventstream' : 'text/event-stream'], $stream))
+                : Http::response(fakeGroqStreamBodyForStreamFailover());
+        });
+
+        $response = (new AssistantAgent)->stream('Hello', provider: ['primary', 'backup']);
+
+        if ($expectedRequests === 1) {
+            $this->assertThrows(fn () => iterator_to_array($response, false), fn (Throwable $e): bool => $e === $timeout);
+        } else {
+            iterator_to_array($response, false);
+
+            $this->assertSame('Hello', $response->text);
+        }
+
+        $this->assertSame($expectedRequests, $requests);
+    }
+
+    /**
+     * Provide stream failures before and after a provider delivers its first event.
+     */
+    public static function streamTimeouts(): array
+    {
+        $idle = new TimeoutException('The provider stream timed out.');
+        $request = new PsrRequest('POST', 'https://provider.test/chat');
+        $response = new PsrResponse(200);
+
+        return [
+            'idle before first event' => ['groq', false, $idle, 2],
+            'idle after first event' => ['groq', true, $idle, 1],
+            'Bedrock before first event' => ['bedrock', false, $idle, 2],
+            'Cohere before first event' => ['cohere', false, $idle, 2],
+            'transfer deadline' => ['groq', false, new ResponseTimeoutException('Deadline exceeded.', $request, $response), 2],
+            'canceled transfer' => ['groq', false, new ResponseTimeoutException('Transfer interrupted.', $request, $response, new CanceledException), 1],
+        ];
+    }
+
     public function testStreamFailsOverToNextProviderWhenPrimaryIsRateLimited(): void
     {
         Event::fake();

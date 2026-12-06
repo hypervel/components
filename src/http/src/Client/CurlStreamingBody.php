@@ -14,6 +14,7 @@ use GuzzleHttp\Handler\EasyHandle;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\BufferStream;
+use GuzzleHttp\Psr7\Exception\TimeoutException;
 use GuzzleHttp\TransferStats;
 use Hypervel\Coroutine\Coroutine as FrameworkCoroutine;
 use Hypervel\Database\ConnectionResolver;
@@ -374,7 +375,7 @@ class CurlStreamingBody implements StreamInterface
                 throw new ConnectException('The streaming request timed out before response headers.', $this->request);
             }
 
-            throw new RuntimeException('The streaming response read timed out.');
+            throw new TimeoutException('The streaming response read timed out.');
         }
 
         // The hooked select runs no PHP code, so after clearing, a cancellation error can only come from this wait.

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Ai\Feature\Providers\LaravelCloud;
 
 use GuzzleHttp\Promise\Create;
+use GuzzleHttp\Psr7\FnStream;
 use GuzzleHttp\Psr7\NoSeekStream;
 use GuzzleHttp\Psr7\Response as Psr7Response;
 use GuzzleHttp\Psr7\Utils;
@@ -23,8 +24,10 @@ use Hypervel\Ai\Streaming\Events\StreamEnd;
 use Hypervel\Ai\Streaming\Events\StreamStart;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Testing\RefreshDatabase;
+use Hypervel\Http\Client\Events\ResponseReceived;
 use Hypervel\Http\Client\Request;
 use Hypervel\Http\Client\RequestException;
+use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Support\Sleep;
 use Hypervel\Tests\Ai\Fixtures\Agents\LabProviderOptionsAgent;
@@ -34,6 +37,8 @@ use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
+use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function Hypervel\Ai\agent;
@@ -459,16 +464,65 @@ class LaravelCloudGatewayTest extends TestCase
      */
     #[TestWith([['error' => ['code' => 'rate_limited']], InvalidApiKeyException::class], 'failed auth lockout')]
     #[TestWith([['error' => ['code' => 'insufficient_quota']], InsufficientCreditsException::class], 'insufficient quota')]
-    public function testStreamedRateLimitResponsesAreClassifiedByTheirBody(array $body, string $exception): void
+    #[TestWith([['error' => ['code' => 'insufficient_quota', 'message' => 'Balance exhausted']], InsufficientCreditsException::class, ['Retry-After' => '0']], 'quota with retry header')]
+    public function testStreamedRateLimitResponsesAreClassifiedByTheirBody(array $body, string $exception, array $headers = []): void
     {
-        Http::fake(fn () => Create::promiseFor(new Psr7Response(429, ['Content-Type' => 'application/json'], new NoSeekStream(Utils::streamFor(json_encode($body))))));
+        Http::fake(fn () => Create::promiseFor(new Psr7Response(429, ['Content-Type' => 'application/json', ...$headers], new NoSeekStream(Utils::streamFor(json_encode($body))))));
 
         try {
-            agent()->prompt('Hello', provider: 'laravel-cloud', model: 'anthropic/claude-sonnet-5');
+            iterator_to_array(agent()->stream('Hello', provider: 'laravel-cloud', model: 'anthropic/claude-sonnet-5'), false);
             $this->fail('The gateway error was not thrown.');
         } catch (Throwable $caught) {
             $this->assertInstanceOf($exception, $caught);
+            if ($headers !== []) {
+                $this->assertStringContainsString('Balance exhausted', $caught->getPrevious()->getMessage());
+            }
         }
+
+        Http::assertSentCount(1);
+    }
+
+    public function testStreamedQuotaResponseAlreadyDecodedByAListenerRetainsItsClassification(): void
+    {
+        Event::listen(ResponseReceived::class, static function (ResponseReceived $event): void {
+            if ($event->response->failed()) {
+                $event->response->json(flags: 0);
+            }
+        });
+        Http::fake(fn () => Create::promiseFor(new Psr7Response(429, [], new NoSeekStream(Utils::streamFor('{"error":{"code":"insufficient_quota"}}')))));
+
+        $this->expectException(InsufficientCreditsException::class);
+        iterator_to_array(agent()->stream('Hello', provider: 'laravel-cloud'), false);
+    }
+
+    public function testOverloadStatusDoesNotRequireReadingTheErrorBody(): void
+    {
+        $stream = FnStream::decorate(new NoSeekStream(Utils::streamFor('')), [
+            'getContents' => static fn () => throw new RuntimeException('Body read timed out.'),
+        ]);
+        Http::fake(fn () => Create::promiseFor(new Psr7Response(503, [], $stream)));
+
+        $this->expectException(ProviderOverloadedException::class);
+        iterator_to_array(agent()->stream('Hello', provider: 'laravel-cloud'), false);
+    }
+
+    public function testARequestExceptionDuringCancellationIsNotRetriedOrTranslated(): void
+    {
+        $canceled = new CanceledException;
+        Event::listen(ResponseReceived::class, static function (ResponseReceived $event) use ($canceled): void {
+            try {
+                throw $canceled;
+            } finally {
+                $event->response->throw();
+            }
+        });
+        Http::fake(fn () => Create::promiseFor(new Psr7Response(503, ['Retry-After' => '0'], new NoSeekStream(Utils::streamFor('busy')))));
+
+        $this->assertThrows(
+            fn () => iterator_to_array(agent()->stream('Hello', provider: 'laravel-cloud'), false),
+            fn (RequestException $exception): bool => $exception->getPrevious() === $canceled,
+        );
+        Http::assertSentCount(1);
     }
 
     /**

@@ -6,6 +6,8 @@ namespace Hypervel\Ai\Gateway;
 
 use Closure;
 use Generator;
+use GuzzleHttp\Exception\ResponseTransferException;
+use GuzzleHttp\Psr7\Exception\TimeoutException;
 use Hypervel\Ai\Ai;
 use Hypervel\Ai\AiManager;
 use Hypervel\Ai\Approvals\Approval;
@@ -27,6 +29,7 @@ use Hypervel\Ai\Contracts\Providers\TextProvider;
 use Hypervel\Ai\Contracts\Tool;
 use Hypervel\Ai\Exceptions\ApprovalMismatchException;
 use Hypervel\Ai\Exceptions\NoSuchToolException;
+use Hypervel\Ai\Exceptions\ProviderConnectionException;
 use Hypervel\Ai\Exceptions\StreamErrorException;
 use Hypervel\Ai\Exceptions\ToolExecutionException;
 use Hypervel\Ai\Gateway\Concerns\HandlesToolApprovals;
@@ -349,18 +352,31 @@ class TextGenerationLoop
             try {
                 $stepResult = $this->runStep($pending, $middleware, function (PendingStep $step) use ($invocationId, $provider, $previous, $context, $allMessages, $continuationToken, &$attempt): StepResult {
                     return $attempt = $this->attempt($step, $previous, $allMessages, $continuationToken, $context, function (StepContext $stepContext) use ($invocationId, $provider, $step): Generator {
-                        return $this->gateway->generateStreamStep(
-                            $invocationId,
-                            $provider,
-                            $step->model,
-                            $step->instructions,
-                            $step->messages,
-                            $step->tools,
-                            $step->schema,
-                            $step->options,
-                            $step->timeout,
-                            $stepContext,
-                        );
+                        try {
+                            $stream = $this->gateway->generateStreamStep(
+                                $invocationId,
+                                $provider,
+                                $step->model,
+                                $step->instructions,
+                                $step->messages,
+                                $step->tools,
+                                $step->schema,
+                                $step->options,
+                                $step->timeout,
+                                $stepContext,
+                            );
+
+                            // Await the first event here so early transfer failures can trigger failover.
+                            $stream->valid();
+                        } catch (ResponseTransferException|TimeoutException $exception) {
+                            if (Coroutine::causedByCancellation($exception)) {
+                                throw $exception;
+                            }
+
+                            throw ProviderConnectionException::forProvider($provider->name(), $exception->getCode(), $exception);
+                        }
+
+                        return yield from $stream;
                     });
                 });
 
