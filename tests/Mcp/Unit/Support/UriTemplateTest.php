@@ -39,6 +39,24 @@ class UriTemplateTest extends TestCase
         $this->assertSame(['username' => 'fred'], $template->match('https://example.com/users/fred'));
     }
 
+    #[DataProvider('invalidPlaceholders')]
+    public function testRejectsUnrecognizedPlaceholders(string $template): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('placeholders must be simple variable names');
+
+        new UriTemplate($template);
+    }
+
+    public static function invalidPlaceholders(): array
+    {
+        return [
+            ['file://users/{user-id}'],
+            ['file://users/{id}/{+path}'],
+            ['file://users/{id}/{unclosed'],
+        ];
+    }
+
     public function testExtractsMultipleVariables(): void
     {
         $template = new UriTemplate('file://users/{username}/posts/{postId}');

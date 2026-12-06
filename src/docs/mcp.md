@@ -760,7 +760,7 @@ return Response::embeddedResource(WeatherForecastResource::class);
 return Response::embeddedResource(UserFileResource::class, ['userId' => 42, 'fileId' => 'notes.md'], annotations: ['priority' => 0.8]);
 ```
 
-For resource templates, the given arguments fill in the URI template. The embedded resource's handler receives its own request containing the template variables and the calling request's metadata, but not the calling request's arguments. It must return exactly one content item; if it returns an error, the error is returned instead.
+For resource templates, the arguments are percent-encoded into the URI. The handler receives the variables matched from that URI, just as it would for a client reading the resource. Its request also includes the calling request's metadata. The handler must return exactly one content item. If it returns an error, that error is returned to the caller.
 
 You may also embed text or binary content under a URI without defining a resource by calling `asResource` on a text or blob response:
 
@@ -1265,6 +1265,8 @@ new UriTemplate('file://users/{userId}');
 new UriTemplate('file://users/{userId}/files/{fileId}');
 new UriTemplate('https://api.example.com/{version}/{resource}/{id}');
 ```
+
+When several placeholders share a URI segment, choose a separator that cannot occur in their values so the handler can distinguish them.
 
 <a name="accessing-template-variables"></a>
 #### Accessing Template Variables

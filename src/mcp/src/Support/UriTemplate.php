@@ -123,8 +123,11 @@ class UriTemplate implements Stringable
         $expressionCount = 0;
         $names = [];
 
-        if (! preg_match_all('/\{(\w+)}/', $template, $matches)) {
-            return [];
+        $count = preg_match_all('/\{(\w+)}/', $template, $matches);
+
+        // Each supported placeholder accounts for one opening and one closing brace.
+        if ($count !== substr_count($template, '{') || $count !== substr_count($template, '}')) {
+            throw new InvalidArgumentException("Invalid URI template [{$template}]: placeholders must be simple variable names such as {userId}.");
         }
 
         foreach ($matches[1] as $name) {

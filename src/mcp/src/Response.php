@@ -270,16 +270,16 @@ class Response
 
         $invoker = new ResourceInvoker;
 
-        $response = $invoker->read($resource, $uri);
+        return $invoker->readUsing($resource, $uri, function (Response $response) use ($invoker, $resource, $uri, $annotations): static {
+            if ($response->isError()) {
+                return new static($response->content(), $response->role(), isError: true);
+            }
 
-        if ($response->isError()) {
-            return static::error((string) $response->content());
-        }
-
-        return new static(new EmbeddedResource(
-            $invoker->contents($resource, $uri, $response),
-            array_merge($resource->annotations(), $annotations),
-        ));
+            return new static(new EmbeddedResource(
+                $invoker->contents($resource, $uri, $response),
+                array_merge($resource->annotations(), $annotations),
+            ));
+        });
     }
 
     /**

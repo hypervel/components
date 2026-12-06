@@ -605,14 +605,15 @@ class ResponseTest extends TestCase
 
             public function handle(): Response
             {
-                return Response::error('The plan is not ready yet.');
+                return Response::error('The plan is not ready yet.')->asAssistant()->withMeta('retryAfter', 30);
             }
         };
 
         $response = Response::embeddedResource($resource);
 
         $this->assertTrue($response->isError());
-        $this->assertSame(['type' => 'text', 'text' => 'The plan is not ready yet.'], $response->content()->toArray());
+        $this->assertSame(Role::Assistant, $response->role());
+        $this->assertSame(['type' => 'text', 'text' => 'The plan is not ready yet.', '_meta' => ['retryAfter' => 30]], $response->content()->toArray());
     }
 
     public function testReadsAnEmbeddedResourceWithoutTheArgumentsOfTheCallingRequest(): void

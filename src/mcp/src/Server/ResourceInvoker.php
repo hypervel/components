@@ -51,30 +51,43 @@ class ResourceInvoker
      */
     public function read(Resource $resource, string $uri): Response
     {
+        return $this->readUsing($resource, $uri, static fn (Response $response): Response => $response);
+    }
+
+    /**
+     * Pass the single resource response to a callback under the resource's request.
+     *
+     * @internal
+     * @template TResult
+     * @param callable(Response): TResult $callback
+     * @return TResult
+     * @throws BindingResolutionException
+     */
+    public function readUsing(Resource $resource, string $uri, callable $callback): mixed
+    {
         // The calling invocation's arguments belong to it, not the resource; only its metadata carries over.
         $parentRequest = CoroutineContext::get(Request::class);
+        $request = $this->withUri(new Request(meta: $parentRequest instanceof Request ? $parentRequest->meta() : null), $resource, $uri);
 
-        $responses = RequestContext::run(new Request(meta: $parentRequest instanceof Request ? $parentRequest->meta() : null), function () use ($resource, $uri): mixed {
+        return RequestContext::run($request, function () use ($resource, $uri, $callback): mixed {
             $result = $this->invoke($resource, $uri);
+            $responses = $this->toResponseFactory($result instanceof Traversable ? iterator_to_array($result, false) : $result)
+                ->responses()
+                ->reject(fn (Response $response): bool => $response->isNotification())
+                ->values();
 
-            return $result instanceof Traversable ? iterator_to_array($result, false) : $result;
+            $error = $responses->first(fn (Response $response): bool => $response->isError());
+
+            if ($error instanceof Response) {
+                return $callback($error);
+            }
+
+            if ($responses->count() !== 1) {
+                throw new InvalidArgumentException("Resource [{$uri}] must return exactly one content item to be embedded, but returned {$responses->count()}.");
+            }
+
+            return $callback($responses->sole());
         });
-
-        $responses = $this->toResponseFactory($responses)->responses()
-            ->reject(fn (Response $response): bool => $response->isNotification())
-            ->values();
-
-        $error = $responses->first(fn (Response $response): bool => $response->isError());
-
-        if ($error instanceof Response) {
-            return $error;
-        }
-
-        if ($responses->count() !== 1) {
-            throw new InvalidArgumentException("Resource [{$uri}] must return exactly one content item to be embedded, but returned {$responses->count()}.");
-        }
-
-        return $responses->sole();
     }
 
     /**
