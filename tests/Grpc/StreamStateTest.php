@@ -333,7 +333,9 @@ class StreamStateTest extends TestCase
         $this->state(maxMetadataSize: 110)->handle($response);
     }
 
-    public function testRejectsAnOversizedObservableHeaderBlock(): void
+    #[TestWith([null])]
+    #[TestWith([SWOOLE_HTTP2_ERROR_CANCEL])]
+    public function testRejectsAnOversizedObservableHeaderBlock(?int $resetCode): void
     {
         $state = $this->state(maxMetadataSize: 128);
 
@@ -342,13 +344,14 @@ class StreamStateTest extends TestCase
 
         $state->handle(new Response(
             1,
-            200,
+            $resetCode === null ? 200 : -3,
             [
                 'content-type' => 'application/grpc+proto',
                 'x-large' => str_repeat('a', 128),
             ],
             '',
-            true,
+            $resetCode === null,
+            $resetCode,
         ));
     }
 

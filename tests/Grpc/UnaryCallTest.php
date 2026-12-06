@@ -435,6 +435,33 @@ class UnaryCallTest extends TestCase
         $this->assertSame(2, $observer->results[0]->attemptCount);
     }
 
+    public function testMetadataRetriesAResetOnlyUntilInitialHeadersArrive(): void
+    {
+        $deadline = Deadline::fromTimeout(null);
+        $first = $this->state($deadline);
+        $first->handle(new Response(1, -3, [], null, false, SWOOLE_HTTP2_ERROR_INTERNAL_ERROR));
+        $retries = 0;
+        $call = $this->call(
+            $first,
+            $deadline,
+            retryPolicy: new RetryPolicy(maxAttempts: 3, initialBackoff: 0.001, retryableStatusCodes: [StatusCode::Internal]),
+            attemptFactory: function () use ($deadline, &$retries): StreamState {
+                ++$retries;
+                $state = $this->state($deadline);
+                $state->handle(new Response(3, -3, [
+                    'content-type' => 'application/grpc',
+                    'x-request-id' => 'started',
+                ], null, false, SWOOLE_HTTP2_ERROR_INTERNAL_ERROR));
+
+                return $state;
+            },
+        );
+
+        $this->assertSame(['x-request-id' => ['started']], $call->metadata()->all());
+        $this->assertSame(StatusCode::Internal, $call->status()->code());
+        $this->assertSame(1, $retries);
+    }
+
     public function testWaiterCancellationDuringRetryBackoffRestoresTheBackoffSequence(): void
     {
         $deadline = Deadline::fromTimeout(null);
