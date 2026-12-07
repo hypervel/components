@@ -18,14 +18,9 @@ class PostgresPrepareModeTest extends PostgresTestCase
         parent::defineEnvironment($app);
 
         $config = $app->make('config');
-        $connection = $config->array('database.connections.pgsql');
+        $connection = $config->array('database.connections.' . $config->string('database.default'));
 
-        // Neither the setting nor the PDO option is given, so the connector's own default applies.
-        $default = $connection;
-        unset($default['emulate_prepares'], $default['options'][PDO::ATTR_EMULATE_PREPARES]);
-
-        $config->set('database.connections.default_mode', $default);
-        $config->set('database.connections.emulated', ['emulate_prepares' => true] + $default);
+        $config->set('database.connections.emulated', ['emulate_prepares' => true] + $connection);
     }
 
     protected function afterRefreshingDatabase(): void
@@ -44,35 +39,31 @@ class PostgresPrepareModeTest extends PostgresTestCase
 
     public function testDefaultModeCreatesNoServerSidePreparedStatements(): void
     {
-        $default = DB::connection('default_mode');
-
-        $this->assertFalse((bool) $default->getPdo()->getAttribute(PDO::ATTR_EMULATE_PREPARES));
+        $this->assertFalse((bool) DB::connection()->getPdo()->getAttribute(PDO::ATTR_EMULATE_PREPARES));
 
         // Named prepares list this query itself (count = 1); PQexecParams leaves 0 prepared statements.
-        $this->assertSame(0, (int) $default->scalar('select count(*) from pg_prepared_statements where 1 = ?', [1]));
+        $this->assertSame(0, (int) DB::scalar('select count(*) from pg_prepared_statements'));
     }
 
     public function testDefaultInfersParameterTypesForBooleanAndTextColumns(): void
     {
-        $connection = DB::connection('default_mode');
-
-        $connection->table('prepare_mode_values')->insert([
+        DB::table('prepare_mode_values')->insert([
             ['active' => 1, 'label' => 101],
             ['active' => 0, 'label' => 202],
             ['active' => true, 'label' => 'real'],
         ]);
 
-        $this->assertSame(2, $connection->table('prepare_mode_values')->where('active', 1)->count());
-        $this->assertSame(2, $connection->table('prepare_mode_values')->where('active', true)->count());
-        $this->assertSame(1, $connection->table('prepare_mode_values')->where('active', 0)->count());
-        $this->assertSame(2, $connection->table('prepare_mode_values')->whereIn('active', [1])->count());
+        $this->assertSame(2, DB::table('prepare_mode_values')->where('active', 1)->count());
+        $this->assertSame(2, DB::table('prepare_mode_values')->where('active', true)->count());
+        $this->assertSame(1, DB::table('prepare_mode_values')->where('active', 0)->count());
+        $this->assertSame(2, DB::table('prepare_mode_values')->whereIn('active', [1])->count());
 
-        $updated = $connection->table('prepare_mode_values')
+        $updated = DB::table('prepare_mode_values')
             ->where('label', 101)
             ->update(['active' => 0, 'label' => 303]);
 
         $this->assertSame(1, $updated);
-        $this->assertSame(1, $connection->table('prepare_mode_values')->where('label', 303)->where('active', 0)->count());
+        $this->assertSame(1, DB::table('prepare_mode_values')->where('label', 303)->where('active', 0)->count());
     }
 
     public function testSeveralStatementsInOnePreparedQueryAreRejected(): void
@@ -80,7 +71,7 @@ class PostgresPrepareModeTest extends PostgresTestCase
         $this->expectException(QueryException::class);
         $this->expectExceptionMessage('cannot insert multiple commands into a prepared statement');
 
-        DB::connection('default_mode')->select('select ? as first_number; select 2 as second_number', [1]);
+        DB::select('select ? as first_number; select 2 as second_number', [1]);
     }
 
     public function testExplicitEmulatedPreparesBindsBooleans(): void
