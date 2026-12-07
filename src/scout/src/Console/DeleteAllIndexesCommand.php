@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Scout\Console;
 
 use Exception;
-use Hypervel\Config\Repository;
 use Hypervel\Console\Command;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Scout\EngineManager;
 use Symfony\Component\Console\Attribute\AsCommand;
 

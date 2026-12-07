@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Jwt;
 
-use Hypervel\Config\Repository;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Auth\UserProvider;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Jwt\Contracts\JwtSubject;
 use Hypervel\Jwt\Exceptions\JwtException;
 use Hypervel\Support\Facades\Date;

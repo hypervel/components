@@ -7,7 +7,7 @@ namespace Hypervel\Mail;
 use Aws\Middleware;
 use Aws\SesV2\SesV2Client;
 use Closure;
-use Hypervel\Config\Repository;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Mail\Factory as FactoryContract;

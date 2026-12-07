@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Ssh\Rsync;
 
 use ErrorException;
-use Hypervel\Config\Repository;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Process\ProcessResult;
 use Hypervel\Coroutine\Coroutine;

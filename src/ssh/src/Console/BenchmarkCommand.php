@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Ssh\Console;
 
 use Composer\InstalledVersions;
-use Hypervel\Config\Repository;
 use Hypervel\Console\Command;
 use Hypervel\Console\Prohibitable;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Coroutine\Exceptions\ParallelExecutionException;
 use Hypervel\Ssh\Auth\Credential;

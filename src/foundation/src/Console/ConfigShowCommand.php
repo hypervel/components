@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Console;
 
 use BackedEnum;
-use Hypervel\Config\Repository;
 use Hypervel\Console\Command;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Support\Arr;
 use JsonSerializable;
 use Symfony\Component\Console\Attribute\AsCommand;

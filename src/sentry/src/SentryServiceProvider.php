@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Sentry;
 
 use ArrayObject;
-use Hypervel\Config\Repository as ConfigRepository;
 use Hypervel\Console\Events\ScheduledTaskStarting;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
@@ -202,7 +201,7 @@ class SentryServiceProvider extends ServiceProvider
         $configRoot = static::$abstract;
         $this->app->singleton(
             SentryConfig::class,
-            fn (): SentryConfig => new SentryConfig($this->app->make(ConfigRepository::class), $configRoot),
+            fn (): SentryConfig => new SentryConfig($this->app->make(Repository::class), $configRoot),
         );
 
         $this->mergeConfigFrom(__DIR__ . '/../config/sentry.php', static::$abstract);
