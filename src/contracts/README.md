@@ -7,6 +7,18 @@ Documentation: https://hypervel.org/docs/contracts
 
 ## Differences From Laravel
 
+The `Auth\Guard` contract also requires `authenticate()`, `forgetUser()`, and `getProvider()`. Using `Hypervel\Auth\GuardHelpers` supplies `authenticate()` and `getProvider()`.
+
+The `Auth\StatefulGuard` contract also requires `attemptWhen()`, `getRecallerName()`, `hashPasswordForCookie()`, `logoutCurrentDevice()`, and `logoutOtherDevices()`. Extending `Hypervel\Auth\SessionGuard` supplies them.
+
+The `Auth\Factory` contract also requires `getDefaultDriver()`, `setDefaultDriver()`, `createUserProvider()`, and `getUserProviderName()`. Extending `Hypervel\Auth\AuthManager` supplies them.
+
+The `Auth\Access\Authorizable` contract also requires `canAny()`, `cant()`, and `cannot()`. Using `Hypervel\Foundation\Auth\Access\Authorizable` supplies them.
+
+The `Auth\Access\Gate` contract also requires `allowIf()`, `denyIf()`, `none()`, `scope()`, `select()`, `policies()`, `guessPolicyNamesUsing()`, and `defaultDenialResponse()`. Extending `Hypervel\Auth\Access\Gate` supplies them.
+
+The `Auth\PasswordBroker` contract also requires `getUser()`, `createToken()`, `deleteToken()`, and `tokenExists()`, and `Auth\PasswordBrokerFactory` also requires `resolveBrokerNameForGuard()`, `getDefaultDriver()`, and `setDefaultDriver()`. Extending `Hypervel\Auth\Passwords\PasswordBroker` and `Hypervel\Auth\Passwords\PasswordBrokerManager` supplies them.
+
 The `Config\Repository` contract requires `string()`, `integer()`, `float()`, `boolean()`, `array()`, `collection()`, `enum()`, `nullableString()`, `nullableInteger()`, `nullableFloat()`, `nullableBoolean()`, `nullableArray()` and `nullableEnum()`. Code that type-hints the contract can use these getters directly. Extending `Hypervel\Config\Repository` supplies them.
 
 The `Container` contract also requires `isScoped()`, `isScopedInstance()`, `resolvedShared()`, `forgetInstance()`, `makeTransient()`, `build()`, `buildWith()`, `resolveContextualParameters()`, and `rebinding()`. Custom implementations must provide these methods; extending `Hypervel\Container\Container` supplies them. Lifetime inspection lets consumers cache only the instances the container shares for the worker, instead of caching scoped or fresh services across requests.

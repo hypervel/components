@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Foundation;
 
+use Hypervel\Auth\AuthenticationException;
 use Hypervel\Auth\AuthManager;
 use Hypervel\Auth\GenericUser;
 use Hypervel\Auth\SessionGuard;
@@ -66,6 +67,14 @@ class FoundationAuthenticationTest extends TestCase
             }
 
             /**
+             * Determine if the current user is authenticated. If not, throw an exception.
+             */
+            public function authenticate(): Authenticatable
+            {
+                return $this->user ?? throw new AuthenticationException;
+            }
+
+            /**
              * Determine if the current user is authenticated.
              */
             public function check(): bool
@@ -121,6 +130,24 @@ class FoundationAuthenticationTest extends TestCase
                 $this->user = $user;
 
                 return $this;
+            }
+
+            /**
+             * Forget the current user.
+             */
+            public function forgetUser(): static
+            {
+                $this->user = null;
+
+                return $this;
+            }
+
+            /**
+             * Get the user provider used by the guard.
+             */
+            public function getProvider(): ?UserProvider
+            {
+                return null;
             }
         };
 

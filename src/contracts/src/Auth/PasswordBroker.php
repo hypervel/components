@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Contracts\Auth;
 
 use Closure;
+use SensitiveParameter;
+use UnexpectedValueException;
 
 interface PasswordBroker
 {
@@ -35,16 +37,39 @@ interface PasswordBroker
 
     /**
      * Send a password reset link to a user.
+     *
+     * @param array<array-key, mixed> $credentials
      */
-    public function sendResetLink(array $credentials, ?Closure $callback = null): string;
+    public function sendResetLink(#[SensitiveParameter] array $credentials, ?Closure $callback = null): string;
 
     /**
      * Reset the password for the given token.
+     *
+     * @param array<array-key, mixed> $credentials
      */
-    public function reset(array $credentials, Closure $callback): mixed;
+    public function reset(#[SensitiveParameter] array $credentials, Closure $callback): mixed;
+
+    /**
+     * Get the user for the given credentials.
+     *
+     * @param array<array-key, mixed> $credentials
+     *
+     * @throws UnexpectedValueException
+     */
+    public function getUser(#[SensitiveParameter] array $credentials): ?CanResetPassword;
+
+    /**
+     * Create a new password reset token for the given user.
+     */
+    public function createToken(CanResetPassword $user): string;
 
     /**
      * Delete password reset tokens of the given user.
      */
     public function deleteToken(CanResetPassword $user): void;
+
+    /**
+     * Validate the given password reset token.
+     */
+    public function tokenExists(CanResetPassword $user, #[SensitiveParameter] string $token): bool;
 }

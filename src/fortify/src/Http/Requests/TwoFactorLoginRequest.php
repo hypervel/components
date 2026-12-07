@@ -19,7 +19,6 @@ use RuntimeException;
 
 use function hash_equals;
 use function is_string;
-use function method_exists;
 
 class TwoFactorLoginRequest extends FormRequest
 {
@@ -167,13 +166,7 @@ class TwoFactorLoginRequest extends FormRequest
      */
     private function providerModel(): string
     {
-        $guard = Fortify::guard();
-
-        if (! method_exists($guard, 'getProvider')) {
-            throw new RuntimeException('Fortify two-factor login requires an Eloquent authentication guard provider.');
-        }
-
-        $provider = $guard->getProvider();
+        $provider = Fortify::guard()->getProvider();
 
         if (! $provider instanceof EloquentUserProvider) {
             throw new RuntimeException('Fortify two-factor login requires an Eloquent authentication guard provider.');

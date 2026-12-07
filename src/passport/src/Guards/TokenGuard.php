@@ -115,8 +115,6 @@ class TokenGuard implements Guard
 
     /**
      * Validate a user's credentials.
-     *
-     * @param array<string, mixed> $credentials
      */
     public function validate(#[SensitiveParameter] array $credentials = []): bool
     {

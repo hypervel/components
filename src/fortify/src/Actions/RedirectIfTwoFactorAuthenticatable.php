@@ -24,7 +24,6 @@ use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
 use function in_array;
-use function method_exists;
 
 class RedirectIfTwoFactorAuthenticatable implements RedirectsIfTwoFactorAuthenticatable
 {
@@ -113,15 +112,9 @@ class RedirectIfTwoFactorAuthenticatable implements RedirectsIfTwoFactorAuthenti
      */
     protected function provider(): UserProvider
     {
-        $guard = Fortify::guard();
+        $provider = Fortify::guard()->getProvider();
 
-        if (! method_exists($guard, 'getProvider')) {
-            throw new RuntimeException('Fortify password authentication requires a guard with a user provider.');
-        }
-
-        $provider = $guard->getProvider();
-
-        if (! $provider instanceof UserProvider) {
+        if ($provider === null) {
             throw new RuntimeException('Fortify password authentication requires a guard with a user provider.');
         }
 

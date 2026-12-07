@@ -1006,8 +1006,6 @@ class Gate implements GateContract
     /**
      * Get a scalar boolean selection from the policy for per-row authorization.
      *
-     * @param Builder|class-string<Model>|Model $query
-     *
      * @throws LogicException
      * @throws RuntimeException
      */
@@ -1104,6 +1102,11 @@ class Gate implements GateContract
      * Deny every row on the given query.
      *
      * Scope grouping prevents an existing caller OR from bypassing the denial.
+     *
+     * @template TModel of Model
+     *
+     * @param Builder<TModel> $query
+     * @return Builder<TModel>
      */
     protected function denyQuery(Builder $query): Builder
     {

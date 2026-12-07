@@ -860,7 +860,7 @@ Route::middleware(['auth', 'auth.session'])->group(function () {
 });
 ```
 
-Custom guards used with `auth.session` must provide a `hashPasswordForCookie` method that returns an HMAC of the password hash and use the same value when creating remember cookies. Extending `Hypervel\Auth\SessionGuard` provides this behavior.
+Custom `StatefulGuard` implementations must implement `hashPasswordForCookie` to return an HMAC of the password hash and store that value in the third `|`-separated segment of remember cookies. Extending `Hypervel\Auth\SessionGuard` provides this behavior.
 
 Then, you may use the `logoutOtherDevices` method provided by the `Auth` facade. This method requires the user to confirm their current password, which your application should accept through an input form:
 
@@ -978,7 +978,46 @@ class AppServiceProvider extends ServiceProvider
 }
 ```
 
-As you can see in the example above, the callback passed to the `extend` method should return an implementation of `Hypervel\Contracts\Auth\Guard`. This interface contains a few methods you will need to implement to define a custom guard. Once your custom guard has been defined, you may reference the guard in the `guards` configuration of your `auth.php` configuration file:
+As you can see in the example above, the callback passed to the `extend` method should return an implementation of `Hypervel\Contracts\Auth\Guard`. This interface contains a few methods you will need to implement to define a custom guard.
+
+Because Hypervel caches guard instances across requests in long-lived worker processes, custom guards must not store the authenticated user on an instance property. Using the `Hypervel\Auth\GuardHelpers` trait supplies `authenticate`, `check`, `guest`, `id`, and the provider accessors, leaving your guard to implement `user`, `validate`, `hasUser`, `setUser`, and `forgetUser` with `Hypervel\Context\CoroutineContext` keyed via the trait's `$this->contextKey('user')` helper:
+
+```php
+use Hypervel\Auth\GuardHelpers;
+use Hypervel\Context\CoroutineContext;
+use Hypervel\Contracts\Auth\Authenticatable;
+use Hypervel\Contracts\Auth\Guard;
+
+class TokenGuard implements Guard
+{
+    use GuardHelpers;
+
+    public function user(): ?Authenticatable
+    {
+        if (CoroutineContext::has($this->contextKey('user'))) {
+            return CoroutineContext::get($this->contextKey('user'));
+        }
+
+        // Resolve the user from the current request and store it in CoroutineContext...
+    }
+
+    public function setUser(Authenticatable $user): static
+    {
+        CoroutineContext::set($this->contextKey('user'), $user);
+
+        return $this;
+    }
+
+    public function forgetUser(): static
+    {
+        CoroutineContext::forget($this->contextKey('user'));
+
+        return $this;
+    }
+}
+```
+
+Once your custom guard has been defined, you may reference the guard in the `guards` configuration of your `auth.php` configuration file:
 
 ```php
 'guards' => [

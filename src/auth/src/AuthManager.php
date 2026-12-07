@@ -275,10 +275,8 @@ class AuthManager implements FactoryContract
      * Clear the cached user for the given identifier.
      *
      * Uses the specified guard's existing provider instance to avoid
-     * creating throwaway provider objects. If the guard doesn't expose
-     * getProvider() (custom guards that don't use GuardHelpers), or the
-     * provider is not an EloquentUserProvider, or caching is disabled,
-     * this is a no-op.
+     * creating throwaway provider objects. If the guard's provider is
+     * not an EloquentUserProvider, or caching is disabled, this is a no-op.
      */
     public function clearUserCache(mixed $identifier, UnitEnum|string|null $guard = null): void
     {
@@ -286,17 +284,7 @@ class AuthManager implements FactoryContract
             $guard = (string) enum_value($guard);
         }
 
-        $guardInstance = $this->guard($guard);
-
-        // getProvider() lives on the GuardHelpers trait, not the Guard
-        // contract. Custom guards (via extend()/viaRequest()) may not use
-        // the trait — without this check, __call forwarding would throw
-        // BadMethodCallException at runtime.
-        if (! method_exists($guardInstance, 'getProvider')) {
-            return;
-        }
-
-        $provider = $guardInstance->getProvider();
+        $provider = $this->guard($guard)->getProvider();
 
         if ($provider instanceof EloquentUserProvider) {
             $provider->clearUserCache($identifier);

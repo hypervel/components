@@ -604,7 +604,7 @@ class TenantImpersonationTest extends TestCase
             $this->assertSame($row->id, $request->session()->get('_tenancy.impersonation.v1.token_id'));
             throw $failure;
         });
-        $guard->expects('logout');
+        $guard->expects('logoutCurrentDevice');
         $users = Double::for(UserProvider::class)->strict();
         $users->expects('retrieveById')->with($user->id)->returns($user);
         $guards = Double::for(StatefulGuardResolver::class)->strict();

@@ -4,8 +4,20 @@ declare(strict_types=1);
 
 namespace Hypervel\Contracts\Auth;
 
+use Hypervel\Auth\AuthenticationException;
+use SensitiveParameter;
+
 interface Guard
 {
+    /**
+     * Determine if the current user is authenticated. If not, throw an exception.
+     *
+     * @throws AuthenticationException
+     *
+     * @phpstan-impure
+     */
+    public function authenticate(): Authenticatable;
+
     /**
      * Determine if the current user is authenticated.
      *
@@ -37,9 +49,11 @@ interface Guard
     /**
      * Validate a user's credentials.
      *
+     * @param array<array-key, mixed> $credentials
+     *
      * @phpstan-impure
      */
-    public function validate(array $credentials = []): bool;
+    public function validate(#[SensitiveParameter] array $credentials = []): bool;
 
     /**
      * Determine if the guard has a user instance.
@@ -54,4 +68,16 @@ interface Guard
      * @return $this
      */
     public function setUser(Authenticatable $user): static;
+
+    /**
+     * Forget the current user.
+     *
+     * @return $this
+     */
+    public function forgetUser(): static;
+
+    /**
+     * Get the user provider used by the guard.
+     */
+    public function getProvider(): ?UserProvider;
 }
