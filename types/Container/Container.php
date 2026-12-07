@@ -49,9 +49,8 @@ function testContainerContractTypes(ContainerContract $contract, string $abstrac
 
     assertType('iterable<int, mixed>', $contract->tagged('users'));
     assertType('User', $contract->make(User::class, ['name' => 'Taylor']));
-    assertType('User', $contract->make(User::class, [1, 2]));
+    assertType('mixed', $contract->make($abstract, [1, 2]));
     assertType('User', $contract->makeWith(User::class, ['name' => 'Taylor']));
-    assertType('User', $contract->makeWith(User::class, [1, 2]));
-    assertType('mixed', $contract->makeWith($abstract));
-    assertType('mixed', $contract->call(fn (string $first, string $second): string => $first . $second, ['foo', 'bar']));
+    assertType('mixed', $contract->makeWith($abstract, [1, 2]));
+    assertType('mixed', $contract->call(fn (string ...$arguments): array => $arguments, ['foo', 'bar']));
 }

@@ -170,6 +170,8 @@ interface ConnectionInterface
 
     /**
      * Determine whether this connection has a transaction that delays after-commit callbacks.
+     *
+     * @phpstan-impure
      */
     public function hasApplicableTransaction(): bool;
 

@@ -19,6 +19,10 @@ function testTransactionLevelIsImpure(ConnectionInterface $connection): void
     if (DB::transactionLevel() === 0) {
         assertType('int', DB::transactionLevel());
     }
+
+    if ($connection->hasApplicableTransaction()) {
+        assertType('bool', $connection->hasApplicableTransaction());
+    }
 }
 
 function testWithoutTablePrefixPreservesCallbackReturn(ConnectionInterface $connection): void
