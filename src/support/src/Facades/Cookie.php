@@ -17,7 +17,7 @@ use function is_null;
  * @method static void flushState()
  * @method static \Symfony\Component\HttpFoundation\Cookie forever(UnitEnum|string $name, string $value, string|null $path = null, string|null $domain = null, bool|null $secure = null, bool $httpOnly = true, bool $raw = false, string|null $sameSite = null)
  * @method static \Symfony\Component\HttpFoundation\Cookie forget(UnitEnum|string $name, string|null $path = null, string|null $domain = null)
- * @method static string|null getDecrypted(string $name)
+ * @method static string|null getDecrypted(UnitEnum|string $name)
  * @method static array<int, \Symfony\Component\HttpFoundation\Cookie> getQueuedCookies()
  * @method static bool hasMacro(string $name)
  * @method static bool hasQueued(UnitEnum|string $key, string|null $path = null)
@@ -48,7 +48,7 @@ class Cookie extends Facade
     /**
      * Retrieve a cookie from the request.
      *
-     * @phpstan-return ($default is null ? string|array|null : mixed)
+     * @phpstan-return ($default is null ? null|string|array<array-key, mixed> : mixed)
      */
     public static function get(UnitEnum|string|null $key = null, mixed $default = null): mixed
     {

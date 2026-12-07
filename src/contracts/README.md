@@ -41,6 +41,8 @@ The `Console\Kernel` contract also requires `resolveConsoleSchedule()`, `command
 
 The `Container` contract also requires `getAlias()`, `isScoped()`, `isScopedInstance()`, `resolvedScoped()`, `resolvedShared()`, `forgetInstance()`, `whenHasAttribute()`, `makeWith()`, `makeTransient()`, `build()`, `buildWith()`, `resolveContextualParameters()`, `currentlyResolving()`, `rebinding()`, and `afterResolvingAttribute()`, and accepts variadic `string ...$moreTags` on `tag()`. Custom implementations must provide these methods; extending `Hypervel\Container\Container` supplies them. Lifetime inspection lets consumers cache only the instances the container shares for the worker, instead of caching scoped or fresh services across requests.
 
+The `Cookie\Factory` and `Cookie\QueueingFactory` contracts accept `UnitEnum|string` cookie names, and `Cookie\QueueingFactory` also requires `has()`, `get()`, `getDecrypted()`, `expire()`, `hasQueued()`, and `queued()`. Extending `Hypervel\Cookie\CookieJar` supplies them.
+
 The `View` contract also requires `gatherData(): array`, which exposes the data used to render the view, including shared values, for response assertions. The standard `Hypervel\View\View` already provides it.
 
 The `ExceptionHandler` contract also requires `shouldStopRetries(Throwable $e): bool`, so handlers that wrap another handler, such as the exception fake, keep its `dontRetry()` and `dontRetryWhen()` rules for queued jobs. Extending `Hypervel\Foundation\Exceptions\Handler` supplies it.

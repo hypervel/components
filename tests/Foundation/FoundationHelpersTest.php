@@ -241,6 +241,14 @@ class FoundationHelpersTest extends TestCase
         $this->assertSame('default', session(UnitEnum::EST, 'default'));
     }
 
+    public function testCookieAcceptsEnumName(): void
+    {
+        $cookie = cookie(UnitEnum::UTC, 'value');
+
+        $this->assertSame('UTC', $cookie->getName());
+        $this->assertSame('value', $cookie->getValue());
+    }
+
     public function testOldReturnsNonStringInput(): void
     {
         $session = $this->app->make('session')->driver();

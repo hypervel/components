@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Oidc;
 
 use Hypervel\Contracts\Config\Repository;
-use Hypervel\Cookie\CookieJar;
+use Hypervel\Contracts\Cookie\QueueingFactory;
 use Hypervel\Support\Facades\Date;
 use InvalidArgumentException;
 
@@ -28,7 +28,7 @@ class BrowserSession
      * Manage encrypted browser continuity and its recorded participation.
      */
     public function __construct(
-        protected CookieJar $cookies,
+        protected QueueingFactory $cookies,
         protected Repository $config,
         protected ClientSessionRepository $sessions,
     ) {
