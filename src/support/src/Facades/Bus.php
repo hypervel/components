@@ -16,7 +16,7 @@ use function is_array;
 
 /**
  * @method static \Hypervel\Bus\PendingBatch batch(mixed $jobs)
- * @method static void bulk(iterable $jobs)
+ * @method static void bulk(iterable<object> $jobs)
  * @method static \Hypervel\Foundation\Bus\PendingChain chain(mixed $jobs = null)
  * @method static mixed dispatch(mixed $command)
  * @method static void dispatchAfterResponse(mixed $command, mixed $handler = null)
@@ -26,8 +26,8 @@ use function is_array;
  * @method static \Hypervel\Bus\Batch|null findBatch(string $batchId)
  * @method static mixed getCommandHandler(mixed $command)
  * @method static bool hasCommandHandler(mixed $command)
- * @method static \Hypervel\Bus\Dispatcher map(array $map)
- * @method static \Hypervel\Bus\Dispatcher pipeThrough(array $pipes)
+ * @method static \Hypervel\Bus\Dispatcher map(array<string, string> $map)
+ * @method static \Hypervel\Bus\Dispatcher pipeThrough(array<array-key, callable|object|string> $pipes)
  * @method static string|null resolveConnectionFromQueueRoute(object $queueable, null|string|\UnitEnum $queue = null)
  * @method static string|null resolveQueueFromQueueRoute(object $queueable)
  * @method static \Hypervel\Bus\Dispatcher withDispatchingAfterResponses()

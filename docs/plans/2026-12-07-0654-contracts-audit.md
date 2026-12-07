@@ -132,5 +132,5 @@ Hypervel 0.4 is greenfield with no backwards-compatibility obligation to prior H
 
 ## Status
 
-- Completed: Prerequisite (`facade-documenter` return-type prototype inheritance), Pass 0 (`Support` contracts and `collections`' `Enumerable`), Pass 1 (`Auth`, `Broadcasting`).
-- Next: Pass 1 — `Bus` contracts and package-local interfaces.
+- Completed: Prerequisite (`facade-documenter` return-type prototype inheritance), Pass 0 (`Support` contracts and `collections`' `Enumerable`), Pass 1 (`Auth`, `Broadcasting`, `Bus`).
+- Next: Pass 1 — `Cache` contracts and package-local interfaces.

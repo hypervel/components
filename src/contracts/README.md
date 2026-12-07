@@ -23,6 +23,8 @@ The `Broadcasting\Broadcaster` contract also requires `channel()` and `getChanne
 
 The `Broadcasting\Factory` contract also requires `event()`, `queue()`, `on()`, `private()`, and `presence()`. Extending `Hypervel\Broadcasting\BroadcastManager` supplies them.
 
+The `Bus\Dispatcher` contract also requires `withDispatchingAfterResponses()` and `withoutDispatchingAfterResponses()`, and narrows `chain()` to return `Hypervel\Foundation\Bus\PendingChain`. The `Bus\QueueingDispatcher` contract also requires `bulk()`. Extending `Hypervel\Bus\Dispatcher` supplies them.
+
 The `Config\Repository` contract requires `string()`, `integer()`, `float()`, `boolean()`, `array()`, `collection()`, `enum()`, `nullableString()`, `nullableInteger()`, `nullableFloat()`, `nullableBoolean()`, `nullableArray()` and `nullableEnum()`. Code that type-hints the contract can use these getters directly. Extending `Hypervel\Config\Repository` supplies them.
 
 The `Container` contract also requires `isScoped()`, `isScopedInstance()`, `resolvedShared()`, `forgetInstance()`, `makeTransient()`, `build()`, `buildWith()`, `resolveContextualParameters()`, and `rebinding()`. Custom implementations must provide these methods; extending `Hypervel\Container\Container` supplies them. Lifetime inspection lets consumers cache only the instances the container shares for the worker, instead of caching scoped or fresh services across requests.

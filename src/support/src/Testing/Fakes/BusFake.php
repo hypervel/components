@@ -843,7 +843,7 @@ class BusFake implements Fake, QueueingDispatcher
      */
     public function withDispatchingAfterResponses(): static
     {
-        $this->dispatcher->withDispatchingAfterResponses(); // @phpstan-ignore method.notFound (Laravel forwards this optional concrete dispatcher API.)
+        $this->dispatcher->withDispatchingAfterResponses();
 
         return $this;
     }
@@ -857,7 +857,7 @@ class BusFake implements Fake, QueueingDispatcher
      */
     public function withoutDispatchingAfterResponses(): static
     {
-        $this->dispatcher->withoutDispatchingAfterResponses(); // @phpstan-ignore method.notFound (Laravel forwards this optional concrete dispatcher API.)
+        $this->dispatcher->withoutDispatchingAfterResponses();
 
         return $this;
     }
