@@ -21,7 +21,7 @@ enum EnvironmentMode: string
      */
     public static function current(): self
     {
-        return self::fromHypervelEnvironment((string) app()->environment());
+        return self::fromHypervelEnvironment(app()->environment());
     }
 
     /**

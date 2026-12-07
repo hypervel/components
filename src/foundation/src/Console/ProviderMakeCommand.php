@@ -47,7 +47,7 @@ class ProviderMakeCommand extends GeneratorCommand
 
         ServiceProvider::addProviderToBootstrapFile(
             $this->qualifyClass($this->getNameInput()),
-            $this->hypervel->getBootstrapProvidersPath(), // @phpstan-ignore method.notFound (Application method outside the contract)
+            $this->hypervel->getBootstrapProvidersPath(),
         );
 
         return $result;

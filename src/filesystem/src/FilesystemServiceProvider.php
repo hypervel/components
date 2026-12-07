@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Filesystem;
 
-use Hypervel\Contracts\Foundation\CachesRoutes;
 use Hypervel\Http\Request;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\ServiceProvider;
@@ -65,7 +64,7 @@ class FilesystemServiceProvider extends ServiceProvider
      */
     protected function serveFiles(): void
     {
-        if ($this->app instanceof CachesRoutes && $this->app->routesAreCached()) {
+        if ($this->app->routesAreCached()) {
             return;
         }
 

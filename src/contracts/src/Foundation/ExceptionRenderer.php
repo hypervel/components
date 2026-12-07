@@ -9,7 +9,7 @@ use Throwable;
 interface ExceptionRenderer
 {
     /**
-     * Renders the given exception as HTML.
+     * Render the given exception as HTML.
      */
     public function render(Throwable $throwable): string;
 }

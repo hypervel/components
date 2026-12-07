@@ -12,8 +12,6 @@ use Hypervel\Contracts\Console\Kernel as ConsoleKernelContract;
 use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Events\Dispatcher as DispatcherContract;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
-use Hypervel\Contracts\Foundation\CachesConfiguration;
-use Hypervel\Contracts\Foundation\CachesRoutes;
 use Hypervel\Contracts\Foundation\MaintenanceMode as MaintenanceModeContract;
 use Hypervel\Contracts\Http\Kernel as HttpKernelContract;
 use Hypervel\Contracts\Translation\Translator as TranslatorContract;
@@ -76,7 +74,7 @@ use function rtrim;
 use function str_starts_with;
 use function usort;
 
-class Application extends Container implements ApplicationContract, CachesConfiguration, CachesRoutes
+class Application extends Container implements ApplicationContract
 {
     use Macroable;
 
@@ -200,12 +198,14 @@ class Application extends Container implements ApplicationContract, CachesConfig
     /**
      * All of the registered service providers.
      *
-     * @var array<string, ServiceProvider>
+     * @var array<class-string<ServiceProvider>, ServiceProvider>
      */
     protected array $serviceProviders = [];
 
     /**
      * The names of the loaded service providers.
+     *
+     * @var array<class-string<ServiceProvider>, bool>
      */
     protected array $loadedProviders = [];
 
@@ -357,8 +357,6 @@ class Application extends Container implements ApplicationContract, CachesConfig
 
     /**
      * Run the given array of bootstrap classes.
-     *
-     * @param string[] $bootstrappers
      */
     public function bootstrapWith(array $bootstrappers): void
     {
@@ -1365,8 +1363,6 @@ class Application extends Container implements ApplicationContract, CachesConfig
 
     /**
      * Get the service providers that have been loaded.
-     *
-     * @return array<string, bool>
      */
     public function getLoadedProviders(): array
     {

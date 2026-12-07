@@ -13,7 +13,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use UnitEnum;
 
-interface Application extends Container
+interface Application extends CachesConfiguration, CachesRoutes, Container
 {
     /**
      * Get the version number of the application.
@@ -22,6 +22,8 @@ interface Application extends Container
 
     /**
      * Run the given array of bootstrap classes.
+     *
+     * @param array<int, string> $bootstrappers
      */
     public function bootstrapWith(array $bootstrappers): void;
 
@@ -53,11 +55,32 @@ interface Application extends Container
     public function bootstrapPath(string $path = ''): string;
 
     /**
+     * Set the bootstrap file directory.
+     *
+     * @return $this
+     */
+    #[BootOnly(whenShared: true)]
+    public function useBootstrapPath(string $path): static;
+
+    /**
+     * Get the path to the service provider list in the bootstrap directory.
+     */
+    public function getBootstrapProvidersPath(): string;
+
+    /**
      * Get the path to the application "app" directory.
      *
      * @return ($path is non-empty-string ? non-empty-string : string)
      */
     public function path(string $path = ''): string;
+
+    /**
+     * Set the application directory.
+     *
+     * @return $this
+     */
+    #[BootOnly(whenShared: true)]
+    public function useAppPath(string $path): static;
 
     /**
      * Get the path to the application configuration files.
@@ -67,11 +90,27 @@ interface Application extends Container
     public function configPath(string $path = ''): string;
 
     /**
+     * Set the configuration directory.
+     *
+     * @return $this
+     */
+    #[BootOnly(whenShared: true)]
+    public function useConfigPath(string $path): static;
+
+    /**
      * Get the path to the database directory.
      *
      * @return ($path is non-empty-string ? non-empty-string : string)
      */
     public function databasePath(string $path = ''): string;
+
+    /**
+     * Set the database directory.
+     *
+     * @return $this
+     */
+    #[BootOnly(whenShared: true)]
+    public function useDatabasePath(string $path): static;
 
     /**
      * Get the path to the language files.
@@ -81,11 +120,27 @@ interface Application extends Container
     public function langPath(string $path = ''): string;
 
     /**
+     * Set the language file directory.
+     *
+     * @return $this
+     */
+    #[BootOnly(whenShared: true)]
+    public function useLangPath(string $path): static;
+
+    /**
      * Get the path to the public directory.
      *
      * @return ($path is non-empty-string ? non-empty-string : string)
      */
     public function publicPath(string $path = ''): string;
+
+    /**
+     * Set the public / web directory.
+     *
+     * @return $this
+     */
+    #[BootOnly(whenShared: true)]
+    public function usePublicPath(string $path): static;
 
     /**
      * Get the path to the resources directory.
@@ -111,14 +166,12 @@ interface Application extends Container
     public function storagePath(string $path = ''): string;
 
     /**
-     * Determine if the application configuration is cached.
+     * Set the storage directory.
+     *
+     * @return $this
      */
-    public function configurationIsCached(): bool;
-
-    /**
-     * Get the path to the configuration cache file.
-     */
-    public function getCachedConfigPath(): string;
+    #[BootOnly(whenShared: true)]
+    public function useStoragePath(string $path): static;
 
     /**
      * Join the given paths together.
@@ -129,6 +182,8 @@ interface Application extends Container
 
     /**
      * Get or check the current application environment.
+     *
+     * @param array<array-key, string|UnitEnum>|string|UnitEnum ...$environments
      */
     public function environment(UnitEnum|array|string ...$environments): bool|string;
 
@@ -150,6 +205,8 @@ interface Application extends Container
 
     /**
      * Set the callback to resolve the application's environment.
+     *
+     * @param null|(callable(array<int, string>|string): (bool|string)) $callback
      */
     #[BootOnly(whenShared: true)]
     public function resolveEnvironmentUsing(?callable $callback): void;
@@ -195,6 +252,8 @@ interface Application extends Container
 
     /**
      * Determine if the application is running any of the given console commands.
+     *
+     * @param array<array-key, string>|string ...$commands
      */
     public function runningConsoleCommand(string|array ...$commands): bool;
 
@@ -219,6 +278,12 @@ interface Application extends Container
     public function isDownForMaintenance(): bool;
 
     /**
+     * Register a new registered listener.
+     */
+    #[BootOnly(whenShared: true)]
+    public function registered(callable $callback): void;
+
+    /**
      * Register all of the configured providers.
      */
     #[BootOnly(whenShared: true)]
@@ -226,17 +291,42 @@ interface Application extends Container
 
     /**
      * Register a service provider with the application.
+     *
+     * @template TProvider of ServiceProvider
+     *
+     * @param class-string<TProvider>|ServiceProvider|string $provider
+     * @return ($provider is class-string<TProvider> ? TProvider : ServiceProvider)
      */
     #[BootOnly(whenShared: true)]
     public function register(ServiceProvider|string $provider, bool $force = false): ServiceProvider;
 
     /**
+     * Get the registered service provider instance if it exists.
+     *
+     * @template TProvider of ServiceProvider
+     *
+     * @param class-string<TProvider>|ServiceProvider|string $provider
+     * @return ($provider is class-string<TProvider> ? null|TProvider : null|ServiceProvider)
+     */
+    public function getProvider(ServiceProvider|string $provider): ?ServiceProvider;
+
+    /**
      * Get the registered service provider instances if any exist.
+     *
+     * @template TProvider of ServiceProvider
+     *
+     * @param class-string<TProvider>|ServiceProvider|string $provider
+     * @return ($provider is class-string<TProvider> ? array<class-string<TProvider>, TProvider> : array<class-string<ServiceProvider>, ServiceProvider>)
      */
     public function getProviders(ServiceProvider|string $provider): array;
 
     /**
      * Resolve a service provider instance from the class name.
+     *
+     * @template TProvider of ServiceProvider
+     *
+     * @param class-string<TProvider>|string $provider
+     * @return ($provider is class-string<TProvider> ? TProvider : ServiceProvider)
      */
     public function resolveProvider(string $provider): ServiceProvider;
 
@@ -264,6 +354,8 @@ interface Application extends Container
 
     /**
      * Throw an HttpException with the given data.
+     *
+     * @param array<string, mixed> $headers
      *
      * @throws HttpException
      * @throws NotFoundHttpException
@@ -308,14 +400,10 @@ interface Application extends Container
     public function setLocale(string $locale): void;
 
     /**
-     * Determine if the application routes are cached.
+     * Set the current application fallback locale.
      */
-    public function routesAreCached(): bool;
-
-    /**
-     * Get the path to the routes cache file.
-     */
-    public function getCachedRoutesPath(): string;
+    #[BootOnly(whenShared: true)]
+    public function setFallbackLocale(string $fallbackLocale): void;
 
     /**
      * Determine if the application events are cached.
@@ -336,6 +424,14 @@ interface Application extends Container
      * Determine if the framework's base configuration should be merged.
      */
     public function shouldMergeFrameworkConfiguration(): bool;
+
+    /**
+     * Indicate that the framework's base configuration should not be merged.
+     *
+     * @return $this
+     */
+    #[BootOnly(whenShared: true)]
+    public function dontMergeFrameworkConfiguration(): static;
 
     /**
      * Determine if middleware has been disabled for the application.

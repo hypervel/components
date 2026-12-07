@@ -8,8 +8,6 @@ use Closure;
 use Hypervel\Console\Application as Artisan;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
-use Hypervel\Contracts\Foundation\CachesConfiguration;
-use Hypervel\Contracts\Foundation\CachesRoutes;
 use Hypervel\Contracts\View\Factory as ViewFactoryContract;
 use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Di\Aop\AspectCollector;
@@ -233,7 +231,7 @@ abstract class ServiceProvider
     #[BootOnly]
     protected function configureUsing(Closure $callback): void
     {
-        if ($this->app instanceof CachesConfiguration && $this->app->configurationIsCached()) {
+        if ($this->app->configurationIsCached()) {
             return;
         }
 
@@ -251,7 +249,7 @@ abstract class ServiceProvider
      */
     protected function loadRoutesFrom(string $path): void
     {
-        if (! ($this->app instanceof CachesRoutes && $this->app->routesAreCached())) {
+        if (! $this->app->routesAreCached()) {
             require $path;
         }
     }
