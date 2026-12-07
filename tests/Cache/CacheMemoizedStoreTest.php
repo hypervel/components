@@ -9,6 +9,7 @@ use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\Events\CacheHit;
 use Hypervel\Cache\Events\CacheMissed;
 use Hypervel\Cache\Events\RetrievingManyKeys;
+use Hypervel\Cache\Exceptions\NotSupportedException;
 use Hypervel\Cache\MemoizedStore;
 use Hypervel\Cache\NullSentinel;
 use Hypervel\Cache\NullStore;
@@ -18,7 +19,6 @@ use Hypervel\Cache\StackStore;
 use Hypervel\Cache\StackStoreProxy;
 use Hypervel\Cache\TagMode;
 use Hypervel\Contracts\Cache\CanFlushLocks;
-use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Session\ArraySessionHandler;
@@ -488,14 +488,9 @@ class CacheMemoizedStoreTest extends TestCase
         $this->assertTrue($supported->supportsLocks());
         $this->assertFalse($unsupported->supportsLocks());
 
-        $disabled = Double::for(Store::class, LockProvider::class)->strict();
-        $disabled->expects('supportsLocks')->returns(false);
-        $disabled->expects('lock')->never();
+        $this->expectException(NotSupportedException::class);
 
-        $this->expectException(BadMethodCallException::class);
-        $this->expectExceptionMessageIs('This cache store does not support locks.');
-
-        (new MemoizedStore('test', new Repository($disabled)))->lock('key');
+        $unsupported->lock('key');
     }
 
     /**

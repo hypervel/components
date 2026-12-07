@@ -862,12 +862,13 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
      * Get a lock instance.
      *
      * @throws BadMethodCallException
+     * @throws NotSupportedException
      */
     public function lock(string $name, int $seconds = 0, ?string $owner = null): LockContract
     {
         $store = $this->store;
 
-        if (! $store instanceof LockProvider || ! $store->supportsLocks()) {
+        if (! $store instanceof LockProvider) {
             throw new BadMethodCallException('This cache store does not support locks.');
         }
 
@@ -878,12 +879,13 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
      * Restore a lock instance using the owner identifier.
      *
      * @throws BadMethodCallException
+     * @throws NotSupportedException
      */
     public function restoreLock(string $name, string $owner): LockContract
     {
         $store = $this->store;
 
-        if (! $store instanceof LockProvider || ! $store->supportsLocks()) {
+        if (! $store instanceof LockProvider) {
             throw new BadMethodCallException('This cache store does not support locks.');
         }
 

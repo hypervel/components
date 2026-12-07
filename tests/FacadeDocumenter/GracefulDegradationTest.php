@@ -316,6 +316,11 @@ class GracefulDegradationTest extends FacadeDocumenterTestCase
                      * @return null|string
                      */
                     public function label(): ?string;
+
+                    /**
+                     * @return mixed
+                     */
+                    public function untyped();
                 }
                 PHP
         );
@@ -345,6 +350,14 @@ class GracefulDegradationTest extends FacadeDocumenterTestCase
                     public function label(): string
                     {
                         return 'label';
+                    }
+
+                    /**
+                     * Return a typed value for an untyped prototype.
+                     */
+                    public function untyped(): string
+                    {
+                        return 'untyped';
                     }
                 }
                 PHP
@@ -376,6 +389,7 @@ class GracefulDegradationTest extends FacadeDocumenterTestCase
 
         $this->assertStringContainsString('@method static string value()', $contents);
         $this->assertStringContainsString('@method static string label()', $contents);
+        $this->assertStringContainsString('@method static string untyped()', $contents);
     }
 
     public function testNearestParentDocblockWinsOverInterfacePrototypeForParamsAndReturn(): void

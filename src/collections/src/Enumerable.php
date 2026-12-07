@@ -812,6 +812,7 @@ interface Enumerable extends Arrayable, CanBeEscapedWhenCastToString, Countable,
      * Select specific values from the items within the collection.
      *
      * @param null|array<array-key, array-key|float>|Enumerable<array-key, array-key|float>|float|int|string $keys
+     * @return ($keys is null ? static<TKey, TValue> : static<TKey, array<array-key, mixed>>)
      */
     public function select(mixed $keys): static;
 

@@ -97,7 +97,8 @@ function assertEnumerableTypes(Enumerable $enumerable): void
     assertType('Hypervel\Support\Enumerable<(int|string), mixed>', $enumerable->collapseWithKeys());
     assertType('bool', $enumerable->doesntContainStrict(1));
     assertType('Hypervel\Support\Enumerable<int, int>', $enumerable->multiply(2));
-    assertType('Hypervel\Support\Enumerable<string, int>', $enumerable->select(['a']));
+    assertType('Hypervel\Support\Enumerable<string, array<mixed>>', $enumerable->select(['a']));
+    assertType('Hypervel\Support\Enumerable<string, int>', $enumerable->select(null));
     assertType('mixed', $enumerable->value('a'));
     assertType('float|null', $enumerable->percentage(static fn (int $value): bool => $value > 1));
     assertType('int', $enumerable->reduceWithKeys(static fn (int $carry, int $value, string $key): int => $carry + $value, 0));

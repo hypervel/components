@@ -987,10 +987,17 @@ use Hypervel\Auth\GuardHelpers;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Auth\Guard;
+use Hypervel\Contracts\Auth\UserProvider;
+use SensitiveParameter;
 
 class TokenGuard implements Guard
 {
     use GuardHelpers;
+
+    public function __construct(?UserProvider $provider = null)
+    {
+        $this->provider = $provider;
+    }
 
     public function user(): ?Authenticatable
     {
@@ -999,6 +1006,20 @@ class TokenGuard implements Guard
         }
 
         // Resolve the user from the current request and store it in CoroutineContext...
+
+        return null;
+    }
+
+    public function validate(#[SensitiveParameter] array $credentials = []): bool
+    {
+        // Validate the given credentials...
+
+        return false;
+    }
+
+    public function hasUser(): bool
+    {
+        return CoroutineContext::get($this->contextKey('user')) !== null;
     }
 
     public function setUser(Authenticatable $user): static

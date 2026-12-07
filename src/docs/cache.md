@@ -324,7 +324,7 @@ When a cache store operation fails and failover is activated, Hypervel will disp
 
 Reads, writes, increments, locks, and other ordinary operations stop after the first store call that does not throw. `forget` and `flush` instead attempt every configured store so a stale lower-priority value cannot reappear later. They return `false` after a partial failure; if every store throws, the last exception is rethrown.
 
-Each operation selects the first available backing store independently. If availability changes, a lock and a later read are not guaranteed to use the same backing store.
+Each operation selects the first available backing store independently. If availability changes, a lock and a later `restoreLock` or read are not guaranteed to use the same backing store.
 
 <a name="cache-usage"></a>
 ## Cache Usage
@@ -855,7 +855,7 @@ The scheduler prunes Redis tag indexes daily at 03:43 when Redis backs the defau
 ## Atomic Locks
 
 > [!WARNING]
-> To utilize this feature, your application must be using the `redis`, `database`, `file`, `swoole`, `array`, `worker-array`, `failover`, or `stack` cache driver as your application's default cache driver. Stack locks are delegated to the bottom layer, so the bottom store must support locks. Failover locks use the first backing store that supports locks. For distributed locks, all servers must be communicating with the same central cache server.
+> To utilize this feature, your application must be using the `redis`, `database`, `file`, `swoole`, `array`, `worker-array`, `failover`, or `stack` cache driver as your application's default cache driver. Stack locks are delegated to the bottom layer, so the bottom store must support locks. Failover locks use the first available backing store that supports locks (see [Cache Failover](#cache-failover)). For distributed locks, all servers must be communicating with the same central cache server.
 
 <a name="managing-locks"></a>
 ### Managing Locks

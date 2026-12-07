@@ -469,7 +469,7 @@ function resolveReturnDocType($method, array &$templates)
             $inheritedNativeType = resolveType($inherited, $inherited->getReturnType());
 
             // Do not inherit a broader @return when the override narrowed its native return type.
-            if ($methodNativeType !== null && $inheritedNativeType !== null && $methodNativeType !== $inheritedNativeType) {
+            if ($methodNativeType !== null && ($inheritedNativeType ?? 'mixed') !== $methodNativeType) {
                 continue;
             }
 
