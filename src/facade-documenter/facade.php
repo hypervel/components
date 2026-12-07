@@ -483,7 +483,7 @@ function resolveReturnDocType($method, array &$templates)
         return null;
     }
 
-    return resolveFacadeSignatureType($method, $returnTypeNode->type, $templates);
+    return resolveFacadeSignatureType($method, $returnTypeNode->type, $templates, isReturn: true);
 }
 
 /**
@@ -559,44 +559,53 @@ function parseDocblock($docblock)
 }
 
 /**
- * Keep method templates in a signature when they link a callback to its caller.
+ * Keep method templates in a signature when a parameter binds them at the call site.
  *
  * @param array<string, TemplateTagValueNode> $templates
  */
-function resolveFacadeSignatureType(ReflectionMethodDecorator $method, TypeNode $type, array &$templates): ?string
+function resolveFacadeSignatureType(ReflectionMethodDecorator $method, TypeNode $type, array &$templates, bool $isReturn = false): ?string
 {
     $doc = parseDocblock($method->getDocComment());
     $declared = facadeTemplateTags($doc);
 
-    if ($declared === [] || facadeTemplateReferences($doc, $declared, callbacksOnly: true) === []) {
+    if ($declared === []) {
         return resolveDocblockTypes($method, $type);
     }
 
-    $node = qualifyFacadeDocNode($method, $type, $declared);
+    $activeTemplates = $isReturn
+        ? array_intersect_key($templates, $declared)
+        : facadeParamTemplateReferences($doc, $declared);
+
+    if ($activeTemplates === []) {
+        return resolveDocblockTypes($method, $type);
+    }
+
+    $node = qualifyFacadeDocNode($method, $type, $activeTemplates);
     if ($node === null) {
         return resolveDocblockTypes($method, $type);
     }
 
-    $printer = new Printer;
-    $declarations = [];
-    $pending = facadeTemplateReferences($node, $declared);
-    while ($pending !== []) {
-        $name = array_key_first($pending);
-        unset($pending[$name]);
-        $qualified = qualifyFacadeDocNode($method, $declared[$name], $declared);
-        if (! $qualified instanceof TemplateTagValueNode) {
-            return resolveDocblockTypes($method, $type);
+    if (! $isReturn) {
+        $declarations = [];
+        $pending = facadeTemplateReferences($node, $activeTemplates);
+        while ($pending !== []) {
+            $name = array_key_first($pending);
+            unset($pending[$name]);
+            $qualified = qualifyFacadeDocNode($method, $declared[$name], $declared);
+            if (! $qualified instanceof TemplateTagValueNode) {
+                return resolveDocblockTypes($method, $type);
+            }
+            $qualified->description = '';
+            $declarations[$name] = $qualified;
+            $pending += array_diff_key(facadeTemplateReferences($qualified, $declared), $declarations);
         }
-        $qualified->description = '';
-        $declarations[$name] = $qualified;
-        $pending += array_diff_key(facadeTemplateReferences($qualified, $declared), $declarations);
+
+        // Preserve declaration order, including templates referenced by another template's bound.
+        $templates += $declarations;
+        $templates = array_replace(array_intersect_key($declared, $templates), $templates);
     }
 
-    // Preserve declaration order, including templates referenced by another template's bound.
-    $templates += $declarations;
-    $templates = array_replace(array_intersect_key($declared, $templates), $templates);
-
-    $printed = $printer->print($node);
+    $printed = (new Printer)->print($node);
 
     return $node instanceof CallableTypeNode ? "({$printed})" : $printed;
 }
@@ -620,19 +629,42 @@ function facadeTemplateTags(PhpDocNode $doc): array
 }
 
 /**
- * Find the method templates referenced in this type or its callbacks.
+ * Find the declared method templates referenced by effective parameter tags.
  *
  * @param array<string, TemplateTagValueNode> $templates
  * @return array<string, TemplateTagValueNode>
  */
-function facadeTemplateReferences(Node $node, array $templates, bool $callbacksOnly = false): array
+function facadeParamTemplateReferences(PhpDocNode $doc, array $templates): array
+{
+    $params = [];
+    foreach ($doc->getParamTagValues('@phpstan-param') as $tag) {
+        $params[$tag->parameterName] = $tag->type;
+    }
+    foreach ($doc->getParamTagValues() as $tag) {
+        $params[$tag->parameterName] ??= $tag->type;
+    }
+
+    $used = [];
+    foreach ($params as $paramType) {
+        $used += facadeTemplateReferences($paramType, $templates);
+    }
+
+    return $used;
+}
+
+/**
+ * Find the method templates referenced in this type node.
+ *
+ * @param array<string, TemplateTagValueNode> $templates
+ * @return array<string, TemplateTagValueNode>
+ */
+function facadeTemplateReferences(Node $node, array $templates): array
 {
     if ($node instanceof IdentifierTypeNode) {
-        return ! $callbacksOnly && isset($templates[$node->name]) ? [$node->name => $templates[$node->name]] : [];
+        return isset($templates[$node->name]) ? [$node->name => $templates[$node->name]] : [];
     }
 
     if ($node instanceof CallableTypeNode) {
-        $callbacksOnly = false;
         $templates = array_diff_key($templates, array_column($node->templateTypes, null, 'name'));
     }
 
@@ -644,7 +676,7 @@ function facadeTemplateReferences(Node $node, array $templates, bool $callbacksO
 
         foreach (is_array($property) ? $property : [$property] as $child) {
             if ($child instanceof Node) {
-                $used += facadeTemplateReferences($child, $templates, $callbacksOnly);
+                $used += facadeTemplateReferences($child, $templates);
             }
         }
     }

@@ -37,7 +37,7 @@ use Hypervel\Support\Facades\Facade;
  * @method static array<string, mixed> pullFlashed(\Hypervel\Http\Request|null $request = null)
  * @method static \Hypervel\Inertia\Response render(\BackedEnum|string|\UnitEnum $component, array<array-key, mixed>|\Hypervel\Contracts\Support\Arrayable<array<array-key, mixed>>|\Hypervel\Inertia\ProvidesInertiaProperties $props = [])
  * @method static void resolveUrlUsing(\Closure|null $urlResolver = null)
- * @method static \Hypervel\Inertia\ScrollProp<mixed> scroll(mixed $value, string $wrapper = 'data', \Hypervel\Inertia\ProvidesScrollMetadata|callable|null $metadata = null)
+ * @method static \Hypervel\Inertia\ScrollProp<T> scroll<T>(T $value, string $wrapper = 'data', \Hypervel\Inertia\ProvidesScrollMetadata|callable|null $metadata = null)
  * @method static void setRootView(string $name)
  * @method static void share(array<array-key, mixed>|\Hypervel\Contracts\Support\Arrayable<array<array-key, mixed>>|\Hypervel\Inertia\ProvidesInertiaProperties|string $key, mixed $value = null)
  * @method static \Hypervel\Inertia\OnceProp shareOnce(string $key, callable $callback)

@@ -327,6 +327,115 @@ class GenericPreservationTest extends FacadeDocumenterTestCase
         $this->assertStringContainsString('T value<T of int|null>(callable(): T|T $fallback = 0)', $contents);
     }
 
+    public function testParameterBoundMethodTemplatesArePreservedWithoutEmittingUnboundReturnTemplates(): void
+    {
+        $this->writeAppFile('Generic/ParameterBound/Proxy.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            namespace App\Generic\ParameterBound;
+
+            use DateTimeInterface;
+            use Hypervel\Database\Eloquent\Builder;
+            use Hypervel\Database\Eloquent\Model;
+            use stdClass;
+
+            interface ScopeContract
+            {
+                /**
+                 * @template TModel of Model
+                 *
+                 * @param Builder<TModel> $query
+                 * @return Builder<TModel>
+                 */
+                public function scope(Builder $query): Builder;
+            }
+
+            /**
+             * @template TClass
+             */
+            class Proxy implements ScopeContract
+            {
+                public function scope(Builder $query): Builder
+                {
+                    return $query;
+                }
+
+                /**
+                 * @template TTarget of object
+                 *
+                 * @param class-string<TTarget>|string $concrete
+                 * @phpstan-return ($concrete is class-string<TTarget> ? TTarget : mixed)
+                 */
+                public function make(string $concrete): mixed
+                {
+                    return $concrete;
+                }
+
+                /**
+                 * @template T
+                 *
+                 * @param callable(T, TClass): void $callback
+                 * @return T
+                 */
+                public function unresolvableParam(callable $callback): mixed
+                {
+                    return null;
+                }
+
+                /**
+                 * @template TBound of DateTimeInterface
+                 * @template TUnbound of stdClass
+                 *
+                 * @param TBound $input
+                 * @return TBound|TUnbound
+                 */
+                public function partialBound(DateTimeInterface $input): DateTimeInterface|stdClass
+                {
+                    return $input;
+                }
+            }
+            PHP);
+        $this->writeAppFile('Generic/ParameterBound/Facade.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            namespace App\Generic\ParameterBound;
+
+            /**
+             * @see Proxy
+             */
+            class Facade
+            {
+            }
+            PHP);
+
+        $facade = 'App\Generic\ParameterBound\Facade';
+        $process = $this->runDocumenter([$facade]);
+        $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput() . $process->getOutput());
+        $contents = $this->appFileContents($facade);
+
+        $this->assertStringContainsString(
+            '@method static \Hypervel\Database\Eloquent\Builder<TModel> scope<TModel of \Hypervel\Database\Eloquent\Model>(\Hypervel\Database\Eloquent\Builder<TModel> $query)',
+            $contents,
+        );
+        $this->assertStringContainsString(
+            '@method static ($concrete is class-string<TTarget> ? TTarget : mixed) make<TTarget of object>(class-string<TTarget>|string $concrete)',
+            $contents,
+        );
+        $this->assertStringContainsString(
+            '@method static mixed unresolvableParam(callable $callback)',
+            $contents,
+        );
+        $this->assertStringContainsString(
+            '@method static \DateTimeInterface|\stdClass partialBound<TBound of \DateTimeInterface>(TBound $input)',
+            $contents,
+        );
+        $this->assertStringNotContainsString('TUnbound', $contents);
+    }
+
     public function testUnionTypedTemplateBoundRemainsBalanced(): void
     {
         $this->writeAppFile(

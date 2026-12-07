@@ -65,7 +65,7 @@ use Hypervel\Database\Schema\Builder;
  * @method static void whenTableDoesntHaveIndex(string $table, array|string $index, \Closure $callback, string|null $type = null)
  * @method static void whenTableHasColumn(string $table, string $column, \Closure $callback)
  * @method static void whenTableHasIndex(string $table, array|string $index, \Closure $callback, string|null $type = null)
- * @method static array<int, array> withoutCoveredPartitions(array<int, array> $tables, array<int, string> $except = [])
+ * @method static list<TTable> withoutCoveredPartitions<TTable of array{schema_qualified_name: string, partition_of: null|string}>(list<TTable> $tables, list<string> $except = [])
  * @method static TReturn withoutForeignKeyConstraints<TReturn>((\Closure(): TReturn) $callback)
  *
  * @see \Hypervel\Database\Schema\Builder

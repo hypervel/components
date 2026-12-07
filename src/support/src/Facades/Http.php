@@ -59,7 +59,7 @@ use Hypervel\Support\Attributes\TestsOnly;
  * @method static \Hypervel\Http\Client\PendingRequest asForm()
  * @method static \Hypervel\Http\Client\PendingRequest asJson()
  * @method static \Hypervel\Http\Client\PendingRequest asMultipart()
- * @method static \Hypervel\Http\Client\PendingRequest<bool> async(bool $async = true)
+ * @method static \Hypervel\Http\Client\PendingRequest<T> async<T of bool = true>(T $async = true)
  * @method static \Hypervel\Http\Client\PendingRequest attach(array|string $name, resource|string $contents = '', string|null $filename = null, array $headers = [])
  * @method static array attributes()
  * @method static \Hypervel\Http\Client\PendingRequest baseUrl(string $url)
