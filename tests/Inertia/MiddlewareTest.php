@@ -280,6 +280,22 @@ class MiddlewareTest extends TestCase
         $this->withoutExceptionHandling()->get('/');
     }
 
+    public function testValidationErrorsWithKeyedMessagesAreMappedToFirstMessage(): void
+    {
+        Session::put('errors', (new ViewErrorBag)->put('default', new MessageBag([
+            'email' => ['taken' => 'Email taken.', 'invalid' => 'Not a valid email address.'],
+        ])));
+
+        Route::middleware([StartSession::class, ExampleMiddleware::class])->get('/', function () {
+            $errors = Inertia::getShared('errors')();
+
+            $this->assertIsObject($errors);
+            $this->assertSame('Email taken.', $errors->email);
+        });
+
+        $this->withoutExceptionHandling()->get('/');
+    }
+
     public function testValidationErrorsCanRemainMultiplePerField(): void
     {
         Session::put('errors', (new ViewErrorBag)->put('default', new MessageBag([

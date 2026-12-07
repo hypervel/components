@@ -9,6 +9,8 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
 use Hypervel\Support\Stringable;
 use SortDirection;
+use stdClass;
+use Throwable;
 use Traversable;
 
 use function PHPStan\Testing\assertType;
@@ -535,9 +537,67 @@ assertType('Hypervel\Support\Collection<int, mixed>', $collection::make(['string
 assertType('User|null', $collection->firstWhere('string', 'string'));
 assertType('User|null', $collection->firstWhere('string', 'string', 'string'));
 
-assertType('User|null', $collection->value('string'));
-assertType("'string'|User", $collection->value('string', 'string'));
-assertType("'string'|User", $collection->value('string', fn () => 'string'));
+assertType('mixed', $collection->value('string'));
+assertType('mixed', $collection->value('string', 'string'));
+assertType('mixed', $collection->value('string', fn () => 'string'));
+
+assertType('Hypervel\Support\Collection<(int|string), mixed>', Collection::fromJson('{"a":1}'));
+
+/** @var Collection<int, mixed> $mixedCollection */
+$mixedCollection = collect();
+assertType('Hypervel\Support\Collection<int, int>', $mixedCollection->ensure('int'));
+assertType('Hypervel\Support\Collection<int, string>', $mixedCollection->ensure('string'));
+assertType('Hypervel\Support\Collection<int, float>', $mixedCollection->ensure('float'));
+assertType('Hypervel\Support\Collection<int, bool>', $mixedCollection->ensure('bool'));
+assertType('Hypervel\Support\Collection<int, array<mixed>>', $mixedCollection->ensure('array'));
+assertType('Hypervel\Support\Collection<int, null>', $mixedCollection->ensure('null'));
+assertType('Hypervel\Support\Collection<int, User>', $mixedCollection->ensure(User::class));
+assertType('Hypervel\Support\Collection<int, int|string>', $mixedCollection->ensure(['int', 'string']));
+assertType('Hypervel\Support\Collection<int, int|Throwable>', $mixedCollection->ensure([Throwable::class, 'int']));
+assertType('Hypervel\Support\Collection<int, stdClass|Throwable>', $mixedCollection->ensure([stdClass::class, Throwable::class]));
+assertType('Hypervel\Support\Collection<int, never>', $mixedCollection->ensure([]));
+
+/**
+ * Confirm ensure('int') produces a real PHP int rather than a fake class named int.
+ */
+function acceptEnsuredCollectionInt(int $value): int
+{
+    return $value;
+}
+
+/**
+ * Confirm ensure([Throwable::class, 'int']) produces a real int|Throwable union.
+ */
+function acceptEnsuredCollectionIntOrThrowable(int|Throwable $value): int|Throwable
+{
+    return $value;
+}
+
+$ensuredInt = $mixedCollection->ensure('int')->first();
+if ($ensuredInt !== null) {
+    assertType('int', acceptEnsuredCollectionInt($ensuredInt));
+}
+
+$ensuredIntOrThrowable = $mixedCollection->ensure([Throwable::class, 'int'])->first();
+if ($ensuredIntOrThrowable !== null) {
+    assertType('int|Throwable', acceptEnsuredCollectionIntOrThrowable($ensuredIntOrThrowable));
+}
+
+/**
+ * Confirm ensure() resolves generic class-string parameters cleanly.
+ *
+ * @template T of object
+ *
+ * @param Collection<int, mixed> $items
+ * @param class-string<T> $class
+ * @param list<class-string<T>> $classes
+ */
+function assertGenericCollectionEnsure(Collection $items, string $class, array $classes): void
+{
+    assertType('Hypervel\Support\Collection<int, T of object (function assertGenericCollectionEnsure(), argument)>', $items->ensure($class));
+    assertType('Hypervel\Support\Collection<int, T of object (function assertGenericCollectionEnsure(), argument)>', $items->ensure($classes));
+    assertType('Hypervel\Support\Collection<int, T of object (function assertGenericCollectionEnsure(), argument)|null>', $items->ensure([$class, 'null']));
+}
 
 assertType('Hypervel\Support\Collection<(int|string), int>', $collection::make(['string'])->flip());
 

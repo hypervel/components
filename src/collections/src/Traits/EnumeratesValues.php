@@ -233,7 +233,10 @@ trait EnumeratesValues
     /**
      * Create a new collection by decoding a JSON string.
      *
-     * @return static<TKey, TValue>
+     * Differs from Laravel's `@return static<TKey, TValue>`, which references
+     * class templates that do not exist on a static factory method.
+     *
+     * @return static<array-key, mixed>
      */
     public static function fromJson(string $json, int $depth = 513, int $flags = 0, mixed ...$args): static
     {
@@ -382,10 +385,8 @@ trait EnumeratesValues
     /**
      * Get a single key's value from the first matching item in the collection.
      *
-     * @template TValueDefault
-     *
-     * @param (Closure(): TValueDefault)|TValueDefault $default
-     * @return TValue|TValueDefault
+     * Differs from Laravel's `@return TValue|TValueDefault`: `data_get()` returns the
+     * nested key value rather than the collection item itself, so the type is mixed.
      */
     public function value(string $key, mixed $default = null): mixed
     {
@@ -399,10 +400,24 @@ trait EnumeratesValues
     /**
      * Ensure that every item in the collection is of the expected type.
      *
-     * @template TEnsureOfType
+     * Differs from Laravel's unbounded `@template TEnsureOfType` with `class-string<TEnsureOfType>`,
+     * which lets PHPStan collapse the built-in type-name literals into `class-string` and treat
+     * `'int'` as an object class name. Bounding `TEnsureOfType of object` preserves the literals,
+     * checking `class-string` first resolves generic `class-string<T>` callers cleanly, and the
+     * `array{}` branch keeps empty lists from matching the first conditional branch as `never`.
      *
-     * @param 'array'|'bool'|'float'|'int'|'null'|'string'|array<array-key, class-string<TEnsureOfType>>|class-string<TEnsureOfType> $type
-     * @return static<TKey, TEnsureOfType>
+     * @template TEnsureOfType of object
+     * @template TEnsureTypeName of 'array'|'bool'|'float'|'int'|'null'|'string'|class-string<TEnsureOfType>
+     *
+     * @param array<array-key, TEnsureTypeName>|TEnsureTypeName $type
+     * @return ($type is array{} ? static<TKey, never> : static<TKey, (
+     *     TEnsureTypeName is class-string ? TEnsureOfType : (
+     *     TEnsureTypeName is 'array' ? array<array-key, mixed> : (
+     *     TEnsureTypeName is 'bool' ? bool : (
+     *     TEnsureTypeName is 'float' ? float : (
+     *     TEnsureTypeName is 'int' ? int : (
+     *     TEnsureTypeName is 'null' ? null : string
+     * ))))))>)
      *
      * @throws UnexpectedValueException
      */

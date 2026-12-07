@@ -178,13 +178,7 @@ use Hypervel\Contracts\Support\Arrayable;
 
 Some packages also define package-local contracts, such as `Hypervel\Permission\Contracts\Role` or `Hypervel\Scout\Contracts\SearchableInterface`. When porting a package, prefer the contract namespace used by the Hypervel package you are integrating with.
 
-`Hypervel\Contracts\Support\MessageBag` extends `Stringable`, so a custom message bag without `__toString()` fails at class declaration rather than later when `ViewErrorBag` renders it.
-
-Custom `Hypervel\Contracts\View\View` implementations must provide `gatherData(): array`, returning the data used to render the view, including any shared values. Extending `Hypervel\View\View` supplies it.
-
-Custom `Hypervel\Contracts\Debug\ExceptionHandler` implementations must provide `shouldStopRetries(Throwable $e): bool`, which tells queue workers whether a job should stop retrying after the exception. Extending `Hypervel\Foundation\Exceptions\Handler` supplies it.
-
-Custom `Hypervel\View\ViewFinderInterface` implementations must provide `prependLocation()`, `getPaths()` and `getHints()`; extending `Hypervel\View\FileViewFinder` supplies them.
+Hypervel contracts require some methods and parent interfaces that Laravel's contracts omit, so code type-hinted against a contract can use its full public API without casting to concrete classes. Custom implementations must provide them; extending the framework's standard implementation supplies them. See the `Differences From Laravel` section of [hypervel/contracts](https://github.com/hypervel/contracts/blob/{{version}}/README.md#differences-from-laravel) and the owning package's `README.md` for contract-specific additions.
 
 <a name="missing-equivalents"></a>
 ### Missing Equivalents

@@ -132,4 +132,5 @@ Hypervel 0.4 is greenfield with no backwards-compatibility obligation to prior H
 
 ## Status
 
-- Next: Pass 0 — audit `src/contracts/src/Support/` contracts and `src/collections/src/Enumerable.php`.
+- Completed: Prerequisite (`facade-documenter` return-type prototype inheritance), Pass 0 (`Support` contracts and `collections`' `Enumerable`).
+- Next: Pass 1 — `Auth` contracts and package-local interfaces.

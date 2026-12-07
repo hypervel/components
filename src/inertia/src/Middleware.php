@@ -16,11 +16,12 @@ use Hypervel\Inertia\Support\SessionKey;
 use Hypervel\Routing\Route;
 use Hypervel\Session\Store;
 use Hypervel\Support\Facades\Redirect;
-use Hypervel\Support\MessageBag;
+use Hypervel\Support\ViewErrorBag;
 use Symfony\Component\HttpFoundation\Response;
 
 use function array_any;
 use function array_filter;
+use function array_first;
 use function array_unique;
 use function file_exists;
 use function hash;
@@ -363,12 +364,13 @@ class Middleware
             return (object) [];
         }
 
-        /** @var array<string, MessageBag> $bags */
-        $bags = $request->session()->get('errors')->getBags();
+        /** @var ViewErrorBag $viewErrors */
+        $viewErrors = $request->session()->get('errors');
 
-        return (object) collect($bags)->map(function ($bag) {
+        return (object) collect($viewErrors->getBags())->map(function ($bag) {
             return (object) collect($bag->messages())->map(function ($errors) {
-                return $this->withAllErrors ? $errors : $errors[0];
+                // MessageBag preserves string message keys, so the first entry may not be at index 0.
+                return $this->withAllErrors ? $errors : array_first($errors);
             })->all();
         })->pipe(function ($bags) use ($request) {
             $errorBag = $request->header(Header::ERROR_BAG);
