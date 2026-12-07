@@ -17,8 +17,6 @@ class ReadThroughFilesystem extends FilesystemAdapter
 
     /**
      * Create a new read-through filesystem instance.
-     *
-     * Pooled disk decorators forward adapter methods that are not on the Cloud contract.
      */
     public function __construct(
         FilesystemOperator $driver,
@@ -39,7 +37,7 @@ class ReadThroughFilesystem extends FilesystemAdapter
      */
     public function path(string $path): string
     {
-        return $this->primary->path($this->readThroughPrefixer->prefixPath($path));
+        return $this->primary->path($this->prefixReadThroughPath($path));
     }
 
     /**
@@ -47,7 +45,9 @@ class ReadThroughFilesystem extends FilesystemAdapter
      */
     public function url(string $path): string
     {
-        return $this->readerFor($path)->url($this->readThroughPrefixer->prefixPath($path));
+        $prefixedPath = $this->prefixReadThroughPath($path);
+
+        return $this->readerFor($prefixedPath)->url($prefixedPath);
     }
 
     /**
@@ -55,9 +55,13 @@ class ReadThroughFilesystem extends FilesystemAdapter
      */
     public function temporaryUrl(string $path, DateTimeInterface $expiration, array $options = []): string
     {
-        return isset($this->temporaryUrlCallback)
-            ? ($this->temporaryUrlCallback)($path, $expiration, $options)
-            : $this->readerFor($path)->temporaryUrl($this->readThroughPrefixer->prefixPath($path), $expiration, $options); // @phpstan-ignore method.notFound (adapter method outside the Cloud contract)
+        if (isset($this->temporaryUrlCallback)) {
+            return ($this->temporaryUrlCallback)($path, $expiration, $options);
+        }
+
+        $prefixedPath = $this->prefixReadThroughPath($path);
+
+        return $this->readerFor($prefixedPath)->temporaryUrl($prefixedPath, $expiration, $options);
     }
 
     /**
@@ -65,17 +69,17 @@ class ReadThroughFilesystem extends FilesystemAdapter
      */
     public function providesTemporaryUploadUrls(): bool
     {
-        return isset($this->temporaryUploadUrlCallback) || $this->primary->providesTemporaryUploadUrls(); // @phpstan-ignore method.notFound (adapter method outside the Cloud contract)
+        return isset($this->temporaryUploadUrlCallback) || $this->primary->providesTemporaryUploadUrls();
     }
 
     /**
      * Get a temporary upload URL for the file at the given path.
      */
-    public function temporaryUploadUrl(string $path, DateTimeInterface $expiration, array $options = []): array|string
+    public function temporaryUploadUrl(string $path, DateTimeInterface $expiration, array $options = []): array
     {
         return isset($this->temporaryUploadUrlCallback)
             ? ($this->temporaryUploadUrlCallback)($path, $expiration, $options)
-            : $this->primary->temporaryUploadUrl($this->readThroughPrefixer->prefixPath($path), $expiration, $options); // @phpstan-ignore method.notFound (adapter method outside the Cloud contract)
+            : $this->primary->temporaryUploadUrl($this->prefixReadThroughPath($path), $expiration, $options);
     }
 
     /**
@@ -84,8 +88,8 @@ class ReadThroughFilesystem extends FilesystemAdapter
     public function providesTemporaryUrls(): bool
     {
         return isset($this->temporaryUrlCallback)
-            || $this->primary->providesTemporaryUrls() // @phpstan-ignore method.notFound (adapter method outside the Cloud contract)
-            || $this->fallback->providesTemporaryUrls(); // @phpstan-ignore method.notFound (adapter method outside the Cloud contract)
+            || $this->primary->providesTemporaryUrls()
+            || $this->fallback->providesTemporaryUrls();
     }
 
     /**
@@ -101,9 +105,11 @@ class ReadThroughFilesystem extends FilesystemAdapter
             return $this->readStream($path);
         }
 
+        $prefixedPath = $this->prefixReadThroughPath($path);
+
         try {
             $stream = $this->readThroughAdapter?->readStreamRange(
-                $this->readThroughPrefixer->prefixPath($path),
+                $prefixedPath,
                 $start,
                 $end,
             );
@@ -118,12 +124,20 @@ class ReadThroughFilesystem extends FilesystemAdapter
     }
 
     /**
-     * Get the filesystem that contains the given path.
+     * Get the filesystem that contains the given prefixed path.
      */
-    protected function readerFor(string $path): Cloud
+    protected function readerFor(string $prefixedPath): Cloud
     {
-        return $this->primary->fileExists($this->readThroughPrefixer->prefixPath($path))
+        return $this->primary->fileExists($prefixedPath)
             ? $this->primary
             : $this->fallback;
+    }
+
+    /**
+     * Normalize and prefix a path for the underlying read-through sides.
+     */
+    protected function prefixReadThroughPath(string $path): string
+    {
+        return $this->readThroughPrefixer->prefixPath($this->pathNormalizer->normalizePath($path));
     }
 }

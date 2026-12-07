@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Sentry\Features\Storage;
 
 use Closure;
-use DateTimeInterface;
 use Hypervel\Filesystem\FilesystemAdapter;
+use Hypervel\Http\Request;
+use Hypervel\Image\Image;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 use function compact;
 use function func_get_args;
@@ -52,51 +55,39 @@ trait FilesystemAdapterDecorator
     }
 
     /**
-     * Get the checksum for a file.
+     * Create a streamed response for a given file.
      */
-    public function checksum(string $path, array $options = []): false|string
-    {
-        return $this->withSentry(__FUNCTION__, func_get_args(), $path, compact('path'));
+    public function response(
+        string $path,
+        ?string $name = null,
+        array $headers = [],
+        string $disposition = 'inline',
+    ): StreamedResponse {
+        return parent::response($path, $name, $headers, $disposition);
     }
 
     /**
-     * Get the mime-type of a given file.
+     * Create a streamed response for serving a given file.
      */
-    public function mimeType(string $path): false|string
+    public function serve(Request $request, string $path, ?string $name = null, array $headers = []): Response
     {
-        return $this->withSentry(__FUNCTION__, func_get_args(), $path, compact('path'));
+        return parent::serve($request, $path, $name, $headers);
     }
 
     /**
-     * Determine if temporary URLs can be generated.
+     * Create a streamed download response for a given file.
      */
-    public function providesTemporaryUrls(): bool
+    public function download(string $path, ?string $name = null, array $headers = []): StreamedResponse
     {
-        return $this->wrappedAdapter()->providesTemporaryUrls();
+        return parent::download($path, $name, $headers);
     }
 
     /**
-     * Determine if temporary upload URLs can be generated.
+     * Create an image instance from a file in storage.
      */
-    public function providesTemporaryUploadUrls(): bool
+    public function image(string $path): Image
     {
-        return $this->wrappedAdapter()->providesTemporaryUploadUrls();
-    }
-
-    /**
-     * Get a temporary URL for the file at the given path.
-     */
-    public function temporaryUrl(string $path, DateTimeInterface $expiration, array $options = []): string
-    {
-        return $this->withSentry(__FUNCTION__, func_get_args(), $path, compact('path', 'expiration'));
-    }
-
-    /**
-     * Get a temporary upload URL for the file at the given path.
-     */
-    public function temporaryUploadUrl(string $path, DateTimeInterface $expiration, array $options = []): array|string
-    {
-        return $this->withSentry(__FUNCTION__, func_get_args(), $path, compact('path', 'expiration'));
+        return parent::image($path);
     }
 
     /**

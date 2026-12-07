@@ -37,7 +37,6 @@ trait HasStoredContent
     {
         $disk = Storage::disk($this->disk);
 
-        // @phpstan-ignore method.notFound (the contract omits adapter metadata methods, which every shipped disk provides)
         return $this->mime ?? ($disk->mimeType($this->path) ?: null);
     }
 

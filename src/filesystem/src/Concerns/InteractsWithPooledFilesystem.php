@@ -292,7 +292,7 @@ trait InteractsWithPooledFilesystem
      */
     public function putFileAs(
         string|File|UploadedFile $path,
-        array|string|File|UploadedFile|null $file,
+        string|File|UploadedFile|null $file,
         array|string|null $name = null,
         mixed $options = [],
     ): false|string {
@@ -460,7 +460,7 @@ trait InteractsWithPooledFilesystem
         string $path,
         DateTimeInterface $expiration,
         array $options = [],
-    ): array|string {
+    ): array {
         return $this->invoke(__FUNCTION__, [$path, $expiration, $options]);
     }
 

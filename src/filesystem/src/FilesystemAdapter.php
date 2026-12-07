@@ -16,6 +16,7 @@ use Hypervel\Contracts\Filesystem\Cloud as CloudFilesystemContract;
 use Hypervel\Contracts\Filesystem\Filesystem as FilesystemContract;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Filesystem\Concerns\TransfersFiles;
+use Hypervel\Filesystem\Contracts\FlysystemFilesystem;
 use Hypervel\Http\File;
 use Hypervel\Http\Request;
 use Hypervel\Http\StreamWrapper;
@@ -90,7 +91,7 @@ use function trim;
 /**
  * @mixin FilesystemOperator
  */
-class FilesystemAdapter implements CloudFilesystemContract
+class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
 {
     use Conditionable;
     use TransfersFiles;
@@ -484,7 +485,7 @@ class FilesystemAdapter implements CloudFilesystemContract
     /**
      * Store the uploaded file on the disk with a given name.
      */
-    public function putFileAs(string|File|UploadedFile $path, array|string|File|UploadedFile|null $file, array|string|null $name = null, mixed $options = []): false|string
+    public function putFileAs(string|File|UploadedFile $path, string|File|UploadedFile|null $file, array|string|null $name = null, mixed $options = []): false|string
     {
         if (is_null($name) || is_array($name)) {
             [$path, $file, $name, $options] = ['', $path, $file, $name ?? []];
@@ -873,8 +874,10 @@ class FilesystemAdapter implements CloudFilesystemContract
      */
     public function url(string $path): string
     {
+        $path = $this->pathNormalizer->normalizePath($path);
+
         if (isset($this->config['prefix'])) {
-            $path = rtrim($this->config['prefix'], '/') . '/' . ltrim($path, '/');
+            $path = rtrim($this->config['prefix'], '/') . '/' . $path;
         }
 
         $adapter = $this->adapter;
@@ -971,7 +974,7 @@ class FilesystemAdapter implements CloudFilesystemContract
      *
      * @throws RuntimeException
      */
-    public function temporaryUploadUrl(string $path, DateTimeInterface $expiration, array $options = []): array|string
+    public function temporaryUploadUrl(string $path, DateTimeInterface $expiration, array $options = []): array
     {
         if (method_exists($this->adapter, 'temporaryUploadUrl')) {
             return $this->adapter->temporaryUploadUrl($path, $expiration, $options);
@@ -1019,8 +1022,6 @@ class FilesystemAdapter implements CloudFilesystemContract
 
     /**
      * Get an array of all files in a directory.
-     *
-     * @return array<string>
      */
     public function files(?string $directory = null, bool $recursive = false): array
     {
@@ -1037,8 +1038,6 @@ class FilesystemAdapter implements CloudFilesystemContract
 
     /**
      * Get all of the files from the given directory (recursive).
-     *
-     * @return array<string>
      */
     public function allFiles(?string $directory = null): array
     {
@@ -1047,8 +1046,6 @@ class FilesystemAdapter implements CloudFilesystemContract
 
     /**
      * Get all of the directories within a given directory.
-     *
-     * @return array<string>
      */
     public function directories(?string $directory = null, bool $recursive = false): array
     {
@@ -1064,8 +1061,6 @@ class FilesystemAdapter implements CloudFilesystemContract
 
     /**
      * Get all the directories within a given directory (recursive).
-     *
-     * @return array<string>
      */
     public function allDirectories(?string $directory = null): array
     {
@@ -1113,9 +1108,25 @@ class FilesystemAdapter implements CloudFilesystemContract
     }
 
     /**
+     * Determine if the filesystem is backed by a Flysystem driver.
+     */
+    public function supportsFlysystem(): bool
+    {
+        return true;
+    }
+
+    /**
      * Get the Flysystem driver.
      */
     public function getDriver(): FilesystemOperator
+    {
+        return $this->driver;
+    }
+
+    /**
+     * Get a Flysystem operator for the filesystem.
+     */
+    public function getOperator(): FilesystemOperator
     {
         return $this->driver;
     }

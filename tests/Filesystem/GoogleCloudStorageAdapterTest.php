@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Filesystem;
 
+use DateTimeImmutable;
 use Google\Cloud\Core\AnonymousCredentials;
 use Google\Cloud\Core\Exception\ServiceException;
 use Google\Cloud\Core\Upload\AbstractUploader;
@@ -18,15 +19,18 @@ use GuzzleHttp\Psr7\Utils;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Filesystem\FilesystemOperatorAdapter;
 use Hypervel\Filesystem\GoogleCloudStorageAdapter;
 use Hypervel\Filesystem\ReadThroughFilesystemAdapter;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use JMac\Testing\Matching\Argument;
 use League\Flysystem\Filesystem;
 use League\Flysystem\FilesystemOperator;
 use League\Flysystem\GoogleCloudStorage\GoogleCloudStorageAdapter as FlysystemGoogleCloudAdapter;
+use League\Flysystem\PathTraversalDetected;
 use League\Flysystem\UnableToReadFile;
 use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Http\Message\RequestInterface;
@@ -165,6 +169,156 @@ class GoogleCloudStorageAdapterTest extends TestCase
                 'storageApiUri' => 'https://cdn.example.com/storage',
             ])->url($path),
         );
+        $this->assertSame(
+            $this->adapter($client, ['bucket' => 'bucket', 'root' => 'tenant'])->url('avatars/1.jpg'),
+            $this->adapter($client, ['bucket' => 'bucket', 'root' => 'tenant'])->url('avatars//1.jpg'),
+        );
+    }
+
+    public function testReportsTemporaryUrlCapabilitiesAndCreatesTemporaryUploadUrls(): void
+    {
+        $expiration = new DateTimeImmutable('+5 minutes');
+        $object = Double::for(StorageObject::class)->strict();
+        $object->expects('signedUrl')
+            ->with(Argument::same($expiration), [
+                'bucketBoundHostname' => 'cdn.example.com',
+                'scheme' => 'https',
+            ])
+            ->returns('https://cdn.example.com/tenant/avatars/report.pdf?X-Goog-Signature=download');
+        $object->expects('signedUrl')
+            ->with(Argument::same($expiration), [
+                'version' => 'v4',
+                'contentType' => 'application/pdf',
+                'contentMd5' => '1B2M2Y8AsgTpgAmY7PhCfg==',
+                'headers' => ['x-goog-meta-source' => 'hypervel'],
+                'method' => 'PUT',
+                'bucketBoundHostname' => 'cdn.example.com',
+                'scheme' => 'https',
+            ])
+            ->returns('https://cdn.example.com/tenant/avatars/report.pdf?X-Goog-Signature=signed');
+        $object->expects('signedUrl')
+            ->with(Argument::same($expiration), [
+                'bucketBoundHostname' => 'custom.example.com',
+            ])
+            ->returns('https://custom.example.com/tenant/override.pdf?X-Goog-Signature=override');
+        $object->expects('signedUrl')
+            ->with(Argument::same($expiration), [
+                'version' => 'v4',
+                'method' => 'PUT',
+            ])
+            ->times(2)
+            ->returns('https://storage.googleapis.com/bucket/plain.txt?X-Goog-Signature=signed');
+        $bucket = Double::for(Bucket::class)->strict();
+        $bucket->expects('object')->times(2)->with('tenant/avatars/report.pdf')->returns($object);
+        $bucket->expects('object')->with('tenant/override.pdf')->returns($object);
+        $bucket->expects('object')->times(2)->with('plain.txt')->returns($object);
+        $client = Double::for(StorageClient::class)->strict();
+        $client->expects('bucket')->times(5)->with('bucket')->returns($bucket);
+        $adapter = $this->adapter($client, [
+            'bucket' => 'bucket',
+            'root' => 'tenant',
+            'storageApiUri' => 'https://cdn.example.com',
+        ]);
+        $pathPrefixedUriAdapter = $this->adapter($client, [
+            'bucket' => 'bucket',
+            'storageApiUri' => 'https://cdn.example.com/storage',
+        ]);
+        $plainAdapter = $this->adapter($client, ['bucket' => 'bucket']);
+
+        $this->assertTrue($adapter->providesTemporaryUrls());
+        $this->assertTrue($adapter->providesTemporaryUploadUrls());
+        $this->assertSame(
+            'https://cdn.example.com/tenant/avatars/report.pdf?X-Goog-Signature=download',
+            $adapter->temporaryUrl('avatars//report.pdf', $expiration),
+        );
+        $this->assertSame(
+            [
+                'url' => 'https://cdn.example.com/tenant/avatars/report.pdf?X-Goog-Signature=signed',
+                'headers' => [
+                    'x-goog-meta-source' => 'hypervel',
+                    'Content-Type' => 'application/pdf',
+                    'Content-MD5' => '1B2M2Y8AsgTpgAmY7PhCfg==',
+                ],
+            ],
+            $adapter->temporaryUploadUrl('avatars//report.pdf', $expiration, [
+                'contentType' => 'application/pdf',
+                'contentMd5' => '1B2M2Y8AsgTpgAmY7PhCfg==',
+                'headers' => ['x-goog-meta-source' => 'hypervel'],
+                'method' => 'GET',
+            ]),
+        );
+        $this->assertSame(
+            'https://custom.example.com/tenant/override.pdf?X-Goog-Signature=override',
+            $adapter->temporaryUrl('override.pdf', $expiration, [
+                'bucketBoundHostname' => 'custom.example.com',
+            ]),
+        );
+        $this->assertSame(
+            [
+                'url' => 'https://storage.googleapis.com/bucket/plain.txt?X-Goog-Signature=signed',
+                'headers' => [],
+            ],
+            $pathPrefixedUriAdapter->temporaryUploadUrl('plain.txt', $expiration),
+        );
+        $this->assertSame(
+            [
+                'url' => 'https://storage.googleapis.com/bucket/plain.txt?X-Goog-Signature=signed',
+                'headers' => [],
+            ],
+            $plainAdapter->temporaryUploadUrl('plain.txt', $expiration),
+        );
+    }
+
+    public function testOperatorPreservesNativeRangedReads(): void
+    {
+        $object = Double::for(StorageObject::class)->strict();
+        $object->expects('downloadAsStream')
+            ->with([
+                'restOptions' => [
+                    'stream' => true,
+                    'headers' => ['Range' => 'bytes=3-5'],
+                ],
+            ])
+            ->returns(Utils::streamFor('range-body'));
+        $bucket = Double::for(Bucket::class)->strict();
+        $bucket->expects('object')->with('tenant/file.txt')->returns($object);
+        $client = Double::for(StorageClient::class)->strict();
+        $client->expects('bucket')->with('bucket')->returns($bucket);
+        $operator = $this->adapter($client, [
+            'bucket' => 'bucket',
+            'root' => 'tenant',
+        ])->getOperator();
+
+        $this->assertInstanceOf(FilesystemOperatorAdapter::class, $operator);
+        $resource = $operator->readStreamRange('file.txt', 3, 5);
+        $this->assertIsResource($resource);
+        $this->assertSame('range-body', stream_get_contents($resource));
+        fclose($resource);
+    }
+
+    public function testReadStreamNormalizesPathsAndRejectsTraversal(): void
+    {
+        $object = Double::for(StorageObject::class)->strict();
+        $object->expects('downloadAsStream')
+            ->with(['restOptions' => ['stream' => true]])
+            ->returns(Utils::streamFor('normalized'));
+        $bucket = Double::for(Bucket::class)->strict();
+        $bucket->expects('object')->with('tenant/file.txt')->returns($object);
+        $client = Double::for(StorageClient::class)->strict();
+        $client->expects('bucket')->with('bucket')->returns($bucket);
+        $adapter = $this->adapter($client, [
+            'bucket' => 'bucket',
+            'root' => 'tenant',
+        ]);
+
+        $resource = $adapter->readStream('./file.txt');
+        $this->assertIsResource($resource);
+        $this->assertSame('normalized', stream_get_contents($resource));
+        fclose($resource);
+
+        $this->expectException(PathTraversalDetected::class);
+
+        $adapter->readStream('../secret.txt');
     }
 
     public function testReadStreamRangeSendsANativeRangeHeaderForThePrefixedObject(): void

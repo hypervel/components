@@ -17,6 +17,7 @@ use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Contracts\ObjectPool\Factory as PoolFactory;
 use Hypervel\Contracts\ObjectPool\InvalidatesPool;
 use Hypervel\Database\ConnectionResolver;
+use Hypervel\Filesystem\Contracts\FlysystemFilesystem;
 use Hypervel\ObjectPool\Concerns\HasPoolProxy;
 use Hypervel\ObjectPool\PoolDefinition;
 use Hypervel\Support\Arr;
@@ -76,7 +77,6 @@ use function trim;
  *
  * @mixin Filesystem
  * @mixin FilesystemAdapter
- * @mixin ClientPooledFilesystem
  */
 class FilesystemManager implements FactoryContract
 {
@@ -537,9 +537,15 @@ class FilesystemManager implements FactoryContract
                 throw new InvalidArgumentException('Read-through disks must implement the cloud filesystem contract.');
             }
 
+            if (! $primary instanceof FlysystemFilesystem || ! $primary->supportsFlysystem()
+                || ! $fallback instanceof FlysystemFilesystem || ! $fallback->supportsFlysystem()
+            ) {
+                throw new InvalidArgumentException('Read-through disks must be Flysystem-backed.');
+            }
+
             $adapter = new ReadThroughFilesystemAdapter(
-                $this->readThroughOperator($primary),
-                $this->readThroughOperator($fallback),
+                $primary->getOperator(),
+                $fallback->getOperator(),
                 $config['throw_on_promotion_failure'] ?? false,
                 $config['copy'] ?? true,
             );
@@ -547,7 +553,7 @@ class FilesystemManager implements FactoryContract
             return new ReadThroughFilesystem(
                 $this->createFlysystem($adapter, $config),
                 $primary instanceof FilesystemAdapter ? $primary->getAdapter() : $adapter,
-                array_replace($primary->getConfig(), $config), // @phpstan-ignore method.notFound (Pooled decorators forward adapter accessors.)
+                array_replace($primary->getConfig(), $config),
                 $primary,
                 $fallback,
                 $config['prefix'] ?? '',
@@ -560,22 +566,6 @@ class FilesystemManager implements FactoryContract
                 CoroutineContext::set($contextKey, $stack);
             }
         }
-    }
-
-    /**
-     * Get a side operator without exposing borrowed clients or losing native cloud reads.
-     */
-    protected function readThroughOperator(Cloud $disk): FilesystemOperator
-    {
-        if ($disk instanceof AwsS3V3Adapter || $disk instanceof GoogleCloudStorageAdapter) {
-            return new FilesystemOperatorAdapter(
-                static fn (Closure $operation): mixed => $operation($disk->getDriver()),
-                $disk->readStreamRangeOrFail(...),
-                $disk->readStreamRangeOrFail(...),
-            );
-        }
-
-        return $disk instanceof FilesystemAdapter ? $disk->getDriver() : $disk->getOperator(); // @phpstan-ignore method.notFound (Pooled decorators forward the borrow-safe accessor.)
     }
 
     /**

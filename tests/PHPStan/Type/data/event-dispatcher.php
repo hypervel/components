@@ -14,8 +14,8 @@ function dispatch(Dispatcher $dispatcher, DispatcherContract $contract, bool $ha
     assertType('mixed', Event::dispatch('event', [], true));
     assertType('mixed', $dispatcher->dispatch('event', halt: $halt));
     assertType('list<mixed>|null', $dispatcher->dispatch('event'));
-    assertType('array<mixed>|null', $contract->dispatch('event'));
-    assertType('array<mixed>|null', Event::dispatch('event'));
+    assertType('list<mixed>|null', $contract->dispatch('event'));
+    assertType('list<mixed>|null', Event::dispatch('event'));
     assertType('mixed', Event::dispatch(halt: true, event: new \stdClass()));
 }
 

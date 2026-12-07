@@ -10,6 +10,7 @@ use Aws\MockHandler;
 use Aws\Result;
 use Aws\S3\Exception\S3Exception;
 use Aws\S3\S3Client;
+use DateTimeImmutable;
 use GuzzleHttp\Handler\InflateBodyStream;
 use GuzzleHttp\Psr7\PumpStream;
 use GuzzleHttp\Psr7\Utils;
@@ -29,6 +30,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use League\Flysystem\FilesystemAdapter as FlysystemAdapter;
 use League\Flysystem\FilesystemOperator;
+use League\Flysystem\PathTraversalDetected;
 use League\Flysystem\UnableToReadFile;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -42,6 +44,7 @@ use function fwrite;
 use function gzencode;
 use function Hypervel\Coroutine\parallel;
 use function is_resource;
+use function parse_url;
 use function rewind;
 use function stream_get_contents;
 use function stream_set_timeout;
@@ -65,6 +68,25 @@ class AwsS3V3AdapterTest extends TestCase
             ...$config,
             'url' => 'https://bucket.s3.amazonaws.com',
         ])->url($path));
+        $this->assertSame(
+            $this->adapter(new MockHandler([]), $config)->url('avatars/1.jpg'),
+            $this->adapter(new MockHandler([]), $config)->url('avatars//1.jpg'),
+        );
+
+        $signingAdapter = $this->adapter(
+            new MockHandler([]),
+            $config,
+            ['key' => 'key', 'secret' => 'secret'],
+        );
+        $expiration = new DateTimeImmutable('+5 minutes');
+        $this->assertSame(
+            '/tenant/avatars/1.jpg',
+            parse_url($signingAdapter->temporaryUrl('avatars//1.jpg', $expiration), PHP_URL_PATH),
+        );
+        $this->assertSame(
+            '/tenant/avatars/1.jpg',
+            parse_url($signingAdapter->temporaryUploadUrl('avatars//1.jpg', $expiration)['url'], PHP_URL_PATH),
+        );
     }
 
     #[DataProvider('ranges')]
@@ -188,6 +210,33 @@ class AwsS3V3AdapterTest extends TestCase
         fclose($stream);
         $this->assertInstanceOf(CommandInterface::class, $captured);
         $this->assertArrayNotHasKey('stream', $captured['@http'] ?? []);
+    }
+
+    public function testReadStreamNormalizesPathsAndRejectsTraversal(): void
+    {
+        $captured = null;
+        $handler = new MockHandler([
+            function (CommandInterface $command) use (&$captured): Result {
+                $captured = $command;
+
+                return new Result(['Body' => Utils::streamFor('normalized')]);
+            },
+        ]);
+        $adapter = $this->adapter($handler, [
+            'bucket' => 'bucket',
+            'root' => 'tenant',
+        ]);
+
+        $stream = $adapter->readStream('./file.txt');
+        $this->assertIsResource($stream);
+        $this->assertSame('normalized', stream_get_contents($stream));
+        fclose($stream);
+        $this->assertInstanceOf(CommandInterface::class, $captured);
+        $this->assertSame('tenant/file.txt', $captured['Key']);
+
+        $this->expectException(PathTraversalDetected::class);
+
+        $adapter->readStream('../secret.txt');
     }
 
     public function testReadStreamRangeRejectsInvalidArgumentsBeforeClientIo(): void
@@ -531,12 +580,12 @@ class AwsS3V3AdapterTest extends TestCase
         $this->assertNull($adapter->readStreamRange('file.txt', 1, 2));
     }
 
-    private function adapter(MockHandler $handler, array $config): AwsS3V3Adapter
+    private function adapter(MockHandler $handler, array $config, array|false $credentials = false): AwsS3V3Adapter
     {
         $client = new S3Client([
             'region' => 'us-east-1',
             'version' => 'latest',
-            'credentials' => false,
+            'credentials' => $credentials,
             'handler' => $handler,
         ]);
 

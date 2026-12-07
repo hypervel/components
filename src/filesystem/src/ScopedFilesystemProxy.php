@@ -373,7 +373,7 @@ class ScopedFilesystemProxy implements Filesystem
      */
     public function putFileAs(
         string|File|UploadedFile $path,
-        array|string|File|UploadedFile|null $file,
+        string|File|UploadedFile|null $file,
         array|string|null $name = null,
         mixed $options = [],
     ): false|string {
@@ -603,7 +603,7 @@ class ScopedFilesystemProxy implements Filesystem
         string $path,
         DateTimeInterface $expiration,
         array $options = [],
-    ): array|string {
+    ): array {
         $prefix = $this->prefix();
 
         return $this->call(__FUNCTION__, [$this->applyPrefix($prefix, $path), $expiration, $options]);

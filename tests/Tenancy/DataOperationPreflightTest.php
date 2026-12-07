@@ -8,9 +8,11 @@ use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Filesystem\ClientPooledFilesystem;
+use Hypervel\Filesystem\Contracts\FlysystemFilesystem;
 use Hypervel\Filesystem\FilesystemAdapter;
 use Hypervel\Filesystem\FilesystemManager;
 use Hypervel\Foundation\Testing\RefreshDatabase;
+use Hypervel\Sentry\Features\Storage\SentryCloudFilesystem;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
@@ -660,8 +662,8 @@ class DataOperationPreflightTest extends TestCase
         );
         config()->set('filesystems.disks.custom-pooled', ['driver' => 'custom-pooled']);
 
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('does not support [getDriver] access');
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage('must be a Flysystem-backed disk');
 
         $this->preflight()->exportDisk('custom-pooled');
     }
@@ -680,6 +682,45 @@ class DataOperationPreflightTest extends TestCase
         ]);
 
         $this->assertInstanceOf(ClientPooledFilesystem::class, $this->preflight()->exportDisk('archives'));
+    }
+
+    public function testAcceptsSentryWrappedPooledS3ExportDisk(): void
+    {
+        config()->set('filesystems.disks.archives', [
+            'driver' => 's3',
+            'key' => 'key',
+            'secret' => 'secret',
+            'region' => 'us-east-1',
+            'bucket' => 'archives',
+        ]);
+        $manager = $this->app->make(FilesystemManager::class);
+        $pooled = $manager->disk('archives');
+        $this->assertInstanceOf(ClientPooledFilesystem::class, $pooled);
+        $decorated = new SentryCloudFilesystem($pooled, ['disk' => 'archives'], true, false);
+        $manager->set('archives', $decorated);
+
+        $disk = $this->preflight()->exportDisk('archives');
+
+        $this->assertSame($decorated, $disk);
+        $this->assertInstanceOf(FlysystemFilesystem::class, $disk);
+    }
+
+    public function testRejectsSentryWrappedPooledNonFlysystemExportDisk(): void
+    {
+        $manager = $this->app->make(FilesystemManager::class);
+        $manager->extend(
+            'custom-pooled',
+            static fn (): Filesystem => Double::for(Filesystem::class)->strict(),
+            poolable: true,
+        );
+        config()->set('filesystems.disks.custom-pooled', ['driver' => 'custom-pooled']);
+        $pooled = $manager->disk('custom-pooled');
+        $manager->set('decorated-custom-pooled', new SentryCloudFilesystem($pooled, ['disk' => 'decorated-custom-pooled'], true, false));
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage('must be a Flysystem-backed disk');
+
+        $this->preflight()->exportDisk('decorated-custom-pooled');
     }
 
     /**

@@ -21,6 +21,7 @@ use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Debug\ExceptionHandler;
+use Hypervel\Contracts\Filesystem\Cloud;
 use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Contracts\ObjectPool\Factory as PoolFactory;
 use Hypervel\Contracts\Routing\UrlGenerator;
@@ -47,6 +48,7 @@ use League\Flysystem\FilesystemOperator;
 use League\Flysystem\GoogleCloudStorage\GoogleCloudStorageAdapter as FlysystemGcsAdapter;
 use League\Flysystem\Local\LocalFilesystemAdapter;
 use League\Flysystem\PathPrefixing\PathPrefixedAdapter;
+use League\Flysystem\PathTraversalDetected;
 use League\Flysystem\ReadOnly\ReadOnlyFilesystemAdapter;
 use League\Flysystem\UnableToReadFile;
 use League\Flysystem\UnableToWriteFile;
@@ -548,8 +550,12 @@ class FilesystemManagerTest extends TestCase
 
         $this->assertSame(
             'https://example.test/signed/file.txt',
-            $filesystem->disk('uploads')->temporaryUrl('file.txt', $expiration),
+            $filesystem->disk('uploads')->temporaryUrl('./file.txt', $expiration),
         );
+
+        $this->expectException(PathTraversalDetected::class);
+
+        $filesystem->disk('uploads')->temporaryUrl('../other/secret.txt', $expiration);
     }
 
     public function testNestedScopedLocalDiskUsesOriginalRoutePrefixes(): void
@@ -1372,6 +1378,10 @@ class FilesystemManagerTest extends TestCase
         $this->assertSame('primary/outer/primary.txt', $readThrough->temporaryUrl('primary.txt', $expiration));
         $this->assertSame('fallback/outer/fallback.txt', $readThrough->temporaryUrl('fallback.txt', $expiration));
         $this->assertSame(['url' => 'upload/outer/new.txt'], $readThrough->temporaryUploadUrl('new.txt', $expiration));
+
+        $this->expectException(PathTraversalDetected::class);
+
+        $readThrough->url('../secret.txt');
     }
 
     public function testReadThroughDisksUseTheirOwnUrlCallbacksBeforeRawAdapterHooks(): void
@@ -1456,6 +1466,23 @@ class FilesystemManagerTest extends TestCase
 
         $this->assertTrue($filesystem->disk('read-through')->put('file.txt', 'contents'));
         $this->assertSame('contents', $filesystem->disk('primary')->get('file.txt'));
+    }
+
+    #[TestWith([false], 'unpooled custom cloud disk')]
+    #[TestWith([true], 'pooled custom cloud disk')]
+    public function testReadThroughDisksRejectNonFlysystemCloudSides(bool $poolable): void
+    {
+        $filesystem = $this->readThroughFilesystemManager([], ['driver' => 'custom-cloud']);
+        $filesystem->extend(
+            'custom-cloud',
+            static fn (): Cloud => Double::for(Cloud::class)->strict(),
+            poolable: $poolable,
+        );
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Read-through disks must be Flysystem-backed.');
+
+        $filesystem->disk('read-through');
     }
 
     public function testCustomDriverClosureBoundObjectIsFilesystemManager(): void

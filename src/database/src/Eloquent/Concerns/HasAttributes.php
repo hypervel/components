@@ -1689,7 +1689,7 @@ trait HasAttributes
     /**
      * Decrypt the given encrypted string.
      */
-    public function fromEncryptedString(string $value): mixed
+    public function fromEncryptedString(string $value): string
     {
         return static::currentEncrypter()->decrypt($value, false);
     }

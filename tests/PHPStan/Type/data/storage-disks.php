@@ -38,7 +38,7 @@ function test(FilesystemManager $manager, TenantFilesystemManager $tenantManager
     assertType('Hypervel\Contracts\Filesystem\Filesystem', Storage::disk('replaced'));
 
     // Facade calls the manager does not declare run on the default local disk: assertExists() returns
-    // that disk, and it has no client, although the manager's pooled-disk mixin declares one.
+    // that disk, and it has no client.
     assertType('Hypervel\Filesystem\LocalFilesystemAdapter', Storage::assertExists('file.txt'));
     assertType('*ERROR*', Storage::getClient());
 

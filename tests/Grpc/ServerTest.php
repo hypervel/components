@@ -44,7 +44,6 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
-use Psr\Log\LogLevel;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Swoole\Http\Request as SwooleRequest;
@@ -715,9 +714,6 @@ class RecordingExceptionHandler implements ExceptionHandler
 
     /**
      * Report or log an exception.
-     *
-     * @param array<array-key, mixed> $context
-     * @param null|LogLevel::* $level
      */
     public function report(Throwable $e, array $context = [], ?string $level = null): void
     {
@@ -753,6 +749,14 @@ class RecordingExceptionHandler implements ExceptionHandler
     public function isReporting(Throwable $e): bool
     {
         return false;
+    }
+
+    /**
+     * Create the complete logging context for an exception.
+     */
+    public function contextForException(Throwable $e): array
+    {
+        return ['exception' => $e];
     }
 
     /**

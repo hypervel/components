@@ -6,9 +6,9 @@ namespace Hypervel\Telescope\Watchers;
 
 use Closure;
 use Hypervel\Contracts\Broadcasting\ShouldBroadcast;
+use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Queue\ShouldQueue;
-use Hypervel\Events\Dispatcher;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use Hypervel\Telescope\ExtractProperties;

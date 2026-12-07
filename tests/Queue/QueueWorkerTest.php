@@ -89,7 +89,6 @@ use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Log\LoggerInterface;
-use Psr\Log\LogLevel;
 use ReflectionProperty;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
@@ -4233,9 +4232,6 @@ class ShouldntRetryExceptionHandler implements ExceptionHandlerContract
 {
     /**
      * Report or log an exception.
-     *
-     * @param array<array-key, mixed> $context
-     * @param null|LogLevel::* $level
      */
     public function report(Throwable $e, array $context = [], ?string $level = null): void
     {
@@ -4270,6 +4266,14 @@ class ShouldntRetryExceptionHandler implements ExceptionHandlerContract
     public function isReporting(Throwable $e): bool
     {
         return true;
+    }
+
+    /**
+     * Create the complete logging context for an exception.
+     */
+    public function contextForException(Throwable $e): array
+    {
+        return ['exception' => $e];
     }
 
     /**

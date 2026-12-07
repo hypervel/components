@@ -40,6 +40,22 @@ class EventDispatcher implements Dispatcher
         return null;
     }
 
+    /**
+     * Get all of the listeners for a given event name.
+     */
+    public function getListeners(string $eventName): array
+    {
+        return [];
+    }
+
+    /**
+     * Execute the given callback while deferring events, then dispatch all deferred events.
+     */
+    public function defer(callable $callback, ?array $events = null): mixed
+    {
+        return $callback();
+    }
+
     public function push(string $event, mixed $payload = []): void
     {
     }

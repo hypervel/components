@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\Telescope\Watchers;
 
 use Closure;
+use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\View\Factory as ViewFactoryContract;
 use Hypervel\Contracts\View\View as ViewContract;
-use Hypervel\Events\Dispatcher;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use Hypervel\Telescope\IncomingEntry;

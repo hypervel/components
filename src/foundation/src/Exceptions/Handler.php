@@ -508,9 +508,6 @@ class Handler implements ExceptionHandlerContract
     /**
      * Report or log an exception.
      *
-     * @param array<array-key, mixed> $context
-     * @param null|LogLevel::* $level
-     *
      * @throws Throwable
      */
     public function report(Throwable $e, array $context = [], ?string $level = null): void
@@ -820,8 +817,6 @@ class Handler implements ExceptionHandlerContract
 
     /**
      * Create the context for the given exception.
-     *
-     * @return array<array-key, mixed>
      */
     public function buildContextForException(Throwable $e): array
     {

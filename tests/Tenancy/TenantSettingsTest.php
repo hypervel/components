@@ -188,6 +188,10 @@ class TenantSettingsTest extends TestCase
         $newTenant = $tenant->fresh();
         $this->assertNotNull($newTenant);
         $newDisk = $filesystems->capturePooledDisks($newTenant)[0];
+        $this->assertInstanceOf(
+            FilesystemPoolProxy::class,
+            $newDisk,
+        );
         $this->assertNotSame(
             $oldDisk->getPoolName(),
             $newDisk->getPoolName(),

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Filesystem;
 
+use Closure;
 use DateTimeInterface;
 use Google\Cloud\Storage\Bucket;
 use Google\Cloud\Storage\StorageClient;
@@ -17,6 +18,8 @@ use RuntimeException;
 use Throwable;
 
 use function ltrim;
+use function parse_url;
+use function trim;
 
 class GoogleCloudStorageAdapter extends FilesystemAdapter
 {
@@ -41,7 +44,23 @@ class GoogleCloudStorageAdapter extends FilesystemAdapter
         $storageApiUri = Arr::get($this->config, 'storageApiUri')
             ?: static::DEFAULT_API_ENDPOINT . '/' . ltrim(Arr::get($this->config, 'bucket'), '/');
 
-        return $this->concatPathToUrl($storageApiUri, $this->prefixer->prefixPath($path));
+        return $this->concatPathToUrl($storageApiUri, $this->prefixer->prefixPath($this->pathNormalizer->normalizePath($path)));
+    }
+
+    /**
+     * Determine if temporary URLs can be generated.
+     */
+    public function providesTemporaryUrls(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Determine if temporary upload URLs can be generated.
+     */
+    public function providesTemporaryUploadUrls(): bool
+    {
+        return true;
     }
 
     /**
@@ -49,23 +68,36 @@ class GoogleCloudStorageAdapter extends FilesystemAdapter
      */
     public function temporaryUrl(string $path, DateTimeInterface $expiration, array $options = []): string
     {
-        if (Arr::get($this->config, 'storageApiUri')) {
-            $options['bucketBoundHostname'] = Arr::get($this->config, 'storageApiUri');
-        }
-
-        return $this->getBucket()->object($this->prefixer->prefixPath($path))->signedUrl($expiration, $options);
+        return $this->getBucket()
+            ->object($this->prefixer->prefixPath($this->pathNormalizer->normalizePath($path)))
+            ->signedUrl($expiration, $this->applyStorageApiUriOptions($options));
     }
 
     /**
      * Get a temporary upload URL for the file at the given path.
      */
-    public function temporaryUploadUrl(string $path, DateTimeInterface $expiration, array $options = []): array|string
+    public function temporaryUploadUrl(string $path, DateTimeInterface $expiration, array $options = []): array
     {
-        if (Arr::get($this->config, 'storageApiUri')) {
-            $options['bucketBoundHostname'] = Arr::get($this->config, 'storageApiUri');
+        $signingOptions = [
+            'version' => 'v4',
+            ...$this->applyStorageApiUriOptions($options),
+            'method' => 'PUT',
+        ];
+
+        $headers = $signingOptions['headers'] ?? [];
+
+        if (! empty($signingOptions['contentType'])) {
+            $headers['Content-Type'] = $signingOptions['contentType'];
         }
 
-        return $this->getBucket()->object($this->prefixer->prefixPath($path))->beginSignedUploadSession($options);
+        if (! empty($signingOptions['contentMd5'])) {
+            $headers['Content-MD5'] = $signingOptions['contentMd5'];
+        }
+
+        return [
+            'url' => $this->getBucket()->object($this->prefixer->prefixPath($this->pathNormalizer->normalizePath($path)))->signedUrl($expiration, $signingOptions),
+            'headers' => $headers,
+        ];
     }
 
     /**
@@ -126,6 +158,18 @@ class GoogleCloudStorageAdapter extends FilesystemAdapter
     }
 
     /**
+     * Get a Flysystem operator that preserves native ranged reads.
+     */
+    public function getOperator(): FilesystemOperator
+    {
+        return new FilesystemOperatorAdapter(
+            fn (Closure $operation): mixed => $operation($this->getDriver()),
+            $this->readStreamRangeOrFail(...),
+            $this->readStreamRangeOrFail(...),
+        );
+    }
+
+    /**
      * Get the underlying GCS client.
      */
     public function getClient(): StorageClient
@@ -140,7 +184,7 @@ class GoogleCloudStorageAdapter extends FilesystemAdapter
      */
     private function readStreamWithOptions(string $path, array $options): mixed
     {
-        $prefixedPath = $this->prefixer->prefixPath($path);
+        $prefixedPath = $this->prefixer->prefixPath($this->pathNormalizer->normalizePath($path));
 
         try {
             // Decoder streams must retain cancellation and close their body with the resource.
@@ -154,16 +198,36 @@ class GoogleCloudStorageAdapter extends FilesystemAdapter
         }
     }
 
+    /**
+     * Apply a plain-origin storage API URI as bucket-bound signing options.
+     */
+    private function applyStorageApiUriOptions(array $options): array
+    {
+        $uri = Arr::get($this->config, 'storageApiUri');
+
+        if (! $uri || isset($options['bucketBoundHostname'])) {
+            return $options;
+        }
+
+        $parts = parse_url($uri);
+
+        if (
+            ! isset($parts['scheme'], $parts['host'])
+            || trim($parts['path'] ?? '', '/') !== ''
+            || isset($parts['query'])
+            || isset($parts['fragment'])
+        ) {
+            return $options;
+        }
+
+        return $options + [
+            'bucketBoundHostname' => $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : ''),
+            'scheme' => $parts['scheme'],
+        ];
+    }
+
     private function getBucket(): Bucket
     {
         return $this->client->bucket(Arr::get($this->config, 'bucket'));
-    }
-
-    /**
-     * Determine if temporary URLs can be generated.
-     */
-    public function providesTemporaryUrls(): bool
-    {
-        return true;
     }
 }

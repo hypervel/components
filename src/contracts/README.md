@@ -43,10 +43,18 @@ The `Container` contract also requires `getAlias()`, `isScoped()`, `isScopedInst
 
 The `Cookie\Factory` and `Cookie\QueueingFactory` contracts accept `UnitEnum|string` cookie names, and `Cookie\QueueingFactory` also requires `has()`, `get()`, `getDecrypted()`, `expire()`, `hasQueued()`, and `queued()`. Extending `Hypervel\Cookie\CookieJar` supplies them.
 
-The `View` contract also requires `gatherData(): array`, which exposes the data used to render the view, including shared values, for response assertions. The standard `Hypervel\View\View` already provides it.
+The `Debug\ExceptionHandler` contract accepts optional `$context` and `$level` parameters on `report()` and also requires `isReporting()`, `contextForException()`, `buildContextForException()`, `afterResponse()`, and `shouldStopRetries()` (so wrapping handlers, such as the exception fake, keep `dontRetry()` and `dontRetryWhen()` rules for queued jobs). Extending `Hypervel\Foundation\Exceptions\Handler` supplies them.
 
-The `ExceptionHandler` contract also requires `shouldStopRetries(Throwable $e): bool`, so handlers that wrap another handler, such as the exception fake, keep its `dontRetry()` and `dontRetryWhen()` rules for queued jobs. Extending `Hypervel\Foundation\Exceptions\Handler` supplies it.
+The `Encryption\Encrypter` contract extends `Encryption\StringEncrypter`, so code type-hinting the encrypter contract can call `encryptString()` and `decryptString()` directly. Extending `Hypervel\Encryption\Encrypter` supplies them.
+
+The `Events\Dispatcher` contract also requires `observe()`, `getListeners()`, and `defer()`. Extending `Hypervel\Events\Dispatcher` supplies them.
+
+The `Filesystem\Factory` contract also requires `build()` and `purge()`. Extending `Hypervel\Filesystem\FilesystemManager` supplies them.
+
+The `Filesystem\Filesystem` contract also requires `missing()`, `fileExists()`, `fileMissing()`, `directoryExists()`, `directoryMissing()`, `json()`, `response()`, `serve()`, `download()`, `image()`, `readStreamRange()`, `copyToDisk()`, `moveToDisk()`, `checksum()`, and `mimeType()`, and accepts an optional `$separator` on `prepend()` and `append()`. The `Filesystem\Cloud` contract also requires `providesTemporaryUrls()`, `providesTemporaryUploadUrls()`, `temporaryUrl()`, and `temporaryUploadUrl()`. Extending `Hypervel\Filesystem\FilesystemAdapter` supplies them.
 
 The `Support\MessageBag` contract extends `Jsonable`, `JsonSerializable`, `MessageProvider`, and `Stringable`, requires `addIf()`, `hasAny()`, `missing()`, `unique()`, `messages()`, `any()`, and `toPrettyJson()`, and makes the `$key` parameter of `has()` optional. Extending `Hypervel\Support\MessageBag` supplies them.
+
+The `View` contract also requires `gatherData(): array`, which exposes the data used to render the view, including shared values, for response assertions. The standard `Hypervel\View\View` already provides it.
 
 Ported from: https://github.com/laravel/framework/tree/13.x/src/Illuminate/Contracts

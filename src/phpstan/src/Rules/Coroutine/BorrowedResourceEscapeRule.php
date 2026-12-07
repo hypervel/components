@@ -19,6 +19,7 @@ use Hypervel\Coroutine\Waiter;
 use Hypervel\Database\Connection;
 use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Filesystem\ClientPooledFilesystem;
+use Hypervel\Filesystem\Contracts\FlysystemFilesystem;
 use Hypervel\Filesystem\FilesystemPoolProxy;
 use Hypervel\PHPStan\Concerns\InspectsConnections;
 use Hypervel\PHPStan\Reflection\ReflectionHelper;
@@ -169,9 +170,10 @@ class BorrowedResourceEscapeRule implements Rule
         Redis::class => ['withconnection' => 'redis'],
         StoreContext::class => ['withconnection' => 'redis'],
         QueuePoolProxy::class => ['withconnection' => 'sqs'],
-        // The classes using InteractsWithPooledFilesystem; an unpooled disk lends its own driver.
+        // The classes using InteractsWithPooledFilesystem and the shared Flysystem interface; an unpooled concrete disk lends its own driver.
         FilesystemPoolProxy::class => ['withdriver' => 'driver', 'withadapter' => 'adapter', 'withclient' => 'client'],
         ClientPooledFilesystem::class => ['withdriver' => 'driver', 'withadapter' => 'adapter', 'withclient' => 'client'],
+        FlysystemFilesystem::class => ['withdriver' => 'driver'],
         Connection::class => ['withpinnedsession' => 'session'],
         DB::class => ['withpinnedsession' => 'session'],
     ];

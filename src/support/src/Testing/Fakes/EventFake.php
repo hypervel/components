@@ -84,7 +84,6 @@ class EventFake implements Fake, DispatcherContract
      */
     public function assertListening(string $expectedEvent, array|string $expectedListener): void
     {
-        /* @phpstan-ignore method.notFound (Laravel's dispatcher contract omits its listener-introspection seam) */
         foreach ($this->dispatcher->getListeners($expectedEvent) as $listenerClosure) {
             $actualListener = (new ReflectionFunction($listenerClosure))
                 ->getStaticVariables()['listener'];
@@ -405,6 +404,22 @@ class EventFake implements Fake, DispatcherContract
      */
     public function forgetPushed(): void
     {
+    }
+
+    /**
+     * Get all of the listeners for a given event name.
+     */
+    public function getListeners(string $eventName): array
+    {
+        return $this->dispatcher->getListeners($eventName);
+    }
+
+    /**
+     * Execute the given callback while deferring events, then dispatch all deferred events.
+     */
+    public function defer(callable $callback, ?array $events = null): mixed
+    {
+        return $this->dispatcher->defer($callback, $events);
     }
 
     /**
