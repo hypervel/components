@@ -855,7 +855,7 @@ The scheduler prunes Redis tag indexes daily at 03:43 when Redis backs the defau
 ## Atomic Locks
 
 > [!WARNING]
-> To utilize this feature, your application must be using the `redis`, `database`, `file`, `swoole`, `array`, `worker-array`, or `stack` cache driver as your application's default cache driver. Stack locks are delegated to the bottom layer, so the bottom store must support locks. For distributed locks, all servers must be communicating with the same central cache server.
+> To utilize this feature, your application must be using the `redis`, `database`, `file`, `swoole`, `array`, `worker-array`, `failover`, or `stack` cache driver as your application's default cache driver. Stack locks are delegated to the bottom layer, so the bottom store must support locks. Failover locks use the first backing store that supports locks. For distributed locks, all servers must be communicating with the same central cache server.
 
 <a name="managing-locks"></a>
 ### Managing Locks
@@ -1125,7 +1125,7 @@ Cache::store('redis')->funnel('foo')
 ```
 
 > [!NOTE]
-> The `funnel` method requires the cache store to implement the `Hypervel\Contracts\Cache\LockProvider` interface. If you attempt to use `funnel` with a cache store that does not support locks, a `BadMethodCallException` will be thrown.
+> The `funnel` method requires a cache store that supports locks (`Hypervel\Contracts\Cache\LockProvider`). If you attempt to use `funnel` with a cache store that does not support locks, a `BadMethodCallException` will be thrown.
 
 <a name="adding-custom-cache-drivers"></a>
 ## Adding Custom Cache Drivers
