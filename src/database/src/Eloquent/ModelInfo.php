@@ -33,8 +33,8 @@ class ModelInfo implements Arrayable, ArrayAccess
      * @param BaseCollection<int, array{name: string, type: string, related: class-string<Model>}> $relations the relations defined on the model
      * @param BaseCollection<int, array{event: string, class: string}> $events the events that the model dispatches
      * @param BaseCollection<int, array{event: string, observer: array<int, string>}> $observers the observers registered for the model
-     * @param class-string<Collection<array-key, TModel>> $collection the Collection class that collects the models
-     * @param class-string<Builder<TModel>> $builder the Builder class registered for the model
+     * @param class-string<Collection<*, *>> $collection the Collection class that collects the models
+     * @param class-string<Builder<*>> $builder the Builder class registered for the model
      * @param null|class-string<JsonResource> $resource the JSON resource class that represents the model
      */
     public function __construct(
@@ -64,8 +64,8 @@ class ModelInfo implements Arrayable, ArrayAccess
      *     relations: BaseCollection<int, array{name: string, type: string, related: class-string<Model>}>,
      *     events: BaseCollection<int, array{event: string, class: string}>,
      *     observers: BaseCollection<int, array{event: string, observer: array<int, string>}>,
-     *     collection: class-string<Collection<array-key, TModel>>,
-     *     builder: class-string<Builder<TModel>>,
+     *     collection: class-string<Collection<*, *>>,
+     *     builder: class-string<Builder<*>>,
      *     resource: null|class-string<JsonResource>
      * }
      */
