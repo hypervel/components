@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Contracts\Console;
 
+use Carbon\CarbonInterval;
 use Closure;
+use DateTimeInterface;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Foundation\Bus\PendingDispatch;
 use Hypervel\Foundation\Console\ClosureCommand;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
+use Hypervel\Support\CarbonImmutable;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Exception\CommandNotFoundException;
 use Symfony\Component\Console\Input\InputInterface;
@@ -43,6 +46,7 @@ interface Kernel
     /**
      * Set the Artisan commands provided by the application.
      *
+     * @param array<array-key, string> $commands
      * @return $this
      */
     public function addCommands(array $commands): static;
@@ -50,6 +54,7 @@ interface Kernel
     /**
      * Set the paths that should have their Artisan commands automatically discovered.
      *
+     * @param array<array-key, string> $paths
      * @return $this
      */
     public function addCommandPaths(array $paths): static;
@@ -57,6 +62,7 @@ interface Kernel
     /**
      * Set the paths that should have their Artisan "routes" automatically discovered.
      *
+     * @param array<array-key, string> $paths
      * @return $this
      */
     public function addCommandRoutePaths(array $paths): static;
@@ -69,6 +75,8 @@ interface Kernel
     /**
      * Run an Artisan console command by name.
      *
+     * @param array<array-key, mixed> $parameters
+     *
      * @throws CommandNotFoundException
      * @throws Throwable when application bootstrap or command execution fails
      */
@@ -76,8 +84,27 @@ interface Kernel
 
     /**
      * Queue the given console command.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function queue(string $command, array $parameters = []): PendingDispatch;
+
+    /**
+     * Get the registered command instance with the given name, if any.
+     */
+    public function findCommand(string $name): ?SymfonyCommand;
+
+    /**
+     * Register a callback to be invoked when the command lifecycle duration exceeds a given amount of time.
+     *
+     * @param callable(CarbonImmutable, InputInterface, int): mixed $handler
+     */
+    public function whenCommandLifecycleIsLongerThan(CarbonInterval|DateTimeInterface|float|int $threshold, callable $handler): void;
+
+    /**
+     * Get the time the command being handled started.
+     */
+    public function commandStartedAt(): ?CarbonImmutable;
 
     /**
      * Get all of the commands registered with the console.

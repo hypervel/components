@@ -7,7 +7,6 @@ namespace Hypervel\Foundation\Console;
 use Carbon\CarbonInterval;
 use Closure;
 use DateTimeInterface;
-use Exception;
 use Hypervel\Console\Application as ConsoleApplication;
 use Hypervel\Console\Events\CommandFinished;
 use Hypervel\Console\Events\CommandStarting;
@@ -713,17 +712,5 @@ class Kernel implements KernelContract
         }
 
         $this->app->make(ExceptionHandler::class)->renderForConsole($output, $e);
-    }
-
-    /**
-     * Runs the current application.
-     *
-     * @return int 0 if everything went fine, or an error code
-     *
-     * @throws Exception When running fails. Bypass this when {@link setCatchExceptions()}.
-     */
-    public function run(?InputInterface $input = null, ?OutputInterface $output = null): int
-    {
-        return $this->getArtisan()->run($input, $output);
     }
 }
