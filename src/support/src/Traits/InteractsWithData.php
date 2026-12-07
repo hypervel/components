@@ -44,6 +44,8 @@ trait InteractsWithData
 {
     /**
      * Retrieve all data from the instance.
+     *
+     * @return array<array-key, mixed>
      */
     abstract public function all(mixed $keys = null): array;
 
@@ -54,6 +56,8 @@ trait InteractsWithData
 
     /**
      * Determine if the data contains a given key.
+     *
+     * @param array<int, string>|string $key
      */
     public function exists(array|string $key): bool
     {
@@ -62,6 +66,8 @@ trait InteractsWithData
 
     /**
      * Determine if the data contains a given key.
+     *
+     * @param array<int, string>|string $key
      */
     public function has(array|string $key): bool
     {
@@ -81,6 +87,8 @@ trait InteractsWithData
 
     /**
      * Determine if the instance contains any of the given keys.
+     *
+     * @param array<int, string>|string $keys
      */
     public function hasAny(array|string $keys): bool
     {
@@ -116,6 +124,8 @@ trait InteractsWithData
 
     /**
      * Determine if the instance contains a non-empty value for the given key.
+     *
+     * @param array<int, string>|string $key
      */
     public function filled(array|string $key): bool
     {
@@ -133,6 +143,8 @@ trait InteractsWithData
 
     /**
      * Determine if the instance contains an empty value for the given key.
+     *
+     * @param array<int, string>|string $key
      */
     public function isNotFilled(array|string $key): bool
     {
@@ -150,6 +162,8 @@ trait InteractsWithData
 
     /**
      * Determine if the instance contains a non-empty value for any of the given keys.
+     *
+     * @param array<int, string>|string $keys
      */
     public function anyFilled(array|string $keys): bool
     {
@@ -215,6 +229,8 @@ trait InteractsWithData
 
     /**
      * Determine if the instance is missing a given key.
+     *
+     * @param array<int, string>|string $key
      */
     public function missing(array|string $key): bool
     {
@@ -505,6 +521,9 @@ trait InteractsWithData
 
     /**
      * Retrieve data from the instance as an array.
+     *
+     * @param null|array<int, string>|string $key
+     * @return array<array-key, mixed>
      */
     public function array(array|string|null $key = null): array
     {
@@ -515,6 +534,9 @@ trait InteractsWithData
 
     /**
      * Retrieve data from the instance as a collection.
+     *
+     * @param null|array<int, string>|string $key
+     * @return Collection<array-key, mixed>
      */
     public function collect(array|string|null $key = null): Collection
     {
@@ -523,6 +545,8 @@ trait InteractsWithData
 
     /**
      * Get a subset containing the provided keys with values from the instance data.
+     *
+     * @return array<array-key, mixed>
      */
     public function only(mixed $keys): array
     {
@@ -545,6 +569,8 @@ trait InteractsWithData
 
     /**
      * Get all of the data except for a specified array of items.
+     *
+     * @return array<array-key, mixed>
      */
     public function except(mixed $keys): array
     {

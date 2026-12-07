@@ -39,7 +39,7 @@ use Hypervel\Support\Attributes\TestsOnly;
  * @method static \Hypervel\Process\ProcessPoolResults concurrently(callable $callback, callable|null $output = null)
  * @method static \Hypervel\Process\FakeProcessDescription describe()
  * @method static bool isRecording()
- * @method static mixed macroCall(string $method, array $parameters)
+ * @method static mixed macroCall(string $method, array<array-key, mixed> $parameters)
  * @method static \Hypervel\Process\PendingProcess newPendingProcess()
  * @method static \Hypervel\Contracts\Process\ProcessResult pipe(callable|array $callback, callable|null $output = null)
  * @method static \Hypervel\Process\Pool pool(callable $callback)

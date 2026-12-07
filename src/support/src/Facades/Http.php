@@ -40,7 +40,7 @@ use Hypervel\Support\Attributes\TestsOnly;
  * @method static bool hasConnection(string $name)
  * @method static bool hasMacro(string $name)
  * @method static void macro(string $name, callable|object $macro)
- * @method static mixed macroCall(string $method, array $parameters)
+ * @method static mixed macroCall(string $method, array<array-key, mixed> $parameters)
  * @method static void mixin(object $mixin, bool $replace = true)
  * @method static bool preventingStrayRequests()
  * @method static \GuzzleHttp\Psr7\Response psr7Response(null|array|resource|\Psr\Http\Message\StreamInterface|string $body = null, int $status = 200, array $headers = [])

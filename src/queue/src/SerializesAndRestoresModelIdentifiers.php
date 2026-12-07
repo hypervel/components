@@ -81,6 +81,8 @@ trait SerializesAndRestoresModelIdentifiers
 
     /**
      * Restore a queueable collection instance.
+     *
+     * @return EloquentCollection<array-key, Model>
      */
     protected function restoreCollection(ModelIdentifier $value): EloquentCollection
     {
@@ -92,11 +94,12 @@ trait SerializesAndRestoresModelIdentifiers
                 : new EloquentCollection;
         }
 
-        /** @var EloquentCollection<int, Model> $collection */
-        $collection = $this->getQueryForModelRestoration(
-            (new $class)->setConnection($value->connection),
-            $value->id
-        )->useWritePdo()->get();
+        /** @var Model $model */
+        $model = (new $class)->setConnection($value->connection);
+
+        $collection = $this->getQueryForModelRestoration($model, $value->id)
+            ->useWritePdo()
+            ->get();
 
         if (is_a($class, Pivot::class, true)
             || isset(class_uses_recursive($class)[AsPivot::class])
@@ -125,12 +128,12 @@ trait SerializesAndRestoresModelIdentifiers
     public function restoreModel(ModelIdentifier $value): Model
     {
         /** @var Model $model */
-        $model = $this->getQueryForModelRestoration(
-            (new ($value->getClass()))->setConnection($value->connection),
-            $value->id
-        )->useWritePdo()->firstOrFail();
+        $model = (new ($value->getClass()))->setConnection($value->connection);
 
-        return $model->loadMissing($value->relations ?? []);
+        return $this->getQueryForModelRestoration($model, $value->id)
+            ->useWritePdo()
+            ->firstOrFail()
+            ->loadMissing($value->relations ?? []);
     }
 
     /**
@@ -139,6 +142,7 @@ trait SerializesAndRestoresModelIdentifiers
      * @template TModel of Model
      *
      * @param TModel $model
+     * @param array<int, mixed>|int|string $ids
      * @return Builder<TModel>
      */
     protected function getQueryForModelRestoration(Model $model, array|int|string $ids): Builder

@@ -52,7 +52,7 @@ use Mockery\MockInterface;
  * @method static int|bool increment(\UnitEnum|string $key, int $value = 1)
  * @method static int integer(\UnitEnum|string $key, null|(\Closure(): (null|int))|int $default = null)
  * @method static void macro(string $name, callable|object $macro)
- * @method static mixed macroCall(string $method, array $parameters)
+ * @method static mixed macroCall(string $method, array<array-key, mixed> $parameters)
  * @method static array many(array $keys)
  * @method static bool missing(\UnitEnum|string $key)
  * @method static void mixin(object $mixin, bool $replace = true)

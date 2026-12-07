@@ -47,6 +47,8 @@ class PendingChain
 
     /**
      * The callbacks to be executed on failure.
+     *
+     * @var array<int, callable|SerializableClosure>
      */
     public array $catchCallbacks = [];
 
@@ -54,7 +56,7 @@ class PendingChain
      * Create a new PendingChain instance.
      *
      * @param mixed $job the class name of the job being dispatched
-     * @param array $chain the jobs to be chained
+     * @param array<int, null|array<int, mixed>|object> $chain the jobs to be chained
      */
     public function __construct(
         public mixed $job,
@@ -160,6 +162,8 @@ class PendingChain
 
     /**
      * Get the "catch" callbacks that have been registered.
+     *
+     * @return array<int, callable|SerializableClosure>
      */
     public function catchCallbacks(): array
     {

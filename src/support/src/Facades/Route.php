@@ -46,7 +46,7 @@ namespace Hypervel\Support\Facades;
  * @method static mixed input(string $key, string|null $default = null)
  * @method static bool is(mixed ...$patterns)
  * @method static void macro(string $name, callable|object $macro)
- * @method static mixed macroCall(string $method, array $parameters)
+ * @method static mixed macroCall(string $method, array<array-key, mixed> $parameters)
  * @method static \Hypervel\Routing\Route match(array|string $methods, string $uri, callable|array|string|null $action = null)
  * @method static void matched(callable|string $callback)
  * @method static array mergeWithLastGroup(array $new, bool $prependExistingPrefix = true)

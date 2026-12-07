@@ -29,7 +29,7 @@ use Hypervel\Support\Attributes\BootOnly;
  * @method static bool hasApplicableTransaction(\UnitEnum|string|null $name = null)
  * @method static bool hasMacro(string $name)
  * @method static void macro(string $name, callable|object $macro)
- * @method static mixed macroCall(string $method, array $parameters)
+ * @method static mixed macroCall(string $method, array<array-key, mixed> $parameters)
  * @method static void mixin(object $mixin, bool $replace = true)
  * @method static void purge(\UnitEnum|string|null $name = null)
  * @method static void purgeConnections()

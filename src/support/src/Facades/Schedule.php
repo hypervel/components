@@ -23,7 +23,7 @@ use Hypervel\Console\Scheduling\Schedule as ConsoleSchedule;
  * @method static bool hasMacro(string $name)
  * @method static \Hypervel\Console\Scheduling\CallbackEvent job(object|string $job, \UnitEnum|string|null $queue = null, \UnitEnum|string|null $connection = null)
  * @method static void macro(string $name, callable|object $macro)
- * @method static mixed macroCall(string $method, array $parameters)
+ * @method static mixed macroCall(string $method, array<array-key, mixed> $parameters)
  * @method static void mixin(object $mixin, bool $replace = true)
  * @method static bool serverShouldRun(\Hypervel\Console\Scheduling\Event $event, \DateTimeInterface $time)
  * @method static \Hypervel\Console\Scheduling\Schedule useCache(\UnitEnum|string|null $store)

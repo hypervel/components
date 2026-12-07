@@ -49,6 +49,8 @@ trait Queueable
      * The message group the job should be sent to.
      *
      * This feature is only supported by some queues, such as Amazon SQS.
+     *
+     * @var null|array<string, null|int|string|UnitEnum>|int|string
      */
     public array|string|int|null $messageGroup = null;
 
@@ -57,7 +59,7 @@ trait Queueable
      *
      * This feature is only supported by some queues, such as Amazon SQS FIFO.
      *
-     * @var null|array|callable
+     * @var null|array<string, null|callable|SerializableClosure>|callable|SerializableClosure
      */
     public mixed $deduplicator = null;
 
@@ -73,6 +75,8 @@ trait Queueable
 
     /**
      * The number of seconds before the job should be made available.
+     *
+     * @var null|array<string, null|DateInterval|DateTimeInterface|int>|DateInterval|DateTimeInterface|int
      */
     public array|DateInterval|DateTimeInterface|int|null $delay = null;
 
@@ -83,11 +87,15 @@ trait Queueable
 
     /**
      * The middleware the job should be dispatched through.
+     *
+     * @var array<int, callable|object|string>
      */
     public array $middleware = [];
 
     /**
      * The jobs that should run if this job is successful.
+     *
+     * @var array<int, string>
      */
     public array $chained = [];
 
@@ -103,6 +111,8 @@ trait Queueable
 
     /**
      * The callbacks to be executed on chain failure.
+     *
+     * @var null|array<int, callable|SerializableClosure>
      */
     public ?array $chainCatchCallbacks = null;
 
@@ -139,6 +149,7 @@ trait Queueable
      *
      * This feature is only supported by some queues, such as Amazon SQS.
      *
+     * @param null|array<string, null|int|string|UnitEnum>|int|string|UnitEnum $group
      * @return $this
      */
     public function onGroup(array|UnitEnum|string|int|null $group): static
@@ -153,6 +164,7 @@ trait Queueable
      *
      * This feature is only supported by some queues, such as Amazon SQS FIFO.
      *
+     * @param null|array<string, null|callable|SerializableClosure>|callable $deduplicator
      * @return $this
      */
     public function withDeduplicator(array|callable|null $deduplicator): static
@@ -207,6 +219,7 @@ trait Queueable
     /**
      * Set the desired delay in seconds for the job.
      *
+     * @param null|array<string, null|DateInterval|DateTimeInterface|int>|DateInterval|DateTimeInterface|int $delay
      * @return $this
      */
     public function delay(array|DateInterval|DateTimeInterface|int|null $delay): static
@@ -255,6 +268,7 @@ trait Queueable
     /**
      * Specify the middleware the job should be dispatched through.
      *
+     * @param array<int, callable|object|string>|object $middleware
      * @return $this
      */
     public function through(array|object $middleware): static
@@ -267,6 +281,7 @@ trait Queueable
     /**
      * Set the jobs that should run if this job is successful.
      *
+     * @param array<int, null|array<int, mixed>|object> $chain
      * @return $this
      */
     public function chain(array $chain): static
@@ -369,6 +384,8 @@ trait Queueable
 
     /**
      * Assert that the job has the given chain of jobs attached to it.
+     *
+     * @param array<int, class-string|object> $expectedChain
      */
     public function assertHasChain(array $expectedChain): void
     {

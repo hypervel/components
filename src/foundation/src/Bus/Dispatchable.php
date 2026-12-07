@@ -23,6 +23,8 @@ trait Dispatchable
 
     /**
      * Dispatch the job with the given arguments if the given truth test passes.
+     *
+     * @return Fluent<array-key, mixed>|PendingDispatch
      */
     public static function dispatchIf(bool|Closure $boolean, mixed ...$arguments): Fluent|PendingDispatch
     {
@@ -41,6 +43,8 @@ trait Dispatchable
 
     /**
      * Dispatch the job with the given arguments unless the given truth test passes.
+     *
+     * @return Fluent<array-key, mixed>|PendingDispatch
      */
     public static function dispatchUnless(bool|Closure $boolean, mixed ...$arguments): Fluent|PendingDispatch
     {
@@ -79,6 +83,8 @@ trait Dispatchable
 
     /**
      * Set the jobs that should run if this job is successful.
+     *
+     * @param array<int, null|array<int, mixed>|object> $chain
      */
     public static function withChain(array $chain): PendingChain
     {

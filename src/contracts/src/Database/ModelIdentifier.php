@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Contracts\Database;
 
 use Hypervel\Database\Eloquent\Collection;
+use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Support\Attributes\BootOnly;
 
@@ -50,7 +51,7 @@ class ModelIdentifier
     /**
      * The class name of the model collection.
      *
-     * @var null|class-string<Collection>
+     * @var null|class-string<Collection<array-key, Model>>
      */
     public ?string $collectionClass = null;
 
@@ -59,7 +60,7 @@ class ModelIdentifier
      *
      * @param null|class-string $class
      * @param mixed $id this may be either a single ID or an array of IDs
-     * @param array $relations the relationships loaded on the model
+     * @param array<int, string> $relations the relationships loaded on the model
      * @param null|string $connection the connection name of the model
      */
     public function __construct(?string $class, mixed $id, array $relations, ?string $connection = null)
@@ -77,7 +78,7 @@ class ModelIdentifier
     /**
      * Specify the collection class that should be used when serializing / restoring collections.
      *
-     * @param null|class-string<Collection> $collectionClass
+     * @param null|class-string<Collection<array-key, Model>> $collectionClass
      * @return $this
      */
     public function useCollectionClass(?string $collectionClass): static

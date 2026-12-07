@@ -57,6 +57,7 @@ trait ReadsClassAttributes
      * Get an instance of the given attribute class from the target class or its parents.
      *
      * @param class-string $attributeClass
+     * @param null|ReflectionClass<object> $declaringClass
      */
     protected function getAttributeInstance(object $target, string $attributeClass, ?ReflectionClass &$declaringClass = null): ?object
     {
@@ -73,6 +74,9 @@ trait ReadsClassAttributes
 
     /**
      * Determine if a property declared on a child class overrides an inherited attribute.
+     *
+     * @param ReflectionClass<object> $reflection
+     * @param ReflectionClass<object> $attributeDeclaringClass
      */
     protected function propertyOverridesAttribute(object $target, ReflectionClass $reflection, ?string $property, ReflectionClass $attributeDeclaringClass): bool
     {
