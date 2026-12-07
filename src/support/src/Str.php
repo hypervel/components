@@ -1703,7 +1703,7 @@ class Str
                 '/(^|[-_ \s])([A-Z]+)(?=[-_ \s]|$)/u',
                 fn ($matches) => $matches[1] . static::lower($matches[2]),
                 $value
-            );
+            ) ?? $value;
         }
 
         $words = preg_split('/\s+/u', static::replace(['-', '_'], ' ', $value), -1, PREG_SPLIT_NO_EMPTY);

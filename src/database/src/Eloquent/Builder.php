@@ -93,7 +93,10 @@ use function substr;
  */
 class Builder implements BuilderContract
 {
-    /** @use BuildsQueries<int, TModel> */
+    /**
+     * @use BuildsQueries<int, TModel>
+     * @use QueriesRelationships<TModel>
+     */
     use BuildsQueries, ForwardsCalls, QueriesRelationships {
         BuildsQueries::sole as baseSole;
     }
@@ -202,7 +205,7 @@ class Builder implements BuilderContract
     /**
      * The callbacks that should be invoked after retrieving data from the database.
      *
-     * @var list<Closure>
+     * @var list<Closure(BaseCollection<array-key, mixed>): mixed>
      */
     protected array $afterQueryCallbacks = [];
 
@@ -1106,6 +1109,7 @@ class Builder implements BuilderContract
     /**
      * Register a closure to be invoked after the query is executed.
      *
+     * @param Closure(BaseCollection<array-key, mixed>): mixed $callback
      * @return $this
      */
     public function afterQuery(Closure $callback): static

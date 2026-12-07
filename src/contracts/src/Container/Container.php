@@ -187,6 +187,12 @@ interface Container extends ContainerInterface
      * Unlike make(), this always creates a fresh instance — it bypasses
      * bindings, aliases, and singleton/auto-singleton caching.
      *
+     * @template TClass of object
+     * @template TResult
+     *
+     * @param class-string<TClass>|(Closure(static, array<array-key, mixed>): TResult)|string $concrete
+     * @return ($concrete is class-string<TClass> ? TClass : ($concrete is Closure ? TResult : mixed))
+     *
      * @throws BindingResolutionException
      */
     public function build(Closure|string $concrete): mixed;
@@ -196,6 +202,13 @@ interface Container extends ContainerInterface
      *
      * Unlike make(), this always creates a fresh instance — it bypasses
      * bindings, aliases, and singleton/auto-singleton caching.
+     *
+     * @template TClass of object
+     * @template TResult
+     *
+     * @param class-string<TClass>|(Closure(static, array<array-key, mixed>): TResult)|string $concrete
+     * @param array<string, mixed> $parameters
+     * @return ($concrete is class-string<TClass> ? TClass : ($concrete is Closure ? TResult : mixed))
      *
      * @throws BindingResolutionException
      */

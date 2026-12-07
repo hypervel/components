@@ -729,7 +729,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      * @TODO Remove repeated generic tags once PHPStan correctly inherits method templates.
      * @template TNewKey of array-key|null|UnitEnum|BaseStringable
      *
-     * @param array|(callable(TValue, TKey): TNewKey)|string $keyBy
+     * @param array<array-key, int|string>|(callable(TValue, TKey): TNewKey)|string $keyBy
      * @return static<($keyBy is (array|string) ? array-key : (TNewKey is array-key ? TNewKey : (TNewKey is (null|BaseStringable) ? string : array-key))), TValue>
      */
     #[Override]
@@ -2176,10 +2176,8 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      */
     public function zip(Arrayable|iterable ...$items): static
     {
-        $iterables = func_get_args();
-
-        return $this->newInstance(function () use ($iterables) {
-            $iterators = (new Collection($iterables))
+        return $this->newInstance(function () use ($items) {
+            $iterators = (new Collection($items))
                 ->map(fn ($iterable) => $this->makeIterator(
                     $iterable instanceof Arrayable && ! $iterable instanceof Traversable ? $iterable->toArray() : $iterable
                 ))
@@ -2326,23 +2324,19 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      * @template TIteratorKey of array-key
      * @template TIteratorValue
      *
-     * @param array<TIteratorKey, TIteratorValue>|(callable(): mixed)|Iterator<TIteratorKey, TIteratorValue>|IteratorAggregate<TIteratorKey, TIteratorValue> $source
+     * @param (callable(): mixed)|iterable<TIteratorKey, TIteratorValue> $source
      * @return Iterator<TIteratorKey, TIteratorValue>
      */
-    protected function makeIterator(IteratorAggregate|Iterator|array|callable $source): Iterator
+    protected function makeIterator(iterable|callable $source): Iterator
     {
-        if ($source instanceof IteratorAggregate) {
-            $iterator = $source->getIterator();
+        if ($source instanceof Traversable) {
+            $iterator = $source instanceof IteratorAggregate ? $source->getIterator() : $source;
 
             return $iterator instanceof Iterator ? $iterator : new IteratorIterator($iterator);
         }
 
         if (is_array($source)) {
             return new ArrayIterator($source);
-        }
-
-        if ($source instanceof Iterator) {
-            return $source;
         }
 
         // Only callable remains at this point

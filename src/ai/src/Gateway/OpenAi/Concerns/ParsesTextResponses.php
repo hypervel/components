@@ -214,6 +214,8 @@ trait ParsesTextResponses
 
     /**
      * Extract and map the finish reason from the response.
+     *
+     * @param array<string, mixed> $data
      */
     protected function extractFinishReason(array $data): FinishReason
     {
@@ -226,7 +228,9 @@ trait ParsesTextResponses
             };
         }
 
-        $lastOutput = last($data['output'] ?? []);
+        /** @var array<array-key, mixed> $output */
+        $output = $data['output'] ?? [];
+        $lastOutput = last($output);
         $status = $lastOutput['status'] ?? $data['status'] ?? '';
         $type = $lastOutput['type'] ?? '';
 

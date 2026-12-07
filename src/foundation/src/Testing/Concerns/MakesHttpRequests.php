@@ -833,9 +833,13 @@ trait MakesHttpRequests
 
     /**
      * Create the test response instance from the given response.
-     * @param mixed $response
+     *
+     * @template TResponse of SymfonyResponse
+     *
+     * @param TResponse $response
+     * @return TestResponse<TResponse>
      */
-    protected function createTestResponse($response, ?Request $request = null): TestResponse
+    protected function createTestResponse(SymfonyResponse $response, ?Request $request = null): TestResponse
     {
         return tap(TestResponse::fromBaseResponse($response, $request), function ($response) {
             $response->withExceptions(

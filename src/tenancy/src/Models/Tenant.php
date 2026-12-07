@@ -297,6 +297,11 @@ class Tenant extends Model implements TenantContract
 
     /**
      * Run a callback with this tenant established.
+     *
+     * @template TResult
+     *
+     * @param Closure(): TResult $callback
+     * @return TResult
      */
     public function execute(Closure $callback): mixed
     {

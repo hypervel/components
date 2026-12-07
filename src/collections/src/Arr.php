@@ -14,7 +14,9 @@ use InvalidArgumentException;
 use JsonSerializable;
 use Random\Randomizer;
 use SortDirection;
+use Stringable as BaseStringable;
 use Traversable;
+use UnitEnum;
 use WeakMap;
 
 use function abs;
@@ -765,6 +767,18 @@ class Arr
 
     /**
      * Key an associative array by a field or using a callback.
+     *
+     * @template TKey of array-key
+     * @template TValue
+     * @template TNewKey of array-key|null|UnitEnum|BaseStringable
+     *
+     * @param iterable<TKey, TValue> $array
+     * @param array<array-key, int|string>|(callable(TValue, TKey): TNewKey)|string $keyBy
+     * @return ($keyBy is (array|string)
+     *     ? array<array-key, TValue>
+     *     : (TNewKey is array-key
+     *         ? array<TNewKey, TValue>
+     *         : (TNewKey is (null|BaseStringable) ? array<string, TValue> : array<array-key, TValue>)))
      */
     public static function keyBy(iterable $array, callable|array|string $keyBy): array
     {
@@ -986,7 +1000,11 @@ class Arr
     /**
      * Get one or a specified number of random values from an array.
      *
-     * @return ($number is null ? mixed : array)
+     * @template TKey of array-key
+     * @template TValue
+     *
+     * @param array<TKey, TValue> $array
+     * @return ($number is null ? TValue : array<($preserveKeys is true ? TKey : int), TValue>)
      *
      * @throws InvalidArgumentException
      */
@@ -1010,8 +1028,8 @@ class Arr
             );
         }
 
-        if (empty($array) || (! is_null($number) && $number <= 0)) {
-            return is_null($number) ? null : [];
+        if (! is_null($number) && $number <= 0) {
+            return [];
         }
 
         $keys = (new Randomizer)->pickArrayKeys($array, $requested);

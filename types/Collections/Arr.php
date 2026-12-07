@@ -226,8 +226,11 @@ assertType('array<string, int>', Arr::whereNotNull($arr));
 /** @var list<null|int> $arr */
 assertType('array<int<0, max>, int>', Arr::whereNotNull($arr));
 
-assertType('mixed', Arr::random($array));
-assertType('array', Arr::random($array, 2));
+assertType('User', Arr::random($array));
+assertType('array<int, User>', Arr::random($array, 2));
+assertType('array<0, User>', Arr::random($array, 2, true));
+assertType("array<'id', User>", Arr::keyBy($array, fn (User $user): string => 'id'));
+assertType('array<User>', Arr::keyBy($array, 'id'));
 
 assertType('array<0|1, mixed>', Arr::mapSpread([[0, 1], [2, 3]], fn (int $even, int $odd): int => $even + $odd));
 assertType("array<'first'|'last', 6>", Arr::map(['first' => 'taylor', 'last' => 'otwell'], fn (string $value, string $key): int => strlen($value)));

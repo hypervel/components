@@ -143,6 +143,7 @@ abstract class HasOneOrMany extends Relation
      *
      * @param array<int, TDeclaringModel> $models
      * @param EloquentCollection<int, TRelatedModel> $results
+     * @param 'many'|'one' $type
      * @return array<int, TDeclaringModel>
      */
     protected function matchOneOrMany(array $models, EloquentCollection $results, string $relation, string $type): array
@@ -156,14 +157,16 @@ abstract class HasOneOrMany extends Relation
             $key = $this->getDictionaryKey($model->getAttribute($this->localKey));
 
             if ($key !== null && isset($dictionary[$key])) {
-                $related = $this->getRelationValue($dictionary, $key, $type);
-
-                $model->setRelation($relation, $related);
-
-                // Apply the inverse relation if we have one...
-                $type === 'one'
-                    ? $this->applyInverseRelationToModel($related, $model)
-                    : $this->applyInverseRelationToCollection($related, $model);
+                // Set the relation, applying the inverse relation if we have one...
+                if ($type === 'one') {
+                    $related = $this->getRelationValue($dictionary, $key, 'one');
+                    $model->setRelation($relation, $related);
+                    $this->applyInverseRelationToModel($related, $model);
+                } else {
+                    $related = $this->getRelationValue($dictionary, $key, 'many');
+                    $model->setRelation($relation, $related);
+                    $this->applyInverseRelationToCollection($related, $model);
+                }
             }
         }
 
@@ -172,6 +175,10 @@ abstract class HasOneOrMany extends Relation
 
     /**
      * Get the value of a relationship by one or many type.
+     *
+     * @param array<array-key, non-empty-array<array-key, TRelatedModel>> $dictionary
+     * @param 'many'|'one' $type
+     * @return ($type is 'one' ? TRelatedModel : EloquentCollection<int, TRelatedModel>)
      */
     protected function getRelationValue(array $dictionary, int|string $key, string $type): mixed
     {
@@ -184,7 +191,7 @@ abstract class HasOneOrMany extends Relation
      * Build model dictionary keyed by the relation's foreign key.
      *
      * @param EloquentCollection<int, TRelatedModel> $results
-     * @return array<array<array-key, TRelatedModel>>
+     * @return array<array-key, non-empty-array<array-key, TRelatedModel>>
      */
     protected function buildDictionary(EloquentCollection $results): array
     {

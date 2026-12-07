@@ -296,12 +296,18 @@ class ConnectionFactory
 
     /**
      * Get a read / write level configuration.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
      */
     protected function getReadWriteConfig(array $config, string $type): array
     {
-        return isset($config[$type][0])
-            ? Arr::random($config[$type])
-            : $config[$type];
+        /** @var array<string, mixed>|list<array<string, mixed>> $typeConfig */
+        $typeConfig = $config[$type];
+
+        return isset($typeConfig[0])
+            ? Arr::random($typeConfig)
+            : $typeConfig;
     }
 
     /**
