@@ -39,7 +39,7 @@ The `Console\Application` contract also requires `getHypervel()`, `add()`, `get(
 
 The `Console\Kernel` contract also requires `resolveConsoleSchedule()`, `command()`, `addCommands()`, `addCommandPaths()`, `addCommandRoutePaths()`, `registerCommand()`, `findCommand()`, `whenCommandLifecycleIsLongerThan()`, `commandStartedAt()`, `setArtisan()`, and `getArtisan()`. Extending `Hypervel\Foundation\Console\Kernel` supplies them.
 
-The `Container` contract also requires `isScoped()`, `isScopedInstance()`, `resolvedShared()`, `forgetInstance()`, `makeTransient()`, `build()`, `buildWith()`, `resolveContextualParameters()`, and `rebinding()`. Custom implementations must provide these methods; extending `Hypervel\Container\Container` supplies them. Lifetime inspection lets consumers cache only the instances the container shares for the worker, instead of caching scoped or fresh services across requests.
+The `Container` contract also requires `getAlias()`, `isScoped()`, `isScopedInstance()`, `resolvedScoped()`, `resolvedShared()`, `forgetInstance()`, `whenHasAttribute()`, `makeWith()`, `makeTransient()`, `build()`, `buildWith()`, `resolveContextualParameters()`, `currentlyResolving()`, `rebinding()`, and `afterResolvingAttribute()`, and accepts variadic `string ...$moreTags` on `tag()`. Custom implementations must provide these methods; extending `Hypervel\Container\Container` supplies them. Lifetime inspection lets consumers cache only the instances the container shares for the worker, instead of caching scoped or fresh services across requests.
 
 The `View` contract also requires `gatherData(): array`, which exposes the data used to render the view, including shared values, for response assertions. The standard `Hypervel\View\View` already provides it.
 

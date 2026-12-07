@@ -18,6 +18,8 @@ final class Tag implements ContextualAttribute
 
     /**
      * Resolve the tag.
+     *
+     * @return iterable<int, mixed>
      */
     public static function resolve(self $attribute, Container $container): iterable
     {

@@ -41,13 +41,11 @@ use function array_last;
 use function array_map;
 use function array_merge;
 use function array_pop;
-use function array_slice;
 use function call_user_func;
 use function class_exists;
 use function count;
 use function end;
 use function explode;
-use function func_get_args;
 use function implode;
 use function in_array;
 use function interface_exists;
@@ -288,7 +286,13 @@ class Container implements ContainerContract
 
     /**
      * Define a contextual binding.
+     *
+     * Contextual bindings persist on the worker-lifetime container; runtime use
+     * races across coroutines and changes resolution for every later build.
+     * Marked here because applications reach addContextualBinding() through
+     * when()->needs()->give().
      */
+    #[BootOnly(whenShared: true)]
     public function when(string|array $concrete): ContextualBindingBuilderContract
     {
         $aliases = [];
@@ -302,7 +306,11 @@ class Container implements ContainerContract
 
     /**
      * Define a contextual binding based on an attribute.
+     *
+     * Attribute handlers persist on the worker-lifetime container; runtime use
+     * races across coroutines and changes resolution for every subsequent build.
      */
+    #[BootOnly(whenShared: true)]
     public function whenHasAttribute(string $attribute, Closure $handler): void
     {
         $this->contextualAttributes[$attribute] = $handler;
@@ -830,11 +838,6 @@ class Container implements ContainerContract
      * Replaces a worker-lifetime shared instance; runtime use races across
      * coroutines and changes the object returned to every subsequent
      * resolver.
-     *
-     * @template TInstance of mixed
-     *
-     * @param TInstance $instance
-     * @return TInstance
      */
     #[BootOrTestsOnly(whenShared: true)]
     public function instance(string $abstract, mixed $instance): mixed
@@ -884,9 +887,9 @@ class Container implements ContainerContract
      * tagged() resolution.
      */
     #[BootOnly(whenShared: true)]
-    public function tag(array|string $abstracts, array|string $tags): void
+    public function tag(array|string $abstracts, array|string $tags, string ...$moreTags): void
     {
-        $tags = is_array($tags) ? $tags : array_slice(func_get_args(), 1);
+        $tags = is_array($tags) ? $tags : [$tags, ...$moreTags];
 
         foreach ($tags as $tag) {
             if (! isset($this->tags[$tag])) {
@@ -1014,8 +1017,6 @@ class Container implements ContainerContract
     /**
      * Call the given Closure / class@method and inject its dependencies.
      *
-     * @param array<string, mixed> $parameters
-     *
      * @throws InvalidArgumentException
      */
     public function call(callable|string $callback, array $parameters = [], ?string $defaultMethod = null): mixed
@@ -1110,11 +1111,6 @@ class Container implements ContainerContract
 
     /**
      * Get a closure to resolve the given type from the container.
-     *
-     * @template TClass of object
-     *
-     * @param class-string<TClass>|string $abstract
-     * @return ($abstract is class-string<TClass> ? Closure(): TClass : Closure(): mixed)
      */
     public function factory(string $abstract): Closure
     {
@@ -1123,11 +1119,6 @@ class Container implements ContainerContract
 
     /**
      * An alias function name for make().
-     *
-     * @template TClass of object
-     *
-     * @param class-string<TClass>|string $abstract
-     * @return ($abstract is class-string<TClass> ? TClass : mixed)
      *
      * @throws BindingResolutionException
      */
@@ -1138,11 +1129,6 @@ class Container implements ContainerContract
 
     /**
      * Resolve the given type from the container.
-     *
-     * @template TClass of object
-     *
-     * @param class-string<TClass>|string $abstract
-     * @return ($abstract is class-string<TClass> ? TClass : mixed)
      *
      * @throws BindingResolutionException
      */
@@ -1156,11 +1142,6 @@ class Container implements ContainerContract
      *
      * Explicit lifetimes remain authoritative.
      *
-     * @template TClass of object
-     *
-     * @param class-string<TClass>|string $abstract
-     * @return ($abstract is class-string<TClass> ? TClass : mixed)
-     *
      * @throws BindingResolutionException
      */
     public function makeTransient(string $abstract): mixed
@@ -1169,10 +1150,7 @@ class Container implements ContainerContract
     }
 
     /**
-     * @template TClass of object
-     *
-     * @param class-string<TClass>|string $id
-     * @return ($id is class-string<TClass> ? TClass : mixed)
+     * Find an entry of the container by its identifier and return it.
      *
      * @throws CircularDependencyException
      * @throws EntryNotFoundException
@@ -1777,13 +1755,6 @@ class Container implements ContainerContract
      * returned instance is always freshly constructed. Class-typed
      * dependencies are still resolved via the container.
      *
-     * @template TClass of object
-     * @template TResult
-     *
-     * @param class-string<TClass>|(Closure(static, array<array-key, mixed>): TResult)|string $concrete
-     * @param array<string, mixed> $parameters
-     * @return ($concrete is class-string<TClass> ? TClass : ($concrete is Closure ? TResult : mixed))
-     *
      * @throws BindingResolutionException
      * @throws CircularDependencyException
      */
@@ -1806,10 +1777,6 @@ class Container implements ContainerContract
      * parameter's attribute callbacks fire here. Pass the values to buildWith() as overrides
      * so they are not resolved again. Variadic parameters are skipped, because an override
      * is passed as one argument; the container resolves them when the class is built.
-     *
-     * @param class-string $concrete
-     * @param null|list<string> $names the parameters to resolve, or null for every contextual parameter
-     * @return array<string, mixed>
      *
      * @throws BindingResolutionException
      */
@@ -1850,12 +1817,6 @@ class Container implements ContainerContract
 
     /**
      * Instantiate a concrete instance of the given type.
-     *
-     * @template TClass of object
-     * @template TResult
-     *
-     * @param class-string<TClass>|(Closure(static, array<array-key, mixed>): TResult)|string $concrete
-     * @return ($concrete is class-string<TClass> ? TClass : ($concrete is Closure ? TResult : mixed))
      *
      * @throws BindingResolutionException
      * @throws CircularDependencyException

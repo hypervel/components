@@ -36,13 +36,23 @@ interface Container extends ContainerInterface
     public function alias(string $abstract, string $alias): void;
 
     /**
+     * Get the alias for an abstract if available.
+     */
+    public function getAlias(string $abstract): string;
+
+    /**
      * Assign a set of tags to a given binding.
+     *
+     * @param array<array-key, string>|string $abstracts
+     * @param array<array-key, string>|string $tags
      */
     #[BootOnly(whenShared: true)]
-    public function tag(array|string $abstracts, array|string $tags): void;
+    public function tag(array|string $abstracts, array|string $tags, string ...$moreTags): void;
 
     /**
      * Resolve all of the bindings for a given tag.
+     *
+     * @return iterable<int, mixed>
      */
     public function tagged(string $tag): iterable;
 
@@ -54,6 +64,8 @@ interface Container extends ContainerInterface
 
     /**
      * Bind a callback to resolve with Container::call.
+     *
+     * @param array{string, string}|string $method
      */
     #[BootOnly(whenShared: true)]
     public function bindMethod(array|string $method, Closure $callback): void;
@@ -99,6 +111,11 @@ interface Container extends ContainerInterface
     public function isScopedInstance(mixed $instance): bool;
 
     /**
+     * Determine if a scoped binding has already been resolved in this coroutine.
+     */
+    public function resolvedScoped(string $abstract): bool;
+
+    /**
      * Determine if the container holds a worker-shared instance for the given type.
      */
     public function resolvedShared(string $abstract): bool;
@@ -136,8 +153,17 @@ interface Container extends ContainerInterface
 
     /**
      * Define a contextual binding.
+     *
+     * @param array<array-key, string>|string $concrete
      */
+    #[BootOnly(whenShared: true)]
     public function when(string|array $concrete): ContextualBindingBuilder;
+
+    /**
+     * Define a contextual binding based on an attribute.
+     */
+    #[BootOnly(whenShared: true)]
+    public function whenHasAttribute(string $attribute, Closure $handler): void;
 
     /**
      * Get a closure to resolve the given type from the container.
@@ -161,11 +187,25 @@ interface Container extends ContainerInterface
      * @template TClass of object
      *
      * @param class-string<TClass>|string $abstract
+     * @param array<array-key, mixed> $parameters
      * @return ($abstract is class-string<TClass> ? TClass : mixed)
      *
      * @throws BindingResolutionException
      */
     public function make(string $abstract, array $parameters = []): mixed;
+
+    /**
+     * An alias function name for make().
+     *
+     * @template TClass of object
+     *
+     * @param class-string<TClass>|string $abstract
+     * @param array<array-key, mixed> $parameters
+     * @return ($abstract is class-string<TClass> ? TClass : mixed)
+     *
+     * @throws BindingResolutionException
+     */
+    public function makeWith(string $abstract, array $parameters = []): mixed;
 
     /**
      * Resolve the given type with a transient implicit lifetime.
@@ -207,7 +247,7 @@ interface Container extends ContainerInterface
      * @template TResult
      *
      * @param class-string<TClass>|(Closure(static, array<array-key, mixed>): TResult)|string $concrete
-     * @param array<string, mixed> $parameters
+     * @param array<array-key, mixed> $parameters
      * @return ($concrete is class-string<TClass> ? TClass : ($concrete is Closure ? TResult : mixed))
      *
      * @throws BindingResolutionException
@@ -231,6 +271,8 @@ interface Container extends ContainerInterface
 
     /**
      * Call the given Closure / class@method and inject its dependencies.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function call(callable|string $callback, array $parameters = [], ?string $defaultMethod = null): mixed;
 
@@ -238,6 +280,11 @@ interface Container extends ContainerInterface
      * Determine if the given abstract type has been resolved.
      */
     public function resolved(string $abstract): bool;
+
+    /**
+     * Get the class name or closure object ID the container is currently resolving.
+     */
+    public function currentlyResolving(): int|string|null;
 
     /**
      * Register a new rebinding callback for an abstract type.
@@ -262,4 +309,10 @@ interface Container extends ContainerInterface
      */
     #[BootOnly(whenShared: true)]
     public function afterResolving(Closure|string $abstract, ?Closure $callback = null): void;
+
+    /**
+     * Register a new after resolving attribute callback for all types.
+     */
+    #[BootOnly(whenShared: true)]
+    public function afterResolvingAttribute(string $attribute, Closure $callback): void;
 }
