@@ -799,7 +799,17 @@ class FailoverQueueFakeDispatcher implements DispatcherContract
             $this->failedOverEvents[] = $event;
         }
 
-        return $event;
+        return null;
+    }
+
+    public function getListeners(string $eventName): array
+    {
+        return [];
+    }
+
+    public function defer(callable $callback, ?array $events = null): mixed
+    {
+        return $callback();
     }
 
     public function push(string $event, mixed $payload = []): void

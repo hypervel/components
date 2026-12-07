@@ -77,6 +77,22 @@ class NullDispatcher implements DispatcherContract
     }
 
     /**
+     * Get all of the listeners for a given event name.
+     */
+    public function getListeners(string $eventName): array
+    {
+        return $this->dispatcher->getListeners($eventName);
+    }
+
+    /**
+     * Execute the given callback while deferring events, then dispatch all deferred events.
+     */
+    public function defer(callable $callback, ?array $events = null): mixed
+    {
+        return $this->dispatcher->defer($callback, $events);
+    }
+
+    /**
      * Register an event subscriber with the dispatcher.
      *
      * This changes the wrapped dispatcher, which is usually the application's worker-shared dispatcher.

@@ -13,6 +13,9 @@ interface Dispatcher
 {
     /**
      * Register an event listener with the dispatcher.
+     *
+     * @param array<array-key, string>|Closure|QueuedClosure|string $events
+     * @param null|array{class-string|object, string}|object|string $listener
      */
     #[BootOnly(whenShared: true)]
     public function listen(
@@ -24,6 +27,9 @@ interface Dispatcher
      * Register a passive event observer.
      *
      * Observers receive dispatched events but are not counted by hasListeners().
+     *
+     * @param array<array-key, string>|string $events
+     * @param array{class-string|object, string}|object|string $observer
      */
     #[BootOnly(whenShared: true)]
     public function observe(array|string $events, array|object|string $observer): void;
@@ -47,9 +53,27 @@ interface Dispatcher
     /**
      * Dispatch an event and call the listeners.
      *
-     * @return ($halt is true ? mixed : null|array<mixed>)
+     * @return ($halt is true ? mixed : null|list<mixed>)
      */
     public function dispatch(object|string $event, mixed $payload = [], bool $halt = false): mixed;
+
+    /**
+     * Get all of the listeners for a given event name.
+     *
+     * @return list<Closure>
+     */
+    public function getListeners(string $eventName): array;
+
+    /**
+     * Execute the given callback while deferring events, then dispatch all deferred events.
+     *
+     * @template TResult
+     *
+     * @param callable(): TResult $callback
+     * @param null|array<array-key, string> $events
+     * @return TResult
+     */
+    public function defer(callable $callback, ?array $events = null): mixed;
 
     /**
      * Register an event and payload to be fired later.

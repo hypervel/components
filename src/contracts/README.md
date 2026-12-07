@@ -47,6 +47,8 @@ The `Debug\ExceptionHandler` contract accepts optional `$context` and `$level` p
 
 The `Encryption\Encrypter` contract extends `Encryption\StringEncrypter`, so code type-hinting the encrypter contract can call `encryptString()` and `decryptString()` directly. Extending `Hypervel\Encryption\Encrypter` supplies them.
 
+The `Events\Dispatcher` contract also requires `observe()`, `getListeners()`, and `defer()`. Extending `Hypervel\Events\Dispatcher` supplies them.
+
 The `Support\MessageBag` contract extends `Jsonable`, `JsonSerializable`, `MessageProvider`, and `Stringable`, requires `addIf()`, `hasAny()`, `missing()`, `unique()`, `messages()`, `any()`, and `toPrettyJson()`, and makes the `$key` parameter of `has()` optional. Extending `Hypervel\Support\MessageBag` supplies them.
 
 The `View` contract also requires `gatherData(): array`, which exposes the data used to render the view, including shared values, for response assertions. The standard `Hypervel\View\View` already provides it.

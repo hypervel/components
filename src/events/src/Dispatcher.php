@@ -451,8 +451,6 @@ class Dispatcher implements DispatcherContract
 
     /**
      * Fire an event and call the listeners.
-     *
-     * @return ($halt is true ? mixed : null|list<mixed>)
      */
     public function dispatch(object|string $event, mixed $payload = [], bool $halt = false): mixed
     {
@@ -662,6 +660,8 @@ class Dispatcher implements DispatcherContract
 
     /**
      * Get the wildcard listeners for the event.
+     *
+     * @return list<Closure>
      */
     protected function getWildcardListeners(string $eventName): array
     {
@@ -679,7 +679,7 @@ class Dispatcher implements DispatcherContract
     /**
      * Prepare the listeners for a registered wildcard pattern.
      *
-     * @return Closure[]
+     * @return list<Closure>
      */
     protected function prepareWildcardListeners(string $eventName): array
     {
@@ -696,6 +696,9 @@ class Dispatcher implements DispatcherContract
 
     /**
      * Add the listeners for the event's interfaces to the given array.
+     *
+     * @param list<Closure> $listeners
+     * @return list<Closure>
      */
     protected function addInterfaceListeners(string $eventName, array $listeners = []): array
     {
@@ -711,7 +714,7 @@ class Dispatcher implements DispatcherContract
     /**
      * Prepare the listeners for a given event.
      *
-     * @return Closure[]
+     * @return list<Closure>
      */
     protected function prepareListeners(string $eventName): array
     {
@@ -1250,12 +1253,6 @@ class Dispatcher implements DispatcherContract
 
     /**
      * Execute the given callback while deferring events, then dispatch all deferred events.
-     *
-     * @template TResult
-     *
-     * @param callable(): TResult $callback
-     * @param null|string[] $events
-     * @return TResult
      */
     public function defer(callable $callback, ?array $events = null): mixed
     {

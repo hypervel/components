@@ -14,6 +14,7 @@ use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Coroutine\Exceptions\ChildCancellationException;
 use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Events\Dispatcher;
+use Hypervel\Events\NullDispatcher;
 use Hypervel\Foundation\Events\Dispatchable;
 use Hypervel\Tests\Events\Fixtures\CacheInvalidationEvent;
 use Hypervel\Tests\Events\Fixtures\ChildListenerEvent;
@@ -1639,6 +1640,29 @@ class EventsDispatcherTest extends TestCase
         $dispatcher->dispatch($second = new DeferTestEvent);
 
         $this->assertSame([$first, $second], $events);
+    }
+
+    public function testNullDispatcherForwardsGetListenersAndDefer(): void
+    {
+        $dispatcher = new Dispatcher;
+        $received = [];
+        $dispatcher->listen('foo', function () use (&$received): void {
+            $received[] = 'fired';
+        });
+
+        $nullDispatcher = new NullDispatcher($dispatcher);
+
+        $this->assertCount(1, $nullDispatcher->getListeners('foo'));
+
+        $result = $nullDispatcher->defer(function () use ($dispatcher, &$received): string {
+            $dispatcher->dispatch('foo');
+            $this->assertSame([], $received);
+
+            return 'done';
+        });
+
+        $this->assertSame('done', $result);
+        $this->assertSame(['fired'], $received);
     }
 
     private function arrayPropertyEntryCounts(Dispatcher $dispatcher): array
