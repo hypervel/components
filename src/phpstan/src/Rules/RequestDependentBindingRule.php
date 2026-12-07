@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\PHPStan\Rules;
 
 use Hypervel\Container\Attributes\BindWhen;
-use Hypervel\Container\Container;
 use Hypervel\Context\RequestContext;
 use Hypervel\Http\Request;
 use Hypervel\PHPStan\Concerns\HasContainer;
@@ -348,7 +347,6 @@ class RequestDependentBindingRule implements Rule
             return false;
         }
 
-        /** @var Container $application */
         $application = $this->getContainer();
 
         return array_any($abstracts, static fn (string $abstract): bool => $application->getAlias($abstract) === 'request');

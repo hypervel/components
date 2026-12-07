@@ -9,7 +9,6 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Pagination\LengthAwarePaginator as LengthAwarePaginatorContract;
 use Hypervel\Contracts\Pagination\Paginator as PaginatorContract;
 use Hypervel\Contracts\Support\Arrayable;
-use Hypervel\Database\Connection;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Pagination\LengthAwarePaginator;
@@ -716,10 +715,7 @@ class Builder
      */
     public function modelConnectionType(): string
     {
-        /** @var Connection $connection */
-        $connection = $this->model->getConnection();
-
-        return $connection->getDriverName();
+        return $this->model->getConnection()->getDriverName();
     }
 
     /**

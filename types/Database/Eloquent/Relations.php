@@ -34,6 +34,10 @@ function test(User $user, Post $post, Comment $comment, ChildUser $child): void
     assertType('Hypervel\Types\Relations\Address', $child->address()->create([]));
     assertType('Hypervel\Types\Relations\Address', $child->address()->getRelated());
     assertType('Hypervel\Types\Relations\ChildUser', $child->address()->getParent());
+    assertType('Hypervel\Database\Eloquent\Builder<*>|null', $user->address()->getOneOfManySubQuery());
+    $user->address()->ofMany(['id' => 'max'], function ($query) {
+        assertType('Hypervel\Database\Eloquent\Builder<*>', $query);
+    });
 
     assertType('Hypervel\Database\Eloquent\Relations\HasMany<Hypervel\Types\Relations\Post, Hypervel\Types\Relations\User>', $user->posts());
     assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Relations\Post>', $user->posts()->getResults());

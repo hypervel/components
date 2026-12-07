@@ -48,7 +48,6 @@ class DumpCommand extends Command
         }
 
         // Dump the connection that migrations run on, which `migrate` loads the dump into.
-        /** @var Connection $connection */
         $connection = $connections->connection(
             Migrator::resolveMigrationConnectionName($this->input->getOption('database'))
         );

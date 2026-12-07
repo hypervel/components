@@ -5349,7 +5349,7 @@ class Builder implements BuilderContract
     /**
      * Create a raw database expression.
      */
-    public function raw(mixed $value): ExpressionContract
+    public function raw(string|int|float $value): ExpressionContract
     {
         return $this->connection->raw($value);
     }

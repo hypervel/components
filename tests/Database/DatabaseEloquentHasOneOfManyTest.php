@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Database\DatabaseEloquentHasOneOfManyTest;
 
+use Closure;
 use Hypervel\Database\Capsule\Manager as DB;
 use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\Model as Eloquent;
 use Hypervel\Database\Eloquent\Relations\HasMany;
 use Hypervel\Database\Eloquent\Relations\HasOne;
@@ -14,6 +16,7 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\Schema\Builder;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
 class DatabaseEloquentHasOneOfManyTest extends TestCase
@@ -601,6 +604,59 @@ class DatabaseEloquentHasOneOfManyTest extends TestCase
         ]);
 
         $this->assertSame($user->latest_updated_latest_created_state->id, $expectedState->id);
+    }
+
+    /**
+     * @param Closure(User): HasOne<State, User> $buildRelation
+     */
+    #[DataProvider('ofManyNullAndClosureProvider')]
+    public function testOfManyNormalizesNullColumnAndClosureAggregate(Closure $buildRelation, string $expectedKey): void
+    {
+        $user = User::create();
+
+        $states = [
+            'oldest' => $user->states()->create([
+                'type' => 'foo',
+                'state' => 'old',
+                'updated_at' => '2021-01-01 00:00:00',
+            ]),
+            'middleFoo' => $user->states()->create([
+                'type' => 'foo',
+                'state' => 'active',
+                'updated_at' => '2021-01-02 00:00:00',
+            ]),
+            'latestBar' => $user->states()->create([
+                'type' => 'bar',
+                'state' => 'latest',
+                'updated_at' => '2021-01-03 00:00:00',
+            ]),
+        ];
+
+        $this->assertSame($states[$expectedKey]->id, $buildRelation($user)->getResults()?->id);
+    }
+
+    /**
+     * @return array<string, array{Closure(User): HasOne<State, User>, string}>
+     */
+    public static function ofManyNullAndClosureProvider(): array
+    {
+        return [
+            'ofMany with null column' => [
+                static fn (User $user): HasOne => $user->hasOne(State::class, 'user_id')->ofMany(null),
+                'latestBar',
+            ],
+            'oldestOfMany with null column' => [
+                static fn (User $user): HasOne => $user->hasOne(State::class, 'user_id')->oldestOfMany(null),
+                'oldest',
+            ],
+            'ofMany with string column and closure constraint' => [
+                static fn (User $user): HasOne => $user->hasOne(State::class, 'user_id')->ofMany(
+                    'updated_at',
+                    static fn (EloquentBuilder $query) => $query->where('type', 'foo'),
+                ),
+                'middleFoo',
+            ],
+        ];
     }
 
     /**

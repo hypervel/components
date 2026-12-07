@@ -10,24 +10,33 @@ use Traversable;
 
 use function is_callable;
 
+/**
+ * @template TKey
+ * @template TValue
+ *
+ * @implements IteratorAggregate<TKey, TValue>
+ */
 class RewindableGenerator implements Countable, IteratorAggregate
 {
     /**
      * The generator callback.
      *
-     * @var callable
+     * @var callable(): Traversable<TKey, TValue>
      */
     protected $generator;
 
     /**
      * The number of tagged services.
      *
-     * @var callable|int
+     * @var (callable(): int<0, max>)|int<0, max>
      */
     protected $count;
 
     /**
      * Create a new generator instance.
+     *
+     * @param callable(): Traversable<TKey, TValue> $generator
+     * @param (callable(): int<0, max>)|int<0, max> $count
      */
     public function __construct(callable $generator, callable|int $count)
     {
@@ -37,6 +46,8 @@ class RewindableGenerator implements Countable, IteratorAggregate
 
     /**
      * Get an iterator from the generator.
+     *
+     * @return Traversable<TKey, TValue>
      */
     public function getIterator(): Traversable
     {
@@ -45,6 +56,8 @@ class RewindableGenerator implements Countable, IteratorAggregate
 
     /**
      * Get the total number of tagged services.
+     *
+     * @return int<0, max>
      */
     public function count(): int
     {

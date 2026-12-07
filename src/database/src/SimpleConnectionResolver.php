@@ -62,8 +62,8 @@ class SimpleConnectionResolver implements ConnectionResolverInterface
     /**
      * Set the default connection name.
      */
-    public function setDefaultConnection(?string $name): void
+    public function setDefaultConnection(UnitEnum|string|null $name): void
     {
-        $this->default = $name;
+        $this->default = $name instanceof UnitEnum ? (string) enum_value($name) : $name;
     }
 }

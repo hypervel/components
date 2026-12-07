@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Contracts\Database;
 
 use Hypervel\Contracts\Database\ModelIdentifier;
+use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Tests\TestCase;
-use stdClass;
 
 use function serialize;
 use function sprintf;
@@ -38,7 +38,7 @@ class ModelIdentifierTest extends TestCase
 
     public function testClassNamesAreNotRemappedUnlessMorphMapsAreEnabled(): void
     {
-        Relation::morphMap([ModelIdentifierTestUser::class => stdClass::class]);
+        Relation::morphMap([ModelIdentifierTestUser::class => ModelIdentifierTestMappedUser::class]);
 
         $identifier = new ModelIdentifier(ModelIdentifierTestUser::class, 1, []);
 
@@ -46,7 +46,7 @@ class ModelIdentifierTest extends TestCase
 
         ModelIdentifier::useMorphMap();
 
-        $this->assertSame(stdClass::class, $identifier->getClass());
+        $this->assertSame(ModelIdentifierTestMappedUser::class, $identifier->getClass());
     }
 
     public function testIntegerMorphAliasesKeepTheirSerializedType(): void
@@ -86,6 +86,10 @@ class ModelIdentifierTest extends TestCase
     }
 }
 
-class ModelIdentifierTestUser
+class ModelIdentifierTestUser extends Model
+{
+}
+
+class ModelIdentifierTestMappedUser extends Model
 {
 }

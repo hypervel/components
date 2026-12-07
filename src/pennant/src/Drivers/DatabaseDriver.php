@@ -759,7 +759,6 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
      */
     protected function connection(): Connection
     {
-        /** @var Connection */
         return $this->db->connection($this->connectionName());
     }
 }

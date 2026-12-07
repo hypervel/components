@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Hypervel\Database\Eloquent\Casts\AsBinary;
 use Hypervel\Database\Eloquent\Casts\AsFluent;
 use Hypervel\Support\Fluent;
 
@@ -48,4 +49,9 @@ $fluentCast->set($user, 'options', new Fluent(['theme' => 'dark']), $user->getAt
 assertType(
     'Hypervel\Contracts\Database\Eloquent\CastsAttributes<Hypervel\Support\Stringable, string|Stringable>',
     \Hypervel\Database\Eloquent\Casts\AsStringable::castUsing([]),
+);
+
+assertType(
+    'Hypervel\Contracts\Database\Eloquent\CastsAttributes<string, string|Symfony\Component\Uid\Ulid|Symfony\Component\Uid\Uuid>',
+    AsBinary::castUsing(['uuid']),
 );

@@ -403,7 +403,7 @@ if (! function_exists('cookie')) {
      *
      * @return ($name is null ? CookieJar : Cookie)
      */
-    function cookie(?string $name = null, ?string $value = null, int $minutes = 0, ?string $path = null, ?string $domain = null, ?bool $secure = null, bool $httpOnly = true, bool $raw = false, ?string $sameSite = null): CookieJar|Cookie
+    function cookie(UnitEnum|string|null $name = null, ?string $value = null, int $minutes = 0, ?string $path = null, ?string $domain = null, ?bool $secure = null, bool $httpOnly = true, bool $raw = false, ?string $sameSite = null): CookieJar|Cookie
     {
         /** @var CookieJar $cookieManager */
         $cookieManager = app(CookieFactory::class);

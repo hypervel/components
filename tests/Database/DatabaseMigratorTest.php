@@ -24,6 +24,8 @@ use ReflectionClass;
 use RuntimeException;
 use UnitEnum;
 
+use function Hypervel\Support\enum_value;
+
 class DatabaseMigratorTest extends TestCase
 {
     use VerifiesDoubles;
@@ -830,9 +832,9 @@ class DatabaseMigratorTestResolver implements Resolver
     /**
      * Set the default connection name.
      */
-    public function setDefaultConnection(?string $name): void
+    public function setDefaultConnection(UnitEnum|string|null $name): void
     {
-        $this->default = $name;
+        $this->default = $name instanceof UnitEnum ? (string) enum_value($name) : $name;
     }
 }
 

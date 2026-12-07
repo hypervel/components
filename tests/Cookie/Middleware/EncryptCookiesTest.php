@@ -114,6 +114,7 @@ class EncryptCookiesTest extends TestCase
                 $this->assertCount(5, $cookies);
                 $jar = new CookieJar;
                 $this->assertSame('numbered', $jar->getDecrypted('42'));
+                $this->assertSame('value', $jar->getDecrypted(EncryptCookiesTestNameEnum::EncryptedCookie));
                 $this->assertNull($jar->getDecrypted('encrypted'));
                 $this->assertNull($jar->getDecrypted('unencrypted_cookie'));
                 $this->assertSame('first', $cookies['encrypted'][0]);
@@ -334,4 +335,9 @@ class AddQueuedCookiesToResponseTestMiddleware extends AddQueuedCookiesToRespons
 
         $this->cookies = $cookie;
     }
+}
+
+enum EncryptCookiesTestNameEnum: string
+{
+    case EncryptedCookie = 'encrypted_cookie';
 }

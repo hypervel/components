@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\PHPStan\Rules;
 
-use Hypervel\Container\Container;
 use Hypervel\PHPStan\Concerns\HasContainer;
 use Hypervel\PHPStan\Rules\Coroutine\WorkerStateHelper;
 use Hypervel\PHPStan\Support\RuntimeInputs;
@@ -99,8 +98,6 @@ class BindingCycleRule implements Rule
         // The booted aliases decide where the concrete resolves.
         $this->runtimeInputs->track($scope);
 
-        // The analysis always runs on the framework container: the booted application or a test's own.
-        /** @var Container $container */
         $container = $this->getContainer();
 
         if ($container->getAlias($concretes[0]->getValue()) !== $abstracts[0]->getValue()) {

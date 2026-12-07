@@ -64,9 +64,6 @@ class PostgresConnection extends PdoConnection
 
     /**
      * Prepare the query bindings for execution.
-     *
-     * @param array<mixed> $bindings
-     * @return array<mixed>
      */
     public function prepareBindings(array $bindings): array
     {

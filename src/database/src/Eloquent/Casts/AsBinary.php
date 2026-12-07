@@ -9,6 +9,8 @@ use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\BinaryCodec;
 use InvalidArgumentException;
+use Symfony\Component\Uid\Ulid;
+use Symfony\Component\Uid\Uuid;
 
 use function implode;
 use function in_array;
@@ -23,6 +25,7 @@ class AsBinary implements Castable
      * Get the caster class to use when casting from / to this cast target.
      *
      * @param array{string} $arguments
+     * @return CastsAttributes<string, string|Ulid|Uuid>
      *
      * @throws InvalidArgumentException
      */

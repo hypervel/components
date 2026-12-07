@@ -16,7 +16,7 @@ class CircularDependencyException extends Exception implements ContainerExceptio
     /**
      * The dependency chain that forms the cycle.
      *
-     * @var string[]
+     * @var list<string>
      */
     protected array $dependencyChain = [];
 
@@ -50,7 +50,7 @@ class CircularDependencyException extends Exception implements ContainerExceptio
     /**
      * Get the dependency chain that forms the cycle.
      *
-     * @return string[]
+     * @return list<string>
      */
     public function getDependencyChain(): array
     {

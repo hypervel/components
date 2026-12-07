@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Contracts\Database;
 
 use Hypervel\Database\Eloquent\Collection;
+use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Support\Attributes\BootOnly;
 
@@ -57,7 +58,7 @@ class ModelIdentifier
     /**
      * Create a new model identifier.
      *
-     * @param null|class-string $class
+     * @param null|class-string<Model> $class
      * @param mixed $id this may be either a single ID or an array of IDs
      * @param array<int, string> $relations the relationships loaded on the model
      * @param null|string $connection the connection name of the model

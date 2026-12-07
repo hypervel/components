@@ -407,6 +407,13 @@ class CookieJarTest extends TestCase
         $this->assertSame(['theme' => 'light'], $manager->get('missing', ['theme' => 'light']));
     }
 
+    public function testGetReturnsDefaultWithoutRequestInContext(): void
+    {
+        $manager = new CookieJar;
+
+        $this->assertSame('dark', $manager->get('theme', 'dark'));
+    }
+
     // =========================================================================
     // Hypervel-specific: forever duration
     // =========================================================================

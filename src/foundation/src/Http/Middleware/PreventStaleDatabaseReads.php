@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Http\Middleware;
 
 use Closure;
-use Hypervel\Database\Connection;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Http\Request;
 use Hypervel\Support\Facades\Date;
@@ -37,7 +36,6 @@ class PreventStaleDatabaseReads
 
         // Resolving a pooled connection takes a slot even before its first query.
         // Without a recent write, inspect existing state so query-free routes do not exhaust the pool.
-        /** @var null|Connection $connection */
         $connection = $recentlyModified
             ? $this->manager->connection($name)
             : $this->manager->getHeldConnection($name);
@@ -48,7 +46,6 @@ class PreventStaleDatabaseReads
         // The request may have resolved its first connection, or changed the default name.
         $connection ??= $this->manager->getHeldConnection($name);
 
-        /** @var null|Connection $connection */
         if ($connection?->hasModifiedRecords()) {
             $request->session()->put('_database_modified_at', Date::now()->getTimestamp());
         }
