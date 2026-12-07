@@ -251,7 +251,8 @@ class BroadcastManagerTest extends TestCase
         $lock->expects('get')->returns(true);
         $lock->expects('owner')->returns('unique-lock-owner');
         $store = Double::for(CacheStore::class, LockProvider::class)->strict();
-        $store->allows('lock')->with($lockKey, 0)->returns($lock);
+        $store->allows('supportsLocks')->returns(true);
+        $store->allows('lock')->with($lockKey, 0, null)->returns($lock);
         $cache = new CacheRepository($store);
         $this->app->singleton(Cache::class, fn () => $cache);
 
@@ -271,7 +272,8 @@ class BroadcastManagerTest extends TestCase
         $lock->expects('get')->returns(true);
         $lock->expects('owner')->returns('unique-lock-owner');
         $store = Double::for(CacheStore::class, LockProvider::class)->strict();
-        $store->allows('lock')->with($lockKey, 0)->returns($lock);
+        $store->allows('supportsLocks')->returns(true);
+        $store->allows('lock')->with($lockKey, 0, null)->returns($lock);
         $cache = new CacheRepository($store);
         $this->app->singleton(Cache::class, fn () => $cache);
 
@@ -294,7 +296,8 @@ class BroadcastManagerTest extends TestCase
         $lock->expects('get')->returns(true);
         $lock->expects('owner')->returns('unique-lock-owner');
         $store = Double::for(CacheStore::class, LockProvider::class)->strict();
-        $store->allows('lock')->with($lockKey, 0)->returns($lock);
+        $store->allows('supportsLocks')->returns(true);
+        $store->allows('lock')->with($lockKey, 0, null)->returns($lock);
         $cache = new CacheRepository($store);
         $this->app->singleton(Cache::class, fn () => $cache);
 

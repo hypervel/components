@@ -10,10 +10,8 @@ use Hypervel\Bus\BatchRepository;
 use Hypervel\Bus\DebounceLock;
 use Hypervel\Bus\Dispatcher;
 use Hypervel\Bus\Queueable;
-use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Lock;
-use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Events\Dispatcher as EventDispatcher;
@@ -237,7 +235,7 @@ class CallQueuedHandlerTest extends TestCase
         $lock = Double::for(Lock::class)->strict();
         $lock->expects('forceRelease');
 
-        $cache = Double::for(Cache::class, LockProvider::class)->strict();
+        $cache = Double::for(Cache::class)->strict();
         $cache->allows('lock')->with('laravel_unique_job:TestJob:42')->returns($lock);
 
         $cacheFactory = Double::for(CacheFactory::class)->strict();
@@ -265,8 +263,8 @@ class CallQueuedHandlerTest extends TestCase
         $lock = Double::for(Lock::class)->strict();
         $lock->expects('release');
 
-        $cache = Double::for(Cache::class, LockProvider::class)->strict();
-        $cache->expects('getStore')->returns(new WorkerArrayStore);
+        $cache = Double::for(Cache::class)->strict();
+        $cache->allows('supportsLocks')->returns(true);
         $cache->expects('restoreLock')
             ->with('laravel_unique_job:TestJob:42', 'owner-token')
             ->returns($lock);
@@ -367,7 +365,7 @@ class CallQueuedHandlerTest extends TestCase
         $lock = Double::for(Lock::class)->strict();
         $lock->expects('forceRelease')->times($releases);
 
-        $cache = Double::for(Cache::class, LockProvider::class)->strict();
+        $cache = Double::for(Cache::class)->strict();
         $cache->allows('lock')->with('laravel_unique_job:TestJob:42')->returns($lock);
 
         $cacheFactory = Double::for(CacheFactory::class)->strict();
