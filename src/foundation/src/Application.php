@@ -914,13 +914,16 @@ class Application extends Container implements ApplicationContract, CachesConfig
      */
     public function runningConsoleCommand(string|array ...$commands): bool
     {
-        if (! $this->runningInConsole()) {
+        if (! $this->runningInConsole() || $commands === []) {
             return false;
         }
 
+        $first = $commands[array_key_first($commands)];
+        $list = is_array($first) ? $first : $commands;
+
         return in_array(
             ConsoleApplication::resolveCommandName(new ArgvInput),
-            is_array($commands[0] ?? null) ? $commands[0] : $commands,
+            $list,
             true
         );
     }
