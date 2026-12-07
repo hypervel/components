@@ -8,9 +8,7 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
-use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
-#[RequiresPhpExtension('pdo_pgsql')]
 class FulltextTest extends PostgresTestCase
 {
     protected function afterRefreshingDatabase(): void
