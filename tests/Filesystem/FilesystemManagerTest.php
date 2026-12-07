@@ -48,6 +48,7 @@ use League\Flysystem\FilesystemOperator;
 use League\Flysystem\GoogleCloudStorage\GoogleCloudStorageAdapter as FlysystemGcsAdapter;
 use League\Flysystem\Local\LocalFilesystemAdapter;
 use League\Flysystem\PathPrefixing\PathPrefixedAdapter;
+use League\Flysystem\PathTraversalDetected;
 use League\Flysystem\ReadOnly\ReadOnlyFilesystemAdapter;
 use League\Flysystem\UnableToReadFile;
 use League\Flysystem\UnableToWriteFile;
@@ -549,8 +550,12 @@ class FilesystemManagerTest extends TestCase
 
         $this->assertSame(
             'https://example.test/signed/file.txt',
-            $filesystem->disk('uploads')->temporaryUrl('file.txt', $expiration),
+            $filesystem->disk('uploads')->temporaryUrl('./file.txt', $expiration),
         );
+
+        $this->expectException(PathTraversalDetected::class);
+
+        $filesystem->disk('uploads')->temporaryUrl('../other/secret.txt', $expiration);
     }
 
     public function testNestedScopedLocalDiskUsesOriginalRoutePrefixes(): void
@@ -1373,6 +1378,10 @@ class FilesystemManagerTest extends TestCase
         $this->assertSame('primary/outer/primary.txt', $readThrough->temporaryUrl('primary.txt', $expiration));
         $this->assertSame('fallback/outer/fallback.txt', $readThrough->temporaryUrl('fallback.txt', $expiration));
         $this->assertSame(['url' => 'upload/outer/new.txt'], $readThrough->temporaryUploadUrl('new.txt', $expiration));
+
+        $this->expectException(PathTraversalDetected::class);
+
+        $readThrough->url('../secret.txt');
     }
 
     public function testReadThroughDisksUseTheirOwnUrlCallbacksBeforeRawAdapterHooks(): void

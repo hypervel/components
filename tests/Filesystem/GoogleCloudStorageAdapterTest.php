@@ -169,12 +169,21 @@ class GoogleCloudStorageAdapterTest extends TestCase
                 'storageApiUri' => 'https://cdn.example.com/storage',
             ])->url($path),
         );
+        $this->assertSame(
+            $this->adapter($client, ['bucket' => 'bucket', 'root' => 'tenant'])->url('avatars/1.jpg'),
+            $this->adapter($client, ['bucket' => 'bucket', 'root' => 'tenant'])->url('avatars//1.jpg'),
+        );
     }
 
     public function testReportsTemporaryUrlCapabilitiesAndCreatesTemporaryUploadUrls(): void
     {
         $expiration = new DateTimeImmutable('+5 minutes');
         $object = Double::for(StorageObject::class)->strict();
+        $object->expects('signedUrl')
+            ->with(Argument::same($expiration), [
+                'bucketBoundHostname' => 'https://cdn.example.com/storage',
+            ])
+            ->returns('https://cdn.example.com/storage/tenant/avatars/report.pdf?X-Goog-Signature=download');
         $object->expects('signedUrl')
             ->with(Argument::same($expiration), [
                 'version' => 'v4',
@@ -184,7 +193,7 @@ class GoogleCloudStorageAdapterTest extends TestCase
                 'method' => 'PUT',
                 'bucketBoundHostname' => 'https://cdn.example.com/storage',
             ])
-            ->returns('https://cdn.example.com/storage/tenant/report.pdf?X-Goog-Signature=signed');
+            ->returns('https://cdn.example.com/storage/tenant/avatars/report.pdf?X-Goog-Signature=signed');
         $object->expects('signedUrl')
             ->with(Argument::same($expiration), [
                 'version' => 'v4',
@@ -192,10 +201,10 @@ class GoogleCloudStorageAdapterTest extends TestCase
             ])
             ->returns('https://storage.googleapis.com/bucket/plain.txt?X-Goog-Signature=signed');
         $bucket = Double::for(Bucket::class)->strict();
-        $bucket->expects('object')->with('tenant/report.pdf')->returns($object);
+        $bucket->expects('object')->times(2)->with('tenant/avatars/report.pdf')->returns($object);
         $bucket->expects('object')->with('plain.txt')->returns($object);
         $client = Double::for(StorageClient::class)->strict();
-        $client->expects('bucket')->times(2)->with('bucket')->returns($bucket);
+        $client->expects('bucket')->times(3)->with('bucket')->returns($bucket);
         $adapter = $this->adapter($client, [
             'bucket' => 'bucket',
             'root' => 'tenant',
@@ -206,15 +215,19 @@ class GoogleCloudStorageAdapterTest extends TestCase
         $this->assertTrue($adapter->providesTemporaryUrls());
         $this->assertTrue($adapter->providesTemporaryUploadUrls());
         $this->assertSame(
+            'https://cdn.example.com/storage/tenant/avatars/report.pdf?X-Goog-Signature=download',
+            $adapter->temporaryUrl('avatars//report.pdf', $expiration),
+        );
+        $this->assertSame(
             [
-                'url' => 'https://cdn.example.com/storage/tenant/report.pdf?X-Goog-Signature=signed',
+                'url' => 'https://cdn.example.com/storage/tenant/avatars/report.pdf?X-Goog-Signature=signed',
                 'headers' => [
                     'x-goog-meta-source' => 'hypervel',
                     'Content-Type' => 'application/pdf',
                     'Content-MD5' => '1B2M2Y8AsgTpgAmY7PhCfg==',
                 ],
             ],
-            $adapter->temporaryUploadUrl('report.pdf', $expiration, [
+            $adapter->temporaryUploadUrl('avatars//report.pdf', $expiration, [
                 'contentType' => 'application/pdf',
                 'contentMd5' => '1B2M2Y8AsgTpgAmY7PhCfg==',
                 'headers' => ['x-goog-meta-source' => 'hypervel'],

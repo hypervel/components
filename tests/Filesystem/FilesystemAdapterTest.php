@@ -1759,6 +1759,10 @@ class FilesystemAdapterTest extends TestCase
             'https://example.org/storage/images/leading.txt',
             $filesystemAdapter->url('/leading.txt'),
         );
+        $this->assertSame(
+            'https://example.org/storage/images/avatars/1.jpg',
+            $filesystemAdapter->url('avatars//1.jpg'),
+        );
     }
 
     public function testFtpUrlsEncodeRawPathsWithAndWithoutAConfiguredBaseUrl(): void

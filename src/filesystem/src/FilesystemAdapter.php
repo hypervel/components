@@ -874,8 +874,10 @@ class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
      */
     public function url(string $path): string
     {
+        $path = $this->pathNormalizer->normalizePath($path);
+
         if (isset($this->config['prefix'])) {
-            $path = rtrim($this->config['prefix'], '/') . '/' . ltrim($path, '/');
+            $path = rtrim($this->config['prefix'], '/') . '/' . $path;
         }
 
         $adapter = $this->adapter;

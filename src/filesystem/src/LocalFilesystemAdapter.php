@@ -11,7 +11,6 @@ use Hypervel\Support\Traits\Conditionable;
 use RuntimeException;
 
 use function call_user_func;
-use function ltrim;
 use function str_replace;
 use function trim;
 
@@ -211,8 +210,10 @@ class LocalFilesystemAdapter extends FilesystemAdapter
      */
     protected function servingRoutePath(string $path): string
     {
+        $path = $this->pathNormalizer->normalizePath($path);
+
         return $this->servingRoutePrefix === ''
             ? $path
-            : $this->servingRoutePrefix . '/' . ltrim($path, '/');
+            : trim($this->servingRoutePrefix . '/' . $path, '/');
     }
 }

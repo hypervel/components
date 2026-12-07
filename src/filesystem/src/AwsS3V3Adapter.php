@@ -46,16 +46,18 @@ class AwsS3V3Adapter extends FilesystemAdapter
      */
     public function url(string $path): string
     {
+        $prefixedPath = $this->prefixer->prefixPath($this->pathNormalizer->normalizePath($path));
+
         // If an explicit base URL has been set on the disk configuration then we will use
         // it as the base URL instead of the default path. This allows the developer to
         // have full control over the base path for this filesystem's generated URLs.
         if (isset($this->config['url'])) {
-            return $this->concatPathToUrl($this->config['url'], $this->prefixer->prefixPath($path));
+            return $this->concatPathToUrl($this->config['url'], $prefixedPath);
         }
 
         return $this->client->getObjectUrl(
             $this->config['bucket'],
-            $this->prefixer->prefixPath($path)
+            $prefixedPath
         );
     }
 
@@ -82,7 +84,7 @@ class AwsS3V3Adapter extends FilesystemAdapter
     {
         $command = $this->client->getCommand('GetObject', array_merge([
             'Bucket' => $this->config['bucket'],
-            'Key' => $this->prefixer->prefixPath($path),
+            'Key' => $this->prefixer->prefixPath($this->pathNormalizer->normalizePath($path)),
         ], $options));
 
         $uri = $this->client->createPresignedRequest(
@@ -108,7 +110,7 @@ class AwsS3V3Adapter extends FilesystemAdapter
     {
         $command = $this->client->getCommand('PutObject', array_merge([
             'Bucket' => $this->config['bucket'],
-            'Key' => $this->prefixer->prefixPath($path),
+            'Key' => $this->prefixer->prefixPath($this->pathNormalizer->normalizePath($path)),
         ], $options));
 
         $signedRequest = $this->client->createPresignedRequest(

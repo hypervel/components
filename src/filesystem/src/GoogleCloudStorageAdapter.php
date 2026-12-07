@@ -42,7 +42,7 @@ class GoogleCloudStorageAdapter extends FilesystemAdapter
         $storageApiUri = Arr::get($this->config, 'storageApiUri')
             ?: static::DEFAULT_API_ENDPOINT . '/' . ltrim(Arr::get($this->config, 'bucket'), '/');
 
-        return $this->concatPathToUrl($storageApiUri, $this->prefixer->prefixPath($path));
+        return $this->concatPathToUrl($storageApiUri, $this->prefixer->prefixPath($this->pathNormalizer->normalizePath($path)));
     }
 
     /**
@@ -70,7 +70,7 @@ class GoogleCloudStorageAdapter extends FilesystemAdapter
             $options['bucketBoundHostname'] = Arr::get($this->config, 'storageApiUri');
         }
 
-        return $this->getBucket()->object($this->prefixer->prefixPath($path))->signedUrl($expiration, $options);
+        return $this->getBucket()->object($this->prefixer->prefixPath($this->pathNormalizer->normalizePath($path)))->signedUrl($expiration, $options);
     }
 
     /**
@@ -99,7 +99,7 @@ class GoogleCloudStorageAdapter extends FilesystemAdapter
         }
 
         return [
-            'url' => $this->getBucket()->object($this->prefixer->prefixPath($path))->signedUrl($expiration, $signingOptions),
+            'url' => $this->getBucket()->object($this->prefixer->prefixPath($this->pathNormalizer->normalizePath($path)))->signedUrl($expiration, $signingOptions),
             'headers' => $headers,
         ];
     }
