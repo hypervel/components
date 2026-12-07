@@ -964,7 +964,9 @@ function resolveDocblockTypes($method, $typeNode, int $depth = 1)
         }
 
         if ($typeNode instanceof ArrayShapeNode) {
-            return 'array';
+            $node = qualifyFacadeDocNode($method, $typeNode, []);
+
+            return $node === null ? 'array' : (new Printer)->print($node);
         }
 
         if ($typeNode instanceof ConditionalTypeForParameterNode) {

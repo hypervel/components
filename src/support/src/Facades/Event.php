@@ -27,7 +27,7 @@ use function in_array;
  * @method static bool hasWildcardListeners(string $eventName)
  * @method static void listen(\Closure|\Hypervel\Events\QueuedClosure|array|string $events, object|array|string|null $listener = null)
  * @method static void macro(string $name, callable|object $macro)
- * @method static \Closure makeListener(array|object|string $listener, bool $wildcard = false)
+ * @method static \Closure makeListener(array{class-string|object, string}|object|string $listener, bool $wildcard = false)
  * @method static void mixin(object $mixin, bool $replace = true)
  * @method static void observe(array|string $events, object|array|string $observer)
  * @method static void push(string $event, mixed $payload = [])

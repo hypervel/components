@@ -249,6 +249,7 @@ class Builder
     /**
      * Get the names of the tables that belong to the connection.
      *
+     * @param null|string|string[] $schema
      * @return list<string>
      */
     public function getTableListing(array|string|null $schema = null, bool $schemaQualified = true): array
@@ -262,6 +263,7 @@ class Builder
     /**
      * Get the views that belong to the connection.
      *
+     * @param null|string|string[] $schema
      * @return list<array{name: string, schema: null|string, schema_qualified_name: string, definition: string}>
      */
     public function getViews(array|string|null $schema = null): array
@@ -274,6 +276,7 @@ class Builder
     /**
      * Get the user-defined types that belong to the connection.
      *
+     * @param null|string|string[] $schema
      * @return list<array{name: string, schema: string, schema_qualified_name: string, type: string, category: string, implicit: bool}>
      */
     public function getTypes(array|string|null $schema = null): array

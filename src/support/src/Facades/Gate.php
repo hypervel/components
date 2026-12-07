@@ -16,7 +16,7 @@ use Hypervel\Contracts\Auth\Access\Gate as GateContract;
  * @method static \Hypervel\Auth\Access\Gate before(callable $callback)
  * @method static bool check(iterable<array-key, string|\UnitEnum>|string|\UnitEnum $abilities, mixed $arguments = [])
  * @method static \Hypervel\Auth\Access\Gate defaultDenialResponse(\Hypervel\Auth\Access\Response $response)
- * @method static \Hypervel\Auth\Access\Gate define(\UnitEnum|string $ability, array|callable|string $callback)
+ * @method static \Hypervel\Auth\Access\Gate define(\UnitEnum|string $ability, array{class-string, string}|callable|string $callback)
  * @method static bool denies(iterable<array-key, string|\UnitEnum>|string|\UnitEnum $ability, mixed $arguments = [])
  * @method static \Hypervel\Auth\Access\Response denyAsNotFound(string|null $message = null, string|int|null $code = null)
  * @method static \Hypervel\Auth\Access\Response denyIf(mixed $condition, string|null $message = null, string|int|null $code = null)

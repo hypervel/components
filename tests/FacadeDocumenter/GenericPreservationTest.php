@@ -561,4 +561,68 @@ class GenericPreservationTest extends FacadeDocumenterTestCase
         $this->assertStringContainsString('@method static mixed unknownGeneric()', $contents);
         $this->assertStringNotContainsString('mixed<', $contents);
     }
+
+    public function testArrayShapesOnNonTemplatedMethodsArePreservedUnlessUnresolvable(): void
+    {
+        $this->writeAppFile('Generic/ArrayShapes/Proxy.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            namespace App\Generic\ArrayShapes;
+
+            use DateTimeImmutable as Date;
+
+            /**
+             * @template TClass
+             */
+            class Proxy
+            {
+                /**
+                 * @param array{class-string, string}|callable|string $callback
+                 * @return array{date: Date, count: int}
+                 */
+                public function define(array|callable|string $callback): array
+                {
+                    return ['date' => new Date, 'count' => 1];
+                }
+
+                /**
+                 * @return array{item: TClass}
+                 */
+                public function templatedShape(): array
+                {
+                    return [];
+                }
+            }
+            PHP);
+        $this->writeAppFile('Generic/ArrayShapes/Facade.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            namespace App\Generic\ArrayShapes;
+
+            /**
+             * @see Proxy
+             */
+            class Facade
+            {
+            }
+            PHP);
+
+        $facade = 'App\Generic\ArrayShapes\Facade';
+        $process = $this->runDocumenter([$facade]);
+        $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput() . $process->getOutput());
+        $contents = $this->appFileContents($facade);
+
+        $this->assertStringContainsString(
+            '@method static array{date: \DateTimeImmutable, count: int} define(array{class-string, string}|callable|string $callback)',
+            $contents,
+        );
+        $this->assertStringContainsString(
+            '@method static array templatedShape()',
+            $contents,
+        );
+    }
 }
