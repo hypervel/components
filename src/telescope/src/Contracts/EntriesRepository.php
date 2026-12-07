@@ -6,6 +6,7 @@ namespace Hypervel\Telescope\Contracts;
 
 use Hypervel\Support\Collection;
 use Hypervel\Telescope\EntryResult;
+use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Storage\EntryQueryOptions;
 
 interface EntriesRepository
@@ -24,6 +25,8 @@ interface EntriesRepository
 
     /**
      * Store the given entries.
+     *
+     * @param Collection<array-key, IncomingEntry> $entries
      */
     public function store(Collection $entries): void;
 

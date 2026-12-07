@@ -1337,7 +1337,7 @@ trait EnumeratesValues
     /**
      * Determine if the given items are traversed lazily and so may yield the same key more than once.
      *
-     * @phpstan-assert-if-true =Traversable $items
+     * @phpstan-assert-if-true =Traversable<array-key, mixed> $items
      */
     protected function mayRepeatKeys(mixed $items): bool
     {
@@ -1413,8 +1413,10 @@ trait EnumeratesValues
 
     /**
      * Get a value retrieving callback.
+     *
+     * @param null|array<array-key, int|string>|callable|int|string $value
      */
-    protected function valueRetriever(callable|int|string|null $value): callable
+    protected function valueRetriever(array|callable|int|string|null $value): callable
     {
         if ($this->useAsCallable($value)) {
             return $value;

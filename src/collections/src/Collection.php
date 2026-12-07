@@ -551,7 +551,10 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function flip(): Collection
     {
-        return $this->newInstance(array_flip($this->items));
+        /** @var array<array-key, TKey> $flipped */
+        $flipped = array_flip($this->items);
+
+        return $this->newInstance($flipped);
     }
 
     /**
@@ -639,7 +642,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @TODO Remove repeated generic tags once PHPStan correctly inherits method templates.
      * @template TNewKey of array-key|null|UnitEnum|BaseStringable
      *
-     * @param array|(callable(TValue, TKey): TNewKey)|string $keyBy
+     * @param array<array-key, int|string>|(callable(TValue, TKey): TNewKey)|string $keyBy
      * @return static<($keyBy is (array|string) ? array-key : (TNewKey is array-key ? TNewKey : (TNewKey is (null|BaseStringable) ? string : array-key))), TValue>
      */
     #[Override]
@@ -707,6 +710,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             return implode($glue ?? '', $this->map($value)->all());
         }
 
+        /** @var null|string $value */
         $first = $this->first();
 
         if (is_array($first) || (is_object($first) && ! $first instanceof Stringable)) {
@@ -971,7 +975,10 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function combine(mixed $values): static
     {
-        return $this->newInstance(array_combine($this->all(), $this->getArrayableValues($values)));
+        /** @var array<(TValue is array-key ? TValue : array-key), TCombineValue> $combined */
+        $combined = array_combine($this->all(), $this->getArrayableValues($values));
+
+        return $this->newInstance($combined);
     }
 
     /**

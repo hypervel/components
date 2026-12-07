@@ -47,6 +47,7 @@ use function escapeshellarg;
 use function fgets;
 use function file_exists;
 use function file_put_contents;
+use function function_exists;
 use function fwrite;
 use function hash;
 use function hrtime;
@@ -443,17 +444,28 @@ class SshIntegrationTest extends TestCase
     }
 
     /**
-     * Assert read timeout means no command output for the configured period.
+     * Assert a silent command times out and stops on a signal-capable server.
      */
     public function testItTimesOutWhenACommandProducesNoOutput(): void
     {
-        $this->expectException(TimeoutException::class);
-        $this->expectExceptionMessage('The SSH command produced no output for 1 seconds.');
+        $directory = escapeshellarg($this->sshRemoteDirectory);
 
-        $this->sshConnection()
-            ->withoutHostKeyVerification()
-            ->readTimeout(1)
-            ->run('sleep 3; printf late');
+        try {
+            $this->sshConnection()
+                ->withoutHostKeyVerification()
+                ->readTimeout(1)
+                ->run("cd {$directory} && echo \$\$ > command.pid && exec sleep 15");
+            $this->fail('Expected the silent command to time out.');
+        } catch (TimeoutException $exception) {
+            $this->assertSame('The SSH command produced no output for 1 seconds.', $exception->getMessage());
+        }
+
+        if ($this->usesSshFixture() && function_exists('ssh2_send_signal')) {
+            $this->assertTrue($this->sshFixtureConnection()->run(
+                "cd {$directory} && read -r pid < command.pid || exit 1; "
+                . 'for attempt in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$pid" 2>/dev/null || exit 0; sleep 0.1; done; exit 1',
+            )->successful(), 'The timed-out command is still running on the server.');
+        }
     }
 
     /**

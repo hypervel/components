@@ -875,6 +875,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a "between" having clause.
+     *
+     * @param array{type: string, column: string, values: array<int, mixed>, boolean: string, not: bool} $having
      */
     protected function compileHavingBetween(array $having): string
     {

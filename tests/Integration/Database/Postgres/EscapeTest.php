@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Database\Postgres;
 
-use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use RuntimeException;
 
 use function hex2bin;
 
-#[RequiresPhpExtension('pdo_pgsql')]
 class EscapeTest extends PostgresTestCase
 {
     public function testEscapeInt(): void

@@ -237,7 +237,7 @@ exit(0);
 /**
  * Handle the uncaught exceptions.
  */
-function exceptionHandler(Throwable $exception)
+function exceptionHandler(Throwable $exception): never
 {
     fwrite(STDERR, (string) $exception . PHP_EOL);
     exit(1);
@@ -245,10 +245,8 @@ function exceptionHandler(Throwable $exception)
 
 /**
  * Log the given message when running with --verbose.
- *
- * @param string $message
  */
-function debug($message)
+function debug(string $message): void
 {
     global $verbose;
 

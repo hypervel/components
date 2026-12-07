@@ -96,6 +96,11 @@ class NamedType extends Type
 
     /**
      * Find the declared type accepted by a base type.
+     *
+     * @template T of object
+     *
+     * @param class-string<T>|string $class
+     * @return ($class is class-string<T> ? null|class-string<T> : ?string)
      */
     public function findAcceptedTypeForBaseType(string $class): ?string
     {

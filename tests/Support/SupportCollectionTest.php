@@ -4340,6 +4340,20 @@ class SupportCollectionTest extends TestCase
     }
 
     #[DataProvider('collectionClassProvider')]
+    public function testKeyByArrayPath(string $collection): void
+    {
+        $data = new $collection([
+            ['user' => ['id' => 'a'], 'name' => 'Alice'],
+            ['user' => ['id' => 'b'], 'name' => 'Bob'],
+        ]);
+
+        $this->assertSame([
+            'a' => ['user' => ['id' => 'a'], 'name' => 'Alice'],
+            'b' => ['user' => ['id' => 'b'], 'name' => 'Bob'],
+        ], $data->keyBy(['user', 'id'])->all());
+    }
+
+    #[DataProvider('collectionClassProvider')]
     public function testKeyByBackedEnum($collection): void
     {
         $data = new $collection([

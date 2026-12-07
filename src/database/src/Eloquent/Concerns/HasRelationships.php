@@ -486,6 +486,8 @@ trait HasRelationships
     /**
      * Retrieve the actual class name for a given morph class.
      *
+     * @return class-string<Model>
+     *
      * @throws ClassMorphViolationException
      */
     public static function getActualClassNameForMorph(string|int $class): string
@@ -500,7 +502,10 @@ trait HasRelationships
             throw new ClassMorphViolationException((string) $class);
         }
 
-        return (string) $class;
+        /** @var class-string<Model> $resolved */
+        $resolved = (string) $class;
+
+        return $resolved;
     }
 
     /**

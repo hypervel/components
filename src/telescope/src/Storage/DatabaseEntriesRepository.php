@@ -150,6 +150,8 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
 
     /**
      * Store the given array of entries.
+     *
+     * @param Collection<array-key, IncomingEntry> $entries
      */
     public function store(Collection $entries): void
     {
@@ -170,7 +172,7 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
                 $entry->content = $this->encodeContent($content);
 
                 return $entry->toArray();
-            })->toArray());
+            })->all());
         });
 
         $this->storeTags($entries->pluck('tags', 'uuid'));
@@ -207,6 +209,8 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
 
     /**
      * Store the given array of exception entries.
+     *
+     * @param Collection<array-key, IncomingEntry> $exceptions
      */
     protected function storeExceptions(Collection $exceptions): void
     {

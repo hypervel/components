@@ -281,7 +281,7 @@ class ModelInspector
     /**
      * Get the collection class being used by the model.
      *
-     * @return class-string<Collection<array-key, Model>>
+     * @return class-string<Collection<*, *>>
      */
     protected function getCollectedBy(Model $model): string
     {
@@ -291,7 +291,7 @@ class ModelInspector
     /**
      * Get the builder class being used by the model.
      *
-     * @return class-string<Builder<Model>>
+     * @return class-string<Builder<*>>
      */
     protected function getBuilder(Model $model): string
     {

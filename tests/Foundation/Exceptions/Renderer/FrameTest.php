@@ -82,8 +82,8 @@ class FrameTest extends TestCase
         ];
     }
 
-    // REMOVED: test_it_normalizes_file_path_on_windows - Swoole doesn't run on Windows
-    // REMOVED: windowsFileDataProvider - Swoole doesn't run on Windows
+    // REMOVED: test_it_normalizes_file_path_on_windows - covers native Windows only
+    // REMOVED: windowsFileDataProvider - covers native Windows only
 
     #[DataProvider('unixIsFromVendorDataProvider')]
     public function testItDeterminesIfFrameIsFromVendorOnUnix(array $frameData, string $basePath, bool $expected): void
@@ -129,8 +129,8 @@ class FrameTest extends TestCase
         ];
     }
 
-    // REMOVED: test_it_determines_if_frame_is_from_vendor_on_windows - Swoole doesn't run on Windows
-    // REMOVED: windowsIsFromVendorDataProvider - Swoole doesn't run on Windows
+    // REMOVED: test_it_determines_if_frame_is_from_vendor_on_windows - covers native Windows only
+    // REMOVED: windowsIsFromVendorDataProvider - covers native Windows only
 
     public function testGeneratedProxyFramesAreClassifiedByTheirSourceFile(): void
     {

@@ -131,7 +131,7 @@ class JsonResponse extends BaseJsonResponse implements Transient
      * @throws InvalidArgumentException
      */
     #[Override]
-    public function setData($data = []): static
+    public function setData(mixed $data = []): static
     {
         $this->original = $data;
 
@@ -173,9 +173,9 @@ class JsonResponse extends BaseJsonResponse implements Transient
      * Set the JSON encoding options.
      */
     #[Override]
-    public function setEncodingOptions($options): static
+    public function setEncodingOptions(int $options): static
     {
-        $this->encodingOptions = (int) $options;
+        $this->encodingOptions = $options;
 
         return $this->setData($this->getData());
     }

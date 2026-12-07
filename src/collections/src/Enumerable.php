@@ -473,7 +473,7 @@ interface Enumerable extends Arrayable, Countable, IteratorAggregate, Jsonable, 
      *
      * @template TNewKey of array-key|null|UnitEnum|BaseStringable
      *
-     * @param array|(callable(TValue, TKey): TNewKey)|string $keyBy
+     * @param array<array-key, int|string>|(callable(TValue, TKey): TNewKey)|string $keyBy
      * @return static<($keyBy is (array|string) ? array-key : (TNewKey is array-key ? TNewKey : (TNewKey is (null|BaseStringable) ? string : array-key))), TValue>
      */
     public function keyBy(callable|array|string $keyBy): static;

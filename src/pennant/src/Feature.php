@@ -36,7 +36,7 @@ use Hypervel\Support\Facades\Facade;
  * @method static mixed instance(\UnitEnum|string $name)
  * @method static bool isResolverValidForScope(callable|string $resolver, mixed $scope)
  * @method static void macro(string $name, callable|object $macro)
- * @method static mixed macroCall(string $method, array $parameters)
+ * @method static mixed macroCall(string $method, array<array-key, mixed> $parameters)
  * @method static void mixin(object $mixin, bool $replace = true)
  * @method static string name(\UnitEnum|string $feature)
  * @method static array<string, mixed> nameMap()

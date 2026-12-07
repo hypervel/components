@@ -34,6 +34,21 @@ use function sprintf;
 use function str_contains;
 use function trim;
 
+/**
+ * @phpstan-type CompiledRouteAttributes array{
+ *     methods: array<array-key, string>,
+ *     uri: string,
+ *     action: array<string, mixed>,
+ *     fallback: bool,
+ *     defaults: array<string, mixed>,
+ *     wheres: array<string, string>,
+ *     bindingFields: array<string, string>,
+ *     lockSeconds?: ?int,
+ *     waitSeconds?: ?int,
+ *     readOnlySession: bool,
+ *     withTrashed?: bool,
+ * }
+ */
 class CompiledRouteCollection extends AbstractRouteCollection
 {
     /**
@@ -43,6 +58,8 @@ class CompiledRouteCollection extends AbstractRouteCollection
 
     /**
      * An array of the route attributes keyed by name.
+     *
+     * @var array<array-key, CompiledRouteAttributes>
      */
     protected array $attributes = [];
 
@@ -136,6 +153,9 @@ class CompiledRouteCollection extends AbstractRouteCollection
 
     /**
      * Create a new CompiledRouteCollection instance.
+     *
+     * @param array<int, mixed> $compiled
+     * @param array<array-key, CompiledRouteAttributes> $attributes
      */
     public function __construct(array $compiled, array $attributes)
     {
@@ -645,6 +665,8 @@ class CompiledRouteCollection extends AbstractRouteCollection
 
     /**
      * Resolve an array of attributes to a Route instance.
+     *
+     * @param CompiledRouteAttributes $attributes
      */
     protected function newRoute(array $attributes): Route
     {

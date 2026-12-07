@@ -44,6 +44,8 @@ use function strtolower;
 /**
  * Unlike Laravel, this declares no `@mixin Builder`: Builder is its only user, and the bare mixin made
  * PHPStan accept on every builder whatever the builder of an unknown model accepts.
+ *
+ * @template TModel of Model
  */
 trait QueriesRelationships
 {
@@ -252,6 +254,7 @@ trait QueriesRelationships
     public function hasMorph(MorphTo|string $relation, string|array $types, string $operator = '>=', ExpressionContract|int $count = 1, string $boolean = 'and', ?Closure $callback = null): static
     {
         if (is_string($relation)) {
+            /** @var MorphTo<TRelatedModel, *> $relation */
             $relation = $this->getRelationWithoutConstraints($relation);
         }
 
@@ -269,7 +272,6 @@ trait QueriesRelationships
             });
 
         if ($types === ['*']) {
-            // @phpstan-ignore method.notFound (getMorphType exists on MorphTo, not base Relation)
             $types = $this->model->newModelQuery()->distinct()->pluck($relation->getMorphType())
                 ->filter()
                 ->map(fn ($item) => enum_value($item))
@@ -285,6 +287,7 @@ trait QueriesRelationships
         }
 
         return $this->where(function ($query) use ($relation, $callback, $operator, $count, $types, $checkMorphNull) {
+            /** @var array<int, class-string<Model>> $types */
             foreach ($types as $type) {
                 $query->orWhere(function ($query) use ($relation, $callback, $operator, $count, $type) {
                     $belongsTo = $this->getBelongsToRelation($relation, $type);
@@ -295,7 +298,6 @@ trait QueriesRelationships
                         };
                     }
 
-                    // @phpstan-ignore method.notFound (getMorphType exists on MorphTo, not base Relation)
                     $query->where($this->qualifyColumn($relation->getMorphType()), '=', (new $type)->getMorphClass())
                         ->whereHas($belongsTo, $callback, $operator, $count);
                 });
@@ -318,11 +320,10 @@ trait QueriesRelationships
      * Get the BelongsTo relationship for a single polymorphic type.
      *
      * @template TRelatedModel of Model
-     * @template TDeclaringModel of Model
      *
-     * @param  MorphTo<*, TDeclaringModel>  $relation
+     * @param MorphTo<*, *> $relation
      * @param class-string<TRelatedModel> $type
-     * @return BelongsTo<TRelatedModel, TDeclaringModel>
+     * @return BelongsTo<TRelatedModel, TModel>
      */
     protected function getBelongsToRelation(MorphTo $relation, string $type): BelongsTo
     {
@@ -338,7 +339,6 @@ trait QueriesRelationships
 
         $belongsTo->getQuery()->mergeConstraintsFrom($relation->getQuery());
 
-        // @phpstan-ignore return.type (TModel IS TDeclaringModel in this context)
         return $belongsTo;
     }
 

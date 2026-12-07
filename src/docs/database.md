@@ -79,17 +79,17 @@ If your application uses `NO_BACKSLASH_ESCAPES`, include it here instead of rely
 <a name="emulated-prepares"></a>
 #### Emulated Prepares
 
-MySQL, MariaDB, and PostgreSQL connections emulate prepared statements by default. Hypervel prepares a query, runs it once, and discards it, so a separate prepare on the server adds a network round trip to each prepared query. With emulation, PDO quotes the bound values itself and sends the finished query in one round trip:
+MySQL and MariaDB connections emulate prepared statements by default. Hypervel prepares a query, runs it once, and discards it, so a separate prepare on the server adds a network round trip to each prepared query. With emulation, PDO quotes the bound values itself and sends the finished query in one round trip:
 
 ```php
 'emulate_prepares' => (bool) env('DB_EMULATE_PREPARES', true),
 ```
 
-We recommend leaving this option enabled. If you need server-side prepared statements, set it to `false` on the connection. These connections also emulate prepares when the option is omitted, and a `PDO::ATTR_EMULATE_PREPARES` value in the connection's `options` array takes precedence over it. SQLite runs in-process, so there is no round trip to save.
+We recommend leaving this option enabled for MySQL and MariaDB. If you need server-side prepared statements, set it to `false` on the connection. These connections also emulate prepares when the option is omitted, and a `PDO::ATTR_EMULATE_PREPARES` value in the connection's `options` array takes precedence over it. SQLite runs in-process, so there is no round trip to save.
 
-PostgreSQL connections bind boolean values to suit the configured mode. If a custom connector uses server-side prepares, set this option to `false` on the connection as well, including in any `read` or `write` configuration that differs.
+PostgreSQL connections do not emulate prepares. PDO sends each query with its bound values in one round trip without creating a prepared statement on the server, so these connections also work with transaction poolers such as PgBouncer. To emulate prepares on a PostgreSQL connection, set `emulate_prepares` to `true`. If a custom PostgreSQL connector enables emulation only through its default PDO options, also set `emulate_prepares` to `true` on the connection, including in any `read` or `write` configuration that differs.
 
-When emulating, MySQL 8.0.16 and later throw an exception if a bound string that is not a valid date is compared with a date column, instead of matching no rows. PostgreSQL rejects such values with or without emulation. Validate date input before using it in a query.
+When emulating, MySQL 8.0.16 and later throw an exception if a bound string that is not a valid date is compared with a date column, instead of matching no rows. Validate date input before using it in a query.
 
 <a name="sqlite-configuration"></a>
 #### SQLite Configuration

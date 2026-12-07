@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace Hypervel\Types\Builder;
 
+use Closure;
 use Hypervel\Contracts\Database\Query\Expression;
+use Hypervel\Database\Eloquent\Attributes\CollectedBy;
 use Hypervel\Database\Eloquent\Builder;
+use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\HasBuilder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Database\Eloquent\Relations\HasMany;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Database\Query\Builder as QueryBuilder;
+use Hypervel\Support\Collection as BaseCollection;
 
 use function PHPStan\Testing\assertType;
 
@@ -283,6 +287,41 @@ function test(
     assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Types\Builder\User>', $query->pipe(fn () => null));
     assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Types\Builder\User>', $query->pipe(fn ($query) => $query));
     assertType('5', $query->pipe(fn ($query) => 5));
+}
+
+/**
+ * @param Builder<User> $query
+ * @param Builder<CollectedUser> $collectedQuery
+ * @param Closure(BaseCollection<int, string>): void $pluckCallback
+ */
+function testAfterQuery(Builder $query, Builder $collectedQuery, Closure $pluckCallback): void
+{
+    assertType(
+        'Hypervel\Database\Eloquent\Builder<Hypervel\Types\Builder\User>',
+        $query->afterQuery(function (EloquentCollection $users): void {
+            $users->makeHidden('password');
+        })
+    );
+    assertType(
+        'Hypervel\Database\Eloquent\Builder<Hypervel\Types\Builder\CollectedUser>',
+        $collectedQuery->afterQuery(function (CollectedUsers $users): void {
+            $users->makeHidden('password');
+        })
+    );
+    assertType(
+        'Hypervel\Database\Eloquent\Builder<Hypervel\Types\Builder\User>',
+        $query->afterQuery($pluckCallback)
+    );
+}
+
+#[CollectedBy(CollectedUsers::class)]
+class CollectedUser extends Model
+{
+}
+
+/** @extends EloquentCollection<array-key, CollectedUser> */
+final class CollectedUsers extends EloquentCollection
+{
 }
 
 enum Ability

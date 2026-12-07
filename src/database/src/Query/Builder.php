@@ -288,7 +288,7 @@ class Builder implements BuilderContract
     /**
      * The callbacks that should be invoked after retrieving data from the database.
      *
-     * @var array<Closure(Collection<TKey, TValue>): (Collection<TKey, TValue>|void)>
+     * @var list<Closure>
      */
     protected array $afterQueryCallbacks = [];
 
@@ -3428,7 +3428,6 @@ class Builder implements BuilderContract
     /**
      * Register a closure to be invoked after the query is executed.
      *
-     * @param Closure(Collection<TKey, TValue>): (Collection<TKey, TValue>|void) $callback
      * @return $this
      */
     public function afterQuery(Closure $callback): static
@@ -3441,8 +3440,12 @@ class Builder implements BuilderContract
     /**
      * Invoke the "after query" modification callbacks.
      *
-     * @param Collection<TKey, TValue> $result
-     * @return Collection<TKey, TValue>
+     * A callback that replaces the collection type owns the resulting type change.
+     *
+     * @template TCollection of Collection
+     *
+     * @param TCollection $result
+     * @return TCollection
      */
     public function applyAfterQueryCallbacks(Collection $result): Collection
     {

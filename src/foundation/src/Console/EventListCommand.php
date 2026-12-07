@@ -49,7 +49,7 @@ class EventListCommand extends Command
     /**
      * Execute the console command.
      */
-    public function handle()
+    public function handle(): void
     {
         $events = $this->getEvents()->sortKeys();
 

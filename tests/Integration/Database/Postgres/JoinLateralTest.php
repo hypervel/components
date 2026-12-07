@@ -8,9 +8,7 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
-use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
-#[RequiresPhpExtension('pdo_pgsql')]
 class JoinLateralTest extends PostgresTestCase
 {
     protected function afterRefreshingDatabase(): void

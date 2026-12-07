@@ -175,6 +175,8 @@ The `ssh.max_pooled_sessions` option limits the number of pooled SSH sessions in
 
 Idle and lifetime limits are checked when a pooled connection is borrowed. The pool profile's `heartbeat_interval` controls remote health checks; `heartbeat_timeout` limits how long each check may take. Set `heartbeat_interval`, `max_idle_time`, or `max_lifetime` to `null` to disable that check. Warm borrows make no extra network request until a heartbeat is due.
 
+For SFTP-only endpoints that reject commands, set `heartbeat_interval` to `null`. The heartbeat opens a command channel to check that the server responds.
+
 SSH pools do not support `idle_check_interval` because health checks require an active checkout. Leave it unset or set it to `null`.
 
 <a name="algorithm-policy"></a>
@@ -209,6 +211,8 @@ For user input or interpolated values, use the command builder:
 ```php
 $ssh->command('systemctl')->arg('restart')->arg($service)->run();
 ```
+
+If a timeout, cancellation, or exception interrupts a running command, Hypervel asks the server to stop it with `TERM` when Swoole is built with libssh2 1.11 or newer. Check `command_signals` in `Ssh::doctor()->report()` to see whether your build supports this. The server or command can ignore the signal.
 
 <a name="command-results"></a>
 ### Command Results

@@ -77,9 +77,14 @@ class AsEncryptedCollection implements Castable
                     $this->arguments[1] = Str::parseCallback($this->arguments[1]);
                 }
 
-                return is_callable($this->arguments[1])
-                    ? $instance->map($this->arguments[1])
-                    : $instance->mapInto($this->arguments[1][0]);
+                if (is_callable($this->arguments[1])) {
+                    return $instance->map($this->arguments[1]);
+                }
+
+                /** @var class-string $mapInto */
+                $mapInto = $this->arguments[1][0];
+
+                return $instance->mapInto($mapInto);
             }
 
             /**

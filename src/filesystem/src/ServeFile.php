@@ -42,15 +42,14 @@ class ServeFile
                 'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; sandbox",
             ];
 
-            return tap(
-                // @phpstan-ignore method.notFound (the contract omits adapter response methods, which every shipped disk provides)
-                $disk->serve($request, $path, headers: $headers),
-                function (Response $response) use ($headers): void {
-                    if (! $response->headers->has('Content-Security-Policy')) {
-                        $response->headers->replace($headers);
-                    }
-                }
-            );
+            // @phpstan-ignore method.notFound (the contract omits adapter response methods, which every shipped disk provides)
+            $response = $disk->serve($request, $path, headers: $headers);
+
+            if (! $response->headers->has('Content-Security-Policy')) {
+                $response->headers->replace($headers);
+            }
+
+            return $response;
         } catch (PathTraversalDetected) {
             abort(404);
         }

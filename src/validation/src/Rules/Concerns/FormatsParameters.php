@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Validation\Rules\Concerns;
 
 use Hypervel\Support\Number;
+use Stringable;
 
 use function array_map;
 use function array_shift;
@@ -31,6 +32,7 @@ trait FormatsParameters
     /**
      * Format conditional comparison values without rounding floats.
      *
+     * @param array<array-key, null|bool|float|int|string> $values
      * @return list<string>
      */
     protected function formatConditionalValues(array $values): array
@@ -46,6 +48,8 @@ trait FormatsParameters
 
     /**
      * Format parameters for a legacy validation rule string.
+     *
+     * @param array<array-key, null|bool|float|int|string|Stringable> $parameters
      */
     protected function formatParameters(array $parameters): string
     {

@@ -1500,6 +1500,8 @@ class Container implements ContainerContract
 
     /**
      * Get the concrete type for a given abstract.
+     *
+     * @return (Closure(static, array<array-key, mixed>): mixed)|string
      */
     protected function getConcrete(string $abstract): mixed
     {
@@ -1519,6 +1521,8 @@ class Container implements ContainerContract
 
     /**
      * Get the concrete binding for an abstract from the BindWhen or Bind attributes.
+     *
+     * @return (Closure(static, array<array-key, mixed>): mixed)|string
      */
     protected function getConcreteBindingFromAttributes(string $abstract): mixed
     {
@@ -1774,10 +1778,11 @@ class Container implements ContainerContract
      * dependencies are still resolved via the container.
      *
      * @template TClass of object
+     * @template TResult
      *
-     * @param class-string<TClass>|Closure(static, array): TClass $concrete
+     * @param class-string<TClass>|(Closure(static, array<array-key, mixed>): TResult)|string $concrete
      * @param array<string, mixed> $parameters
-     * @return ($concrete is class-string<TClass> ? TClass : mixed)
+     * @return ($concrete is class-string<TClass> ? TClass : ($concrete is Closure ? TResult : mixed))
      *
      * @throws BindingResolutionException
      * @throws CircularDependencyException
@@ -1847,9 +1852,10 @@ class Container implements ContainerContract
      * Instantiate a concrete instance of the given type.
      *
      * @template TClass of object
+     * @template TResult
      *
-     * @param class-string<TClass>|Closure(static, array): TClass $concrete
-     * @return TClass
+     * @param class-string<TClass>|(Closure(static, array<array-key, mixed>): TResult)|string $concrete
+     * @return ($concrete is class-string<TClass> ? TClass : ($concrete is Closure ? TResult : mixed))
      *
      * @throws BindingResolutionException
      * @throws CircularDependencyException
@@ -1912,6 +1918,7 @@ class Container implements ContainerContract
         }
 
         // Arguments go through the native invoker so scalars convert as they do in Laravel.
+        /** @var class-string $concrete */
         $instance = $instances === []
             ? new $concrete
             : NativeInvoker::construct($concrete, $instances);
@@ -1928,6 +1935,8 @@ class Container implements ContainerContract
 
     /**
      * Build a concrete as part of container resolution.
+     *
+     * @param (Closure(static, array<array-key, mixed>): mixed)|string $concrete
      */
     protected function buildForResolution(
         Closure|string $concrete,

@@ -19,6 +19,8 @@ trait Macroable
 {
     /**
      * The registered string macros.
+     *
+     * @var array<string, callable|object>
      */
     protected static array $macros = [];
 
@@ -81,6 +83,8 @@ trait Macroable
     /**
      * Dynamically handle calls to the class.
      *
+     * @param array<array-key, mixed> $parameters
+     *
      * @throws BadMethodCallException if the macro does not exist
      * @throws Throwable if the macro throws
      */
@@ -106,6 +110,8 @@ trait Macroable
 
     /**
      * Dynamically handle calls to the class.
+     *
+     * @param array<array-key, mixed> $parameters
      *
      * @throws BadMethodCallException if the macro does not exist
      * @throws Throwable if the macro throws

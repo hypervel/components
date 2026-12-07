@@ -93,7 +93,10 @@ use function substr;
  */
 class Builder implements BuilderContract
 {
-    /** @use BuildsQueries<int, TModel> */
+    /**
+     * @use BuildsQueries<int, TModel>
+     * @use QueriesRelationships<TModel>
+     */
     use BuildsQueries, ForwardsCalls, QueriesRelationships {
         BuildsQueries::sole as baseSole;
     }

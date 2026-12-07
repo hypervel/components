@@ -21,17 +21,31 @@ class PostgresConnector extends Connector implements ConnectorInterface
     use ParsesSearchPath;
 
     /**
+     * The value of Pdo\Pgsql::ATTR_DISABLE_PREPARES.
+     *
+     * Swoole doesn't define Pdo\Pgsql unless ext-pdo_pgsql is loaded, and
+     * PDO::PGSQL_ATTR_DISABLE_PREPARES is deprecated on PHP 8.5.
+     *
+     * @TODO Replace with Pdo\Pgsql::ATTR_DISABLE_PREPARES once Hypervel requires a Swoole
+     * release containing https://github.com/swoole/swoole-src/pull/6513.
+     */
+    private const int ATTR_DISABLE_PREPARES = 1000;
+
+    /**
      * The default PDO connection options.
      *
-     * Unlike Laravel, prepares are emulated: a prepared query is run once and discarded,
-     * so a server-side prepare only adds a round trip.
+     * Unlike Laravel, server-side named prepares are disabled so PDO runs
+     * parameterized queries via PQexecParams: one round trip, no named
+     * statements on the server (so transaction poolers work), and server-side
+     * parameter type inference.
      */
     protected array $options = [
         PDO::ATTR_CASE => PDO::CASE_NATURAL,
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_ORACLE_NULLS => PDO::NULL_NATURAL,
         PDO::ATTR_STRINGIFY_FETCHES => false,
-        PDO::ATTR_EMULATE_PREPARES => true,
+        PDO::ATTR_EMULATE_PREPARES => false,
+        self::ATTR_DISABLE_PREPARES => true,
     ];
 
     /**

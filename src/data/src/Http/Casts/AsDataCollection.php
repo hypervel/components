@@ -18,6 +18,7 @@ class AsDataCollection implements CastsRequestInput, RequestCastable
      * Create a FormRequest data collection cast.
      *
      * @param class-string<BaseData> $dataClass
+     * @param 'array'|class-string $into
      */
     public function __construct(
         protected readonly string $dataClass,
@@ -34,6 +35,7 @@ class AsDataCollection implements CastsRequestInput, RequestCastable
      * Get the cast declaration for a data collection.
      *
      * @param class-string<BaseData> $dataClass
+     * @param 'array'|class-string $into
      */
     public static function of(string $dataClass, string $into = DataCollection::class): string
     {
@@ -56,6 +58,8 @@ class AsDataCollection implements CastsRequestInput, RequestCastable
 
     /**
      * Cast an input value to a data collection.
+     *
+     * @param array<array-key, mixed> $input
      */
     public function cast(string $key, mixed $value, array $input): mixed
     {

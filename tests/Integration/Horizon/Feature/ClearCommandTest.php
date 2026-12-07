@@ -11,6 +11,7 @@ use Hypervel\Horizon\Console\ClearCommand;
 use Hypervel\Horizon\Contracts\JobRepository;
 use Hypervel\Horizon\RedisQueue;
 use Hypervel\Horizon\Repositories\RedisJobRepository;
+use Hypervel\Queue\ClearableQueuePoolProxy;
 use Hypervel\Queue\QueueManager;
 use Hypervel\Support\Facades\Queue;
 use Hypervel\Support\Facades\Redis;
@@ -106,6 +107,23 @@ class ClearCommandTest extends IntegrationTestCase
     {
         // The second forward exposes accidentally resolving the destination twice.
         Queue::forward(['reports' => 'processing', 'processing' => 'archive']);
+        $id = Queue::push(new BasicJob, queue: 'reports');
+        $this->assertSame('processing', Redis::connection('horizon')->hget($id, 'queue'));
+
+        $this->artisan('horizon:clear', ['connection' => 'redis', '--queue' => 'reports', '--force' => true])
+            ->assertExitCode(0);
+
+        $this->assertSame(0, Queue::size('reports'));
+        $this->assertSame(0, $this->recentJobs());
+        $this->assertSame(0, Redis::connection('horizon')->exists($id));
+    }
+
+    public function testClearingAPooledForwardedRedisQueueRemovesItsDestinationMetadata(): void
+    {
+        $this->app->make('queue')->addPoolableDriver('redis');
+        $this->assertInstanceOf(ClearableQueuePoolProxy::class, Queue::connection('redis'));
+
+        Queue::forward('reports', 'processing', 'redis');
         $id = Queue::push(new BasicJob, queue: 'reports');
         $this->assertSame('processing', Redis::connection('horizon')->hget($id, 'queue'));
 

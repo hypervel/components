@@ -2433,7 +2433,7 @@ class PendingRequest implements Transient
     /**
      * Replace the given options with the current request options.
      */
-    public function mergeOptions(...$options): array
+    public function mergeOptions(array ...$options): array
     {
         foreach ($options as $layer) {
             $this->validateRequestOptions($layer, 'request options');

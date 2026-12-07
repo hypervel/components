@@ -28,6 +28,7 @@ use Throwable;
 
 use function basename;
 use function bin2hex;
+use function defined;
 use function dirname;
 use function extension_loaded;
 use function json_decode;
@@ -116,9 +117,12 @@ class DatabaseConnectorTest extends TestCase
         $this->assertFalse($connector->getOptions(['emulate_prepares' => false])[PDO::ATTR_EMULATE_PREPARES]);
     }
 
-    public function testPostgresEmulatesPreparesByDefault(): void
+    public function testPostgresDoesNotEmulatePreparesByDefault(): void
     {
-        $this->assertTrue((new PostgresConnector)->getOptions([])[PDO::ATTR_EMULATE_PREPARES]);
+        $connector = new PostgresConnector;
+
+        $this->assertFalse($connector->getOptions([])[PDO::ATTR_EMULATE_PREPARES]);
+        $this->assertTrue($connector->getOptions(['emulate_prepares' => true])[PDO::ATTR_EMULATE_PREPARES]);
     }
 
     #[RequiresPhpExtension('pdo_mysql')]
@@ -189,7 +193,11 @@ class DatabaseConnectorTest extends TestCase
      */
     protected function runUnresponsiveConnection(string $driver, string $operation, bool $hooked): array
     {
-        if (! extension_loaded('pdo_' . $driver)) {
+        if ($driver === 'pgsql') {
+            if (! defined('SWOOLE_HOOK_PDO_PGSQL')) {
+                $this->markTestSkipped('Swoole PostgreSQL support is required.');
+            }
+        } elseif (! extension_loaded('pdo_' . $driver)) {
             $this->markTestSkipped('The PDO ' . $driver . ' extension is required.');
         }
 

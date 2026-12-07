@@ -16,6 +16,8 @@ trait SerializesModels
 
     /**
      * Prepare the instance values for serialization.
+     *
+     * @return array<string, mixed>
      */
     public function __serialize(): array
     {
@@ -67,6 +69,8 @@ trait SerializesModels
 
     /**
      * Restore the model after serialization.
+     *
+     * @param array<string, mixed> $values
      */
     public function __unserialize(array $values): void
     {

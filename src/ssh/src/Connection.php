@@ -58,6 +58,7 @@ use function count;
 use function explode;
 use function feof;
 use function fread;
+use function function_exists;
 use function fwrite;
 use function hrtime;
 use function implode;
@@ -279,11 +280,13 @@ class Connection
         }
 
         try {
-            return $this->deadline()->run(
-                fn () => $this->runCommand($context, 'true', null, null, false)->successful(),
+            $this->deadline()->run(
+                fn () => $this->runCommand($context, 'true', null, null, false, capture: false),
                 $timeout,
                 'connection health check',
             );
+
+            return true;
         } catch (Throwable $exception) {
             if (Coroutine::causedByCancellation($exception)) {
                 throw $exception;
@@ -798,6 +801,13 @@ class Connection
             } finally {
                 fclose($errorStream);
             }
+        } catch (Throwable $exception) {
+            if (function_exists('ssh2_send_signal')) {
+                // The server can refuse TERM. Preserve the original command failure.
+                @$this->callSsh2('ssh2_send_signal', $stream, 'TERM');
+            }
+
+            throw $exception;
         } finally {
             fclose($stream);
         }

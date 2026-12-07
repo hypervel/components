@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Horizon\Unit;
 
 use Hypervel\Contracts\Queue\Factory as QueueFactory;
+use Hypervel\Contracts\Queue\Queue;
 use Hypervel\Horizon\Contracts\MetricsRepository;
 use Hypervel\Horizon\Contracts\SupervisorRepository;
-use Hypervel\Horizon\RedisQueue;
 use Hypervel\Horizon\Repositories\RedisWorkloadRepository;
 use Hypervel\Horizon\WaitTimeCalculator;
 use Hypervel\Support\Collection;
@@ -18,9 +18,9 @@ class RedisWorkloadRepositoryTest extends UnitTestCase
 {
     public function testSplitQueueWorkloadsKeepNumericQueueNames(): void
     {
-        $queue = Double::for(RedisQueue::class)->strict();
-        $queue->allows('readyNow')->with('1')->returns(2);
-        $queue->allows('readyNow')->with('2')->returns(3);
+        $queue = Double::for(Queue::class)->strict();
+        $queue->allows('pendingSize')->with('1')->returns(2);
+        $queue->allows('pendingSize')->with('2')->returns(3);
 
         $queueFactory = Double::for(QueueFactory::class)->strict();
         $queueFactory->allows('connection')->with('redis')->returns($queue);

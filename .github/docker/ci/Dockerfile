@@ -34,7 +34,6 @@ RUN set -eux; \
         libmagickwand-dev \
         libncurses6 \
         libpng-dev \
-        libpq-dev \
         libsqlite3-dev \
         libwebp-dev \
         mariadb-client-compat \
@@ -83,7 +82,7 @@ RUN set -eux; \
     rm -r /var/lib/apt/lists
 
 RUN set -eux; \
-    bundled_extensions=(pcntl intl gmp pdo_pgsql pdo_mysql pdo_sqlite sqlite3 bcmath fileinfo); \
+    bundled_extensions=(pcntl intl gmp pdo_mysql pdo_sqlite sqlite3 bcmath fileinfo); \
     bundled_extensions_to_install=(); \
     for extension in "${bundled_extensions[@]}"; do \
         if ! php -r "exit(extension_loaded('${extension}') ? 0 : 1);"; then \
@@ -142,6 +141,9 @@ COPY --from=composer/composer:latest-bin /composer /usr/local/bin/composer
 # The development Composer root declares the FTP capability supplied by Swoole.
 RUN php -r 'if (! function_exists("ftp_connect") || extension_loaded("ftp")) { fwrite(STDERR, "Swoole FTP support without the separate FTP extension is required for filesystem tests.\n"); exit(1); }'
 
+# PostgreSQL tests exercise Hypervel's documented Swoole-only install without ext-pdo_pgsql.
+RUN php -r 'if (! defined("SWOOLE_HOOK_PDO_PGSQL") || extension_loaded("pdo_pgsql")) { fwrite(STDERR, "Swoole PostgreSQL support without the separate pdo_pgsql extension is required for database tests.\n"); exit(1); }'
+
 RUN set -eux; \
     test "$(php -r 'echo PHP_MAJOR_VERSION, ".", PHP_MINOR_VERSION;')" = "${PHP_VERSION}"; \
     if [ "${SWOOLE_BASE_TAG}" = "php${PHP_VERSION}" ]; then \
@@ -149,7 +151,7 @@ RUN set -eux; \
     else \
         test "$(php -r 'echo phpversion("swoole");')" = "${SWOOLE_VERSION}"; \
     fi; \
-    php -r '$extensions = ["bcmath", "ctype", "curl", "dom", "excimer", "fileinfo", "filter", "gd", "gmp", "imagick", "intl", "mbstring", "openssl", "pcntl", "pdo", "pdo_mysql", "pdo_pgsql", "pdo_sqlite", "posix", "protobuf", "redis", "session", "sockets", "sqlite3", "swoole", "tokenizer", "zlib"]; foreach ($extensions as $extension) { if (! extension_loaded($extension)) { fwrite(STDERR, "Missing required extension: {$extension}\n"); exit(1); } } foreach (["imagewebp", "imageavif"] as $function) { if (! function_exists($function)) { fwrite(STDERR, "Missing required GD function: {$function}()\n"); exit(1); } } if (version_compare((string) phpversion("redis"), "6.3.0", "<")) { fwrite(STDERR, "Redis extension 6.3.0 or newer is required for full integration coverage.\n"); exit(1); } if ((bool) ini_get("swoole.use_shortname")) { fwrite(STDERR, "Swoole short names must be disabled.\n"); exit(1); }'; \
+    php -r '$extensions = ["bcmath", "ctype", "curl", "dom", "excimer", "fileinfo", "filter", "gd", "gmp", "imagick", "intl", "mbstring", "openssl", "pcntl", "pdo", "pdo_mysql", "pdo_sqlite", "posix", "protobuf", "redis", "session", "sockets", "sqlite3", "swoole", "tokenizer", "zlib"]; foreach ($extensions as $extension) { if (! extension_loaded($extension)) { fwrite(STDERR, "Missing required extension: {$extension}\n"); exit(1); } } foreach (["imagewebp", "imageavif"] as $function) { if (! function_exists($function)) { fwrite(STDERR, "Missing required GD function: {$function}()\n"); exit(1); } } if (version_compare((string) phpversion("redis"), "6.3.0", "<")) { fwrite(STDERR, "Redis extension 6.3.0 or newer is required for full integration coverage.\n"); exit(1); } if ((bool) ini_get("swoole.use_shortname")) { fwrite(STDERR, "Swoole short names must be disabled.\n"); exit(1); }'; \
     php -r "if (version_compare((string) phpversion('protobuf'), '${PROTOBUF_VERSION}', '<')) { fwrite(STDERR, 'protobuf extension ${PROTOBUF_VERSION} or newer is required for native OTLP coverage.' . PHP_EOL); exit(1); }"; \
     php -r 'foreach (["avif", "heic"] as $format) { $image = new Imagick; try { $image->newImage(1, 1, "white"); $image->setImageFormat($format); if ($image->getImageBlob() === "") { fwrite(STDERR, "Imagick produced an empty {$format} image.\n"); exit(1); } } finally { $image->clear(); $image->destroy(); } }'; \
     composer --version --no-ansi; \

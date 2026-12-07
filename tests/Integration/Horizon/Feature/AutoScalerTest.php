@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Horizon\Feature;
 
 use Hypervel\Contracts\Queue\Factory as QueueFactory;
+use Hypervel\Contracts\Queue\Queue;
 use Hypervel\Horizon\AutoScaler;
 use Hypervel\Horizon\Contracts\MetricsRepository;
-use Hypervel\Horizon\RedisQueue;
 use Hypervel\Horizon\Supervisor;
 use Hypervel\Horizon\SupervisorOptions;
 use Hypervel\Horizon\SystemProcessCounter;
@@ -198,9 +198,9 @@ class AutoScalerTest extends IntegrationTestCase
         });
 
         // Set stats per pool...
-        $queue = Double::for(RedisQueue::class)->strict();
+        $queue = Double::for(Queue::class)->strict();
         collect($pools)->each(function ($pool, $name) use ($queue, $metrics) {
-            $queue->allows('readyNow')->with((string) $name)->returns($pool['size']);
+            $queue->allows('pendingSize')->with((string) $name)->returns($pool['size']);
             $metrics->allows('runtimeForQueue')->with((string) $name)->returns($pool['runtime']);
         });
         $queueFactory->allows('connection')->with('redis')->returns($queue);
