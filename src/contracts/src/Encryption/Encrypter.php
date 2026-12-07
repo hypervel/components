@@ -6,7 +6,7 @@ namespace Hypervel\Contracts\Encryption;
 
 use SensitiveParameter;
 
-interface Encrypter
+interface Encrypter extends StringEncrypter
 {
     /**
      * Encrypt the given value.
@@ -17,6 +17,8 @@ interface Encrypter
 
     /**
      * Decrypt the given value.
+     *
+     * @return ($unserialize is false ? string : mixed)
      *
      * @throws DecryptException
      */
@@ -29,11 +31,15 @@ interface Encrypter
 
     /**
      * Get the current encryption key and all previous encryption keys.
+     *
+     * @return non-empty-list<string>
      */
     public function getAllKeys(): array;
 
     /**
      * Get the previous encryption keys.
+     *
+     * @return list<string>
      */
     public function getPreviousKeys(): array;
 }

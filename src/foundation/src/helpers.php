@@ -465,6 +465,8 @@ if (! function_exists('database_path')) {
 if (! function_exists('decrypt')) {
     /**
      * Decrypt the given value.
+     *
+     * @return ($unserialize is false ? string : mixed)
      */
     function decrypt(string $value, bool $unserialize = true): mixed
     {

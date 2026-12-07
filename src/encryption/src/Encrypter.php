@@ -7,12 +7,12 @@ namespace Hypervel\Encryption;
 use Hypervel\Contracts\Encryption\DecryptException;
 use Hypervel\Contracts\Encryption\Encrypter as EncrypterContract;
 use Hypervel\Contracts\Encryption\EncryptException;
-use Hypervel\Contracts\Encryption\StringEncrypter;
 use Hypervel\Support\Attributes\BootOnly;
 use RuntimeException;
 use SensitiveParameter;
 
 use function array_keys;
+use function array_values;
 use function base64_decode;
 use function base64_encode;
 use function hash_equals;
@@ -33,7 +33,7 @@ use function strlen;
 use function strtolower;
 use function unserialize;
 
-class Encrypter implements EncrypterContract, StringEncrypter
+class Encrypter implements EncrypterContract
 {
     /**
      * The encryption key.
@@ -42,6 +42,8 @@ class Encrypter implements EncrypterContract, StringEncrypter
 
     /**
      * The previous / legacy encryption keys.
+     *
+     * @var list<string>
      */
     protected array $previousKeys = [];
 
@@ -363,6 +365,7 @@ class Encrypter implements EncrypterContract, StringEncrypter
      * Mutates the previous-key list; the encrypter is registered as a
      * container singleton, so per-request use races across coroutines.
      *
+     * @param array<array-key, string> $keys
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -376,7 +379,7 @@ class Encrypter implements EncrypterContract, StringEncrypter
             }
         }
 
-        $this->previousKeys = $keys;
+        $this->previousKeys = array_values($keys);
 
         return $this;
     }

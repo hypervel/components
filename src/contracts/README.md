@@ -45,6 +45,8 @@ The `Cookie\Factory` and `Cookie\QueueingFactory` contracts accept `UnitEnum|str
 
 The `Debug\ExceptionHandler` contract accepts optional `$context` and `$level` parameters on `report()` and also requires `isReporting()`, `contextForException()`, `buildContextForException()`, `afterResponse()`, and `shouldStopRetries()` (so wrapping handlers, such as the exception fake, keep `dontRetry()` and `dontRetryWhen()` rules for queued jobs). Extending `Hypervel\Foundation\Exceptions\Handler` supplies them.
 
+The `Encryption\Encrypter` contract extends `Encryption\StringEncrypter`, so code type-hinting the encrypter contract can call `encryptString()` and `decryptString()` directly. Extending `Hypervel\Encryption\Encrypter` supplies them.
+
 The `Support\MessageBag` contract extends `Jsonable`, `JsonSerializable`, `MessageProvider`, and `Stringable`, requires `addIf()`, `hasAny()`, `missing()`, `unique()`, `messages()`, `any()`, and `toPrettyJson()`, and makes the `$key` parameter of `has()` optional. Extending `Hypervel\Support\MessageBag` supplies them.
 
 The `View` contract also requires `gatherData(): array`, which exposes the data used to render the view, including shared values, for response assertions. The standard `Hypervel\View\View` already provides it.

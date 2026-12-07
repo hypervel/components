@@ -70,6 +70,22 @@ class EncrypterTest extends TestCase
         $this->assertSame('foo', $decrypted);
     }
 
+    public function testPreviousKeysNormalizesKeyedArraysToLists(): void
+    {
+        $currentKey = str_repeat('a', 16);
+        $firstPreviousKey = str_repeat('b', 16);
+        $secondPreviousKey = str_repeat('c', 16);
+
+        $encrypter = new Encrypter($currentKey);
+        $encrypter->previousKeys([
+            'old' => $firstPreviousKey,
+            5 => $secondPreviousKey,
+        ]);
+
+        $this->assertSame([$firstPreviousKey, $secondPreviousKey], $encrypter->getPreviousKeys());
+        $this->assertSame([$currentKey, $firstPreviousKey, $secondPreviousKey], $encrypter->getAllKeys());
+    }
+
     public function testItValidatesMacOnPerKeyBasis(): void
     {
         $new = new Encrypter(str_repeat('a', 16));
