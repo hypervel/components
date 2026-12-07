@@ -10,7 +10,7 @@ use Hypervel\Contracts\Console\Kernel as ConsoleKernelContract;
  * @method static \Hypervel\Foundation\Console\Kernel addCommandPaths(array $paths)
  * @method static \Hypervel\Foundation\Console\Kernel addCommandRoutePaths(array $paths)
  * @method static \Hypervel\Foundation\Console\Kernel addCommands(array $commands)
- * @method static array all()
+ * @method static array<string, \Symfony\Component\Console\Command\Command> all()
  * @method static void bootstrap()
  * @method static void bootstrapWithoutBootingProviders()
  * @method static int call(string $command, array $parameters = [], \Symfony\Component\Console\Output\OutputInterface|null $outputBuffer = null)

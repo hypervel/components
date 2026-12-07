@@ -132,4 +132,4 @@ Hypervel 0.4 is greenfield with no backwards-compatibility obligation to prior H
 
 ## Status
 
-- Next: Prerequisite fix — add prototype fallback to `resolveReturnDocType()` in `src/facade-documenter/facade.php`, add regression coverage in `tests/FacadeDocumenter/GracefulDegradationTest.php`, delete obsolete `bin/generate-facade-docs.sh`, regenerate stale facades, review, and commit. Then begin Pass 0 (`Support` contracts + `collections`' `Enumerable`).
+- Next: Pass 0 — audit `src/contracts/src/Support/` contracts and `src/collections/src/Enumerable.php`.

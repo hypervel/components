@@ -95,6 +95,601 @@ class GracefulDegradationTest extends FacadeDocumenterTestCase
         $this->assertSame($facadeContents, $this->filesystem->get($facadePath));
     }
 
+    public function testPrototypeReturnTypeResolutionErrorsAreNotTreatedAsMissingPrototypes(): void
+    {
+        $this->writeAppFile(
+            'Degradation/ReturnPrototypeFailure/NeverLoads.php',
+            <<<'PHP'
+                <?php
+
+                declare(strict_types=1);
+
+                namespace App\Degradation\ReturnPrototypeFailure;
+
+                class NeverLoads extends NeverInstalledParent
+                {
+                }
+                PHP
+        );
+
+        $this->writeAppFile(
+            'Degradation/ReturnPrototypeFailure/ParentProxy.php',
+            <<<'PHP'
+                <?php
+
+                declare(strict_types=1);
+
+                namespace App\Degradation\ReturnPrototypeFailure;
+
+                class ParentProxy
+                {
+                    /**
+                     * @return NeverLoads
+                     */
+                    public function resolve(): object
+                    {
+                        return new \stdClass;
+                    }
+                }
+                PHP
+        );
+
+        $this->writeAppFile(
+            'Degradation/ReturnPrototypeFailure/ChildProxy.php',
+            <<<'PHP'
+                <?php
+
+                declare(strict_types=1);
+
+                namespace App\Degradation\ReturnPrototypeFailure;
+
+                class ChildProxy extends ParentProxy
+                {
+                    /**
+                     * Resolve the value.
+                     */
+                    public function resolve(): object
+                    {
+                        return new \stdClass;
+                    }
+                }
+                PHP
+        );
+
+        $facadeContents = <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            namespace App\Degradation\ReturnPrototypeFailure;
+
+            /**
+             * @see \App\Degradation\ReturnPrototypeFailure\ChildProxy
+             */
+            class Facade
+            {
+            }
+            PHP;
+
+        $facadePath = $this->writeAppFile(
+            'Degradation/ReturnPrototypeFailure/Facade.php',
+            $facadeContents,
+        );
+
+        $process = $this->runDocumenter(['App\Degradation\ReturnPrototypeFailure\Facade']);
+
+        $this->assertNotSame(0, $process->getExitCode());
+        $this->assertStringContainsString(
+            'Class "App\Degradation\ReturnPrototypeFailure\NeverInstalledParent" not found',
+            $process->getErrorOutput(),
+        );
+        $this->assertStringNotContainsString('NeverInstalledParent', $process->getOutput());
+        $this->assertSame($facadeContents, $this->filesystem->get($facadePath));
+    }
+
+    public function testMethodInheritsPrototypeReturnTypeWhenDocblockOmitsReturn(): void
+    {
+        $this->writeAppFile(
+            'Degradation/ReturnPrototypeInheritance/Contract.php',
+            <<<'PHP'
+                <?php
+
+                declare(strict_types=1);
+
+                namespace App\Degradation\ReturnPrototypeInheritance;
+
+                use Closure;
+
+                interface Contract
+                {
+                    /**
+                     * @return list<string>
+                     */
+                    public function names(): array;
+
+                    /**
+                     * @return array<string, mixed>
+                     *
+                     * @phpstan-return array<string, int>
+                     */
+                    public function counts(): array;
+
+                    /**
+                     * @template TReturn
+                     *
+                     * @param Closure(): TReturn $callback
+                     * @return TReturn
+                     */
+                    public function wrap(Closure $callback): mixed;
+                }
+                PHP
+        );
+
+        $this->writeAppFile(
+            'Degradation/ReturnPrototypeInheritance/Proxy.php',
+            <<<'PHP'
+                <?php
+
+                declare(strict_types=1);
+
+                namespace App\Degradation\ReturnPrototypeInheritance;
+
+                use Closure;
+
+                class Proxy implements Contract
+                {
+                    /**
+                     * Get all names.
+                     */
+                    public function names(): array
+                    {
+                        return [];
+                    }
+
+                    /**
+                     * Get all counts.
+                     */
+                    public function counts(): array
+                    {
+                        return [];
+                    }
+
+                    /**
+                     * Run the callback.
+                     */
+                    public function wrap(Closure $callback): mixed
+                    {
+                        return $callback();
+                    }
+                }
+                PHP
+        );
+
+        $this->writeAppFile(
+            'Degradation/ReturnPrototypeInheritance/Facade.php',
+            <<<'PHP'
+                <?php
+
+                declare(strict_types=1);
+
+                namespace App\Degradation\ReturnPrototypeInheritance;
+
+                /**
+                 * @see \App\Degradation\ReturnPrototypeInheritance\Proxy
+                 */
+                class Facade
+                {
+                }
+                PHP
+        );
+
+        $process = $this->runDocumenter(['App\Degradation\ReturnPrototypeInheritance\Facade']);
+
+        $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput() . $process->getOutput());
+
+        $contents = $this->appFileContents('App\Degradation\ReturnPrototypeInheritance\Facade');
+
+        $this->assertStringContainsString('@method static array<int, string> names()', $contents);
+        $this->assertStringContainsString('@method static array<string, int> counts()', $contents);
+        $this->assertStringContainsString('@method static TReturn wrap<TReturn>((\Closure(): TReturn) $callback)', $contents);
+    }
+
+    public function testMethodWithNarrowedNativeReturnTypeDoesNotInheritBroaderPrototypeReturnDocblock(): void
+    {
+        $this->writeAppFile(
+            'Degradation/NarrowedReturnPrototype/Contract.php',
+            <<<'PHP'
+                <?php
+
+                declare(strict_types=1);
+
+                namespace App\Degradation\NarrowedReturnPrototype;
+
+                interface Contract
+                {
+                    /**
+                     * @return mixed
+                     */
+                    public function value(): mixed;
+
+                    /**
+                     * @return null|string
+                     */
+                    public function label(): ?string;
+                }
+                PHP
+        );
+
+        $this->writeAppFile(
+            'Degradation/NarrowedReturnPrototype/Proxy.php',
+            <<<'PHP'
+                <?php
+
+                declare(strict_types=1);
+
+                namespace App\Degradation\NarrowedReturnPrototype;
+
+                class Proxy implements Contract
+                {
+                    /**
+                     * Return the concrete value.
+                     */
+                    public function value(): string
+                    {
+                        return 'ok';
+                    }
+
+                    /**
+                     * Return the concrete label.
+                     */
+                    public function label(): string
+                    {
+                        return 'label';
+                    }
+                }
+                PHP
+        );
+
+        $this->writeAppFile(
+            'Degradation/NarrowedReturnPrototype/Facade.php',
+            <<<'PHP'
+                <?php
+
+                declare(strict_types=1);
+
+                namespace App\Degradation\NarrowedReturnPrototype;
+
+                /**
+                 * @see \App\Degradation\NarrowedReturnPrototype\Proxy
+                 */
+                class Facade
+                {
+                }
+                PHP
+        );
+
+        $process = $this->runDocumenter(['App\Degradation\NarrowedReturnPrototype\Facade']);
+
+        $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput() . $process->getOutput());
+
+        $contents = $this->appFileContents('App\Degradation\NarrowedReturnPrototype\Facade');
+
+        $this->assertStringContainsString('@method static string value()', $contents);
+        $this->assertStringContainsString('@method static string label()', $contents);
+    }
+
+    public function testNearestParentDocblockWinsOverInterfacePrototypeForParamsAndReturn(): void
+    {
+        $this->writeAppFile(
+            'Degradation/NearestParentPrototype/Contract.php',
+            <<<'PHP'
+                <?php
+
+                declare(strict_types=1);
+
+                namespace App\Degradation\NearestParentPrototype;
+
+                interface Contract
+                {
+                    /**
+                     * @return array<string, mixed>
+                     */
+                    public function names(): array;
+
+                    /**
+                     * @param array<string, mixed> $keys
+                     */
+                    public function load(array $keys): void;
+
+                    /**
+                     * @return list<string>
+                     */
+                    public function tags(): array;
+                }
+                PHP
+        );
+
+        $this->writeAppFile(
+            'Degradation/NearestParentPrototype/BaseProxy.php',
+            <<<'PHP'
+                <?php
+
+                declare(strict_types=1);
+
+                namespace App\Degradation\NearestParentPrototype;
+
+                abstract class BaseProxy implements Contract
+                {
+                    /**
+                     * @return array<string, int>
+                     */
+                    public function names(): array
+                    {
+                        return [];
+                    }
+
+                    /**
+                     * @param array<string, int> $keys
+                     */
+                    public function load(array $keys): void
+                    {
+                    }
+
+                    /**
+                     * Get all tags.
+                     */
+                    public function tags(): array
+                    {
+                        return [];
+                    }
+
+                    /**
+                     * @return list<int>
+                     */
+                    private function secret(): array
+                    {
+                        return [];
+                    }
+                }
+                PHP
+        );
+
+        $this->writeAppFile(
+            'Degradation/NearestParentPrototype/Proxy.php',
+            <<<'PHP'
+                <?php
+
+                declare(strict_types=1);
+
+                namespace App\Degradation\NearestParentPrototype;
+
+                class Proxy extends BaseProxy
+                {
+                    /**
+                     * Get all names.
+                     */
+                    public function names(): array
+                    {
+                        return [];
+                    }
+
+                    /**
+                     * Load the keys.
+                     */
+                    public function load(array $keys): void
+                    {
+                    }
+
+                    /**
+                     * Get all tags.
+                     */
+                    public function tags(): array
+                    {
+                        return [];
+                    }
+
+                    /**
+                     * Unrelated public method matching a private parent method name.
+                     */
+                    public function secret(): array
+                    {
+                        return [];
+                    }
+                }
+                PHP
+        );
+
+        $this->writeAppFile(
+            'Degradation/NearestParentPrototype/UncontractedBase.php',
+            <<<'PHP'
+                <?php
+
+                declare(strict_types=1);
+
+                namespace App\Degradation\NearestParentPrototype;
+
+                class UncontractedBase
+                {
+                    /**
+                     * Get all names.
+                     */
+                    public function names(): array
+                    {
+                        return [];
+                    }
+                }
+                PHP
+        );
+
+        $this->writeAppFile(
+            'Degradation/NearestParentPrototype/ChildAddsContract.php',
+            <<<'PHP'
+                <?php
+
+                declare(strict_types=1);
+
+                namespace App\Degradation\NearestParentPrototype;
+
+                class ChildAddsContract extends UncontractedBase implements Contract
+                {
+                    /**
+                     * Get all names.
+                     */
+                    public function names(): array
+                    {
+                        return [];
+                    }
+
+                    public function load(array $keys): void
+                    {
+                    }
+
+                    public function tags(): array
+                    {
+                        return [];
+                    }
+                }
+                PHP
+        );
+
+        $this->writeAppFile(
+            'Degradation/NearestParentPrototype/Facade.php',
+            <<<'PHP'
+                <?php
+
+                declare(strict_types=1);
+
+                namespace App\Degradation\NearestParentPrototype;
+
+                /**
+                 * @see \App\Degradation\NearestParentPrototype\Proxy
+                 */
+                class Facade
+                {
+                }
+                PHP
+        );
+
+        $this->writeAppFile(
+            'Degradation/NearestParentPrototype/ChildFacade.php',
+            <<<'PHP'
+                <?php
+
+                declare(strict_types=1);
+
+                namespace App\Degradation\NearestParentPrototype;
+
+                /**
+                 * @see \App\Degradation\NearestParentPrototype\ChildAddsContract
+                 */
+                class ChildFacade
+                {
+                }
+                PHP
+        );
+
+        $process = $this->runDocumenter([
+            'App\Degradation\NearestParentPrototype\Facade',
+            'App\Degradation\NearestParentPrototype\ChildFacade',
+        ]);
+
+        $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput() . $process->getOutput());
+
+        $contents = $this->appFileContents('App\Degradation\NearestParentPrototype\Facade');
+
+        $this->assertStringContainsString('@method static array<string, int> names()', $contents);
+        $this->assertStringContainsString('@method static void load(array<string, int> $keys)', $contents);
+        $this->assertStringContainsString('@method static array<int, string> tags()', $contents);
+        $this->assertStringContainsString('@method static array secret()', $contents);
+
+        $childContents = $this->appFileContents('App\Degradation\NearestParentPrototype\ChildFacade');
+
+        $this->assertStringContainsString('@method static array<string, mixed> names()', $childContents);
+    }
+
+    public function testMethodWithWidenedNativeParameterTypeDoesNotInheritNarrowerPrototypeParamDocblock(): void
+    {
+        $this->writeAppFile(
+            'Degradation/WidenedParamPrototype/Contract.php',
+            <<<'PHP'
+                <?php
+
+                declare(strict_types=1);
+
+                namespace App\Degradation\WidenedParamPrototype;
+
+                interface Contract
+                {
+                    /**
+                     * @param array<string, int> $values
+                     */
+                    public function put(array $values): void;
+
+                    /**
+                     * @param array<int, string> $keys
+                     */
+                    public function get(array $keys): mixed;
+                }
+                PHP
+        );
+
+        $this->writeAppFile(
+            'Degradation/WidenedParamPrototype/Proxy.php',
+            <<<'PHP'
+                <?php
+
+                declare(strict_types=1);
+
+                namespace App\Degradation\WidenedParamPrototype;
+
+                class Proxy implements Contract
+                {
+                    /**
+                     * Store values.
+                     */
+                    public function put(array|string $values): void
+                    {
+                    }
+
+                    /**
+                     * Retrieve a value.
+                     */
+                    public function get(?array $keys = null): mixed
+                    {
+                        return $keys;
+                    }
+                }
+                PHP
+        );
+
+        $this->writeAppFile(
+            'Degradation/WidenedParamPrototype/Facade.php',
+            <<<'PHP'
+                <?php
+
+                declare(strict_types=1);
+
+                namespace App\Degradation\WidenedParamPrototype;
+
+                /**
+                 * @see \App\Degradation\WidenedParamPrototype\Proxy
+                 */
+                class Facade
+                {
+                }
+                PHP
+        );
+
+        $process = $this->runDocumenter(['App\Degradation\WidenedParamPrototype\Facade']);
+
+        $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput() . $process->getOutput());
+
+        $contents = $this->appFileContents('App\Degradation\WidenedParamPrototype\Facade');
+
+        $this->assertStringContainsString('@method static void put(array|string $values)', $contents);
+        $this->assertStringContainsString('@method static mixed get(array|null $keys = null)', $contents);
+    }
+
     public function testMethodWithoutPrototypeFallsBackToNativeParameterType(): void
     {
         $this->writeAppFile(

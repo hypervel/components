@@ -414,20 +414,32 @@ function resolveDocParamType($method, $parameter, array &$templates)
     ])
         ->firstWhere('parameterName', '$' . $parameter->getName());
 
-    // As we didn't find a param type, we will now recursively check if the prototype has a value specified...
+    // As we didn't find a param type, we will now recursively check if the inherited declarations have a value specified...
 
     if ($paramTypeNode === null) {
-        try {
-            $prototype = $method->getPrototype();
-        } catch (ReflectionException) {
-            return null;
+        $methodParamType = resolveType($method, $parameter->getType());
+
+        foreach (resolveInheritedMethods($method) as $inherited) {
+            if ($parameter instanceof ReflectionParameter) {
+                $inheritedParameter = $inherited->getParameters()[$parameter->getPosition()] ?? null;
+                $inheritedParamType = $inheritedParameter !== null
+                    ? resolveType($inherited, $inheritedParameter->getType())
+                    : null;
+
+                // Do not inherit a narrower @param when the override widened its native parameter type.
+                if ($methodParamType !== null && $inheritedParamType !== null && $methodParamType !== $inheritedParamType) {
+                    continue;
+                }
+            }
+
+            $resolved = resolveDocParamType($inherited, $parameter, $templates);
+
+            if ($resolved !== null) {
+                return $resolved;
+            }
         }
 
-        return resolveDocParamType(
-            new ReflectionMethodDecorator($prototype, $method->sourceClass()),
-            $parameter,
-            $templates,
-        );
+        return null;
     }
 
     return resolveFacadeSignatureType($method, $paramTypeNode->type, $templates);
@@ -449,10 +461,67 @@ function resolveReturnDocType($method, array &$templates)
         ?? null;
 
     if ($returnTypeNode === null) {
+        // Walk inherited declarations just like resolveDocParamType() so implementations
+        // that omit redundant @return tags still inherit contract return types.
+        $methodNativeType = resolveType($method, $method->getReturnType());
+
+        foreach (resolveInheritedMethods($method) as $inherited) {
+            $inheritedNativeType = resolveType($inherited, $inherited->getReturnType());
+
+            // Do not inherit a broader @return when the override narrowed its native return type.
+            if ($methodNativeType !== null && $inheritedNativeType !== null && $methodNativeType !== $inheritedNativeType) {
+                continue;
+            }
+
+            $resolved = resolveReturnDocType($inherited, $templates);
+
+            if ($resolved !== null) {
+                return $resolved;
+            }
+        }
+
         return null;
     }
 
     return resolveFacadeSignatureType($method, $returnTypeNode->type, $templates);
+}
+
+/**
+ * Resolve direct inherited method declarations, preferring the parent class over interface prototypes.
+ *
+ * PHP's ReflectionMethod::getPrototype() jumps straight to the interface and skips
+ * intermediate parent classes, so we check the parent class first and keep the
+ * prototype as a fallback when a subclass implements an interface its parent does not.
+ *
+ * @return list<ReflectionMethodDecorator>
+ */
+function resolveInheritedMethods(ReflectionMethodDecorator $method): array
+{
+    $inherited = [];
+    $declaringClass = $method->getDeclaringClass();
+    $parent = $declaringClass->getParentClass();
+    $parentDeclaringClass = null;
+
+    if ($parent !== false && $parent->hasMethod($method->getName())) {
+        $parentMethod = $parent->getMethod($method->getName());
+
+        if (! $parentMethod->isPrivate()) {
+            $parentDeclaringClass = $parentMethod->getDeclaringClass()->getName();
+            $inherited[] = new ReflectionMethodDecorator($parentMethod, $method->sourceClass());
+        }
+    }
+
+    try {
+        $prototype = $method->getPrototype();
+    } catch (ReflectionException) {
+        return $inherited;
+    }
+
+    if ($prototype->getDeclaringClass()->getName() !== $parentDeclaringClass) {
+        $inherited[] = new ReflectionMethodDecorator($prototype, $method->sourceClass());
+    }
+
+    return $inherited;
 }
 
 /**
