@@ -147,7 +147,7 @@ collect($argv)
         $methods = $resolvedMethods->map(function ($method) use ($facadeName, $globalClassImports) {
             if ($method instanceof MethodTagValueNode) {
                 // The node renders its own static marker, while every facade method must be static.
-                $method = ' * @method ' . ($method->isStatic ? '' : 'static ') . $method;
+                $method = ' * @method ' . ($method->isStatic ? '' : 'static ') . (new Printer)->print($method);
             } else {
                 $parameters = $method['parameters']->map(function ($parameter) use ($facadeName, $method) {
                     $rest = $parameter['variadic'] ? '...' : '';

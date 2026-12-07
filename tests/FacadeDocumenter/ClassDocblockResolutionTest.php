@@ -401,4 +401,57 @@ class ClassDocblockResolutionTest extends FacadeDocumenterTestCase
         $this->assertStringNotContainsString('@method static \App\ClassDocblock\FacadeImports\Payload collidingBasename()', $contents);
         $this->assertStringNotContainsString('@method static ImportedCollection namespaced()', $contents);
     }
+
+    public function testPrintsTemplatedClassMethodTagsWithCompactUnionsAndTemplateDefaults(): void
+    {
+        $this->writeAppFile(
+            'ClassDocblock/TemplatedUnions/Proxy.php',
+            <<<'PHP'
+                <?php
+
+                declare(strict_types=1);
+
+                namespace App\ClassDocblock\TemplatedUnions;
+
+                use Closure;
+                use DateInterval;
+
+                /**
+                 * @method ($tasks is Closure ? array{0: TValue} : array<TKey, TValue>) run<TKey of array-key, TValue = mixed>(array<TKey, Closure(): TValue>|(Closure(): TValue) $tasks, DateInterval|int|null $timeout = null)
+                 */
+                class Proxy
+                {
+                }
+                PHP
+        );
+
+        $this->writeAppFile(
+            'ClassDocblock/TemplatedUnions/Facade.php',
+            <<<'PHP'
+                <?php
+
+                declare(strict_types=1);
+
+                namespace App\ClassDocblock\TemplatedUnions;
+
+                /**
+                 * @see \App\ClassDocblock\TemplatedUnions\Proxy
+                 */
+                class Facade
+                {
+                }
+                PHP
+        );
+
+        $process = $this->runDocumenter(['App\ClassDocblock\TemplatedUnions\Facade']);
+
+        $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput() . $process->getOutput());
+
+        $contents = $this->appFileContents('App\ClassDocblock\TemplatedUnions\Facade');
+
+        $this->assertStringContainsString(
+            '@method static ($tasks is \Closure ? array{0: TValue} : array<TKey, TValue>) run<TKey of array-key, TValue = mixed>(array<TKey, \Closure(): TValue>|\Closure(): TValue $tasks, \DateInterval|int|null $timeout = null)',
+            $contents,
+        );
+    }
 }
