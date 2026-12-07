@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Filesystem;
 
+use DateTimeImmutable;
 use Google\Cloud\Core\AnonymousCredentials;
 use Google\Cloud\Core\Exception\ServiceException;
 use Google\Cloud\Core\Upload\AbstractUploader;
@@ -164,6 +165,35 @@ class GoogleCloudStorageAdapterTest extends TestCase
                 'root' => 'tenant',
                 'storageApiUri' => 'https://cdn.example.com/storage',
             ])->url($path),
+        );
+    }
+
+    public function testReportsTemporaryUrlCapabilitiesAndCreatesTemporaryUploadUrls(): void
+    {
+        $object = Double::for(StorageObject::class)->strict();
+        $object->expects('beginSignedUploadSession')
+            ->with([
+                'contentType' => 'application/pdf',
+                'bucketBoundHostname' => 'https://cdn.example.com/storage',
+            ])
+            ->returns('https://cdn.example.com/upload-session');
+        $bucket = Double::for(Bucket::class)->strict();
+        $bucket->expects('object')->with('tenant/report.pdf')->returns($object);
+        $client = Double::for(StorageClient::class)->strict();
+        $client->expects('bucket')->with('bucket')->returns($bucket);
+        $adapter = $this->adapter($client, [
+            'bucket' => 'bucket',
+            'root' => 'tenant',
+            'storageApiUri' => 'https://cdn.example.com/storage',
+        ]);
+
+        $this->assertTrue($adapter->providesTemporaryUrls());
+        $this->assertTrue($adapter->providesTemporaryUploadUrls());
+        $this->assertSame(
+            'https://cdn.example.com/upload-session',
+            $adapter->temporaryUploadUrl('report.pdf', new DateTimeImmutable('+5 minutes'), [
+                'contentType' => 'application/pdf',
+            ]),
         );
     }
 

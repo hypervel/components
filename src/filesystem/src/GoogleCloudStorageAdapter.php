@@ -45,6 +45,22 @@ class GoogleCloudStorageAdapter extends FilesystemAdapter
     }
 
     /**
+     * Determine if temporary URLs can be generated.
+     */
+    public function providesTemporaryUrls(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Determine if temporary upload URLs can be generated.
+     */
+    public function providesTemporaryUploadUrls(): bool
+    {
+        return true;
+    }
+
+    /**
      * Get a temporary URL for the file at the given path.
      */
     public function temporaryUrl(string $path, DateTimeInterface $expiration, array $options = []): string
@@ -157,13 +173,5 @@ class GoogleCloudStorageAdapter extends FilesystemAdapter
     private function getBucket(): Bucket
     {
         return $this->client->bucket(Arr::get($this->config, 'bucket'));
-    }
-
-    /**
-     * Determine if temporary URLs can be generated.
-     */
-    public function providesTemporaryUrls(): bool
-    {
-        return true;
     }
 }
