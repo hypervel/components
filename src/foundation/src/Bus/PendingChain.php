@@ -56,7 +56,7 @@ class PendingChain
      * Create a new PendingChain instance.
      *
      * @param mixed $job the class name of the job being dispatched
-     * @param array<int, null|array<int, mixed>|object> $chain the jobs to be chained
+     * @param array<array-key, null|array<array-key, mixed>|object> $chain the jobs to be chained
      */
     public function __construct(
         public mixed $job,

@@ -281,7 +281,7 @@ trait Queueable
     /**
      * Set the jobs that should run if this job is successful.
      *
-     * @param array<int, null|array<int, mixed>|object> $chain
+     * @param array<array-key, null|array<array-key, mixed>|object> $chain
      * @return $this
      */
     public function chain(array $chain): static

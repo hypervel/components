@@ -205,7 +205,7 @@ class Builder implements BuilderContract
     /**
      * The callbacks that should be invoked after retrieving data from the database.
      *
-     * @var list<Closure(BaseCollection<array-key, mixed>): mixed>
+     * @var list<Closure>
      */
     protected array $afterQueryCallbacks = [];
 
@@ -1109,7 +1109,6 @@ class Builder implements BuilderContract
     /**
      * Register a closure to be invoked after the query is executed.
      *
-     * @param Closure(BaseCollection<array-key, mixed>): mixed $callback
      * @return $this
      */
     public function afterQuery(Closure $callback): static

@@ -82,7 +82,7 @@ trait SerializesAndRestoresModelIdentifiers
     /**
      * Restore a queueable collection instance.
      *
-     * @return EloquentCollection<array-key, Model>
+     * @return EloquentCollection<*, *>
      */
     protected function restoreCollection(ModelIdentifier $value): EloquentCollection
     {
@@ -109,10 +109,8 @@ trait SerializesAndRestoresModelIdentifiers
 
         $collection = $collection->keyBy->getQueueableId();
 
-        /** @var class-string<EloquentCollection<int, Model>> $collectionClass */
         $collectionClass = get_class($collection);
 
-        /** @var EloquentCollection<int, Model> $restoredCollection */
         $restoredCollection = new $collectionClass(
             (new SupportCollection($value->id))
                 ->map(fn (mixed $id): ?Model => $collection[$id] ?? null)
