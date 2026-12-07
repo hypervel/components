@@ -7,7 +7,7 @@ namespace Hypervel\Concurrency;
 use Carbon\CarbonInterval;
 use Closure;
 use Hypervel\Contracts\Concurrency\Driver;
-use Hypervel\Support\Collection;
+use Hypervel\Support\Arr;
 use Hypervel\Support\Defer\DeferredCallback;
 
 use function Hypervel\Support\defer;
@@ -22,9 +22,13 @@ class SyncDriver implements Driver
      */
     public function run(Closure|array $tasks, CarbonInterval|int|null $timeout = null): array
     {
-        return Collection::wrap($tasks)->map(
-            fn ($task) => $task()
-        )->all();
+        $results = [];
+
+        foreach (Arr::wrap($tasks) as $key => $task) {
+            $results[$key] = $task();
+        }
+
+        return $results;
     }
 
     /**
@@ -32,6 +36,11 @@ class SyncDriver implements Driver
      */
     public function defer(Closure|array $tasks): DeferredCallback
     {
-        return defer(fn () => Collection::wrap($tasks)->each(fn ($task) => $task()));
+        return defer(static function () use ($tasks): void {
+            // Iterate directly rather than via Collection::each(), which stops if a task returns false.
+            foreach (Arr::wrap($tasks) as $task) {
+                $task();
+            }
+        });
     }
 }
