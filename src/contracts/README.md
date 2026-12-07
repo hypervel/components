@@ -19,6 +19,10 @@ The `Auth\Access\Gate` contract also requires `allowIf()`, `denyIf()`, `none()`,
 
 The `Auth\PasswordBroker` contract also requires `getUser()`, `createToken()`, `deleteToken()`, and `tokenExists()`, and `Auth\PasswordBrokerFactory` also requires `resolveBrokerNameForGuard()`, `getDefaultDriver()`, and `setDefaultDriver()`. Extending `Hypervel\Auth\Passwords\PasswordBroker` and `Hypervel\Auth\Passwords\PasswordBrokerManager` supplies them.
 
+The `Broadcasting\Broadcaster` contract also requires `channel()` and `getChannels()`. Extending `Hypervel\Broadcasting\Broadcasters\Broadcaster` supplies them.
+
+The `Broadcasting\Factory` contract also requires `event()`, `queue()`, `on()`, `private()`, and `presence()`. Extending `Hypervel\Broadcasting\BroadcastManager` supplies them.
+
 The `Config\Repository` contract requires `string()`, `integer()`, `float()`, `boolean()`, `array()`, `collection()`, `enum()`, `nullableString()`, `nullableInteger()`, `nullableFloat()`, `nullableBoolean()`, `nullableArray()` and `nullableEnum()`. Code that type-hints the contract can use these getters directly. Extending `Hypervel\Config\Repository` supplies them.
 
 The `Container` contract also requires `isScoped()`, `isScopedInstance()`, `resolvedShared()`, `forgetInstance()`, `makeTransient()`, `build()`, `buildWith()`, `resolveContextualParameters()`, and `rebinding()`. Custom implementations must provide these methods; extending `Hypervel\Container\Container` supplies them. Lifetime inspection lets consumers cache only the instances the container shares for the worker, instead of caching scoped or fresh services across requests.

@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Database;
 
 use Closure;
+use Hypervel\Broadcasting\AnonymousEvent;
 use Hypervel\Broadcasting\BroadcastEvent;
+use Hypervel\Broadcasting\Channel;
 use Hypervel\Broadcasting\PendingBroadcast;
 use Hypervel\Contracts\Broadcasting\Broadcaster;
 use Hypervel\Contracts\Broadcasting\Factory as BroadcastingFactory;
+use Hypervel\Contracts\Broadcasting\HasBroadcastChannel;
 use Hypervel\Database\Eloquent\BroadcastableModelEventOccurred;
 use Hypervel\Database\Eloquent\BroadcastsEvents;
 use Hypervel\Database\Eloquent\Model;
@@ -16,6 +19,7 @@ use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Http\Request;
 use Hypervel\Support\Arr;
+use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Schema;
 use LogicException;
@@ -246,6 +250,22 @@ class DatabaseEloquentBroadcastingTest extends DatabaseTestCase
                     throw new ExpectationFailedException('Broadcast arguments did not match.');
                 }
             }
+
+            /**
+             * Register a channel authenticator.
+             */
+            public function channel(HasBroadcastChannel|string $channel, callable|string $callback, array $options = []): static
+            {
+                return $this;
+            }
+
+            /**
+             * Get all of the registered channels.
+             */
+            public function getChannels(): Collection
+            {
+                return new Collection;
+            }
         };
 
         $manager = new class($broadcaster) implements BroadcastingFactory {
@@ -282,6 +302,30 @@ class DatabaseEloquentBroadcastingTest extends DatabaseTestCase
             public function queue(mixed $event): void
             {
                 throw new LogicException('Events cannot be queued.');
+            }
+
+            /**
+             * Begin sending an anonymous broadcast to the given channels.
+             */
+            public function on(array|Channel|string $channels): AnonymousEvent
+            {
+                throw new LogicException('Anonymous events cannot be broadcast.');
+            }
+
+            /**
+             * Begin sending an anonymous broadcast to the given private channel.
+             */
+            public function private(string $channel): AnonymousEvent
+            {
+                throw new LogicException('Anonymous events cannot be broadcast.');
+            }
+
+            /**
+             * Begin sending an anonymous broadcast to the given presence channel.
+             */
+            public function presence(string $channel): AnonymousEvent
+            {
+                throw new LogicException('Anonymous events cannot be broadcast.');
             }
         };
 
