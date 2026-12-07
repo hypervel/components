@@ -10,10 +10,9 @@ Hypervel 0.4 is greenfield and geared toward strict static analysis and LLM-driv
 
 Work executes in three ordered passes, keeping each diff reviewable and avoiding rework across dependent packages:
 
-1. **Prerequisite — `facade-documenter` return-type inheritance:** Fix `resolveReturnDocType()` in `src/facade-documenter/facade.php` so it recursively walks `$method->getPrototype()` just like `resolveDocParamType()` — preserving `@phpstan-return` precedence, catching `ReflectionException` only on `getPrototype()` so type-resolution errors on the prototype still surface, and adding a concise why-comment so future upstream syncs retain it. Add return-type prototype tests alongside the existing parameter cases in `tests/FacadeDocumenter/GracefulDegradationTest.php`, delete the obsolete `bin/generate-facade-docs.sh`, check `tests/FacadeDocumenter/FacadeDocblocksTest.php::testFacadeDocblocksAreCurrent`, regenerate any stale facades with `composer facade -- <Facade>`, verify, peer-review, and commit. Without this fix, relying on PHPDoc inheritance from interfaces would strip rich `@return` types from generated facade `@method` tags.
-2. **Pass 0 — Foundation (`Support` + `Collections\Enumerable`):** Audit `src/contracts/src/Support/` and `src/collections/src/Enumerable.php` first. `Arrayable` and `Enumerable` generics flow into pagination, queues, configuration, and most other packages; typing them up front avoids reopening earlier slices.
-3. **Pass 1 — `src/contracts` groups (alphabetical, skipping `Support`):** Each slice covers `src/contracts/src/<Group>` together with any package-local interfaces owned by that domain (including interfaces outside `Contracts/`, such as `ConnectionInterface`, `FailedJobProviderInterface`, `TokenRepositoryInterface`, `RouteCollectionInterface`, `ViewFinderInterface`, and `CompilerInterface`). Contract-only groups (`Debug`, `Limiters`, `Security`) run in their alphabetical slot alongside their concrete owners. Split very large groups (such as `Database` or `Foundation`) into coherent sub-slices when a single diff would be too large to review well.
-4. **Pass 2 — Standalone package-local interfaces (alphabetical, skipping `collections`):** Audit all remaining `src/` packages that declare interfaces outside `src/contracts`.
+1. **Pass 0 — Foundation (`Support` + `Collections\Enumerable`):** Audit `src/contracts/src/Support/` and `src/collections/src/Enumerable.php` first. `Arrayable` and `Enumerable` generics flow into pagination, queues, configuration, and most other packages; typing them up front avoids reopening earlier slices.
+2. **Pass 1 — `src/contracts` groups (alphabetical, skipping `Support`):** Each slice covers `src/contracts/src/<Group>` together with any package-local interfaces owned by that domain (including interfaces outside `Contracts/`, such as `ConnectionInterface`, `FailedJobProviderInterface`, `TokenRepositoryInterface`, `RouteCollectionInterface`, `ViewFinderInterface`, and `CompilerInterface`). Contract-only groups (`Debug`, `Limiters`, `Security`) run in their alphabetical slot alongside their concrete owners. Split very large groups (such as `Database` or `Foundation`) into coherent sub-slices when a single diff would be too large to review well.
+3. **Pass 2 — Standalone package-local interfaces (alphabetical, skipping `collections`):** Audit all remaining `src/` packages that declare interfaces outside `src/contracts`.
 
 Additional workflow boundaries:
 
@@ -43,15 +42,15 @@ Place shared framework capability interfaces in `Hypervel\Contracts\<Domain>` an
 
 ### Composites and Decorators
 
-When a composite or decorator wraps an arbitrary underlying implementation chosen at runtime, do not implement a capability interface unconditionally and throw when the wrapped layer lacks support (for example, `MemoizedStore` and `StackStore` implementing `LockProvider` unconditionally breaks `instanceof LockProvider` checks).
+When a composite or decorator implements a capability interface unconditionally over a runtime-chosen layer, `instanceof` alone cannot tell callers whether the capability works (as with `MemoizedStore`/`StackStore` and `LockProvider`).
 
-- For capability interfaces implemented conditionally by composites, pair the capability with a runtime probe so `instanceof X && $x->supportsX()` is the single check (following `CanFlushLocks::supportsFlushingLocks()`).
+- For capability interfaces implemented conditionally by composites, pair the capability with a runtime probe so `instanceof X && $x->supportsX()` is the single check (following `CanFlushLocks::supportsFlushingLocks()` and `LockProvider::supportsLocks()`).
+  - The probe is for callers that branch on the capability or fail fast without delegating (`funnel()`); wrappers that delegate to the capability layer check only `instanceof` and let it throw (`Repository::lock()`, `tags()`), unless they act before delegating (`flushLocks()` dispatches an event first).
 - Do not add probes to capability interfaces that no composite implements conditionally.
-- When adding a probe would modify an existing Laravel capability interface (such as `LockProvider`), weigh the cleanest greenfield design in that slice (probe on the capability interface vs. separate or conditional composite wrappers) rather than defaulting to one pattern.
 
 ### Documented API via `__call` and Narrowing Extensions
 
-Documented public API must be declared on the type returned by its documented entry point — either as a real method on the contract, capability interface, or narrowed concrete, or via an accurate `@mixin` / `@method` on a forwarding manager or proxy (matching `FacadesMethodsExtension` and `ManagersMethodsExtension`). The rule targets undeclared `__call` forwarding (such as `lock()` reached through `Repository::__call` where `@mixin Store` has no `lock()`, or `SessionGuard`-only methods reached through `AuthManager::__call`). Audit `@mixin` tags on forwarding classes in each slice for accuracy (for example, whether `CacheManager`'s `@mixin LockProvider` and Hypervel-added `@mixin TaggableStore` should stay, given that the default store may not have those capabilities).
+Documented public API must be declared on the type returned by its documented entry point — either as a real method on the contract, capability interface, or narrowed concrete, or via an accurate `@mixin` / `@method` on a forwarding manager or proxy (matching `FacadesMethodsExtension` and `ManagersMethodsExtension`). The rule targets undeclared `__call` forwarding, and each slice audits `@mixin` tags on forwarding classes for accuracy so managers do not advertise capabilities the default driver may lack.
 
 Keep existing config-aware narrowing extensions in sync (`FilesystemManagerDynamicMethodReturnTypeExtension`, `FilesystemDiskHelper`, `StorageMethodsClassReflectionExtension`, `StorageDynamicStaticMethodReturnTypeExtension`, `AuthManagerExtension`, and `GuardExtension`). Config-aware narrowing is appropriate specifically for narrowing a known configured driver to its concrete or capability type, never as a substitute for complete contracts.
 
@@ -68,7 +67,7 @@ Hypervel does not own third-party interfaces (PSR, Symfony, Monolog, Flysystem).
 ### Trait-Backed Methods and `@method` Tags
 
 - **Traits:** Treat traits as default implementations and apply the base-contract or capability-interface criteria normally. Where a trait requires its host class to implement a companion contract, declare `@phpstan-require-implements` on the trait (following `PasskeyAuthenticatable` → `PasskeyUser`).
-- **Upstream `@method` tags:** Compare `src/contracts` against Laravel's current `master` branch (`laravel/framework`), and compare package-local interfaces of ported packages against their tracked upstream default branch (from the package README's `Ported from:` link). Convert future-contract `@method` tags (such as `Paginator::through()` and `CursorPaginator::through()`) into real interface methods whenever a single compatible signature exists. Retain `@method` only where PHP signature compatibility prevents a real interface method (such as `SelfBuilding::newInstance()`, where implementors declare incompatible parameter lists).
+- **Upstream `@method` tags:** Compare `src/contracts` against Laravel's branch in `src/contracts/README.md`'s `Ported from:` link (`laravel/framework`), and compare package-local interfaces of ported packages against their tracked upstream default branch (from the package README's `Ported from:` link). Convert future-contract `@method` tags (such as `Paginator::through()` and `CursorPaginator::through()`) into real interface methods whenever a single compatible signature exists. Retain `@method` only where PHP signature compatibility prevents a real interface method (such as `SelfBuilding::newInstance()`, where implementors declare incompatible parameter lists).
 
 ### Excluded From General Contracts
 
@@ -87,7 +86,7 @@ Keep off general contracts:
 
 - Declare `strict_types=1`, use imported short class names, and add native parameter and return types wherever PHP and compatibility permit (excluding `resource`, which PHP cannot express natively).
 - Every contract and interface file in a slice must reach zero errors under `vendor/bin/phpstan analyse --level=max --no-progress <files>` (including concrete classes inside `src/contracts`, such as `ModelIdentifier` and `EntityNotFoundException`).
-- Replace every bare `array` and `iterable` with evidence-based key/value types, list types, or array shapes traced from real implementations and callers. Add `@template` / `@template-covariant` generics where the abstraction is genuinely generic and add `types/` fixtures to verify them.
+- Replace every bare `array` and `iterable` with evidence-based key/value types, list types, or array shapes traced from real implementations and callers. Add `@template` / `@template-covariant` generics where the abstraction is genuinely generic and add `types/` fixtures to verify them. When a method on a generic interface returns `: static`, check whether it transforms `TKey` or `TValue` (requiring an explicit or conditional `@return`, as with `Enumerable::select()`), since bare `: static` silently preserves the original type parameters.
 - Preserve lazy contract dependencies per `AGENTS.md`: contract signatures may natively reference types from optional split packages without adding cyclic dependencies to `src/contracts/composer.json`.
 
 ### PHPDoc Inheritance on Implementations
@@ -109,28 +108,27 @@ Hypervel 0.4 is greenfield with no backwards-compatibility obligation to prior H
 
 ## Per-Slice Checklist
 
-1. **Discover and compare:** Inspect every interface in the slice (`src/contracts/src/<Group>` plus package-local `Contracts/` and standalone `*Interface` files) and compare against Laravel's `master` branch (or the package's tracked upstream default branch for Pass 2 / ported packages).
+1. **Discover and compare:** Inspect every interface in the slice (`src/contracts/src/<Group>` plus package-local `Contracts/` and standalone `*Interface` files) and compare against Laravel's branch in `src/contracts/README.md`'s `Ported from:` link (or the package's tracked upstream default branch for Pass 2 / ported packages).
 2. **Audit abstract bases:** Check abstract base classes for missing `implements` and audit any abstract classes placed inside `Contracts/` for `implements` and types (ported packages preserve upstream placement, such as Reverb's `Contracts\Connection` and `Contracts\ServerProvider`).
 3. **Trace implementations:** Inspect all shipped implementations, decorators, proxies, and wrappers across `src/`.
 4. **Design alignment:** Run a peer second-opinion loop for any non-trivial interface design tradeoffs before editing.
 5. **Implement:** Update contracts, abstract bases, shipped implementations, decorators, testing fakes (`src/support/src/Testing/Fakes/` and package fakes), and test stubs/doubles.
 6. **Sync analyzer metadata:** Inspect and update `src/phpstan/stubs/common/`, `src/phpstan/extension.neon`, `src/phpstan/src/` rules/extensions, and `types/` fixtures.
-7. **Sync facades:** Run `./vendor/bin/phpunit --no-progress tests/FacadeDocumenter/FacadeDocblocksTest.php`; regenerate any stale facades with `composer facade -- <Facade>` and rerun the test to verify all first-party facades are current.
+7. **Sync facades:** Run `./vendor/bin/phpunit --no-progress tests/FacadeDocumenter/FacadeDocblocksTest.php`; regenerate any stale facades with `composer facade -- <Facade>`, rerun `FacadeDocblocksTest`, and run tests that assert on facade docblocks for the regenerated facades (grep `tests/` for the facade class).
 8. **Clean up callers:** Grep `src/`, `tests/`, and `types/` for callers of the slice's contracts — including `method.notFound` ignores, concrete `@var` casts, `method_exists(` checks, and `instanceof <Concrete>` checks. Remove obsolete ignores and casts, and apply the optional-wiring rule to each `method_exists(` / `instanceof` site.
 9. **Update documentation:**
    - Record every added method on `Hypervel\Contracts\*` (and the framework base class that supplies it) under `Differences From Laravel` in `src/contracts/README.md`, following its existing format. Record package-local contract additions in the owning package's `README.md`.
    - When adding a public interface under `Hypervel\Contracts`, update the Contract Reference table in `src/docs/contracts.md`.
-   - On the first slice that updates `src/contracts/README.md`, replace the per-contract paragraphs in the Contracts section of `src/docs/porting-from-laravel.md` with a concise general note stating that Hypervel contracts require some methods Laravel's do not, custom implementations must provide them, extending the framework's implementation supplies them, and linking to `src/contracts/README.md` and package READMEs.
-   - Update feature docs in `src/docs/` where public usage changes, including custom-implementation examples (such as `CustomStore implements Store` in `src/docs/cache.md`) whenever a contract gains required methods.
+   - Update feature docs in `src/docs/` where public usage changes; custom-implementation examples (such as `CustomStore implements Store` in `src/docs/cache.md`) must declare every method the current contract requires, with compatible signatures (Laravel-style empty stub bodies are fine).
 10. **Verify sequentially:**
     - Run each edited or new test file immediately (`./vendor/bin/phpunit --no-progress <file>`, or `-c phpunit.phpstan.xml.dist` for `tests/PHPStan`).
     - Run `./vendor/bin/phpstan analyse --level=max --no-progress <slice contract/interface files>` and confirm zero errors.
     - Run `composer analyse` (and `composer test:phpstan` whenever stubs, rules, or extensions change).
-    - Run targeted `composer test:parallel -- --processes=4` covering affected suites, plus any package-specific required suites per `AGENTS.md` (such as `composer test:testbench` for Testbench changes).
+    - Run targeted `composer test:parallel -- --processes=4` covering unit and Integration tests of every touched package and of every package whose tests double or call the changed contracts (grep `tests/` for the contract class), plus any package-specific required suites per `AGENTS.md` (such as `composer test:testbench` for Testbench changes).
     - Run `composer lint:fix` before peer review.
 11. **Review and commit:** Complete a peer code review loop until signoff, then stage and commit whole files with a detailed commit message.
 
 ## Status
 
 - Completed: Prerequisite (`facade-documenter` return-type prototype inheritance), Pass 0 (`Support` contracts and `collections`' `Enumerable`), Pass 1 (`Auth`, `Broadcasting`, `Bus`, `Cache`, `Concurrency`, `Config`, `ConnectionPool` [audited clean, skipped], `Console`).
-- Next: Pass 1 — `Container` contracts and package-local interfaces.
+- Next (on `contracts-audit-2`): Pass 1 — `Container` contracts and package-local interfaces.
