@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\PHPStan\Collectors;
 
+use Hypervel\Concurrency\ConcurrencyManager;
+use Hypervel\Concurrency\CoroutineDriver;
 use Hypervel\Contracts\Engine\ChannelInterface;
 use Hypervel\Coroutine\Concurrent;
 use Hypervel\Coroutine\Coroutine;
@@ -351,6 +353,8 @@ class SwallowedCancellationCollector implements Collector
         Concurrent::class => [self::WAIT, ['create' => true, 'fork' => true, 'waitforavailableslot' => true]],
         WaitConcurrent::class => [self::WAIT, ['create' => true, 'fork' => true, 'wait' => true]],
         Concurrency::class => [self::WAIT, ['run' => true]],
+        ConcurrencyManager::class => [self::WAIT, ['run' => true]],
+        CoroutineDriver::class => [self::WAIT, ['run' => true]],
         SwooleCoroutine::class => [self::WAIT, ['join' => true, 'sleep' => true]],
         Coroutine::class => [self::WAIT, ['join' => true, 'joinuninterruptibly' => true, 'sleep' => true]],
         EngineCoroutine::class => [self::WAIT, ['join' => true]],
