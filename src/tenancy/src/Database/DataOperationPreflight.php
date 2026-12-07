@@ -10,9 +10,7 @@ use Hypervel\Contracts\Filesystem\Factory as FilesystemFactory;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Query\Builder as QueryBuilder;
-use Hypervel\Filesystem\ClientPooledFilesystem;
-use Hypervel\Filesystem\FilesystemAdapter;
-use Hypervel\Filesystem\FilesystemPoolProxy;
+use Hypervel\Filesystem\Contracts\FlysystemFilesystem;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\Database\Graph\TenantTableGraph;
 use Hypervel\Tenancy\Database\Graph\TenantTableNode;
@@ -21,7 +19,6 @@ use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
-use League\Flysystem\FilesystemOperator;
 
 use function array_any;
 use function array_filter;
@@ -161,19 +158,14 @@ class DataOperationPreflight
      *
      * @throws MisconfigurationException when the disk is not Flysystem-backed
      */
-    public function exportDisk(string $name): FilesystemAdapter|ClientPooledFilesystem|FilesystemPoolProxy
+    public function exportDisk(string $name): FlysystemFilesystem
     {
         $disk = $this->filesystems->disk($name);
 
-        if (! $disk instanceof FilesystemAdapter && ! $disk instanceof ClientPooledFilesystem && ! $disk instanceof FilesystemPoolProxy) {
+        if (! $disk instanceof FlysystemFilesystem || ! $disk->supportsFlysystem()) {
             throw MisconfigurationException::because(
                 "export.disk [{$name}] must be a Flysystem-backed disk so data operations can stream archive listings.",
             );
-        }
-
-        // A pooled custom driver may build any filesystem, so one borrow proves it has a Flysystem driver before anything is written.
-        if ($disk instanceof FilesystemPoolProxy) {
-            $disk->withDriver(static fn (FilesystemOperator $driver): null => null);
         }
 
         return $disk;

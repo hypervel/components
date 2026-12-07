@@ -7,11 +7,15 @@ namespace Hypervel\Tests\Tenancy;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Filesystem\Cloud;
 use Hypervel\Contracts\Filesystem\Filesystem as FilesystemContract;
+use Hypervel\Contracts\ObjectPool\Factory as PoolFactory;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Filesystem\FilesystemAdapter;
 use Hypervel\Filesystem\FilesystemManager;
+use Hypervel\Filesystem\FilesystemPoolProxy;
 use Hypervel\Filesystem\ScopedCloudFilesystemProxy;
 use Hypervel\Filesystem\ScopedFilesystemProxy;
 use Hypervel\Foundation\Testing\DatabaseTruncation;
+use Hypervel\Sentry\Features\Storage\SentryCloudFilesystem;
 use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
 use Hypervel\Tenancy\Contracts\TenantDiskConfigResolver;
 use Hypervel\Tenancy\Enums\TenantStatus;
@@ -23,6 +27,8 @@ use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Testing\ParallelTesting;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use League\Flysystem\Filesystem as Flysystem;
+use League\Flysystem\Local\LocalFilesystemAdapter;
 use League\Flysystem\PathTraversalDetected;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionProperty;
@@ -720,6 +726,56 @@ class TenantFilesystemTest extends TestCase
             [$first->getTenantKey(), $this->tempDir . '/first'],
         ], $validated);
         $this->assertDirectoryDoesNotExist($this->tempDir . '/second');
+    }
+
+    public function testCapturesAndInvalidatesSentryWrappedPooledTenantDisks(): void
+    {
+        $resolver = new TenantFilesystemConfigResolver(driver: 'sentry-pooled');
+        $this->app->instance(TenantFilesystemConfigResolver::class, $resolver);
+        $filesystems = $this->app->make(FilesystemManager::class);
+        $filesystems->extend('pooled-local', static function (Container $app, array $config): FilesystemAdapter {
+            $adapter = new LocalFilesystemAdapter($config['root']);
+
+            return new FilesystemAdapter(new Flysystem($adapter), $adapter, $config);
+        }, poolable: true);
+        $test = $this;
+        $filesystems->extend('sentry-pooled', static function (Container $app, array $config) use ($filesystems, $test): SentryCloudFilesystem {
+            $pooled = $filesystems->build([...$config, 'driver' => 'pooled-local']);
+            $test->assertInstanceOf(FilesystemPoolProxy::class, $pooled);
+
+            return new SentryCloudFilesystem($pooled, ['disk' => 'tenant-custom'], true, false);
+        });
+        $this->configureDisks([
+            'base' => $this->localConfig($this->tempDir . '/base'),
+            'tenant-custom' => [
+                'driver' => 'tenant',
+                'disk' => 'base',
+                'config' => TenantFilesystemConfigResolver::class,
+            ],
+        ]);
+        $tenant = $this->tenant('first', $this->tempDir . '/custom');
+        $driver = $this->app->make(TenantFilesystemDriver::class);
+        $pools = $this->app->make(PoolFactory::class);
+
+        $captured = $driver->capturePooledDisks($tenant);
+
+        $this->assertCount(1, $captured);
+        $this->assertInstanceOf(SentryCloudFilesystem::class, $captured[0]);
+        $inner = $captured[0]->getFilesystem();
+        $this->assertInstanceOf(FilesystemPoolProxy::class, $inner);
+
+        $captured[0]->put($tenant->getTenantKey() . '/file.txt', 'data');
+        $this->assertTrue($pools->has($inner->getPoolName()));
+
+        $driver->invalidatePooledDisks($captured);
+        $this->assertFalse($pools->has($inner->getPoolName()));
+
+        $captured[0]->put($tenant->getTenantKey() . '/file.txt', 'data');
+        $this->assertTrue($pools->has($inner->getPoolName()));
+
+        $driver->deleteTenantRoot($tenant);
+        $this->assertFalse($pools->has($inner->getPoolName()));
+        $this->assertDirectoryDoesNotExist($this->tempDir . '/custom/' . $tenant->getTenantKey());
     }
 
     /**
