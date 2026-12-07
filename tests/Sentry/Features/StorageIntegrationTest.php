@@ -70,6 +70,8 @@ class StorageIntegrationTest extends TestCase
             'filesystems.disks' => Integration::configureDisks(config('filesystems.disks')),
         ]);
 
+        Storage::put('data.json', '{"a":1}');
+
         $transaction = $this->startTransaction();
 
         Storage::put('foo', 'bar');
@@ -79,6 +81,7 @@ class StorageIntegrationTest extends TestCase
         Storage::delete(['foo', 'bar']);
         Storage::files();
         Storage::assertMissing(['foo', 'bar']);
+        $jsonContent = Storage::json('data.json');
 
         $spans = $transaction->getSpanRecorder()->getSpans();
 
@@ -124,6 +127,15 @@ class StorageIntegrationTest extends TestCase
         $this->assertSame('file.assertMissing', $span->getOp());
         $this->assertSame('2 paths', $span->getDescription());
         $this->assertSame(['paths' => ['foo', 'bar'], 'disk' => 'local', 'driver' => 'local'], $span->getData());
+
+        $this->assertCount(9, $spans);
+        $span = $spans[8];
+        $this->assertSame('file.json', $span->getOp());
+        $this->assertSame('data.json', $span->getDescription());
+        $this->assertSame(['path' => 'data.json', 'disk' => 'local', 'driver' => 'local'], $span->getData());
+        $this->assertSame(['a' => 1], $jsonContent);
+
+        Storage::delete('data.json');
     }
 
     #[TestWith([false])]

@@ -194,10 +194,12 @@ class AwsS3V3Adapter extends FilesystemAdapter
      */
     private function readStreamWithOptions(string $path, array $operationOptions = []): mixed
     {
+        $prefixedPath = $this->prefixer->prefixPath($this->pathNormalizer->normalizePath($path));
+
         try {
             $options = $this->config['options'] ?? [];
             $options['Bucket'] = $this->config['bucket'];
-            $options['Key'] = $this->prefixer->prefixPath($path);
+            $options['Key'] = $prefixedPath;
 
             foreach ($operationOptions as $key => $value) {
                 $options[$key] = $value;

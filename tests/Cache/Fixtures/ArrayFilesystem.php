@@ -9,8 +9,7 @@ use Hypervel\Http\File;
 use Hypervel\Http\Request;
 use Hypervel\Http\UploadedFile;
 use Hypervel\Image\Image;
-use Hypervel\Image\ImageException;
-use Hypervel\Support\Json;
+use LogicException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use UnitEnum;
@@ -19,8 +18,6 @@ use function array_filter;
 use function array_key_exists;
 use function array_keys;
 use function array_values;
-use function hash;
-use function json_decode;
 use function str_starts_with;
 use function strlen;
 use function trim;
@@ -81,9 +78,7 @@ class ArrayFilesystem implements Filesystem
 
     public function json(string $path, int $flags = 0): array|bool|float|int|string|null
     {
-        $content = $this->get($path);
-
-        return $content === null ? null : json_decode($content, true, Json::MAXIMUM_NESTING_DEPTH + 1, $flags);
+        return null;
     }
 
     public function response(
@@ -107,10 +102,7 @@ class ArrayFilesystem implements Filesystem
 
     public function image(string $path): Image
     {
-        return new Image(
-            fn (): string => $this->get($path)
-                ?? throw new ImageException("Unable to read image from path [{$path}]."),
-        );
+        throw new LogicException('Not implemented.');
     }
 
     public function readStream(string $path): mixed
@@ -216,9 +208,7 @@ class ArrayFilesystem implements Filesystem
 
     public function checksum(string $path, array $options = []): false|string
     {
-        $content = $this->get($path);
-
-        return $content === null ? false : hash($options['checksum_algo'] ?? 'xxh128', $content);
+        return false;
     }
 
     public function mimeType(string $path): false|string

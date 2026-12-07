@@ -29,6 +29,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use League\Flysystem\FilesystemAdapter as FlysystemAdapter;
 use League\Flysystem\FilesystemOperator;
+use League\Flysystem\PathTraversalDetected;
 use League\Flysystem\UnableToReadFile;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -188,6 +189,33 @@ class AwsS3V3AdapterTest extends TestCase
         fclose($stream);
         $this->assertInstanceOf(CommandInterface::class, $captured);
         $this->assertArrayNotHasKey('stream', $captured['@http'] ?? []);
+    }
+
+    public function testReadStreamNormalizesPathsAndRejectsTraversal(): void
+    {
+        $captured = null;
+        $handler = new MockHandler([
+            function (CommandInterface $command) use (&$captured): Result {
+                $captured = $command;
+
+                return new Result(['Body' => Utils::streamFor('normalized')]);
+            },
+        ]);
+        $adapter = $this->adapter($handler, [
+            'bucket' => 'bucket',
+            'root' => 'tenant',
+        ]);
+
+        $stream = $adapter->readStream('./file.txt');
+        $this->assertIsResource($stream);
+        $this->assertSame('normalized', stream_get_contents($stream));
+        fclose($stream);
+        $this->assertInstanceOf(CommandInterface::class, $captured);
+        $this->assertSame('tenant/file.txt', $captured['Key']);
+
+        $this->expectException(PathTraversalDetected::class);
+
+        $adapter->readStream('../secret.txt');
     }
 
     public function testReadStreamRangeRejectsInvalidArgumentsBeforeClientIo(): void

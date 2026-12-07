@@ -30,6 +30,7 @@ use JMac\Testing\Matching\Argument;
 use League\Flysystem\Filesystem;
 use League\Flysystem\FilesystemOperator;
 use League\Flysystem\GoogleCloudStorage\GoogleCloudStorageAdapter as FlysystemGoogleCloudAdapter;
+use League\Flysystem\PathTraversalDetected;
 use League\Flysystem\UnableToReadFile;
 use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Http\Message\RequestInterface;
@@ -254,6 +255,31 @@ class GoogleCloudStorageAdapterTest extends TestCase
         $this->assertIsResource($resource);
         $this->assertSame('range-body', stream_get_contents($resource));
         fclose($resource);
+    }
+
+    public function testReadStreamNormalizesPathsAndRejectsTraversal(): void
+    {
+        $object = Double::for(StorageObject::class)->strict();
+        $object->expects('downloadAsStream')
+            ->with(['restOptions' => ['stream' => true]])
+            ->returns(Utils::streamFor('normalized'));
+        $bucket = Double::for(Bucket::class)->strict();
+        $bucket->expects('object')->with('tenant/file.txt')->returns($object);
+        $client = Double::for(StorageClient::class)->strict();
+        $client->expects('bucket')->with('bucket')->returns($bucket);
+        $adapter = $this->adapter($client, [
+            'bucket' => 'bucket',
+            'root' => 'tenant',
+        ]);
+
+        $resource = $adapter->readStream('./file.txt');
+        $this->assertIsResource($resource);
+        $this->assertSame('normalized', stream_get_contents($resource));
+        fclose($resource);
+
+        $this->expectException(PathTraversalDetected::class);
+
+        $adapter->readStream('../secret.txt');
     }
 
     public function testReadStreamRangeSendsANativeRangeHeaderForThePrefixedObject(): void

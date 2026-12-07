@@ -11,7 +11,7 @@ Hypervel omits Laravel's legacy `Storage::cloud()` / `filesystem.cloud` default-
 
 Hypervel's `Filesystem::hash()` method uses `xxh128` by default instead of `md5`. Pass `md5` explicitly when Laravel-compatible digests are required.
 
-Custom implementations of `Hypervel\Contracts\Filesystem\Filesystem` and `Hypervel\Contracts\Filesystem\Cloud` must implement the full contract surface documented in `hypervel/contracts`. Custom Flysystem-backed disks that need driver access—such as read-through sides—may also implement `Hypervel\Filesystem\Contracts\FlysystemFilesystem`.
+Custom implementations of `Hypervel\Contracts\Filesystem\Filesystem` and `Hypervel\Contracts\Filesystem\Cloud` must implement the full contract surface documented in `hypervel/contracts`. Unpooled custom Flysystem-backed disks that need driver access—such as read-through sides—may also implement `Hypervel\Filesystem\Contracts\FlysystemFilesystem`; custom pooled drivers must return a `Hypervel\Filesystem\FilesystemAdapter`.
 
 The configured disk name `ondemand` is reserved. Disks explicitly set under that name, including fakes, intercept anonymous `build()` calls; configured disks with that name are rejected on resolution.
 

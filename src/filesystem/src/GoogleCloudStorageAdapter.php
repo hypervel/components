@@ -188,7 +188,7 @@ class GoogleCloudStorageAdapter extends FilesystemAdapter
      */
     private function readStreamWithOptions(string $path, array $options): mixed
     {
-        $prefixedPath = $this->prefixer->prefixPath($path);
+        $prefixedPath = $this->prefixer->prefixPath($this->pathNormalizer->normalizePath($path));
 
         try {
             // Decoder streams must retain cancellation and close their body with the resource.

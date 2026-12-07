@@ -17,7 +17,6 @@ use Hypervel\Http\UploadedFile;
 use Hypervel\Image\Image;
 use Hypervel\Sentry\Integration;
 use Hypervel\Sentry\Util\Filesize;
-use Hypervel\Support\Json;
 use League\Flysystem\FilesystemOperator;
 use Psr\Http\Message\StreamInterface;
 use Sentry\Breadcrumb;
@@ -33,7 +32,6 @@ use function func_get_args;
 use function Hypervel\Support\enum_value;
 use function is_array;
 use function is_string;
-use function json_decode;
 use function Sentry\trace;
 use function sprintf;
 use function strlen;
@@ -161,9 +159,7 @@ trait FilesystemDecorator
      */
     public function json(string $path, int $flags = 0): array|bool|float|int|string|null
     {
-        $content = $this->get($path);
-
-        return $content === null ? null : json_decode($content, true, Json::MAXIMUM_NESTING_DEPTH + 1, $flags);
+        return $this->withSentry(__FUNCTION__, func_get_args(), $path, compact('path'));
     }
 
     /**
