@@ -44,7 +44,9 @@
 
 ## Sentry
 
-- Once a Sentry PHP SDK release includes [sentry-php #2420](https://github.com/getsentry/sentry-php/pull/2420), require that release and register `Coroutine::causedByCancellation(...)` with `SentrySdk::setCancellationDetector()` in `SentryServiceProvider`. Verify that cancellation during a Sentry callback reaches the calling coroutine.
+- Once a Sentry PHP SDK release includes [sentry-php #2420](https://github.com/getsentry/sentry-php/pull/2420), require that release, register `Coroutine::causedByCancellation(...)` with `SentrySdk::setCancellationDetector()` in `SentryServiceProvider`, and reset it in `AfterEachTestSubscriber::flushSentryState()`. Verify that cancellation during a Sentry callback reaches the calling coroutine.
+
+- In `Hypervel\Sentry\Hub::startTransaction()`, release the continuous profiling root (`Profiles::getInstance()->continuousProfiler()->stopForRootSpan(...)`) if `profiles_sampler` or profiler startup throws or is canceled after `startForRootSpan()` has registered it, mirroring [sentry-php #2420](https://github.com/getsentry/sentry-php/pull/2420). Add regression coverage for both `profiles_sampler` and `profiler_factory` failures while another transaction is recording.
 
 ## Notifications
 
