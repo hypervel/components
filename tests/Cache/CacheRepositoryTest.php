@@ -638,6 +638,7 @@ class CacheRepositoryTest extends TestCase
             'foo' => 'stale',
             $markerKey => $created,
         ]);
+        $store->allows('supportsLocks')->returns(true);
         $store->expects('lock')->with('hypervel:cache:flexible:lock:foo', 0, null)->returns($lock);
         $store->expects('getAuthoritativeRaw')->with($markerKey)->returns($created + 1);
         $store->expects('putMany')->never();
@@ -1361,6 +1362,7 @@ class CacheRepositoryTest extends TestCase
         $repo = new Repository($store);
         $lock = Double::for(Lock::class)->strict();
 
+        $store->allows('supportsLocks')->returns(true);
         $store->expects('lock')->with('foo', 30, null)->returns($lock);
         $lock->expects('block')->with(15, Argument::type('callable'))->resolves(function ($seconds, $callback) {
             return $callback();
@@ -1379,6 +1381,7 @@ class CacheRepositoryTest extends TestCase
         $repo = new Repository($store);
         $lock = Double::for(Lock::class)->strict();
 
+        $store->allows('supportsLocks')->returns(true);
         $store->expects('lock')->with('foo', 10, 'my-owner')->returns($lock);
         $lock->expects('block')->with(10, Argument::type('callable'))->resolves(function ($seconds, $callback) {
             return $callback();
@@ -1987,6 +1990,41 @@ class CacheRepositoryTest extends TestCase
         $result = $repository->remember('foo', 10, fn () => 'bar');
 
         $this->assertSame('bar', $result);
+    }
+
+    public function testTaggedRepositoryForwardsLockNamesUnchanged(): void
+    {
+        $repository = new Repository(new ArrayStore);
+        $tagged = $repository->tags(['users']);
+
+        $lock = $tagged->lock('job-lock', 10);
+
+        $this->assertTrue($lock->get());
+        $this->assertTrue($repository->lock('job-lock', 10)->isLocked());
+        $this->assertTrue($tagged->restoreLock('job-lock', $lock->owner())->release());
+        $this->assertFalse($repository->lock('job-lock', 10)->isLocked());
+    }
+
+    public function testLockMethodsThrowBadMethodCallExceptionWhenStoreCannotCreateLocks(): void
+    {
+        $store = new StackStore([Double::for(Store::class)->strict()]);
+        $repository = new Repository($store);
+
+        $this->assertFalse($repository->supportsLocks());
+
+        foreach ([
+            fn () => $repository->lock('foo', 10),
+            fn () => $repository->restoreLock('foo', 'owner'),
+            fn () => $repository->withoutOverlapping('foo', fn (): string => 'bar'),
+            fn () => $repository->funnel('foo'),
+        ] as $operation) {
+            try {
+                $operation();
+                $this->fail('Expected BadMethodCallException.');
+            } catch (BadMethodCallException $exception) {
+                $this->assertSame('This cache store does not support locks.', $exception->getMessage());
+            }
+        }
     }
 
     /**

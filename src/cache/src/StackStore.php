@@ -247,6 +247,16 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
     }
 
     /**
+     * Determine if the store can currently create locks.
+     */
+    public function supportsLocks(): bool
+    {
+        $store = $this->bottomStore();
+
+        return $store instanceof LockProvider && $store->supportsLocks();
+    }
+
+    /**
      * Get a lock instance.
      *
      * Locks are delegated to the bottom layer and never touch the cache tiers.
@@ -277,7 +287,7 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
 
         return $bottom instanceof self
             ? $bottom->supportsCoordinatedFills()
-            : $bottom instanceof LockProvider && ! $bottom instanceof FailoverStore && ! $bottom instanceof MemoizedStore;
+            : ! $bottom instanceof FailoverStore && ! $bottom instanceof MemoizedStore && $bottom instanceof LockProvider && $bottom->supportsLocks();
     }
 
     /**
@@ -679,7 +689,7 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
     {
         $store = $this->bottomStore();
 
-        if (! $store instanceof LockProvider) {
+        if (! $store instanceof LockProvider || ! $store->supportsLocks()) {
             throw new NotSupportedException(sprintf(
                 'The stack\'s bottom layer [%s] does not support locks. Use a lock-capable store as the bottom layer.',
                 $store::class

@@ -102,7 +102,7 @@ class CacheCommandMutex implements CommandMutex
      */
     protected function shouldUseLocks(Store $store): bool
     {
-        return $store instanceof LockProvider;
+        return $store instanceof LockProvider && $store->supportsLocks();
     }
 
     /**

@@ -31,4 +31,12 @@ class FakeCacheFactory implements Factory
 
         return $this->repository;
     }
+
+    /**
+     * Get a memoized cache driver instance.
+     */
+    public function memo(UnitEnum|string|null $driver = null): Repository
+    {
+        return $this->store($driver);
+    }
 }

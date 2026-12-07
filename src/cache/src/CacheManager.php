@@ -7,7 +7,6 @@ namespace Hypervel\Cache;
 use Closure;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Cache\Factory as FactoryContract;
-use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Contracts\Container\Container;
@@ -43,8 +42,6 @@ use function method_exists;
 
 /**
  * @mixin Repository
- * @mixin LockProvider
- * @mixin TaggableStore
  */
 class CacheManager implements FactoryContract
 {

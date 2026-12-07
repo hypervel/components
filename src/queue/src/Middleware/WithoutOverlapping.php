@@ -72,7 +72,7 @@ class WithoutOverlapping
         $lock = Container::getInstance()
             ->make(CacheFactory::class)
             ->store($this->storeName)
-            ->lock($this->getLockKey($job), $this->expiresAfter); // @phpstan-ignore method.notFound (lock() is on LockProvider, which concrete stores implement)
+            ->lock($this->getLockKey($job), $this->expiresAfter);
 
         if ($lock->get()) {
             try {

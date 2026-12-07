@@ -53,6 +53,11 @@ class SubMinuteSchedulingTest extends TestCase
             {
                 return $this->store;
             }
+
+            public function memo(UnitEnum|string|null $driver = null): Repository
+            {
+                return $this->store;
+            }
         };
 
         $container = Container::getInstance();

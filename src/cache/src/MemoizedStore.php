@@ -226,17 +226,21 @@ class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, C
     }
 
     /**
+     * Determine if the store can currently create locks.
+     */
+    public function supportsLocks(): bool
+    {
+        return $this->repository->supportsLocks();
+    }
+
+    /**
      * Get a lock instance.
      *
      * @throws BadMethodCallException
      */
     public function lock(string $name, int $seconds = 0, ?string $owner = null): LockContract
     {
-        if (! $this->repository->getStore() instanceof LockProvider) {
-            throw new BadMethodCallException('This cache store does not support locks.');
-        }
-
-        return $this->repository->getStore()->lock(...func_get_args());
+        return $this->repository->lock($name, $seconds, $owner);
     }
 
     /**
@@ -246,11 +250,7 @@ class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, C
      */
     public function restoreLock(string $name, string $owner): LockContract
     {
-        if (! $this->repository->getStore() instanceof LockProvider) {
-            throw new BadMethodCallException('This cache store does not support locks.');
-        }
-
-        return $this->repository->getStore()->restoreLock(...func_get_args());
+        return $this->repository->restoreLock($name, $owner);
     }
 
     /**

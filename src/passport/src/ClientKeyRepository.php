@@ -61,7 +61,7 @@ class ClientKeyRepository
 
         $store = $cache->getStore();
 
-        if (! $store instanceof LockProvider) {
+        if (! $store instanceof LockProvider || ! $store->supportsLocks()) {
             throw new LogicException('Passport remote client keys require a cache store with atomic locks.');
         }
 

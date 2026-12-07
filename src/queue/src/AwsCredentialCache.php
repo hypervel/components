@@ -77,7 +77,7 @@ class AwsCredentialCache
             try {
                 $store = $repository()->getStore();
 
-                if (! $store instanceof LockProvider) {
+                if (! $store instanceof LockProvider || ! $store->supportsLocks()) {
                     continue;
                 }
 

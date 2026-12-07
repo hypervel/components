@@ -227,6 +227,14 @@ abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks
     }
 
     /**
+     * Determine if the store can currently create locks.
+     */
+    public function supportsLocks(): bool
+    {
+        return true;
+    }
+
+    /**
      * Get a lock instance.
      */
     public function lock(string $name, int $seconds = 0, ?string $owner = null): ArrayLock

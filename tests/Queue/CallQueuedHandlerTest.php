@@ -15,7 +15,6 @@ use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Bus\Dispatcher as BusDispatcher;
 use Hypervel\Contracts\Cache\Lock;
-use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Queue\Job;
@@ -214,7 +213,7 @@ class CallQueuedHandlerTest extends TestCase
         $lock = Double::for(Lock::class)->strict();
         $lock->expects('forceRelease');
 
-        $cache = Double::for(Cache::class, LockProvider::class)->strict();
+        $cache = Double::for(Cache::class)->strict();
         $cache->allows('lock')->returns($lock);
 
         $container = Double::for(ContainerContract::class, override: true)->strict();

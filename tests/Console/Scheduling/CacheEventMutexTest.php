@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Console\Scheduling;
 use Hypervel\Cache\ArrayLock;
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\Repository;
+use Hypervel\Cache\StackStore;
 use Hypervel\Cache\StorageStore;
 use Hypervel\Console\Scheduling\CacheEventMutex;
 use Hypervel\Console\Scheduling\Event;
@@ -163,6 +164,18 @@ class CacheEventMutexTest extends TestCase
         $this->cacheFactory->repository = new Repository(new ArrayStore);
 
         $this->cacheMutex->create($this->event);
+
+        $this->cacheMutex->forget($this->event);
+
+        $this->assertFalse($this->cacheMutex->exists($this->event));
+    }
+
+    public function testFallsBackToCacheOperationsForCompositeStoreWithoutLockSupport(): void
+    {
+        $this->cacheFactory->repository = new Repository(new StackStore([new StorageStore(new ArrayFilesystem)]));
+
+        $this->assertTrue($this->cacheMutex->create($this->event));
+        $this->assertTrue($this->cacheMutex->exists($this->event));
 
         $this->cacheMutex->forget($this->event);
 

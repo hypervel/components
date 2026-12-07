@@ -8,8 +8,6 @@ use Closure;
 use DateTimeInterface;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Cache\Factory as CacheFactoryContract;
-use Hypervel\Contracts\Cache\LockProvider;
-use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Debug\ExceptionHandler as ExceptionHandlerContract;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Database\ConnectionResolver;
@@ -77,7 +75,6 @@ class StartSession
         $lockFor = $request->route()->locksFor()
             ?: $this->manager->defaultRouteBlockLockSeconds();
 
-        /** @var LockProvider&Repository $store */
         $store = $this->cache->store($this->manager->blockDriver());
         $lock = $store
             ->lock('session:' . $session->getId(), (int) $lockFor)

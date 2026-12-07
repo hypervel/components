@@ -25,6 +25,14 @@ The `Broadcasting\Factory` contract also requires `event()`, `queue()`, `on()`, 
 
 The `Bus\Dispatcher` contract also requires `withDispatchingAfterResponses()` and `withoutDispatchingAfterResponses()`, and narrows `chain()` to return `Hypervel\Foundation\Bus\PendingChain`. The `Bus\QueueingDispatcher` contract also requires `bulk()`. Extending `Hypervel\Bus\Dispatcher` supplies them.
 
+The `Cache\Factory` contract also requires `memo()`. Extending `Hypervel\Cache\CacheManager` supplies it.
+
+The `Cache\Lock` contract also requires `acquire()`, `betweenBlockedAttemptsSleepFor()`, `isLocked()`, `isOwnedByCurrentProcess()`, and `isOwnedBy()`. Extending `Hypervel\Cache\Lock` supplies them.
+
+The `Cache\LockProvider` contract also requires `supportsLocks()`, and `Cache\CanFlushLocks` also requires `supportsFlushingLocks()`, so composite stores report their underlying lock capabilities accurately. Using `Hypervel\Cache\HasCacheLock` or extending a framework lock-providing store supplies `supportsLocks()`.
+
+The `Cache\Repository` contract extends `Cache\LockProvider` and also requires the typed getters (`string()`, `integer()`, `float()`, `boolean()`, `array()`), `many()`, `missing()`, `putMany()`, `rememberWithWarmth()`, `rememberNullable()`, `searNullable()`, `rememberForeverNullable()`, `flexible()`, `flexibleNullable()`, `withoutOverlapping()`, `funnel()`, `flush()`, `flushLocks()`, `tags()`, `supportsTags()`, `supportsFlushingLocks()`, and `getName()`. Extending `Hypervel\Cache\Repository` supplies them.
+
 The `Config\Repository` contract requires `string()`, `integer()`, `float()`, `boolean()`, `array()`, `collection()`, `enum()`, `nullableString()`, `nullableInteger()`, `nullableFloat()`, `nullableBoolean()`, `nullableArray()` and `nullableEnum()`. Code that type-hints the contract can use these getters directly. Extending `Hypervel\Config\Repository` supplies them.
 
 The `Container` contract also requires `isScoped()`, `isScopedInstance()`, `resolvedShared()`, `forgetInstance()`, `makeTransient()`, `build()`, `buildWith()`, `resolveContextualParameters()`, and `rebinding()`. Custom implementations must provide these methods; extending `Hypervel\Container\Container` supplies them. Lifetime inspection lets consumers cache only the instances the container shares for the worker, instead of caching scoped or fresh services across requests.

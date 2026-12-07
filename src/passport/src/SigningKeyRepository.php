@@ -447,7 +447,7 @@ class SigningKeyRepository
         $this->ensureNoTransaction();
         $store = $this->cache->store()->getStore();
 
-        if (! $store instanceof LockProvider || $store instanceof ArrayStore || $store instanceof WorkerArrayStore || $store instanceof NullStore) {
+        if (! $store instanceof LockProvider || ! $store->supportsLocks() || $store instanceof ArrayStore || $store instanceof WorkerArrayStore || $store instanceof NullStore) {
             throw new LogicException('Passport signing key management requires a shared cache store with atomic locks.');
         }
 

@@ -171,6 +171,14 @@ class TenantCacheStore implements LockProvider, Store
     }
 
     /**
+     * Determine if the store can currently create locks.
+     */
+    public function supportsLocks(): bool
+    {
+        return true;
+    }
+
+    /**
      * Get a tenant-scoped lock instance.
      */
     public function lock(

@@ -183,19 +183,37 @@ class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, C
     }
 
     /**
+     * Determine if the store can currently create locks.
+     */
+    public function supportsLocks(): bool
+    {
+        foreach ($this->stores as $store) {
+            if ($this->store($store)->supportsLocks()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Get a lock instance.
+     *
+     * @throws BadMethodCallException
      */
     public function lock(string $name, int $seconds = 0, ?string $owner = null): LockContract
     {
-        return $this->attemptOnAllStores(__FUNCTION__, func_get_args());
+        return $this->attemptOnAllStores(__FUNCTION__, func_get_args(), requireLocks: true);
     }
 
     /**
      * Restore a lock instance using the owner identifier.
+     *
+     * @throws BadMethodCallException
      */
     public function restoreLock(string $name, string $owner): LockContract
     {
-        return $this->attemptOnAllStores(__FUNCTION__, func_get_args());
+        return $this->attemptOnAllStores(__FUNCTION__, func_get_args(), requireLocks: true);
     }
 
     /**
@@ -358,7 +376,7 @@ class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, C
      *
      * @throws Throwable
      */
-    protected function attemptOnAllStores(Closure|string $method, array $arguments = []): mixed
+    protected function attemptOnAllStores(Closure|string $method, array $arguments = [], bool $requireLocks = false): mixed
     {
         $contextKey = self::FAILING_CACHES_CONTEXT_PREFIX . spl_object_id($this);
         $failingCaches = $this->failingCaches($contextKey);
@@ -369,6 +387,14 @@ class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, C
             foreach ($this->stores as $position => $store) {
                 try {
                     $repository = $this->store($store);
+
+                    if ($requireLocks && ! $repository->supportsLocks()) {
+                        if (in_array($store, $failingCaches, true)) {
+                            $failedCaches[] = $store;
+                        }
+
+                        continue;
+                    }
 
                     return $method instanceof Closure
                         ? $method($repository)
@@ -399,7 +425,9 @@ class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, C
             $this->rememberFailingCaches($contextKey, $failedCaches);
         }
 
-        throw $lastException ?? new RuntimeException('All failover cache stores failed.');
+        throw $lastException ?? ($requireLocks
+            ? new BadMethodCallException('This failover cache store does not support locks.')
+            : new RuntimeException('All failover cache stores failed.'));
     }
 
     /**
@@ -525,7 +553,7 @@ class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, C
         foreach ($this->stores as $store) {
             $underlyingStore = $this->store($store)->getStore();
 
-            if ($underlyingStore instanceof LockProvider) {
+            if ($underlyingStore instanceof LockProvider && $underlyingStore->supportsLocks()) {
                 $stores[] = $underlyingStore;
             }
         }
