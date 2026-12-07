@@ -197,7 +197,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     /**
      * All of the queries run against the connection.
      *
-     * @var array{query: string, bindings: array, time: null|float}[]
+     * @var list<array{query: string, bindings: array<array-key, mixed>, time: null|float, readWriteType: null|'read'|'write'}>
      */
     protected array $queryLog = [];
 
@@ -382,8 +382,6 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Begin a fluent query against a database table.
-     *
-     * @param Closure|QueryBuilder|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|UnitEnum|string $table
      */
     public function table(Closure|QueryBuilder|EloquentBuilder|Relation|ExpressionContract|UnitEnum|string $table, ?string $as = null): QueryBuilder
     {
@@ -464,8 +462,6 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Run a select statement against the database and return a generator.
-     *
-     * @return Generator<int, mixed>
      */
     abstract public function cursor(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): Generator;
 
@@ -531,9 +527,6 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Execute the given callback in "dry run" mode.
-     *
-     * @param (Closure(Connection): mixed) $callback
-     * @return array{query: string, bindings: array, time: null|float}[]
      */
     public function pretend(Closure $callback): array
     {
@@ -579,8 +572,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     /**
      * Execute the given callback in "dry run" mode.
      *
-     * @param (Closure(): (array{query: string, bindings: array, time: null|float}[])) $callback
-     * @return array{query: string, bindings: array, time: null|float}[]
+     * @param Closure(): list<array{query: string, bindings: array<array-key, mixed>, time: null|float, readWriteType: null|'read'|'write'}> $callback
+     * @return list<array{query: string, bindings: array<array-key, mixed>, time: null|float, readWriteType: null|'read'|'write'}>
      */
     protected function withFreshQueryLog(Closure $callback): array
     {
@@ -1254,11 +1247,6 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Retain the physical database session for the duration of the callback.
-     *
-     * @template TReturn
-     *
-     * @param Closure(): TReturn $callback
-     * @return TReturn
      */
     public function withPinnedSession(Closure $callback, bool $reconnect = true): mixed
     {
@@ -1532,7 +1520,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     /**
      * Get a new raw query expression.
      */
-    public function raw(mixed $value): ExpressionContract
+    public function raw(string|int|float $value): ExpressionContract
     {
         return new Expression($value);
     }
@@ -1843,8 +1831,6 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Get an option from the configuration options.
-     *
-     * @return ($option is null ? array<string, mixed> : mixed)
      */
     public function getConfig(?string $option = null): mixed
     {
@@ -2100,7 +2086,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     /**
      * Get the connection query log.
      *
-     * @return array{query: string, bindings: array, time: null|float}[]
+     * @return list<array{query: string, bindings: array<array-key, mixed>, time: null|float, readWriteType: null|'read'|'write'}>
      */
     public function getQueryLog(): array
     {
@@ -2109,6 +2095,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Get the connection query log with embedded bindings.
+     *
+     * @return list<array{raw_query: string, time: null|float}>
      */
     public function getRawQueryLog(): array
     {
@@ -2217,11 +2205,6 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Execute the given callback without table prefix.
-     *
-     * @template TReturn
-     *
-     * @param Closure($this): TReturn $callback
-     * @return TReturn
      */
     public function withoutTablePrefix(Closure $callback): mixed
     {

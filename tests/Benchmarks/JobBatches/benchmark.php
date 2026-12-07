@@ -167,7 +167,7 @@ function repository(string $engine, string $variant): DatabaseBatchRepository
             return 'benchmark';
         }
 
-        public function setDefaultConnection(?string $name): void
+        public function setDefaultConnection(UnitEnum|string|null $name): void
         {
         }
     };

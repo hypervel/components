@@ -26,9 +26,14 @@ interface ConnectionInterface
     public function table(Closure|Builder|EloquentBuilder|Relation|Expression|UnitEnum|string $table, ?string $as = null): Builder;
 
     /**
+     * Get a new query builder instance.
+     */
+    public function query(): Builder;
+
+    /**
      * Get a new raw query expression.
      */
-    public function raw(mixed $value): Expression;
+    public function raw(string|int|float $value): Expression;
 
     /**
      * Escape a value for safe SQL embedding.
@@ -37,11 +42,15 @@ interface ConnectionInterface
 
     /**
      * Run a select statement and return a single result.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     public function selectOne(string $query, array $bindings = [], bool $useReadPdo = true): mixed;
 
     /**
      * Run a select statement and return the first column of the first row.
+     *
+     * @param array<array-key, mixed> $bindings
      *
      * @throws MultipleColumnsSelectedException
      */
@@ -49,18 +58,26 @@ interface ConnectionInterface
 
     /**
      * Run a select statement against the database.
+     *
+     * @param array<array-key, mixed> $bindings
+     * @param array<array-key, mixed> $fetchUsing
+     * @return array<array-key, mixed>
      */
     public function select(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): array;
 
     /**
      * Run a select statement against the database and return a generator.
      *
+     * @param array<array-key, mixed> $bindings
+     * @param array<array-key, mixed> $fetchUsing
      * @return Generator<int, mixed>
      */
     public function cursor(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): Generator;
 
     /**
      * Run an insert statement against the database.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     public function insert(string $query, array $bindings = []): bool;
 
@@ -71,21 +88,29 @@ interface ConnectionInterface
 
     /**
      * Run an update statement against the database.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     public function update(string $query, array $bindings = []): int;
 
     /**
      * Run a delete statement against the database.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     public function delete(string $query, array $bindings = []): int;
 
     /**
      * Execute an SQL statement and return the boolean result.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     public function statement(string $query, array $bindings = []): bool;
 
     /**
      * Run an SQL statement and get the number of rows affected.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     public function affectingStatement(string $query, array $bindings = []): int;
 
@@ -96,6 +121,9 @@ interface ConnectionInterface
 
     /**
      * Prepare the query bindings for execution.
+     *
+     * @param array<array-key, mixed> $bindings
+     * @return array<array-key, mixed>
      */
     public function prepareBindings(array $bindings): array;
 
@@ -141,7 +169,30 @@ interface ConnectionInterface
     public function inTransaction(): bool;
 
     /**
+     * Determine whether this connection has a transaction that delays after-commit callbacks.
+     */
+    public function hasApplicableTransaction(): bool;
+
+    /**
+     * Execute the callback after a transaction commits.
+     */
+    public function afterCommit(callable $callback): void;
+
+    /**
+     * Execute the callback after commit, or immediately when no transaction exists.
+     */
+    public function afterCommitOrNow(callable $callback): void;
+
+    /**
+     * Execute the callback after a transaction rolls back.
+     */
+    public function afterRollBack(callable $callback): void;
+
+    /**
      * Execute the given callback in "dry run" mode.
+     *
+     * @param Closure(static): mixed $callback
+     * @return list<array{query: string, bindings: array<array-key, mixed>, time: null|float, readWriteType: null|'read'|'write'}>
      */
     public function pretend(Closure $callback): array;
 
@@ -191,6 +242,16 @@ interface ConnectionInterface
     public function withoutTablePrefix(Closure $callback): mixed;
 
     /**
+     * Retain the physical database session for the duration of the callback.
+     *
+     * @template TReturn
+     *
+     * @param Closure(): TReturn $callback
+     * @return TReturn
+     */
+    public function withPinnedSession(Closure $callback, bool $reconnect = true): mixed;
+
+    /**
      * Get a schema builder instance for the connection.
      */
     public function getSchemaBuilder(): SchemaBuilder;
@@ -217,11 +278,16 @@ interface ConnectionInterface
 
     /**
      * Get an option from the configuration options.
+     *
+     * @return ($option is null ? array<string, mixed> : mixed)
      */
     public function getConfig(?string $option = null): mixed;
 
     /**
      * Run a select statement against the database using the write connection.
+     *
+     * @param array<array-key, mixed> $bindings
+     * @return array<array-key, mixed>
      */
     public function selectFromWriteConnection(string $query, array $bindings = []): array;
 

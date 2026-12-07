@@ -22,12 +22,7 @@ use function min;
 trait ManagesTransactions
 {
     /**
-     * @template TReturn of mixed
-     *
      * Execute a Closure within a transaction.
-     *
-     * @param (Closure(static): TReturn) $callback
-     * @return TReturn
      *
      * @throws Throwable
      */

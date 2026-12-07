@@ -59,6 +59,14 @@ class ConnectionResolverTest extends TestCase
         );
     }
 
+    public function testSetDefaultConnectionAcceptsEnum(): void
+    {
+        $resolver = $this->makeResolver('pgsql');
+
+        $resolver->setDefaultConnection(ConnectionResolverTestName::Sqlite);
+        $this->assertSame('sqlite', $resolver->getDefaultConnection());
+    }
+
     public function testSetDefaultConnectionWithNullClearsContextOverride(): void
     {
         $resolver = $this->makeResolver('pgsql');

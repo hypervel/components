@@ -614,7 +614,6 @@ class DatabaseManager implements ConnectionResolverInterface
 
         CoroutineContext::set(self::QUERY_DURATION_HANDLERS_CONTEXT_KEY, $ranHandlers);
 
-        /** @var Connection $connection */
         $connection = $this->connection($connectionName);
         $connection->allowQueryDurationHandlersToRunAgain();
     }

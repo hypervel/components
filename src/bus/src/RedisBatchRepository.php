@@ -7,7 +7,6 @@ namespace Hypervel\Bus;
 use Closure;
 use DateTimeInterface;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
-use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Redis\Exceptions\LuaScriptException;
@@ -297,9 +296,7 @@ class RedisBatchRepository extends DatabaseBatchRepository
      */
     private function hasOwnerTransaction(): bool
     {
-        $connection = $this->getConnection();
-
-        return $connection instanceof Connection ? $connection->hasApplicableTransaction() : $connection->transactionLevel() > 0;
+        return $this->getConnection()->hasApplicableTransaction();
     }
 
     /**

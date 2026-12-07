@@ -10,6 +10,8 @@ interface ConnectorInterface
 {
     /**
      * Establish a database connection.
+     *
+     * @param array<string, mixed> $config
      */
     public function connect(array $config): PDO;
 }

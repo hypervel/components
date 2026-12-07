@@ -303,7 +303,7 @@ class Batch implements Arrayable, JsonSerializable
         $owner = $database?->getNameWithReadWriteType();
         $transactions = $database instanceof Connection ? $database->getTransactionManager() : null;
         if ($database !== null && ($transactions?->hasApplicableTransaction() ?? true)) {
-            $ownerHasTransaction = $database instanceof Connection ? $database->hasApplicableTransaction() : $database->transactionLevel() > 0;
+            $ownerHasTransaction = $database->hasApplicableTransaction();
             if ($queue instanceof EnqueuesBatchJobs) {
                 $queue->ensureBatchCanBeEnqueued($jobs, $owner ?? '', $ownerHasTransaction);
             } elseif ($ownerHasTransaction && array_any($jobs, static fn ($job) => ($job->afterCommit ?? null) === false)) {
@@ -312,7 +312,7 @@ class Batch implements Arrayable, JsonSerializable
         }
 
         $release = function (array $offsets) use ($weights, $database): void {
-            if ($offsets === [] || ! $this->repository instanceof DatabaseBatchRepository) {
+            if ($offsets === [] || $database === null || ! $this->repository instanceof DatabaseBatchRepository) {
                 return;
             }
             $count = count($offsets);
@@ -321,8 +321,7 @@ class Batch implements Arrayable, JsonSerializable
             }
             $counts = $this->repository->releaseJobs($this->id, $count);
             if ($counts !== null) {
-                $notify = fn () => $this->invokeCompletionCallbacks($counts);
-                $database instanceof Connection ? $database->afterCommitOrNow($notify) : $notify();
+                $database->afterCommitOrNow(fn () => $this->invokeCompletionCallbacks($counts));
             }
         };
 

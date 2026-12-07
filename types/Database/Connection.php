@@ -26,6 +26,11 @@ function testWithoutTablePrefixPreservesCallbackReturn(ConnectionInterface $conn
     assertType("'preserved'", $connection->withoutTablePrefix(fn () => 'preserved'));
 }
 
+function testWithPinnedSessionPreservesCallbackReturn(ConnectionInterface $connection): void
+{
+    assertType("'pinned'", $connection->withPinnedSession(fn () => 'pinned'));
+}
+
 function testCallbackWrappersPreserveCallbackReturns(Connection $connection): void
 {
     assertType("'foo'", $connection->withoutPretending(fn () => 'foo'));
@@ -44,4 +49,25 @@ function testCursorRowsAreMixed(ConnectionInterface $connection): void
         assertType('int', $key);
         assertType('mixed', $row);
     }
+}
+
+function testConnectionInterfaceTypedReturns(
+    ConnectionInterface $connection,
+    Connection $concrete,
+): void {
+    assertType('array<string, mixed>', $connection->getConfig());
+    assertType('mixed', $connection->getConfig('driver'));
+    assertType(
+        "list<array{query: string, bindings: array<mixed>, time: float|null, readWriteType: 'read'|'write'|null}>",
+        $connection->pretend(function ($pretended): void {
+            assertType(ConnectionInterface::class, $pretended);
+        }),
+    );
+    assertType(
+        "list<array{query: string, bindings: array<mixed>, time: float|null, readWriteType: 'read'|'write'|null}>",
+        $concrete->pretend(function ($pretended): void {
+            assertType(Connection::class, $pretended);
+        }),
+    );
+    assertType('list<array{raw_query: string, time: float|null}>', $concrete->getRawQueryLog());
 }

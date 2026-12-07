@@ -146,8 +146,6 @@ class PdoConnection extends Connection
 
     /**
      * Run a select statement against the database and return a generator.
-     *
-     * @return Generator<int, mixed>
      */
     public function cursor(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): Generator
     {
