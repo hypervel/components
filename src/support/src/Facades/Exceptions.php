@@ -11,11 +11,11 @@ use Hypervel\Support\Testing\Fakes\ExceptionHandlerFake;
 use Throwable;
 
 /**
- * @method static void afterResponse(callable $callback)
+ * @method static void afterResponse((callable(\Symfony\Component\HttpFoundation\Response, Throwable, \Hypervel\Http\Request): mixed) $callback)
  * @method static \Hypervel\Foundation\Exceptions\Handler beforeResponding((callable(\Symfony\Component\HttpFoundation\Response, Throwable, \Hypervel\Http\Request): mixed) $callback)
  * @method static array<array-key, mixed> buildContextForException(Throwable $e)
  * @method static \Hypervel\Foundation\Exceptions\Handler buildContextUsing((\Closure(Throwable, array): array) $contextCallback)
- * @method static array contextForException(Throwable $e)
+ * @method static array<array-key, mixed> contextForException(Throwable $e)
  * @method static \Hypervel\Foundation\Exceptions\Handler dontFlash(array|string $attributes)
  * @method static \Hypervel\Foundation\Exceptions\Handler dontReport(array|string $exceptions)
  * @method static \Hypervel\Foundation\Exceptions\Handler dontReportDuplicates()

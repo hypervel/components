@@ -14,7 +14,6 @@ use Hypervel\Support\Traits\ForwardsCalls;
 use Hypervel\Support\Traits\ReflectsClosures;
 use PHPUnit\Framework\Assert as PHPUnit;
 use PHPUnit\Framework\ExpectationFailedException;
-use Psr\Log\LogLevel;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -152,9 +151,6 @@ class ExceptionHandlerFake implements ExceptionHandler, Fake
     /**
      * Report or log an exception.
      *
-     * @param array<array-key, mixed> $context
-     * @param null|LogLevel::* $level
-     *
      * @throws Throwable
      */
     public function report(Throwable $e, array $context = [], ?string $level = null): void
@@ -283,9 +279,15 @@ class ExceptionHandlerFake implements ExceptionHandler, Fake
     }
 
     /**
+     * Create the complete logging context for an exception.
+     */
+    public function contextForException(Throwable $e): array
+    {
+        return $this->handler->contextForException($e);
+    }
+
+    /**
      * Create the context for an exception.
-     *
-     * @return array<array-key, mixed>
      */
     public function buildContextForException(Throwable $e): array
     {

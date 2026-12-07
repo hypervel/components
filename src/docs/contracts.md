@@ -109,7 +109,7 @@ This table provides a quick reference to common Hypervel contracts and their equ
 | [Hypervel\Contracts\Cookie\Factory](https://github.com/hypervel/contracts/blob/{{version}}/Cookie/Factory.php) | `Cookie` |
 | [Hypervel\Contracts\Cookie\QueueingFactory](https://github.com/hypervel/contracts/blob/{{version}}/Cookie/QueueingFactory.php) | `Cookie::queue()` |
 | [Hypervel\Contracts\Database\ModelIdentifier](https://github.com/hypervel/contracts/blob/{{version}}/Database/ModelIdentifier.php) | &nbsp; |
-| [Hypervel\Contracts\Debug\ExceptionHandler](https://github.com/hypervel/contracts/blob/{{version}}/Debug/ExceptionHandler.php) | &nbsp; |
+| [Hypervel\Contracts\Debug\ExceptionHandler](https://github.com/hypervel/contracts/blob/{{version}}/Debug/ExceptionHandler.php) | `Exceptions` |
 | [Hypervel\Contracts\Encryption\Encrypter](https://github.com/hypervel/contracts/blob/{{version}}/Encryption/Encrypter.php) | `Crypt` |
 | [Hypervel\Contracts\Events\Dispatcher](https://github.com/hypervel/contracts/blob/{{version}}/Events/Dispatcher.php) | `Event` |
 | [Hypervel\Contracts\Filesystem\Cloud](https://github.com/hypervel/contracts/blob/{{version}}/Filesystem/Cloud.php) | &nbsp; |
