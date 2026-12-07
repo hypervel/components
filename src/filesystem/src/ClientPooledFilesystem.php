@@ -10,12 +10,13 @@ use Hypervel\Contracts\ObjectPool\Factory;
 use Hypervel\Contracts\ObjectPool\InvalidatesPool;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Filesystem\Concerns\InteractsWithPooledFilesystem;
+use Hypervel\Filesystem\Contracts\FlysystemFilesystem;
 use Hypervel\ObjectPool\Lease;
 use Hypervel\ObjectPool\PoolDefinition;
 use RuntimeException;
 use Throwable;
 
-class ClientPooledFilesystem implements Cloud, InvalidatesPool
+class ClientPooledFilesystem implements Cloud, FlysystemFilesystem, InvalidatesPool
 {
     use InteractsWithPooledFilesystem;
 
@@ -34,6 +35,14 @@ class ClientPooledFilesystem implements Cloud, InvalidatesPool
         protected array $config,
         protected ?Closure $releaseCallback = null,
     ) {
+    }
+
+    /**
+     * Determine if the filesystem is backed by a Flysystem driver.
+     */
+    public function supportsFlysystem(): bool
+    {
+        return true;
     }
 
     /**

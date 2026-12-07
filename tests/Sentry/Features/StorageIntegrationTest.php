@@ -7,8 +7,12 @@ namespace Hypervel\Tests\Sentry\Features;
 use Aws\Credentials\Credentials;
 use DateTimeImmutable;
 use DateTimeInterface;
+use Google\Cloud\Storage\Bucket;
+use Google\Cloud\Storage\StorageClient;
+use Google\Cloud\Storage\StorageObject;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
+use GuzzleHttp\Psr7\Utils;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\ObjectPool\Factory as PoolFactory;
 use Hypervel\Filesystem\AwsS3V3Adapter;
@@ -16,12 +20,15 @@ use Hypervel\Filesystem\ClientPooledFilesystem;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Filesystem\FilesystemAdapter;
 use Hypervel\Filesystem\FilesystemManager;
+use Hypervel\Filesystem\FilesystemOperatorAdapter;
 use Hypervel\Filesystem\FilesystemPoolProxy;
+use Hypervel\Filesystem\GoogleCloudStorageAdapter;
 use Hypervel\Filesystem\ScopedFilesystemProxy;
 use Hypervel\Http\File;
 use Hypervel\ObjectPool\PoolFingerprint;
 use Hypervel\Sentry\Features\Storage\DecoratedFilesystem;
 use Hypervel\Sentry\Features\Storage\Integration;
+use Hypervel\Sentry\Features\Storage\SentryCloudFilesystem;
 use Hypervel\Sentry\Features\Storage\SentryFilesystem;
 use Hypervel\Sentry\Features\Storage\SentryFilesystemAdapter;
 use Hypervel\Sentry\Features\Storage\SentryS3V3Adapter;
@@ -30,12 +37,17 @@ use Hypervel\Support\Facades\Storage;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Sentry\TestCase;
 use InvalidArgumentException;
+use JMac\Testing\Double;
+use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use League\Flysystem\Filesystem as Flysystem;
+use League\Flysystem\FilesystemOperator;
+use League\Flysystem\GoogleCloudStorage\GoogleCloudStorageAdapter as FlysystemGoogleCloudAdapter;
 use League\Flysystem\Local\LocalFilesystemAdapter;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionClass;
 use ReflectionMethod;
+use RuntimeException;
 use Sentry\Breadcrumb;
 use Sentry\Tracing\Span;
 
@@ -46,6 +58,8 @@ use function stream_get_contents;
 
 class StorageIntegrationTest extends TestCase
 {
+    use VerifiesDoubles;
+
     protected array $defaultSetupConfig = [
         'sentry.traces_sample_rate' => 1.0,
     ];
@@ -400,23 +414,13 @@ class StorageIntegrationTest extends TestCase
                 [
                     'assertCount',
                     'assertEmpty',
-                    'directoryMissing',
-                    'download',
-                    'fileMissing',
                     'getAdapter',
-                    'getConfig',
                     'getDriver',
-                    'image',
-                    'json',
                     'macroCall',
-                    'missing',
-                    'response',
-                    'serve',
                     'serveUsing',
                     'unless',
                     'when',
                     'withAdapter',
-                    'withDriver',
                 ],
             ],
             'S3 adapter' => [
@@ -584,6 +588,165 @@ class StorageIntegrationTest extends TestCase
         $this->assertSame(FilesystemManager::class . ':named:decorated-s3', $pooled->getDefinition()->identity);
         $this->assertSame(PoolFingerprint::fromExplicit('decorated-s3-credentials'), $pooled->getDefinition()->fingerprint);
         $this->assertSame(3, $pooled->getDefinition()->options->maxObjects);
+    }
+
+    public function testCloudDecoratorInstrumentsMetadataAndTemporaryUrls(): void
+    {
+        $root = ParallelTesting::tempDir('SentryCloudDecorator');
+        $files = new Filesystem;
+        $files->deleteDirectory($root);
+        $files->ensureDirectoryExists($root);
+
+        try {
+            $disks = Integration::configureDisks([
+                'pooled' => [
+                    'driver' => 'pooled-local',
+                    'root' => $root,
+                ],
+            ]);
+            $this->resetApplicationWithConfig(['filesystems.disks' => $disks]);
+
+            $manager = $this->app->make(FilesystemManager::class);
+            $manager->extend('pooled-local', static function (Container $app, array $config): FilesystemAdapter {
+                $adapter = new LocalFilesystemAdapter($config['root']);
+
+                return new FilesystemAdapter(new Flysystem($adapter), $adapter, $config);
+            }, poolable: true);
+
+            $disk = $manager->disk('pooled');
+            $this->assertInstanceOf(SentryCloudFilesystem::class, $disk);
+            $disk->put('report.txt', 'contents');
+            $disk->buildTemporaryUrlsUsing(static fn (string $path): string => "https://files.test/{$path}");
+            $disk->buildTemporaryUploadUrlsUsing(static fn (string $path): array => [
+                'url' => "https://uploads.test/{$path}",
+                'headers' => ['Content-Type' => 'text/plain'],
+            ]);
+            $expiration = new DateTimeImmutable('+5 minutes');
+            $transaction = $this->startTransaction();
+
+            $this->assertTrue($disk->providesTemporaryUrls());
+            $this->assertTrue($disk->providesTemporaryUploadUrls());
+            $this->assertIsString($disk->checksum('report.txt'));
+            $this->assertIsString($disk->mimeType('report.txt'));
+            $this->assertSame('https://files.test/report.txt', $disk->temporaryUrl('report.txt', $expiration));
+            $this->assertSame(
+                ['url' => 'https://uploads.test/report.txt', 'headers' => ['Content-Type' => 'text/plain']],
+                $disk->temporaryUploadUrl('report.txt', $expiration),
+            );
+
+            $operations = array_map(
+                static fn (Span $span): ?string => $span->getOp(),
+                array_slice($transaction->getSpanRecorder()->getSpans(), 1),
+            );
+            $this->assertSame([
+                'file.checksum',
+                'file.mimeType',
+                'file.temporaryUrl',
+                'file.temporaryUploadUrl',
+            ], $operations);
+        } finally {
+            $files->deleteDirectory($root);
+        }
+    }
+
+    public function testFilesystemDecoratorPreservesScopedProxyImageCapture(): void
+    {
+        $root = ParallelTesting::tempDir('SentryScopedProxyImage');
+        $files = new Filesystem;
+        $files->deleteDirectory($root);
+        $files->ensureDirectoryExists($root);
+
+        try {
+            $adapter = new LocalFilesystemAdapter($root);
+            $base = new FilesystemAdapter(new Flysystem($adapter), $adapter);
+            $base->put('tenant-a/photo.jpg', 'tenant-a-bytes');
+            $base->put('tenant-b/photo.jpg', 'tenant-b-bytes');
+            $prefix = 'tenant-a';
+            $scoped = new ScopedFilesystemProxy($base, static function () use (&$prefix): string {
+                return $prefix;
+            });
+            $decorated = new SentryFilesystem($scoped, ['disk' => 'tenant'], true, false);
+
+            $image = $decorated->image('photo.jpg');
+            $prefix = 'tenant-b';
+
+            $this->assertSame('tenant-a-bytes', $image->toBytes());
+
+            $prefix = '';
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessageIs('The scoped filesystem prefix resolver returned an empty prefix. Enable root passthrough explicitly if operating on the disk root is intended.');
+
+            $decorated->image('photo.jpg');
+        } finally {
+            $files->deleteDirectory($root);
+        }
+    }
+
+    public function testDecoratedPooledCloudDiskWorksAsAReadThroughSide(): void
+    {
+        $root = ParallelTesting::tempDir('SentryReadThrough');
+        $files = new Filesystem;
+        $files->deleteDirectory($root);
+        $files->ensureDirectoryExists($root);
+
+        try {
+            $disks = Integration::configureDisks([
+                'primary' => ['driver' => 'pooled-local', 'root' => $root . '/primary'],
+                'fallback' => ['driver' => 'local', 'root' => $root . '/fallback'],
+            ]);
+            $disks['combined'] = [
+                'driver' => 'read-through',
+                'primary' => 'primary',
+                'fallback' => 'fallback',
+            ];
+            $this->resetApplicationWithConfig(['filesystems.disks' => $disks]);
+
+            $manager = $this->app->make(FilesystemManager::class);
+            $manager->extend('pooled-local', static function (Container $app, array $config): FilesystemAdapter {
+                $adapter = new LocalFilesystemAdapter($config['root']);
+
+                return new FilesystemAdapter(new Flysystem($adapter), $adapter, $config);
+            }, poolable: true);
+
+            $this->assertInstanceOf(SentryCloudFilesystem::class, $manager->disk('primary'));
+            $manager->disk('fallback')->put('legacy.txt', 'from fallback');
+
+            $this->assertSame('from fallback', $manager->disk('combined')->get('legacy.txt'));
+            $this->assertSame('from fallback', $manager->disk('primary')->get('legacy.txt'));
+        } finally {
+            $files->deleteDirectory($root);
+        }
+    }
+
+    public function testFilesystemAdapterDecoratorPreservesGoogleCloudNativeRangedOperator(): void
+    {
+        $object = Double::for(StorageObject::class)->strict();
+        $object->expects('downloadAsStream')
+            ->with([
+                'restOptions' => [
+                    'stream' => true,
+                    'headers' => ['Range' => 'bytes=3-5'],
+                ],
+            ])
+            ->returns(Utils::streamFor('range-body'));
+        $bucket = Double::for(Bucket::class)->strict();
+        $bucket->expects('object')->with('tenant/file.txt')->returns($object);
+        $client = Double::for(StorageClient::class)->strict();
+        $client->expects('bucket')->with('bucket')->returns($bucket);
+        $gcs = new GoogleCloudStorageAdapter(
+            Double::for(FilesystemOperator::class)->strict(),
+            Double::for(FlysystemGoogleCloudAdapter::class)->strict(),
+            ['bucket' => 'bucket', 'root' => 'tenant'],
+            $client,
+        );
+        $decorated = new SentryFilesystemAdapter($gcs, ['disk' => 'gcs'], true, false);
+        $operator = $decorated->getOperator();
+
+        $this->assertInstanceOf(FilesystemOperatorAdapter::class, $operator);
+        $resource = $operator->readStreamRange('file.txt', 3, 5);
+        $this->assertIsResource($resource);
+        $this->assertSame('range-body', stream_get_contents($resource));
+        fclose($resource);
     }
 
     public function testCreatesBreadcrumbsFor(): void

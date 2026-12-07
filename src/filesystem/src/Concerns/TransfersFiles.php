@@ -19,6 +19,9 @@ use function rewind;
 use function stream_copy_to_stream;
 use function stream_get_meta_data;
 
+/**
+ * @phpstan-require-implements FilesystemContract
+ */
 trait TransfersFiles
 {
     /**

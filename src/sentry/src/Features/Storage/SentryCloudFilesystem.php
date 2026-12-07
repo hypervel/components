@@ -6,8 +6,9 @@ namespace Hypervel\Sentry\Features\Storage;
 
 use Hypervel\Contracts\Filesystem\Cloud;
 use Hypervel\Contracts\ObjectPool\InvalidatesPool;
+use Hypervel\Filesystem\Contracts\FlysystemFilesystem;
 
-class SentryCloudFilesystem implements Cloud, DecoratedFilesystem, InvalidatesPool
+class SentryCloudFilesystem implements Cloud, DecoratedFilesystem, FlysystemFilesystem, InvalidatesPool
 {
     use CloudFilesystemDecorator;
 

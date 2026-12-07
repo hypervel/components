@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Filesystem;
 
+use Closure;
 use DateTimeInterface;
 use Google\Cloud\Storage\Bucket;
 use Google\Cloud\Storage\StorageClient;
@@ -75,13 +76,32 @@ class GoogleCloudStorageAdapter extends FilesystemAdapter
     /**
      * Get a temporary upload URL for the file at the given path.
      */
-    public function temporaryUploadUrl(string $path, DateTimeInterface $expiration, array $options = []): array|string
+    public function temporaryUploadUrl(string $path, DateTimeInterface $expiration, array $options = []): array
     {
         if (Arr::get($this->config, 'storageApiUri')) {
             $options['bucketBoundHostname'] = Arr::get($this->config, 'storageApiUri');
         }
 
-        return $this->getBucket()->object($this->prefixer->prefixPath($path))->beginSignedUploadSession($options);
+        $signingOptions = [
+            'version' => 'v4',
+            ...$options,
+            'method' => 'PUT',
+        ];
+
+        $headers = $signingOptions['headers'] ?? [];
+
+        if (! empty($signingOptions['contentType'])) {
+            $headers['Content-Type'] = $signingOptions['contentType'];
+        }
+
+        if (! empty($signingOptions['contentMd5'])) {
+            $headers['Content-MD5'] = $signingOptions['contentMd5'];
+        }
+
+        return [
+            'url' => $this->getBucket()->object($this->prefixer->prefixPath($path))->signedUrl($expiration, $signingOptions),
+            'headers' => $headers,
+        ];
     }
 
     /**
@@ -139,6 +159,18 @@ class GoogleCloudStorageAdapter extends FilesystemAdapter
         }
 
         return $this->readStreamWithOptions($path, $options);
+    }
+
+    /**
+     * Get a Flysystem operator that preserves native ranged reads.
+     */
+    public function getOperator(): FilesystemOperator
+    {
+        return new FilesystemOperatorAdapter(
+            fn (Closure $operation): mixed => $operation($this->getDriver()),
+            $this->readStreamRangeOrFail(...),
+            $this->readStreamRangeOrFail(...),
+        );
     }
 
     /**

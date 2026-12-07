@@ -49,6 +49,10 @@ The `Encryption\Encrypter` contract extends `Encryption\StringEncrypter`, so cod
 
 The `Events\Dispatcher` contract also requires `observe()`, `getListeners()`, and `defer()`. Extending `Hypervel\Events\Dispatcher` supplies them.
 
+The `Filesystem\Factory` contract also requires `build()` and `purge()`. Extending `Hypervel\Filesystem\FilesystemManager` supplies them.
+
+The `Filesystem\Filesystem` contract also requires `missing()`, `fileExists()`, `fileMissing()`, `directoryExists()`, `directoryMissing()`, `json()`, `response()`, `serve()`, `download()`, `image()`, `readStreamRange()`, `copyToDisk()`, `moveToDisk()`, `checksum()`, and `mimeType()`, and accepts an optional `$separator` on `prepend()` and `append()`. The `Filesystem\Cloud` contract also requires `providesTemporaryUrls()`, `providesTemporaryUploadUrls()`, `temporaryUrl()`, and `temporaryUploadUrl()`. Extending `Hypervel\Filesystem\FilesystemAdapter` supplies them.
+
 The `Support\MessageBag` contract extends `Jsonable`, `JsonSerializable`, `MessageProvider`, and `Stringable`, requires `addIf()`, `hasAny()`, `missing()`, `unique()`, `messages()`, `any()`, and `toPrettyJson()`, and makes the `$key` parameter of `has()` optional. Extending `Hypervel\Support\MessageBag` supplies them.
 
 The `View` contract also requires `gatherData(): array`, which exposes the data used to render the view, including shared values, for response assertions. The standard `Hypervel\View\View` already provides it.

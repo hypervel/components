@@ -4,17 +4,26 @@ declare(strict_types=1);
 
 namespace Hypervel\Sentry\Features\Storage;
 
+use BadMethodCallException;
+use Closure;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Filesystem\Factory as FilesystemFactory;
 use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Contracts\ObjectPool\InvalidatesPool;
+use Hypervel\Filesystem\Contracts\FlysystemFilesystem;
 use Hypervel\Http\File;
+use Hypervel\Http\Request;
 use Hypervel\Http\UploadedFile;
+use Hypervel\Image\Image;
 use Hypervel\Sentry\Integration;
 use Hypervel\Sentry\Util\Filesize;
+use Hypervel\Support\Json;
+use League\Flysystem\FilesystemOperator;
 use Psr\Http\Message\StreamInterface;
 use Sentry\Breadcrumb;
 use Sentry\Tracing\SpanContext;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use UnitEnum;
 
 use function array_merge;
@@ -24,6 +33,7 @@ use function func_get_args;
 use function Hypervel\Support\enum_value;
 use function is_array;
 use function is_string;
+use function json_decode;
 use function Sentry\trace;
 use function sprintf;
 use function strlen;
@@ -99,11 +109,27 @@ trait FilesystemDecorator
     }
 
     /**
+     * Determine if a file or directory is missing.
+     */
+    public function missing(string $path): bool
+    {
+        return ! $this->exists($path);
+    }
+
+    /**
      * Determine if a file exists.
      */
     public function fileExists(string $path): bool
     {
         return $this->withSentry(__FUNCTION__, func_get_args(), $path, compact('path'));
+    }
+
+    /**
+     * Determine if a file is missing.
+     */
+    public function fileMissing(string $path): bool
+    {
+        return ! $this->fileExists($path);
     }
 
     /**
@@ -115,9 +141,63 @@ trait FilesystemDecorator
     }
 
     /**
+     * Determine if a directory is missing.
+     */
+    public function directoryMissing(string $path): bool
+    {
+        return ! $this->directoryExists($path);
+    }
+
+    /**
      * Get the contents of a file.
      */
     public function get(string $path): ?string
+    {
+        return $this->withSentry(__FUNCTION__, func_get_args(), $path, compact('path'));
+    }
+
+    /**
+     * Get the contents of a file as decoded JSON.
+     */
+    public function json(string $path, int $flags = 0): array|bool|float|int|string|null
+    {
+        $content = $this->get($path);
+
+        return $content === null ? null : json_decode($content, true, Json::MAXIMUM_NESTING_DEPTH + 1, $flags);
+    }
+
+    /**
+     * Create a streamed response for a given file.
+     */
+    public function response(
+        string $path,
+        ?string $name = null,
+        array $headers = [],
+        string $disposition = 'inline',
+    ): StreamedResponse {
+        return $this->withSentry(__FUNCTION__, func_get_args(), $path, compact('path'));
+    }
+
+    /**
+     * Create a streamed response for serving a given file.
+     */
+    public function serve(Request $request, string $path, ?string $name = null, array $headers = []): Response
+    {
+        return $this->withSentry(__FUNCTION__, func_get_args(), $path, compact('path'));
+    }
+
+    /**
+     * Create a streamed download response for a given file.
+     */
+    public function download(string $path, ?string $name = null, array $headers = []): StreamedResponse
+    {
+        return $this->withSentry(__FUNCTION__, func_get_args(), $path, compact('path'));
+    }
+
+    /**
+     * Create an image instance from a file in storage.
+     */
+    public function image(string $path): Image
     {
         return $this->withSentry(__FUNCTION__, func_get_args(), $path, compact('path'));
     }
@@ -174,7 +254,7 @@ trait FilesystemDecorator
      */
     public function putFileAs(
         string|File|UploadedFile $path,
-        array|string|File|UploadedFile|null $file,
+        string|File|UploadedFile|null $file,
         array|string|null $name = null,
         mixed $options = []
     ): false|string {
@@ -304,6 +384,22 @@ trait FilesystemDecorator
     }
 
     /**
+     * Get the checksum for a file.
+     */
+    public function checksum(string $path, array $options = []): false|string
+    {
+        return $this->withSentry(__FUNCTION__, func_get_args(), $path, compact('path'));
+    }
+
+    /**
+     * Get the mime-type of a given file.
+     */
+    public function mimeType(string $path): false|string
+    {
+        return $this->withSentry(__FUNCTION__, func_get_args(), $path, compact('path'));
+    }
+
+    /**
      * Get the file's last modification time.
      */
     public function lastModified(string $path): int
@@ -357,6 +453,55 @@ trait FilesystemDecorator
     public function deleteDirectory(string $directory): bool
     {
         return $this->withSentry(__FUNCTION__, func_get_args(), $directory, compact('directory'));
+    }
+
+    /**
+     * Determine if the wrapped filesystem is backed by a Flysystem driver.
+     */
+    public function supportsFlysystem(): bool
+    {
+        return $this->filesystem instanceof FlysystemFilesystem
+            && $this->filesystem->supportsFlysystem();
+    }
+
+    /**
+     * Run a callback with access to the wrapped Flysystem driver.
+     */
+    public function withDriver(Closure $callback): mixed
+    {
+        if (! $this->filesystem instanceof FlysystemFilesystem) {
+            throw new BadMethodCallException(
+                'The decorated filesystem [' . $this->filesystem::class . '] does not support [withDriver] access.',
+            );
+        }
+
+        return $this->filesystem->withDriver($callback);
+    }
+
+    /**
+     * Get a Flysystem operator for the wrapped filesystem.
+     */
+    public function getOperator(): FilesystemOperator
+    {
+        if (! $this->filesystem instanceof FlysystemFilesystem) {
+            throw new BadMethodCallException(
+                'The decorated filesystem [' . $this->filesystem::class . '] does not support [getOperator] access.',
+            );
+        }
+
+        return $this->filesystem->getOperator();
+    }
+
+    /**
+     * Get the wrapped disk configuration.
+     */
+    public function getConfig(): array
+    {
+        if ($this->filesystem instanceof FlysystemFilesystem) {
+            return $this->filesystem->getConfig();
+        }
+
+        return $this->__call(__FUNCTION__, []);
     }
 
     /**

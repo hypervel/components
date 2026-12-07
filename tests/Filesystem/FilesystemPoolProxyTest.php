@@ -15,6 +15,7 @@ use Hypervel\Contracts\Filesystem\Filesystem as FilesystemContract;
 use Hypervel\Database\Pool\PoolManager as DatabasePoolManager;
 use Hypervel\Filesystem\FilesystemAdapter;
 use Hypervel\Filesystem\FilesystemPoolProxy;
+use Hypervel\Filesystem\ScopedFilesystemProxy;
 use Hypervel\Http\IterableStreamedResponse;
 use Hypervel\Http\Request;
 use Hypervel\Http\Response;
@@ -474,6 +475,29 @@ class FilesystemPoolProxyTest extends TestCase
         $this->assertTrue($proxy->exists('file.txt'));
         $this->assertSame(0, $this->pools->get('filesystem:driver')->getBorrowedCount());
         $this->assertSame(1, $this->pools->get('filesystem:driver')->getIdleCount());
+    }
+
+    public function testSupportsFlysystemReportsWhetherThePooledDriverIsAFilesystemAdapter(): void
+    {
+        $adapterProxy = $this->proxy(fn (): FilesystemAdapter => $this->filesystem());
+        $this->assertTrue($adapterProxy->supportsFlysystem());
+        $this->assertSame(0, $this->pools->get('filesystem:driver')->getBorrowedCount());
+        $this->assertSame(1, $this->pools->get('filesystem:driver')->getIdleCount());
+
+        $this->pools->purgeAll();
+
+        $contractProxy = $this->proxy(static fn (): FilesystemContract => Double::for(FilesystemContract::class)->strict());
+        $this->assertFalse($contractProxy->supportsFlysystem());
+        $this->assertSame(0, $this->pools->get('filesystem:driver')->getBorrowedCount());
+
+        $this->pools->purgeAll();
+
+        $scopedProxy = $this->proxy(fn (): ScopedFilesystemProxy => new ScopedFilesystemProxy(
+            $this->filesystem(),
+            static fn (): string => 'tenant',
+        ));
+        $this->assertFalse($scopedProxy->supportsFlysystem());
+        $this->assertSame(0, $this->pools->get('filesystem:driver')->getBorrowedCount());
     }
 
     public function testSettingCallbacksOnAContractOnlyFilesystemFailsAndDiscardsIt(): void

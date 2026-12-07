@@ -11,7 +11,7 @@ Hypervel omits Laravel's legacy `Storage::cloud()` / `filesystem.cloud` default-
 
 Hypervel's `Filesystem::hash()` method uses `xxh128` by default instead of `md5`. Pass `md5` explicitly when Laravel-compatible digests are required.
 
-Custom implementations of `Hypervel\Contracts\Filesystem\Filesystem` must provide `fileExists()` and `directoryExists()` as well as `exists()`, which accepts either kind of path.
+Custom implementations of `Hypervel\Contracts\Filesystem\Filesystem` and `Hypervel\Contracts\Filesystem\Cloud` must implement the full contract surface documented in `hypervel/contracts`. Custom Flysystem-backed disks that need driver access—such as read-through sides—may also implement `Hypervel\Filesystem\Contracts\FlysystemFilesystem`.
 
 The configured disk name `ondemand` is reserved. Disks explicitly set under that name, including fakes, intercept anonymous `build()` calls; configured disks with that name are rejected on resolution.
 
@@ -25,7 +25,7 @@ Filesystem construction differs from Laravel in how it carries logical disk iden
 
 `formatS3Config()` leaves named credential providers as configuration data so they can define pool identity. Override `createS3Client()` to customize provider resolution; see the [porting guide](https://hypervel.org/docs/porting-from-laravel#filesystem).
 
-Hypervel registers signed file-serving routes for any configured disk whose `serve` option is exactly `true`, while Laravel limits these routes to local disks and accepts truthy values. Every served disk must use a unique URL or application boot will fail. Custom drivers that opt in must provide the filesystem response methods used by these routes.
+Hypervel registers signed file-serving routes for any configured disk whose `serve` option is exactly `true`, while Laravel limits these routes to local disks and accepts truthy values. Every served disk must use a unique URL or application boot will fail.
 
 Hypervel also provides `ScopedFilesystemProxy` and `ScopedCloudFilesystemProxy` for prefixes resolved independently on every operation. The underlying disk may be fixed or resolved once per operation when its configuration varies with the current context. These decorators fail closed on empty prefixes and reject unmapped calls so request- or tenant-scoped boundaries cannot be bypassed.
 

@@ -42,7 +42,6 @@ class ServeFile
                 'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; sandbox",
             ];
 
-            // @phpstan-ignore method.notFound (the contract omits adapter response methods, which every shipped disk provides)
             $response = $disk->serve($request, $path, headers: $headers);
 
             if (! $response->headers->has('Content-Security-Policy')) {

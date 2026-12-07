@@ -730,8 +730,8 @@ class ScopedFilesystemProxyTest extends TestCase
         $proxy = new ScopedFilesystemProxy($inner, static fn (): string => 'tenant');
 
         $this->expectException(BadMethodCallException::class);
-        $this->expectExceptionMessageIsOrContains('does not support [missing]');
-        $proxy->missing('file.txt');
+        $this->expectExceptionMessageIsOrContains('does not support [temporaryUrl]');
+        $proxy->temporaryUrl('file.txt', new DateTimeImmutable('+5 minutes'));
     }
 
     public function testDiskResolverCannotExposeInternalsOrUnknownMethods(): void
@@ -772,9 +772,9 @@ class ScopedFilesystemProxyTest extends TestCase
         );
 
         $this->expectException(BadMethodCallException::class);
-        $this->expectExceptionMessageIsOrContains('does not support [missing]');
+        $this->expectExceptionMessageIsOrContains('does not support [temporaryUrl]');
 
-        $proxy->missing('file.txt');
+        $proxy->temporaryUrl('file.txt', new DateTimeImmutable('+5 minutes'));
     }
 
     public function testCloudVariantMapsUrlAndResolvesPrefixOnce(): void

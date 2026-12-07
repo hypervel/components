@@ -21,6 +21,7 @@ use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Debug\ExceptionHandler;
+use Hypervel\Contracts\Filesystem\Cloud;
 use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Contracts\ObjectPool\Factory as PoolFactory;
 use Hypervel\Contracts\Routing\UrlGenerator;
@@ -1456,6 +1457,23 @@ class FilesystemManagerTest extends TestCase
 
         $this->assertTrue($filesystem->disk('read-through')->put('file.txt', 'contents'));
         $this->assertSame('contents', $filesystem->disk('primary')->get('file.txt'));
+    }
+
+    #[TestWith([false], 'unpooled custom cloud disk')]
+    #[TestWith([true], 'pooled custom cloud disk')]
+    public function testReadThroughDisksRejectNonFlysystemCloudSides(bool $poolable): void
+    {
+        $filesystem = $this->readThroughFilesystemManager([], ['driver' => 'custom-cloud']);
+        $filesystem->extend(
+            'custom-cloud',
+            static fn (): Cloud => Double::for(Cloud::class)->strict(),
+            poolable: $poolable,
+        );
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Read-through disks must be Flysystem-backed.');
+
+        $filesystem->disk('read-through');
     }
 
     public function testCustomDriverClosureBoundObjectIsFilesystemManager(): void

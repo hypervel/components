@@ -22,6 +22,7 @@ use Hypervel\Ai\Tools\Filesystem\WriteFile;
 use Hypervel\Ai\Tools\Request;
 use Hypervel\Ai\Tools\ToolNameResolver;
 use Hypervel\Container\Container;
+use Hypervel\Contracts\Filesystem\Cloud;
 use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Filesystem\FilesystemAdapter;
 use Hypervel\Http\Client\Request as HttpRequest;
@@ -317,6 +318,29 @@ class FilesystemToolsTest extends TestCase
         $result = (new GetFileUrl('local'))->handle(new Request(['path' => 'docs']));
 
         $this->assertSame('File [docs] does not exist.', $result);
+    }
+
+    public function testFileUrlReportsUnsupportedDisksWithoutReportingExceptions(): void
+    {
+        Exceptions::fake();
+        $plainDisk = Double::for(Filesystem::class)->strict();
+        $plainDisk->expects('fileExists')->with('pic.txt')->returns(true);
+
+        $this->assertSame(
+            'This disk does not support generating URLs.',
+            (new GetFileUrl($plainDisk))->handle(new Request(['path' => 'pic.txt'])),
+        );
+
+        $cloudDisk = Double::for(Cloud::class)->strict();
+        $cloudDisk->expects('fileExists')->with('pic.txt')->returns(true);
+        $cloudDisk->expects('providesTemporaryUrls')->returns(false);
+
+        $this->assertSame(
+            'This disk does not support generating temporary URLs.',
+            (new GetFileUrl($cloudDisk))->handle(new Request(['path' => 'pic.txt', 'expires_in_minutes' => 5])),
+        );
+
+        Exceptions::assertNothingReported();
     }
 
     public function testWriteFileCreatesAFile(): void

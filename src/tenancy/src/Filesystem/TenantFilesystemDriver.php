@@ -8,10 +8,10 @@ use Closure;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Filesystem\Cloud;
+use Hypervel\Contracts\Filesystem\Factory as FilesystemFactory;
 use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Filesystem\ClientPooledFilesystem;
-use Hypervel\Filesystem\FilesystemManager;
 use Hypervel\Filesystem\FilesystemPoolProxy;
 use Hypervel\Filesystem\ScopedCloudFilesystemProxy;
 use Hypervel\Filesystem\ScopedFilesystemProxy;
@@ -58,7 +58,7 @@ class TenantFilesystemDriver
      * Create the tenant filesystem driver.
      */
     public function __construct(
-        protected FilesystemManager $filesystems,
+        protected FilesystemFactory $filesystems,
         protected Repository $config,
         protected Container $container,
         protected TenancyManager $tenancy,

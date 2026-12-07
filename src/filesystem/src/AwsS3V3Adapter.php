@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Filesystem;
 
 use Aws\S3\S3Client;
+use Closure;
 use DateTimeInterface;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Http\StreamWrapper;
@@ -103,7 +104,7 @@ class AwsS3V3Adapter extends FilesystemAdapter
     /**
      * Get a temporary upload URL for the file at the given path.
      */
-    public function temporaryUploadUrl(string $path, DateTimeInterface $expiration, array $options = []): array|string
+    public function temporaryUploadUrl(string $path, DateTimeInterface $expiration, array $options = []): array
     {
         $command = $this->client->getCommand('PutObject', array_merge([
             'Bucket' => $this->config['bucket'],
@@ -216,6 +217,18 @@ class AwsS3V3Adapter extends FilesystemAdapter
 
             throw UnableToReadFile::fromLocation($path, $exception->getMessage(), $exception);
         }
+    }
+
+    /**
+     * Get a Flysystem operator that preserves native ranged reads.
+     */
+    public function getOperator(): FilesystemOperator
+    {
+        return new FilesystemOperatorAdapter(
+            fn (Closure $operation): mixed => $operation($this->getDriver()),
+            $this->readStreamRangeOrFail(...),
+            $this->readStreamRangeOrFail(...),
+        );
     }
 
     /**

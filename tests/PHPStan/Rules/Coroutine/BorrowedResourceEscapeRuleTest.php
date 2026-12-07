@@ -210,6 +210,17 @@ class BorrowedResourceEscapeRuleTest extends RuleTestCase
         ]);
     }
 
+    public function testFlysystemFilesystemBorrowEscapes(): void
+    {
+        $this->analyse([__DIR__ . '/data/borrowed-resources-flysystem.php'], [
+            [
+                'The Flysystem driver borrowed by withDriver() is returned, so it can be used after the borrow ends.',
+                15,
+                self::BORROW_TIP,
+            ],
+        ]);
+    }
+
     public static function getAdditionalConfigFiles(): array
     {
         return [__DIR__ . '/../phpstan-rules.neon'];

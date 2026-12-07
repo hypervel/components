@@ -107,7 +107,7 @@ class LocalFilesystemAdapter extends FilesystemAdapter
      *
      * @throws RuntimeException
      */
-    public function temporaryUploadUrl(string $path, DateTimeInterface $expiration, array $options = []): array|string
+    public function temporaryUploadUrl(string $path, DateTimeInterface $expiration, array $options = []): array
     {
         if ($this->temporaryUploadUrlCallback) {
             return ($this->temporaryUploadUrlCallback)(

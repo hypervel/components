@@ -421,7 +421,7 @@ Read-through disks allow you to migrate files between disks without downtime. Wh
 
 New files and directory listings use the primary disk. URLs, file existence checks, and metadata use the disk containing the file without copying it. Deletions remove files or directories from both disks, and visibility changes apply to the disk containing the file. The `primary` and `fallback` options may also contain inline disk configurations.
 
-To scope a read-through disk per request or tenant, wrap it in `ScopedCloudFilesystemProxy`. Dynamic scoped proxies cannot be used as its primary or fallback disk.
+Both disks must be Flysystem-backed: any built-in driver, or a custom driver whose disk implements `Hypervel\Filesystem\Contracts\FlysystemFilesystem`. To scope a read-through disk per request or tenant, wrap it in `ScopedCloudFilesystemProxy`. Dynamic scoped proxies cannot be used as its primary or fallback disk.
 
 Fallback reads promote files by default. Set `copy` to `false` to read fallback files without copying them. With promotion enabled, fallback stream reads finish copying the file before returning the stream. Stream promotion and fallback copy/move operations buffer up to 2 MB in memory, then use PHP's system temporary directory; allow enough temporary disk space for large files and concurrent operations.
 
@@ -538,7 +538,7 @@ if (Storage::disk('s3')->directoryMissing('photos')) {
 }
 ```
 
-The `Hypervel\Contracts\Filesystem\Filesystem` contract includes `exists`, `fileExists`, and `directoryExists`, so these checks are available when a disk is injected through the contract. Custom implementations must provide all three methods.
+The `Hypervel\Contracts\Filesystem\Filesystem` contract includes all six existence checks (`exists`, `missing`, `fileExists`, `fileMissing`, `directoryExists`, and `directoryMissing`), so they are available when a disk is injected through the contract.
 
 <a name="retrieving-images"></a>
 ### Images
@@ -626,7 +626,7 @@ Hypervel's signed download and upload routes allow you to generate temporary URL
 ],
 ```
 
-Any other configured disk may enable these routes by adding the `serve` option to its configuration array. Each served disk registers its routes at its `url` path, or at `/storage` when it has no `url`, so every served disk must use a different path. Custom filesystem drivers that enable the `serve` option must provide the filesystem response methods used to serve and receive files.
+Any other configured disk may enable these routes by adding the `serve` option to its configuration array. Each served disk registers its routes at its `url` path, or at `/storage` when it has no `url`, so every served disk must use a different path.
 
 A named scoped disk uses its own route when it enables `serve`. Otherwise, it uses the nearest named parent disk with serving enabled and includes each intervening scope in the signed path. Anonymous scoped disks cannot register routes, but they may use a named served parent.
 
@@ -693,7 +693,7 @@ class AppServiceProvider extends ServiceProvider
 
 If you need to generate a temporary URL that can be used to upload a file directly from your client-side application, you may use the `temporaryUploadUrl` method. This method accepts a path and a `DateTimeInterface` instance specifying when the URL should expire.
 
-For the `local` and `s3` drivers, the `temporaryUploadUrl` method returns an associative array which may be destructured into the upload URL and the headers that should be included with the upload request:
+The `temporaryUploadUrl` method returns an associative array which may be destructured into the upload URL and the headers that should be included with the upload request:
 
 ```php
 use Hypervel\Support\Facades\Storage;
@@ -703,15 +703,7 @@ use Hypervel\Support\Facades\Storage;
 );
 ```
 
-When using the `gcs` driver, the method returns a signed upload session URL string:
-
-```php
-$url = Storage::temporaryUploadUrl(
-    'file.jpg', now()->plus(minutes: 5)
-);
-```
-
-Google Cloud Storage determines the lifetime of the upload session. This method is primarily useful when your client-side application needs to upload files directly to a storage system such as Amazon S3 or Google Cloud Storage.
+This method is primarily useful when your client-side application needs to upload files directly to a storage system such as Amazon S3 or Google Cloud Storage.
 
 <a name="file-metadata"></a>
 ### File Metadata

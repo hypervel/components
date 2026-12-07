@@ -19,12 +19,14 @@ use GuzzleHttp\Psr7\Utils;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Filesystem\FilesystemOperatorAdapter;
 use Hypervel\Filesystem\GoogleCloudStorageAdapter;
 use Hypervel\Filesystem\ReadThroughFilesystemAdapter;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use JMac\Testing\Matching\Argument;
 use League\Flysystem\Filesystem;
 use League\Flysystem\FilesystemOperator;
 use League\Flysystem\GoogleCloudStorage\GoogleCloudStorageAdapter as FlysystemGoogleCloudAdapter;
@@ -170,31 +172,88 @@ class GoogleCloudStorageAdapterTest extends TestCase
 
     public function testReportsTemporaryUrlCapabilitiesAndCreatesTemporaryUploadUrls(): void
     {
+        $expiration = new DateTimeImmutable('+5 minutes');
         $object = Double::for(StorageObject::class)->strict();
-        $object->expects('beginSignedUploadSession')
-            ->with([
+        $object->expects('signedUrl')
+            ->with(Argument::same($expiration), [
+                'version' => 'v4',
                 'contentType' => 'application/pdf',
+                'contentMd5' => '1B2M2Y8AsgTpgAmY7PhCfg==',
+                'headers' => ['x-goog-meta-source' => 'hypervel'],
+                'method' => 'PUT',
                 'bucketBoundHostname' => 'https://cdn.example.com/storage',
             ])
-            ->returns('https://cdn.example.com/upload-session');
+            ->returns('https://cdn.example.com/storage/tenant/report.pdf?X-Goog-Signature=signed');
+        $object->expects('signedUrl')
+            ->with(Argument::same($expiration), [
+                'version' => 'v4',
+                'method' => 'PUT',
+            ])
+            ->returns('https://storage.googleapis.com/bucket/plain.txt?X-Goog-Signature=signed');
         $bucket = Double::for(Bucket::class)->strict();
         $bucket->expects('object')->with('tenant/report.pdf')->returns($object);
+        $bucket->expects('object')->with('plain.txt')->returns($object);
         $client = Double::for(StorageClient::class)->strict();
-        $client->expects('bucket')->with('bucket')->returns($bucket);
+        $client->expects('bucket')->times(2)->with('bucket')->returns($bucket);
         $adapter = $this->adapter($client, [
             'bucket' => 'bucket',
             'root' => 'tenant',
             'storageApiUri' => 'https://cdn.example.com/storage',
         ]);
+        $plainAdapter = $this->adapter($client, ['bucket' => 'bucket']);
 
         $this->assertTrue($adapter->providesTemporaryUrls());
         $this->assertTrue($adapter->providesTemporaryUploadUrls());
         $this->assertSame(
-            'https://cdn.example.com/upload-session',
-            $adapter->temporaryUploadUrl('report.pdf', new DateTimeImmutable('+5 minutes'), [
+            [
+                'url' => 'https://cdn.example.com/storage/tenant/report.pdf?X-Goog-Signature=signed',
+                'headers' => [
+                    'x-goog-meta-source' => 'hypervel',
+                    'Content-Type' => 'application/pdf',
+                    'Content-MD5' => '1B2M2Y8AsgTpgAmY7PhCfg==',
+                ],
+            ],
+            $adapter->temporaryUploadUrl('report.pdf', $expiration, [
                 'contentType' => 'application/pdf',
+                'contentMd5' => '1B2M2Y8AsgTpgAmY7PhCfg==',
+                'headers' => ['x-goog-meta-source' => 'hypervel'],
+                'method' => 'GET',
             ]),
         );
+        $this->assertSame(
+            [
+                'url' => 'https://storage.googleapis.com/bucket/plain.txt?X-Goog-Signature=signed',
+                'headers' => [],
+            ],
+            $plainAdapter->temporaryUploadUrl('plain.txt', $expiration),
+        );
+    }
+
+    public function testOperatorPreservesNativeRangedReads(): void
+    {
+        $object = Double::for(StorageObject::class)->strict();
+        $object->expects('downloadAsStream')
+            ->with([
+                'restOptions' => [
+                    'stream' => true,
+                    'headers' => ['Range' => 'bytes=3-5'],
+                ],
+            ])
+            ->returns(Utils::streamFor('range-body'));
+        $bucket = Double::for(Bucket::class)->strict();
+        $bucket->expects('object')->with('tenant/file.txt')->returns($object);
+        $client = Double::for(StorageClient::class)->strict();
+        $client->expects('bucket')->with('bucket')->returns($bucket);
+        $operator = $this->adapter($client, [
+            'bucket' => 'bucket',
+            'root' => 'tenant',
+        ])->getOperator();
+
+        $this->assertInstanceOf(FilesystemOperatorAdapter::class, $operator);
+        $resource = $operator->readStreamRange('file.txt', 3, 5);
+        $this->assertIsResource($resource);
+        $this->assertSame('range-body', stream_get_contents($resource));
+        fclose($resource);
     }
 
     public function testReadStreamRangeSendsANativeRangeHeaderForThePrefixedObject(): void
