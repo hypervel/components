@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Ssh\Concurrency;
 
-use Hypervel\Config\Repository;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Limiters\Lease;
 use Hypervel\Contracts\Limiters\LimiterTimeoutException;

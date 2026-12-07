@@ -314,7 +314,7 @@ abstract class CacheFunnelTestCase extends TestCase
         try {
             $store = $this->cache()->getStore();
 
-            if (! $store instanceof LockProvider) {
+            if (! $store instanceof LockProvider || ! $store->supportsLocks()) {
                 $this->markTestSkipped('This cache store does not support restoring locks.');
             }
 

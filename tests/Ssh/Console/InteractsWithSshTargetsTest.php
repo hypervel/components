@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Ssh\Console;
 
 use ErrorException;
-use Hypervel\Config\Repository;
 use Hypervel\Console\Command;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Ssh\Auth\AgentCredential;
 use Hypervel\Ssh\Auth\Credential;

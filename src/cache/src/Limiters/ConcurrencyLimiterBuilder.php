@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Cache\Limiters;
 
+use BadMethodCallException;
 use DateInterval;
 use DateTimeInterface;
 use Hypervel\Cache\RedisStore;
 use Hypervel\Cache\Repository;
 use Hypervel\Contracts\Cache\LockProvider;
-use Hypervel\Contracts\Cache\Store;
 use Hypervel\Contracts\Limiters\Lease;
 use Hypervel\Contracts\Limiters\LimiterTimeoutException;
 use Hypervel\Coroutine\Coroutine;
@@ -149,10 +149,11 @@ class ConcurrencyLimiterBuilder
      */
     protected function createLimiter(): ConcurrencyLimiter
     {
-        // Type is guaranteed by the LockProvider check in Repository::funnel(),
-        // but Repository::getStore() returns Store so phpstan needs help narrowing.
-        /** @var LockProvider&Store $store */
         $store = $this->connection->getStore();
+
+        if (! $store instanceof LockProvider || ! $store->supportsLocks()) {
+            throw new BadMethodCallException('This cache store does not support locks.');
+        }
 
         if ($store instanceof RedisStore) {
             return new RedisConcurrencyLimiter($store, $this->name, $this->maxLocks, $this->releaseAfter);

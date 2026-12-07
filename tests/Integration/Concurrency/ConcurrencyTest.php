@@ -464,6 +464,30 @@ class ConcurrencyTest extends TestCase
         $this->assertCount(1, $collection);
     }
 
+    public function testSyncDriverDeferRunsEveryTaskWhenOneReturnsFalse(): void
+    {
+        $collection = new DeferredCallbackCollection;
+        $this->app->scoped(DeferredCallbackCollection::class, fn (): DeferredCallbackCollection => $collection);
+
+        $ran = [];
+
+        $driver = new SyncDriver;
+        $driver->defer([
+            function () use (&$ran): false {
+                $ran[] = 'first';
+
+                return false;
+            },
+            function () use (&$ran): void {
+                $ran[] = 'second';
+            },
+        ]);
+
+        $collection->invoke();
+
+        $this->assertSame(['first', 'second'], $ran);
+    }
+
     public function testProcessDriverRunReturnsResults(): void
     {
         $factory = $this->app->make(ProcessFactory::class);

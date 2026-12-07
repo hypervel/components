@@ -502,7 +502,7 @@ class EloquentUserProvider implements UserProvider
             return $this->cache;
         }
 
-        return $this->cache->tags($effectiveTags); /* @phpstan-ignore method.notFound (tags() is on Repository concrete, not the Repository contract) */
+        return $this->cache->tags($effectiveTags);
     }
 
     /**

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Scout\Console;
 
-use Hypervel\Config\Repository;
 use Hypervel\Console\Command;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Scout\Console\Traits\ResolvesScoutModelClass;
 use Hypervel\Scout\Contracts\SearchableInterface;

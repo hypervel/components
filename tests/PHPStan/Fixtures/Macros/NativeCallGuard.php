@@ -48,6 +48,14 @@ class NativeCallGuard implements Guard
     }
 
     /**
+     * Forget the current user.
+     */
+    public function forgetUser(): static
+    {
+        return $this;
+    }
+
+    /**
      * Handle the call other guards supply as a macro.
      */
     public function guardMacro(): string

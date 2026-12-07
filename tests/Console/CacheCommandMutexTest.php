@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Console;
 
 use Hypervel\Cache\ArrayStore;
+use Hypervel\Cache\StackStore;
 use Hypervel\Console\CacheCommandMutex;
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Cache\Factory;
@@ -126,6 +127,20 @@ class CacheCommandMutexTest extends TestCase
         $actual = $this->mutex->create($this->command);
 
         $this->assertTrue($actual);
+    }
+
+    public function testFallsBackToCacheOperationsForCompositeStoreWithoutLockSupport(): void
+    {
+        $store = new StackStore([Double::for(Store::class)->strict()]);
+        $this->cacheFactory->allows('store')->returns($this->cacheRepository);
+        $this->cacheRepository->allows('getStore')->returns($store);
+        $this->cacheRepository->expects('add')->returns(true);
+        $this->cacheRepository->expects('has')->returns(true);
+        $this->cacheRepository->expects('forget')->returns(true);
+
+        $this->assertTrue($this->mutex->create($this->command));
+        $this->assertTrue($this->mutex->exists($this->command));
+        $this->assertTrue($this->mutex->forget($this->command));
     }
 
     /**

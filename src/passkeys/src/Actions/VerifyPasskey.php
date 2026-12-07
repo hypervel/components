@@ -28,7 +28,6 @@ use function is_scalar;
 use function is_string;
 use function json_decode;
 use function json_encode;
-use function method_exists;
 use function strlen;
 
 class VerifyPasskey
@@ -168,10 +167,6 @@ class VerifyPasskey
      */
     protected function ownerMorphClassForGuard(StatefulGuard $guard): string
     {
-        if (! method_exists($guard, 'getProvider')) {
-            throw new RuntimeException('Passkey passwordless login requires an Eloquent authentication guard provider.');
-        }
-
         $provider = $guard->getProvider();
 
         if (! $provider instanceof EloquentUserProvider) {

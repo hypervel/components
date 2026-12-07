@@ -15,7 +15,6 @@ use Hypervel\Bus\UniqueLock;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Bus\Dispatcher;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
-use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Encryption\Encrypter;
@@ -467,11 +466,10 @@ class CallQueuedHandler
         if ($store && $key) {
             $cache = $this->container->make(CacheFactory::class)->store($store);
 
-            if (is_string($owner) && $owner !== '' && $cache->getStore() instanceof LockProvider) {
-                // @phpstan-ignore method.notFound (restoreLock() is on LockProvider, which concrete stores implement)
+            if (is_string($owner) && $owner !== '' && $cache->supportsLocks()) {
                 $cache->restoreLock($key, $owner)->release();
             } elseif ($owner === null || $owner === '') {
-                $cache->lock($key) // @phpstan-ignore method.notFound (lock() is on LockProvider, which concrete stores implement)
+                $cache->lock($key)
                     ->forceRelease();
             }
         }

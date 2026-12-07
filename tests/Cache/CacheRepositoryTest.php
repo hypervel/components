@@ -1989,6 +1989,65 @@ class CacheRepositoryTest extends TestCase
         $this->assertSame('bar', $result);
     }
 
+    public function testTaggedRepositoryForwardsLockNamesUnchanged(): void
+    {
+        $repository = new Repository(new ArrayStore);
+        $tagged = $repository->tags(['users']);
+
+        $lock = $tagged->lock('job-lock', 10);
+
+        $this->assertTrue($lock->get());
+        $this->assertTrue($repository->lock('job-lock', 10)->isLocked());
+        $this->assertTrue($tagged->restoreLock('job-lock', $lock->owner())->release());
+        $this->assertFalse($repository->lock('job-lock', 10)->isLocked());
+    }
+
+    public function testLockMethodsThrowBadMethodCallExceptionWhenStoreDoesNotImplementLockProvider(): void
+    {
+        $repository = new Repository(Double::for(Store::class)->strict());
+
+        $this->assertFalse($repository->supportsLocks());
+
+        foreach ([
+            fn () => $repository->lock('foo', 10),
+            fn () => $repository->restoreLock('foo', 'owner'),
+            fn () => $repository->withoutOverlapping('foo', fn (): string => 'bar'),
+            fn () => $repository->funnel('foo'),
+        ] as $operation) {
+            try {
+                $operation();
+                $this->fail('Expected BadMethodCallException.');
+            } catch (BadMethodCallException $exception) {
+                $this->assertSame('This cache store does not support locks.', $exception->getMessage());
+            }
+        }
+    }
+
+    public function testLockMethodsPreserveCompositeStoreExceptions(): void
+    {
+        $stackRepository = new Repository(new StackStore([Double::for(Store::class)->strict()]));
+
+        $this->assertFalse($stackRepository->supportsLocks());
+
+        foreach ([
+            fn () => $stackRepository->lock('foo', 10),
+            fn () => $stackRepository->restoreLock('foo', 'owner'),
+            fn () => $stackRepository->withoutOverlapping('foo', fn (): string => 'bar'),
+        ] as $operation) {
+            try {
+                $operation();
+                $this->fail('Expected NotSupportedException.');
+            } catch (NotSupportedException $exception) {
+                $this->assertStringContainsString('does not support locks', $exception->getMessage());
+            }
+        }
+
+        $this->expectException(BadMethodCallException::class);
+        $this->expectExceptionMessageIs('This cache store does not support locks.');
+
+        $stackRepository->funnel('foo');
+    }
+
     /**
      * Create a repository with mocked storage and event dispatching.
      */

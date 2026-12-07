@@ -153,9 +153,7 @@ class ModelCacheCoordinator
                 $published = $writer->put($key, $envelope, $value === null ? ($nullTtl ?? $ttl) : $ttl);
 
                 if (! $published && $this->throwOnFailedWrites) {
-                    $name = $writer instanceof Repository ? $writer->getName() : null;
-
-                    throw new RuntimeException(sprintf('Unable to write model cache key [%s] to store [%s].', $key, $name ?? $writer->getStore()::class));
+                    throw new RuntimeException(sprintf('Unable to write model cache key [%s] to store [%s].', $key, $writer->getName() ?? $writer->getStore()::class));
                 }
 
                 if ($published && $writeCache === null) {
@@ -224,7 +222,7 @@ class ModelCacheCoordinator
      */
     public function invalidate(CacheRepository $cache, string $key): bool
     {
-        return (bool) $this->lock($cache->getStore(), $key)
+        return $this->lock($cache->getStore(), $key)
             ->betweenBlockedAttemptsSleepFor(self::INVALIDATION_RETRY_MILLISECONDS)
             ->block(
                 self::INVALIDATION_WAIT_SECONDS,
@@ -297,7 +295,7 @@ class ModelCacheCoordinator
             ));
         }
 
-        if (! $validatedStore instanceof LockProvider) {
+        if (! $validatedStore instanceof LockProvider || ! $validatedStore->supportsLocks()) {
             throw new UnsupportedModelCacheStoreException(sprintf(
                 'Model caching does not support cache store [%s] because it does not provide atomic locks.',
                 $validatedStore::class,

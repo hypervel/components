@@ -15,8 +15,9 @@ use function is_null;
  *
  * In Hypervel, guards are process-global singletons (cached in AuthManager::$guards),
  * so per-request user state cannot be stored as instance properties. Each guard must
- * implement its own coroutine-safe user(), setUser(), and hasUser() using Context.
- * This trait provides only the methods that are truly universal across all guards.
+ * implement its own coroutine-safe user(), hasUser(), setUser(), and forgetUser()
+ * using Context. This trait provides only the methods that are truly universal across
+ * all guards.
  *
  * @template TProvider of UserProvider = UserProvider
  */

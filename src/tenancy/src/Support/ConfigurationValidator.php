@@ -1050,7 +1050,7 @@ class ConfigurationValidator
 
         $store = $this->cache->store($name)->getStore();
 
-        if (! $store instanceof LockProvider) {
+        if (! $store instanceof LockProvider || ! $store->supportsLocks()) {
             throw MisconfigurationException::because(
                 "data_operations.lock_store [{$name}] does not provide locks.",
             );

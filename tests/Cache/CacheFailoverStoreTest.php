@@ -15,6 +15,7 @@ use Hypervel\Cache\Repository;
 use Hypervel\Cache\StackStore;
 use Hypervel\Contracts\Cache\AuthoritativeRawReadable;
 use Hypervel\Contracts\Cache\CanFlushLocks;
+use Hypervel\Contracts\Cache\Lock;
 use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\RawReadable;
 use Hypervel\Contracts\Cache\Repository as RepositoryContract;
@@ -214,6 +215,7 @@ class CacheFailoverStoreTest extends TestCase
         $flushable->expects('supportsFlushingLocks')->returns(true);
 
         $unsupported = Double::for(Store::class, LockProvider::class)->strict();
+        $unsupported->allows('supportsLocks')->returns(true);
 
         $store = $this->makeFailoverStore([
             'plain' => Double::for(Store::class)->strict(),
@@ -647,6 +649,57 @@ class CacheFailoverStoreTest extends TestCase
         $this->assertTrue($store->hasSeparateLockStore());
     }
 
+    public function testLockSkipsNonLockingStoresWithoutFiringFailoverAndPreservesFailureHistory(): void
+    {
+        $plain = Double::for(Store::class)->strict();
+        $plain->expects('get')->times(2)->with('key')->throws(new RuntimeException('plain down'));
+
+        $locking = Double::for(Store::class, LockProvider::class)->strict();
+        $locking->allows('supportsLocks')->returns(true);
+        $locking->expects('get')->times(2)->with('key')->returns('fallback');
+        $lock = Double::for(Lock::class)->strict();
+        $locking->expects('lock')->with('my-lock', 30, 'owner')->returns($lock);
+        $locking->expects('restoreLock')->with('my-lock', 'owner')->returns($lock);
+
+        $events = new EventDispatcher;
+        $failures = 0;
+        $events->listen(CacheFailedOver::class, function () use (&$failures): void {
+            ++$failures;
+        });
+
+        $store = $this->makeFailoverStore([
+            'plain' => $plain,
+            'locking' => $locking,
+        ], $events);
+
+        $this->assertTrue($store->supportsLocks());
+        $this->assertSame('fallback', $store->get('key'));
+        $this->assertSame(1, $failures);
+
+        $this->assertSame($lock, $store->lock('my-lock', 30, 'owner'));
+        $this->assertSame($lock, $store->restoreLock('my-lock', 'owner'));
+        $this->assertSame(1, $failures);
+
+        // Prior failure history for the skipped plain store is preserved.
+        $this->assertSame('fallback', $store->get('key'));
+        $this->assertSame(1, $failures);
+    }
+
+    public function testLockThrowsWhenNoBackingStoreSupportsLocks(): void
+    {
+        $store = $this->makeFailoverStore([
+            'plain' => Double::for(Store::class)->strict(),
+            'stack' => new StackStore([Double::for(Store::class)->strict()]),
+        ]);
+
+        $this->assertFalse($store->supportsLocks());
+
+        $this->expectException(BadMethodCallException::class);
+        $this->expectExceptionMessageIs('This failover cache store does not support locks.');
+
+        $store->lock('my-lock', 30);
+    }
+
     /**
      * Create a failover store with the given named backing stores.
      *
@@ -680,6 +733,9 @@ class CacheFailoverStoreTest extends TestCase
      */
     protected function lockStore(): Store&LockProvider&CanFlushLocks
     {
-        return Double::for(Store::class, LockProvider::class, CanFlushLocks::class)->strict();
+        $store = Double::for(Store::class, LockProvider::class, CanFlushLocks::class)->strict();
+        $store->allows('supportsLocks')->returns(true);
+
+        return $store;
     }
 }

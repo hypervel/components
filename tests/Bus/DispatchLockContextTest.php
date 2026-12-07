@@ -13,7 +13,6 @@ use Hypervel\Cache\Repository;
 use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Cache\Lock;
-use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Events\Dispatcher as EventDispatcher;
@@ -43,7 +42,7 @@ class DispatchLockContextTest extends TestCase
     public function testReleaseAttemptsBothLocksAndPreservesCancellationFromDebounceCleanup(): void
     {
         $failure = new RuntimeException('Debounce cleanup failed.', previous: new CanceledException);
-        $unique = Double::for(Cache::class, LockProvider::class)->strict();
+        $unique = Double::for(Cache::class)->strict();
         $lock = Double::for(Lock::class)->strict();
         $unique->expects('lock')->with('unique')->returns($lock);
         $lock->expects('forceRelease')->throws(new RuntimeException('Unique release failed.'));

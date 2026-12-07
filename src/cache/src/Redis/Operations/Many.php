@@ -27,8 +27,8 @@ class Many
     /**
      * Execute the many (mget) operation.
      *
-     * @param array<int, string> $keys The cache keys to retrieve
-     * @return array<string, mixed> Key-value pairs, with null for missing keys
+     * @param list<string> $keys The cache keys to retrieve
+     * @return array<array-key, mixed> Key-value pairs, with null for missing keys
      */
     public function execute(array $keys): array
     {

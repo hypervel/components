@@ -13,8 +13,8 @@ namespace Hypervel\Support\Facades;
  * @method static float float(string $key, null|(\Closure(): (null|float))|float $default = null)
  * @method static void flushMacros()
  * @method static void flushState()
- * @method static mixed get(array|string $key, mixed $default = null)
- * @method static array getMany(array $keys)
+ * @method static ($key is array ? array<array-key, mixed> : mixed) get(array<array-key, mixed>|string $key, mixed $default = null)
+ * @method static array<array-key, mixed> getMany(array<array-key, mixed> $keys)
  * @method static bool has(string $key)
  * @method static bool hasMacro(string $name)
  * @method static int integer(string $key, null|(\Closure(): (null|int))|int $default = null)
@@ -28,7 +28,7 @@ namespace Hypervel\Support\Facades;
  * @method static string|null nullableString(string $key, null|(\Closure(): (null|string))|string $default = null)
  * @method static void prepend(string $key, mixed $value)
  * @method static void push(string $key, mixed $value)
- * @method static void set(array|string $key, mixed $value = null)
+ * @method static void set(array<array-key, mixed>|string $key, mixed $value = null)
  * @method static string string(string $key, null|(\Closure(): (null|string))|string $default = null)
  *
  * @see \Hypervel\Config\Repository

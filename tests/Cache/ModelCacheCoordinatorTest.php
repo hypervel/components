@@ -113,6 +113,7 @@ class ModelCacheCoordinatorTest extends TestCase
 
         $repository = Double::for(CacheRepository::class)->strict();
         $store = Double::for(Store::class, LockProvider::class)->strict();
+        $store->allows('supportsLocks')->returns(true);
         $lock = Double::for(RefreshableLock::class)->strict();
 
         $repository->expects('get')->times(2)->with('key')->returns(null, $envelope);
@@ -302,6 +303,7 @@ class ModelCacheCoordinatorTest extends TestCase
         $coordinator = new ModelCacheCoordinator($this->container);
         $repository = Double::for(CacheRepository::class)->strict();
         $store = Double::for(Store::class, LockProvider::class)->strict();
+        $store->allows('supportsLocks')->returns(true);
         $lock = Double::for(RefreshableLock::class)->strict();
 
         $repository->expects('get')->times(2)->with('key')->returns(null);
@@ -328,6 +330,7 @@ class ModelCacheCoordinatorTest extends TestCase
         $coordinator = new ModelCacheCoordinator($this->container);
         $repository = Double::for(CacheRepository::class)->strict();
         $store = Double::for(Store::class, LockProvider::class)->strict();
+        $store->allows('supportsLocks')->returns(true);
         $lock = Double::for(RefreshableLock::class)->strict();
         $writerResolutions = 0;
 
@@ -357,6 +360,7 @@ class ModelCacheCoordinatorTest extends TestCase
         $coordinator = new ModelCacheCoordinator($this->container);
         $repository = Double::for(CacheRepository::class)->strict();
         $store = Double::for(Store::class, LockProvider::class)->strict();
+        $store->allows('supportsLocks')->returns(true);
         $lock = Double::for(RefreshableLock::class)->strict();
         $operations = [];
 
@@ -407,6 +411,7 @@ class ModelCacheCoordinatorTest extends TestCase
         $coordinator = new ModelCacheCoordinator($this->container);
         $repository = Double::for(CacheRepository::class)->strict();
         $store = Double::for(Store::class, LockProvider::class)->strict();
+        $store->allows('supportsLocks')->returns(true);
         $lock = Double::for(RefreshableLock::class)->strict();
         $operations = [];
 
@@ -449,6 +454,7 @@ class ModelCacheCoordinatorTest extends TestCase
         $coordinator = new ModelCacheCoordinator($this->container);
         $repository = Double::for(CacheRepository::class)->strict();
         $store = Double::for(Store::class, LockProvider::class)->strict();
+        $store->allows('supportsLocks')->returns(true);
         $lock = Double::for(RefreshableLock::class)->strict();
 
         $repository->expects('get')->times(2)->with('key')->returns(null);
@@ -484,6 +490,7 @@ class ModelCacheCoordinatorTest extends TestCase
         $coordinator = new ModelCacheCoordinator($this->container);
         $repository = Double::for(CacheRepository::class)->strict();
         $store = Double::for(Store::class, LockProvider::class)->strict();
+        $store->allows('supportsLocks')->returns(true);
         $lock = new CoordinatorTestLock;
 
         $repository->expects('get')->times(2)->with('key')->returns(null);
@@ -513,6 +520,7 @@ class ModelCacheCoordinatorTest extends TestCase
         $coordinator = new ModelCacheCoordinator($this->container);
         $repository = Double::for(CacheRepository::class)->strict();
         $store = Double::for(Store::class, LockProvider::class)->strict();
+        $store->allows('supportsLocks')->returns(true);
         $fillLock = Double::for(RefreshableLock::class)->strict();
         $invalidateLock = Double::for(RefreshableLock::class)->strict();
         $lockNames = [];
@@ -611,6 +619,7 @@ class ModelCacheCoordinatorTest extends TestCase
         $coordinator = new ModelCacheCoordinator($this->container);
         $repository = Double::for(CacheRepository::class)->strict();
         $store = Double::for(Store::class, LockProvider::class)->strict();
+        $store->allows('supportsLocks')->returns(true);
         $lock = new CoordinatorTestLock(failFirstAcquisition: true);
 
         $repository->expects('getStore')->returns($store);
@@ -632,6 +641,7 @@ class ModelCacheCoordinatorTest extends TestCase
         $coordinator = new ModelCacheCoordinator($this->container);
         $repository = Double::for(CacheRepository::class)->strict();
         $store = Double::for(Store::class, LockProvider::class)->strict();
+        $store->allows('supportsLocks')->returns(true);
         $lock = Double::for(RefreshableLock::class)->strict();
 
         $repository->expects('getStore')->returns($store);
@@ -737,6 +747,7 @@ class ModelCacheCoordinatorTest extends TestCase
         $coordinator = new ModelCacheCoordinator($this->container);
         $repository = Double::for(CacheRepository::class)->strict();
         $store = Double::for(Store::class, LockProvider::class)->strict();
+        $store->allows('supportsLocks')->returns(true);
         $lock = Double::for(LockContract::class)->strict();
 
         $repository->expects('get')->with('key')->returns(null);

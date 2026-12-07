@@ -6,9 +6,9 @@ namespace Hypervel\Foundation\Providers;
 
 use Carbon\FactoryImmutable;
 use Hypervel\Concurrency\Console\InvokeSerializedClosureCommand;
-use Hypervel\Config\Repository;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Container\Container as BaseContainer;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Console\Kernel as ConsoleKernelContract;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher;

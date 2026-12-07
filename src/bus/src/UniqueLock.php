@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Bus;
 
-use Hypervel\Cache\Repository;
-use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Queue\Attributes\UniqueFor;
 use Hypervel\Support\Traits\ReadsClassAttributes;
@@ -48,7 +46,7 @@ class UniqueLock
     public function acquireForDispatch(object $job): bool
     {
         [$uniqueFor, $cache, $key, $supportsOwnership] = $this->resolveLockValues($job);
-        $cacheStore = $cache instanceof Repository ? $cache->getName() : null;
+        $cacheStore = $cache->getName();
         $releaseContext = DispatchLockContext::captureReleaseContext();
 
         $owner = $this->acquireResolvedLock(
@@ -88,7 +86,7 @@ class UniqueLock
             $uniqueFor,
             $cache,
             static::getKey($job),
-            $cache->getStore() instanceof LockProvider,
+            $cache->supportsLocks(),
         ];
     }
 
@@ -105,7 +103,6 @@ class UniqueLock
         bool $supportsOwnership,
         bool $captureOwner = false,
     ): false|string {
-        // @phpstan-ignore method.notFound (lock() is on LockProvider, which concrete stores implement)
         $lock = $cache->lock($key, $uniqueFor);
 
         if (! $lock->get()) {
@@ -155,15 +152,13 @@ class UniqueLock
     public static function releaseOwned(Cache $cache, string $key, string $owner = ''): void
     {
         if ($owner !== '') {
-            if ($cache->getStore() instanceof LockProvider) {
-                // @phpstan-ignore method.notFound (restoreLock() is on LockProvider, which concrete stores implement)
+            if ($cache->supportsLocks()) {
                 $cache->restoreLock($key, $owner)->release();
             }
 
             return;
         }
 
-        // @phpstan-ignore method.notFound (lock() is on LockProvider, which concrete stores implement)
         $cache->lock($key)->forceRelease();
     }
 

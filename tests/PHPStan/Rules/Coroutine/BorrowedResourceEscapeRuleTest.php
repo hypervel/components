@@ -194,6 +194,22 @@ class BorrowedResourceEscapeRuleTest extends RuleTestCase
         ]);
     }
 
+    public function testConcurrencyManagerSpawns(): void
+    {
+        $this->analyse([__DIR__ . '/data/borrowed-resources-concurrency.php'], [
+            [
+                'The Redis connection borrowed by withConnection() is captured by a closure passed to ConcurrencyManager::run(), so it can be used after the borrow ends.',
+                16,
+                'Finish using it inside the callback, which holds the borrow. A child coroutine that must use it can run through wait() with waitForChildTermination: true.',
+            ],
+            [
+                'The Redis connection borrowed by withConnection() is captured by a closure passed to Driver::defer(), so it can be used after the borrow ends.',
+                17,
+                'Finish using it inside the callback, which holds the borrow. A child coroutine that must use it can run through wait() with waitForChildTermination: true.',
+            ],
+        ]);
+    }
+
     public static function getAdditionalConfigFiles(): array
     {
         return [__DIR__ . '/../phpstan-rules.neon'];

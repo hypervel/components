@@ -33,6 +33,7 @@ use Hypervel\Cache\Exceptions\NotSupportedException;
 use Hypervel\Cache\Limiters\ConcurrencyLimiterBuilder;
 use Hypervel\Contracts\Cache\AuthoritativeRawReadable;
 use Hypervel\Contracts\Cache\CanFlushLocks;
+use Hypervel\Contracts\Cache\Lock as LockContract;
 use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\LockTimeoutException;
 use Hypervel\Contracts\Cache\RawReadable;
@@ -754,7 +755,7 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
         }
 
         $refresh = function () use ($key, $markerKey, $ttl, $callback, $lock, $created) {
-            $this->store->lock( // @phpstan-ignore method.notFound (lock() is on LockProvider, not Store contract)
+            $this->lock(
                 "hypervel:cache:flexible:lock:{$this->itemKey($key)}",
                 $lock['seconds'] ?? 0,
                 $lock['owner'] ?? null,
@@ -832,7 +833,7 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
     {
         $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
 
-        return $this->store->lock($key, $lockFor, $owner)->block($waitFor, $callback); // @phpstan-ignore method.notFound (lock() is on LockProvider, not Store contract)
+        return $this->lock($key, $lockFor, $owner)->block($waitFor, $callback);
     }
 
     /**
@@ -840,13 +841,55 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
      */
     public function funnel(UnitEnum|string $name): ConcurrencyLimiterBuilder
     {
-        if (! $this->store instanceof LockProvider) {
+        if (! $this->supportsLocks()) {
             throw new BadMethodCallException('This cache store does not support locks.');
         }
 
         $name = $name instanceof UnitEnum ? (string) enum_value($name) : $name;
 
         return new ConcurrencyLimiterBuilder($this, $name);
+    }
+
+    /**
+     * Determine if the current store supports locks.
+     */
+    public function supportsLocks(): bool
+    {
+        return $this->store instanceof LockProvider && $this->store->supportsLocks();
+    }
+
+    /**
+     * Get a lock instance.
+     *
+     * @throws BadMethodCallException
+     * @throws NotSupportedException
+     */
+    public function lock(string $name, int $seconds = 0, ?string $owner = null): LockContract
+    {
+        $store = $this->store;
+
+        if (! $store instanceof LockProvider) {
+            throw new BadMethodCallException('This cache store does not support locks.');
+        }
+
+        return $store->lock($name, $seconds, $owner);
+    }
+
+    /**
+     * Restore a lock instance using the owner identifier.
+     *
+     * @throws BadMethodCallException
+     * @throws NotSupportedException
+     */
+    public function restoreLock(string $name, string $owner): LockContract
+    {
+        $store = $this->store;
+
+        if (! $store instanceof LockProvider) {
+            throw new BadMethodCallException('This cache store does not support locks.');
+        }
+
+        return $store->restoreLock($name, $owner);
     }
 
     /**

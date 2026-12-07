@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Auth;
 
+use Hypervel\Auth\AuthenticationException;
 use Hypervel\Auth\AuthManager;
 use Hypervel\Auth\EloquentUserProvider;
 use Hypervel\Auth\Events\Attempting;
@@ -16,6 +17,7 @@ use Hypervel\Auth\Events\Validated;
 use Hypervel\Auth\SessionGuard;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Auth\Guard;
+use Hypervel\Contracts\Auth\UserProvider;
 use Hypervel\Contracts\Events\Dispatcher as DispatcherContract;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Database\Schema\Blueprint;
@@ -441,6 +443,14 @@ class AuthenticationTestDispatcherlessGuard implements Guard
     protected ?Authenticatable $user = null;
 
     /**
+     * Determine if the current user is authenticated. If not, throw an exception.
+     */
+    public function authenticate(): Authenticatable
+    {
+        return $this->user ?? throw new AuthenticationException;
+    }
+
+    /**
      * Determine if the current user is authenticated.
      */
     public function check(): bool
@@ -496,6 +506,24 @@ class AuthenticationTestDispatcherlessGuard implements Guard
         $this->user = $user;
 
         return $this;
+    }
+
+    /**
+     * Forget the current user.
+     */
+    public function forgetUser(): static
+    {
+        $this->user = null;
+
+        return $this;
+    }
+
+    /**
+     * Get the user provider used by the guard.
+     */
+    public function getProvider(): ?UserProvider
+    {
+        return null;
     }
 }
 

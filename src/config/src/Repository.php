@@ -86,6 +86,9 @@ class Repository implements ArrayAccess, ConfigContract
 
     /**
      * Get many configuration values.
+     *
+     * @param array<array-key, mixed> $keys
+     * @return array<array-key, mixed>
      */
     public function getMany(array $keys): array
     {

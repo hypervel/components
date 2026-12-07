@@ -15,7 +15,6 @@ use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Cache\Lock as LockContract;
-use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\Repository as CacheContract;
 use Hypervel\Contracts\Events\Dispatcher as DispatcherContract;
 use Hypervel\Contracts\Queue\Job;
@@ -523,7 +522,7 @@ class FailoverQueueTest extends TestCase
             true,
         );
         $transactions = new DatabaseTransactionsManager;
-        $cache = Double::for(CacheContract::class, LockProvider::class)->strict();
+        $cache = Double::for(CacheContract::class)->strict();
         $lock = Double::for(LockContract::class)->strict();
         $container = new Container;
         $container->instance('db.transactions', $transactions);

@@ -33,7 +33,7 @@ class PutMany
     /**
      * Execute the putMany operation with tag tracking.
      *
-     * @param array<string, mixed> $values Key-value pairs (keys already namespaced)
+     * @param array<array-key, mixed> $values Key-value pairs (keys already namespaced)
      * @param int $seconds TTL in seconds; values below one are stored for one second
      * @param array<string> $tagIds Array of tag identifiers
      * @param string $namespace The namespace prefix for keys (for building namespaced keys)

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Session;
 
 use BadMethodCallException;
-use Hypervel\Auth\AuthManager;
 use Hypervel\Contracts\Auth\Authenticatable;
+use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Contracts\Encryption\Encrypter;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Session\Contracts\CanManageUserSessions;
@@ -199,7 +199,7 @@ class SessionManager extends Manager
             $guard = (string) enum_value($guard);
         }
 
-        /** @var AuthManager $auth */
+        /** @var AuthFactory $auth */
         $auth = $this->container->make('auth');
         $guard ??= $auth->getDefaultDriver();
         $authProvider = $auth->getUserProviderName($guard);

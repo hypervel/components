@@ -14,9 +14,7 @@ use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\Repository;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Cache\Lock;
-use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\Repository as Cache;
-use Hypervel\Contracts\Cache\Store as CacheStore;
 use Hypervel\Contracts\Queue\Factory as QueueFactory;
 use Hypervel\Contracts\Queue\Queue;
 use Hypervel\Contracts\Queue\ShouldBeUnique;
@@ -532,12 +530,13 @@ class QueuedEventsTest extends TestCase
         $d = new Dispatcher($container);
 
         $fakeQueue = new QueueFake($container);
-        $cache = Double::for(Cache::class, LockProvider::class)->strict();
+        $cache = Double::for(Cache::class)->strict();
         $lock = Double::for(Lock::class)->strict();
 
         $container->instance(Cache::class, $cache);
 
-        $cache->expects('getStore')->returns(Double::for(CacheStore::class, LockProvider::class)->strict());
+        $cache->expects('supportsLocks')->returns(true);
+        $cache->allows('getName')->returns(null);
         $cache->expects('lock')->returns($lock);
         $lock->expects('get')->returns(true);
         $lock->expects('owner')->returns('unique-lock-owner');
@@ -563,12 +562,13 @@ class QueuedEventsTest extends TestCase
         $d = new Dispatcher($container);
 
         $fakeQueue = new QueueFake($container);
-        $cache = Double::for(Cache::class, LockProvider::class)->strict();
+        $cache = Double::for(Cache::class)->strict();
         $lock = Double::for(Lock::class)->strict();
 
         $container->instance(Cache::class, $cache);
 
-        $cache->expects('getStore')->returns(Double::for(CacheStore::class, LockProvider::class)->strict());
+        $cache->expects('supportsLocks')->returns(true);
+        $cache->allows('getName')->returns(null);
         $cache->expects('lock')->returns($lock);
         $lock->expects('get')->returns(false);
 
@@ -588,12 +588,13 @@ class QueuedEventsTest extends TestCase
         $d = new Dispatcher($container);
 
         $fakeQueue = new QueueFake($container);
-        $cache = Double::for(Cache::class, LockProvider::class)->strict();
+        $cache = Double::for(Cache::class)->strict();
         $lock = Double::for(Lock::class)->strict();
 
         $container->instance(Cache::class, $cache);
 
-        $cache->expects('getStore')->returns(Double::for(CacheStore::class, LockProvider::class)->strict());
+        $cache->expects('supportsLocks')->returns(true);
+        $cache->allows('getName')->returns(null);
         $cache->expects('lock')->returns($lock);
         $lock->expects('get')->returns(true);
         $lock->expects('owner')->returns('unique-lock-owner');
@@ -617,12 +618,13 @@ class QueuedEventsTest extends TestCase
         $d = new Dispatcher($container);
 
         $fakeQueue = new QueueFake($container);
-        $cache = Double::for(Cache::class, LockProvider::class)->strict();
+        $cache = Double::for(Cache::class)->strict();
         $lock = Double::for(Lock::class)->strict();
 
         $container->instance(Cache::class, $cache);
 
-        $cache->expects('getStore')->returns(Double::for(CacheStore::class, LockProvider::class)->strict());
+        $cache->expects('supportsLocks')->returns(true);
+        $cache->allows('getName')->returns(null);
         $cache->expects('lock')->returns($lock);
         $lock->expects('get')->returns(true);
         $lock->expects('owner')->returns('unique-lock-owner');
@@ -658,7 +660,7 @@ class QueuedEventsTest extends TestCase
         $d = new Dispatcher($container);
 
         $fakeQueue = new QueueFake($container);
-        $cache = Double::for(Cache::class, LockProvider::class)->strict();
+        $cache = Double::for(Cache::class)->strict();
         $lock = Double::for(Lock::class)->strict();
 
         $container->instance(Cache::class, $cache);
@@ -668,7 +670,8 @@ class QueuedEventsTest extends TestCase
         $cache->expects('lock')
             ->with($expectedKey, 60)
             ->returns($lock);
-        $cache->expects('getStore')->returns(Double::for(CacheStore::class, LockProvider::class)->strict());
+        $cache->expects('supportsLocks')->returns(true);
+        $cache->allows('getName')->returns(null);
         $lock->expects('get')->returns(true);
         $lock->expects('owner')->returns('unique-lock-owner');
 
@@ -688,8 +691,8 @@ class QueuedEventsTest extends TestCase
         $d = new Dispatcher($container);
 
         $fakeQueue = new QueueFake($container);
-        $defaultCache = Double::for(Cache::class, LockProvider::class)->strict();
-        $uniqueCache = Double::for(Cache::class, LockProvider::class)->strict();
+        $defaultCache = Double::for(Cache::class)->strict();
+        $uniqueCache = Double::for(Cache::class)->strict();
         $lock = Double::for(Lock::class)->strict();
 
         $container->instance(Cache::class, $defaultCache);
@@ -703,7 +706,8 @@ class QueuedEventsTest extends TestCase
         $uniqueCache->expects('lock')
             ->with($expectedKey, 60)
             ->returns($lock);
-        $uniqueCache->expects('getStore')->returns(Double::for(CacheStore::class, LockProvider::class)->strict());
+        $uniqueCache->expects('supportsLocks')->returns(true);
+        $uniqueCache->allows('getName')->returns(null);
         $lock->expects('get')->returns(true);
         $lock->expects('owner')->returns('unique-lock-owner');
 
@@ -720,7 +724,7 @@ class QueuedEventsTest extends TestCase
     public function testUniqueLockIsReleasedOnProcessingWithListenerClassName(): void
     {
         $container = new Container;
-        $cache = Double::for(Cache::class, LockProvider::class)->strict();
+        $cache = Double::for(Cache::class)->strict();
         $lock = Double::for(Lock::class)->strict();
 
         $container->instance(Cache::class, $cache);
@@ -889,7 +893,7 @@ class QueuedEventsTest extends TestCase
         $container = new Container;
         $dispatcher = new Dispatcher($container);
         $queue = new QueueFake($container);
-        $cache = Double::for(Cache::class, LockProvider::class)->strict();
+        $cache = Double::for(Cache::class)->strict();
 
         $cache->expects('put')->never();
         $cache->expects('lock')->never();

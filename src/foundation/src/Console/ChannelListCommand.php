@@ -13,7 +13,10 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Terminal;
 
 use function call_user_func;
+use function is_array;
 use function is_null;
+use function is_object;
+use function is_string;
 use function max;
 use function mb_strlen;
 use function sprintf;
@@ -42,7 +45,6 @@ class ChannelListCommand extends Command
      */
     public function handle(Broadcaster $broadcaster): void
     {
-        // @phpstan-ignore method.notFound (channel listing is an optional concrete broadcaster capability)
         $channels = $broadcaster->getChannels();
 
         if ($channels->isEmpty()) {
@@ -54,6 +56,8 @@ class ChannelListCommand extends Command
 
     /**
      * Display the channel information on the console.
+     *
+     * @param Collection<string, callable|string> $channels
      */
     protected function displayChannels(Collection $channels): void
     {
@@ -62,6 +66,9 @@ class ChannelListCommand extends Command
 
     /**
      * Convert the given channels to regular CLI output.
+     *
+     * @param Collection<string, callable|string> $channels
+     * @return array<int|string, string>
      */
     protected function forCli(Collection $channels): array
     {
@@ -75,7 +82,13 @@ class ChannelListCommand extends Command
 
         /** @var Collection<int|string, string> $lines Widen from non-falsy-string for intentional blank-line formatting */
         $lines = $channels->map(function ($channel, $channelName) use ($maxChannelName, $terminalWidth) {
-            $resolver = $channel instanceof Closure ? 'Closure' : $channel;
+            $resolver = match (true) {
+                is_string($channel) => $channel,
+                $channel instanceof Closure => 'Closure',
+                is_array($channel) => (is_object($channel[0]) ? $channel[0]::class : $channel[0]) . '@' . $channel[1],
+                is_object($channel) => $channel::class,
+                default => '',
+            };
 
             $spaces = str_repeat(' ', max($maxChannelName + 6 - mb_strlen($channelName), 0));
 

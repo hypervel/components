@@ -61,7 +61,7 @@ class DataOperationLocks
 
         $store = $cache->store($this->storeName)->getStore();
 
-        if (! $store instanceof LockProvider) {
+        if (! $store instanceof LockProvider || ! $store->supportsLocks()) {
             throw MisconfigurationException::because(
                 "data_operations.lock_store [{$this->storeName}] does not provide locks.",
             );

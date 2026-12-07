@@ -190,11 +190,12 @@ class PhpstanTagResolutionTest extends FacadeDocumenterTestCase
 
                 namespace App\PhpstanTags\GenericConditional;
 
+                /**
+                 * @template TClass of object
+                 */
                 class Proxy
                 {
                     /**
-                     * @template TClass of object
-                     *
                      * @param class-string<TClass>|string $concrete
                      * @phpstan-return ($concrete is class-string<TClass> ? TClass : mixed)
                      */

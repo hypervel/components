@@ -39,7 +39,7 @@ class PutMany
     /**
      * Execute the putMany operation.
      *
-     * @param array<string, mixed> $values Array of key => value pairs
+     * @param array<array-key, mixed> $values Array of key => value pairs
      * @param int $seconds TTL in seconds; values below one are stored for one second
      * @param array<int, int|string> $tags Array of tag names
      * @return bool True if successful, false on failure

@@ -6,15 +6,13 @@ namespace Hypervel\ActivityLog\Support;
 
 use Closure;
 use Hypervel\ActivityLog\Exceptions\CouldNotLogActivity;
-use Hypervel\Auth\AuthManager;
 use Hypervel\Context\CoroutineContext;
-use Hypervel\Contracts\Auth\UserProvider;
+use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Eloquent\Model;
 
 use function is_int;
 use function is_string;
-use function method_exists;
 
 class CauserResolver
 {
@@ -29,7 +27,7 @@ class CauserResolver
 
     public function __construct(
         ActivityLogConfiguration $configuration,
-        protected AuthManager $authManager,
+        protected AuthFactory $authManager,
     ) {
         $this->authDriver = $configuration->defaultAuthDriver();
     }
@@ -89,16 +87,9 @@ class CauserResolver
      */
     protected function resolveUsingId(int|string $subject): Model
     {
-        $guard = $this->authManager->guard($this->authDriver);
-
-        if (! method_exists($guard, 'getProvider')) {
-            throw CouldNotLogActivity::couldNotDetermineUser($subject);
-        }
-
-        $provider = $guard->getProvider();
-        $model = $provider instanceof UserProvider
-            ? $provider->retrieveById($subject)
-            : null;
+        $model = $this->authManager->guard($this->authDriver)
+            ->getProvider()
+            ?->retrieveById($subject);
 
         if (! $model instanceof Model) {
             throw CouldNotLogActivity::couldNotDetermineUser($subject);

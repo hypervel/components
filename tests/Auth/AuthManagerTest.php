@@ -898,7 +898,7 @@ class AuthManagerTest extends TestCase
         $this->assertTrue($manager->check());
     }
 
-    public function testClearUserCacheIsNoOpForCustomGuardWithoutGetProvider(): void
+    public function testClearUserCacheIsNoOpForCustomGuardWithoutProvider(): void
     {
         $manager = new AuthManager($container = $this->getContainer([
             'guards' => [
@@ -907,11 +907,10 @@ class AuthManagerTest extends TestCase
         ]));
 
         $guard = Double::for(Guard::class)->strict();
+        $guard->expects('getProvider')->returns(null);
         $manager->extend('custom', fn () => $guard);
 
         $manager->clearUserCache(42, 'api');
-
-        $guard->unused();
     }
 
     public function testClearUserCacheUsesSpecifiedGuardProvider(): void

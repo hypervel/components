@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Session\Middleware;
 
+use BadMethodCallException;
 use Closure;
 use Hypervel\Auth\AuthenticationException;
 use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Contracts\Auth\Guard;
+use Hypervel\Contracts\Auth\StatefulGuard;
 use Hypervel\Contracts\Session\Middleware\AuthenticatesSessions;
 use Hypervel\Http\Request;
 use Hypervel\Support\Attributes\BootOnly;
@@ -17,6 +19,7 @@ use function explode;
 use function hash_equals;
 use function is_null;
 use function is_string;
+use function sprintf;
 
 class AuthenticateSession implements AuthenticatesSessions
 {
@@ -44,8 +47,11 @@ class AuthenticateSession implements AuthenticatesSessions
             return $next($request);
         }
 
-        if ($this->guard()->viaRemember()) { // @phpstan-ignore method.notFound (proxied to SessionGuard via AuthManager::__call)
-            $passwordHashFromCookie = explode('|', $request->cookies->get($this->guard()->getRecallerName()))[2] ?? null; // @phpstan-ignore method.notFound (proxied to SessionGuard via AuthManager::__call)
+        $guard = $this->resolveStatefulGuard();
+
+        if ($guard->viaRemember()) {
+            $recaller = $request->cookies->get($guard->getRecallerName());
+            $passwordHashFromCookie = is_string($recaller) ? (explode('|', $recaller)[2] ?? null) : null;
 
             if (! $passwordHashFromCookie
                 || ! $this->validatePasswordHash($request->user()->getAuthPassword(), $passwordHashFromCookie)) {
@@ -64,7 +70,7 @@ class AuthenticateSession implements AuthenticatesSessions
         }
 
         return tap($next($request), function () use ($request) {
-            if (! is_null($this->guard()->user())) {
+            if (! is_null($this->resolveStatefulGuard()->user())) {
                 $this->storePasswordHashInSession($request);
             }
         });
@@ -81,7 +87,7 @@ class AuthenticateSession implements AuthenticatesSessions
 
         $passwordHash = $request->user()->getAuthPassword();
 
-        $passwordHash = $this->guard()->hashPasswordForCookie($passwordHash); // @phpstan-ignore method.notFound (proxied to SessionGuard via AuthManager::__call)
+        $passwordHash = $this->resolveStatefulGuard()->hashPasswordForCookie($passwordHash);
 
         $request->session()->put([
             'password_hash_' . $this->auth->getDefaultDriver() => $passwordHash,
@@ -98,7 +104,7 @@ class AuthenticateSession implements AuthenticatesSessions
     protected function validatePasswordHash(string $passwordHash, mixed $storedValue): bool
     {
         return is_string($storedValue)
-            && hash_equals($this->guard()->hashPasswordForCookie($passwordHash), $storedValue); // @phpstan-ignore method.notFound (proxied to SessionGuard via AuthManager::__call)
+            && hash_equals($this->resolveStatefulGuard()->hashPasswordForCookie($passwordHash), $storedValue);
     }
 
     /**
@@ -108,7 +114,7 @@ class AuthenticateSession implements AuthenticatesSessions
      */
     protected function logout(Request $request): void
     {
-        $this->guard()->logoutCurrentDevice(); // @phpstan-ignore method.notFound (proxied to SessionGuard via AuthManager::__call)
+        $this->resolveStatefulGuard()->logoutCurrentDevice();
 
         $request->session()->flush();
 
@@ -125,6 +131,29 @@ class AuthenticateSession implements AuthenticatesSessions
     protected function guard(): AuthFactory|Guard
     {
         return $this->auth;
+    }
+
+    /**
+     * Resolve the stateful guard used by the middleware.
+     *
+     * @throws BadMethodCallException
+     */
+    protected function resolveStatefulGuard(): StatefulGuard
+    {
+        $guard = $this->guard();
+
+        if ($guard instanceof AuthFactory) {
+            $guard = $guard->guard();
+        }
+
+        if (! $guard instanceof StatefulGuard) {
+            throw new BadMethodCallException(sprintf(
+                'Guard [%s] does not support session authentication.',
+                $guard::class
+            ));
+        }
+
+        return $guard;
     }
 
     /**

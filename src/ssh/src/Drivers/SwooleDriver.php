@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Ssh\Drivers;
 
-use Hypervel\Config\Repository;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Ssh\Algorithms\HostKeyType;

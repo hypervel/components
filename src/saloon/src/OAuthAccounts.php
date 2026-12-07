@@ -11,9 +11,7 @@ use GuzzleHttp\Exception\ResponseTransferException;
 use Hypervel\Cache\ModelCacheCoordinator;
 use Hypervel\Cache\ModelCacheStoreValidator;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
-use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
-use Hypervel\Contracts\Cache\Store;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Coroutine\Coroutine;
@@ -306,15 +304,13 @@ class OAuthAccounts
         }
 
         $cache = $this->renewalCache();
-        /** @var LockProvider&Store $locks */
-        $locks = $cache->getStore();
 
-        return $this->acquisition->run('account:' . $this->renewalStore . ':' . $identity->key, function () use ($identity, $refreshUsing, $locks): OAuthAuthenticator {
+        return $this->acquisition->run('account:' . $this->renewalStore . ':' . $identity->key, function () use ($identity, $refreshUsing, $cache): OAuthAuthenticator {
             for ($attempt = 1;; ++$attempt) {
                 $retryDelay = null;
 
                 try {
-                    return $locks->lock('saloon:oauth-renewal:' . $identity->key, 120)->block(
+                    return $cache->lock('saloon:oauth-renewal:' . $identity->key, 120)->block(
                         120,
                         function () use ($identity, $refreshUsing, $attempt, &$retryDelay): OAuthAuthenticator {
                             return $this->renew($identity, $refreshUsing, $attempt, $retryDelay);

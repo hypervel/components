@@ -8,7 +8,6 @@ use Hypervel\Contracts\Console\Kernel as ConsoleKernelContract;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Migrations\Migrator;
-use Hypervel\Foundation\Console\Kernel as FoundationConsoleKernel;
 use Hypervel\Foundation\Testing\DatabaseMigrations;
 use Hypervel\Foundation\Testing\DatabaseTruncation;
 use Hypervel\Foundation\Testing\RefreshDatabaseState;
@@ -272,10 +271,6 @@ trait InteractsWithMigrations
      */
     protected function resetApplicationArtisanCommands(ApplicationContract $app): void
     {
-        $kernel = $app->make(ConsoleKernelContract::class);
-
-        if ($kernel instanceof FoundationConsoleKernel) {
-            $kernel->setArtisan(null);
-        }
+        $app->make(ConsoleKernelContract::class)->setArtisan(null);
     }
 }

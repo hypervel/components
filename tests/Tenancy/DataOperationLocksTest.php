@@ -405,6 +405,7 @@ class DataOperationLocksTest extends TestCase
     public function testRejectsANonRefreshableLeaseOnAcquire(): void
     {
         $store = Double::for(Store::class, LockProvider::class)->strict();
+        $store->allows('supportsLocks')->returns(true);
         $store->expects('lock')
             ->returns(Double::for(Lock::class)->strict());
 
@@ -422,6 +423,7 @@ class DataOperationLocksTest extends TestCase
     public function testRejectsANonRefreshableLeaseOnRestore(): void
     {
         $store = Double::for(Store::class, LockProvider::class)->strict();
+        $store->allows('supportsLocks')->returns(true);
         $store->expects('restoreLock')
             ->returns(Double::for(Lock::class)->strict());
 

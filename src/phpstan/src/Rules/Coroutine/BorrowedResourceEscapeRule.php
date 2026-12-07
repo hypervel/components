@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\PHPStan\Rules\Coroutine;
 
 use Hypervel\Cache\Redis\Support\StoreContext;
+use Hypervel\Concurrency\ConcurrencyManager;
 use Hypervel\Concurrency\CoroutineDriver;
 use Hypervel\Concurrency\ProcessDriver;
 use Hypervel\Concurrency\SyncDriver;
@@ -224,6 +225,7 @@ class BorrowedResourceEscapeRule implements Rule
         Concurrent::class => ['create', 'fork'],
         WaitConcurrent::class => ['create', 'fork'],
         Concurrency::class => ['run', 'defer'],
+        ConcurrencyManager::class => ['run'],
         Driver::class => ['run', 'defer'],
         CoroutineDriver::class => ['run', 'defer'],
         ProcessDriver::class => ['run', 'defer'],

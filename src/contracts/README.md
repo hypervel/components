@@ -7,12 +7,44 @@ Documentation: https://hypervel.org/docs/contracts
 
 ## Differences From Laravel
 
+The `Auth\Guard` contract also requires `authenticate()`, `forgetUser()`, and `getProvider()`. Using `Hypervel\Auth\GuardHelpers` supplies `authenticate()` and `getProvider()`.
+
+The `Auth\StatefulGuard` contract also requires `attemptWhen()`, `getRecallerName()`, `hashPasswordForCookie()`, `logoutCurrentDevice()`, and `logoutOtherDevices()`. Extending `Hypervel\Auth\SessionGuard` supplies them.
+
+The `Auth\Factory` contract also requires `getDefaultDriver()`, `setDefaultDriver()`, `createUserProvider()`, and `getUserProviderName()`. Extending `Hypervel\Auth\AuthManager` supplies them.
+
+The `Auth\Access\Authorizable` contract also requires `canAny()`, `cant()`, and `cannot()`. Using `Hypervel\Foundation\Auth\Access\Authorizable` supplies them.
+
+The `Auth\Access\Gate` contract also requires `allowIf()`, `denyIf()`, `none()`, `scope()`, `select()`, `policies()`, `guessPolicyNamesUsing()`, and `defaultDenialResponse()`. Extending `Hypervel\Auth\Access\Gate` supplies them.
+
+The `Auth\PasswordBroker` contract also requires `getUser()`, `createToken()`, `deleteToken()`, and `tokenExists()`, and `Auth\PasswordBrokerFactory` also requires `resolveBrokerNameForGuard()`, `getDefaultDriver()`, and `setDefaultDriver()`. Extending `Hypervel\Auth\Passwords\PasswordBroker` and `Hypervel\Auth\Passwords\PasswordBrokerManager` supplies them.
+
+The `Broadcasting\Broadcaster` contract also requires `channel()` and `getChannels()`. Extending `Hypervel\Broadcasting\Broadcasters\Broadcaster` supplies them.
+
+The `Broadcasting\Factory` contract also requires `event()`, `queue()`, `on()`, `private()`, and `presence()`. Extending `Hypervel\Broadcasting\BroadcastManager` supplies them.
+
+The `Bus\Dispatcher` contract also requires `withDispatchingAfterResponses()` and `withoutDispatchingAfterResponses()`, and narrows `chain()` to return `Hypervel\Foundation\Bus\PendingChain`. The `Bus\QueueingDispatcher` contract also requires `bulk()`. Extending `Hypervel\Bus\Dispatcher` supplies them.
+
+The `Cache\Factory` contract also requires `memo()`. Extending `Hypervel\Cache\CacheManager` supplies it.
+
+The `Cache\Lock` contract also requires `acquire()`, `betweenBlockedAttemptsSleepFor()`, `isLocked()`, `isOwnedByCurrentProcess()`, and `isOwnedBy()`. Extending `Hypervel\Cache\Lock` supplies them.
+
+The `Cache\LockProvider` contract also requires `supportsLocks()`, and `Cache\CanFlushLocks` also requires `supportsFlushingLocks()`, so composite stores report their underlying lock capabilities accurately. Using `Hypervel\Cache\HasCacheLock` or extending a framework lock-providing store supplies `supportsLocks()`.
+
+The `Cache\Repository` contract extends `Cache\LockProvider` and also requires the typed getters (`string()`, `integer()`, `float()`, `boolean()`, `array()`), `many()`, `missing()`, `putMany()`, `rememberWithWarmth()`, `rememberNullable()`, `searNullable()`, `rememberForeverNullable()`, `flexible()`, `flexibleNullable()`, `withoutOverlapping()`, `funnel()`, `flush()`, `flushLocks()`, `tags()`, `supportsTags()`, `supportsFlushingLocks()`, and `getName()`. Extending `Hypervel\Cache\Repository` supplies them.
+
 The `Config\Repository` contract requires `string()`, `integer()`, `float()`, `boolean()`, `array()`, `collection()`, `enum()`, `nullableString()`, `nullableInteger()`, `nullableFloat()`, `nullableBoolean()`, `nullableArray()` and `nullableEnum()`. Code that type-hints the contract can use these getters directly. Extending `Hypervel\Config\Repository` supplies them.
+
+The `Console\Application` contract also requires `getHypervel()`, `add()`, `get()`, `has()`, `all()`, `run()`, `resolve()`, `resolveCommands()`, and `setContainerCommandLoader()`. Extending `Hypervel\Console\Application` supplies them.
+
+The `Console\Kernel` contract also requires `resolveConsoleSchedule()`, `command()`, `addCommands()`, `addCommandPaths()`, `addCommandRoutePaths()`, `registerCommand()`, `findCommand()`, `whenCommandLifecycleIsLongerThan()`, `commandStartedAt()`, `setArtisan()`, and `getArtisan()`. Extending `Hypervel\Foundation\Console\Kernel` supplies them.
 
 The `Container` contract also requires `isScoped()`, `isScopedInstance()`, `resolvedShared()`, `forgetInstance()`, `makeTransient()`, `build()`, `buildWith()`, `resolveContextualParameters()`, and `rebinding()`. Custom implementations must provide these methods; extending `Hypervel\Container\Container` supplies them. Lifetime inspection lets consumers cache only the instances the container shares for the worker, instead of caching scoped or fresh services across requests.
 
 The `View` contract also requires `gatherData(): array`, which exposes the data used to render the view, including shared values, for response assertions. The standard `Hypervel\View\View` already provides it.
 
 The `ExceptionHandler` contract also requires `shouldStopRetries(Throwable $e): bool`, so handlers that wrap another handler, such as the exception fake, keep its `dontRetry()` and `dontRetryWhen()` rules for queued jobs. Extending `Hypervel\Foundation\Exceptions\Handler` supplies it.
+
+The `Support\MessageBag` contract extends `Jsonable`, `JsonSerializable`, `MessageProvider`, and `Stringable`, requires `addIf()`, `hasAny()`, `missing()`, `unique()`, `messages()`, `any()`, and `toPrettyJson()`, and makes the `$key` parameter of `has()` optional. Extending `Hypervel\Support\MessageBag` supplies them.
 
 Ported from: https://github.com/laravel/framework/tree/13.x/src/Illuminate/Contracts

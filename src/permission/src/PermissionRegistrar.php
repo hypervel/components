@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Permission;
 
 use Closure;
-use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\ModelCacheCoordinator;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Auth\Access\Authorizable;
 use Hypervel\Contracts\Auth\Access\Gate;
+use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
@@ -141,7 +141,7 @@ class PermissionRegistrar
 
     protected string $modelCacheTokenKey;
 
-    protected CacheManager $cacheManager;
+    protected CacheFactory $cacheManager;
 
     protected ?string $cacheStoreName = null;
 

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Support;
 
-use Hypervel\Auth\AuthManager;
+use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Contracts\Auth\StatefulGuard;
 use Hypervel\Contracts\Auth\UserProvider;
 use Hypervel\Contracts\Config\Repository;
@@ -16,12 +16,9 @@ class StatefulGuardResolver
 {
     /**
      * Create the stateful-guard resolver.
-     *
-     * The concrete manager is required because user-provider construction is
-     * not part of the authentication factory contract.
      */
     public function __construct(
-        protected AuthManager $auth,
+        protected AuthFactory $auth,
         protected Repository $config,
     ) {
     }

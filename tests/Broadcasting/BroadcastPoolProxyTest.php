@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Broadcasting\Broadcasters\Broadcaster;
 use Hypervel\Broadcasting\BroadcastPoolProxy;
 use Hypervel\Contracts\Broadcasting\Broadcaster as BroadcasterContract;
+use Hypervel\Contracts\Broadcasting\HasBroadcastChannel;
 use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Http\Request;
 use Hypervel\ObjectPool\PoolDefinition;
@@ -90,7 +91,7 @@ class BroadcastPoolProxyTest extends TestCase
         $this->assertSame([
             [['channel'], 'event', ['payload' => true]],
         ], $broadcaster->broadcasts);
-        $this->assertSame(['contract-channel'], $proxy->getChannels()->all());
+        $this->assertSame(['contract-channel' => 'ContractChannel'], $proxy->getChannels()->all());
     }
 
     public function testConfiguredCallbackFailsClearlyForContractOnlyBroadcaster(): void
@@ -187,8 +188,13 @@ class PoolProxyContractOnlyBroadcaster implements BroadcasterContract
         $this->broadcasts[] = [$channels, $event, $payload];
     }
 
+    public function channel(HasBroadcastChannel|string $channel, callable|string $callback, array $options = []): static
+    {
+        return $this;
+    }
+
     public function getChannels(): Collection
     {
-        return new Collection(['contract-channel']);
+        return new Collection(['contract-channel' => 'ContractChannel']);
     }
 }

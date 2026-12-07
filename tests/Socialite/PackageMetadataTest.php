@@ -10,6 +10,7 @@ use JsonException;
 use ReflectionClass;
 
 use function json_decode;
+use function preg_quote;
 
 class PackageMetadataTest extends TestCase
 {
@@ -54,11 +55,11 @@ class PackageMetadataTest extends TestCase
         $this->assertIsString($docblock);
 
         foreach (['with', 'driver', 'buildOAuth2Provider', 'extend', 'forgetDrivers'] as $method) {
-            $this->assertStringContainsString(" {$method}(", $docblock);
+            $this->assertMatchesRegularExpression('/ ' . preg_quote($method, '/') . '[<(]/', $docblock);
         }
 
         foreach (['formatConfig', 'redirect', 'user', 'userFromToken', 'refreshToken'] as $method) {
-            $this->assertStringNotContainsString(" {$method}(", $docblock);
+            $this->assertDoesNotMatchRegularExpression('/ ' . preg_quote($method, '/') . '[<(]/', $docblock);
         }
     }
 }

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Redis;
 
-use Hypervel\Config\Repository;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\ConfigurationUrlParser;
 use InvalidArgumentException;
