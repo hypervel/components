@@ -1031,6 +1031,8 @@ class Collection extends BaseCollection implements QueueableCollection
     /**
      * Get the type of the entities being queued.
      *
+     * @return null|class-string<Model>
+     *
      * @throws LogicException
      */
     public function getQueueableClass(): ?string
@@ -1052,6 +1054,9 @@ class Collection extends BaseCollection implements QueueableCollection
 
     /**
      * Get the queueable class name for the given model.
+     *
+     * @param TModel $model
+     * @return class-string<Model>
      */
     protected function getQueueableModelClass(mixed $model): string
     {

@@ -12,6 +12,8 @@ interface SupportsPartialRelations
     /**
      * Indicate that the relation is a single result of a larger one-to-many relationship.
      *
+     * @param null|array<string, string>|string $column
+     * @param null|(Closure(Builder<*>): mixed)|string $aggregate
      * @return $this
      */
     public function ofMany(array|string|null $column = 'id', string|Closure|null $aggregate = 'MAX', ?string $relation = null): static;
@@ -23,6 +25,8 @@ interface SupportsPartialRelations
 
     /**
      * Get the one of many inner join subselect query builder instance.
+     *
+     * @return null|Builder<*>
      */
     public function getOneOfManySubQuery(): ?Builder;
 }

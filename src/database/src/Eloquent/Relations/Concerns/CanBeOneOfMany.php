@@ -81,13 +81,15 @@ trait CanBeOneOfMany
 
         $keyName = $this->query->getModel()->getKeyName();
 
-        $columns = is_string($columns = $column) ? [
-            $column => $aggregate,
-            $keyName => $aggregate,
-        ] : $column;
+        $function = is_string($aggregate) ? $aggregate : 'MAX';
+
+        $columns = is_string($column) ? [
+            $column => $function,
+            $keyName => $function,
+        ] : ($column ?? []);
 
         if (! array_key_exists($keyName, $columns)) {
-            $columns[$keyName] = 'MAX';
+            $columns[$keyName] = $columns === [] ? $function : 'MAX';
         }
 
         if ($aggregate instanceof Closure) {
@@ -271,8 +273,6 @@ trait CanBeOneOfMany
 
     /**
      * Get the one of many inner join subselect builder instance.
-     *
-     * @return Builder<*>|null
      */
     public function getOneOfManySubQuery(): ?Builder
     {
