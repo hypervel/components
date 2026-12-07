@@ -18,6 +18,8 @@ use RuntimeException;
 use Throwable;
 
 use function ltrim;
+use function parse_url;
+use function trim;
 
 class GoogleCloudStorageAdapter extends FilesystemAdapter
 {
@@ -66,11 +68,9 @@ class GoogleCloudStorageAdapter extends FilesystemAdapter
      */
     public function temporaryUrl(string $path, DateTimeInterface $expiration, array $options = []): string
     {
-        if (Arr::get($this->config, 'storageApiUri')) {
-            $options['bucketBoundHostname'] = Arr::get($this->config, 'storageApiUri');
-        }
-
-        return $this->getBucket()->object($this->prefixer->prefixPath($this->pathNormalizer->normalizePath($path)))->signedUrl($expiration, $options);
+        return $this->getBucket()
+            ->object($this->prefixer->prefixPath($this->pathNormalizer->normalizePath($path)))
+            ->signedUrl($expiration, $this->applyStorageApiUriOptions($options));
     }
 
     /**
@@ -78,13 +78,9 @@ class GoogleCloudStorageAdapter extends FilesystemAdapter
      */
     public function temporaryUploadUrl(string $path, DateTimeInterface $expiration, array $options = []): array
     {
-        if (Arr::get($this->config, 'storageApiUri')) {
-            $options['bucketBoundHostname'] = Arr::get($this->config, 'storageApiUri');
-        }
-
         $signingOptions = [
             'version' => 'v4',
-            ...$options,
+            ...$this->applyStorageApiUriOptions($options),
             'method' => 'PUT',
         ];
 
@@ -200,6 +196,34 @@ class GoogleCloudStorageAdapter extends FilesystemAdapter
 
             throw UnableToReadFile::fromLocation($path, $exception->getMessage(), $exception);
         }
+    }
+
+    /**
+     * Apply a plain-origin storage API URI as bucket-bound signing options.
+     */
+    private function applyStorageApiUriOptions(array $options): array
+    {
+        $uri = Arr::get($this->config, 'storageApiUri');
+
+        if (! $uri || isset($options['bucketBoundHostname'])) {
+            return $options;
+        }
+
+        $parts = parse_url($uri);
+
+        if (
+            ! isset($parts['scheme'], $parts['host'])
+            || trim($parts['path'] ?? '', '/') !== ''
+            || isset($parts['query'])
+            || isset($parts['fragment'])
+        ) {
+            return $options;
+        }
+
+        return $options + [
+            'bucketBoundHostname' => $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : ''),
+            'scheme' => $parts['scheme'],
+        ];
     }
 
     private function getBucket(): Bucket

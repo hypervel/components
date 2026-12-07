@@ -253,6 +253,8 @@ If you need to configure a Google Cloud Storage filesystem manually, you may use
 ],
 ```
 
+Temporary URLs use `storage_api_uri` as the signing host when it is a plain origin such as `https://cdn.example.com`; otherwise they are signed for `storage.googleapis.com`.
+
 <a name="driver-pools"></a>
 ### Driver Pools
 
