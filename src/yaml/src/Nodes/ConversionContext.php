@@ -58,9 +58,18 @@ class ConversionContext
     public function __construct(
         public readonly Document $document,
         public readonly ConversionOptions $options = new ConversionOptions,
+        private readonly int $byteOffset = 0,
     ) {
+        if ($byteOffset < 0) {
+            throw new InvalidArgumentException('The starting byte offset cannot be negative.');
+        }
+
         $document->throwIfInvalid();
-        $this->aliases = new Aliases($document->value, $options->maxDepth, self::error(...));
+        $this->aliases = new Aliases(
+            $document->value,
+            $options->maxDepth,
+            static fn (Node $node, string $message): never => self::error($node, $message, $byteOffset),
+        );
         $this->aliases->validate();
 
         if (count($this->aliases->referenceCounts) > 0) {
@@ -166,7 +175,7 @@ class ConversionContext
                 $value[] = $this->value($child, $depth + 1);
             }
         } else {
-            self::error($node, 'The YAML node has no native representation.');
+            self::error($node, 'The YAML node has no native representation.', $this->byteOffset);
         }
 
         if ($this->values !== null && isset($this->aliases->referenceCounts[$node])) {
@@ -278,7 +287,7 @@ class ConversionContext
         }
 
         if (! $node instanceof Sequence) {
-            self::error($node, 'A merge value must be a mapping or a sequence of mappings.');
+            self::error($node, 'A merge value must be a mapping or a sequence of mappings.', $this->byteOffset);
         }
 
         foreach ($node as $source) {
@@ -287,7 +296,7 @@ class ConversionContext
             $this->ensureConvertible($source);
 
             if (! $source instanceof Mapping) {
-                self::error($source, 'Every merge source must be a mapping.');
+                self::error($source, 'Every merge source must be a mapping.', $this->byteOffset);
             }
 
             yield $depth + 1 => $source;
@@ -316,14 +325,14 @@ class ConversionContext
             ), $this);
             $key = $formatter->key($node, $depth);
         } else {
-            self::error($node, 'The YAML key has no native representation.');
+            self::error($node, 'The YAML key has no native representation.', $this->byteOffset);
         }
 
         if (! $this->options->associative && $owner instanceof Mapping && is_string($key) && str_starts_with($key, "\0")) {
             self::error($node, sprintf(
                 'YAML key %s cannot become a PHP object property because its name starts with a null byte.',
                 $this->describeKey($node),
-            ));
+            ), $this->byteOffset);
         }
 
         if (array_key_exists($key, $result)) {
@@ -332,7 +341,7 @@ class ConversionContext
                 $this->describeKey($origins[$key]),
                 $this->describeKey($node),
                 var_export($key, true),
-            ));
+            ), $this->byteOffset);
         }
 
         $result[$key] = $this->value($pair->value, $depth);
@@ -348,7 +357,7 @@ class ConversionContext
         $text = $node instanceof Scalar ? $node->source ?? $node->definition->canonicalKey($node->value) : '';
 
         return $tag . ' ' . json_encode(substr($text, 0, 100), JSON_INVALID_UTF8_SUBSTITUTE)
-            . ($node->range === null ? '' : ' at byte ' . $node->range[0]);
+            . ($node->range === null ? '' : ' at byte ' . ($node->range[0] + $this->byteOffset));
     }
 
     /**
@@ -426,7 +435,7 @@ class ConversionContext
                 $result = $completed[$node];
 
                 if ($result === null) {
-                    self::error($node, 'A cyclic YAML graph cannot be converted to native values.');
+                    self::error($node, 'A cyclic YAML graph cannot be converted to native values.', $this->byteOffset);
                 }
 
                 // Reusing a cached subtree skips the recursion that would check its deeper occurrence.
@@ -457,7 +466,7 @@ class ConversionContext
             $references = $this->aliases->referenceCounts[$node];
 
             if ($references > intdiv($this->options->maxAliasCount, $factor)) {
-                self::error($node, 'The maximum YAML alias expansion count was exceeded.');
+                self::error($node, 'The maximum YAML alias expansion count was exceeded.', $this->byteOffset);
             }
 
             $factor *= $references;
@@ -499,11 +508,11 @@ class ConversionContext
     {
         if (($node instanceof Scalar && $node->definition instanceof UnknownScalarTag)
             || ($node instanceof Collection && $node->definition instanceof UnknownCollectionTag)) {
-            self::error($node, sprintf('Tag "%s" has no native conversion.', $node->definition->name()));
+            self::error($node, sprintf('Tag "%s" has no native conversion.', $node->definition->name()), $this->byteOffset);
         }
 
         if ($node instanceof Scalar && $node->definition instanceof TimestampTag && is_string($node->value)) {
-            self::error($node, 'The timestamp has more precision than a native PHP date can represent.');
+            self::error($node, 'The timestamp has more precision than a native PHP date can represent.', $this->byteOffset);
         }
     }
 
@@ -518,7 +527,7 @@ class ConversionContext
             try {
                 return TimestampParser::format($value);
             } catch (InvalidArgumentException $exception) {
-                self::error($node, $exception->getMessage());
+                self::error($node, $exception->getMessage(), $this->byteOffset);
             }
         }
 
@@ -535,11 +544,15 @@ class ConversionContext
     /**
      * Report a conversion failure at its original source location when available.
      */
-    private static function error(Node $node, string $message): never
+    private static function error(Node $node, string $message, int $byteOffset): never
     {
-        throw ConversionException::atRange(
-            $message,
-            $node->range === null ? null : [$node->range[0], $node->range[1]],
+        $range = $node->range === null
+            ? null
+            : [$node->range[0] + $byteOffset, $node->range[1] + $byteOffset];
+
+        throw new ConversionException(
+            $message . ($range === null ? '' : " At byte offset {$range[0]}."),
+            range: $range,
         );
     }
 }

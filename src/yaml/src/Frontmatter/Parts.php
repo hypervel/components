@@ -10,6 +10,7 @@ use Hypervel\Yaml\Exceptions\ConversionException;
 use Hypervel\Yaml\Exceptions\DumpException;
 use Hypervel\Yaml\Exceptions\ParseException;
 use Hypervel\Yaml\Frontmatter;
+use Hypervel\Yaml\Nodes\ConversionContext;
 use Hypervel\Yaml\Nodes\Mapping;
 use Hypervel\Yaml\Nodes\Scalar;
 use Hypervel\Yaml\Nodes\Set;
@@ -116,18 +117,7 @@ readonly class Parts
             throw new ParseException($this->hostDiagnostic($diagnostic));
         }
 
-        try {
-            $native = $document->toNative($conversion);
-        } catch (ConversionException $exception) {
-            if ($exception->range === null) {
-                throw $exception;
-            }
-
-            throw $exception->withRange([
-                $exception->range[0] + $this->yamlStartOffset,
-                $exception->range[1] + $this->yamlStartOffset,
-            ]);
-        }
+        $native = (new ConversionContext($document, $conversion ?? new ConversionOptions, $this->yamlStartOffset))->convert();
 
         if (! is_array($native)) {
             throw new ConversionException(
@@ -172,11 +162,11 @@ readonly class Parts
                     [$this->yamlStartOffset, $this->yamlEndOffset],
                     $exception->diagnostic->severity,
                     new Position($this->yamlStartLine, 1, 1),
-                ));
+                ), $exception);
             }
 
             // Fatal parser aborts (such as DEPTH_LIMIT_EXCEEDED or NODE_LIMIT_EXCEEDED) return no Document, so translate to host coordinates immediately.
-            throw new ParseException($this->hostDiagnostic($exception->diagnostic));
+            throw new ParseException($this->hostDiagnostic($exception->diagnostic), $exception);
         }
     }
 

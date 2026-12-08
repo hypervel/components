@@ -293,6 +293,7 @@ class FrontmatterParseTest extends TestCase
             $this->assertSame('DEPTH_LIMIT_EXCEEDED', $exception->diagnostic->code);
             $this->assertSame(4, $exception->diagnostic->position?->line);
             $this->assertSame([16, 16], $exception->diagnostic->range);
+            $this->assertInstanceOf(ParseException::class, $exception->getPrevious());
         }
 
         $this->expectException(DepthLimitException::class);

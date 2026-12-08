@@ -9,7 +9,9 @@ use Hypervel\Yaml\Diagnostic;
 use Hypervel\Yaml\Exceptions\ConversionException;
 use Hypervel\Yaml\Exceptions\ParseException;
 use Hypervel\Yaml\Frontmatter;
+use Hypervel\Yaml\Options\ConversionOptions;
 use Hypervel\Yaml\Position;
+use Hypervel\Yaml\Yaml;
 use InvalidArgumentException;
 use LogicException;
 
@@ -99,6 +101,10 @@ class FrontmatterDiagnosticTest extends TestCase
                 $this->assertSame(1, $diagnostic->position?->column, $label);
                 $this->assertSame(1, $diagnostic->position?->utf16Column, $label);
                 $this->assertSame('', $diagnostic->excerpt, $label);
+
+                if ($label === 'malformed utf8') {
+                    $this->assertInstanceOf(ParseException::class, $exception->getPrevious());
+                }
             }
         }
     }
@@ -114,6 +120,29 @@ class FrontmatterDiagnosticTest extends TestCase
             $this->assertNotNull($exception->range);
             $this->assertSame('value', substr($source, $exception->range[0], $exception->range[1] - $exception->range[0]));
             $this->assertStringContainsString("At byte offset {$exception->range[0]}.", $exception->getMessage());
+        }
+
+        $collision = "---\n0: first\n\"0\": second\n---\nBody";
+
+        try {
+            Frontmatter::parse($collision);
+            $this->fail('Expected ConversionException for colliding integer and string keys.');
+        } catch (ConversionException $exception) {
+            $this->assertSame([4, 25], $exception->range);
+            $this->assertStringContainsString('at byte 4', $exception->getMessage());
+            $this->assertStringContainsString('at byte 13', $exception->getMessage());
+            $this->assertStringContainsString('At byte offset 4.', $exception->getMessage());
+        }
+
+        try {
+            Frontmatter::parse(
+                "---\ntitle: Ok\n---\nBody",
+                conversion: new ConversionOptions(reviver: static fn (mixed $key, mixed $value): mixed => $key === 'title' ? Yaml::parse('!other value') : $value),
+            );
+            $this->fail('Expected ConversionException from reviver to propagate unchanged.');
+        } catch (ConversionException $exception) {
+            $this->assertSame([7, 12], $exception->range);
+            $this->assertStringContainsString('At byte offset 7.', $exception->getMessage());
         }
     }
 
