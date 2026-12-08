@@ -7,6 +7,7 @@ namespace Hypervel\Jwt;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Jwt\Contracts\BlacklistContract;
 use Hypervel\Jwt\Contracts\ManagerContract;
+use Hypervel\Jwt\Contracts\ProviderContract;
 use Hypervel\Jwt\Contracts\TemporalValidation;
 use Hypervel\Jwt\Contracts\ValidationContract;
 use Hypervel\Jwt\Exceptions\JwtException;
@@ -18,6 +19,7 @@ use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Manager;
 use Hypervel\Support\Str;
 use SensitiveParameter;
+use UnitEnum;
 
 use function array_key_exists;
 
@@ -51,6 +53,14 @@ class JwtManager extends Manager implements ManagerContract
             $this->config->string('jwt.algo'),
             $this->config->array('jwt.keys'),
         );
+    }
+
+    /**
+     * Get a JWT provider driver instance.
+     */
+    public function driver(UnitEnum|string|null $driver = null): ProviderContract
+    {
+        return parent::driver($driver);
     }
 
     /**

@@ -23,6 +23,7 @@ use ReflectionParameter;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 use function array_map;
+use function array_values;
 use function call_user_func;
 use function class_exists;
 use function is_a;
@@ -337,10 +338,10 @@ abstract class Broadcaster implements BroadcasterContract
             $channels = (static::$channelFormatter)($channels);
         }
 
-        return array_map(
+        return array_values(array_map(
             static fn (mixed $channel): string => (string) $channel,
             $channels,
-        );
+        ));
     }
 
     /**

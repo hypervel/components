@@ -10,6 +10,8 @@ interface Normalizer
 {
     /**
      * Normalize a source value.
+     *
+     * @return null|array<array-key, mixed>|Normalized
      */
     public function normalize(mixed $value): array|Normalized|null;
 }

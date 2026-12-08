@@ -8,6 +8,8 @@ interface ValidationContract
 {
     /**
      * Validate the payload.
+     *
+     * @param array<string, mixed> $payload
      */
     public function validate(array $payload): void;
 }

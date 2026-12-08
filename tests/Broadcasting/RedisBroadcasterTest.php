@@ -301,6 +301,26 @@ class RedisBroadcasterTest extends TestCase
         $broadcaster->broadcast(['test-channel'], 'test-event', ['data' => 'value']);
     }
 
+    public function testBroadcastReindexesStringAndMixedKeyChannelsOnNonCluster(): void
+    {
+        $connection = Double::for(RedisBroadcasterConnection::class)->strict();
+        $connection->expects('isCluster')->returns(false);
+        $connection->expects('eval')
+            ->with(
+                Argument::type('string'),
+                0,
+                Argument::type('string'),
+                'orders',
+                'audit',
+            );
+        $connection->expects('publish')->never();
+
+        $this->redis->expects('connection')->returns($connection);
+
+        $broadcaster = new RedisBroadcaster($this->container, $this->redis);
+        $broadcaster->broadcast(['primary' => 'orders', 'audit'], 'test-event', ['data' => 'value']);
+    }
+
     public function testClusterBroadcastLeavesRedisPrefixToNativePublishAfterFormattingChannels(): void
     {
         Broadcaster::formatChannelsUsing(

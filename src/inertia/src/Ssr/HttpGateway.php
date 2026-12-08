@@ -60,8 +60,6 @@ class HttpGateway implements ConfiguresSsrRequests, DisablesSsr, ExcludesSsrPath
 
     /**
      * Dispatch the Inertia page to the SSR engine via HTTP.
-     *
-     * @param array<string, mixed> $page
      */
     public function dispatch(array $page, ?Request $request = null): ?Response
     {
@@ -144,8 +142,6 @@ class HttpGateway implements ConfiguresSsrRequests, DisablesSsr, ExcludesSsrPath
 
     /**
      * Exclude the given paths from server-side rendering.
-     *
-     * @param array<int, string>|string $paths
      */
     public function except(array|string $paths): void
     {

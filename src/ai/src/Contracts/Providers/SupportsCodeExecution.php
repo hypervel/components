@@ -10,6 +10,8 @@ interface SupportsCodeExecution
 {
     /**
      * Get the code execution tool options for the provider.
+     *
+     * @return array<string, mixed>
      */
     public function codeExecutionToolOptions(CodeExecution $codeExecution): array;
 }
