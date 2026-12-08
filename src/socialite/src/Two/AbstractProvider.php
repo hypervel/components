@@ -9,7 +9,6 @@ use GuzzleHttp\RequestOptions;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\Socialite\AbstractProvider as BaseProvider;
-use Hypervel\Socialite\Contracts\Provider as ProviderContract;
 use Hypervel\Socialite\Two\Exceptions\InvalidAudienceException;
 use Hypervel\Socialite\Two\Exceptions\InvalidCodeException;
 use Hypervel\Support\Arr;
@@ -37,7 +36,7 @@ use function ltrim;
 use function rtrim;
 use function strtr;
 
-abstract class AbstractProvider extends BaseProvider implements ProviderContract
+abstract class AbstractProvider extends BaseProvider implements ProviderInterface
 {
     /**
      * The scopes being requested.
