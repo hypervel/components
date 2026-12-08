@@ -24,10 +24,12 @@ use ReflectionProperty;
 use Stringable as BaseStringable;
 
 use function array_key_exists;
+use function array_keys;
 use function date_default_timezone_get;
 use function enum_exists;
 use function filter_var;
 use function get_debug_type;
+use function in_array;
 use function is_a;
 use function is_array;
 use function is_bool;
@@ -72,6 +74,16 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
     private const int KIND_DATE = 8;
 
     /**
+     * The kinds whose values need no normalization for array output.
+     */
+    private const array SCALAR_KINDS = [
+        self::KIND_BOOLEAN,
+        self::KIND_FLOAT,
+        self::KIND_INTEGER,
+        self::KIND_STRING,
+    ];
+
+    /**
      * The compiled construction recipes.
      *
      * @var array<class-string, list<Recipe>>
@@ -79,18 +91,37 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
     private static array $recipes = [];
 
     /**
+     * The compiled array output plans.
+     *
+     * @var array<class-string, array{direct: bool, normalize: list<string>}>
+     */
+    private static array $outputs = [];
+
+    /**
      * Create a new data object from the given values.
      */
     public static function from(array $data): static
     {
         $class = static::class;
+        // The recipe lookup is inlined to keep a method call off the hot path.
+        $recipe = self::$recipes[$class] ??= self::compileRecipe($class);
         $arguments = [];
 
-        foreach (self::recipe($class) as $property) {
+        foreach ($recipe as $property) {
             $name = $property['name'];
 
             if (isset($data[$name])) {
-                $arguments[$name] = self::convert($data[$name], $property, $class);
+                // Values that already have the declared type skip the conversion call.
+                $value = $data[$name];
+                $arguments[$name] = match ($property['kind']) {
+                    self::KIND_PASSTHROUGH => $value,
+                    self::KIND_ARRAY => is_array($value) ? $value : self::convert($value, $property, $class),
+                    self::KIND_BOOLEAN => is_bool($value) ? $value : self::convert($value, $property, $class),
+                    self::KIND_FLOAT => is_float($value) ? $value : self::convert($value, $property, $class),
+                    self::KIND_INTEGER => is_int($value) ? $value : self::convert($value, $property, $class),
+                    self::KIND_STRING => is_string($value) ? $value : self::convert($value, $property, $class),
+                    default => self::convert($value, $property, $class),
+                };
 
                 continue;
             }
@@ -142,14 +173,19 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
      */
     public function toArray(): array
     {
-        $values = (array) $this;
-        $result = [];
+        $result = (array) $this;
+        $output = self::$outputs[static::class] ??= self::compileOutput(static::class, $result);
 
-        foreach (self::recipe(static::class) as $property) {
-            $value = $values[$property['name']];
-            $result[$property['name']] = ! is_array($value) && ! is_object($value)
-                ? $value
-                : self::normalize($value);
+        if (! $output['direct']) {
+            return self::collectOutput($result, static::class);
+        }
+
+        foreach ($output['normalize'] as $name) {
+            $value = $result[$name];
+
+            if (is_array($value) || is_object($value)) {
+                $result[$name] = self::normalize($value);
+            }
         }
 
         return $result;
@@ -174,14 +210,55 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
     }
 
     /**
-     * Get the compiled construction recipe for the given class.
+     * Compile the array output plan for the given class.
+     *
+     * The array cast of an instance already holds scalar properties in their
+     * final form, so toArray() only normalizes the remaining properties. That
+     * requires the cast to contain exactly the compiled properties in
+     * constructor order, which is checked here against the first instance
+     * converted; other classes collect each value.
      *
      * @param class-string $class
-     * @return list<Recipe>
+     * @param array<string, mixed> $values
+     * @return array{direct: bool, normalize: list<string>}
      */
-    private static function recipe(string $class): array
+    private static function compileOutput(string $class, array $values): array
     {
-        return self::$recipes[$class] ??= self::compileRecipe($class);
+        $names = [];
+        $normalize = [];
+
+        foreach (self::$recipes[$class] ??= self::compileRecipe($class) as $property) {
+            $names[] = $property['name'];
+
+            if (! in_array($property['kind'], self::SCALAR_KINDS, true)) {
+                $normalize[] = $property['name'];
+            }
+        }
+
+        return [
+            'direct' => array_keys($values) === $names,
+            'normalize' => $normalize,
+        ];
+    }
+
+    /**
+     * Collect the array output of an instance whose array cast cannot be used directly.
+     *
+     * @param array<string, mixed> $values
+     * @param class-string $class
+     */
+    private static function collectOutput(array $values, string $class): array
+    {
+        $result = [];
+
+        foreach (self::$recipes[$class] as $property) {
+            $value = $values[$property['name']];
+            $result[$property['name']] = ! is_array($value) && ! is_object($value)
+                ? $value
+                : self::normalize($value);
+        }
+
+        return $result;
     }
 
     /**
@@ -436,5 +513,6 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
     public static function flushState(): void
     {
         self::$recipes = [];
+        self::$outputs = [];
     }
 }
