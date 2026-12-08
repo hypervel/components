@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Contracts\Http;
 
+use Carbon\CarbonInterval;
+use DateTimeInterface;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Http\Request;
 use Hypervel\Support\Attributes\BootOnly;
+use Hypervel\Support\CarbonImmutable;
 use Symfony\Component\HttpFoundation\Response;
 
 interface Kernel
@@ -25,6 +28,22 @@ interface Kernel
      * Perform any final actions for the request lifecycle.
      */
     public function terminate(Request $request, Response $response): void;
+
+    /**
+     * Register a callback to be invoked when the request lifecycle duration exceeds a given amount of time.
+     *
+     * Duration handlers persist on the shared kernel for the worker lifetime
+     * and run on every subsequent request across all coroutines.
+     *
+     * @param callable(CarbonImmutable, Request, Response): mixed $handler
+     */
+    #[BootOnly(whenShared: true)]
+    public function whenRequestLifecycleIsLongerThan(CarbonInterval|DateTimeInterface|float|int $threshold, callable $handler): void;
+
+    /**
+     * Get when the kernel started handling the current request.
+     */
+    public function requestStartedAt(): ?CarbonImmutable;
 
     /**
      * Determine if the kernel has a given middleware.

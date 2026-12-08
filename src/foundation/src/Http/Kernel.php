@@ -411,8 +411,12 @@ class Kernel implements KernelContract
 
     /**
      * Register a callback to be invoked when the request lifecycle duration exceeds a given amount of time.
+     *
+     * Duration handlers persist on the singleton Kernel for the worker lifetime
+     * and run on every subsequent request across all coroutines.
      */
-    public function whenRequestLifecycleIsLongerThan(DateTimeInterface|CarbonInterval|float|int $threshold, callable $handler): void
+    #[BootOnly(whenShared: true)]
+    public function whenRequestLifecycleIsLongerThan(CarbonInterval|DateTimeInterface|float|int $threshold, callable $handler): void
     {
         $threshold = $threshold instanceof DateTimeInterface
             ? $this->secondsUntil($threshold) * 1000

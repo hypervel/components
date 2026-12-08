@@ -21,6 +21,7 @@ use Hypervel\Foundation\Bootstrap\BootProviders;
 use Hypervel\Foundation\Bus\PendingDispatch;
 use Hypervel\Foundation\Events\Terminating;
 use Hypervel\Support\Arr;
+use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
@@ -305,7 +306,11 @@ class Kernel implements KernelContract
 
     /**
      * Register a callback to be invoked when the command lifecycle duration exceeds a given amount of time.
+     *
+     * Duration handlers persist on the singleton Kernel for the worker lifetime
+     * and run on every subsequent command.
      */
+    #[BootOnly(whenShared: true)]
     public function whenCommandLifecycleIsLongerThan(CarbonInterval|DateTimeInterface|float|int $threshold, callable $handler): void
     {
         $threshold = $threshold instanceof DateTimeInterface
