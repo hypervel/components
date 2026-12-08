@@ -34,6 +34,7 @@ use Hypervel\Ai\Messages\ToolResultMessage;
 use Hypervel\Ai\Messages\UserMessage;
 use Hypervel\Ai\ObjectSchema;
 use Hypervel\Ai\Providers\Provider;
+use Hypervel\Ai\Providers\Tools\ProviderTool;
 use Hypervel\Ai\Responses\Data\FinishReason;
 use Hypervel\Ai\Responses\Data\Meta;
 use Hypervel\Ai\Responses\Data\TextUsage;
@@ -756,7 +757,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
     /**
      * Resolve the maximum number of steps for the given tools and options.
      *
-     * @param array<Tool> $tools
+     * @param array<ProviderTool|Tool> $tools
      */
     protected function resolveMaxSteps(array $tools, ?TextGenerationOptions $options): int
     {
@@ -1138,7 +1139,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
     /**
      * Format tools for the Converse API.
      *
-     * @param array<Tool> $tools
+     * @param array<ProviderTool|Tool> $tools
      */
     protected function formatTools(array $tools): array
     {

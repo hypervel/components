@@ -6,13 +6,16 @@ namespace Hypervel\Ai\Contracts;
 
 use Hypervel\Ai\Approvals\Decisions;
 use Hypervel\Ai\Enums\Lab;
+use Hypervel\Ai\Files\File;
 use Hypervel\Ai\Messages\UserMessage;
 use Hypervel\Ai\Providers\Provider;
 use Hypervel\Ai\Responses\AgentResponse;
 use Hypervel\Ai\Responses\QueuedAgentResponse;
 use Hypervel\Ai\Responses\StreamableAgentResponse;
+use Hypervel\Ai\Responses\StructuredAgentResponse;
 use Hypervel\Broadcasting\Channel;
 use Hypervel\Contracts\Container\Transient;
+use Hypervel\Http\UploadedFile;
 use Stringable;
 
 interface Agent extends Transient
@@ -24,6 +27,10 @@ interface Agent extends Transient
 
     /**
      * Invoke the agent with a given prompt, or resume a paused run with tool approval decisions.
+     *
+     * @param array<array-key, File|UploadedFile> $attachments
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
+     * @return ($this is HasStructuredOutput ? StructuredAgentResponse : AgentResponse)
      */
     public function prompt(
         AgentInput|UserMessage|Decisions|string $prompt,
@@ -35,6 +42,9 @@ interface Agent extends Transient
 
     /**
      * Invoke the agent with a given prompt and return a streamable response.
+     *
+     * @param array<array-key, File|UploadedFile> $attachments
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
      */
     public function stream(
         AgentInput|UserMessage|Decisions|string $prompt,
@@ -46,6 +56,9 @@ interface Agent extends Transient
 
     /**
      * Invoke the agent in a queued job.
+     *
+     * @param array<array-key, File|UploadedFile> $attachments
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
      */
     public function queue(
         AgentInput|UserMessage|Decisions|string $prompt,
@@ -56,6 +69,10 @@ interface Agent extends Transient
 
     /**
      * Invoke the agent with a given prompt and broadcast the streamed events.
+     *
+     * @param array<int, Channel|string>|Channel $channels
+     * @param array<array-key, File|UploadedFile> $attachments
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
      */
     public function broadcast(
         AgentInput|UserMessage|Decisions|string $prompt,
@@ -68,6 +85,10 @@ interface Agent extends Transient
 
     /**
      * Invoke the agent with a given prompt and broadcast the streamed events immediately.
+     *
+     * @param array<int, Channel|string>|Channel $channels
+     * @param array<array-key, File|UploadedFile> $attachments
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
      */
     public function broadcastNow(
         AgentInput|UserMessage|Decisions|string $prompt,
@@ -79,6 +100,10 @@ interface Agent extends Transient
 
     /**
      * Queue the agent with a given prompt and broadcast the streamed events.
+     *
+     * @param array<int, Channel|string>|Channel $channels
+     * @param array<array-key, File|UploadedFile> $attachments
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
      */
     public function broadcastOnQueue(
         AgentInput|UserMessage|Decisions|string $prompt,

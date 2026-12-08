@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Ai\Concerns;
 
 use Hypervel\Ai\Approvals\Approval;
+use Hypervel\Ai\Contracts\Approvable;
 use Hypervel\Ai\Tools\Request;
 
+/**
+ * @phpstan-require-implements Approvable
+ */
 trait InteractsWithApprovals
 {
     protected Approval|bool|null $approvalRequirement = null;
