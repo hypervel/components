@@ -57,7 +57,7 @@ The `Foundation\Application` contract extends `Foundation\CachesConfiguration` a
 
 The `Http\Kernel` contract also requires `whenRequestLifecycleIsLongerThan()`, `requestStartedAt()`, `hasMiddleware()`, `prependMiddleware()`, `pushMiddleware()`, `prependMiddlewareToGroup()`, `appendMiddlewareToGroup()`, `prependToMiddlewarePriority()`, `appendToMiddlewarePriority()`, `addToMiddlewarePriorityBefore()`, `addToMiddlewarePriorityAfter()`, `getMiddlewarePriority()`, `getGlobalMiddleware()`, `setGlobalMiddleware()`, `getMiddlewareGroups()`, `setMiddlewareGroups()`, `getMiddlewareAliases()`, `setMiddlewareAliases()`, and `setMiddlewarePriority()`. Extending `Hypervel\Foundation\Http\Kernel` supplies them.
 
-The `Mail\Mailer` contract also requires `html()`, `plain()`, and `render()`, and accepts an optional `$name` parameter on `to()`, `cc()`, and `bcc()`. Extending `Hypervel\Mail\Mailer` supplies them.
+The `Mail\Mailer` contract also requires `html()`, `plain()`, and `render()`, and accepts an optional `$name` parameter on `to()`, `cc()`, and `bcc()`. The `Mail\MailQueue` contract requires a `Mail\Mailable` instance on `queue()` and `later()`. Extending `Hypervel\Mail\Mailer` supplies them.
 
 The `Notifications\Dispatcher` contract also requires `locale()`, and `Notifications\Factory` extends `Notifications\Dispatcher` (so `Factory::sendNow()` also accepts the optional `$channels` parameter). Extending `Hypervel\Notifications\ChannelManager` supplies them.
 

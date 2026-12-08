@@ -21,7 +21,6 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use Hypervel\Support\Traits\ForwardsCalls;
 use Hypervel\Support\Traits\ReflectsClosures;
-use InvalidArgumentException;
 use PHPUnit\Framework\Assert as PHPUnit;
 use UnitEnum;
 
@@ -415,7 +414,7 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
             $users = new Address($users, $name);
         }
 
-        return (new PendingMailFake($this))->to($users);
+        return $this->createPendingMail()->to($users);
     }
 
     /**
@@ -427,7 +426,7 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
             $users = new Address($users, $name);
         }
 
-        return (new PendingMailFake($this))->cc($users);
+        return $this->createPendingMail()->cc($users);
     }
 
     /**
@@ -439,7 +438,7 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
             $users = new Address($users, $name);
         }
 
-        return (new PendingMailFake($this))->bcc($users);
+        return $this->createPendingMail()->bcc($users);
     }
 
     /**
@@ -505,7 +504,7 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
      */
     protected function sendMail(array|Mailable|string $view, bool $shouldQueue = false): mixed
     {
-        if ($shouldQueue) {
+        if ($shouldQueue && $view instanceof Mailable) {
             return $this->queue($view);
         }
 
@@ -524,16 +523,10 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
 
     /**
      * Queue a new message for sending.
-     *
-     * @throws InvalidArgumentException
      */
-    public function queue(array|Mailable|string $view, UnitEnum|string|null $queue = null): mixed
+    public function queue(Mailable $view, UnitEnum|string|null $queue = null): mixed
     {
         $mailer = $this->pullCurrentMailer();
-
-        if (! $view instanceof Mailable) {
-            throw new InvalidArgumentException('Only mailables may be queued.');
-        }
 
         $view->mailer($mailer);
 
@@ -549,10 +542,8 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
 
     /**
      * Queue a new e-mail message for sending after (n) seconds.
-     *
-     * @throws InvalidArgumentException
      */
-    public function later(DateInterval|DateTimeInterface|int $delay, array|Mailable|string $view, UnitEnum|string|null $queue = null): mixed
+    public function later(DateInterval|DateTimeInterface|int $delay, Mailable $view, UnitEnum|string|null $queue = null): mixed
     {
         return $this->queue($view, $queue);
     }
@@ -591,6 +582,17 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
         }
 
         return [$mailable, $callback];
+    }
+
+    /**
+     * Create a pending mail fake capturing any explicit mailer selection.
+     */
+    protected function createPendingMail(): PendingMailFake
+    {
+        $mailer = $this->currentMailer;
+        $this->currentMailer = null;
+
+        return new PendingMailFake($this, $mailer);
     }
 
     /**

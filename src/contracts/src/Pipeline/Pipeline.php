@@ -63,7 +63,7 @@ interface Pipeline
     public function finally(Closure $callback): static;
 
     /**
-     * Execute each pipeline step within a database transaction.
+     * Execute the pipeline within a single database transaction.
      *
      * @return $this
      */
