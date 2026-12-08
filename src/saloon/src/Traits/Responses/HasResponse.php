@@ -4,19 +4,23 @@ declare(strict_types=1);
 
 namespace Hypervel\Saloon\Traits\Responses;
 
+use Hypervel\Saloon\Contracts\DataObjects\WithResponse;
 use Hypervel\Saloon\Http\Response;
 
+/**
+ * @phpstan-require-implements WithResponse
+ */
 trait HasResponse
 {
     /**
      * The original response.
+     *
+     * @var Response<*>
      */
     protected Response $response;
 
     /**
      * Set the response on the data object.
-     *
-     * @return $this
      */
     public function setResponse(Response $response): static
     {

@@ -10,6 +10,9 @@ interface ResponseMiddleware
 {
     /**
      * Handle an incoming response.
+     *
+     * @param Response<*> $response
+     * @return null|Response<*>
      */
     public function __invoke(Response $response): ?Response;
 }

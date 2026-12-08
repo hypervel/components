@@ -38,8 +38,6 @@ class SimpleViewResponse implements AuthorizationViewResponse, AccountSelectionV
 
     /**
      * Add parameters to response.
-     *
-     * @param array<string, mixed> $parameters
      */
     public function withParameters(array $parameters = []): static
     {

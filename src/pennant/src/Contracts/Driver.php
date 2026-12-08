@@ -11,6 +11,9 @@ interface Driver
     /**
      * Define an initial feature flag state resolver.
      *
+     * On a shared store, the definition persists for the worker lifetime and
+     * applies to every subsequent request.
+     *
      * @param (callable(mixed $scope): mixed) $resolver
      */
     #[BootOrTestsOnly(whenShared: true)]
@@ -53,6 +56,8 @@ interface Driver
 
     /**
      * Purge the given features from storage, or every feature when null is given.
+     *
+     * @param null|array<array-key, string> $features
      */
     public function purge(?array $features): void;
 }

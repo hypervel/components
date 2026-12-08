@@ -19,8 +19,6 @@ class ConfigApplicationProvider implements ApplicationProvider
 
     /**
      * Get all configured applications as Application instances.
-     *
-     * @return Collection<int, Application>
      */
     public function all(): Collection
     {

@@ -77,8 +77,6 @@ class AccessTokenAuthenticator implements OAuthAuthenticator
 
     /**
      * Get the reported scopes.
-     *
-     * @return null|list<string>
      */
     public function getScopes(): ?array
     {
