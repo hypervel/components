@@ -57,6 +57,16 @@ The `Foundation\Application` contract extends `Foundation\CachesConfiguration` a
 
 The `Http\Kernel` contract also requires `whenRequestLifecycleIsLongerThan()`, `requestStartedAt()`, `hasMiddleware()`, `prependMiddleware()`, `pushMiddleware()`, `prependMiddlewareToGroup()`, `appendMiddlewareToGroup()`, `prependToMiddlewarePriority()`, `appendToMiddlewarePriority()`, `addToMiddlewarePriorityBefore()`, `addToMiddlewarePriorityAfter()`, `getMiddlewarePriority()`, `getGlobalMiddleware()`, `setGlobalMiddleware()`, `getMiddlewareGroups()`, `setMiddlewareGroups()`, `getMiddlewareAliases()`, `setMiddlewareAliases()`, and `setMiddlewarePriority()`. Extending `Hypervel\Foundation\Http\Kernel` supplies them.
 
+The `Mail\Mailer` contract also requires `html()`, `plain()`, and `render()`, and accepts an optional `$name` parameter on `to()`, `cc()`, and `bcc()`. The `Mail\MailQueue` contract requires a `Mail\Mailable` instance on `queue()` and `later()`. Extending `Hypervel\Mail\Mailer` supplies them.
+
+The `Notifications\Dispatcher` contract also requires `locale()`, and `Notifications\Factory` extends `Notifications\Dispatcher` (so `Factory::sendNow()` also accepts the optional `$channels` parameter). Extending `Hypervel\Notifications\ChannelManager` supplies them.
+
+The `Pagination\Paginator` contract also requires `through()`, `onFirstPage()`, `onLastPage()`, `getPageName()`, `setPageName()`, `withPath()`, `getOptions()`, and `links()`, `Pagination\LengthAwarePaginator` also requires `onEachSide()`, and `Pagination\CursorPaginator` also requires `through()`, `getCursorName()`, `setCursorName()`, `onFirstPage()`, `onLastPage()`, `withPath()`, `getOptions()`, and `links()`. Extending `Hypervel\Pagination\Paginator`, `Hypervel\Pagination\LengthAwarePaginator`, or `Hypervel\Pagination\CursorPaginator` supplies them.
+
+The `Pipeline\Pipeline` contract also requires `pipe()`, `toClosure()`, `thenReturn()`, `finally()`, and `withinTransaction()`, and `Pipeline\Hub` also requires `defaults()` and `pipeline()`. Extending `Hypervel\Pipeline\Pipeline` or `Hypervel\Pipeline\Hub` supplies them.
+
+The `Process\InvokedProcess` contract also requires `ensureNotTimedOut()` and `stop()`. Extending `Hypervel\Process\InvokedProcess` supplies them.
+
 The `Support\MessageBag` contract extends `Jsonable`, `JsonSerializable`, `MessageProvider`, and `Stringable`, requires `addIf()`, `hasAny()`, `missing()`, `unique()`, `messages()`, `any()`, and `toPrettyJson()`, and makes the `$key` parameter of `has()` optional. Extending `Hypervel\Support\MessageBag` supplies them.
 
 The `View` contract also requires `gatherData(): array`, which exposes the data used to render the view, including shared values, for response assertions. The standard `Hypervel\View\View` already provides it.

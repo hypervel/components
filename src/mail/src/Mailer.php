@@ -383,15 +383,9 @@ class Mailer implements MailerContract, MailQueueContract
 
     /**
      * Queue a new mail message for sending.
-     *
-     * @throws InvalidArgumentException
      */
-    public function queue(array|MailableContract|string $view, UnitEnum|string|null $queue = null): mixed
+    public function queue(MailableContract $view, UnitEnum|string|null $queue = null): mixed
     {
-        if (! $view instanceof MailableContract) {
-            throw new InvalidArgumentException('Only mailables may be queued.');
-        }
-
         if ($queue !== null) {
             // Queueable owns identifier normalization, so it is intentionally absent from the Mailable contract.
             $view->onQueue($queue); // @phpstan-ignore method.notFound (Queueable method outside the Mailable contract)
@@ -420,15 +414,9 @@ class Mailer implements MailerContract, MailQueueContract
 
     /**
      * Queue a new mail message for sending after (n) seconds.
-     *
-     * @throws InvalidArgumentException
      */
-    public function later(DateInterval|DateTimeInterface|int $delay, array|MailableContract|string $view, UnitEnum|string|null $queue = null): mixed
+    public function later(DateInterval|DateTimeInterface|int $delay, MailableContract $view, UnitEnum|string|null $queue = null): mixed
     {
-        if (! $view instanceof MailableContract) {
-            throw new InvalidArgumentException('Only mailables may be queued.');
-        }
-
         if ($queue !== null) {
             // Queueable owns identifier normalization, so it is intentionally absent from the Mailable contract.
             $view->onQueue($queue); // @phpstan-ignore method.notFound (Queueable method outside the Mailable contract)

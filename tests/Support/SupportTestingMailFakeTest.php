@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Support;
 
 use Hypervel\Bus\Queueable;
 use Hypervel\Config\Repository;
+use Hypervel\Contracts\Mail\Mailer;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Contracts\Translation\HasLocalePreference;
 use Hypervel\Foundation\Application;
@@ -13,7 +14,6 @@ use Hypervel\Mail\Mailable;
 use Hypervel\Mail\MailManager;
 use Hypervel\Support\Testing\Fakes\MailFake;
 use Hypervel\Tests\TestCase;
-use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use LogicException;
@@ -420,6 +420,54 @@ class SupportTestingMailFakeTest extends TestCase
         $this->assertTrue($plainNext->usesMailer('smtp'));
     }
 
+    public function testRenderDelegatesToSelectedMailerAndConsumesSelection(): void
+    {
+        $sesMailer = Double::for(Mailer::class)->strict();
+        $sesMailer->expects('render')->with('emails.welcome', ['name' => 'Taylor'])->returns('<p>Hello</p>');
+
+        $manager = Double::for(MailManager::class)->strict();
+        $manager->expects('mailer')->with('ses')->returns($sesMailer);
+        $manager->expects('getDefaultDriver')->returns('smtp');
+
+        $fake = new MailFake($manager);
+
+        $this->assertSame('<p>Hello</p>', $fake->mailer('ses')->render('emails.welcome', ['name' => 'Taylor']));
+
+        $next = new MailableStub;
+        $fake->send($next);
+
+        $this->assertTrue($next->usesMailer('smtp'));
+    }
+
+    public function testPendingMailRetainsExplicitMailerAcrossRenderAndReuse(): void
+    {
+        $smtpMailer = Double::for(Mailer::class)->strict();
+        $smtpMailer->expects('render')->with('emails.preview', [])->returns('<p>Preview</p>');
+
+        $manager = Double::for(MailManager::class)->strict();
+        $manager->expects('getDefaultDriver')->times(2)->returns('smtp');
+        $manager->expects('mailer')->with('smtp')->returns($smtpMailer);
+
+        $fake = new MailFake($manager);
+
+        $pending = $fake->mailer('ses')->to('taylor@laravel.com');
+
+        $first = new MailableStub;
+        $pending->send($first);
+
+        $this->assertSame('<p>Preview</p>', $fake->render('emails.preview'));
+
+        $second = new MailableStub;
+        $pending->send($second);
+
+        $plain = new MailableStub;
+        $fake->send($plain);
+
+        $this->assertTrue($first->usesMailer('ses'));
+        $this->assertTrue($second->usesMailer('ses'));
+        $this->assertTrue($plain->usesMailer('smtp'));
+    }
+
     public function testAssertOutgoingCount(): void
     {
         $this->fake->assertNothingOutgoing();
@@ -627,21 +675,6 @@ class SupportTestingMailFakeTest extends TestCase
     public function testInvalidViewsConsumeExplicitMailerSelection(): void
     {
         $this->fake->mailer('ses')->send('mail.view');
-
-        $mailable = new MailableStub;
-        $this->fake->send($mailable);
-
-        $this->assertTrue($mailable->usesMailer('smtp'));
-    }
-
-    public function testInvalidQueuedViewsThrowAndConsumeExplicitMailerSelection(): void
-    {
-        try {
-            $this->fake->mailer('ses')->queue('mail.view');
-            $this->fail('Expected invalid queued view to fail.');
-        } catch (InvalidArgumentException $exception) {
-            $this->assertSame('Only mailables may be queued.', $exception->getMessage());
-        }
 
         $mailable = new MailableStub;
         $this->fake->send($mailable);

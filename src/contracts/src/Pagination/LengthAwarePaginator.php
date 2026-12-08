@@ -29,4 +29,11 @@ interface LengthAwarePaginator extends Paginator
      * Get the page number of the last available page.
      */
     public function lastPage(): int;
+
+    /**
+     * Set the number of links to display on each side of current page link.
+     *
+     * @return $this
+     */
+    public function onEachSide(int $count): static;
 }

@@ -15,6 +15,9 @@ interface Factory
      * The name declares construction equivalence: every callback used with it
      * must construct an equivalent object. Resolve the pool each time you
      * borrow, because idle managed pools may be removed and closed.
+     *
+     * @param callable(): object $createCallback
+     * @param array<string, mixed> $options
      */
     public function pool(
         string $name,
@@ -24,6 +27,8 @@ interface Factory
 
     /**
      * Get or create the pool registered for an immutable definition.
+     *
+     * @param callable(): object $createCallback
      */
     public function getOrCreate(
         PoolDefinition $definition,

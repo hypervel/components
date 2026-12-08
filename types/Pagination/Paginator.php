@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Hypervel\Contracts\Pagination\CursorPaginator as CursorPaginatorContract;
+use Hypervel\Contracts\Pagination\LengthAwarePaginator as LengthAwarePaginatorContract;
 use Hypervel\Contracts\Pagination\Paginator as PaginatorContract;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Pagination\CursorPaginator;
@@ -118,6 +119,33 @@ assertType('Hypervel\Pagination\CursorPaginator<int, array{id: int, post: Post},
 
 /** @var PaginatorContract<int, Post> $paginatorContract */
 assertType('Hypervel\Contracts\Support\Htmlable', $paginatorContract->render());
+$chainedPaginatorContract = $paginatorContract->through(function ($post, $key): array {
+    assertType('int', $key);
+    assertType('Post', $post);
+
+    return ['id' => $key, 'post' => $post];
+});
+assertType('Hypervel\Contracts\Pagination\Paginator<int, array{id: int, post: Post}>', $paginatorContract);
+assertType('Hypervel\Contracts\Pagination\Paginator<int, array{id: int, post: Post}>', $chainedPaginatorContract);
+
+/** @var LengthAwarePaginatorContract<int, Post> $lengthAwareContract */
+$lengthAwareContract = $lengthAwarePaginator;
+$chainedLengthAwareContract = $lengthAwareContract->through(function ($post, $key): array {
+    assertType('int', $key);
+    assertType('Post', $post);
+
+    return ['id' => $key, 'post' => $post];
+});
+assertType('Hypervel\Contracts\Pagination\LengthAwarePaginator<int, array{id: int, post: Post}>', $lengthAwareContract);
+assertType('Hypervel\Contracts\Pagination\LengthAwarePaginator<int, array{id: int, post: Post}>', $chainedLengthAwareContract);
 
 /** @var CursorPaginatorContract<int, Post> $cursorPaginatorContract */
 assertType('Hypervel\Contracts\Support\Htmlable', $cursorPaginatorContract->render());
+$chainedCursorContract = $cursorPaginatorContract->through(function ($post, $key): array {
+    assertType('int', $key);
+    assertType('Post', $post);
+
+    return ['id' => $key, 'post' => $post];
+});
+assertType('Hypervel\Contracts\Pagination\CursorPaginator<int, array{id: int, post: Post}>', $cursorPaginatorContract);
+assertType('Hypervel\Contracts\Pagination\CursorPaginator<int, array{id: int, post: Post}>', $chainedCursorContract);
