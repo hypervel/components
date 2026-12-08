@@ -25,7 +25,8 @@ class PersonalAccessTokenFactory
     /**
      * Create a new personal access token.
      *
-     * @param string[] $scopes
+     * @param array<array-key, string> $scopes
+     * @return PersonalAccessTokenResult<mixed>
      */
     public function make(string|int $userId, string $name, array $scopes, string $provider): PersonalAccessTokenResult
     {
@@ -39,7 +40,7 @@ class PersonalAccessTokenFactory
     /**
      * Create a request instance for the given client.
      *
-     * @param string[] $scopes
+     * @param array<array-key, string> $scopes
      */
     protected function createRequest(string|int $userId, string $name, array $scopes, string $provider): ServerRequestInterface
     {
