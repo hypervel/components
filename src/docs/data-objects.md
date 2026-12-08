@@ -51,6 +51,7 @@
 - [Inertia](#inertia)
 - [Saloon](#saloon)
 - [Lightweight Data Objects](#lightweight-data-objects)
+    - [Mapping Lightweight Keys](#mapping-lightweight-keys)
 - [Worker Lifetime](#worker-lifetime)
 - [Credits](#credits)
 
@@ -1806,7 +1807,7 @@ Saloon attaches the response to the data object through its existing `WithRespon
 <a name="lightweight-data-objects"></a>
 ## Lightweight Data Objects
 
-The `Hypervel\Support\DataObject` class provides a small mapper for internal message envelopes, per-item value objects, and other trusted values used in performance-sensitive code. It does not provide validation, property mapping, lazy properties, partials, resources, or persistence. Use `Data`, `Dto`, or `Resource` when you need those features.
+The `Hypervel\Support\DataObject` class provides a small mapper for internal message envelopes, per-item value objects, and other trusted values used in performance-sensitive code. It does not provide validation, custom casts, lazy properties, partials, resources, or persistence. Use `Data`, `Dto`, or `Resource` when you need those features.
 
 To define a lightweight data object, extend `DataObject` and promote every constructor parameter as a public property:
 
@@ -1836,9 +1837,9 @@ $message = MessageEnvelope::from([
 
 In this example, `MessageType` is a string-backed enum and `MessagePayload` is another lightweight data object.
 
-Constructor property names are the exact input and output keys. Unknown input keys are ignored, but names are not converted between camel case and snake case. Omitted parameters use their declared defaults, while omitted nullable parameters without a default receive `null`.
+By default, constructor property names are the exact input and output keys. Unknown input keys are ignored. Omitted parameters use their declared defaults, while omitted nullable parameters without a default receive `null`. To read and write other keys, such as snake case keys from an external API, [map the keys](#mapping-lightweight-keys).
 
-Common integer, float, boolean, and string representations are converted strictly. Backed enums, dates, and properties typed as a concrete `DataObject` are also converted. Invalid scalar values throw an `InvalidArgumentException` instead of being silently coerced. Use an application named factory when an external payload needs different names or custom conversion.
+Common integer, float, boolean, and string representations are converted strictly. Backed enums, dates, and properties typed as a concrete `DataObject` are also converted. Invalid scalar values throw an `InvalidArgumentException` instead of being silently coerced. Use an application named factory when an external payload needs custom conversion.
 
 Integer-backed enums accept integral numeric values such as `1`, `"1.0"`, and `"1e0"`. Fractional values are rejected instead of being truncated to an enum case.
 
@@ -1865,6 +1866,79 @@ $items = array_map(ItemData::from(...), $payload['items']);
 ```
 
 Use Hypervel Data and `DataCollection` when a reusable typed collection needs validation, mapping, transformation controls, or response behavior.
+
+<a name="mapping-lightweight-keys"></a>
+### Mapping Lightweight Keys
+
+Add the `MapKeys` attribute to a lightweight data object to read and write keys in another case. Use the `KeyMapper` interface for any other naming scheme. The `MapKey` attribute sets the key for a single property, which is useful for names such as `userID` that a case conversion would split apart:
+
+```php
+use Hypervel\Support\DataObject;
+use Hypervel\Support\DataObjects\KeyCase;
+use Hypervel\Support\DataObjects\MapKey;
+use Hypervel\Support\DataObjects\MapKeys;
+
+#[MapKeys(KeyCase::Snake)]
+class Contact extends DataObject
+{
+    public function __construct(
+        public readonly string $displayName,
+        #[MapKey('user_id')]
+        public readonly int $userID,
+        public readonly array $meta = [],
+    ) {
+    }
+}
+
+$contact = Contact::from(['display_name' => 'Taylor', 'user_id' => 1]);
+
+$contact->toArray();
+
+// ['display_name' => 'Taylor', 'user_id' => 1, 'meta' => []]
+```
+
+`KeyCase` provides `Camel`, `Kebab`, `Lower`, `Snake`, `Studly`, and `Upper`. Use the `input` and `output` arguments to map only one direction, such as `#[MapKeys(input: KeyCase::Snake)]`. A property name is still accepted as input when its mapped key is missing.
+
+Each data object maps only its own properties. Nested data objects use their own mapping, and the keys inside an `array` property are never changed. A child class uses its parent's mapping unless it declares its own. Hypervel throws a `LogicException` when two properties would use the same key.
+
+When a form request casts input to a mapped data object, write its validation rules against the mapped keys, such as `contact.display_name`.
+
+To use your own key format, implement the `KeyMapper` interface and pass an instance to the attribute:
+
+```php
+use Hypervel\Support\DataObjects\KeyMapper;
+
+class PrefixedKeys implements KeyMapper
+{
+    public function __construct(private string $prefix)
+    {
+    }
+
+    public function map(string $name): string
+    {
+        return $this->prefix . $name;
+    }
+}
+```
+
+```php
+#[MapKeys(new PrefixedKeys('partner_'))]
+class PartnerContact extends DataObject
+{
+    // ...
+}
+```
+
+A mapper is called once per property and its result is reused for the worker lifetime, so it must return the same key for the same property name.
+
+To share one mapping across many data objects, declare it on a base class and extend that class:
+
+```php
+#[MapKeys(KeyCase::Snake)]
+abstract class ApiData extends DataObject
+{
+}
+```
 
 <a name="worker-lifetime"></a>
 ## Worker Lifetime

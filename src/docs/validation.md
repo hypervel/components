@@ -877,7 +877,7 @@ protected function casts(): array
 }
 ```
 
-The wildcard applies the cast to each validated list member, so `validated('contacts')` returns an array of `Contact` objects. Lightweight data objects do not accept cast arguments or run another validation step. See the [data object documentation](/docs/{{version}}/data-objects#lightweight-data-objects) for guidance on choosing between these objects and Hypervel Data.
+The wildcard applies the cast to each validated list member, so `validated('contacts')` returns an array of `Contact` objects. Lightweight data objects do not accept cast arguments or run another validation step. When a data object [maps its keys](/docs/{{version}}/data-objects#mapping-lightweight-keys), write the validation rules against the mapped keys, such as `contacts.*.display_name`. See the [data object documentation](/docs/{{version}}/data-objects#lightweight-data-objects) for guidance on choosing between these objects and Hypervel Data.
 
 #### Custom Casts
 

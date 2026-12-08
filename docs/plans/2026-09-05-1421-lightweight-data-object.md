@@ -1,5 +1,7 @@
 # Lightweight Support Data Objects
 
+> **Revised 2026-12-08:** the owner reversed this plan's decision against key mapping. `DataObject` now supports declared input and output key mapping through the `MapKeys` and `MapKey` attributes, the `KeyCase` enum, and the `KeyMapper` interface, and a mapped property still accepts its property name as fallback input. There is no global default and no mapper registry. Statements below that exact property names are the only keys, or that mapping belongs to Data, describe the original design only. The user documentation is in `src/docs/data-objects.md` under "Mapping Lightweight Keys".
+
 ## Goal
 
 Add a small `Hypervel\Support\DataObject` for trusted internal message envelopes and per-item typed values where full Hypervel Data behavior is unnecessary. It must retain the useful outcomes of the removed mapper while fixing its correctness, API, worker-state, and maintenance problems.
