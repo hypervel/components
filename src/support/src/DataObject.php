@@ -115,6 +115,8 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
 
     /**
      * Create a new data object from the given values.
+     *
+     * @param array<array-key, mixed> $data
      */
     public static function from(array $data): static
     {
@@ -290,6 +292,8 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
 
     /**
      * Convert the object into something JSON serializable.
+     *
+     * @return array<string, mixed>
      */
     public function jsonSerialize(): array
     {
@@ -495,6 +499,8 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
      * Copy the given values into a new array.
      *
      * Arguments are received by value, so the copy holds no reference to a property.
+     *
+     * @return array<array-key, mixed>
      */
     private static function detach(mixed ...$values): array
     {
@@ -506,6 +512,7 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
      *
      * The nearest class declaring MapKeys wins; a direction it leaves null keeps property names.
      *
+     * @param ReflectionClass<object> $reflection
      * @return array{0: null|KeyMapper, 1: null|KeyMapper}
      */
     private static function classKeyMappers(ReflectionClass $reflection): array

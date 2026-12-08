@@ -91,15 +91,15 @@ use Hypervel\Support\Testing\Fakes\QueueFake;
  * @method static void assertPushedOn(\UnitEnum|string|null $queue, \Closure|string $job, null|array<string, mixed>|callable $callback = null)
  * @method static void assertPushedOnce(string $job)
  * @method static void assertPushedTimes(string $job, int $times = 1)
- * @method static void assertPushedWithChain(string $job, array $expectedChain = [], null|array<string, mixed>|callable $callback = null)
+ * @method static void assertPushedWithChain(string $job, array<int, object|string> $expectedChain = [], null|array<string, mixed>|callable $callback = null)
  * @method static void assertPushedWithoutChain(string $job, null|array<string, mixed>|callable $callback = null)
  * @method static \Hypervel\Support\Testing\Fakes\QueueFake beforePushing(callable $callback)
  * @method static void clearReserved()
- * @method static \Hypervel\Support\Testing\Fakes\QueueFake except(array|string $jobsToBeQueued)
+ * @method static \Hypervel\Support\Testing\Fakes\QueueFake except(array<array-key, string>|string $jobsToBeQueued)
  * @method static bool hasPushed(string $job)
- * @method static \Hypervel\Support\Collection listenersPushed(string $listenerClass, callable|null $callback = null)
- * @method static \Hypervel\Support\Collection pushed(string $job, null|array<string, mixed>|callable $callback = null)
- * @method static array pushedJobs()
+ * @method static \Hypervel\Support\Collection<int, mixed> listenersPushed(string $listenerClass, callable|null $callback = null)
+ * @method static \Hypervel\Support\Collection<int, mixed> pushed(string $job, null|array<string, mixed>|callable $callback = null)
+ * @method static array<string, array<int, array{uuid: string, job: mixed, queue: ?string, data: mixed, createdAt: int, delay: null|\DateInterval|\DateTimeInterface|int}>> pushedJobs()
  * @method static \Hypervel\Support\Collection<int, mixed> pushedRaw(null|(\Closure(string, ?string, array<array-key, mixed>): bool) $callback = null)
  * @method static array<int, mixed> rawPushes()
  * @method static void releaseUniqueJobLocks()
@@ -129,6 +129,8 @@ class Queue extends Facade
      * Replace the bound instance with a fake.
      *
      * Swaps the resolved facade instance for the worker lifetime.
+     *
+     * @param array<array-key, string>|string $jobsToFake
      */
     #[TestsOnly]
     public static function fake(array|string $jobsToFake = []): QueueFake
@@ -152,6 +154,8 @@ class Queue extends Facade
      * Replace the bound instance with a fake that fakes all jobs except the given jobs.
      *
      * Swaps the resolved facade instance for the worker lifetime.
+     *
+     * @param array<array-key, string>|string $jobsToAllow
      */
     #[TestsOnly]
     public static function fakeExcept(array|string $jobsToAllow): QueueFake
@@ -163,6 +167,8 @@ class Queue extends Facade
      * Replace the bound instance with a fake during the given callable's execution.
      *
      * Swaps the resolved facade instance worker-wide until the callable returns.
+     *
+     * @param array<array-key, string> $jobsToFake
      */
     #[TestsOnly]
     public static function fakeFor(callable $callable, array $jobsToFake = []): mixed
@@ -186,6 +192,8 @@ class Queue extends Facade
      * Replace the bound instance with a fake during the given callable's execution.
      *
      * Swaps the resolved facade instance worker-wide until the callable returns.
+     *
+     * @param array<array-key, string> $jobsToAllow
      */
     #[TestsOnly]
     public static function fakeExceptFor(callable $callable, array $jobsToAllow = []): mixed

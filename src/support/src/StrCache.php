@@ -93,6 +93,8 @@ class StrCache
      * Get the plural form of a word (cached).
      *
      * Best for finite inputs like class names, not user input.
+     *
+     * @param array<array-key, mixed>|int $count
      */
     public static function plural(string $value, int|array $count = 2): string
     {
@@ -128,6 +130,8 @@ class StrCache
      * Pluralize the last word of a studly caps string (cached).
      *
      * Best for finite inputs like class names, not user input.
+     *
+     * @param array<array-key, mixed>|int $count
      */
     public static function pluralStudly(string $value, int|array $count = 2): string
     {

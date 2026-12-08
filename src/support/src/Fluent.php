@@ -31,6 +31,7 @@ use function json_encode;
  *
  * @implements Arrayable<array<TKey, TValue>>
  * @implements ArrayAccess<TKey, TValue>
+ * @implements IteratorAggregate<TKey, TValue>
  */
 class Fluent implements Arrayable, ArrayAccess, IteratorAggregate, Jsonable, JsonSerializable, Transient
 {

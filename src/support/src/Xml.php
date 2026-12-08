@@ -49,6 +49,8 @@ class Xml
     /**
      * Convert the given XML string to an array.
      *
+     * @return array<array-key, mixed>
+     *
      * @throws InvalidArgumentException
      */
     public static function toArray(string $xml): array

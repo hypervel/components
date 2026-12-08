@@ -45,8 +45,8 @@ use Hypervel\Support\Testing\Fakes\NotificationFake;
  * @method static void assertSentToOnce(mixed $notifiable, string $notification)
  * @method static void assertSentToTimes(mixed $notifiable, string $notification, int $times = 1)
  * @method static bool hasSent(mixed $notifiable, string $notification)
- * @method static \Hypervel\Support\Collection sent(mixed $notifiable, string $notification, null|array<string, mixed>|callable $callback = null)
- * @method static array sentNotifications()
+ * @method static \Hypervel\Support\Collection<int, mixed> sent(mixed $notifiable, string $notification, null|array<string, mixed>|callable $callback = null)
+ * @method static array<string, array<array-key, array<string, array<int, array{notification: mixed, channels: array<array-key, mixed>, notifiable: mixed, locale: mixed}>>>> sentNotifications()
  * @method static \Hypervel\Support\Testing\Fakes\NotificationFake serializeAndRestore(bool $serializeAndRestore = true)
  *
  * @see \Hypervel\Notifications\ChannelManager
@@ -69,6 +69,8 @@ class Notification extends Facade
 
     /**
      * Begin sending a notification to an anonymous notifiable on the given channels.
+     *
+     * @param array<string, mixed> $channels
      */
     public static function routes(array $channels): AnonymousNotifiable
     {

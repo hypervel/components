@@ -39,11 +39,15 @@ class BusFake implements Fake, QueueingDispatcher
 
     /**
      * The job types that should be intercepted instead of dispatched.
+     *
+     * @var array<array-key, Closure|string>
      */
     protected array $jobsToFake = [];
 
     /**
      * The job types that should be dispatched instead of faked.
+     *
+     * @var array<array-key, Closure|string>
      */
     protected array $jobsToDispatch = [];
 
@@ -54,21 +58,29 @@ class BusFake implements Fake, QueueingDispatcher
 
     /**
      * The commands that have been dispatched.
+     *
+     * @var array<class-string, list<mixed>>
      */
     protected array $commands = [];
 
     /**
      * The commands that have been dispatched synchronously.
+     *
+     * @var array<class-string, list<mixed>>
      */
     protected array $commandsSync = [];
 
     /**
      * The commands that have been dispatched after the response has been sent.
+     *
+     * @var array<class-string, list<mixed>>
      */
     protected array $commandsAfterResponse = [];
 
     /**
      * The batches that have been dispatched.
+     *
+     * @var list<PendingBatchFake>
      */
     protected array $batches = [];
 
@@ -81,6 +93,7 @@ class BusFake implements Fake, QueueingDispatcher
      * Create a new bus fake instance.
      *
      * @param QueueingDispatcher $dispatcher the original Bus dispatcher implementation
+     * @param array<array-key, Closure|string>|string $jobsToFake
      */
     public function __construct(
         public QueueingDispatcher $dispatcher,
@@ -94,6 +107,7 @@ class BusFake implements Fake, QueueingDispatcher
     /**
      * Specify the jobs that should be dispatched instead of faked.
      *
+     * @param array<array-key, Closure|string>|string $jobsToDispatch
      * @return $this
      */
     public function except(array|string $jobsToDispatch): static
@@ -322,6 +336,8 @@ class BusFake implements Fake, QueueingDispatcher
 
     /**
      * Assert if a chain of jobs was dispatched.
+     *
+     * @param array<int, object|string> $expectedChain
      */
     public function assertChained(array $expectedChain): void
     {
@@ -400,6 +416,7 @@ class BusFake implements Fake, QueueingDispatcher
     /**
      * Assert if a job was dispatched with chained jobs based on a truth-test callback.
      *
+     * @param array<int, object|string> $expectedChain
      * @param null|array<string, mixed>|callable $callback
      *
      * @throws RuntimeException
@@ -464,7 +481,7 @@ class BusFake implements Fake, QueueingDispatcher
     /**
      * Assert if a batch was dispatched based on a truth-test callback.
      *
-     * @param array|(callable(PendingBatchFake): bool) $callback
+     * @param array<int, array<array-key, mixed>|object|string>|(callable(PendingBatchFake): bool) $callback
      */
     public function assertBatched(callable|array $callback): void
     {
@@ -513,6 +530,7 @@ class BusFake implements Fake, QueueingDispatcher
      * Get all of the jobs matching a truth-test callback.
      *
      * @param null|array<string, mixed>|callable $callback
+     * @return Collection<int, mixed>
      */
     public function dispatched(string $command, callable|array|null $callback = null): Collection
     {
@@ -529,6 +547,7 @@ class BusFake implements Fake, QueueingDispatcher
      * Get all of the jobs dispatched synchronously matching a truth-test callback.
      *
      * @param null|array<string, mixed>|callable $callback
+     * @return Collection<int, mixed>
      */
     public function dispatchedSync(string $command, callable|array|null $callback = null): Collection
     {
@@ -545,6 +564,7 @@ class BusFake implements Fake, QueueingDispatcher
      * Get all of the jobs dispatched after the response was sent matching a truth-test callback.
      *
      * @param null|array<string, mixed>|callable $callback
+     * @return Collection<int, mixed>
      */
     public function dispatchedAfterResponse(string $command, callable|array|null $callback = null): Collection
     {
@@ -714,6 +734,8 @@ class BusFake implements Fake, QueueingDispatcher
 
     /**
      * Record the fake pending batch dispatch.
+     *
+     * @param PendingBatchFake $pendingBatch
      */
     public function recordPendingBatch(PendingBatch $pendingBatch): Batch
     {
@@ -864,6 +886,8 @@ class BusFake implements Fake, QueueingDispatcher
 
     /**
      * Get the batches that have been dispatched.
+     *
+     * @return list<PendingBatchFake>
      */
     public function dispatchedBatches(): array
     {

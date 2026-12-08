@@ -24,6 +24,9 @@ use Hypervel\Support\Stringable as SupportStringable;
 if (! function_exists('append_config')) {
     /**
      * Assign high numeric IDs to a config item to force appending.
+     *
+     * @param array<array-key, mixed> $array
+     * @return array<array-key, mixed>
      */
     function append_config(array $array): array
     {
@@ -200,6 +203,12 @@ if (! function_exists('filled')) {
 if (! function_exists('fluent')) {
     /**
      * Create a Fluent object from the given value.
+     *
+     * @template TKey of array-key = array-key
+     * @template TValue = mixed
+     *
+     * @param null|array<TKey, TValue>|object $value
+     * @return Fluent<TKey, TValue>
      */
     function fluent(array|object|null $value = null): Fluent
     {
@@ -298,6 +307,8 @@ if (! function_exists('optional')) {
 if (! function_exists('preg_replace_array')) {
     /**
      * Replace a given pattern with each value in the array sequentially.
+     *
+     * @param array<array-key, null|scalar|Stringable> $replacements
      */
     function preg_replace_array(string $pattern, array $replacements, string $subject): string
     {
@@ -379,6 +390,8 @@ if (! function_exists('str')) {
             return new class {
                 /**
                  * Dynamically pass method calls to the Str class.
+                 *
+                 * @param array<array-key, mixed> $parameters
                  */
                 public function __call(string $method, array $parameters): mixed
                 {

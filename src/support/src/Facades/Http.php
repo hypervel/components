@@ -139,6 +139,8 @@ class Http extends Facade
      * Register a stub callable that will intercept requests and be able to return stub responses.
      *
      * Stubs persist on the HTTP factory for the worker lifetime.
+     *
+     * @param null|array<string, array<array-key, mixed>|callable|int|PromiseInterface|Response|string>|callable $callback
      */
     #[TestsOnly]
     public static function fake(array|callable|null $callback = null): Factory
@@ -180,6 +182,8 @@ class Http extends Facade
      * Stub the given URL using the given callback.
      *
      * The stub persists on the HTTP factory for the worker lifetime.
+     *
+     * @param array<array-key, mixed>|callable|int|PromiseInterface|Response|string $callback
      */
     #[TestsOnly]
     public static function stubUrl(string $url, array|callable|int|PromiseInterface|Response|string $callback): Factory

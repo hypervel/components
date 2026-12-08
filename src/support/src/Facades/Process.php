@@ -67,6 +67,8 @@ class Process extends Facade
      * Indicate that the process factory should fake processes.
      *
      * Fake handlers and recordings persist on the container-resolved factory for the worker lifetime and affect later calls.
+     *
+     * @param null|array<array-key, mixed>|Closure $callback
      */
     #[TestsOnly]
     public static function fake(array|Closure|null $callback = null): Factory
