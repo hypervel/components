@@ -123,12 +123,10 @@ readonly class Parts
                 throw $exception;
             }
 
-            throw new ConversionException(
-                $exception->getMessage(),
-                $exception->getCode(),
-                $exception,
-                [$exception->range[0] + $this->yamlStartOffset, $exception->range[1] + $this->yamlStartOffset],
-            );
+            throw $exception->withRange([
+                $exception->range[0] + $this->yamlStartOffset,
+                $exception->range[1] + $this->yamlStartOffset,
+            ]);
         }
 
         if (! is_array($native)) {

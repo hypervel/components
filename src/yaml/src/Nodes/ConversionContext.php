@@ -537,9 +537,9 @@ class ConversionContext
      */
     private static function error(Node $node, string $message): never
     {
-        throw new ConversionException(
-            $message . ($node->range === null ? '' : " At byte offset {$node->range[0]}."),
-            range: $node->range === null ? null : [$node->range[0], $node->range[1]],
+        throw ConversionException::atRange(
+            $message,
+            $node->range === null ? null : [$node->range[0], $node->range[1]],
         );
     }
 }

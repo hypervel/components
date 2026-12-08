@@ -113,6 +113,7 @@ class FrontmatterDiagnosticTest extends TestCase
         } catch (ConversionException $exception) {
             $this->assertNotNull($exception->range);
             $this->assertSame('value', substr($source, $exception->range[0], $exception->range[1] - $exception->range[0]));
+            $this->assertStringContainsString("At byte offset {$exception->range[0]}.", $exception->getMessage());
         }
     }
 
