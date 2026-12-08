@@ -283,8 +283,11 @@ class SkillsTest extends TestCase
             'long compatibility' => ["name: demo\ndescription: A demo skill.\ncompatibility: " . str_repeat('a', 501), 'The compatibility field must not be greater than 500 characters.'],
             'nested metadata' => ["name: demo\ndescription: A demo skill.\nmetadata:\n  owner:\n    team: core", 'The metadata.owner field must be a string.'],
             'scalar frontmatter' => ['demo', 'The frontmatter must be a YAML mapping.'],
+            'sequence frontmatter' => ['- demo', 'The frontmatter must be a YAML mapping.'],
             'invalid yaml' => ["name: [demo\ndescription: A demo skill.", 'has an invalid SKILL.md frontmatter'],
             'php object tag' => ["name: demo\ndescription: A demo skill.\nobject: !php/object 'O:8:\"stdClass\":0:{}'", 'has an invalid SKILL.md frontmatter'],
+            'non-finite float' => ["name: demo\ndescription: A demo skill.\nrevision: .inf", 'must not contain non-finite numbers'],
+            'nan float' => ["name: demo\ndescription: A demo skill.\nrevision: .nan", 'must not contain non-finite numbers'],
             'name not matching the directory' => ["name: other\ndescription: A demo skill.", 'must match its directory'],
         ];
     }
@@ -302,11 +305,30 @@ class SkillsTest extends TestCase
 
     public function testKeepsFrontmatterDatesAsWritten(): void
     {
-        $skill = $this->temporarySkill($this->temporary . '/demo', "name: demo\ndescription: A demo skill.\nupdated: 2024-01-01\nreleased: 2024-01-01T10:30:00+02:00");
+        $skill = $this->temporarySkill(
+            $this->temporary . '/demo',
+            "name: demo\ndescription: A demo skill.\nupdated: 2024-01-01\nreleased: 2024-01-01T10:30:00+02:00\nmidnight: 2024-01-01T00:00:00Z\nnano: 2024-01-01T10:30:00.123456789Z\nexplicit: !!timestamp 2024-01-02",
+        );
         $frontmatter = $skill->frontmatter();
 
         $this->assertSame('2024-01-01', $frontmatter['updated']);
         $this->assertSame('2024-01-01T10:30:00+02:00', $frontmatter['released']);
+        $this->assertSame('2024-01-01T00:00:00Z', $frontmatter['midnight']);
+        $this->assertSame('2024-01-01T10:30:00.123456789Z', $frontmatter['nano']);
+        $this->assertSame('2024-01-02', $frontmatter['explicit']);
+    }
+
+    public function testNormalizesBigIntegerFrontmatterValuesToDecimalStrings(): void
+    {
+        $skill = $this->temporarySkill(
+            $this->temporary . '/demo',
+            "name: demo\ndescription: A demo skill.\nrevision: 18446744073709551616\nmetadata:\n  build: 18446744073709551617",
+        );
+
+        $frontmatter = $skill->frontmatter();
+
+        $this->assertSame('18446744073709551616', $frontmatter['revision']);
+        $this->assertSame('18446744073709551617', $frontmatter['metadata']['build']);
     }
 
     public function testRequiresTheUriAttributeToEndWithTheSkillNameAndSkillMd(): void
