@@ -70,7 +70,7 @@ interface Agent extends Transient
     /**
      * Invoke the agent with a given prompt and broadcast the streamed events.
      *
-     * @param array<int, Channel|string>|Channel $channels
+     * @param array<array-key, Channel|string>|Channel $channels
      * @param array<array-key, File|UploadedFile> $attachments
      * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
      */
@@ -86,7 +86,7 @@ interface Agent extends Transient
     /**
      * Invoke the agent with a given prompt and broadcast the streamed events immediately.
      *
-     * @param array<int, Channel|string>|Channel $channels
+     * @param array<array-key, Channel|string>|Channel $channels
      * @param array<array-key, File|UploadedFile> $attachments
      * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
      */
@@ -101,7 +101,7 @@ interface Agent extends Transient
     /**
      * Queue the agent with a given prompt and broadcast the streamed events.
      *
-     * @param array<int, Channel|string>|Channel $channels
+     * @param array<array-key, Channel|string>|Channel $channels
      * @param array<array-key, File|UploadedFile> $attachments
      * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
      */
