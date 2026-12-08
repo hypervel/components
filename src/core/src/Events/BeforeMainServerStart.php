@@ -10,6 +10,8 @@ class BeforeMainServerStart
 {
     /**
      * Create a new before main server start event instance.
+     *
+     * @param array<string, mixed> $serverConfig
      */
     public function __construct(
         public readonly Server $server,

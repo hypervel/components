@@ -53,6 +53,9 @@ trait HasPoolProxy
 
     /**
      * Build a namespaced pool definition for a pooled resource.
+     *
+     * @param array<string, mixed> $poolConfig
+     * @param array<array-key, mixed> $fingerprintSource
      */
     protected function poolDefinition(string $resource, array $poolConfig, array $fingerprintSource): PoolDefinition
     {
@@ -137,6 +140,8 @@ trait HasPoolProxy
 
     /**
      * Get the poolable-driver list.
+     *
+     * @return array<int, string>
      */
     public function getPoolableDrivers(): array
     {
@@ -149,6 +154,8 @@ trait HasPoolProxy
      * The list persists on the manager for the worker lifetime and is
      * consulted on subsequent driver creation. Per-request use races across
      * coroutines and does not affect already-cached drivers.
+     *
+     * @param array<array-key, string> $poolableDrivers
      */
     #[BootOnly(whenShared: true)]
     public function setPoolableDrivers(array $poolableDrivers): static
@@ -160,6 +167,8 @@ trait HasPoolProxy
 
     /**
      * Read and validate an optional string pool-control field.
+     *
+     * @param array<string, mixed> $poolConfig
      */
     private function poolControlString(array $poolConfig, string $name): ?string
     {

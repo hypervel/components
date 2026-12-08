@@ -38,6 +38,9 @@ abstract class KeepaliveConnection implements ConnectionContract
 {
     protected Timer $timer;
 
+    /**
+     * @var Channel<mixed>
+     */
     protected Channel $channel;
 
     protected float $lastUseTime = 0.0;

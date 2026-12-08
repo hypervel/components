@@ -1444,8 +1444,10 @@ trait EnumeratesValues
      * Group items from an array or a lazy source using the caller's collection factory.
      *
      * @param iterable<TKey, TValue> $items
-     * @param Closure(array=): Collection $newCollection
+     * @param array<array-key, callable|string>|callable|string $groupBy
+     * @param Closure(array<array-key, mixed>=): Collection<array-key, mixed> $newCollection
      * @param null|list<array-key> $originalKeys
+     * @return Collection<array-key, mixed>
      */
     protected function groupItems(iterable $items, callable|array|string $groupBy, bool $preserveKeys, Closure $newCollection, ?array $originalKeys = null): Collection
     {

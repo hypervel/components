@@ -19,11 +19,15 @@ class RewriteCollection
 
     /**
      * Which methods can be rewritten.
+     *
+     * @var list<string>
      */
     protected array $methods = [];
 
     /**
      * Method wildcard patterns.
+     *
+     * @var list<string>
      */
     protected array $pattern = [];
 
@@ -38,6 +42,8 @@ class RewriteCollection
 
     /**
      * Add methods or method patterns to the rewrite collection.
+     *
+     * @param array<int, string>|string $methods
      */
     public function add(string|array $methods): self
     {
@@ -95,6 +101,8 @@ class RewriteCollection
 
     /**
      * Get the explicit method names to rewrite.
+     *
+     * @return list<string>
      */
     public function getMethods(): array
     {
@@ -111,6 +119,8 @@ class RewriteCollection
 
     /**
      * Get the methods excluded by class-only rules.
+     *
+     * @return list<string>
      */
     public function getShouldNotRewriteMethods(): array
     {

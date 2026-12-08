@@ -187,6 +187,9 @@ class ConversionContext
 
     /**
      * Keep reviver edits to a custom scalar's containers local to this occurrence.
+     *
+     * @param array<array-key, mixed>|stdClass $value
+     * @return array<array-key, mixed>|stdClass
      */
     private function copyReviverContainer(array|stdClass $value, int $depth): array|stdClass
     {

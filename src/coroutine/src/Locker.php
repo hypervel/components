@@ -11,7 +11,7 @@ use Swoole\Coroutine\CanceledException;
 class Locker
 {
     /**
-     * @var array<string, Channel>
+     * @var array<string, Channel<never>>
      */
     protected static array $channels = [];
 

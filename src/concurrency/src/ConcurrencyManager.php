@@ -83,6 +83,8 @@ class ConcurrencyManager extends MultipleInstanceManager
 
     /**
      * Get the instance specific configuration.
+     *
+     * @return array<string, mixed>
      */
     public function getInstanceConfig(string $name): array
     {

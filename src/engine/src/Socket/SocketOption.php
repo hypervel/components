@@ -10,6 +10,8 @@ class SocketOption implements SocketOptionInterface
 {
     /**
      * Create a new socket option instance.
+     *
+     * @param array<string, mixed> $protocol
      */
     public function __construct(
         protected string $host,

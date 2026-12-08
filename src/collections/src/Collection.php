@@ -620,7 +620,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      *
      * @template TGroupKey of array-key|bool|null|UnitEnum|BaseStringable
      *
-     * @param array|(callable(TValue, TKey): (array<array-key, TGroupKey>|TGroupKey))|string $groupBy
+     * @param array<array-key, (callable(TValue, TKey): (array<array-key, TGroupKey>|TGroupKey))|string>|(callable(TValue, TKey): (array<array-key, TGroupKey>|TGroupKey))|string $groupBy
      * @return ($groupBy is array
      *  ? Collection<array-key, Collection<array-key, mixed>>|static<array-key, Collection<array-key, mixed>>
      *  : static<

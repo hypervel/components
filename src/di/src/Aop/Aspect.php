@@ -133,6 +133,8 @@ class Aspect
 
     /**
      * Parse class-targeted aspect rules against the given class.
+     *
+     * @param array<string, array<int, string>> $collection
      */
     private static function parseClasses(array $collection, string $class, RewriteCollection $rewriteCollection): void
     {

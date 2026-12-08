@@ -54,6 +54,8 @@ abstract class ConnectionPool implements ConnectionPoolContract
 
     /**
      * Create a connection pool.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(
         protected Container $container,

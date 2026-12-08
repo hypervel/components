@@ -96,7 +96,7 @@ class Container implements ContainerContract
     /**
      * The container's bindings.
      *
-     * @var array[]
+     * @var array<string, array{concrete: Closure, shared: bool}>
      */
     protected array $bindings = [];
 
@@ -164,35 +164,35 @@ class Container implements ContainerContract
     /**
      * The registered aliases keyed by the abstract name.
      *
-     * @var array[]
+     * @var array<string, array<int, string>>
      */
     protected array $abstractAliases = [];
 
     /**
      * The extension closures for services.
      *
-     * @var array[]
+     * @var array<string, list<Closure>>
      */
     protected array $extenders = [];
 
     /**
      * All of the registered tags.
      *
-     * @var array[]
+     * @var array<string, list<string>>
      */
     protected array $tags = [];
 
     /**
      * The contextual binding map.
      *
-     * @var array[]
+     * @var array<string, array<string, mixed>>
      */
     public array $contextual = [];
 
     /**
      * The contextual attribute handlers.
      *
-     * @var array[]
+     * @var array<string, Closure>
      */
     public array $contextualAttributes = [];
 
@@ -213,7 +213,7 @@ class Container implements ContainerContract
     /**
      * All of the registered rebound callbacks.
      *
-     * @var array[]
+     * @var array<string, list<Closure>>
      */
     protected array $reboundCallbacks = [];
 
@@ -241,21 +241,21 @@ class Container implements ContainerContract
     /**
      * All of the before resolving callbacks by class type.
      *
-     * @var array[]
+     * @var array<string, list<Closure>>
      */
     protected array $beforeResolvingCallbacks = [];
 
     /**
      * All of the resolving callbacks by class type.
      *
-     * @var array[]
+     * @var array<string, list<Closure>>
      */
     protected array $resolvingCallbacks = [];
 
     /**
      * All of the after resolving callbacks by class type.
      *
-     * @var array[]
+     * @var array<string, list<Closure>>
      */
     protected array $afterResolvingCallbacks = [];
 
@@ -642,6 +642,8 @@ class Container implements ContainerContract
 
     /**
      * Get the method to be bound in class@method format.
+     *
+     * @param array{string, string}|string $method
      */
     protected function parseBindMethod(array|string $method): string
     {
@@ -1000,6 +1002,8 @@ class Container implements ContainerContract
 
     /**
      * Get the rebound callbacks for a given type.
+     *
+     * @return list<Closure>
      */
     protected function getReboundCallbacks(string $abstract): array
     {
@@ -1008,6 +1012,8 @@ class Container implements ContainerContract
 
     /**
      * Wrap the given closure such that its dependencies will be injected when executed.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function wrap(Closure $callback, array $parameters = []): Closure
     {
@@ -1178,6 +1184,7 @@ class Container implements ContainerContract
      * @template TClass of object
      *
      * @param class-string<TClass>|string $abstract
+     * @param array<array-key, mixed> $parameters
      * @return ($abstract is class-string<TClass> ? TClass : mixed)
      *
      * @throws BindingResolutionException
@@ -1956,6 +1963,8 @@ class Container implements ContainerContract
     /**
      * Resolve all constructor parameters using cached recipe metadata.
      *
+     * @return array<array-key, mixed>
+     *
      * @throws BindingResolutionException
      */
     protected function resolveRecipeParameters(
@@ -2085,6 +2094,8 @@ class Container implements ContainerContract
     /**
      * Resolve a dependency based on an attribute.
      *
+     * @param ReflectionAttribute<object> $attribute
+     *
      * @throws BindingResolutionException
      */
     public function resolveFromAttribute(ReflectionAttribute $attribute, ReflectionParameter $parameter): mixed
@@ -2210,6 +2221,8 @@ class Container implements ContainerContract
 
     /**
      * Fire all of the before resolving callbacks.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     protected function fireBeforeResolvingCallbacks(string $abstract, array $parameters = []): void
     {
@@ -2228,6 +2241,9 @@ class Container implements ContainerContract
 
     /**
      * Fire an array of callbacks with an object.
+     *
+     * @param array<array-key, mixed> $parameters
+     * @param array<int, Closure> $callbacks
      */
     protected function fireBeforeCallbackArray(string $abstract, array $parameters, array $callbacks): void
     {
@@ -2268,7 +2284,7 @@ class Container implements ContainerContract
     /**
      * Fire all of the after resolving attribute callbacks.
      *
-     * @param ReflectionAttribute[] $attributes
+     * @param array<int, ReflectionAttribute<object>> $attributes
      */
     public function fireAfterResolvingAttributeCallbacks(array $attributes, mixed $object): void
     {
@@ -2300,7 +2316,7 @@ class Container implements ContainerContract
     /**
      * Fire all callbacks that match the given abstract or object type.
      *
-     * @param array<string, array> $callbacksPerType
+     * @param array<string, list<Closure>> $callbacksPerType
      */
     protected function fireCallbacksForType(string $abstract, mixed $object, array $callbacksPerType): void
     {
@@ -2315,6 +2331,8 @@ class Container implements ContainerContract
 
     /**
      * Fire an array of callbacks with an object.
+     *
+     * @param array<int, Closure> $callbacks
      */
     protected function fireCallbackArray(mixed $object, array $callbacks): void
     {
@@ -2333,6 +2351,8 @@ class Container implements ContainerContract
 
     /**
      * Get the container's bindings.
+     *
+     * @return array<string, array{concrete: Closure, shared: bool}>
      */
     public function getBindings(): array
     {
@@ -2352,6 +2372,8 @@ class Container implements ContainerContract
 
     /**
      * Get the extender callbacks for a given type.
+     *
+     * @return list<Closure>
      */
     protected function getExtenders(string $abstract): array
     {

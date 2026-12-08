@@ -14,7 +14,7 @@ use ReflectionAttribute;
 readonly class BuildRecipe
 {
     /**
-     * @param ReflectionAttribute[] $classAttributes
+     * @param list<ReflectionAttribute<object>> $classAttributes
      * @param ParameterRecipe[] $parameters
      */
     public function __construct(

@@ -40,7 +40,7 @@ class WaitConcurrent extends Concurrent
     /**
      * Create a new coroutine with parent context propagation and wait tracking.
      *
-     * @param array<string> $keys Context keys to copy (empty = all keys)
+     * @param array<array-key> $keys Context keys to copy (empty = all keys)
      */
     public function fork(callable $callable, array $keys = []): void
     {
@@ -50,7 +50,7 @@ class WaitConcurrent extends Concurrent
     /**
      * Start a coroutine and track it through deferred cleanup.
      *
-     * @param array<string>|false $copyContext
+     * @param array<array-key>|false $copyContext
      */
     protected function startAndTrack(callable $callable, array|false $copyContext = false): void
     {
