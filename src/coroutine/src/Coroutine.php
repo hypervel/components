@@ -162,6 +162,8 @@ class Coroutine
 
     /**
      * Create a coroutine after installing its initial context.
+     *
+     * @param array<string, mixed> $context
      */
     private static function createWithContext(callable $callable, array $context, ?Closure $wrapper): int
     {
@@ -187,6 +189,8 @@ class Coroutine
 
     /**
      * Install startup context and run a child callable.
+     *
+     * @param array<string, mixed> $context
      */
     private static function runChild(callable $callable, array $context): void
     {
@@ -276,6 +280,8 @@ class Coroutine
 
     /**
      * Get coroutine statistics.
+     *
+     * @return array<string, int>
      */
     public static function stats(): array
     {

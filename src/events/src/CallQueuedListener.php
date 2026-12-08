@@ -41,6 +41,8 @@ class CallQueuedListener implements ShouldQueue
 
     /**
      * The data to be passed to the listener.
+     *
+     * @var array<array-key, mixed>
      */
     public array $data;
 
@@ -56,6 +58,8 @@ class CallQueuedListener implements ShouldQueue
 
     /**
      * The number of seconds to wait before retrying a job that encountered an uncaught exception.
+     *
+     * @var null|array<int, int>|int
      */
     public array|int|null $backoff = null;
 
@@ -125,6 +129,7 @@ class CallQueuedListener implements ShouldQueue
      * Create a new job instance.
      *
      * @param class-string $class
+     * @param array<array-key, mixed> $data
      */
     public function __construct(string $class, string $method, array $data)
     {

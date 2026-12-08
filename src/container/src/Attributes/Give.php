@@ -19,6 +19,8 @@ class Give implements ContextualAttribute
      *
      * Property paths use data_get() and may invoke object accessors or lazy-load
      * Eloquent relationships.
+     *
+     * @param array<array-key, mixed> $params
      */
     public function __construct(
         public string $class,

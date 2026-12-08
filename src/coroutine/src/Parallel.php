@@ -28,6 +28,9 @@ class Parallel
      */
     protected array $callbacks = [];
 
+    /**
+     * @var null|Channel<true>
+     */
     protected ?Channel $concurrentChannel = null;
 
     /**
@@ -75,7 +78,7 @@ class Parallel
      * Execute all callbacks in parallel and wait for completion.
      *
      * @param bool $throw Whether to throw on errors
-     * @return array The results keyed by callback key
+     * @return array<array-key, mixed> The results keyed by callback key
      * @throws ParallelExecutionException When $throw is true and errors occurred
      * @throws RunningInNonCoroutineException When running in non-coroutine context
      */

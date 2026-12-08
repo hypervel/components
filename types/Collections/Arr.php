@@ -10,6 +10,7 @@ use Hypervel\Support\Arr;
 use JsonSerializable;
 use stdClass;
 use Traversable;
+use WeakMap;
 
 use function PHPStan\Testing\assertType;
 
@@ -260,17 +261,21 @@ Arr::sort($users, fn (array $user, int $key): string => $user['name']);
 Arr::sort($users, [fn (array $user, int $key): int => $key]); // @phpstan-ignore argument.type (asserts a comparison list rejects a value-and-key callback)
 
 $pushArray = ['tags' => ['php']];
-assertType('array|ArrayAccess', Arr::push($pushArray, 'tags', 'hypervel'));
+assertType('array<mixed>|ArrayAccess<(int|string), *>', Arr::push($pushArray, 'tags', 'hypervel'));
 
 $pushObject = new ArrayObject(['tags' => ['php']]);
-assertType('array|ArrayAccess', Arr::push($pushObject, 'tags', 'hypervel'));
+assertType('array<mixed>|ArrayAccess<(int|string), *>', Arr::push($pushObject, 'tags', 'hypervel'));
 
 $pushNumericObject = new ArrayObject([0 => ['php']]);
-assertType('array|ArrayAccess', Arr::push($pushNumericObject, 0, 'hypervel'));
+assertType('array<mixed>|ArrayAccess<(int|string), *>', Arr::push($pushNumericObject, 0, 'hypervel'));
 
-assertType('array|ArrayAccess', Arr::set($pushArray, 'tags', []));
-assertType('array|ArrayAccess', Arr::set($pushObject, 'tags', []));
+assertType('array<mixed>|ArrayAccess<(int|string), *>', Arr::set($pushArray, 'tags', []));
+assertType('array<mixed>|ArrayAccess<(int|string), *>', Arr::set($pushObject, 'tags', []));
 
 $replacement = new ArrayObject;
-assertType('ArrayAccess', Arr::set($pushArray, null, $replacement));
-assertType('ArrayAccess', $pushArray);
+assertType('ArrayAccess<(int|string), *>', Arr::set($pushArray, null, $replacement));
+assertType('ArrayAccess<(int|string), *>', $pushArray);
+
+/** @var WeakMap<stdClass, int> $weakMap */
+$weakMap = new WeakMap;
+assertType('list<mixed>', Arr::from($weakMap));

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Di\Aop;
 
+use PhpParser\Node\Stmt;
 use PhpParser\NodeTraverser;
 use PhpParser\Parser;
 use PhpParser\ParserFactory;
@@ -18,6 +19,8 @@ class Ast
 
     /**
      * Parse PHP code into an AST.
+     *
+     * @return null|array<int, Stmt>
      */
     public function parse(string $code): ?array
     {

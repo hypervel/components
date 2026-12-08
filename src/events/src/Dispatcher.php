@@ -117,14 +117,14 @@ class Dispatcher implements DispatcherContract
     /**
      * The registered event listeners.
      *
-     * @var array<array-key, array<int, null|array|callable|string>>
+     * @var array<array-key, array<int, null|array{class-string|object, string}|object|string>>
      */
     protected array $listeners = [];
 
     /**
      * The wildcard listeners.
      *
-     * @var array<string, array<int, array|callable|string>>
+     * @var array<string, array<int, array{class-string|object, string}|object|string>>
      */
     protected array $wildcards = [];
 
@@ -152,14 +152,14 @@ class Dispatcher implements DispatcherContract
     /**
      * The registered event observers.
      *
-     * @var array<string, array<int, array|callable|string>>
+     * @var array<string, array<int, array{class-string|object, string}|object|string>>
      */
     protected array $observers = [];
 
     /**
      * The wildcard observers.
      *
-     * @var array<string, array<int, array|callable|string>>
+     * @var array<string, array<int, array{class-string|object, string}|object|string>>
      */
     protected array $observerWildcards = [];
 
@@ -264,6 +264,8 @@ class Dispatcher implements DispatcherContract
 
     /**
      * Set up a wildcard listener callback.
+     *
+     * @param array{class-string|object, string}|object|string $listener
      */
     protected function setupWildcardListen(string $event, array|object|string $listener): void
     {
@@ -302,6 +304,8 @@ class Dispatcher implements DispatcherContract
 
     /**
      * Set up a wildcard observer callback.
+     *
+     * @param array{class-string|object, string}|object|string $observer
      */
     protected function setupWildcardObserver(string $event, array|object|string $observer): void
     {
@@ -503,6 +507,8 @@ class Dispatcher implements DispatcherContract
 
     /**
      * Broadcast an event and call its listeners.
+     *
+     * @param array<array-key, mixed> $payload
      */
     protected function invokeListeners(string $event, array $payload, bool $halt = false): mixed
     {
@@ -542,6 +548,8 @@ class Dispatcher implements DispatcherContract
      *
      * An ordinary active listener failure remains primary after every observer is
      * attempted. Cancellation from either path stops observation and escapes.
+     *
+     * @param array<array-key, mixed> $payload
      */
     protected function invokeListenersAndObservers(string $event, array $payload, bool $halt = false): mixed
     {
@@ -577,6 +585,8 @@ class Dispatcher implements DispatcherContract
      * Every observer is attempted after ordinary failure, their return values are
      * ignored, and the first ordinary failure is rethrown. Cancellation stops the
      * observer sequence immediately.
+     *
+     * @param array<array-key, mixed> $payload
      */
     protected function invokeObservers(string $event, array $payload): void
     {
@@ -602,7 +612,7 @@ class Dispatcher implements DispatcherContract
     /**
      * Parse the given event and payload and prepare them for dispatching.
      *
-     * @return array{string, array}
+     * @return array{string, array<array-key, mixed>}
      */
     protected function parseEventAndPayload(object|string $event, mixed $payload): array
     {
@@ -615,6 +625,8 @@ class Dispatcher implements DispatcherContract
 
     /**
      * Determine if the payload has a broadcastable event.
+     *
+     * @param array<array-key, mixed> $payload
      */
     protected function shouldBroadcast(array $payload): bool
     {
@@ -735,6 +747,8 @@ class Dispatcher implements DispatcherContract
 
     /**
      * Get all observers for a given event name.
+     *
+     * @return list<Closure>
      */
     public function getObservers(string $eventName): array
     {
@@ -772,6 +786,8 @@ class Dispatcher implements DispatcherContract
 
     /**
      * Get the wildcard observers for the event.
+     *
+     * @return list<Closure>
      */
     protected function getWildcardObservers(string $eventName): array
     {
@@ -834,6 +850,8 @@ class Dispatcher implements DispatcherContract
      * Unlike makeListener(), this never consults queue or after-commit logic.
      * Observers are always invoked synchronously and always receive the
      * wildcard-style (string $event, array $payload) arguments.
+     *
+     * @param array{class-string|object, string}|object|string $observer
      */
     protected function makeObserver(array|object|string $observer): Closure
     {
@@ -856,6 +874,8 @@ class Dispatcher implements DispatcherContract
 
     /**
      * Create a class based listener using the IoC container.
+     *
+     * @param array{class-string, string}|string $listener
      */
     public function createClassListener(array|string $listener, bool $wildcard = false): Closure
     {
@@ -978,6 +998,7 @@ class Dispatcher implements DispatcherContract
      * Determine if the event handler wants to be queued.
      *
      * @param class-string $class
+     * @param array<int, mixed> $arguments
      */
     protected function handlerWantsToBeQueued(string $class, array $arguments): bool
     {
@@ -994,6 +1015,7 @@ class Dispatcher implements DispatcherContract
      * Queue the handler class.
      *
      * @param class-string $class
+     * @param array<int, mixed> $arguments
      */
     protected function queueHandler(string $class, string $method, array $arguments): void
     {
@@ -1068,6 +1090,7 @@ class Dispatcher implements DispatcherContract
      * @template TListener
      *
      * @param class-string<TListener> $class
+     * @param array<int, mixed> $arguments
      * @return array{TListener, CallQueuedListener}
      *
      * @throws ReflectionException
@@ -1298,7 +1321,7 @@ class Dispatcher implements DispatcherContract
     /**
      * Get the raw, unprepared listeners.
      *
-     * @return array<array-key, array<int, null|array|callable|string>>
+     * @return array<array-key, array<int, null|array{class-string|object, string}|object|string>>
      */
     public function getRawListeners(): array
     {

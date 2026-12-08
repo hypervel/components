@@ -47,6 +47,8 @@ use function substr;
  * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  * THE SOFTWARE.
+ *
+ * @phpstan-type AstNode array{type: string, value?: mixed, from?: string, children?: list<AstNode>}
  */
 class Parser
 {
@@ -131,7 +133,7 @@ class Parser
     /**
      * Parse a JMESPath expression into an AST.
      *
-     * @return array<string, mixed>
+     * @return AstNode
      *
      * @throws SyntaxErrorException
      * @throws InvalidExpressionException when the expression nests or grows beyond the limits
@@ -157,7 +159,7 @@ class Parser
      * Parse an expression while rbp < lbp.
      *
      * @param int $rbp Right bound precedence
-     * @return array<string, mixed>
+     * @return AstNode
      */
     protected function expr(int $rbp = 0): array
     {
@@ -184,8 +186,8 @@ class Parser
     /**
      * Count a constructed node, failing once the expression has more than the limit allows.
      *
-     * @param array<string, mixed> $node
-     * @return array<string, mixed>
+     * @param AstNode $node
+     * @return AstNode
      */
     protected function node(array $node): array
     {
@@ -201,6 +203,8 @@ class Parser
 
     /**
      * Parse an identifier as a field.
+     *
+     * @return AstNode
      */
     protected function nud_identifier(): array
     {
@@ -226,6 +230,8 @@ class Parser
 
     /**
      * Parse the bindings and body of a let expression.
+     *
+     * @return AstNode
      */
     protected function parseLet(): array
     {
@@ -257,6 +263,8 @@ class Parser
 
     /**
      * Parse a variable reference.
+     *
+     * @return AstNode
      */
     protected function nud_variable(): array
     {
@@ -268,6 +276,8 @@ class Parser
 
     /**
      * Parse a quoted identifier as a field, which cannot name a function.
+     *
+     * @return AstNode
      */
     protected function nud_quoted_identifier(): array
     {
@@ -280,6 +290,8 @@ class Parser
 
     /**
      * Parse the current node, `@`.
+     *
+     * @return AstNode
      */
     protected function nud_current(): array
     {
@@ -290,6 +302,8 @@ class Parser
 
     /**
      * Parse a JSON or raw string literal.
+     *
+     * @return AstNode
      */
     protected function nud_literal(): array
     {
@@ -301,6 +315,8 @@ class Parser
 
     /**
      * Parse an expression reference, `&expression`.
+     *
+     * @return AstNode
      */
     protected function nud_expref(): array
     {
@@ -311,6 +327,8 @@ class Parser
 
     /**
      * Parse a negation, `!expression`.
+     *
+     * @return AstNode
      */
     protected function nud_not(): array
     {
@@ -321,6 +339,8 @@ class Parser
 
     /**
      * Parse a parenthesized expression.
+     *
+     * @return AstNode
      */
     protected function nud_lparen(): array
     {
@@ -338,6 +358,8 @@ class Parser
 
     /**
      * Parse a multi-select hash, `{key: expression, ...}`.
+     *
+     * @return AstNode
      */
     protected function nud_lbrace(): array
     {
@@ -362,6 +384,8 @@ class Parser
 
     /**
      * Parse a flatten of the current node, `[]`.
+     *
+     * @return AstNode
      */
     protected function nud_flatten(): array
     {
@@ -370,6 +394,8 @@ class Parser
 
     /**
      * Parse a filter of the current node, `[?condition]`.
+     *
+     * @return AstNode
      */
     protected function nud_filter(): array
     {
@@ -378,6 +404,8 @@ class Parser
 
     /**
      * Parse an object projection of the current node, `*`.
+     *
+     * @return AstNode
      */
     protected function nud_star(): array
     {
@@ -386,6 +414,8 @@ class Parser
 
     /**
      * Parse the index, slice, array projection or multi-select list that starts an expression.
+     *
+     * @return AstNode
      */
     protected function nud_lbracket(): array
     {
@@ -405,6 +435,9 @@ class Parser
 
     /**
      * Parse the index, slice or array projection that follows an expression.
+     *
+     * @param AstNode $left
+     * @return AstNode
      */
     protected function led_lbracket(array $left): array
     {
@@ -425,6 +458,9 @@ class Parser
 
     /**
      * Parse a flatten of the left expression, `left[]`.
+     *
+     * @param AstNode $left
+     * @return AstNode
      */
     protected function led_flatten(array $left): array
     {
@@ -443,6 +479,9 @@ class Parser
 
     /**
      * Parse the subexpression or object projection after a dot.
+     *
+     * @param AstNode $left
+     * @return AstNode
      */
     protected function led_dot(array $left): array
     {
@@ -460,6 +499,9 @@ class Parser
 
     /**
      * Parse an or-expression, `left || right`.
+     *
+     * @param AstNode $left
+     * @return AstNode
      */
     protected function led_or(array $left): array
     {
@@ -473,6 +515,9 @@ class Parser
 
     /**
      * Parse an and-expression, `left && right`.
+     *
+     * @param AstNode $left
+     * @return AstNode
      */
     protected function led_and(array $left): array
     {
@@ -486,6 +531,9 @@ class Parser
 
     /**
      * Parse a pipe, `left | right`.
+     *
+     * @param AstNode $left
+     * @return AstNode
      */
     protected function led_pipe(array $left): array
     {
@@ -499,6 +547,9 @@ class Parser
 
     /**
      * Parse a call of the function named by the left field.
+     *
+     * @param AstNode $left
+     * @return AstNode
      */
     protected function led_lparen(array $left): array
     {
@@ -532,6 +583,9 @@ class Parser
 
     /**
      * Parse a filter of the left expression, `left[?condition]`.
+     *
+     * @param AstNode $left
+     * @return AstNode
      */
     protected function led_filter(array $left): array
     {
@@ -555,6 +609,9 @@ class Parser
 
     /**
      * Parse a comparison, such as `left == right`.
+     *
+     * @param AstNode $left
+     * @return AstNode
      */
     protected function led_comparator(array $left): array
     {
@@ -570,6 +627,8 @@ class Parser
 
     /**
      * Parse the right side of a projection, which is the current node when nothing follows it.
+     *
+     * @return AstNode
      */
     protected function parseProjection(int $bp): array
     {
@@ -594,6 +653,8 @@ class Parser
 
     /**
      * Parse the multi-select or expression after a dot.
+     *
+     * @return AstNode
      */
     protected function parseDot(int $bp): array
     {
@@ -618,6 +679,8 @@ class Parser
 
     /**
      * Parse one `key: expression` pair of a multi-select hash.
+     *
+     * @return AstNode
      */
     protected function parseKeyValuePair(): array
     {
@@ -635,6 +698,9 @@ class Parser
 
     /**
      * Parse an object projection, `left.*`.
+     *
+     * @param null|AstNode $left
+     * @return AstNode
      */
     protected function parseWildcardObject(?array $left = null): array
     {
@@ -652,6 +718,9 @@ class Parser
 
     /**
      * Parse an array projection, `left[*]`.
+     *
+     * @param null|AstNode $left
+     * @return AstNode
      */
     protected function parseWildcardArray(?array $left = null): array
     {
@@ -671,6 +740,8 @@ class Parser
 
     /**
      * Parse an array index expression (e.g., [0], [1:2:3]).
+     *
+     * @return AstNode
      */
     protected function parseArrayIndexExpression(): array
     {
@@ -721,6 +792,8 @@ class Parser
 
     /**
      * Parse a multi-select list, `[expression, ...]`.
+     *
+     * @return AstNode
      */
     protected function parseMultiSelectList(): array
     {

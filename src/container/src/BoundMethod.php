@@ -55,6 +55,8 @@ class BoundMethod
     /**
      * Call the given Closure / class@method and inject its dependencies.
      *
+     * @param array<array-key, mixed> $parameters
+     *
      * @throws ReflectionException
      * @throws InvalidArgumentException
      */
@@ -79,6 +81,8 @@ class BoundMethod
 
     /**
      * Call a string reference to a class using Class@method syntax.
+     *
+     * @param array<array-key, mixed> $parameters
      *
      * @throws InvalidArgumentException
      */
@@ -127,6 +131,8 @@ class BoundMethod
 
     /**
      * Normalize the given callback into a Class@method string.
+     *
+     * @param array{class-string|object, string} $callback
      */
     protected static function normalizeMethod(array $callback): string
     {
@@ -212,6 +218,8 @@ class BoundMethod
      * Resolve method parameters using cached recipe metadata.
      *
      * @param ParameterRecipe[] $recipes
+     * @param array<array-key, mixed> $parameters
+     * @return array<array-key, mixed>
      *
      * @throws BindingResolutionException
      */
@@ -271,6 +279,9 @@ class BoundMethod
      * Closures use per-call reflection via addDependencyForCallParameter, with
      * an optional pre-built ReflectionFunction to avoid redundant allocation.
      *
+     * @param array<array-key, mixed> $parameters
+     * @return array<array-key, mixed>
+     *
      * @throws ReflectionException
      */
     protected static function getMethodDependencies(Container $container, callable|string $callback, array $parameters = [], ?ReflectionFunction $reflection = null): array
@@ -320,6 +331,9 @@ class BoundMethod
 
     /**
      * Get the dependency for the given call parameter.
+     *
+     * @param array<array-key, mixed> $parameters
+     * @param array<array-key, mixed> $dependencies
      *
      * @throws BindingResolutionException
      */

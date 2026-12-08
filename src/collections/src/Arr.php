@@ -73,6 +73,8 @@ class Arr
 
     /**
      * Determine whether the given value is array accessible.
+     *
+     * @phpstan-assert-if-true array<array-key, mixed>|ArrayAccess<array-key, *> $value
      */
     public static function accessible(mixed $value): bool
     {
@@ -95,6 +97,9 @@ class Arr
 
     /**
      * Add an element to an array using "dot" notation if it doesn't exist.
+     *
+     * @param array<array-key, mixed> $array
+     * @return array<array-key, mixed>
      */
     public static function add(array $array, string|int|float $key, mixed $value): array
     {
@@ -107,6 +112,10 @@ class Arr
 
     /**
      * Get an array item from an array using "dot" notation.
+     *
+     * @param array<array-key, mixed>|ArrayAccess<array-key, *> $array
+     * @param null|array<array-key, mixed> $default
+     * @return array<array-key, mixed>
      *
      * @throws InvalidArgumentException
      */
@@ -126,6 +135,8 @@ class Arr
     /**
      * Get a boolean item from an array using "dot" notation.
      *
+     * @param array<array-key, mixed>|ArrayAccess<array-key, *> $array
+     *
      * @throws InvalidArgumentException
      */
     public static function boolean(ArrayAccess|array $array, string|int|null $key, ?bool $default = null): bool
@@ -143,6 +154,9 @@ class Arr
 
     /**
      * Collapse an array of arrays into a single array.
+     *
+     * @param iterable<array-key, mixed> $array
+     * @return array<array-key, mixed>
      */
     public static function collapse(iterable $array): array
     {
@@ -219,6 +233,9 @@ class Arr
 
     /**
      * Flatten a multi-dimensional associative array with dots.
+     *
+     * @param iterable<array-key, mixed> $array
+     * @return array<array-key, mixed>
      */
     public static function dot(iterable $array, string $prepend = '', int|float $depth = INF): array
     {
@@ -246,6 +263,9 @@ class Arr
 
     /**
      * Convert a flatten "dot" notation array into an expanded array.
+     *
+     * @param iterable<array-key, mixed> $array
+     * @return array<array-key, mixed>
      */
     public static function undot(iterable $array): array
     {
@@ -260,6 +280,10 @@ class Arr
 
     /**
      * Get all of the given array except for a specified array of keys.
+     *
+     * @param array<array-key, mixed> $array
+     * @param null|array<array-key, null|float|int|string>|float|int|string $keys
+     * @return array<array-key, mixed>
      */
     public static function except(array $array, array|string|int|float|null $keys): array
     {
@@ -270,6 +294,12 @@ class Arr
 
     /**
      * Get all of the given array except for a specified array of values.
+     *
+     * @template TKey of array-key
+     * @template TValue
+     *
+     * @param array<TKey, TValue> $array
+     * @return array<TKey, TValue>
      */
     public static function exceptValues(array $array, mixed $values, bool $strict = false): array
     {
@@ -282,6 +312,8 @@ class Arr
 
     /**
      * Determine if the given key exists in the provided array.
+     *
+     * @param array<array-key, mixed>|ArrayAccess<array-key, *> $array
      */
     public static function exists(ArrayAccess|array $array, string|int|float|null $key): bool
     {
@@ -403,6 +435,11 @@ class Arr
 
     /**
      * Take the first or last {$limit} items from an array.
+     *
+     * @template TValue
+     *
+     * @param array<array-key, TValue> $array
+     * @return array<array-key, TValue>
      */
     public static function take(array $array, int $limit): array
     {
@@ -415,6 +452,9 @@ class Arr
 
     /**
      * Flatten a multi-dimensional array into a single level.
+     *
+     * @param iterable<array-key, mixed> $array
+     * @return list<mixed>
      */
     public static function flatten(iterable $array, float $depth = INF): array
     {
@@ -442,6 +482,8 @@ class Arr
     /**
      * Get a float item from an array using "dot" notation.
      *
+     * @param array<array-key, mixed>|ArrayAccess<array-key, *> $array
+     *
      * @throws InvalidArgumentException
      */
     public static function float(ArrayAccess|array $array, string|int|null $key, ?float $default = null): float
@@ -460,7 +502,9 @@ class Arr
     /**
      * Remove one or many array items from a given array using "dot" notation.
      *
-     * @param-out ($array is array ? array : ArrayAccess) $array
+     * @param array<array-key, mixed>|ArrayAccess<array-key, *> $array
+     * @param null|array<array-key, null|float|int|string>|float|int|string $keys
+     * @param-out ($array is array ? array<array-key, mixed> : ArrayAccess<array-key, *>) $array
      */
     public static function forget(ArrayAccess|array &$array, array|string|int|float|null $keys): void
     {
@@ -485,8 +529,9 @@ class Arr
     /**
      * Remove an item along a segmented path without matching nested literal-dot keys.
      *
+     * @param array<array-key, mixed>|ArrayAccess<array-key, *> $array
      * @param list<string> $parts
-     * @param-out ($array is array ? array : ArrayAccess) $array
+     * @param-out ($array is array ? array<array-key, mixed> : ArrayAccess<array-key, *>) $array
      */
     protected static function forgetPath(ArrayAccess|array &$array, array $parts): void
     {
@@ -501,6 +546,7 @@ class Arr
 
                     // ArrayAccess reads may return arrays by value; object children mutate in place.
                     if (is_array($nested)) {
+                        // @phpstan-ignore offsetAssign.valueType (writing back a modified array copy read from this offset on a star-projected ArrayAccess)
                         $array[$part] = $nested;
                     }
                 }
@@ -524,8 +570,8 @@ class Arr
      * @template TKey of array-key = array-key
      * @template TValue = mixed
      *
-     * @param array<TKey, TValue>|Arrayable<array<TKey, TValue>>|Enumerable<TKey, TValue>|Jsonable|JsonSerializable|object|Traversable<TKey, TValue>|WeakMap<object, TValue> $items
-     * @return ($items is WeakMap ? list<TValue> : array<TKey, TValue>)
+     * @param array<TKey, TValue>|Arrayable<array<TKey, TValue>>|Enumerable<TKey, TValue>|Jsonable|JsonSerializable|object|Traversable<TKey, TValue>|WeakMap<*, TValue> $items
+     * @return ($items is WeakMap<*, *> ? list<TValue> : array<TKey, TValue>)
      *
      * @throws InvalidArgumentException
      */
@@ -587,6 +633,8 @@ class Arr
 
     /**
      * Check if an item or items exist in an array using "dot" notation.
+     *
+     * @param null|array<array-key, null|float|int|string>|float|int|string $keys
      */
     public static function has(mixed $array, array|string|int|float|null $keys): bool
     {
@@ -617,6 +665,8 @@ class Arr
 
     /**
      * Determine if all keys exist in an array using "dot" notation.
+     *
+     * @param null|array<array-key, null|float|int|string>|float|int|string $keys
      */
     public static function hasAll(mixed $array, array|string|int|float|null $keys): bool
     {
@@ -638,6 +688,8 @@ class Arr
 
     /**
      * Determine if any of the keys exist in an array using "dot" notation.
+     *
+     * @param null|array<array-key, null|float|int|string>|float|int|string $keys
      */
     public static function hasAny(mixed $array, array|string|int|float|null $keys): bool
     {
@@ -667,6 +719,8 @@ class Arr
 
     /**
      * Determine if all items pass the given truth test.
+     *
+     * @param iterable<array-key, mixed> $array
      */
     public static function every(iterable $array, callable $callback): bool
     {
@@ -685,6 +739,8 @@ class Arr
 
     /**
      * Determine if some items pass the given truth test.
+     *
+     * @param iterable<array-key, mixed> $array
      */
     public static function some(iterable $array, callable $callback): bool
     {
@@ -703,6 +759,8 @@ class Arr
 
     /**
      * Get an integer item from an array using "dot" notation.
+     *
+     * @param array<array-key, mixed>|ArrayAccess<array-key, *> $array
      *
      * @throws InvalidArgumentException
      */
@@ -724,6 +782,7 @@ class Arr
      *
      * An array is "associative" if it doesn't have sequential numerical keys beginning with zero.
      *
+     * @param array<array-key, mixed> $array
      * @return ($array is list ? false : true)
      */
     public static function isAssoc(array $array): bool
@@ -736,6 +795,7 @@ class Arr
      *
      * An array is a "list" if all array keys are sequential integers starting from 0 with no gaps in between.
      *
+     * @param array<array-key, mixed> $array
      * @return ($array is list ? true : false)
      */
     public static function isList(array $array): bool
@@ -745,6 +805,8 @@ class Arr
 
     /**
      * Join all items using a string. The final items can use a separate glue string.
+     *
+     * @param array<array-key, mixed> $array
      */
     public static function join(array $array, string $glue, string $finalGlue = ''): string
     {
@@ -800,6 +862,13 @@ class Arr
 
     /**
      * Get a subset of the items from the given array.
+     *
+     * @template TKey of array-key
+     * @template TValue
+     *
+     * @param array<TKey, TValue> $array
+     * @param null|array<array-key, null|float|int|string>|float|int|string $keys
+     * @return array<TKey, TValue>
      */
     public static function only(array $array, array|string|int|float|null $keys): array
     {
@@ -808,6 +877,12 @@ class Arr
 
     /**
      * Get a subset of the items from the given array by value.
+     *
+     * @template TKey of array-key
+     * @template TValue
+     *
+     * @param array<TKey, TValue> $array
+     * @return array<TKey, TValue>
      */
     public static function onlyValues(array $array, mixed $values, bool $strict = false): array
     {
@@ -820,6 +895,10 @@ class Arr
 
     /**
      * Select an array of values from an array.
+     *
+     * @param array<array-key, mixed> $array
+     * @param null|array<array-key, null|float|int|string>|float|int|string $keys
+     * @return array<array-key, array<array-key, mixed>>
      */
     public static function select(array $array, array|string|int|float|null $keys): array
     {
@@ -844,6 +923,11 @@ class Arr
 
     /**
      * Pluck an array of values from an array.
+     *
+     * @param iterable<array-key, mixed> $array
+     * @param null|array<array-key, int|string>|Closure|int|string $value
+     * @param null|array<array-key, int|string>|Closure|int|string $key
+     * @return array<array-key, mixed>
      */
     public static function pluck(iterable $array, string|array|int|Closure|null $value, string|array|int|Closure|null $key = null): array
     {
@@ -880,6 +964,8 @@ class Arr
     /**
      * Explode the "value" and "key" arguments passed to "pluck".
      *
+     * @param null|array<array-key, int|string>|Closure|int|string $value
+     * @param null|array<array-key, int|string>|Closure|int|string $key
      * @return array{null|array<array-key, mixed>|Closure|int, null|array<array-key, mixed>|Closure|int}
      */
     protected static function explodePluckParameters(string|array|int|Closure|null $value, string|array|int|Closure|null $key): array
@@ -951,7 +1037,7 @@ class Arr
      *
      * @template TKey
      *
-     * @param array<TKey, array> $array
+     * @param array<TKey, array<int, mixed>> $array
      * @return array<TKey, mixed>
      */
     public static function mapSpread(array $array, callable $callback): array
@@ -965,6 +1051,9 @@ class Arr
 
     /**
      * Push an item onto the beginning of an array.
+     *
+     * @param array<array-key, mixed> $array
+     * @return array<array-key, mixed>
      */
     public static function prepend(array $array, mixed $value, mixed $key = null): array
     {
@@ -979,6 +1068,8 @@ class Arr
 
     /**
      * Get a value from the array, and remove it.
+     *
+     * @param array<array-key, mixed> $array
      */
     public static function pull(array &$array, string|int $key, mixed $default = null): mixed
     {
@@ -991,6 +1082,8 @@ class Arr
 
     /**
      * Convert the array into a query string.
+     *
+     * @param array<array-key, mixed> $array
      */
     public static function query(array $array): string
     {
@@ -1058,8 +1151,9 @@ class Arr
      *
      * If no key is given to the method, the entire array will be replaced.
      *
-     * @param-out ($key is null ? ($value is ArrayAccess ? ArrayAccess : array) : ($array is array ? array : ArrayAccess)) $array
-     * @return ($key is null ? ($value is ArrayAccess ? ArrayAccess : array) : array|ArrayAccess)
+     * @param array<array-key, mixed>|ArrayAccess<array-key, *> $array
+     * @param-out ($key is null ? ($value is ArrayAccess<array-key, *> ? ArrayAccess<array-key, *> : array<array-key, mixed>) : ($array is array ? array<array-key, mixed> : ArrayAccess<array-key, *>)) $array
+     * @return ($key is null ? ($value is ArrayAccess<array-key, *> ? ArrayAccess<array-key, *> : array<array-key, mixed>) : array<array-key, mixed>|ArrayAccess<array-key, *>)
      */
     public static function set(ArrayAccess|array &$array, string|int|float|null $key, mixed $value): ArrayAccess|array
     {
@@ -1079,6 +1173,7 @@ class Arr
             $result = static::set($nested, $path, $value);
 
             if (is_array($nested)) {
+                // @phpstan-ignore offsetAssign.valueType (writing back a modified array copy read from this offset on a star-projected ArrayAccess)
                 $array[$segment] = $nested;
             }
 
@@ -1117,7 +1212,9 @@ class Arr
     /**
      * Push an item into an array using "dot" notation.
      *
-     * @param-out ($array is array ? array : ArrayAccess) $array
+     * @param array<array-key, mixed>|ArrayAccess<array-key, *> $array
+     * @param-out ($array is array ? array<array-key, mixed> : ArrayAccess<array-key, *>) $array
+     * @return array<array-key, mixed>|ArrayAccess<array-key, *>
      */
     public static function push(ArrayAccess|array &$array, string|int|null $key, mixed ...$values): ArrayAccess|array
     {
@@ -1139,6 +1236,11 @@ class Arr
 
     /**
      * Shuffle the given array and return the result.
+     *
+     * @template TValue
+     *
+     * @param array<array-key, TValue> $array
+     * @return list<TValue>
      */
     public static function shuffle(array $array): array
     {
@@ -1147,6 +1249,11 @@ class Arr
 
     /**
      * Get the first item in the array, but only if exactly one item exists. Otherwise, throw an exception.
+     *
+     * @template TValue
+     *
+     * @param array<array-key, TValue> $array
+     * @return TValue
      *
      * @throws ItemNotFoundException
      * @throws MultipleItemsFoundException
@@ -1262,6 +1369,8 @@ class Arr
 
     /**
      * Get a string item from an array using "dot" notation.
+     *
+     * @param array<array-key, mixed>|ArrayAccess<array-key, *> $array
      *
      * @throws InvalidArgumentException
      */

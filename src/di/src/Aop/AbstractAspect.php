@@ -14,6 +14,8 @@ abstract class AbstractAspect implements AroundInterface
      * - 'App\Service\UserService::getUser' — specific method
      * - 'App\Service\*' — wildcard class matching
      * - 'App\Service\UserService::get*' — wildcard method matching
+     *
+     * @var array<int, string>
      */
     public array $classes = [];
 

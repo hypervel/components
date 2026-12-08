@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Container;
 
+use Hypervel\Contracts\Container\ContextualAttribute;
 use LogicException;
 use ReflectionAttribute;
 use ReflectionParameter;
@@ -24,7 +25,8 @@ use function is_object;
 readonly class ParameterRecipe
 {
     /**
-     * @param ReflectionAttribute[] $attributes
+     * @param list<ReflectionAttribute<object>> $attributes
+     * @param null|ReflectionAttribute<ContextualAttribute> $contextualAttribute
      */
     public function __construct(
         public string $name,

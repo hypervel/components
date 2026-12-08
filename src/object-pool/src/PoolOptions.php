@@ -41,6 +41,8 @@ final readonly class PoolOptions
 
     /**
      * Create normalized pool options from configuration.
+     *
+     * @param array<string, mixed> $options
      */
     public static function fromArray(array $options): self
     {
@@ -151,6 +153,8 @@ final readonly class PoolOptions
 
     /**
      * Read an integer option without accepting numeric strings or booleans.
+     *
+     * @param array<string, mixed> $options
      */
     private static function integerOption(array $options, string $name, int $default): int
     {
@@ -165,6 +169,8 @@ final readonly class PoolOptions
 
     /**
      * Read and normalize a finite duration option.
+     *
+     * @param array<string, mixed> $options
      */
     private static function durationOption(array $options, string $name, ?float $default): float
     {
@@ -185,6 +191,8 @@ final readonly class PoolOptions
 
     /**
      * Read and normalize a nullable finite duration option.
+     *
+     * @param array<string, mixed> $options
      */
     private static function nullableDurationOption(array $options, string $name, ?float $default): ?float
     {

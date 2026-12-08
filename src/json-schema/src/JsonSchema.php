@@ -60,6 +60,8 @@ class JsonSchema
 
     /**
      * Dynamically pass static methods to the schema instance.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public static function __callStatic(string $name, array $arguments): Type
     {

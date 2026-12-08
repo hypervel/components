@@ -54,6 +54,8 @@ class Encrypter implements EncrypterContract
 
     /**
      * The supported cipher algorithms and their properties.
+     *
+     * @var array<string, array{size: int, aead: bool}>
      */
     private static array $supportedCiphers = [
         'aes-128-cbc' => ['size' => 16, 'aead' => false],
@@ -235,6 +237,8 @@ class Encrypter implements EncrypterContract
     /**
      * Get the JSON array from the given payload.
      *
+     * @return array{iv: string, value: string, mac: string, tag?: string, ...}
+     *
      * @throws DecryptException
      */
     protected function getJsonPayload(string $payload): array
@@ -253,6 +257,8 @@ class Encrypter implements EncrypterContract
 
     /**
      * Verify that the encryption payload is valid.
+     *
+     * @phpstan-assert-if-true array{iv: string, value: string, mac: string, tag?: string, ...} $payload
      */
     protected function validPayload(mixed $payload): bool
     {
@@ -275,6 +281,8 @@ class Encrypter implements EncrypterContract
 
     /**
      * Determine if the MAC for the given payload is valid.
+     *
+     * @param array{iv: string, value: string, mac: string, ...} $payload
      */
     protected function validMac(array $payload): bool
     {
@@ -283,6 +291,8 @@ class Encrypter implements EncrypterContract
 
     /**
      * Determine if the MAC is valid for the given payload and key.
+     *
+     * @param array{iv: string, value: string, mac: string, ...} $payload
      */
     protected function validMacForKey(#[SensitiveParameter] array $payload, #[SensitiveParameter] string $key): bool
     {

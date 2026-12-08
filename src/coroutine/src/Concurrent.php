@@ -20,6 +20,9 @@ use function sprintf;
  */
 class Concurrent
 {
+    /**
+     * @var Channel<true>
+     */
     protected Channel $channel;
 
     public function __construct(
@@ -30,6 +33,8 @@ class Concurrent
 
     /**
      * Proxy isFull() and isEmpty() to the channel.
+     *
+     * @param array<array-key, mixed> $arguments
      *
      * @throws InvalidArgumentException When method is not supported
      */

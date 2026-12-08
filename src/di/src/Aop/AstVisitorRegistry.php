@@ -14,10 +14,13 @@ use function method_exists;
 /**
  * Registry of AST visitors used during proxy class generation.
  *
- * @mixin SplPriorityQueue
+ * @mixin SplPriorityQueue<string, int>
  */
 class AstVisitorRegistry
 {
+    /**
+     * @var null|SplPriorityQueue<string, int>
+     */
     protected static ?SplPriorityQueue $queue = null;
 
     /**
@@ -27,6 +30,8 @@ class AstVisitorRegistry
 
     /**
      * Delegate unknown static calls to the underlying priority queue.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public static function __callStatic(string $name, array $arguments): mixed
     {
@@ -60,6 +65,8 @@ class AstVisitorRegistry
 
     /**
      * Get the priority queue of registered visitors.
+     *
+     * @return SplPriorityQueue<string, int>
      */
     public static function getQueue(): SplPriorityQueue
     {

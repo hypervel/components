@@ -21,6 +21,8 @@ class ProxyDispatcher
 {
     /**
      * Dispatch an intercepted method through its aspect chain.
+     *
+     * @param array{keys?: array<string, mixed>, order?: list<string>, variadic?: string} $arguments
      */
     public static function dispatch(
         string $className,
@@ -44,6 +46,10 @@ class ProxyDispatcher
 
     /**
      * Reconstruct the arguments visible to the intercepted method.
+     *
+     * @param array<int, mixed> $fixed
+     * @param array<int, mixed> $variadic
+     * @return list<mixed>
      */
     public static function resolveArguments(int $count, array $fixed, array $variadic = []): array
     {
@@ -57,6 +63,9 @@ class ProxyDispatcher
 
     /**
      * Resolve one argument visible to the intercepted method.
+     *
+     * @param array<int, mixed> $fixed
+     * @param array<int, mixed> $variadic
      */
     public static function resolveArgument(int $count, array $fixed, array $variadic, int $position): mixed
     {
@@ -76,6 +85,9 @@ class ProxyDispatcher
 
     /**
      * Capture the positional variadic arguments visible to the original call.
+     *
+     * @param array<array-key, mixed> $arguments
+     * @return list<mixed>
      */
     public static function captureVariadicArguments(array &$arguments, int $limit, bool $byReference): array
     {

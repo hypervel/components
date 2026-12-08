@@ -11,7 +11,7 @@ use Hypervel\Support\Testing\Fakes\EventFake;
 use function in_array;
 
 /**
- * @method static \Closure createClassListener(array|string $listener, bool $wildcard = false)
+ * @method static \Closure createClassListener(array{class-string, string}|string $listener, bool $wildcard = false)
  * @method static TResult defer<TResult>((callable(): TResult) $callback, null|array<array-key, string> $events = null)
  * @method static ($halt is true ? mixed : null|array<int, mixed>) dispatch(object|string $event, mixed $payload = [], bool $halt = false)
  * @method static void flush(string $event)
@@ -20,8 +20,8 @@ use function in_array;
  * @method static void forget(string $event)
  * @method static void forgetPushed()
  * @method static array<int, \Closure> getListeners(string $eventName)
- * @method static array getObservers(string $eventName)
- * @method static array<array-key, array<int, null|array|callable|string>> getRawListeners()
+ * @method static array<int, \Closure> getObservers(string $eventName)
+ * @method static array<array-key, array<int, null|array{class-string|object, string}|object|string>> getRawListeners()
  * @method static bool hasListeners(string $eventName)
  * @method static bool hasMacro(string $name)
  * @method static bool hasWildcardListeners(string $eventName)

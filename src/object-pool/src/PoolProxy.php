@@ -51,6 +51,8 @@ class PoolProxy implements InvalidatesPool
 
     /**
      * Invoke a synchronous method on a borrowed object.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     protected function invoke(string $method, array $arguments): mixed
     {

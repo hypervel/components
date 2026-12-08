@@ -22,6 +22,7 @@ use function is_callable;
  *                                        Objects stored directly in context are shared by reference by default. Values implementing
  *                                        Hypervel\Context\ReplicableContext are copied via replicate(), while values implementing
  *                                        Hypervel\Context\NonCopyableContext are omitted.
+ * @return array<array-key, mixed>
  */
 function parallel(array $callables, int $concurrent = 0, bool|array $copyContext = false): array
 {
@@ -92,6 +93,8 @@ function go(callable $callable, bool|array $copyContext = false): int
 
 /**
  * Run callable in non-coroutine environment, all hook functions by Swoole only available in the callable.
+ *
+ * @param array{0: callable, ...<int, mixed>}|callable $callbacks
  */
 function run(callable|array $callbacks, int $flags = SWOOLE_HOOK_ALL): bool
 {

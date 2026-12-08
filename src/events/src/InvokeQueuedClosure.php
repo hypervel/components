@@ -14,6 +14,8 @@ class InvokeQueuedClosure
 {
     /**
      * Handle the event.
+     *
+     * @param array<int, mixed> $arguments
      */
     public function handle(SerializableClosure $closure, array $arguments): void
     {
@@ -22,6 +24,9 @@ class InvokeQueuedClosure
 
     /**
      * Handle a job failure.
+     *
+     * @param array<int, mixed> $arguments
+     * @param array<int, SerializableClosure> $catchCallbacks
      */
     public function failed(SerializableClosure $closure, array $arguments, array $catchCallbacks, Throwable $exception): void
     {

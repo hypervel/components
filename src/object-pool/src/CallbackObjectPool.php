@@ -6,6 +6,9 @@ namespace Hypervel\ObjectPool;
 
 use Closure;
 
+/**
+ * @extends ObjectPool<object>
+ */
 class CallbackObjectPool extends ObjectPool
 {
     protected Closure $createCallback;

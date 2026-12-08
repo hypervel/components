@@ -701,7 +701,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      *
      * @template TGroupKey of array-key|bool|null|UnitEnum|BaseStringable
      *
-     * @param array|(callable(TValue, TKey): (array<array-key, TGroupKey>|TGroupKey))|string $groupBy
+     * @param array<array-key, (callable(TValue, TKey): (array<array-key, TGroupKey>|TGroupKey))|string>|(callable(TValue, TKey): (array<array-key, TGroupKey>|TGroupKey))|string $groupBy
      * @return ($groupBy is array
      *  ? static<array-key, Collection<array-key, mixed>>
      *  : static<
@@ -796,6 +796,9 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
 
     /**
      * Index the requested keys using the same offsets as an eager collection.
+     *
+     * @param array<array-key, mixed> $keys
+     * @return array<array-key, true>
      */
     protected function keyLookup(array $keys): array
     {
@@ -2506,6 +2509,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      *
      * @param list<mixed> $values
      * @param list<array-key> $keys
+     * @return list<mixed>
      */
     protected function mapWithOriginalKeys(array $values, array $keys, callable $callback): array
     {

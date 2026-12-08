@@ -14,7 +14,7 @@ use Hypervel\Concurrency\ConcurrencyManager;
  * @method static \Hypervel\Concurrency\ConcurrencyManager extend(string $name, \Closure $callback)
  * @method static \Hypervel\Concurrency\ConcurrencyManager forgetInstance(array|string|null $name = null)
  * @method static string getDefaultInstance()
- * @method static array getInstanceConfig(string $name)
+ * @method static array<string, mixed> getInstanceConfig(string $name)
  * @method static mixed instance(string|null $name = null)
  * @method static void purge(string|null $name = null)
  * @method static ($tasks is \Closure ? array{0: TValue} : array<TKey, TValue>) run<TKey of array-key, TValue = mixed>(array<TKey, \Closure(): TValue>|\Closure(): TValue $tasks, \Carbon\CarbonInterval|int|null $timeout = null)

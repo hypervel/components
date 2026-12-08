@@ -158,6 +158,8 @@ class StdoutLogger implements StdoutLoggerInterface
 
     /**
      * Format a human-readable log line with timestamp, colored level tag and context tags.
+     *
+     * @param array<string, string> $tags
      */
     protected function getLineMessage(string $message, string $level = LogLevel::INFO, array $tags = []): string
     {
@@ -180,6 +182,9 @@ class StdoutLogger implements StdoutLoggerInterface
 
     /**
      * Format a structured JSON log line for log aggregators.
+     *
+     * @param array<string, string> $tags
+     * @param array<array-key, mixed> $context
      */
     protected function getJsonMessage(string $message, string $level, array $tags, array $context): string
     {
@@ -208,6 +213,8 @@ class StdoutLogger implements StdoutLoggerInterface
 
     /**
      * Encode a structured log entry without allowing user serializers to escape.
+     *
+     * @param array<string, mixed> $entry
      */
     protected function encodeJson(array $entry): ?string
     {
@@ -226,6 +233,8 @@ class StdoutLogger implements StdoutLoggerInterface
 
     /**
      * Interpolate context values into a message.
+     *
+     * @param array<array-key, mixed> $context
      */
     protected function interpolate(string $message, array $context): string
     {

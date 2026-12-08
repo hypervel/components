@@ -10,7 +10,7 @@ use SplQueue;
 /**
  * A singleton pool for reusing Channel instances.
  *
- * @extends SplQueue<Channel>
+ * @extends SplQueue<Channel<mixed>>
  */
 class Pool extends SplQueue
 {
@@ -26,6 +26,8 @@ class Pool extends SplQueue
 
     /**
      * Get a channel from the pool, or create a new one if empty.
+     *
+     * @return Channel<mixed>
      */
     public function get(): Channel
     {
@@ -34,6 +36,8 @@ class Pool extends SplQueue
 
     /**
      * Release a channel back to the pool.
+     *
+     * @param Channel<mixed> $channel
      */
     public function release(Channel $channel): void
     {

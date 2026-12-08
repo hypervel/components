@@ -9,7 +9,7 @@ use Hypervel\Engine\Channel;
 class Mutex
 {
     /**
-     * @var array<string, Channel>
+     * @var array<string, Channel<int>>
      */
     protected static array $channels = [];
 
