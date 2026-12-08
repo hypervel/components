@@ -70,7 +70,7 @@ class Skill
                 $diagnostic->position,
                 $diagnostic->endPosition,
                 $diagnostic->excerpt,
-            ));
+            ), $exception);
         } catch (ConversionException $exception) {
             throw new ConversionException(
                 "{$exception->getMessage()} in [{$file}]",

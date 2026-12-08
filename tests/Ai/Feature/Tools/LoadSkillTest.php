@@ -207,10 +207,13 @@ class LoadSkillTest extends TestCase
     {
         $path = $this->skill('pdf', "name: pdf\ndescription: Use when: handling PDFs.");
 
-        $this->expectException(ParseException::class);
-        $this->expectExceptionMessage(realpath($path) . '/SKILL.md');
-
-        (new LoadSkill([$this->skills]))->description();
+        try {
+            (new LoadSkill([$this->skills]))->description();
+            $this->fail('Expected ParseException for invalid skill frontmatter.');
+        } catch (ParseException $exception) {
+            $this->assertStringContainsString(realpath($path) . '/SKILL.md', $exception->getMessage());
+            $this->assertInstanceOf(ParseException::class, $exception->getPrevious());
+        }
     }
 
     public function testItIncludesTheFilePathWhenFrontmatterContainsUnsupportedYamlTags(): void
