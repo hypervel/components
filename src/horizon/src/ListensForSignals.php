@@ -5,9 +5,17 @@ declare(strict_types=1);
 namespace Hypervel\Horizon;
 
 use Hypervel\Coroutine\SignalRegistry;
+use Hypervel\Horizon\Contracts\Pausable;
+use Hypervel\Horizon\Contracts\Restartable;
+use Hypervel\Horizon\Contracts\Terminable;
 
 use function array_first;
 
+/**
+ * @phpstan-require-implements Pausable
+ * @phpstan-require-implements Restartable
+ * @phpstan-require-implements Terminable
+ */
 trait ListensForSignals
 {
     protected const array HANDLED_SIGNALS = [

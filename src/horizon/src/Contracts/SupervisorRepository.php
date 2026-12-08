@@ -11,11 +11,15 @@ interface SupervisorRepository
 {
     /**
      * Get the names of all the supervisors currently running.
+     *
+     * @return list<string>
      */
     public function names(): array;
 
     /**
      * Get information on all of the supervisors.
+     *
+     * @return array<int, stdClass>
      */
     public function all(): array;
 
@@ -26,6 +30,9 @@ interface SupervisorRepository
 
     /**
      * Get information on the given supervisors.
+     *
+     * @param array<int, string> $names
+     * @return array<int, stdClass>
      */
     public function get(array $names): array;
 
@@ -41,6 +48,8 @@ interface SupervisorRepository
 
     /**
      * Remove the supervisor information from storage.
+     *
+     * @param array<array-key, string>|string $names
      */
     public function forget(array|string $names): void;
 

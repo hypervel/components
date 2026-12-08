@@ -8,11 +8,16 @@ interface TagRepository
 {
     /**
      * Get the currently monitored tags.
+     *
+     * @return list<string>
      */
     public function monitoring(): array;
 
     /**
      * Return the tags which are being monitored.
+     *
+     * @param array<array-key, string> $tags
+     * @return array<array-key, string>
      */
     public function monitored(array $tags): array;
 
@@ -28,11 +33,15 @@ interface TagRepository
 
     /**
      * Store the tags for the given job.
+     *
+     * @param array<array-key, string> $tags
      */
     public function add(string $id, array $tags): void;
 
     /**
      * Store the tags for the given job temporarily.
+     *
+     * @param array<array-key, string> $tags
      */
     public function addTemporary(int $minutes, string $id, array $tags): void;
 
@@ -43,11 +52,15 @@ interface TagRepository
 
     /**
      * Get all of the job IDs for a given tag.
+     *
+     * @return list<string>
      */
     public function jobs(string $tag): array;
 
     /**
      * Paginate the job IDs for a given tag.
+     *
+     * @return array<int, string>
      */
     public function paginate(string $tag, int $startingAt = 0, int $limit = 25): array;
 
