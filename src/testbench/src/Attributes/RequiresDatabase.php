@@ -60,7 +60,6 @@ final class RequiresDatabase implements Actionable
     /**
      * Handle the attribute.
      *
-     * @param Closure(string, array<int, mixed>):void $action
      * @param null|Closure(ConnectionInterface):void $prepareDatabase called when the driver matches, before checking its version
      */
     public function handle(ApplicationContract $app, Closure $action, ?Closure $prepareDatabase = null): mixed
