@@ -17,6 +17,7 @@ use Hypervel\Foundation\Configuration\ConfigMutationTracker;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\View\Compilers\CompilerInterface;
 use RuntimeException;
+use Symfony\Component\Console\Command\Command as SymfonyCommand;
 
 use function array_intersect_key;
 use function array_key_exists;
@@ -50,26 +51,36 @@ abstract class ServiceProvider
 
     /**
      * All of the registered booting callbacks.
+     *
+     * @var list<Closure>
      */
     protected array $bootingCallbacks = [];
 
     /**
      * All of the registered booted callbacks.
+     *
+     * @var list<Closure>
      */
     protected array $bootedCallbacks = [];
 
     /**
      * The paths that should be published.
+     *
+     * @var array<string, array<string, string>>
      */
     public static array $publishes = [];
 
     /**
      * The paths that should be published by group.
+     *
+     * @var array<string, array<string, string>>
      */
     public static array $publishGroups = [];
 
     /**
      * The migration paths available for publishing.
+     *
+     * @var array<int, string>
      */
     protected static array $publishableMigrationPaths = [];
 
@@ -256,6 +267,8 @@ abstract class ServiceProvider
 
     /**
      * Register a view file namespace.
+     *
+     * @param array<array-key, string>|string $path
      */
     protected function loadViewsFrom(array|string $path, string $namespace): void
     {
@@ -274,6 +287,8 @@ abstract class ServiceProvider
 
     /**
      * Register the given view components with a custom prefix.
+     *
+     * @param array<array-key, string> $components
      */
     protected function loadViewComponentsAs(string $prefix, array $components): void
     {
@@ -310,6 +325,8 @@ abstract class ServiceProvider
 
     /**
      * Register database migration paths.
+     *
+     * @param array<array-key, string>|string $paths
      */
     protected function loadMigrationsFrom(array|string $paths): void
     {
@@ -336,6 +353,8 @@ abstract class ServiceProvider
 
     /**
      * Register migration paths to be published by the publish command.
+     *
+     * @param array<string, string> $paths
      */
     protected function publishesMigrations(array $paths, mixed $groups = null): void
     {
@@ -353,6 +372,8 @@ abstract class ServiceProvider
 
     /**
      * Register paths to be published by the publish command.
+     *
+     * @param array<string, string> $paths
      */
     protected function publishes(array $paths, mixed $groups = null): void
     {
@@ -377,6 +398,8 @@ abstract class ServiceProvider
 
     /**
      * Add a publish group / tag to the service provider.
+     *
+     * @param array<string, string> $paths
      */
     protected function addPublishGroup(string $group, array $paths): void
     {
@@ -392,6 +415,8 @@ abstract class ServiceProvider
 
     /**
      * Get the paths to publish.
+     *
+     * @return array<string, string>
      */
     public static function pathsToPublish(?string $provider = null, ?string $group = null): array
     {
@@ -409,6 +434,8 @@ abstract class ServiceProvider
      *
      * Returns null when no filter is specified, allowing caller to fall back to all paths.
      * Returns empty array when a filter is specified but not found.
+     *
+     * @return null|array<string, string>
      */
     protected static function pathsForProviderOrGroup(?string $provider, ?string $group): ?array
     {
@@ -429,6 +456,8 @@ abstract class ServiceProvider
 
     /**
      * Get the paths for the provider and group.
+     *
+     * @return array<string, string>
      */
     protected static function pathsForProviderAndGroup(string $provider, string $group): array
     {
@@ -441,6 +470,8 @@ abstract class ServiceProvider
 
     /**
      * Get the service providers available for publishing.
+     *
+     * @return list<string>
      */
     public static function publishableProviders(): array
     {
@@ -449,6 +480,8 @@ abstract class ServiceProvider
 
     /**
      * Get the migration paths available for publishing.
+     *
+     * @return array<int, string>
      */
     public static function publishableMigrationPaths(): array
     {
@@ -457,6 +490,8 @@ abstract class ServiceProvider
 
     /**
      * Get the groups available for publishing.
+     *
+     * @return list<string>
      */
     public static function publishableGroups(): array
     {
@@ -593,6 +628,8 @@ return [
      * Register the package's custom Artisan commands.
      *
      * The commands are added to every later console application the worker creates.
+     *
+     * @param array<array-key, string|SymfonyCommand> $commands
      */
     #[BootOnly]
     public function commands(array $commands): void

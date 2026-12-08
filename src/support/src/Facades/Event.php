@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Support\Facades;
 
+use Closure;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Testing\Fakes\EventFake;
@@ -11,7 +12,7 @@ use Hypervel\Support\Testing\Fakes\EventFake;
 use function in_array;
 
 /**
- * @method static \Closure createClassListener(array{class-string, string}|string $listener, bool $wildcard = false)
+ * @method static Closure createClassListener(array{class-string, string}|string $listener, bool $wildcard = false)
  * @method static TResult defer<TResult>((callable(): TResult) $callback, null|array<array-key, string> $events = null)
  * @method static ($halt is true ? mixed : null|array<int, mixed>) dispatch(object|string $event, mixed $payload = [], bool $halt = false)
  * @method static void flush(string $event)
@@ -19,15 +20,15 @@ use function in_array;
  * @method static void flushState()
  * @method static void forget(string $event)
  * @method static void forgetPushed()
- * @method static array<int, \Closure> getListeners(string $eventName)
- * @method static array<int, \Closure> getObservers(string $eventName)
+ * @method static array<int, Closure> getListeners(string $eventName)
+ * @method static array<int, Closure> getObservers(string $eventName)
  * @method static array<array-key, array<int, null|array{class-string|object, string}|object|string>> getRawListeners()
  * @method static bool hasListeners(string $eventName)
  * @method static bool hasMacro(string $name)
  * @method static bool hasWildcardListeners(string $eventName)
- * @method static void listen(array<array-key, string>|\Closure|\Hypervel\Events\QueuedClosure|string $events, null|array{class-string|object, string}|object|string $listener = null)
+ * @method static void listen(array<array-key, string>|Closure|\Hypervel\Events\QueuedClosure|string $events, null|array{class-string|object, string}|object|string $listener = null)
  * @method static void macro(string $name, callable|object $macro)
- * @method static \Closure makeListener(array{class-string|object, string}|object|string $listener, bool $wildcard = false)
+ * @method static Closure makeListener(array{class-string|object, string}|object|string $listener, bool $wildcard = false)
  * @method static void mixin(object $mixin, bool $replace = true)
  * @method static void observe(array<array-key, string>|string $events, array{class-string|object, string}|object|string $observer)
  * @method static void push(string $event, mixed $payload = [])
@@ -37,15 +38,15 @@ use function in_array;
  * @method static \Hypervel\Events\Dispatcher setTransactionManagerResolver((callable(): ?\Hypervel\Database\DatabaseTransactionsManager) $resolver)
  * @method static void subscribe(object|string $subscriber)
  * @method static mixed until(object|string $event, mixed $payload = [])
- * @method static void assertDispatched(\Closure|string $event, null|array<string, mixed>|callable|int $callback = null)
+ * @method static void assertDispatched(Closure|string $event, null|array<string, mixed>|callable|int $callback = null)
  * @method static void assertDispatchedOnce(string $event)
  * @method static void assertDispatchedTimes(string $event, int $times = 1)
- * @method static void assertListening(string $expectedEvent, array|string $expectedListener)
- * @method static void assertNotDispatched(\Closure|string $event, null|array<string, mixed>|callable $callback = null)
+ * @method static void assertListening(string $expectedEvent, array{class-string|object, string}|string $expectedListener)
+ * @method static void assertNotDispatched(Closure|string $event, null|array<string, mixed>|callable $callback = null)
  * @method static void assertNothingDispatched()
- * @method static \Hypervel\Support\Collection dispatched(string $event, null|array<string, mixed>|callable $callback = null)
- * @method static array dispatchedEvents()
- * @method static \Hypervel\Support\Testing\Fakes\EventFake except(array|string $eventsToDispatch)
+ * @method static \Hypervel\Support\Collection<int, array<int, mixed>> dispatched(string $event, null|array<string, mixed>|callable $callback = null)
+ * @method static array<string, array<int, array<int, mixed>>> dispatchedEvents()
+ * @method static \Hypervel\Support\Testing\Fakes\EventFake except(array<array-key, Closure|string>|string $eventsToDispatch)
  * @method static bool hasDispatched(string $event)
  *
  * @see \Hypervel\Events\Dispatcher
@@ -57,6 +58,8 @@ class Event extends Facade
      * Replace the bound instance with a fake.
      *
      * Swaps the resolved facade instance for the worker lifetime.
+     *
+     * @param array<array-key, Closure|string>|string $eventsToFake
      */
     #[TestsOnly]
     public static function fake(array|string $eventsToFake = []): EventFake
@@ -77,6 +80,8 @@ class Event extends Facade
      * Replace the bound instance with a fake that fakes all events except the given events.
      *
      * Swaps the resolved facade instance for the worker lifetime.
+     *
+     * @param array<array-key, string>|string $eventsToAllow
      */
     #[TestsOnly]
     public static function fakeExcept(array|string $eventsToAllow): EventFake
@@ -92,6 +97,8 @@ class Event extends Facade
      * Replace the bound instance with a fake during the given callable's execution.
      *
      * Swaps the resolved facade instance worker-wide until the callable returns.
+     *
+     * @param array<array-key, Closure|string> $eventsToFake
      */
     #[TestsOnly]
     public static function fakeFor(callable $callable, array $eventsToFake = []): mixed
@@ -114,6 +121,8 @@ class Event extends Facade
      * Replace the bound instance with a fake during the given callable's execution.
      *
      * Swaps the resolved facade instance worker-wide until the callable returns.
+     *
+     * @param array<array-key, string> $eventsToAllow
      */
     #[TestsOnly]
     public static function fakeExceptFor(callable $callable, array $eventsToAllow = []): mixed

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Support\Facades;
 
+use Closure;
 use Hypervel\Bus\BatchRepository;
 use Hypervel\Contracts\Bus\Dispatcher as BusDispatcherContract;
 use Hypervel\Foundation\Bus\PendingChain;
@@ -33,35 +34,35 @@ use function is_array;
  * @method static \Hypervel\Bus\Dispatcher withDispatchingAfterResponses()
  * @method static \Hypervel\Bus\Dispatcher withoutDispatchingAfterResponses()
  * @method static void assertBatchCount(int $count)
- * @method static void assertBatched(array|(callable(\Hypervel\Support\Testing\Fakes\PendingBatchFake): bool) $callback)
- * @method static void assertChained(array $expectedChain)
- * @method static void assertDispatched(\Closure|string $command, null|array<string, mixed>|callable|int $callback = null)
- * @method static void assertDispatchedAfterResponse(\Closure|string $command, null|array<string, mixed>|callable|int $callback = null)
- * @method static void assertDispatchedAfterResponseTimes(\Closure|string $command, int $times = 1)
- * @method static void assertDispatchedOnce(\Closure|string $command)
- * @method static void assertDispatchedSync(\Closure|string $command, null|array<string, mixed>|callable|int $callback = null)
- * @method static void assertDispatchedSyncTimes(\Closure|string $command, int $times = 1)
- * @method static void assertDispatchedTimes(\Closure|string $command, int $times = 1)
- * @method static void assertDispatchedWithoutChain(\Closure|string $command, null|array<string, mixed>|callable $callback = null)
- * @method static void assertNotDispatched(\Closure|string $command, null|array<string, mixed>|callable $callback = null)
- * @method static void assertNotDispatchedAfterResponse(\Closure|string $command, null|array<string, mixed>|callable $callback = null)
- * @method static void assertNotDispatchedSync(\Closure|string $command, null|array<string, mixed>|callable $callback = null)
+ * @method static void assertBatched(array<int, array<array-key, mixed>|object|string>|(callable(\Hypervel\Support\Testing\Fakes\PendingBatchFake): bool) $callback)
+ * @method static void assertChained(array<int, object|string> $expectedChain)
+ * @method static void assertDispatched(Closure|string $command, null|array<string, mixed>|callable|int $callback = null)
+ * @method static void assertDispatchedAfterResponse(Closure|string $command, null|array<string, mixed>|callable|int $callback = null)
+ * @method static void assertDispatchedAfterResponseTimes(Closure|string $command, int $times = 1)
+ * @method static void assertDispatchedOnce(Closure|string $command)
+ * @method static void assertDispatchedSync(Closure|string $command, null|array<string, mixed>|callable|int $callback = null)
+ * @method static void assertDispatchedSyncTimes(Closure|string $command, int $times = 1)
+ * @method static void assertDispatchedTimes(Closure|string $command, int $times = 1)
+ * @method static void assertDispatchedWithoutChain(Closure|string $command, null|array<string, mixed>|callable $callback = null)
+ * @method static void assertNotDispatched(Closure|string $command, null|array<string, mixed>|callable $callback = null)
+ * @method static void assertNotDispatchedAfterResponse(Closure|string $command, null|array<string, mixed>|callable $callback = null)
+ * @method static void assertNotDispatchedSync(Closure|string $command, null|array<string, mixed>|callable $callback = null)
  * @method static void assertNothingBatched()
  * @method static void assertNothingChained()
  * @method static void assertNothingDispatched()
  * @method static void assertNothingPlaced()
  * @method static \Hypervel\Support\Collection<int, \Hypervel\Support\Testing\Fakes\PendingBatchFake> batched((callable(\Hypervel\Support\Testing\Fakes\PendingBatchFake): bool) $callback)
- * @method static \Hypervel\Support\Testing\Fakes\ChainedBatchTruthTest chainedBatch((\Closure(\Hypervel\Bus\PendingBatch): bool) $callback)
- * @method static \Hypervel\Support\Collection dispatched(string $command, null|array<string, mixed>|callable $callback = null)
- * @method static \Hypervel\Support\Collection dispatchedAfterResponse(string $command, null|array<string, mixed>|callable $callback = null)
- * @method static array dispatchedBatches()
- * @method static \Hypervel\Support\Collection dispatchedSync(string $command, null|array<string, mixed>|callable $callback = null)
+ * @method static \Hypervel\Support\Testing\Fakes\ChainedBatchTruthTest chainedBatch((Closure(\Hypervel\Bus\PendingBatch): bool) $callback)
+ * @method static \Hypervel\Support\Collection<int, mixed> dispatched(string $command, null|array<string, mixed>|callable $callback = null)
+ * @method static \Hypervel\Support\Collection<int, mixed> dispatchedAfterResponse(string $command, null|array<string, mixed>|callable $callback = null)
+ * @method static array<int, \Hypervel\Support\Testing\Fakes\PendingBatchFake> dispatchedBatches()
+ * @method static \Hypervel\Support\Collection<int, mixed> dispatchedSync(string $command, null|array<string, mixed>|callable $callback = null)
  * @method static \Hypervel\Bus\Batch dispatchFakeBatch(string $name = '')
- * @method static \Hypervel\Support\Testing\Fakes\BusFake except(array|string $jobsToDispatch)
+ * @method static \Hypervel\Support\Testing\Fakes\BusFake except(array<array-key, Closure|string>|string $jobsToDispatch)
  * @method static bool hasDispatched(string $command)
  * @method static bool hasDispatchedAfterResponse(string $command)
  * @method static bool hasDispatchedSync(string $command)
- * @method static \Hypervel\Bus\Batch recordPendingBatch(\Hypervel\Bus\PendingBatch $pendingBatch)
+ * @method static \Hypervel\Bus\Batch recordPendingBatch(\Hypervel\Support\Testing\Fakes\PendingBatchFake $pendingBatch)
  * @method static \Hypervel\Support\Testing\Fakes\BusFake serializeAndRestore(bool $serializeAndRestore = true)
  *
  * @see \Hypervel\Bus\Dispatcher
@@ -73,6 +74,8 @@ class Bus extends Facade
      * Replace the bound instance with a fake.
      *
      * Swaps the resolved facade instance for the worker lifetime.
+     *
+     * @param array<array-key, Closure|string>|string $jobsToFake
      */
     #[TestsOnly]
     public static function fake(array|string $jobsToFake = [], ?BatchRepository $batchRepository = null): BusFake

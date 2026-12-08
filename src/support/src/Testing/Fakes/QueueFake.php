@@ -60,16 +60,22 @@ class QueueFake extends QueueManager implements Fake, Queue
 
     /**
      * The job types that should be intercepted instead of pushed to the queue.
+     *
+     * @var Collection<array-key, string>
      */
     protected Collection $jobsToFake;
 
     /**
      * The job types that should be pushed to the queue and not intercepted.
+     *
+     * @var Collection<array-key, string>
      */
     protected Collection $jobsToBeQueued;
 
     /**
      * All of the jobs that have been pushed.
+     *
+     * @var array<string, list<array{uuid: string, job: mixed, queue: ?string, data: mixed, createdAt: int, delay: null|DateInterval|DateTimeInterface|int}>>
      */
     protected array $jobs = [];
 
@@ -89,6 +95,8 @@ class QueueFake extends QueueManager implements Fake, Queue
 
     /**
      * All of the jobs that have been marked as reserved.
+     *
+     * @var array<string, list<array{uuid: string, job: mixed, queue: ?string, createdAt: int}>>
      */
     protected array $reserved = [];
 
@@ -113,6 +121,8 @@ class QueueFake extends QueueManager implements Fake, Queue
 
     /**
      * Create a new fake queue instance.
+     *
+     * @param array<array-key, string>|string $jobsToFake
      */
     public function __construct(Container $app, array|string $jobsToFake = [], ?FactoryContract $queue = null)
     {
@@ -126,6 +136,7 @@ class QueueFake extends QueueManager implements Fake, Queue
     /**
      * Specify the jobs that should be queued instead of faked.
      *
+     * @param array<array-key, string>|string $jobsToBeQueued
      * @return $this
      */
     public function except(array|string $jobsToBeQueued): static
@@ -213,6 +224,7 @@ class QueueFake extends QueueManager implements Fake, Queue
     /**
      * Assert if a job was pushed with chained jobs based on a truth-test callback.
      *
+     * @param array<int, object|string> $expectedChain
      * @param null|array<string, mixed>|callable $callback
      */
     public function assertPushedWithChain(string $job, array $expectedChain = [], callable|array|null $callback = null): void
@@ -250,6 +262,7 @@ class QueueFake extends QueueManager implements Fake, Queue
     /**
      * Assert if a job was pushed with chained jobs based on a truth-test callback.
      *
+     * @param array<int, object|string> $expectedChain
      * @param null|array<string, mixed>|callable $callback
      */
     protected function assertPushedWithChainOfObjects(string $job, array $expectedChain, callable|array|null $callback): void
@@ -264,6 +277,7 @@ class QueueFake extends QueueManager implements Fake, Queue
     /**
      * Assert if a job was pushed with chained jobs based on a truth-test callback.
      *
+     * @param array<int, object|string> $expectedChain
      * @param null|array<string, mixed>|callable $callback
      */
     protected function assertPushedWithChainOfClasses(string $job, array $expectedChain, callable|array|null $callback): void
@@ -302,6 +316,8 @@ class QueueFake extends QueueManager implements Fake, Queue
 
     /**
      * Determine if the given chain is entirely composed of objects.
+     *
+     * @param array<int, object|string> $chain
      */
     protected function isChainOfObjects(array $chain): bool
     {
@@ -354,6 +370,7 @@ class QueueFake extends QueueManager implements Fake, Queue
      * Get all of the jobs matching a truth-test callback.
      *
      * @param null|array<string, mixed>|callable $callback
+     * @return Collection<int, mixed>
      */
     public function pushed(string $job, callable|array|null $callback = null): Collection
     {
@@ -385,6 +402,8 @@ class QueueFake extends QueueManager implements Fake, Queue
 
     /**
      * Get all of the jobs by listener class, passing an optional truth-test callback.
+     *
+     * @return Collection<int, mixed>
      */
     public function listenersPushed(string $listenerClass, ?callable $callback = null): Collection
     {
@@ -552,6 +571,7 @@ class QueueFake extends QueueManager implements Fake, Queue
     /**
      * Map an array of jobs to a collection of inspected jobs.
      *
+     * @param array<string, list<array{uuid: string, job: mixed, queue: ?string, createdAt: int, ...}>> $jobs
      * @return Collection<int, InspectedJob>
      */
     protected function inspectJobs(array $jobs): Collection
@@ -582,6 +602,8 @@ class QueueFake extends QueueManager implements Fake, Queue
 
     /**
      * Get pushed jobs classified by their delay.
+     *
+     * @return array<string, list<array{uuid: string, job: mixed, queue: ?string, data: mixed, createdAt: int, delay: null|DateInterval|DateTimeInterface|int}>>
      */
     protected function pushedJobsWithDelay(bool $delayed): array
     {
@@ -790,6 +812,8 @@ class QueueFake extends QueueManager implements Fake, Queue
      * Push an array of jobs onto the fake, or onto the given connection for jobs that are not faked.
      *
      * @internal
+     *
+     * @param array<array-key, object|string> $jobs
      */
     public function bulkToConnection(?string $connection, array $jobs, mixed $data = '', UnitEnum|string|null $queue = null): mixed
     {
@@ -808,6 +832,8 @@ class QueueFake extends QueueManager implements Fake, Queue
 
     /**
      * Get the jobs that have been pushed.
+     *
+     * @return array<string, list<array{uuid: string, job: mixed, queue: ?string, data: mixed, createdAt: int, delay: null|DateInterval|DateTimeInterface|int}>>
      */
     public function pushedJobs(): array
     {
@@ -916,6 +942,8 @@ class QueueFake extends QueueManager implements Fake, Queue
 
     /**
      * Override the QueueManager to prevent circular dependency.
+     *
+     * @param array<array-key, mixed> $parameters
      *
      * @throws BadMethodCallException
      */

@@ -203,6 +203,8 @@ class Lottery
      *
      * The sequence factory persists in a static property for the worker
      * lifetime and affects every subsequent lottery result.
+     *
+     * @param array<int, bool> $sequence
      */
     #[TestsOnly]
     public static function fix(array $sequence, ?callable $whenMissing = null): void
@@ -215,6 +217,8 @@ class Lottery
      *
      * The sequence factory persists in a static property for the worker
      * lifetime and affects every subsequent lottery result.
+     *
+     * @param array<int, bool> $sequence
      */
     #[TestsOnly]
     public static function forceResultWithSequence(array $sequence, ?callable $whenMissing = null): void

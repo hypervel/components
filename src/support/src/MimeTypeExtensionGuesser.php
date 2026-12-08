@@ -3573,6 +3573,11 @@ class MimeTypeExtensionGuesser
         'zz' => ['application/zlib'],
     ];
 
+    /**
+     * Guess the file extensions for the given MIME type.
+     *
+     * @return list<string>
+     */
     public function guessExtensions(string $mimeType): array
     {
         return static::MAP[$mimeType] ?? [];
@@ -3583,6 +3588,11 @@ class MimeTypeExtensionGuesser
         return static::MAP[$mimeType][0] ?? null;
     }
 
+    /**
+     * Guess the MIME types for the given file extension.
+     *
+     * @return list<string>
+     */
     public function guessMimeTypes(string $extension): array
     {
         return static::REVERSE_MAP[$extension] ?? [];

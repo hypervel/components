@@ -48,6 +48,8 @@ class Pluralizer
 
     /**
      * Get the plural form of an English word.
+     *
+     * @param array<array-key, mixed>|Countable|int $count
      */
     public static function plural(string $value, array|Countable|int $count = 2): string
     {

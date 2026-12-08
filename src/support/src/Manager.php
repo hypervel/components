@@ -213,6 +213,8 @@ abstract class Manager
 
     /**
      * Dynamically call the default driver instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

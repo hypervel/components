@@ -244,6 +244,8 @@ class QueueConnectionFake implements Queue
 
     /**
      * Forward other calls to the queue fake.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

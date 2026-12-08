@@ -36,6 +36,8 @@ class DotenvManager
      *
      * Loaded values and the one-shot cache persist for the worker lifetime
      * and affect every subsequent request.
+     *
+     * @param array<int, string> $paths
      */
     #[BootOnly]
     public static function load(array $paths, ?string $name = null): void
@@ -56,6 +58,8 @@ class DotenvManager
      *
      * Loaded values and the one-shot cache persist for the worker lifetime
      * and affect every subsequent request.
+     *
+     * @param array<int, string> $paths
      */
     #[BootOnly]
     public static function safeLoad(array $paths, ?string $name = null): void
@@ -77,6 +81,8 @@ class DotenvManager
      *
      * Reloading mutates process-global environment values observed by every
      * concurrent and subsequent request in the worker.
+     *
+     * @param array<int, string> $paths
      */
     #[BootOnly]
     public static function reload(array $paths, ?string $name = null): void
@@ -93,6 +99,8 @@ class DotenvManager
 
     /**
      * Create a Dotenv instance using Env's repository.
+     *
+     * @param array<int, string> $paths
      */
     protected static function createDotenv(array $paths, ?string $name = null): Dotenv
     {

@@ -29,11 +29,15 @@ abstract class MultipleInstanceManager
 
     /**
      * The array of resolved instances.
+     *
+     * @var array<string, mixed>
      */
     protected array $instances = [];
 
     /**
      * The registered custom instance creators.
+     *
+     * @var array<string, Closure>
      */
     protected array $customCreators = [];
 
@@ -67,6 +71,8 @@ abstract class MultipleInstanceManager
 
     /**
      * Get the instance specific configuration.
+     *
+     * @return array<string, mixed>
      */
     abstract public function getInstanceConfig(string $name): array;
 
@@ -127,6 +133,8 @@ abstract class MultipleInstanceManager
 
     /**
      * Call a custom instance creator.
+     *
+     * @param array<string, mixed> $config
      */
     protected function callCustomCreator(array $config): mixed
     {
@@ -140,6 +148,7 @@ abstract class MultipleInstanceManager
      * already hold a reference to the forgotten instance and next resolution
      * will rebuild.
      *
+     * @param null|array<array-key, string>|string $name
      * @return $this
      */
     #[BootOrTestsOnly(whenShared: true)]
@@ -217,6 +226,8 @@ abstract class MultipleInstanceManager
 
     /**
      * Dynamically call the default instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

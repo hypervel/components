@@ -23,6 +23,7 @@ class PendingBatchFake extends PendingBatch
      * Create a new pending batch instance.
      *
      * @param BusFake $bus the fake bus instance
+     * @param Collection<array-key, mixed> $jobs
      */
     public function __construct(
         protected BusFake $bus,
@@ -49,6 +50,8 @@ class PendingBatchFake extends PendingBatch
 
     /**
      * Determine if the jobs in the batch match the given jobs.
+     *
+     * @param array<int, array<array-key, mixed>|object|string> $expectedJobs
      */
     public function hasJobs(array $expectedJobs): bool
     {

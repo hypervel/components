@@ -21,9 +21,9 @@ function dispatch(Dispatcher $dispatcher, DispatcherContract $contract, bool $ha
 
 function fake(): void
 {
-    assertType('Hypervel\Support\Collection', Event::dispatched('event'));
+    assertType('Hypervel\Support\Collection<int, list<mixed>>', Event::dispatched('event'));
     assertType('bool', Event::hasDispatched('event'));
-    assertType('array', Event::dispatchedEvents());
+    assertType('array<string, list<list<mixed>>>', Event::dispatchedEvents());
     assertType('Hypervel\Support\Testing\Fakes\EventFake', Event::except('event'));
     assertType('null', Event::assertDispatched('event'));
 }

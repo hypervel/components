@@ -138,6 +138,8 @@ class Str
 
     /**
      * Translate the given message and get a new stringable object.
+     *
+     * @param array<array-key, mixed> $replace
      */
     public static function trans(string $key, array $replace = [], ?string $locale = null): Stringable
     {
@@ -392,6 +394,8 @@ class Str
 
     /**
      * Get the plural form of an English word with the count prepended.
+     *
+     * @param array<array-key, mixed>|Countable|int $count
      */
     public static function counted(string $value, int|array|Countable $count): string
     {
@@ -790,6 +794,7 @@ class Str
     /**
      * Convert GitHub flavored Markdown into HTML.
      *
+     * @param array<string, mixed> $options
      * @param ExtensionInterface[] $extensions
      * @return ($string is '' ? '' : string)
      */
@@ -811,6 +816,7 @@ class Str
     /**
      * Convert inline Markdown into HTML.
      *
+     * @param array<string, mixed> $options
      * @param ExtensionInterface[] $extensions
      * @return ($string is '' ? '' : string)
      */
@@ -902,6 +908,8 @@ class Str
 
     /**
      * Get the string matching the given pattern.
+     *
+     * @return Collection<int, string>
      */
     public static function matchAll(string $pattern, string $subject): Collection
     {
@@ -972,6 +980,8 @@ class Str
 
     /**
      * Get the plural form of an English word.
+     *
+     * @param array<array-key, mixed>|Countable|int $count
      */
     public static function plural(string $value, int|array|Countable $count = 2, bool $prependCount = false): string
     {
@@ -984,6 +994,8 @@ class Str
 
     /**
      * Pluralize the last word of an English, studly caps case string.
+     *
+     * @param array<array-key, mixed>|Countable|int $count
      */
     public static function pluralStudly(string $value, int|array|Countable $count = 2): string
     {
@@ -996,6 +1008,8 @@ class Str
 
     /**
      * Pluralize the last word of an English, Pascal caps case string.
+     *
+     * @param array<array-key, mixed>|Countable|int $count
      */
     public static function pluralPascal(string $value, int|array|Countable $count = 2): string
     {
@@ -1353,7 +1367,7 @@ class Str
      * Replace the patterns matching the given regular expression.
      *
      * @param string|string[] $pattern
-     * @param (Closure(array): string)|string|string[] $replace
+     * @param (Closure(array<array-key, string>): string)|string|string[] $replace
      * @param string|string[] $subject
      * @return ($subject is array ? null|string[] : null|string)
      */

@@ -12,7 +12,7 @@ function queue(): void
 {
     assertType('null', Queue::assertPushed('FooJob'));
     assertType('null', Queue::assertNothingPushed());
-    assertType('Hypervel\Support\Collection', Queue::pushed('FooJob'));
+    assertType('Hypervel\Support\Collection<int, mixed>', Queue::pushed('FooJob'));
     assertType('bool', Queue::hasPushed('FooJob'));
 }
 

@@ -77,6 +77,8 @@ class ViewErrorBag implements Countable, Stringable, Transient
 
     /**
      * Dynamically call methods on the default bag.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

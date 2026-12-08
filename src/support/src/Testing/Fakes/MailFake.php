@@ -12,6 +12,7 @@ use Hypervel\Contracts\Mail\Mailable;
 use Hypervel\Contracts\Mail\Mailer;
 use Hypervel\Contracts\Mail\MailQueue;
 use Hypervel\Contracts\Queue\ShouldQueue;
+use Hypervel\Contracts\Support\Htmlable;
 use Hypervel\Mail\Mailables\Address;
 use Hypervel\Mail\MailManager;
 use Hypervel\Mail\PendingMail;
@@ -45,11 +46,15 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
 
     /**
      * All of the mailables that have been sent.
+     *
+     * @var list<Mailable>
      */
     protected array $mailables = [];
 
     /**
      * All of the mailables that have been queued.
+     *
+     * @var list<Mailable>
      */
     protected array $queuedMailables = [];
 
@@ -63,6 +68,8 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
 
     /**
      * Assert if a mailable was sent based on a truth-test callback.
+     *
+     * @param null|array<array-key, string>|callable|int|string $callback
      */
     public function assertSent(Closure|string $mailable, array|callable|int|string|null $callback = null): void
     {
@@ -131,6 +138,8 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
 
     /**
      * Determine if a mailable was not sent based on a truth-test callback.
+     *
+     * @param null|array<array-key, string>|callable|string $callback
      */
     public function assertNotSent(Closure|string $mailable, array|callable|string|null $callback = null): void
     {
@@ -180,6 +189,8 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
 
     /**
      * Assert if a mailable was queued based on a truth-test callback.
+     *
+     * @param null|array<array-key, string>|callable|int|string $callback
      */
     public function assertQueued(Closure|string $mailable, array|callable|int|string|null $callback = null): void
     {
@@ -237,6 +248,8 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
 
     /**
      * Determine if a mailable was not queued based on a truth-test callback.
+     *
+     * @param null|array<array-key, string>|callable|string $callback
      */
     public function assertNotQueued(Closure|string $mailable, array|callable|string|null $callback = null): void
     {
@@ -321,6 +334,8 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
 
     /**
      * Get all of the mailables matching a truth-test callback.
+     *
+     * @return Collection<int, Mailable>
      */
     public function sent(Closure|string $mailable, ?callable $callback = null): Collection
     {
@@ -345,6 +360,8 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
 
     /**
      * Get all of the queued mailables matching a truth-test callback.
+     *
+     * @return Collection<int, Mailable>
      */
     public function queued(Closure|string $mailable, ?callable $callback = null): Collection
     {
@@ -369,6 +386,8 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
 
     /**
      * Get all of the mailed mailables for a given type.
+     *
+     * @return Collection<int, Mailable>
      */
     protected function mailablesOf(string $type): Collection
     {
@@ -377,6 +396,8 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
 
     /**
      * Get all of the mailed mailables for a given type.
+     *
+     * @return Collection<int, Mailable>
      */
     protected function queuedMailablesOf(string $type): Collection
     {
@@ -501,6 +522,8 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
 
     /**
      * Send a new message using a view.
+     *
+     * @param array<array-key, null|Closure|Htmlable|string>|Mailable|string $view
      */
     protected function sendMail(array|Mailable|string $view, bool $shouldQueue = false): mixed
     {
@@ -574,6 +597,11 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
 
     /**
      * Infer mailable class using reflection if a typehinted closure is passed to assertion.
+     *
+     * @template TCallback of array<array-key, string>|callable|int|string|null
+     *
+     * @param TCallback $callback
+     * @return array{string, Closure|TCallback}
      */
     protected function prepareMailableAndCallback(Closure|string $mailable, array|callable|int|string|null $callback): array
     {
@@ -620,6 +648,8 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
 
     /**
      * Handle dynamic method calls to the mailer.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

@@ -17,6 +17,7 @@ use Hypervel\Support\Traits\Dumpable;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Support\Traits\Tappable;
 use JsonSerializable;
+use League\CommonMark\Extension\ExtensionInterface;
 use Stringable as BaseStringable;
 
 use function array_merge;
@@ -40,6 +41,9 @@ use function str_repeat;
 use function strip_tags;
 use function strtr;
 
+/**
+ * @implements ArrayAccess<int, string>
+ */
 class Stringable implements JsonSerializable, ArrayAccess, BaseStringable, Transient
 {
     use Conditionable;
@@ -118,6 +122,8 @@ class Stringable implements JsonSerializable, ArrayAccess, BaseStringable, Trans
 
     /**
      * Remove the given string if it exists at the start of the current string.
+     *
+     * @param array<array-key, string>|string $needle
      */
     public function chopStart(string|array $needle): static
     {
@@ -126,6 +132,8 @@ class Stringable implements JsonSerializable, ArrayAccess, BaseStringable, Trans
 
     /**
      * Remove the given string if it exists at the end of the current string.
+     *
+     * @param array<array-key, string>|string $needle
      */
     public function chopEnd(string|array $needle): static
     {
@@ -222,6 +230,8 @@ class Stringable implements JsonSerializable, ArrayAccess, BaseStringable, Trans
 
     /**
      * Get the plural form of an English word with the count prepended.
+     *
+     * @param array<array-key, mixed>|Countable|int $count
      */
     public function counted(int|array|Countable $count): static
     {
@@ -352,6 +362,8 @@ class Stringable implements JsonSerializable, ArrayAccess, BaseStringable, Trans
 
     /**
      * Determine if a given value is a valid URL.
+     *
+     * @param array<array-key, string> $protocols
      */
     public function isUrl(array $protocols = []): bool
     {
@@ -442,6 +454,9 @@ class Stringable implements JsonSerializable, ArrayAccess, BaseStringable, Trans
 
     /**
      * Convert GitHub flavored Markdown into HTML.
+     *
+     * @param array<string, mixed> $options
+     * @param ExtensionInterface[] $extensions
      */
     public function markdown(array $options = [], array $extensions = []): static
     {
@@ -450,6 +465,9 @@ class Stringable implements JsonSerializable, ArrayAccess, BaseStringable, Trans
 
     /**
      * Convert inline Markdown into HTML.
+     *
+     * @param array<string, mixed> $options
+     * @param ExtensionInterface[] $extensions
      */
     public function inlineMarkdown(array $options = [], array $extensions = []): static
     {
@@ -484,6 +502,8 @@ class Stringable implements JsonSerializable, ArrayAccess, BaseStringable, Trans
 
     /**
      * Get the string matching the given pattern.
+     *
+     * @return Collection<int, string>
      */
     public function matchAll(string $pattern): Collection
     {
@@ -550,6 +570,8 @@ class Stringable implements JsonSerializable, ArrayAccess, BaseStringable, Trans
 
     /**
      * Get the plural form of an English word.
+     *
+     * @param array<array-key, mixed>|Countable|int $count
      */
     public function plural(int|array|Countable $count = 2, bool $prependCount = false): static
     {
@@ -558,6 +580,8 @@ class Stringable implements JsonSerializable, ArrayAccess, BaseStringable, Trans
 
     /**
      * Pluralize the last word of an English, studly caps case string.
+     *
+     * @param array<array-key, mixed>|Countable|int $count
      */
     public function pluralStudly(int|array|Countable $count = 2): static
     {
@@ -566,6 +590,8 @@ class Stringable implements JsonSerializable, ArrayAccess, BaseStringable, Trans
 
     /**
      * Pluralize the last word of an English, Pascal caps case string.
+     *
+     * @param array<array-key, mixed>|Countable|int $count
      */
     public function pluralPascal(int|array|Countable $count = 2): static
     {
@@ -670,7 +696,8 @@ class Stringable implements JsonSerializable, ArrayAccess, BaseStringable, Trans
     /**
      * Replace the patterns matching the given regular expression.
      *
-     * @param Closure|string|string[] $replace
+     * @param array<array-key, string>|string $pattern
+     * @param (Closure(array<array-key, string>): string)|string|string[] $replace
      */
     public function replaceMatches(array|string $pattern, Closure|array|string $replace, int $limit = -1): static
     {
@@ -683,6 +710,8 @@ class Stringable implements JsonSerializable, ArrayAccess, BaseStringable, Trans
 
     /**
      * Parse input from a string to a collection, according to a format.
+     *
+     * @return Collection<int, mixed>
      */
     public function scan(string $format): Collection
     {
@@ -855,6 +884,8 @@ class Stringable implements JsonSerializable, ArrayAccess, BaseStringable, Trans
 
     /**
      * Swap multiple keywords in a string with other keywords.
+     *
+     * @param array<string, string> $map
      */
     public function swap(array $map): static
     {

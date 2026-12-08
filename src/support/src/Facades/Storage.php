@@ -111,6 +111,8 @@ class Storage extends Facade
      *
      * Swaps a cached filesystem disk on the shared filesystem manager for
      * the worker lifetime.
+     *
+     * @param array<string, mixed> $config
      */
     #[TestsOnly]
     public static function fake(UnitEnum|string|null $disk = null, array $config = []): LocalFilesystemAdapter
@@ -153,6 +155,8 @@ class Storage extends Facade
      *
      * Swaps a cached filesystem disk on the shared filesystem manager for
      * the worker lifetime.
+     *
+     * @param array<string, mixed> $config
      */
     #[TestsOnly]
     public static function persistentFake(UnitEnum|string|null $disk = null, array $config = []): LocalFilesystemAdapter
@@ -185,6 +189,9 @@ class Storage extends Facade
 
     /**
      * Assemble the configuration of the given disk.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
      */
     protected static function buildDiskConfiguration(string $disk, array $config, string $root): array
     {

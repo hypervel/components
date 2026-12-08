@@ -12,7 +12,7 @@ use Hypervel\Concurrency\ConcurrencyManager;
  * @method static \Hypervel\Concurrency\SyncDriver createSyncDriver()
  * @method static \Hypervel\Contracts\Concurrency\Driver driver(\UnitEnum|string|null $name = null)
  * @method static \Hypervel\Concurrency\ConcurrencyManager extend(string $name, \Closure $callback)
- * @method static \Hypervel\Concurrency\ConcurrencyManager forgetInstance(array|string|null $name = null)
+ * @method static \Hypervel\Concurrency\ConcurrencyManager forgetInstance(null|array<array-key, string>|string $name = null)
  * @method static string getDefaultInstance()
  * @method static array<string, mixed> getInstanceConfig(string $name)
  * @method static mixed instance(string|null $name = null)

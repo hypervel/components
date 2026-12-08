@@ -26,7 +26,7 @@ class ValidatedInput implements ValidatedData
     /**
      * Create a new validated input container.
      *
-     * @param array $input the underlying input
+     * @param array<array-key, mixed> $input the underlying input
      */
     public function __construct(
         protected array $input
@@ -35,6 +35,8 @@ class ValidatedInput implements ValidatedData
 
     /**
      * Merge the validated input with the given array of additional data.
+     *
+     * @param array<array-key, mixed> $items
      */
     public function merge(array $items): static
     {
@@ -69,6 +71,8 @@ class ValidatedInput implements ValidatedData
 
     /**
      * Get the keys for all of the input.
+     *
+     * @return list<array-key>
      */
     public function keys(): array
     {
