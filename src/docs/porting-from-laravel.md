@@ -581,7 +581,7 @@ Remote attachments share the HTTP client's destination checks instead of `Untrus
 
 Tools that throw to tell the model why they failed only pass that message along when `app.debug` is enabled; in production the model receives a generic failure such as `The tool call failed.` Return the explanation as the tool's result instead. See [handling tool failures](/docs/{{version}}/ai-sdk#handling-tool-failures).
 
-Skill definitions in `resources/skills` are cached across requests. If your application changes them at runtime, use a closure or an uncached directory, or set `ai.skills.cached_paths` to `[]`. See [skills](/docs/{{version}}/ai-sdk#skills).
+Skill definitions in `resources/skills` are cached across requests. If your application changes them at runtime, use a closure or an uncached directory, or set `ai.skills.cached_paths` to `[]`. `Skill::fromDirectory()` parses `SKILL.md` frontmatter with `hypervel/yaml` (YAML 1.2 core schema) instead of `symfony/yaml`, so update catch blocks expecting `Symfony\Component\Yaml\Exception\ParseException` to handle `Hypervel\Yaml\Exceptions\ParseException`, `ConversionException`, and `DepthLimitException`. See [skills](/docs/{{version}}/ai-sdk#skills).
 
 Existing conversation data needs a schema migration. Compare column types and indexes with Hypervel's migration, add the approval claim and replay columns, and resolve messages whose conversations no longer exist before adding the foreign key. See [migrating conversation data](/docs/{{version}}/ai-sdk#migrating-conversation-data).
 
@@ -611,6 +611,8 @@ MCP servers do not negotiate protocol revision `2025-03-26`. Clients limited to 
 Reformat `LastModified` attribute values as complete date-times with seconds and a timezone, such as `2025-01-12T15:00:58Z`. Other ISO 8601 representations accepted by Laravel are rejected to keep responses compatible with TypeScript-SDK clients. See [resource annotations](/docs/{{version}}/mcp#resource-annotations).
 
 If subclasses redeclare protected properties, use `mixed` for `JsonRpcException::$data` and `?Hypervel\Mcp\Client\Transport\StdioInput` for the client `StdioTransport::$input`. Error data preserves all JSON values, and stdio uses a live input queue so notifications can be sent without waiting for the next request.
+
+`SKILL.md` frontmatter is parsed and emitted with `hypervel/yaml` (YAML 1.2 core schema) instead of `symfony/yaml`, so unquoted dates and timestamps remain verbatim strings instead of being normalized through `DateTime`, and `InlineSkill` omits unnecessary quotes on plain descriptions, which changes rendered `SKILL.md` SHA-256 digests compared to Laravel MCP. See [skills](/docs/{{version}}/mcp#skills).
 
 <a name="saloon"></a>
 ### Saloon
