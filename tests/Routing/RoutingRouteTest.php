@@ -1129,6 +1129,24 @@ class RoutingRouteTest extends TestCase
         $this->assertSame('dragon', $router->dispatch(Request::create('foo/Dragon', 'GET'))->getContent());
     }
 
+    public function testRouteCallableBinding(): void
+    {
+        $router = $this->getRouter();
+        $router->get('array/{bar}', ['middleware' => SubstituteBindings::class, 'uses' => fn (string $name): string => $name]);
+        $router->get('invokable/{baz}', ['middleware' => SubstituteBindings::class, 'uses' => fn (string $name): string => $name]);
+
+        $router->bind('bar', [new RouteBindingStub, 'find']);
+        $router->bind('baz', new class {
+            public function __invoke(string $value): string
+            {
+                return strtoupper($value);
+            }
+        });
+
+        $this->assertSame('dragon', $router->dispatch(Request::create('array/Dragon', 'GET'))->getContent());
+        $this->assertSame('DRAGON', $router->dispatch(Request::create('invokable/Dragon', 'GET'))->getContent());
+    }
+
     public function testMiddlewarePrioritySorting(): void
     {
         $middleware = [

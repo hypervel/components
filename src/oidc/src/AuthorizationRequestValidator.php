@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Oidc;
 
+use Hypervel\Contracts\Routing\Registrar;
 use Hypervel\Contracts\Routing\UrlGenerator;
 use Hypervel\Passport\Client;
-use Hypervel\Routing\Router;
 use League\OAuth2\Server\Exception\OAuthServerException;
 
 use function array_any;
@@ -27,7 +27,7 @@ class AuthorizationRequestValidator
         protected ClaimResolver $claims,
         protected IdTokenValidator $tokens,
         protected UrlGenerator $urls,
-        protected Router $router,
+        protected Registrar $router,
     ) {
     }
 

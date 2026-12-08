@@ -35,19 +35,7 @@ use function str_contains;
 use function trim;
 
 /**
- * @phpstan-type CompiledRouteAttributes array{
- *     methods: array<array-key, string>,
- *     uri: string,
- *     action: array<string, mixed>,
- *     fallback: bool,
- *     defaults: array<string, mixed>,
- *     wheres: array<string, string>,
- *     bindingFields: array<string, string>,
- *     lockSeconds?: ?int,
- *     waitSeconds?: ?int,
- *     readOnlySession: bool,
- *     withTrashed?: bool,
- * }
+ * @phpstan-import-type CompiledRouteAttributes from RouteCollectionInterface
  */
 class CompiledRouteCollection extends AbstractRouteCollection
 {

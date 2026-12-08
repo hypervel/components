@@ -6,15 +6,40 @@ namespace Hypervel\Routing;
 
 use Countable;
 use Hypervel\Http\Request;
+use IteratorAggregate;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
-interface RouteCollectionInterface extends Countable
+/**
+ * @phpstan-type CompiledRouteAttributes array{
+ *     methods: array<array-key, string>,
+ *     uri: string,
+ *     action: array<string, mixed>,
+ *     fallback: bool,
+ *     defaults: array<string, mixed>,
+ *     wheres: array<string, string>,
+ *     bindingFields: array<string, string>,
+ *     lockSeconds?: ?int,
+ *     waitSeconds?: ?int,
+ *     readOnlySession: bool,
+ *     withTrashed?: bool,
+ * }
+ *
+ * @extends IteratorAggregate<int, Route>
+ */
+interface RouteCollectionInterface extends Countable, IteratorAggregate
 {
     /**
      * Add a Route instance to the collection.
      */
     public function add(Route $route): Route;
+
+    /**
+     * Compile the routes for caching.
+     *
+     * @return array{compiled: array<int, mixed>, attributes: array<array-key, CompiledRouteAttributes>}
+     */
+    public function compile(): array;
 
     /**
      * Refresh the name look-up table.

@@ -6,10 +6,10 @@ namespace Hypervel\Tenancy\Urls;
 
 use BackedEnum;
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Contracts\Routing\Registrar;
+use Hypervel\Contracts\Routing\UrlGenerator;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Routing\Route;
-use Hypervel\Routing\Router;
-use Hypervel\Routing\UrlGenerator;
 use Hypervel\Support\Arr;
 use Hypervel\Tenancy\Contracts\Tenant;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
@@ -41,7 +41,7 @@ class TenantUrlGenerator
         protected SurfaceMatcher $surfaces,
         protected TenantOriginGenerator $origins,
         protected TenantBindingFieldFormatter $formatter,
-        protected Router $router,
+        protected Registrar $router,
         protected UrlGenerator $urls,
     ) {
     }

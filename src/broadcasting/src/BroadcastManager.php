@@ -37,6 +37,7 @@ use Hypervel\Contracts\ObjectPool\InvalidatesPool;
 use Hypervel\Contracts\Queue\Factory as Queue;
 use Hypervel\Contracts\Queue\ShouldQueueViaOutbox;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
+use Hypervel\Contracts\Routing\Registrar;
 use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Foundation\Http\Middleware\PreventRequestForgery;
@@ -48,7 +49,6 @@ use Hypervel\Queue\Attributes\Queue as QueueAttribute;
 use Hypervel\Queue\Attributes\ReadsQueueAttributes;
 use Hypervel\Queue\Events\UniqueJobSkipped;
 use Hypervel\Redis\RedisConfig;
-use Hypervel\Routing\Router;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
@@ -117,7 +117,7 @@ class BroadcastManager implements BroadcastingFactoryContract
 
         $attributes = $attributes ?: ['middleware' => ['web']];
 
-        /** @var Router $router */
+        /** @var Registrar $router */
         $router = $this->app->make('router');
 
         $router->group($attributes, function ($router) {
@@ -140,7 +140,7 @@ class BroadcastManager implements BroadcastingFactoryContract
 
         $attributes = $attributes ?: ['middleware' => ['web']];
 
-        /** @var Router $router */
+        /** @var Registrar $router */
         $router = $this->app->make('router');
 
         $router->group($attributes, function ($router) {
