@@ -31,8 +31,6 @@ class WildcardPermission implements Wildcard
 
     /**
      * Get the wildcard permission index.
-     *
-     * @return array<string, array<string, mixed>>
      */
     public function getIndex(): array
     {
@@ -42,8 +40,6 @@ class WildcardPermission implements Wildcard
 
     /**
      * Get the wildcard index of the record's denied permissions.
-     *
-     * @return array<string, array<string, mixed>>
      */
     public function getDeniedIndex(): array
     {
@@ -108,8 +104,6 @@ class WildcardPermission implements Wildcard
 
     /**
      * Determine if the wildcard permission implies another permission.
-     *
-     * @param array<string, array<string, mixed>> $index
      */
     public function implies(string $permission, string $guardName, array $index): bool
     {

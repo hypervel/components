@@ -388,8 +388,6 @@ class Decorator implements CanListStoredFeatures, CanSetManyFeaturesForScopes, D
 
     /**
      * Retrieve the names of all defined features.
-     *
-     * @return array<string>
      */
     public function defined(): array
     {
@@ -398,8 +396,6 @@ class Decorator implements CanListStoredFeatures, CanSetManyFeaturesForScopes, D
 
     /**
      * Retrieve the names of all stored features.
-     *
-     * @return array<string>
      */
     public function stored(): array
     {
