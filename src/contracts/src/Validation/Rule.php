@@ -16,6 +16,8 @@ interface Rule
 
     /**
      * Get the validation error message.
+     *
+     * @return array<array-key, string>|string
      */
     public function message(): array|string;
 }

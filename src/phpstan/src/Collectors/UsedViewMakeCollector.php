@@ -42,7 +42,9 @@ class UsedViewMakeCollector implements Collector
             return null;
         }
 
-        if ($name->toLowerString() !== 'make') {
+        $method = $name->toLowerString();
+
+        if (! $this->isFactoryViewMethod($method)) {
             return null;
         }
 
@@ -52,6 +54,6 @@ class UsedViewMakeCollector implements Collector
             return null;
         }
 
-        return $this->getViewNames($node->getArg('view', 0)?->value, $scope);
+        return $this->getFactoryViewNames($method, $node, $scope);
     }
 }

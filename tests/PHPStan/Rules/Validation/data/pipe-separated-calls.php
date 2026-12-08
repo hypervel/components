@@ -36,6 +36,7 @@ class PipeSeparatedCalls
         Validator::validate($data, ['name' => "required|string"]);
         validator($data, ['email' => 'required|email']);
         $factory->make(rules: ['title' => 'required|max:255'], data: $data);
+        $factory->validate($data, ['title' => 'required|max:255']);
         $request->validate(['title' => 'required|max:255']);
         $request->validateWithBag('post', ['body' => 'required|string']);
         $maybeRequest?->validate(['body' => 'required|string']);

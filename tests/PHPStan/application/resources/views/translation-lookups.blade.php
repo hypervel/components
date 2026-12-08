@@ -52,3 +52,5 @@ test@lang('lookups.missing')
 {{ Lang::get('lookups.missing') }}
 @lang('lookups.missing')
 <?php use function __ as label; ?> {{ label('lookups.missing') }}
+{{ \Hypervel\Support\Facades\Lang::string('lookups.present', [], 'fr', false) }}
+{{ \Hypervel\Support\Facades\Lang::array('lookups.missing', [], 'fr') }}

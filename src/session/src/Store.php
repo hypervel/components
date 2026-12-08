@@ -513,9 +513,9 @@ class Store implements Session
      */
     public function flash(UnitEnum|string $key, mixed $value = true): void
     {
-        $key = enum_value($key);
-
         $this->put($key, $value);
+
+        $key = enum_value($key);
 
         $this->push('_flash.new', $key);
 
@@ -527,9 +527,9 @@ class Store implements Session
      */
     public function now(UnitEnum|string $key, mixed $value): void
     {
-        $key = enum_value($key);
-
         $this->put($key, $value);
+
+        $key = enum_value($key);
 
         $this->push('_flash.old', $key);
     }
@@ -547,9 +547,11 @@ class Store implements Session
     /**
      * Reflash a subset of the current flash data.
      */
-    public function keep(mixed $keys = null): void
+    public function keep(array|UnitEnum|string|null $keys = null): void
     {
-        $this->mergeNewFlashes($keys = is_array($keys) ? $keys : func_get_args());
+        $keys = array_map(enum_value(...), is_array($keys) ? $keys : func_get_args());
+
+        $this->mergeNewFlashes($keys);
 
         $this->removeFromOldFlashData($keys);
     }

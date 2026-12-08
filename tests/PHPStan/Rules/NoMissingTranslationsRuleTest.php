@@ -270,6 +270,8 @@ class NoMissingTranslationsRuleTest extends RuleTestCase
             ['Translation "lookups.missing" has not been found.', 50],
             ['Translation "lookups.missing" has not been found.', 53],
             ['Translation "lookups.missing" has not been found.', 54],
+            ['Translation "lookups.present" has not been found for locale "fr".', 55],
+            ['Translation "lookups.missing" has not been found for locale "fr".', 56],
         ];
 
         try {
@@ -291,6 +293,10 @@ class NoMissingTranslationsRuleTest extends RuleTestCase
                 ['Translation "lookups.missing" has not been found for locale "fr".', 37],
                 ['Translation "lookups.missing" has not been found for locale "fr".', 38],
                 ['Translation "lookups.apples" has not been found for locale "fr".', 42],
+                ['Translation "lookups.missing" has not been found for locale "fr".', 44],
+                ['Translation "lookups.missing" has not been found for locale "fr".', 45],
+                ['Translation "lookups.present" has not been found for locale "fr".', 46],
+                ['Translation "lookups.missing" has not been found for locale "fr".', 47],
             ]);
         } finally {
             $container->instance('blade.compiler', $compiler);

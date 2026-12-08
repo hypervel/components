@@ -8,7 +8,6 @@ use Hypervel\Contracts\Container\Transient;
 use Hypervel\Contracts\Validation\DataAwareRule;
 use Hypervel\Contracts\Validation\Rule;
 use Hypervel\Contracts\Validation\ValidationRule;
-use Hypervel\Contracts\Validation\Validator as ValidatorContract;
 use Hypervel\Contracts\Validation\ValidatorAwareRule;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
@@ -88,7 +87,7 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
     /**
      * The validator performing the validation.
      */
-    protected ?ValidatorContract $validator = null;
+    protected ?Validator $validator = null;
 
     /**
      * The callback that will generate the "default" version of the file rule.
@@ -288,11 +287,11 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
         $validator = ValidatorFacade::make(
             $this->data,
             [$attribute => $this->buildValidationRules()],
-            $this->validator->customMessages, // @phpstan-ignore property.notFound (public property of the framework Validator)
-            $this->validator->customAttributes // @phpstan-ignore property.notFound (public property of the framework Validator)
+            $this->validator->customMessages,
+            $this->validator->customAttributes
         );
 
-        if ($validator instanceof Validator && $this->validator instanceof Validator) {
+        if ($validator instanceof Validator) {
             $validator->setParentValidator($this->validator);
         }
 
@@ -431,7 +430,7 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
      *
      * @return $this
      */
-    public function setValidator(ValidatorContract $validator): static
+    public function setValidator(Validator $validator): static
     {
         $this->validator = $validator;
 

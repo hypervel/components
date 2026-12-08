@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Hypervel\Contracts\Validation\Validator as ValidatorContract;
 use Hypervel\Support\Facades\Log;
 use Hypervel\Validation\Validator;
 
@@ -10,7 +11,7 @@ use function PHPStan\Testing\assertType;
 /**
  * Check validation callbacks preserve chaining without losing returned values.
  */
-function testValidatorCallbacks(Validator $validator, ?int $value): void
+function testValidatorCallbacks(Validator $validator, ValidatorContract $contract, ?int $value): void
 {
     $void = function (): void {};
     $log = fn () => Log::warning('Validation failed.');
@@ -32,4 +33,8 @@ function testValidatorCallbacks(Validator $validator, ?int $value): void
 
     $validator->whenPasses($void)->errors();
     $validator->whenFails($log)->errors();
+
+    assertType(ValidatorContract::class, $contract->whenPasses($void));
+    assertType('Hypervel\Contracts\Validation\Validator|int', $contract->whenPasses(fn () => $value));
+    assertType('42|Hypervel\Contracts\Validation\Validator', $contract->whenFails(fn () => 42, $void));
 }

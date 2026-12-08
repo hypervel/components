@@ -22,7 +22,6 @@ use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 use function is_null;
-use function method_exists;
 use function random_int;
 
 class StartSession
@@ -208,10 +207,7 @@ class StartSession
             && ! $request->isPrecognitive()
             && ! $session->isReadOnly()) {
             $session->setPreviousUrl($request->fullUrl());
-
-            if (method_exists($session, 'setPreviousRoute')) {
-                $session->setPreviousRoute($request->route()->getName());
-            }
+            $session->setPreviousRoute($request->route()->getName());
         }
     }
 

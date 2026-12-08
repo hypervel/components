@@ -12,7 +12,7 @@ use function dirname;
 use function hash;
 use function rtrim;
 
-abstract class Compiler
+abstract class Compiler implements CompilerInterface
 {
     /**
      * Create a new compiler instance.

@@ -55,7 +55,7 @@ use function touch;
 use function trim;
 use function ucfirst;
 
-class BladeCompiler extends Compiler implements CompilerInterface
+class BladeCompiler extends Compiler
 {
     use Concerns\CompilesAuthorizations;
     use Concerns\CompilesClasses;

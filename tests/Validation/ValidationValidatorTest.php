@@ -283,6 +283,30 @@ class ValidationValidatorTest extends TestCase
         unset($_SERVER['__validator.after.test']);
     }
 
+    public function testAfterCallbacksSupportCallableArraysInCallbackList(): void
+    {
+        $checker = new class {
+            public function check(Validator $validator): void
+            {
+                $validator->errors()->add('callable_array', 'failed');
+            }
+        };
+
+        $ruleWithAfter = new class {
+            public function after(Validator $validator): void
+            {
+                $validator->errors()->add('after_object', 'failed');
+            }
+        };
+
+        $validator = new Validator($this->getArrayTranslator(), [], []);
+        $validator->after([[$checker, 'check'], $ruleWithAfter]);
+
+        $this->assertFalse($validator->passes());
+        $this->assertTrue($validator->errors()->has('callable_array'));
+        $this->assertTrue($validator->errors()->has('after_object'));
+    }
+
     public function testSometimesWorksOnArrays(): void
     {
         $trans = $this->getArrayTranslator();

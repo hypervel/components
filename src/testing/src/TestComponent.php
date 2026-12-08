@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Testing;
 
+use Hypervel\Contracts\View\View as ViewContract;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Testing\Assert as PHPUnit;
 use Hypervel\Testing\Constraints\SeeInHtml;
 use Hypervel\Testing\Constraints\SeeInOrder;
 use Hypervel\View\Component;
-use Hypervel\View\View;
 use Stringable;
 
 use function array_map;
@@ -43,7 +43,7 @@ class TestComponent implements Stringable
      *
      * @param TComponent $component
      */
-    public function __construct(Component $component, View $view)
+    public function __construct(Component $component, ViewContract $view)
     {
         $this->component = $component;
 

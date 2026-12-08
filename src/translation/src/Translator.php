@@ -254,8 +254,6 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
     /**
      * Get the specified array translation value.
      *
-     * @return array<array-key, mixed>
-     *
      * @throws InvalidArgumentException
      */
     public function array(string $key, array $replace = [], ?string $locale = null, bool $fallback = true): array

@@ -7,7 +7,6 @@ namespace Hypervel\Validation\Rules;
 use Hypervel\Contracts\Container\Transient;
 use Hypervel\Contracts\Validation\DataAwareRule;
 use Hypervel\Contracts\Validation\Rule;
-use Hypervel\Contracts\Validation\Validator as ValidatorContract;
 use Hypervel\Contracts\Validation\ValidatorAwareRule;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
@@ -15,6 +14,7 @@ use Hypervel\Support\Facades\Validator;
 use Hypervel\Support\Traits\Conditionable;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Validation\Rules\Concerns\ClonesCustomRules;
+use Hypervel\Validation\Validator as ValidationValidator;
 use InvalidArgumentException;
 
 use function array_filter;
@@ -45,7 +45,7 @@ class Email implements Rule, DataAwareRule, ValidatorAwareRule, Transient
     /**
      * The validator performing the validation.
      */
-    protected ?ValidatorContract $validator = null;
+    protected ?ValidationValidator $validator = null;
 
     /**
      * The data under validation.
@@ -210,8 +210,8 @@ class Email implements Rule, DataAwareRule, ValidatorAwareRule, Transient
         $validator = Validator::make(
             $this->data,
             [$attribute => $this->buildValidationRules()],
-            $this->validator->customMessages, // @phpstan-ignore property.notFound (public property of the framework Validator)
-            $this->validator->customAttributes // @phpstan-ignore property.notFound (public property of the framework Validator)
+            $this->validator->customMessages,
+            $this->validator->customAttributes
         );
 
         if ($validator->fails()) {
@@ -276,7 +276,7 @@ class Email implements Rule, DataAwareRule, ValidatorAwareRule, Transient
      *
      * @return $this
      */
-    public function setValidator(ValidatorContract $validator): static
+    public function setValidator(ValidationValidator $validator): static
     {
         $this->validator = $validator;
 

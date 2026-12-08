@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Testing\Concerns;
 
 use Hypervel\Contracts\Support\Arrayable;
+use Hypervel\Contracts\View\View as ViewContract;
 use Hypervel\Support\Facades\View as ViewFacade;
 use Hypervel\Support\MessageBag;
 use Hypervel\Support\ViewErrorBag;
 use Hypervel\Testing\TestComponent;
 use Hypervel\Testing\TestView;
 use Hypervel\View\Component;
-use Hypervel\View\View;
 use RuntimeException;
 use Throwable;
 
@@ -28,10 +28,7 @@ trait InteractsWithViews
      */
     protected function view(string $view, Arrayable|array $data = []): TestView
     {
-        /** @var View $rendered */
-        $rendered = view($view, $data);
-
-        return new TestView($rendered);
+        return new TestView(view($view, $data));
     }
 
     /**
@@ -73,10 +70,7 @@ trait InteractsWithViews
             @unlink($tempFile);
         });
 
-        /** @var View $rendered */
-        $rendered = view($tempFileInfo['filename'], $data);
-
-        return new TestView($rendered);
+        return new TestView(view($tempFileInfo['filename'], $data));
     }
 
     /**
@@ -93,8 +87,7 @@ trait InteractsWithViews
 
         $view = value($component->resolveView(), $data);
 
-        /** @var View $view */
-        $view = $view instanceof View
+        $view = $view instanceof ViewContract
             ? $view->with($component->data())
             : view($view, $component->data());
 
