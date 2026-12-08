@@ -24,6 +24,9 @@ exact document markers, and lone-CR line breaks. Stream-level document suffixes
 do not emit document-mode lexemes or phantom CST documents; the independent
 HWV9, QT73 and M7A3 fixtures define those boundaries. Preserve the corrected CST
 root-edit and visitor callback contracts. Record scalar line starts at lexeme
-consumption, including error-recovery paths. Run conformance, native conversion,
-editing, and emission tests after changes; JavaScript snapshots are not PHP
-value expectations.
+consumption, including error-recovery paths. Consume synthetic `FlowErrorEnd`
+lexemes directly in `Cst\Parser::step()` so stray flow openers do not leak into
+CST tokens or cause out-of-range offsets at EOF. `Frontmatter.php` and
+`Frontmatter/` are Hypervel-native additions outside the `eemeli/yaml` port. Run
+conformance, native conversion, editing, and emission tests after changes;
+JavaScript snapshots are not PHP value expectations.

@@ -7,8 +7,8 @@ namespace Hypervel\Tests\Passkeys;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
+use Hypervel\Yaml\Yaml;
 use RuntimeException;
-use Symfony\Component\Yaml\Yaml;
 
 use function array_column;
 use function dirname;
@@ -74,8 +74,8 @@ class AaguidSyncScriptTest extends TestCase
 
     public function testTheSynchronizationWorkflowTargetsTheDefaultBranch(): void
     {
-        $workflow = Yaml::parseFile(
-            dirname(__DIR__, 2) . '/.github/workflows/sync-passkeys-aaguids.yml',
+        $workflow = Yaml::parse(
+            (string) file_get_contents(dirname(__DIR__, 2) . '/.github/workflows/sync-passkeys-aaguids.yml'),
         );
         $steps = array_column($workflow['jobs']['synchronize']['steps'], null, 'name');
         $defaultBranch = '${{ github.event.repository.default_branch }}';

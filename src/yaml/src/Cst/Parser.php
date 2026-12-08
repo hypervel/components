@@ -197,6 +197,27 @@ class Parser
     {
         $top = $this->peek();
 
+        // FlowErrorEnd is a zero-width lexer signal; unwind any active flow frame (including recovery frames above it) or consume it directly.
+        if ($this->type === TokenType::FlowErrorEnd) {
+            $flowIndex = null;
+
+            foreach ($this->stack as $index => $frame) {
+                if ($frame instanceof FlowCollection) {
+                    $flowIndex = $index;
+
+                    break;
+                }
+            }
+
+            if ($flowIndex !== null) {
+                while (count($this->stack) > $flowIndex) {
+                    $this->pop();
+                }
+            }
+
+            return;
+        }
+
         if ($this->type === TokenType::DocumentEnd && ! $top instanceof DocumentEnd) {
             while ($this->stack !== []) {
                 $this->pop();
@@ -769,11 +790,7 @@ class Parser
     {
         $item = $collection->items[count($collection->items) - 1] ?? null;
 
-        if ($this->type === TokenType::FlowErrorEnd) {
-            do {
-                $this->pop();
-            } while ($this->peek() instanceof FlowCollection);
-        } elseif ($collection->end === []) {
+        if ($collection->end === []) {
             switch ($this->type) {
                 case TokenType::Comma:
                 case TokenType::ExplicitKeyIndicator:

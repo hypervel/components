@@ -11,9 +11,12 @@ use Hypervel\Yaml\Cst\FlowCollection;
 use Hypervel\Yaml\Cst\Parser;
 use Hypervel\Yaml\Enums\TokenType;
 use Hypervel\Yaml\Exceptions\ParseException;
+use Hypervel\Yaml\Nodes\Mapping;
+use Hypervel\Yaml\Nodes\Scalar;
 use Hypervel\Yaml\Parsing\Lexer;
 use Hypervel\Yaml\Parsing\LineCounter;
 use Hypervel\Yaml\Position;
+use Hypervel\Yaml\Yaml;
 use PHPUnit\Framework\Attributes\DataProvider;
 use WeakReference;
 
@@ -208,5 +211,41 @@ class ParserTest extends TestCase
         yield 'nested block mapping counts' => ["a:\n  b: c", 3, 4, 'NODE_LIMIT_EXCEEDED'];
         yield 'alias counts' => ['[&a x, *a]', 2, 2, 'NODE_LIMIT_EXCEEDED'];
         yield 'stream budget is cumulative' => ["a\n---\nb", 1, 1, 'NODE_LIMIT_EXCEEDED'];
+    }
+
+    public function testConsumesSyntheticFlowErrorEndWithoutCorruptingSourceOrEnclosingBlocks(): void
+    {
+        foreach ([
+            "a: 'x' [bad\n",
+            "a: \"x\" {bad\n",
+            "a: [1] [bad\n",
+            "a: 'x' [bad\nb: 2\n",
+            "a: [x: y: z\nb: 2\n",
+            "- 'x' [bad\n- next\n",
+            "a: 1\n... [bad\n---\nb: 2\n",
+        ] as $source) {
+            $tokens = iterator_to_array((new Parser)->parse($source));
+            $this->assertSame($source, implode('', array_map(static fn ($token): string => $token->toSource(), $tokens)));
+        }
+
+        $midFile = Yaml::parseDocument("a: 'x' [bad\nb: 2\n");
+        $this->assertInstanceOf(Mapping::class, $midFile->value);
+        $this->assertTrue($midFile->has('a'));
+        $midFileValue = $midFile->get('b');
+        $this->assertInstanceOf(Scalar::class, $midFileValue);
+        $this->assertSame(2, $midFileValue->value);
+
+        $nestedUnclosed = Yaml::parseDocument("a: [\n  {k: 1\nb: 2\n");
+        $this->assertInstanceOf(Mapping::class, $nestedUnclosed->value);
+        $nestedValue = $nestedUnclosed->get('b');
+        $this->assertInstanceOf(Scalar::class, $nestedValue);
+        $this->assertSame(2, $nestedValue->value);
+
+        $recoveryBlockInFlow = Yaml::parseDocument("a: [x: y: z\nb: 2\n");
+        $this->assertInstanceOf(Mapping::class, $recoveryBlockInFlow->value);
+        $this->assertTrue($recoveryBlockInFlow->has('a'));
+        $recoveryValue = $recoveryBlockInFlow->get('b');
+        $this->assertInstanceOf(Scalar::class, $recoveryValue);
+        $this->assertSame(2, $recoveryValue->value);
     }
 }

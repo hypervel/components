@@ -48,6 +48,11 @@ class StandaloneTest extends TestCase
             'documents' => 2,
             'streamInteger' => '18446744073709551615',
             'marker' => '---',
+            'frontmatterParsed' => ['title' => 'Guide'],
+            'frontmatterBodyReplaced' => "---\ntitle: Guide\n---\n# Updated\n",
+            'frontmatterMetadataReplaced' => "---\ntitle: Revised\n---\n# Body\n",
+            'frontmatterRawReplaced' => "---\ntitle: Raw\n---\n# Body\n",
+            'frontmatterDumped' => "---\ntitle: Fresh\n---\nHello\n",
             'frameworkLoaded' => false,
             'swooleLoaded' => false,
         ], json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR));

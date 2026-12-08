@@ -11,6 +11,8 @@ use Hypervel\Yaml\Document;
 use Hypervel\Yaml\Exceptions\ConversionException;
 use Hypervel\Yaml\Exceptions\DumpException;
 use Hypervel\Yaml\Exceptions\ParseException;
+use Hypervel\Yaml\Frontmatter;
+use Hypervel\Yaml\Frontmatter\Delimiters;
 use Hypervel\Yaml\Nodes\Scalar;
 use Hypervel\Yaml\Options\ConversionOptions;
 use Hypervel\Yaml\Options\CreateOptions;
@@ -217,6 +219,54 @@ class CoroutineSafetyTest extends TestCase
         }
 
         $this->assertSame(['valid'], Yaml::parse('[valid]', conversion: $conversion));
+    }
+
+    public function testConcurrentFrontmatterOperationsKeepSharedOptionsDelimitersAndResultsIsolated(): void
+    {
+        $delimiters = new Delimiters('---');
+        $schema = Schema::core()->withTags([new YieldingYamlStringTag]);
+        $options = new ParseOptions(schema: $schema);
+        $creation = new CreateOptions(schema: $schema);
+
+        $exercise = static function (string $name, string $bodyLabel, string $dumpBody) use ($delimiters, $options, $creation): array {
+            $parts = Frontmatter::split("---\ntitle: !pause {$name}\n---\n{$bodyLabel} body\n", $delimiters);
+            $metadata = $parts->metadata($options);
+            $document = $parts->parseDocument($options);
+            $document?->set('title', "{$name}-updated");
+
+            return [
+                'metadata' => $metadata,
+                'bodyReplaced' => $parts->replaceBody("{$bodyLabel} body 2\n"),
+                'metadataReplaced' => $parts->replaceMetadata($document ?? [], creation: $creation),
+                'dumped' => Frontmatter::dump(['title' => "{$name}-dumped"], $dumpBody, creation: $creation, delimiters: $delimiters),
+            ];
+        };
+
+        [$first, $second, $invalid] = parallel([
+            static fn (): array => $exercise('alpha', 'Alpha', "A\n"),
+            static fn (): array => $exercise('beta', 'Beta', "B\n"),
+            static function () use ($delimiters, $options): string {
+                try {
+                    Frontmatter::parse("---\ntitle: !pause invalid\n---\nBody\n", $options, delimiters: $delimiters);
+
+                    return 'unexpected-success';
+                } catch (ParseException $exception) {
+                    return $exception->diagnostic->position?->line . ':' . $exception->diagnostic->message;
+                }
+            },
+        ]);
+
+        $this->assertSame(['title' => 'alpha'], $first['metadata']);
+        $this->assertSame("---\ntitle: !pause alpha\n---\nAlpha body 2\n", $first['bodyReplaced']);
+        $this->assertSame("---\ntitle: alpha-updated\n---\nAlpha body\n", $first['metadataReplaced']);
+        $this->assertSame("---\ntitle: alpha-dumped\n---\nA\n", $first['dumped']);
+
+        $this->assertSame(['title' => 'beta'], $second['metadata']);
+        $this->assertSame("---\ntitle: !pause beta\n---\nBeta body 2\n", $second['bodyReplaced']);
+        $this->assertSame("---\ntitle: beta-updated\n---\nBeta body\n", $second['metadataReplaced']);
+        $this->assertSame("---\ntitle: beta-dumped\n---\nB\n", $second['dumped']);
+
+        $this->assertSame('2:Rejected invalid value.', $invalid);
     }
 
     /**

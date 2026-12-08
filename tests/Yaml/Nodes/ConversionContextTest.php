@@ -281,6 +281,13 @@ class ConversionContextTest extends TestCase
     {
         return [[-2, 1], [100, 0]];
     }
+
+    public function testRejectsNegativeStartingByteOffset(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        new ConversionContext(Yaml::parseDocument('a: 1'), byteOffset: -1);
+    }
 }
 
 class NativeKeyTag extends ScalarTag
