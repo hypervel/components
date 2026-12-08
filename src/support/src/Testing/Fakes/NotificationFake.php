@@ -7,7 +7,6 @@ namespace Hypervel\Support\Testing\Fakes;
 use Closure;
 use Exception;
 use Hypervel\Context\CoroutineContext;
-use Hypervel\Contracts\Notifications\Dispatcher as NotificationDispatcher;
 use Hypervel\Contracts\Notifications\Factory as NotificationFactory;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Contracts\Translation\HasLocalePreference;
@@ -32,7 +31,7 @@ use function serialize;
 use function sprintf;
 use function unserialize;
 
-class NotificationFake implements Fake, NotificationDispatcher, NotificationFactory
+class NotificationFake implements Fake, NotificationFactory
 {
     use Conditionable;
     use Macroable;
