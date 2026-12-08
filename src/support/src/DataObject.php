@@ -108,7 +108,7 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
     /**
      * The compiled array output plans.
      *
-     * @var array<class-string, array{size: null|int, normalize: list<string>, keys: null|list<string>, map: array<string, string>}>
+     * @var array<class-string, array{size: null|int, detachable: null|int, normalize: list<string>, keys: null|list<string>, map: array<string, string>}>
      */
     private static array $outputs = [];
 
@@ -256,15 +256,20 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
 
         // Dynamic and unset properties change the cast, so its size is checked on every call.
         if (count($result) !== $output['size']) {
-            $values = $result;
-            $result = [];
+            if (count($result) !== $output['detachable']) {
+                $values = $result;
+                $result = [];
 
-            foreach ($output['map'] as $name => $key) {
-                $value = $values[$name];
-                $result[$key] = ! is_array($value) && ! is_object($value) ? $value : self::normalize($value);
+                foreach ($output['map'] as $name => $key) {
+                    $value = $values[$name];
+                    $result[$key] = ! is_array($value) && ! is_object($value) ? $value : self::normalize($value);
+                }
+
+                return $result;
             }
 
-            return $result;
+            // Mutable properties may be bound by reference, and writes below must not reach the object.
+            $result = self::detach(...$result);
         }
 
         foreach ($output['normalize'] as $name) {
@@ -409,8 +414,12 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
      * the compiled properties in constructor order, which is decided here from
      * the class declaration; other classes copy each value into a new array.
      *
+     * The cast keeps any live reference to a property, so writing to it would
+     * write through to the object. Readonly properties can never be bound by
+     * reference; a cast holding mutable properties is detached first.
+     *
      * @param class-string $class
-     * @return array{size: null|int, normalize: list<string>, keys: null|list<string>, map: array<string, string>}
+     * @return array{size: null|int, detachable: null|int, normalize: list<string>, keys: null|list<string>, map: array<string, string>}
      */
     private static function compileOutput(string $class): array
     {
@@ -427,8 +436,12 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
             }
         }
 
+        $readonly = true;
+        $usable = self::castProperties($class, $readonly) === $names;
+
         return [
-            'size' => self::castProperties($class) === $names ? count($names) : null,
+            'size' => $usable && $readonly ? count($names) : null,
+            'detachable' => $usable && ! $readonly ? count($names) : null,
             'normalize' => $normalize,
             'keys' => $keys === $names ? null : $keys,
             'map' => array_combine($names, $keys),
@@ -438,15 +451,14 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
     /**
      * Get the property names an array cast of the class yields, in order.
      *
-     * Returns null when the cast cannot be used as output. Non-public state
-     * joins the cast whenever it is initialized, and the cast keeps any live
-     * reference to a property, so writing to it would write through to the
-     * object. Only readonly properties can never be bound by reference.
+     * Returns null when the class or an ancestor declares non-public state,
+     * since such a property joins the cast whenever it is initialized. The
+     * flag is cleared when any property is not readonly.
      *
      * @param class-string $class
      * @return null|list<string>
      */
-    private static function castProperties(string $class): ?array
+    private static function castProperties(string $class, bool &$readonly): ?array
     {
         $lineage = [];
 
@@ -463,15 +475,26 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
                     continue;
                 }
 
-                if (! $property->isPublic() || ! $property->isReadOnly()) {
+                if (! $property->isPublic()) {
                     return null;
                 }
 
+                $readonly = $readonly && $property->isReadOnly();
                 $names[$property->getName()] = true;
             }
         }
 
         return array_keys($names);
+    }
+
+    /**
+     * Copy the given values into a new array.
+     *
+     * Arguments are received by value, so the copy holds no reference to a property.
+     */
+    private static function detach(mixed ...$values): array
+    {
+        return $values;
     }
 
     /**
@@ -695,7 +718,7 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
             $normalized = [];
 
             foreach ($value as $key => $item) {
-                $normalized[$key] = self::normalize($item);
+                $normalized[$key] = ! is_array($item) && ! is_object($item) ? $item : self::normalize($item);
             }
 
             return $normalized;

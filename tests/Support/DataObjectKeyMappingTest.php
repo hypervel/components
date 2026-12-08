@@ -250,6 +250,23 @@ class DataObjectKeyMappingTest extends TestCase
         $this->assertSame(['last_seen' => 5, 'first_name' => 'Taylor'], $data->toArray());
     }
 
+    public function testOutputMappingFollowsTheConstructorOrderOfAMutableChildClass(): void
+    {
+        $data = MutableReorderedChild::from(['last_seen' => 5, 'first_name' => 'Taylor']);
+
+        $this->assertSame(['last_seen' => 5, 'first_name' => 'Taylor'], $data->toArray());
+    }
+
+    public function testOutputMappingIgnoresDynamicPropertiesOfAMutableClass(): void
+    {
+        MutableDynamicState::from(['display_name' => 'Abigail'])->toArray();
+
+        $data = MutableDynamicState::from(['display_name' => 'Taylor']);
+        $data->token = 'secret';
+
+        $this->assertSame(['display_name' => 'Taylor'], $data->toArray());
+    }
+
     public function testPropertiesCannotShareAnInputKey(): void
     {
         $this->expectException(LogicException::class);
@@ -534,6 +551,30 @@ final class MappedLateState extends DataObject
 final class MappedDynamicState extends DataObject
 {
     public function __construct(public readonly string $displayName)
+    {
+    }
+}
+
+#[MapKeys(KeyCase::Snake)]
+class MutableReorderedParent extends DataObject
+{
+    public function __construct(public string $firstName, public int $lastSeen)
+    {
+    }
+}
+
+final class MutableReorderedChild extends MutableReorderedParent
+{
+    public function __construct(public int $lastSeen, public string $firstName)
+    {
+    }
+}
+
+#[AllowDynamicProperties]
+#[MapKeys(KeyCase::Snake)]
+final class MutableDynamicState extends DataObject
+{
+    public function __construct(public string $displayName)
     {
     }
 }
