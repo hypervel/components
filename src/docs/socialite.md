@@ -348,7 +348,7 @@ use Hypervel\Socialite\Socialite;
 
 public function boot(): void
 {
-    Socialite::extend('acme', function (Container $app) {
+    Socialite::extend('acme', function (Container $app): AcmeProvider {
         return Socialite::buildOAuth2Provider(
             AcmeProvider::class,
             $app->make('config')->nullableArray('services.acme', null)
@@ -423,7 +423,7 @@ use App\Socialite\SamlProvider;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Socialite\Socialite;
 
-Socialite::extend('saml', function (Container $app) {
+Socialite::extend('saml', function (Container $app): SamlProvider {
     return (new SamlProvider($app->make('request')))
         ->withConfig($app->make('config')->array('services.saml'));
 });

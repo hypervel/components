@@ -250,6 +250,8 @@ Filesystem calls use your configured disk types. With the built-in drivers, S3 d
 
 Concurrency drivers use your `concurrency` configuration: `Concurrency::driver('sync')` returns a `SyncDriver`. Unknown names and custom drivers registered with `extend()` keep the `Driver` contract type.
 
+Socialite calls narrow to the driver's provider class: `Socialite::driver('github')` returns a `GithubProvider`, and custom drivers registered with `Socialite::extend()` use their callback's declared return type. Unknown names and untyped callbacks keep the `Provider` contract type.
+
 PHPStan reuses cached results for unchanged code. Changes to the environment, service providers or other boot files also invalidate results that depend on the application's registrations.
 
 <a name="helpers-and-factories"></a>
