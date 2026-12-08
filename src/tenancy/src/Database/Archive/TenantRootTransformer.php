@@ -43,8 +43,6 @@ class TenantRootTransformer implements TenantTableTransformer
 
     /**
      * Transform a tenant root row for import.
-     *
-     * @return array<string, mixed>
      */
     public function import(array $row): array
     {

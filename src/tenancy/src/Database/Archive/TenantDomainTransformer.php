@@ -118,8 +118,6 @@ class TenantDomainTransformer implements TenantTableTransformer
 
     /**
      * Transform a tenant-domain row for import.
-     *
-     * @return array<string, mixed>
      */
     public function import(array $row): array
     {
