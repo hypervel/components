@@ -5,9 +5,11 @@ declare(strict_types=1);
 
 use Hypervel\Data\Attributes\DataCollectionOf;
 use Hypervel\Data\Attributes\MapInputName;
+use Hypervel\Data\Attributes\MapName;
 use Hypervel\Data\Attributes\MapOutputName;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataServiceProvider;
+use Hypervel\Data\Mappers\SnakeCaseMapper;
 use Hypervel\Data\Support\Annotations\DataIterableAnnotationReader;
 use Hypervel\Data\Support\Creation\DataCreator;
 use Hypervel\Data\Support\DataClassRepository;
@@ -16,6 +18,8 @@ use Hypervel\Data\Support\Factories\DataClassFactory;
 use Hypervel\Data\Support\Transformation\DataTransformer;
 use Hypervel\Data\Support\Validation\DataValidator;
 use Hypervel\Support\DataObject as SupportDataObject;
+use Hypervel\Support\DataObjects\KeyCase;
+use Hypervel\Support\DataObjects\MapKeys;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application as TestbenchApplication;
 
@@ -43,6 +47,19 @@ class DataFlat extends Data
         public string $email,
         public bool $active,
         public float $score,
+    ) {
+    }
+}
+
+#[MapName(SnakeCaseMapper::class)]
+class DataSnakeFlat extends Data
+{
+    public function __construct(
+        public int $id,
+        public string $displayName,
+        public string $emailAddress,
+        public bool $isActive,
+        public float $totalScore,
     ) {
     }
 }
@@ -188,6 +205,19 @@ class LightweightFlat extends SupportDataObject
         public string $email,
         public bool $active,
         public float $score,
+    ) {
+    }
+}
+
+#[MapKeys(KeyCase::Snake)]
+class LightweightSnakeFlat extends SupportDataObject
+{
+    public function __construct(
+        public int $id,
+        public string $displayName,
+        public string $emailAddress,
+        public bool $isActive,
+        public float $totalScore,
     ) {
     }
 }
@@ -487,6 +517,7 @@ function execute(): void
     $reverseOrder = getenv('BENCHMARK_REVERSE') === '1';
 
     $flat = ['id' => 1, 'name' => 'Taylor', 'email' => 'taylor@example.com', 'active' => true, 'score' => 9.5];
+    $snakeFlat = ['id' => 1, 'display_name' => 'Taylor', 'email_address' => 'taylor@example.com', 'is_active' => true, 'total_score' => 9.5];
     $coerced = ['id' => '1', 'name' => 123, 'email' => 456, 'active' => 1, 'score' => '9.5'];
     $defaults = ['id' => 1];
     $wide = array_combine(
@@ -532,6 +563,7 @@ function execute(): void
             $dataObjectMixed,
             $reverseOrder,
             $rows,
+            $snakeFlat,
             $wide,
         ): void {
             DataFlat::from($flat);
@@ -541,6 +573,10 @@ function execute(): void
                 'flat-5-scalars' => [
                     fn (): int => LightweightFlat::from($flat)->id,
                     fn (): int => DataFlat::from($flat)->id,
+                ],
+                'flat-5-snake-mapped' => [
+                    fn (): int => LightweightSnakeFlat::from($snakeFlat)->id,
+                    fn (): int => DataSnakeFlat::from($snakeFlat)->id,
                 ],
                 'with-defaults' => [
                     fn (): int => LightweightDefaults::from($defaults)->id,
@@ -627,6 +663,8 @@ function execute(): void
 
             $dataObjectFlatObject = LightweightFlat::from($flat);
             $dataFlatObject = DataFlat::from($flat);
+            $dataObjectSnakeFlatObject = LightweightSnakeFlat::from($snakeFlat);
+            $dataSnakeFlatObject = DataSnakeFlat::from($snakeFlat);
             $dataObjectWideObject = LightweightWide::from($wide);
             $dataWideObject = DataWide::from($wide);
             $dataObjectNestedObject = LightweightNested::from($nested);
@@ -648,6 +686,10 @@ function execute(): void
                 'flat-uncached' => [
                     fn (): int => $dataObjectFlatObject->toArray()['id'],
                     fn (): int => $dataFlatObject->toArray()['id'],
+                ],
+                'flat-snake-mapped-uncached' => [
+                    fn (): int => $dataObjectSnakeFlatObject->toArray()['id'],
+                    fn (): int => $dataSnakeFlatObject->toArray()['id'],
                 ],
                 'wide-uncached' => [
                     fn (): int => $dataObjectWideObject->toArray()['twenty'],

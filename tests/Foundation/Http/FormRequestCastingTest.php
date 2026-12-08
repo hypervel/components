@@ -17,6 +17,9 @@ use Hypervel\Routing\Redirector;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Hypervel\Support\DataObject;
+use Hypervel\Support\DataObjects\KeyCase;
+use Hypervel\Support\DataObjects\MapKey;
+use Hypervel\Support\DataObjects\MapKeys;
 use Hypervel\Support\Exceptions\MathException;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Json;
@@ -732,6 +735,25 @@ class FormRequestCastingTest extends TestCase
     }
 
     /**
+     * Test lightweight data objects map validated wire keys to their properties.
+     */
+    public function testCastsValidatedInputToKeyMappedDataObjects(): void
+    {
+        $request = $this->validateRequest(MappedDataObjectRequest::class, [
+            'contact' => ['display_name' => 'Taylor', 'user_id' => '37'],
+            'contacts' => [
+                2 => ['display_name' => 'Abigail', 'user_id' => 31],
+            ],
+        ]);
+        $validated = $request->validated();
+
+        $this->assertEquals(new MappedContactDataObject('Taylor', 37), $validated['contact']);
+        $this->assertEquals(new MappedContactDataObject('Abigail', 31), $validated['contacts'][2]);
+        $this->assertEquals(new MappedContactDataObject('Taylor', 37), $request->safe()->input('contact'));
+        $this->assertSame(['display_name' => 'Taylor', 'user_id' => 37], $validated['contact']->toArray());
+    }
+
+    /**
      * Test lightweight data object casts require array input.
      */
     public function testDataObjectCastsRejectNonArrayInput(): void
@@ -1266,6 +1288,27 @@ class DataObjectRequest extends FormRequest
     }
 }
 
+class MappedDataObjectRequest extends FormRequest
+{
+    protected function casts(): array
+    {
+        return [
+            'contact' => MappedContactDataObject::class,
+            'contacts.*' => MappedContactDataObject::class,
+        ];
+    }
+
+    public function rules(): array
+    {
+        return [
+            'contact.display_name' => ['required', 'string'],
+            'contact.user_id' => ['required', 'integer'],
+            'contacts.*.display_name' => ['required', 'string'],
+            'contacts.*.user_id' => ['required', 'integer'],
+        ];
+    }
+}
+
 class InvalidDataObjectRequest extends FormRequest
 {
     protected function casts(): array
@@ -1382,6 +1425,17 @@ class ContactDataObject extends DataObject
     public function __construct(
         public string $name,
         public int $age,
+    ) {
+    }
+}
+
+#[MapKeys(KeyCase::Snake)]
+class MappedContactDataObject extends DataObject
+{
+    public function __construct(
+        public string $displayName,
+        #[MapKey('user_id')]
+        public int $userID,
     ) {
     }
 }
