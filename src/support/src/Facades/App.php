@@ -23,7 +23,7 @@ namespace Hypervel\Support\Facades;
  * @method static void booted(callable $callback)
  * @method static void booting(callable $callback)
  * @method static string bootstrapPath(string $path = '')
- * @method static void bootstrapWith(array<int, string> $bootstrappers)
+ * @method static void bootstrapWith(array<array-key, string> $bootstrappers)
  * @method static bool bound(string $abstract)
  * @method static ($concrete is class-string<TClass> ? TClass : ($concrete is \Closure ? TResult : mixed)) build<TClass of object, TResult>(class-string<TClass>|\Closure(\Hypervel\Foundation\Application, array<array-key, mixed>): TResult|string $concrete)
  * @method static ($concrete is class-string<TClass> ? TClass : ($concrete is \Closure ? TResult : mixed)) buildWith<TClass of object, TResult>(class-string<TClass>|\Closure(\Hypervel\Foundation\Application, array<array-key, mixed>): TResult|string $concrete, array<array-key, mixed> $parameters = [])

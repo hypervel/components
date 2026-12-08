@@ -23,7 +23,7 @@ interface Application extends CachesConfiguration, CachesRoutes, Container
     /**
      * Run the given array of bootstrap classes.
      *
-     * @param array<int, string> $bootstrappers
+     * @param array<array-key, string> $bootstrappers
      */
     public function bootstrapWith(array $bootstrappers): void;
 
