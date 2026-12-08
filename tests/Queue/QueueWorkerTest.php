@@ -4635,6 +4635,16 @@ class WorkerContractOnlyJob implements Job
         return null;
     }
 
+    public function shouldFailOnTimeout(): bool
+    {
+        return false;
+    }
+
+    public function backoff(): array|int|string|null
+    {
+        return null;
+    }
+
     public function timeout(): ?int
     {
         return null;

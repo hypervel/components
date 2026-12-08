@@ -10,7 +10,6 @@ use DateTimeInterface;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Events\Dispatcher as EventDispatcher;
 use Hypervel\Contracts\Queue\Job as JobContract;
-use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Queue\Events\JobAttempted;
@@ -26,7 +25,7 @@ use UnitEnum;
 use function hrtime;
 use function round;
 
-class SyncQueue extends Queue implements QueueContract
+class SyncQueue extends Queue
 {
     /**
      * The name of the default queue.

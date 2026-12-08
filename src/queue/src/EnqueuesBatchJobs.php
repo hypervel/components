@@ -12,6 +12,8 @@ interface EnqueuesBatchJobs
 {
     /**
      * Check the addition against the caller's transaction before enrollment.
+     *
+     * @param array<int, object|string> $jobs
      */
     public function ensureBatchCanBeEnqueued(array $jobs, string $connection, bool $ownerHasTransaction): void;
 

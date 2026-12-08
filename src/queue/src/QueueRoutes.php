@@ -170,7 +170,7 @@ class QueueRoutes
      * Forwards persist on the singleton registry for the worker lifetime
      * and affect every subsequent dispatch and queue operation.
      *
-     * @param array<array-key, string|UnitEnum>|string|UnitEnum $queue
+     * @param array<array-key, null|string|UnitEnum>|string|UnitEnum $queue
      */
     #[BootOnly(whenShared: true)]
     public function forward(UnitEnum|array|string $queue, UnitEnum|string|null $to = null, UnitEnum|string|null $connection = null): void

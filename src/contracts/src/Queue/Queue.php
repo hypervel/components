@@ -112,6 +112,8 @@ interface Queue
 
     /**
      * Push a raw payload onto the queue.
+     *
+     * @param array<array-key, mixed> $options
      */
     public function pushRaw(string $payload, UnitEnum|string|null $queue = null, array $options = []): mixed;
 
@@ -127,6 +129,8 @@ interface Queue
 
     /**
      * Push an array of jobs onto the queue.
+     *
+     * @param array<array-key, object|string> $jobs
      */
     public function bulk(array $jobs, mixed $data = '', UnitEnum|string|null $queue = null): mixed;
 

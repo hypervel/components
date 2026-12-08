@@ -10,7 +10,6 @@ use Hypervel\Contracts\Queue\ClearableQueue;
 use Hypervel\Contracts\Queue\IndexAwareQueue;
 use Hypervel\Contracts\Queue\Job as JobContract;
 use Hypervel\Contracts\Queue\PublishesOutboxMessages;
-use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\Contracts\Redis\Factory as Redis;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Queue\Concerns\EnqueuesPreparedBatches;
@@ -39,7 +38,7 @@ use function str_ends_with;
 use function strlen;
 use function substr;
 
-class RedisQueue extends Queue implements QueueContract, ClearableQueue, IndexAwareQueue, PublishesOutboxMessages
+class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, PublishesOutboxMessages
 {
     use EnqueuesPreparedBatches;
 

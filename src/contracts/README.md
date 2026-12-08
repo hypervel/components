@@ -67,6 +67,8 @@ The `Pipeline\Pipeline` contract also requires `pipe()`, `toClosure()`, `thenRet
 
 The `Process\InvokedProcess` contract also requires `ensureNotTimedOut()` and `stop()`. Extending `Hypervel\Process\InvokedProcess` supplies them.
 
+The `Queue\Queue` contract accepts `UnitEnum` queue names and also requires `totalSize()`, `totalPendingSize()`, `totalDelayedSize()`, `totalReservedSize()`, `pendingJobs()`, `delayedJobs()`, `reservedJobs()`, `allPendingJobs()`, `allDelayedJobs()`, and `allReservedJobs()`. The `Queue\Factory` contract also requires `route()`, `forward()`, `pause()`, `pauseFor()`, `pauseAll()`, `resume()`, `resumeAll()`, `isPaused()`, `getPausedQueues()`, and `purge()`, and `Queue\Monitor` also requires `before()`, `after()`, `exceptionOccurred()`, and `whenJobRunsLongerThan()`. The `Queue\Job` contract also requires `shouldFailOnTimeout()` and `backoff()`. Extending `Hypervel\Queue\Queue`, `Hypervel\Queue\QueueManager`, or `Hypervel\Queue\Jobs\Job` supplies them.
+
 The `Support\MessageBag` contract extends `Jsonable`, `JsonSerializable`, `MessageProvider`, and `Stringable`, requires `addIf()`, `hasAny()`, `missing()`, `unique()`, `messages()`, `any()`, and `toPrettyJson()`, and makes the `$key` parameter of `has()` optional. Extending `Hypervel\Support\MessageBag` supplies them.
 
 The `View` contract also requires `gatherData(): array`, which exposes the data used to render the view, including shared values, for response assertions. The standard `Hypervel\View\View` already provides it.

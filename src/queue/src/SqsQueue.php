@@ -15,7 +15,6 @@ use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Queue\ClearableQueue;
 use Hypervel\Contracts\Queue\Job as JobContract;
 use Hypervel\Contracts\Queue\PublishesOutboxMessages;
-use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\ObjectPool\PoolErrorReporter;
 use Hypervel\Queue\Concerns\EnqueuesPreparedBatches;
@@ -53,7 +52,7 @@ use function sprintf;
 use function str_ends_with;
 use function strlen;
 
-class SqsQueue extends Queue implements QueueContract, ClearableQueue, PublishesOutboxMessages
+class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
 {
     use EnqueuesPreparedBatches;
 

@@ -176,6 +176,56 @@ function repository(string $engine, string $variant): DatabaseBatchRepository
         {
             throw new LogicException('No queue transport in benchmark');
         }
+
+        public function route(array|string $class, UnitEnum|string|null $queue = null, UnitEnum|string|null $connection = null): void
+        {
+            throw new LogicException('No queue transport in benchmark');
+        }
+
+        public function forward(array|string|UnitEnum $queue, UnitEnum|string|null $to = null, UnitEnum|string|null $connection = null): void
+        {
+            throw new LogicException('No queue transport in benchmark');
+        }
+
+        public function pause(UnitEnum|string $queue, UnitEnum|string|null $connection = null): void
+        {
+            throw new LogicException('No queue transport in benchmark');
+        }
+
+        public function pauseFor(UnitEnum|string $queue, DateInterval|DateTimeInterface|int $ttl, UnitEnum|string|null $connection = null): void
+        {
+            throw new LogicException('No queue transport in benchmark');
+        }
+
+        public function pauseAll(): void
+        {
+            throw new LogicException('No queue transport in benchmark');
+        }
+
+        public function resume(UnitEnum|string $queue, UnitEnum|string|null $connection = null): void
+        {
+            throw new LogicException('No queue transport in benchmark');
+        }
+
+        public function resumeAll(): void
+        {
+            throw new LogicException('No queue transport in benchmark');
+        }
+
+        public function isPaused(UnitEnum|string $queue, UnitEnum|string|null $connection = null): bool
+        {
+            throw new LogicException('No queue transport in benchmark');
+        }
+
+        public function getPausedQueues(array $queues, UnitEnum|string|null $connection = null): array
+        {
+            throw new LogicException('No queue transport in benchmark');
+        }
+
+        public function purge(UnitEnum|string|null $name = null): void
+        {
+            throw new LogicException('No queue transport in benchmark');
+        }
     };
 
     if ($variant === 'A') {

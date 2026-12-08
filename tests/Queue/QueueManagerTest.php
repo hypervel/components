@@ -162,6 +162,8 @@ class QueueManagerTest extends TestCase
         $this->assertFalse($manager->connected(QueueConnectionName::Sync));
         $manager->connection(QueueConnectionName::Sync);
         $this->assertTrue($manager->connected(QueueConnectionName::Sync));
+        $manager->purge(QueueConnectionName::Sync);
+        $this->assertFalse($manager->connected(QueueConnectionName::Sync));
     }
 
     public function testCreatePayloadUsingDoesNotResolveTheDefaultConnection(): void
@@ -545,6 +547,22 @@ class QueueManagerTest extends TestCase
         $this->assertSame($manager, $manager->setApplication($newContainer));
         $this->assertTrue($manager->connected('sync'));
         $this->assertSame($queue, $manager->connection('sync'));
+    }
+
+    public function testCustomConnectorMustReturnBaseQueueInstance(): void
+    {
+        $container = $this->getContainer();
+        $container->make('config')->set('queue.connections.custom', ['driver' => 'custom']);
+
+        $manager = new QueueManager($container);
+        $connector = Double::for(ConnectorInterface::class)->strict();
+        $connector->expects('connect')->with(['driver' => 'custom'])->returns(Double::for(Queue::class)->strict());
+        $manager->addConnector('custom', fn () => $connector);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Queue connectors must return a [' . BaseQueue::class . '] instance.');
+
+        $manager->connection('custom');
     }
 
     /**

@@ -15,6 +15,7 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Encryption\Encrypter;
 use Hypervel\Contracts\Events\Dispatcher as EventDispatcher;
+use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\Contracts\Queue\ShouldBeEncrypted;
 use Hypervel\Contracts\Queue\ShouldQueueAfterCommit;
 use Hypervel\Coroutine\Coroutine;
@@ -76,7 +77,7 @@ use function sprintf;
 
 use const JSON_UNESCAPED_UNICODE;
 
-abstract class Queue implements EnqueuesBatchJobs
+abstract class Queue implements EnqueuesBatchJobs, QueueContract
 {
     use StagesOutboxJobs;
     use InteractsWithTime;
@@ -122,7 +123,7 @@ abstract class Queue implements EnqueuesBatchJobs
      */
     public function pushOn(UnitEnum|string|null $queue, object|string $job, mixed $data = ''): mixed
     {
-        return $this->push($job, $data, $queue); // @phpstan-ignore method.notFound (declared by the Queue contract each driver implements)
+        return $this->push($job, $data, $queue);
     }
 
     /**
@@ -130,7 +131,7 @@ abstract class Queue implements EnqueuesBatchJobs
      */
     public function laterOn(UnitEnum|string|null $queue, DateInterval|DateTimeInterface|int $delay, object|string $job, mixed $data = ''): mixed
     {
-        return $this->later($delay, $job, $data, $queue); // @phpstan-ignore method.notFound (declared by the Queue contract each driver implements)
+        return $this->later($delay, $job, $data, $queue);
     }
 
     /**
@@ -266,9 +267,9 @@ abstract class Queue implements EnqueuesBatchJobs
             $delay = $this->getJobDelay($job);
             if ($attempt === null) {
                 if ($delay === null) {
-                    $this->push($job, $data, $queue); // @phpstan-ignore method.notFound (declared by the Queue contract each driver implements)
+                    $this->push($job, $data, $queue);
                 } else {
-                    $this->later($delay, $job, $data, $queue); // @phpstan-ignore method.notFound (declared by the Queue contract each driver implements)
+                    $this->later($delay, $job, $data, $queue);
                 }
                 continue;
             }
@@ -313,9 +314,9 @@ abstract class Queue implements EnqueuesBatchJobs
         return static function (Queue $owner, BatchEnqueueAttempt $attempt) use ($job, $data, $queue, $delay, $offset): void {
             $attempt->attempting([$offset]);
             if ($delay === null) {
-                $owner->push($job, $data, $queue); // @phpstan-ignore method.notFound (declared by the Queue contract each driver implements)
+                $owner->push($job, $data, $queue);
             } else {
-                $owner->later($delay, $job, $data, $queue); // @phpstan-ignore method.notFound (declared by the Queue contract each driver implements)
+                $owner->later($delay, $job, $data, $queue);
             }
             $attempt->accepted([$offset]);
         };

@@ -8,7 +8,6 @@ use Aws\Sqs\SqsClient;
 use Hypervel\Bus\Queueable;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Foundation\Application;
-use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\Contracts\Queue\ShouldQueueViaOutbox;
 use Hypervel\Contracts\Redis\Factory;
 use Hypervel\Database\ConnectionResolverInterface;
@@ -481,7 +480,7 @@ class OutboxDispatchTest extends TestCase
     }
 }
 
-abstract class OutboxDispatchBaseQueue extends Queue implements QueueContract
+abstract class OutboxDispatchBaseQueue extends Queue
 {
 }
 
