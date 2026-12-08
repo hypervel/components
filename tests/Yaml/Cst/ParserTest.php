@@ -220,6 +220,7 @@ class ParserTest extends TestCase
             "a: \"x\" {bad\n",
             "a: [1] [bad\n",
             "a: 'x' [bad\nb: 2\n",
+            "a: [x: y: z\nb: 2\n",
             "- 'x' [bad\n- next\n",
             "a: 1\n... [bad\n---\nb: 2\n",
         ] as $source) {
@@ -239,5 +240,12 @@ class ParserTest extends TestCase
         $nestedValue = $nestedUnclosed->get('b');
         $this->assertInstanceOf(Scalar::class, $nestedValue);
         $this->assertSame(2, $nestedValue->value);
+
+        $recoveryBlockInFlow = Yaml::parseDocument("a: [x: y: z\nb: 2\n");
+        $this->assertInstanceOf(Mapping::class, $recoveryBlockInFlow->value);
+        $this->assertTrue($recoveryBlockInFlow->has('a'));
+        $recoveryValue = $recoveryBlockInFlow->get('b');
+        $this->assertInstanceOf(Scalar::class, $recoveryValue);
+        $this->assertSame(2, $recoveryValue->value);
     }
 }
