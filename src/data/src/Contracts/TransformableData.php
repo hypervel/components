@@ -17,6 +17,8 @@ interface TransformableData extends JsonSerializable, Jsonable, Arrayable
 {
     /**
      * Transform the data object to an array.
+     *
+     * @return array<array-key, mixed>
      */
     public function transform(
         TransformationContextFactory|TransformationContext|null $transformationContext = null,
@@ -24,6 +26,8 @@ interface TransformableData extends JsonSerializable, Jsonable, Arrayable
 
     /**
      * Get all visible data properties.
+     *
+     * @return array<array-key, mixed>
      */
     public function all(): array;
 
@@ -39,6 +43,8 @@ interface TransformableData extends JsonSerializable, Jsonable, Arrayable
 
     /**
      * Get the data that should be serialized to JSON.
+     *
+     * @return array<array-key, mixed>
      */
     public function jsonSerialize(): array;
 }

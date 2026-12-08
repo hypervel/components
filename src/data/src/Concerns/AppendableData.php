@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace Hypervel\Data\Concerns;
 
 use Closure;
+use Hypervel\Data\Contracts\AppendableData as AppendableDataContract;
 
 use function array_merge;
 
+/**
+ * @phpstan-require-implements AppendableDataContract
+ */
 trait AppendableData
 {
     protected array $_additional = [];

@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Data\Concerns;
 
+use Hypervel\Data\Contracts\WrappableData as WrappableDataContract;
 use Hypervel\Data\Support\Wrapping\Wrap;
 use Hypervel\Data\Support\Wrapping\WrapType;
 
 use function method_exists;
 
+/**
+ * @phpstan-require-implements WrappableDataContract
+ */
 trait WrappableData
 {
     protected ?Wrap $wrap = null;

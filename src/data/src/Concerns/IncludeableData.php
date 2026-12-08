@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Data\Concerns;
 
+use Hypervel\Data\Contracts\IncludeableData as IncludeableDataContract;
 use Hypervel\Data\Support\Partials\ForwardsToPartialsDefinition;
 use Hypervel\Data\Support\Partials\PartialsDefinition;
 
+/**
+ * @phpstan-require-implements IncludeableDataContract
+ */
 trait IncludeableData
 {
     use ForwardsToPartialsDefinition;
