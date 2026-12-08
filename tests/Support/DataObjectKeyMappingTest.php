@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Support\DataObjectKeyMappingTest;
 
+use AllowDynamicProperties;
 use Hypervel\Support\DataObject;
 use Hypervel\Support\DataObjects\KeyCase;
 use Hypervel\Support\DataObjects\KeyMapper;
@@ -169,15 +170,75 @@ class DataObjectKeyMappingTest extends TestCase
     {
         $this->expectException(LogicException::class);
         $this->expectExceptionMessageIs(
-            EmptyKeyContact::class . ' key mapper returned an empty key for property [name].',
+            EmptyKeyContact::class . ' property [name] is mapped to an empty key.',
         );
 
         EmptyKeyContact::from(['name' => 'Taylor']);
     }
 
+    public function testEmptyPropertyKeysAreRejected(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessageIs(
+            EmptyOutputKeyContact::class . ' property [name] is mapped to an empty key.',
+        );
+
+        EmptyOutputKeyContact::from(['name' => 'Taylor']);
+    }
+
+    public function testReadonlyPropertiesAreMappedForOutput(): void
+    {
+        $data = ReadonlySnakeEnvelope::from([
+            'message_id' => 'msg_01',
+            'sender_contact' => ['display-name' => 'Taylor'],
+            'retry_count' => 2,
+        ]);
+
+        $this->assertSame([
+            'message_id' => 'msg_01',
+            'sender_contact' => ['display-name' => 'Taylor'],
+            'retry_count' => 2,
+        ], $data->toArray());
+        $this->assertInstanceOf(KebabContact::class, $data->senderContact);
+    }
+
+    public function testOutputMappingDoesNotWriteThroughReferencedProperties(): void
+    {
+        $data = SnakeEnvelope::from([
+            'message_id' => 'msg_01',
+            'sender_contact' => ['display-name' => 'Taylor'],
+            'recipients' => [],
+        ]);
+        $sender = $data->senderContact;
+        $bound = &$data->senderContact;
+
+        $this->assertSame(['display-name' => 'Taylor'], $data->toArray()['sender_contact']);
+        $this->assertSame($sender, $data->senderContact);
+    }
+
     public function testOutputMappingIgnoresNonPublicState(): void
     {
         $data = MappedInternalState::from(['display_name' => 'Taylor']);
+
+        $this->assertSame(['display_name' => 'Taylor'], $data->toArray());
+    }
+
+    public function testOutputMappingIgnoresPrivateStateInitializedAfterAnEarlierConversion(): void
+    {
+        MappedLateState::from(['display_name' => 'Abigail'])->toArray();
+
+        $data = MappedLateState::from(['display_name' => 'Taylor']);
+        $data->remember('secret');
+
+        $this->assertSame(['display_name' => 'Taylor'], $data->toArray());
+    }
+
+    public function testOutputMappingIgnoresDynamicPropertiesAddedAfterAnEarlierConversion(): void
+    {
+        MappedDynamicState::from(['display_name' => 'Abigail'])->toArray();
+
+        $data = MappedDynamicState::from(['display_name' => 'Taylor']);
+        $data->token = 'secret';
 
         $this->assertSame(['display_name' => 'Taylor'], $data->toArray());
     }
@@ -245,6 +306,15 @@ final class EmptyKeyContact extends DataObject
 {
     public function __construct(public string $name)
     {
+    }
+}
+
+final class EmptyOutputKeyContact extends DataObject
+{
+    public function __construct(
+        #[MapKey(output: '')]
+        public string $name,
+    ) {
     }
 }
 
@@ -363,6 +433,17 @@ final class SnakeEnvelope extends DataObject
 }
 
 #[MapKeys(KeyCase::Snake)]
+final class ReadonlySnakeEnvelope extends DataObject
+{
+    public function __construct(
+        public readonly string $messageId,
+        public readonly KebabContact $senderContact,
+        public readonly int $retryCount,
+    ) {
+    }
+}
+
+#[MapKeys(KeyCase::Snake)]
 class InheritingParentContact extends DataObject
 {
     public function __construct(
@@ -428,7 +509,31 @@ final class MappedInternalState extends DataObject
 
     private string $privateState = 'private';
 
-    public function __construct(public string $displayName)
+    public function __construct(public readonly string $displayName)
+    {
+    }
+}
+
+#[MapKeys(KeyCase::Snake)]
+final class MappedLateState extends DataObject
+{
+    private string $remembered;
+
+    public function __construct(public readonly string $displayName)
+    {
+    }
+
+    public function remember(string $value): void
+    {
+        $this->remembered = $value;
+    }
+}
+
+#[AllowDynamicProperties]
+#[MapKeys(KeyCase::Snake)]
+final class MappedDynamicState extends DataObject
+{
+    public function __construct(public readonly string $displayName)
     {
     }
 }
@@ -436,14 +541,14 @@ final class MappedInternalState extends DataObject
 #[MapKeys(KeyCase::Snake)]
 class ReorderedParent extends DataObject
 {
-    public function __construct(public string $firstName, public int $lastSeen)
+    public function __construct(public readonly string $firstName, public readonly int $lastSeen)
     {
     }
 }
 
 final class ReorderedChild extends ReorderedParent
 {
-    public function __construct(public int $lastSeen, public string $firstName)
+    public function __construct(public readonly int $lastSeen, public readonly string $firstName)
     {
     }
 }

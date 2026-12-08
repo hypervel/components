@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Support;
 
+use AllowDynamicProperties;
 use BackedEnum;
 use Carbon\Carbon as BaseCarbon;
 use Carbon\CarbonImmutable as BaseCarbonImmutable;
@@ -690,6 +691,66 @@ class DataObjectTest extends TestCase
         $this->assertSame(['name' => 'Taylor'], $data->toArray());
     }
 
+    public function testReadonlyPropertiesAreConvertedLikeMutableOnes(): void
+    {
+        $data = new ReadonlyOrderDataObject(
+            7,
+            new ReadonlyLineDataObject('first', 1),
+            [new ReadonlyLineDataObject('second', 2)],
+            null,
+        );
+
+        $this->assertSame([
+            'id' => 7,
+            'line' => ['sku' => 'first', 'quantity' => 1],
+            'lines' => [['sku' => 'second', 'quantity' => 2]],
+            'note' => null,
+        ], $data->toArray());
+        $this->assertInstanceOf(ReadonlyLineDataObject::class, $data->line);
+        $this->assertInstanceOf(ReadonlyLineDataObject::class, $data->lines[0]);
+    }
+
+    public function testConvertingDoesNotWriteThroughReferencedProperties(): void
+    {
+        $line = new ReadonlyLineDataObject('first', 1);
+        $data = new ReferencedOrderDataObject('Taylor', $line, [$line]);
+        $name = &$data->name;
+        $boundLine = &$data->line;
+        $lines = &$data->lines;
+
+        $array = $data->toArray();
+        $array['name'] = 'Abigail';
+
+        $this->assertSame([
+            'name' => 'Taylor',
+            'line' => ['sku' => 'first', 'quantity' => 1],
+            'lines' => [['sku' => 'first', 'quantity' => 1]],
+        ], $data->toArray());
+        $this->assertSame('Taylor', $data->name);
+        $this->assertSame($line, $data->line);
+        $this->assertSame([$line], $data->lines);
+    }
+
+    public function testPrivateStateInitializedAfterAnEarlierConversionIsExcluded(): void
+    {
+        LateStateDataObject::from(['name' => 'Abigail'])->toArray();
+
+        $data = LateStateDataObject::from(['name' => 'Taylor']);
+        $data->remember('secret');
+
+        $this->assertSame(['name' => 'Taylor'], $data->toArray());
+    }
+
+    public function testDynamicPropertiesAddedAfterAnEarlierConversionAreExcluded(): void
+    {
+        DynamicStateDataObject::from(['name' => 'Abigail'])->toArray();
+
+        $data = DynamicStateDataObject::from(['name' => 'Taylor']);
+        $data->token = 'secret';
+
+        $this->assertSame(['name' => 'Taylor'], $data->toArray());
+    }
+
     public function testPublicStaticStateIsExcludedAndCannotShadowTheBaseCache(): void
     {
         StaticStateDataObject::$recipes = ['application'];
@@ -1082,7 +1143,59 @@ final class InternalStateDataObject extends DataObject
 
     private string $privateState = 'private';
 
-    public function __construct(public string $name)
+    public function __construct(public readonly string $name)
+    {
+    }
+}
+
+final class ReadonlyLineDataObject extends DataObject
+{
+    public function __construct(
+        public readonly string $sku,
+        public readonly int $quantity,
+    ) {
+    }
+}
+
+final class ReadonlyOrderDataObject extends DataObject
+{
+    public function __construct(
+        public readonly int $id,
+        public readonly ReadonlyLineDataObject $line,
+        public readonly array $lines,
+        public readonly ?string $note,
+    ) {
+    }
+}
+
+final class ReferencedOrderDataObject extends DataObject
+{
+    public function __construct(
+        public string $name,
+        public ReadonlyLineDataObject $line,
+        public array $lines,
+    ) {
+    }
+}
+
+final class LateStateDataObject extends DataObject
+{
+    private string $remembered;
+
+    public function __construct(public readonly string $name)
+    {
+    }
+
+    public function remember(string $value): void
+    {
+        $this->remembered = $value;
+    }
+}
+
+#[AllowDynamicProperties]
+final class DynamicStateDataObject extends DataObject
+{
+    public function __construct(public readonly string $name)
     {
     }
 }

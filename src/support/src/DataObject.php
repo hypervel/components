@@ -29,6 +29,8 @@ use Stringable as BaseStringable;
 use function array_combine;
 use function array_key_exists;
 use function array_keys;
+use function array_unshift;
+use function count;
 use function date_default_timezone_get;
 use function enum_exists;
 use function filter_var;
@@ -106,7 +108,7 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
     /**
      * The compiled array output plans.
      *
-     * @var array<class-string, array{direct: bool, normalize: list<string>, keys: null|list<string>}>
+     * @var array<class-string, array{size: null|int, normalize: list<string>, keys: null|list<string>, map: array<string, string>}>
      */
     private static array $outputs = [];
 
@@ -250,10 +252,19 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
     public function toArray(): array
     {
         $result = (array) $this;
-        $output = self::$outputs[static::class] ??= self::compileOutput(static::class, $result);
+        $output = self::$outputs[static::class] ??= self::compileOutput(static::class);
 
-        if (! $output['direct']) {
-            return self::collectOutput($result, static::class);
+        // Dynamic and unset properties change the cast, so its size is checked on every call.
+        if (count($result) !== $output['size']) {
+            $values = $result;
+            $result = [];
+
+            foreach ($output['map'] as $name => $key) {
+                $value = $values[$name];
+                $result[$key] = ! is_array($value) && ! is_object($value) ? $value : self::normalize($value);
+            }
+
+            return $result;
         }
 
         foreach ($output['normalize'] as $name) {
@@ -345,8 +356,13 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
             }
 
             $keys = ($parameter->getAttributes(MapKey::class)[0] ?? null)?->newInstance();
-            $input = $keys->input ?? $keys->key ?? self::mapKey($inputMapper, $name, $class);
-            $output = $keys->output ?? $keys->key ?? self::mapKey($outputMapper, $name, $class);
+            $input = $keys->input ?? $keys->key ?? $inputMapper?->map($name) ?? $name;
+            $output = $keys->output ?? $keys->key ?? $outputMapper?->map($name) ?? $name;
+
+            if ($input === '' || $output === '') {
+                throw new LogicException(sprintf('%s property [%s] is mapped to an empty key.', $class, $name));
+            }
+
             self::claimKey($inputOwners, $input, $name, $class, 'input');
             self::claimKey($outputOwners, $output, $name, $class, 'output');
 
@@ -390,14 +406,13 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
      * The array cast of an instance already holds scalar properties in their
      * final form, so toArray() only normalizes the remaining properties and
      * renames the keys in one pass. That requires the cast to contain exactly
-     * the compiled properties in constructor order, which is checked here
-     * against the first instance converted; other classes collect each value.
+     * the compiled properties in constructor order, which is decided here from
+     * the class declaration; other classes copy each value into a new array.
      *
      * @param class-string $class
-     * @param array<string, mixed> $values
-     * @return array{direct: bool, normalize: list<string>, keys: null|list<string>}
+     * @return array{size: null|int, normalize: list<string>, keys: null|list<string>, map: array<string, string>}
      */
-    private static function compileOutput(string $class, array $values): array
+    private static function compileOutput(string $class): array
     {
         $names = [];
         $keys = [];
@@ -413,30 +428,50 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
         }
 
         return [
-            'direct' => array_keys($values) === $names,
+            'size' => self::castProperties($class) === $names ? count($names) : null,
             'normalize' => $normalize,
             'keys' => $keys === $names ? null : $keys,
+            'map' => array_combine($names, $keys),
         ];
     }
 
     /**
-     * Collect the array output of an instance whose array cast cannot be used directly.
+     * Get the property names an array cast of the class yields, in order.
      *
-     * @param array<string, mixed> $values
+     * Returns null when the cast cannot be used as output. Non-public state
+     * joins the cast whenever it is initialized, and the cast keeps any live
+     * reference to a property, so writing to it would write through to the
+     * object. Only readonly properties can never be bound by reference.
+     *
      * @param class-string $class
+     * @return null|list<string>
      */
-    private static function collectOutput(array $values, string $class): array
+    private static function castProperties(string $class): ?array
     {
-        $result = [];
+        $lineage = [];
 
-        foreach (self::$recipes[$class] as $property) {
-            $value = $values[$property['name']];
-            $result[$property['output']] = ! is_array($value) && ! is_object($value)
-                ? $value
-                : self::normalize($value);
+        for ($reflection = new ReflectionClass($class); $reflection !== false; $reflection = $reflection->getParentClass()) {
+            array_unshift($lineage, $reflection);
         }
 
-        return $result;
+        $names = [];
+
+        // Property slots are laid out from the root ancestor down, and a redeclared property keeps its slot.
+        foreach ($lineage as $reflection) {
+            foreach ($reflection->getProperties() as $property) {
+                if ($property->isStatic() || $property->isVirtual()) {
+                    continue;
+                }
+
+                if (! $property->isPublic() || ! $property->isReadOnly()) {
+                    return null;
+                }
+
+                $names[$property->getName()] = true;
+            }
+        }
+
+        return array_keys($names);
     }
 
     /**
@@ -464,30 +499,6 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
         }
 
         return [null, null];
-    }
-
-    /**
-     * Map a property name through the given key mapper.
-     *
-     * @param class-string $class
-     */
-    private static function mapKey(?KeyMapper $mapper, string $name, string $class): string
-    {
-        if ($mapper === null) {
-            return $name;
-        }
-
-        $key = $mapper->map($name);
-
-        if ($key === '') {
-            throw new LogicException(sprintf(
-                '%s key mapper returned an empty key for property [%s].',
-                $class,
-                $name,
-            ));
-        }
-
-        return $key;
     }
 
     /**
