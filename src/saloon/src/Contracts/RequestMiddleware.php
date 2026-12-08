@@ -10,6 +10,8 @@ interface RequestMiddleware
 {
     /**
      * Handle an outgoing request.
+     *
+     * @param PendingRequest<*> $pendingRequest
      */
     public function __invoke(PendingRequest $pendingRequest): ?FakeResponse;
 }
