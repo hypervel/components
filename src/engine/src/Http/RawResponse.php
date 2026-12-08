@@ -11,7 +11,7 @@ final class RawResponse implements RawResponseInterface
     /**
      * Create a new raw response instance.
      *
-     * @param string[][] $headers
+     * @param array<string, string[]> $headers
      */
     public function __construct(
         public int $statusCode,

@@ -22,6 +22,8 @@ class Client implements ClientInterface
 
     /**
      * Create a new HTTP/2 client instance.
+     *
+     * @param array<string, mixed> $settings
      */
     public function __construct(string $host, int $port = 80, bool $ssl = false, array $settings = [])
     {

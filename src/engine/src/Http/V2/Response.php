@@ -10,6 +10,9 @@ class Response implements ResponseInterface
 {
     /**
      * Create a new HTTP/2 response instance.
+     *
+     * @param array<string, list<string>|string> $headers
+     * @param null|array<string, list<string>|string> $trailers
      */
     public function __construct(
         protected int $streamId,

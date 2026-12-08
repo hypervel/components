@@ -12,11 +12,15 @@ interface Http
 
     /**
      * Pack an HTTP request.
+     *
+     * @param array<string, string|string[]> $headers
      */
     public static function packRequest(string $method, string|Stringable $path, array $headers = [], string|Stringable $body = '', string $protocolVersion = self::DEFAULT_PROTOCOL_VERSION): string;
 
     /**
      * Pack an HTTP response.
+     *
+     * @param array<string, string|string[]> $headers
      */
     public static function packResponse(int $statusCode, string $reasonPhrase = '', array $headers = [], string|Stringable $body = '', string $protocolVersion = self::DEFAULT_PROTOCOL_VERSION): string;
 }
