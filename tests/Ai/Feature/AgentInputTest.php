@@ -40,6 +40,21 @@ class AgentInputTest extends TestCase
             && $prompt->attachments->first() instanceof Base64Image);
     }
 
+    public function testUserMessageAndPromptAttachmentsWithMatchingStringKeysAreBothPreserved(): void
+    {
+        AssistantAgent::fake(['Hello there.']);
+
+        $first = new Base64Image(base64_encode('first'), 'image/png');
+        $second = new Base64Image(base64_encode('second'), 'image/png');
+
+        (new AssistantAgent)->prompt(
+            new UserMessage('Hello', ['photo' => $first]),
+            attachments: ['photo' => $second],
+        );
+
+        AssistantAgent::assertPrompted(fn (AgentPrompt $prompt): bool => $prompt->attachments->all() === [$first, $second]);
+    }
+
     public function testAUserMessageMayBeGivenAsThePromptWhenStreaming(): void
     {
         AssistantAgent::fake(['Hello there.']);

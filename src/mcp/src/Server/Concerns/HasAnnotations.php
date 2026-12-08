@@ -30,7 +30,7 @@ trait HasAnnotations
 
             $this->validateAnnotationUsage($attribute);
 
-            $annotations[$attribute->key()] = $attribute->value; // @phpstan-ignore property.notFound (annotation attributes expose a public value property)
+            $annotations[$attribute->key()] = $attribute->value;
         }
 
         return $annotations;

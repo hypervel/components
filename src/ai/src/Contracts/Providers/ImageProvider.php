@@ -35,6 +35,8 @@ interface ImageProvider extends Provider
 
     /**
      * Set the provider's image gateway.
+     *
+     * Changing a shared provider's gateway affects subsequent operations.
      */
     #[BootOrTestsOnly(whenShared: true)]
     public function useImageGateway(ImageGateway $gateway): self;
@@ -48,6 +50,7 @@ interface ImageProvider extends Provider
      * Get the default / normalized image options for the provider.
      *
      * @param null|'high'|'low'|'medium' $quality
+     * @return array<string, mixed>
      */
     public function defaultImageOptions(?string $size = null, ?string $quality = null): array;
 }

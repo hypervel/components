@@ -4,15 +4,21 @@ declare(strict_types=1);
 
 namespace Hypervel\Horizon\Contracts;
 
+use stdClass;
+
 interface MetricsRepository
 {
     /**
      * Get all of the class names that have metrics measurements.
+     *
+     * @return list<string>
      */
     public function measuredJobs(): array;
 
     /**
      * Get all of the queues that have metrics measurements.
+     *
+     * @return list<string>
      */
     public function measuredQueues(): array;
 
@@ -68,11 +74,15 @@ interface MetricsRepository
 
     /**
      * Get all of the snapshots for the given job.
+     *
+     * @return list<stdClass>
      */
     public function snapshotsForJob(string $job): array;
 
     /**
      * Get all of the snapshots for the given queue.
+     *
+     * @return list<stdClass>
      */
     public function snapshotsForQueue(string $queue): array;
 

@@ -116,6 +116,7 @@ interface BaseData extends RequestCastable, SelfBuilding
     /**
      * Create a data construction factory, optionally with another creation's options.
      *
+     * @param null|CreationContext<BaseData> $creationContext
      * @return CreationContextFactory<static>
      */
     public static function factory(?CreationContext $creationContext = null): CreationContextFactory;

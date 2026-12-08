@@ -10,6 +10,9 @@ use DateTimeInterface;
 use Hypervel\Support\InteractsWithTime;
 use UnitEnum;
 
+/**
+ * @phpstan-require-implements Onceable
+ */
 trait ResolvesOnce
 {
     use InteractsWithTime;

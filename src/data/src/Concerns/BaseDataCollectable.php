@@ -6,6 +6,7 @@ namespace Hypervel\Data\Concerns;
 
 use Generator;
 use Hypervel\Data\Contracts\BaseData;
+use Hypervel\Data\Contracts\BaseDataCollectable as BaseDataCollectableContract;
 use Hypervel\Data\Contracts\IncludeableData;
 use Hypervel\Data\Support\Partials\PartialDefinition;
 use Hypervel\Data\Support\Partials\PartialsDefinition;
@@ -13,6 +14,8 @@ use Hypervel\Data\Support\Partials\PartialsDefinition;
 /**
  * @template TKey of array-key
  * @template TValue of BaseData
+ *
+ * @phpstan-require-implements BaseDataCollectableContract
  */
 trait BaseDataCollectable
 {

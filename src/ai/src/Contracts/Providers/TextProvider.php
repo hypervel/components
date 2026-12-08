@@ -25,6 +25,8 @@ interface TextProvider extends Provider
 
     /**
      * Set the provider's text gateway.
+     *
+     * Changing a shared provider's gateway affects subsequent operations.
      */
     #[BootOrTestsOnly(whenShared: true)]
     public function useTextGateway(StepTextGateway $gateway): self;

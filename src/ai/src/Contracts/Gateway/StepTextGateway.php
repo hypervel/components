@@ -11,6 +11,7 @@ use Hypervel\Ai\Gateway\StepContext;
 use Hypervel\Ai\Gateway\StepResponse;
 use Hypervel\Ai\Gateway\TextGenerationOptions;
 use Hypervel\Ai\Messages\Message;
+use Hypervel\Ai\Providers\Tools\ProviderTool;
 use Hypervel\Ai\Streaming\Events\StreamEvent;
 use Hypervel\JsonSchema\Types\Type;
 
@@ -19,8 +20,8 @@ interface StepTextGateway
     /**
      * Generate text for a single step in a conversation.
      *
-     * @param Message[] $messages
-     * @param Tool[] $tools
+     * @param array<int, Message> $messages
+     * @param array<int, ProviderTool|Tool> $tools
      * @param null|array<string, Type> $schema
      */
     public function generateTextStep(
@@ -38,8 +39,8 @@ interface StepTextGateway
     /**
      * Stream text for a single step in a conversation.
      *
-     * @param Message[] $messages
-     * @param Tool[] $tools
+     * @param array<int, Message> $messages
+     * @param array<int, ProviderTool|Tool> $tools
      * @param null|array<string, Type> $schema
      * @return Generator<int, StreamEvent, mixed, null|StepResponse>
      */

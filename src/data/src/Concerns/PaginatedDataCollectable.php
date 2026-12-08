@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace Hypervel\Data\Concerns;
 
 use Closure;
+use Hypervel\Data\Contracts\BaseData;
 use Hypervel\Data\Exceptions\PaginatedCollectionIsAlwaysWrapped;
 use Hypervel\Support\Attributes\Unsupported;
 
 /**
  * @template TKey of array-key
- * @template TValue
+ * @template TValue of BaseData
  */
 trait PaginatedDataCollectable
 {

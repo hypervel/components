@@ -27,7 +27,7 @@ class Store
      * Create a new store instance.
      */
     public function __construct(
-        protected FileProvider&StoreProvider $provider,
+        protected StoreProvider $provider,
         public readonly string $id,
         public readonly ?string $name,
         public readonly StoreFileCounts $fileCounts,
