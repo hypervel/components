@@ -1000,12 +1000,6 @@ class Validator implements ValidatorContract
 
     /**
      * Execute the callback if the data passes the validation rules.
-     *
-     * @template TWhenReturnType = never
-     *
-     * @param (callable($this): (null|TWhenReturnType|void)) $callback
-     * @param null|(callable($this): (null|TWhenReturnType|void)) $default
-     * @return $this|TWhenReturnType
      */
     public function whenPasses(callable $callback, ?callable $default = null): mixed
     {
@@ -1021,12 +1015,6 @@ class Validator implements ValidatorContract
 
     /**
      * Execute the callback if the data fails the validation rules.
-     *
-     * @template TWhenReturnType = never
-     *
-     * @param (callable($this): (null|TWhenReturnType|void)) $callback
-     * @param null|(callable($this): (null|TWhenReturnType|void)) $default
-     * @return $this|TWhenReturnType
      */
     public function whenFails(callable $callback, ?callable $default = null): mixed
     {
@@ -1112,9 +1100,6 @@ class Validator implements ValidatorContract
 
     /**
      * Get a validated input container for the validated input.
-     *
-     * @param null|array<int, string> $keys
-     * @return ($keys is array ? array<array-key, mixed> : ValidatedInput)
      *
      * @throws ValidationException
      */
@@ -1857,7 +1842,6 @@ class Validator implements ValidatorContract
      * Retention applies only to the current prepared graph. Calling setData()
      * rebuilds the complete original rule graph.
      *
-     * @param list<string> $attributes
      * @return $this
      */
     public function retainRules(array $attributes): static
@@ -2164,8 +2148,6 @@ class Validator implements ValidatorContract
 
     /**
      * Get the exception to throw upon failed validation.
-     *
-     * @return class-string<ValidationException>|ValidationException
      */
     public function getException(): string|ValidationException
     {

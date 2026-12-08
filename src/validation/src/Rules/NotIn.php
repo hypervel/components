@@ -11,6 +11,7 @@ use Hypervel\Validation\Rules\Concerns\FormatsMembershipRule;
 use UnitEnum;
 
 use function array_map;
+use function array_values;
 use function func_get_args;
 use function Hypervel\Support\enum_value;
 use function is_array;
@@ -48,7 +49,7 @@ class NotIn implements ParameterizedRule
     {
         return [$this->rule, ...array_map(
             static fn (mixed $value): ?string => Membership::normalize(enum_value($value)),
-            $this->values,
+            array_values($this->values),
         )];
     }
 }

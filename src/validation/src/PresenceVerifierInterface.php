@@ -13,6 +13,8 @@ interface PresenceVerifierInterface
 
     /**
      * Count the distinct matching values in a collection.
+     *
+     * @param array<array-key, mixed> $values
      */
     public function getMultiCount(PresenceQuery $query, array $values): int;
 }

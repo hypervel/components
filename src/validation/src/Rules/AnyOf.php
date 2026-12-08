@@ -6,10 +6,10 @@ namespace Hypervel\Validation\Rules;
 
 use Hypervel\Contracts\Container\Transient;
 use Hypervel\Contracts\Validation\Rule;
-use Hypervel\Contracts\Validation\Validator as ValidatorContract;
 use Hypervel\Contracts\Validation\ValidatorAwareRule;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Facades\Validator;
+use Hypervel\Validation\Validator as ValidationValidator;
 
 use function is_array;
 
@@ -24,7 +24,7 @@ class AnyOf implements Rule, ValidatorAwareRule, Transient
     /**
      * The validator performing the validation.
      */
-    protected ?ValidatorContract $validator = null;
+    protected ?ValidationValidator $validator = null;
 
     /**
      * Sets the validation rules to match against.
@@ -46,8 +46,8 @@ class AnyOf implements Rule, ValidatorAwareRule, Transient
             $validator = Validator::make(
                 $keyed && is_array($value) ? $value : [$value],
                 $keyed ? $rule : [$rule],
-                $this->validator->customMessages, // @phpstan-ignore property.notFound (public property of the framework Validator)
-                $this->validator->customAttributes // @phpstan-ignore property.notFound (public property of the framework Validator)
+                $this->validator->customMessages,
+                $this->validator->customAttributes
             );
 
             if ($validator->passes()) {
@@ -75,7 +75,7 @@ class AnyOf implements Rule, ValidatorAwareRule, Transient
      *
      * @return $this
      */
-    public function setValidator(ValidatorContract $validator): static
+    public function setValidator(ValidationValidator $validator): static
     {
         $this->validator = $validator;
 

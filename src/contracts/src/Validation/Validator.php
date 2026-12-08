@@ -15,16 +15,34 @@ interface Validator extends MessageProvider
     /**
      * Run the validator's rules against its data.
      *
+     * @return array<array-key, mixed>
+     *
      * @throws ValidationException
      */
     public function validate(): array;
 
     /**
+     * Run the validator's rules against its data and store errors in a named bag.
+     *
+     * @return array<array-key, mixed>
+     *
+     * @throws ValidationException
+     */
+    public function validateWithBag(string $errorBag): array;
+
+    /**
      * Get the attributes and values that were validated.
+     *
+     * @return array<array-key, mixed>
      *
      * @throws ValidationException
      */
     public function validated(): array;
+
+    /**
+     * Determine if the data passes the validation rules.
+     */
+    public function passes(): bool;
 
     /**
      * Determine if the data fails the validation rules.
@@ -32,13 +50,53 @@ interface Validator extends MessageProvider
     public function fails(): bool;
 
     /**
+     * Execute the callback if the data passes the validation rules.
+     *
+     * @template TWhenReturnType = never
+     *
+     * @param (callable($this): (null|TWhenReturnType|void)) $callback
+     * @param null|(callable($this): (null|TWhenReturnType|void)) $default
+     * @return $this|TWhenReturnType
+     */
+    public function whenPasses(callable $callback, ?callable $default = null): mixed;
+
+    /**
+     * Execute the callback if the data fails the validation rules.
+     *
+     * @template TWhenReturnType = never
+     *
+     * @param (callable($this): (null|TWhenReturnType|void)) $callback
+     * @param null|(callable($this): (null|TWhenReturnType|void)) $default
+     * @return $this|TWhenReturnType
+     */
+    public function whenFails(callable $callback, ?callable $default = null): mixed;
+
+    /**
+     * Return the data which was valid.
+     *
+     * @return array<array-key, mixed>
+     */
+    public function valid(): array;
+
+    /**
+     * Return the data which was invalid.
+     *
+     * @return array<array-key, mixed>
+     */
+    public function invalid(): array;
+
+    /**
      * Get the failed validation rules.
+     *
+     * @return array<string, array<string, array<int, mixed>>>
      */
     public function failed(): array;
 
     /**
      * Add conditions to a given field based on a Closure.
      *
+     * @param array<int, string>|string $attribute
+     * @param array<int, mixed>|object|string $rules
      * @return $this
      */
     public function sometimes(array|string $attribute, array|object|string $rules, callable $callback): static;
@@ -46,9 +104,15 @@ interface Validator extends MessageProvider
     /**
      * Add an after validation callback.
      *
+     * @param array<array-key, callable|object|string>|callable|string $callback
      * @return $this
      */
-    public function after(callable|string $callback): static;
+    public function after(array|callable|string $callback): static;
+
+    /**
+     * Get the message container for the validator.
+     */
+    public function messages(): MessageBag;
 
     /**
      * Get all of the validation error messages.
@@ -62,27 +126,45 @@ interface Validator extends MessageProvider
 
     /**
      * Get the data under validation.
+     *
+     * @return array<array-key, mixed>
      */
     public function getData(): array;
 
     /**
      * Set the data under validation.
+     *
+     * @param array<array-key, mixed> $data
+     * @return $this
      */
     public function setData(array $data): static;
 
     /**
+     * Get the validation rules.
+     *
+     * @return array<string, array<int, array<array-key, mixed>|object|string>>
+     */
+    public function getRules(): array;
+
+    /**
      * Get the validation rules with key placeholders removed.
+     *
+     * @return array<string, array<int, array<array-key, mixed>|object|string>>
      */
     public function getRulesWithoutPlaceholders(): array;
 
     /**
      * Set the validation rules.
+     *
+     * @param array<array-key, mixed> $rules
+     * @return $this
      */
     public function setRules(array $rules): static;
 
     /**
      * Append new validation rules to the validator.
      *
+     * @param array<array-key, mixed> $rules
      * @return $this
      */
     public function appendRules(array $rules): static;
@@ -94,6 +176,7 @@ interface Validator extends MessageProvider
      * rebuilds the complete original rule graph.
      *
      * @param list<string> $attributes
+     * @return $this
      */
     public function retainRules(array $attributes): static;
 
@@ -116,6 +199,8 @@ interface Validator extends MessageProvider
 
     /**
      * Determine if a given rule is defined for a given attribute.
+     *
+     * @param array<int, string>|string $rules
      */
     public function hasRule(string $attribute, array|string $rules): bool;
 

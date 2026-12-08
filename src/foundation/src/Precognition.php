@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Foundation;
 
 use Closure;
+use Hypervel\Contracts\Validation\Validator;
 use Hypervel\Http\Request;
-use Hypervel\Validation\Validator;
 
 class Precognition
 {

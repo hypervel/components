@@ -12,13 +12,13 @@ use Hypervel\Contracts\Validation\DataAwareRule;
 use Hypervel\Contracts\Validation\ImplicitRule;
 use Hypervel\Contracts\Validation\Rule;
 use Hypervel\Contracts\Validation\UncompromisedVerifier;
-use Hypervel\Contracts\Validation\Validator as ValidatorContract;
 use Hypervel\Contracts\Validation\ValidatorAwareRule;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Facades\Validator;
 use Hypervel\Support\Traits\Conditionable;
 use Hypervel\Validation\Rules\Concerns\ClonesCustomRules;
+use Hypervel\Validation\Validator as ValidationValidator;
 use InvalidArgumentException;
 use IteratorAggregate;
 use Traversable;
@@ -40,7 +40,7 @@ class Password implements DataAwareRule, ImplicitRule, IteratorAggregate, Rule, 
     /**
      * The validator performing the validation.
      */
-    protected ?ValidatorContract $validator = null;
+    protected ?ValidationValidator $validator = null;
 
     /**
      * The data under validation.
@@ -202,7 +202,7 @@ class Password implements DataAwareRule, ImplicitRule, IteratorAggregate, Rule, 
      *
      * @return $this
      */
-    public function setValidator(ValidatorContract $validator): static
+    public function setValidator(ValidationValidator $validator): static
     {
         $this->validator = $validator;
 
@@ -333,8 +333,8 @@ class Password implements DataAwareRule, ImplicitRule, IteratorAggregate, Rule, 
         $validator = Validator::make(
             $this->data,
             [$attribute => [...$this]],
-            $this->validator->customMessages, // @phpstan-ignore property.notFound (public property of the framework Validator)
-            $this->validator->customAttributes // @phpstan-ignore property.notFound (public property of the framework Validator)
+            $this->validator->customMessages,
+            $this->validator->customAttributes
         )->after(function ($validator) use ($attribute, $value) {
             if (! is_string($value)) {
                 return;

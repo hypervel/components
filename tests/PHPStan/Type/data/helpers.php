@@ -161,7 +161,7 @@ function test(?int $value = 0, int|\Closure $intOrClosure = 0, int|\Closure $int
     // Hypervel: the booted binding, as for response().
     assertType('Hypervel\Validation\Factory', validator());
     assertType('Hypervel\Contracts\Validation\Validator', validator(['foo' => 'bar'], ['foo' => 'required']));
-    assertType('array', validator(['foo' => 'bar'], ['foo' => 'required'])->validated());
+    assertType('array<mixed>', validator(['foo' => 'bar'], ['foo' => 'required'])->validated());
 
     assertType('App\User|null', value(function (): ?User {
         return User::first();

@@ -79,6 +79,8 @@ The `Support\MessageBag` contract extends `Jsonable`, `JsonSerializable`, `Messa
 
 The `Translation\Loader` contract also requires `addPath()`. The `Translation\Translator` contract accepts an optional `$fallback` parameter on `get()` and also requires `has()`, `hasForLocale()`, `string()`, `array()`, `locale()`, `getFallback()`, and `setFallback()`. Extending `Hypervel\Translation\FileLoader`, `Hypervel\Translation\ArrayLoader`, or `Hypervel\Translation\Translator` supplies them.
 
+The `Validation\Factory` contract also requires `validate()` and `extendDependent()`. The `Validation\Validator` contract widens `after()` to accept `array` and also requires `validateWithBag()`, `passes()`, `whenPasses()`, `whenFails()`, `valid()`, `invalid()`, `messages()`, `getTranslator()`, `getData()`, `setData()`, `getRules()`, `getRulesWithoutPlaceholders()`, `setRules()`, `appendRules()`, `retainRules()`, `safe()`, `stopOnFirstFailure()`, `hasRule()`, and `getException()`. Extending `Hypervel\Validation\Factory` or `Hypervel\Validation\Validator` supplies them.
+
 The `View` contract also requires `gatherData(): array`, which exposes the data used to render the view, including shared values, for response assertions. The standard `Hypervel\View\View` already provides it.
 
 Ported from: https://github.com/laravel/framework/tree/13.x/src/Illuminate/Contracts

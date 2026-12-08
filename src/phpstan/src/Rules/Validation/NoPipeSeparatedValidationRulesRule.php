@@ -15,7 +15,6 @@ use Hypervel\Prompts\FormBuilder;
 use Hypervel\Prompts\Prompt;
 use Hypervel\Support\Facades\Validator as ValidatorFacade;
 use Hypervel\Validation\ConditionalRules;
-use Hypervel\Validation\Factory;
 use Hypervel\Validation\Rule as ValidationRule;
 use Hypervel\Validation\Rules\AnyOf;
 use Hypervel\Validation\Validator;
@@ -56,8 +55,10 @@ class NoPipeSeparatedValidationRulesRule implements Rule
      * The parameters taking validation rules, by declaring class and lowercase method name, with the shape of their values.
      */
     private const array METHODS = [
-        FactoryContract::class => ['make' => ['rules' => ValidationRuleHelper::MAP]],
-        Factory::class => ['validate' => ['rules' => ValidationRuleHelper::MAP]],
+        FactoryContract::class => [
+            'make' => ['rules' => ValidationRuleHelper::MAP],
+            'validate' => ['rules' => ValidationRuleHelper::MAP],
+        ],
         ValidatorFacade::class => [
             'make' => ['rules' => ValidationRuleHelper::MAP],
             'validate' => ['rules' => ValidationRuleHelper::MAP],

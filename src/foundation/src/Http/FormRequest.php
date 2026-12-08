@@ -367,7 +367,7 @@ class FormRequest extends Request implements SelfBuilding, ValidatesWhenResolved
     /**
      * Get custom messages for validator errors.
      *
-     * @return array<string, string>
+     * @return array<array-key, array<string, array<string, string>|string>|string>
      */
     public function messages(): array
     {

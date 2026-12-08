@@ -10,6 +10,8 @@ interface ParameterizedRule extends Stringable
 {
     /**
      * Get the rule name followed by its parameters.
+     *
+     * @return non-empty-list<mixed>
      */
     public function toArray(): array;
 }
