@@ -267,6 +267,15 @@ class DataObjectKeyMappingTest extends TestCase
         $this->assertSame(['display_name' => 'Taylor'], $data->toArray());
     }
 
+    public function testOutputMappingDoesNotPlaceDynamicPropertiesUnderDeclaredKeys(): void
+    {
+        $data = MutableReplacedState::from(['display_name' => 'Taylor', 'user_age' => 30]);
+        unset($data->userAge);
+        $data->token = 'secret';
+
+        $this->assertSame(['display_name' => 'Taylor', 'user_age' => null], @$data->toArray());
+    }
+
     public function testPropertiesCannotShareAnInputKey(): void
     {
         $this->expectException(LogicException::class);
@@ -575,6 +584,15 @@ final class MutableReorderedChild extends MutableReorderedParent
 final class MutableDynamicState extends DataObject
 {
     public function __construct(public string $displayName)
+    {
+    }
+}
+
+#[AllowDynamicProperties]
+#[MapKeys(KeyCase::Snake)]
+final class MutableReplacedState extends DataObject
+{
+    public function __construct(public string $displayName, public ?int $userAge)
     {
     }
 }

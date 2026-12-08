@@ -28,6 +28,7 @@ use Stringable as BaseStringable;
 
 use function array_combine;
 use function array_key_exists;
+use function array_key_last;
 use function array_keys;
 use function array_unshift;
 use function count;
@@ -108,7 +109,7 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
     /**
      * The compiled array output plans.
      *
-     * @var array<class-string, array{size: null|int, detachable: null|int, normalize: list<string>, keys: null|list<string>, map: array<string, string>}>
+     * @var array<class-string, array{size: null|int, detachable: null|int, last: null|string, normalize: list<string>, keys: null|list<string>, map: array<string, string>}>
      */
     private static array $outputs = [];
 
@@ -256,7 +257,9 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
 
         // Dynamic and unset properties change the cast, so its size is checked on every call.
         if (count($result) !== $output['size']) {
-            if (count($result) !== $output['detachable']) {
+            // A mutable instance can lose a property and gain a dynamic one, keeping its
+            // size; dynamic properties always come last, so the last key reveals them.
+            if (count($result) !== $output['detachable'] || array_key_last($result) !== $output['last']) {
                 $values = $result;
                 $result = [];
 
@@ -419,7 +422,7 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
      * reference; a cast holding mutable properties is detached first.
      *
      * @param class-string $class
-     * @return array{size: null|int, detachable: null|int, normalize: list<string>, keys: null|list<string>, map: array<string, string>}
+     * @return array{size: null|int, detachable: null|int, last: null|string, normalize: list<string>, keys: null|list<string>, map: array<string, string>}
      */
     private static function compileOutput(string $class): array
     {
@@ -442,6 +445,7 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
         return [
             'size' => $usable && $readonly ? count($names) : null,
             'detachable' => $usable && ! $readonly ? count($names) : null,
+            'last' => $names === [] ? null : $names[count($names) - 1],
             'normalize' => $normalize,
             'keys' => $keys === $names ? null : $keys,
             'map' => array_combine($names, $keys),
