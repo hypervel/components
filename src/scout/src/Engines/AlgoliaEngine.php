@@ -561,9 +561,6 @@ class AlgoliaEngine extends Engine implements DeletesByFilter, UpdatesIndexSetti
 
     /**
      * Configure the soft delete filter within the given settings.
-     *
-     * @param array<string, mixed> $settings
-     * @return array<string, mixed>
      */
     public function configureSoftDeleteFilter(array $settings = []): array
     {

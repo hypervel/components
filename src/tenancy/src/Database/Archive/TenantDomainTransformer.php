@@ -92,9 +92,6 @@ class TenantDomainTransformer implements TenantTableTransformer
 
     /**
      * Transform a tenant-domain row for export.
-     *
-     * @param array<string, mixed> $row
-     * @return array<string, mixed>
      */
     public function export(array $row): array
     {
@@ -121,9 +118,6 @@ class TenantDomainTransformer implements TenantTableTransformer
 
     /**
      * Transform a tenant-domain row for import.
-     *
-     * @param array<string, mixed> $row
-     * @return array<string, mixed>
      */
     public function import(array $row): array
     {
@@ -136,9 +130,6 @@ class TenantDomainTransformer implements TenantTableTransformer
 
     /**
      * Return destination-owned fields excluded from domain equality.
-     *
-     * @param array<string, mixed> $row
-     * @return list<string>
      */
     public function destinationOwnedFields(array $row): array
     {
@@ -171,9 +162,6 @@ class TenantDomainTransformer implements TenantTableTransformer
 
     /**
      * Ensure rebuilt destination-owned domain state is valid.
-     *
-     * @param array<string, mixed> $archiveRow
-     * @param array<string, mixed> $destinationRow
      */
     public function ensureDestinationStateIsValid(
         array $archiveRow,

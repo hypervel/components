@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Ssh\Contracts;
 
 use Hypervel\Ssh\Doctor;
+use Hypervel\Ssh\FanOut\PendingPool;
 use Hypervel\Ssh\PendingConnection;
 use UnitEnum;
 
@@ -19,6 +20,13 @@ interface Factory
      * Create a pending SSH connection.
      */
     public function to(SshTarget|string $target): PendingConnection;
+
+    /**
+     * Create a pending multi-host SSH pool.
+     *
+     * @param iterable<array-key, SshTarget|string> $targets
+     */
+    public function pool(iterable $targets): PendingPool;
 
     /**
      * Cancel every in-flight operation in a group owned by this worker.

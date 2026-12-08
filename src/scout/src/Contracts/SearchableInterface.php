@@ -32,6 +32,7 @@ interface SearchableInterface
     /**
      * Get the requested models from an array of object IDs.
      *
+     * @param Builder<covariant Model> $builder
      * @param array<int|string> $ids
      * @return Collection<int, Model&static>
      */
@@ -40,6 +41,7 @@ interface SearchableInterface
     /**
      * Get a query builder for retrieving the requested models from an array of object IDs.
      *
+     * @param Builder<covariant Model> $builder
      * @param array<int|string> $ids
      * @return EloquentBuilder<Model&static>
      */
@@ -102,6 +104,8 @@ interface SearchableInterface
 
     /**
      * Get the indexable data array for the model.
+     *
+     * @return array<string, mixed>
      */
     public function toSearchableArray(): array;
 
@@ -142,6 +146,8 @@ interface SearchableInterface
 
     /**
      * Get all Scout related metadata.
+     *
+     * @return array<string, mixed>
      */
     public function scoutMetadata(): array;
 

@@ -644,8 +644,6 @@ class MeilisearchEngine extends Engine implements DeletesByFilter, SupportsSeman
 
     /**
      * Configure the soft delete filter within the given settings.
-     *
-     * @return array<string, mixed>
      */
     public function configureSoftDeleteFilter(array $settings = []): array
     {

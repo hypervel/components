@@ -14,5 +14,6 @@ Differences From Laravel
 - Invalid ID-token issuers, audiences, and nonces throw `InvalidIssuerException`, `InvalidAudienceException`, and `InvalidNonceException` from `Hypervel\Socialite\Two\Exceptions` instead of Laravel's generic exceptions.
 - Google users' raw data does not include Laravel's deprecated `id`, `verified_email`, and `link` aliases. Read `sub`, `email_verified`, and `profile` instead.
 - `stateless()` disables OAuth state validation, but the `x` driver's PKCE flow and generic OpenID Connect nonce validation still require session continuity.
+- `Hypervel\Socialite\Two\ProviderInterface` extends `Hypervel\Socialite\Contracts\Provider`, and `Hypervel\Socialite\Two\AbstractProvider` implements `ProviderInterface` directly.
 
 Ported from: https://github.com/laravel/socialite

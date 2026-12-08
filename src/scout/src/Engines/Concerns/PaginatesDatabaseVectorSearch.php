@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Scout\Engines\Concerns;
 
+use Hypervel\Database\Eloquent\Model;
 use Hypervel\Pagination\LengthAwarePaginator;
 use Hypervel\Pagination\Paginator;
 use Hypervel\Scout\Builder;
@@ -16,6 +17,10 @@ trait PaginatesDatabaseVectorSearch
 {
     /**
      * Paginate a hybrid search using a bounded fused result window.
+     *
+     * @template TModel of Model
+     * @param Builder<TModel> $builder
+     * @return LengthAwarePaginator<int, TModel>
      */
     protected function paginateHybridSearch(Builder $builder, ?int $perPage, string $pageName, ?int $page): LengthAwarePaginator
     {
@@ -39,6 +44,10 @@ trait PaginatesDatabaseVectorSearch
 
     /**
      * Simply paginate a hybrid search using a bounded fused result window.
+     *
+     * @template TModel of Model
+     * @param Builder<TModel> $builder
+     * @return Paginator<int, TModel>
      */
     protected function simplePaginateHybridSearch(Builder $builder, ?int $perPage, string $pageName, ?int $page): Paginator
     {
@@ -84,6 +93,10 @@ trait PaginatesDatabaseVectorSearch
 
     /**
      * Paginate a semantic search while respecting Scout's result limit.
+     *
+     * @template TModel of Model
+     * @param Builder<TModel> $builder
+     * @return LengthAwarePaginator<int, TModel>
      */
     protected function paginateSemanticSearch(Builder $builder, ?int $perPage, string $pageName, ?int $page): LengthAwarePaginator
     {
@@ -118,6 +131,10 @@ trait PaginatesDatabaseVectorSearch
 
     /**
      * Simply paginate a semantic search while respecting Scout's result limit.
+     *
+     * @template TModel of Model
+     * @param Builder<TModel> $builder
+     * @return Paginator<int, TModel>
      */
     protected function simplePaginateSemanticSearch(Builder $builder, ?int $perPage, string $pageName, ?int $page): Paginator
     {
