@@ -477,9 +477,6 @@ LUA;
      *
      * Cluster preflight denials charge nothing. A denial during consumption
      * can leave earlier charges, including when a group repeats a key.
-     *
-     * @param list<array{key: string, policy: AdmissionPolicy}> $policies
-     * @return list<LimitResult>
      */
     public function consumeMany(array $policies): array
     {
@@ -563,8 +560,6 @@ LUA;
 
     /**
      * Inspect a policy without mutating its state.
-     *
-     * @return ($policy is Backoff ? BackoffResult : ($policy is Cooldown ? CooldownResult : LimitResult))
      */
     public function inspect(
         string $key,

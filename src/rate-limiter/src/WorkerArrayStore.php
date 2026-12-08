@@ -55,9 +55,6 @@ class WorkerArrayStore implements Store
 
     /**
      * Consume all policies together, leaving state unchanged on denial.
-     *
-     * @param list<array{key: string, policy: AdmissionPolicy}> $policies
-     * @return list<LimitResult>
      */
     public function consumeMany(array $policies): array
     {
@@ -110,8 +107,6 @@ class WorkerArrayStore implements Store
 
     /**
      * Inspect a policy without mutating its state.
-     *
-     * @return ($policy is Backoff ? BackoffResult : ($policy is Cooldown ? CooldownResult : LimitResult))
      */
     public function inspect(
         string $key,
