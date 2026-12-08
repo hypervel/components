@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Mail;
 
-use Hypervel\Support\Collection;
 use Hypervel\Support\Traits\ForwardsCalls;
 use Symfony\Component\Mailer\SentMessage as SymfonySentMessage;
+use Symfony\Component\Mime\Email;
 
 use function base64_decode;
 use function base64_encode;
@@ -49,7 +49,9 @@ class SentMessage
      */
     public function __serialize(): array
     {
-        $hasAttachments = (new Collection($this->sentMessage->getOriginalMessage()->getAttachments()))->isNotEmpty(); // @phpstan-ignore method.notFound (the mailer always sends a Symfony Email)
+        $originalMessage = $this->sentMessage->getOriginalMessage();
+        $hasAttachments = $originalMessage instanceof Email
+            && $originalMessage->getAttachments() !== [];
 
         return [
             'hasAttachments' => $hasAttachments,

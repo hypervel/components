@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Support;
 
 use Hypervel\Bus\Queueable;
 use Hypervel\Config\Repository;
+use Hypervel\Contracts\Mail\Mailer;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Contracts\Translation\HasLocalePreference;
 use Hypervel\Foundation\Application;
@@ -418,6 +419,25 @@ class SupportTestingMailFakeTest extends TestCase
         $this->assertTrue($rawNext->usesMailer('smtp'));
         $this->assertTrue($htmlNext->usesMailer('smtp'));
         $this->assertTrue($plainNext->usesMailer('smtp'));
+    }
+
+    public function testRenderDelegatesToSelectedMailerAndConsumesSelection(): void
+    {
+        $sesMailer = Double::for(Mailer::class)->strict();
+        $sesMailer->expects('render')->with('emails.welcome', ['name' => 'Taylor'])->returns('<p>Hello</p>');
+
+        $manager = Double::for(MailManager::class)->strict();
+        $manager->expects('mailer')->with('ses')->returns($sesMailer);
+        $manager->expects('getDefaultDriver')->returns('smtp');
+
+        $fake = new MailFake($manager);
+
+        $this->assertSame('<p>Hello</p>', $fake->mailer('ses')->render('emails.welcome', ['name' => 'Taylor']));
+
+        $next = new MailableStub;
+        $fake->send($next);
+
+        $this->assertTrue($next->usesMailer('smtp'));
     }
 
     public function testAssertOutgoingCount(): void

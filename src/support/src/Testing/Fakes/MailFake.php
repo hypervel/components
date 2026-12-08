@@ -473,6 +473,14 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
     }
 
     /**
+     * Render the given message as a view.
+     */
+    public function render(array|Closure|string $view, array $data = []): string
+    {
+        return $this->manager->mailer($this->pullCurrentMailer())->render($view, $data);
+    }
+
+    /**
      * Send a new message using a view.
      */
     public function send(array|Mailable|string $view, array $data = [], Closure|string|null $callback = null): ?SentMessage
