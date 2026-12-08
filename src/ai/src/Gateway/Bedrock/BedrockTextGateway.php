@@ -59,6 +59,7 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
+use RuntimeException;
 use Throwable;
 
 use function array_filter;
@@ -1143,19 +1144,27 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
      */
     protected function formatTools(array $tools): array
     {
-        return (new Collection($tools))
-            ->filter(fn (mixed $tool): bool => $tool instanceof Tool)
-            ->map(fn (Tool $tool): array => [
-                'toolSpec' => [
-                    'name' => ToolNameResolver::resolve($tool),
-                    'description' => (string) $tool->description(),
-                    'inputSchema' => [
-                        'json' => (new ObjectSchema($tool->schema(new JsonSchemaTypeFactory)))->toArray(),
+        $formatted = [];
+
+        foreach ($tools as $tool) {
+            if ($tool instanceof ProviderTool) {
+                throw new RuntimeException('Bedrock does not support [' . class_basename($tool) . '] provider tools.');
+            }
+
+            if ($tool instanceof Tool) {
+                $formatted[] = [
+                    'toolSpec' => [
+                        'name' => ToolNameResolver::resolve($tool),
+                        'description' => (string) $tool->description(),
+                        'inputSchema' => [
+                            'json' => (new ObjectSchema($tool->schema(new JsonSchemaTypeFactory)))->toArray(),
+                        ],
                     ],
-                ],
-            ])
-            ->values()
-            ->all();
+                ];
+            }
+        }
+
+        return $formatted;
     }
 
     /**

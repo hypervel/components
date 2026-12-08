@@ -58,6 +58,7 @@ use function array_intersect;
 use function array_is_list;
 use function array_keys;
 use function array_slice;
+use function array_values;
 use function count;
 use function is_array;
 use function method_exists;
@@ -364,8 +365,10 @@ trait Promptable
                 ?? throw new InvalidArgumentException('The agent input contains no user message or approval decisions.');
         }
 
+        $attachments = array_values($attachments);
+
         return match (true) {
-            $prompt instanceof UserMessage => [$prompt->content ?? '', null, [...$prompt->attachments->all(), ...$attachments]],
+            $prompt instanceof UserMessage => [$prompt->content ?? '', null, [...array_values($prompt->attachments->all()), ...$attachments]],
             $prompt instanceof Decisions => ['', $prompt, $attachments],
             default => [$prompt, null, $attachments],
         };

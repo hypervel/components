@@ -49,7 +49,7 @@ interface SupervisorRepository
     /**
      * Remove the supervisor information from storage.
      *
-     * @param array<array-key, string>|string $names
+     * @param array<int, string>|string $names
      */
     public function forget(array|string $names): void;
 

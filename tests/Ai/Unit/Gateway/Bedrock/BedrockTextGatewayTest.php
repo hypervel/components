@@ -19,6 +19,7 @@ use Hypervel\Ai\Messages\AssistantMessage;
 use Hypervel\Ai\Messages\Message;
 use Hypervel\Ai\Messages\ToolResultMessage;
 use Hypervel\Ai\Messages\UserMessage;
+use Hypervel\Ai\Providers\Tools\WebSearch;
 use Hypervel\Ai\Responses\Data\ToolCall;
 use Hypervel\Ai\Responses\Data\ToolResult;
 use Hypervel\Ai\ToolChoice;
@@ -33,6 +34,7 @@ use Hypervel\Tests\Ai\Fixtures\Tools\NamedTool;
 use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use stdClass;
 
 use function array_column;
@@ -624,6 +626,14 @@ class BedrockTextGatewayTest extends TestCase
         $formatted = textGateway()->callFormatTools([new BedrockSampleTool, 'not-a-tool']);
 
         $this->assertCount(1, $formatted);
+    }
+
+    public function testFormatToolsRejectsUnsupportedProviderTools(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Bedrock does not support [WebSearch] provider tools.');
+
+        textGateway()->callFormatTools([new WebSearch]);
     }
 
     public function testBuildSchemaToolsPrependsStructuredOutputTool(): void
