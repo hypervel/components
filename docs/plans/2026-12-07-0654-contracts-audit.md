@@ -130,5 +130,5 @@ Hypervel 0.4 is greenfield with no backwards-compatibility obligation to prior H
 
 ## Status
 
-- Completed: Prerequisite (`facade-documenter` return-type prototype inheritance), Pass 0 (`Support` contracts and `collections`' `Enumerable`), Pass 1 (`Auth`, `Broadcasting`, `Bus`, `Cache`, `Concurrency`, `Config`, `ConnectionPool` [audited clean, skipped], `Console`, `Container`, `Cookie`, `Database`, `Debug`, `Encryption`, `Events`, `Filesystem`).
-- Next (after Checkpoint PR #3): Pass 1 — `Foundation` contracts (sub-sliced), then remaining Pass 1 groups alphabetically (`Hashing` through `View`).
+- Completed: Prerequisite (`facade-documenter` return-type prototype inheritance), Pass 0 (`Support` contracts and `collections`' `Enumerable`), Pass 1 (`Auth`, `Broadcasting`, `Bus`, `Cache`, `Concurrency`, `Config`, `ConnectionPool` [audited clean, skipped], `Console`, `Container`, `Cookie`, `Database`, `Debug`, `Encryption`, `Engine`, `Events`, `Filesystem`, `Foundation`, `Hashing`, `Http`, `Image` [audited clean, skipped], `JsonSchema` [audited clean, skipped], `Limiters` [audited clean, skipped], `Log`).
+- Next: Pass 1 — `Mail` through `View` alphabetically, then Pass 2 standalone package-local interfaces.

@@ -8,6 +8,8 @@ interface MaintenanceMode
 {
     /**
      * Take the application down for maintenance.
+     *
+     * @param array<array-key, mixed> $payload
      */
     public function activate(array $payload): void;
 
@@ -25,6 +27,8 @@ interface MaintenanceMode
 
     /**
      * Get the data array which was provided when the application was placed into maintenance.
+     *
+     * @return array<array-key, mixed>
      */
     public function data(): array;
 }

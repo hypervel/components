@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Hashing;
 
 use Error;
-use Hypervel\Contracts\Hashing\Hasher as HasherContract;
 use Hypervel\Support\Attributes\BootOnly;
 use InvalidArgumentException;
 use RuntimeException;
@@ -16,7 +15,7 @@ use function password_hash;
 use function password_needs_rehash;
 use function strlen;
 
-class BcryptHasher extends AbstractHasher implements HasherContract
+class BcryptHasher extends AbstractHasher
 {
     /**
      * The default cost factor.
@@ -148,7 +147,7 @@ class BcryptHasher extends AbstractHasher implements HasherContract
     #[BootOnly(whenShared: true)]
     public function setRounds(int $rounds): static
     {
-        $this->rounds = (int) $rounds;
+        $this->rounds = $rounds;
 
         return $this;
     }

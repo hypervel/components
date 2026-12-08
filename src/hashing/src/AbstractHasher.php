@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Hashing;
 
+use Hypervel\Contracts\Hashing\Hasher;
 use SensitiveParameter;
 
 use function is_null;
 use function password_get_info;
 use function password_verify;
 
-abstract class AbstractHasher
+abstract class AbstractHasher implements Hasher
 {
     /**
      * Get information about the given hashed value.

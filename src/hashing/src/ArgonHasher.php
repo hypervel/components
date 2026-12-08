@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Hashing;
 
 use Error;
-use Hypervel\Contracts\Hashing\Hasher as HasherContract;
 use Hypervel\Support\Attributes\BootOnly;
 use RuntimeException;
 use SensitiveParameter;
@@ -15,7 +14,7 @@ use function is_int;
 use function password_hash;
 use function password_needs_rehash;
 
-class ArgonHasher extends AbstractHasher implements HasherContract
+class ArgonHasher extends AbstractHasher
 {
     /**
      * The default memory cost factor.

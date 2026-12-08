@@ -10,6 +10,7 @@ use DateTimeInterface;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Foundation\Bus\PendingDispatch;
 use Hypervel\Foundation\Console\ClosureCommand;
+use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\CarbonImmutable;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
@@ -97,8 +98,12 @@ interface Kernel
     /**
      * Register a callback to be invoked when the command lifecycle duration exceeds a given amount of time.
      *
+     * Duration handlers persist on the shared kernel for the worker lifetime
+     * and run on every subsequent command.
+     *
      * @param callable(CarbonImmutable, InputInterface, int): mixed $handler
      */
+    #[BootOnly(whenShared: true)]
     public function whenCommandLifecycleIsLongerThan(CarbonInterval|DateTimeInterface|float|int $threshold, callable $handler): void;
 
     /**

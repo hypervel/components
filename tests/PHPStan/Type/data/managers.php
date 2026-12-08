@@ -103,5 +103,5 @@ function maintenanceMode(MaintenanceModeManager $manager): void
 {
     // Every maintenance driver implements the contract the manager declares as its mixin.
     assertType('bool', $manager->active());
-    assertType('array', MaintenanceMode::data());
+    assertType('array<mixed>', MaintenanceMode::data());
 }

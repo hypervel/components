@@ -18,6 +18,8 @@ interface RequestInterface
 
     /**
      * Get the request headers.
+     *
+     * @return array<string, string>
      */
     public function getHeaders(): array;
 

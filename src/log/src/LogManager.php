@@ -284,20 +284,29 @@ class LogManager implements LoggerInterface
             $config['channels'] = explode(',', $config['channels']);
         }
 
-        $handlers = (new Collection($config['channels']))
-            ->flatMap(function (LoggerInterface|UnitEnum|string|null $channel): array {
-                return $channel instanceof LoggerInterface
-                    ? $channel->getHandlers() // @phpstan-ignore method.notFound (Monolog method outside LoggerInterface)
-                    : $this->channel($channel)->getHandlers(); // @phpstan-ignore method.notFound (Monolog method outside LoggerInterface)
-            })
+        $channels = (new Collection($config['channels']))
+            ->map(function (LoggerInterface|UnitEnum|string|null $channel): Monolog {
+                $logger = $channel instanceof LoggerInterface
+                    ? $channel
+                    : $this->channel($channel);
+
+                while ($logger instanceof Logger) {
+                    $logger = $logger->getLogger();
+                }
+
+                if (! $logger instanceof Monolog) {
+                    throw new InvalidArgumentException('Log stack channels must use a Monolog logger.');
+                }
+
+                return $logger;
+            });
+
+        $handlers = $channels
+            ->flatMap(fn (Monolog $channel): array => $channel->getHandlers())
             ->all();
 
-        $processors = (new Collection($config['channels']))
-            ->flatMap(function (LoggerInterface|UnitEnum|string|null $channel): array {
-                return $channel instanceof LoggerInterface
-                    ? $channel->getProcessors() // @phpstan-ignore method.notFound (Monolog method outside LoggerInterface)
-                    : $this->channel($channel)->getProcessors(); // @phpstan-ignore method.notFound (Monolog method outside LoggerInterface)
-            })
+        $processors = $channels
+            ->flatMap(fn (Monolog $channel): array => $channel->getProcessors())
             // Filter out the wrapped context processor from constituent channels.
             // Each constituent already had one pushed by get(); without filtering,
             // the stack would accumulate duplicates from every constituent.

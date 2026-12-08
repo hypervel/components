@@ -23,11 +23,15 @@ interface ResponseInterface
 
     /**
      * Get the response headers.
+     *
+     * @return array<string, list<string>|string>
      */
     public function getHeaders(): array;
 
     /**
      * Get the trailing fields also present in getHeaders(), or null when none were received separately.
+     *
+     * @return null|array<string, list<string>|string>
      */
     public function getTrailers(): ?array;
 

@@ -157,6 +157,10 @@ class EventTest extends TestCase
         $event = new Event(new FakeEventMutex, 'php -i');
         $event->daysOfMonth([1, 10, 20, 30]);
         $this->assertSame('0 0 1,10,20,30 * *', $event->getExpression());
+
+        $event = new Event(new FakeEventMutex, 'php -i');
+        $event->daysOfMonth(days: [1, 15]);
+        $this->assertSame('0 0 1,15 * *', $event->getExpression());
     }
 
     public function testEventDoesNotRunWhenPausedByDefault(): void

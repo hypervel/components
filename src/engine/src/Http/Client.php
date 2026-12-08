@@ -23,8 +23,6 @@ class Client extends HttpClient implements ClientInterface
 
     /**
      * Send an HTTP request.
-     *
-     * @param array<string, string|string[]> $headers
      */
     public function request(string $method = 'GET', string $path = '/', array $headers = [], string $contents = '', string $version = '1.1'): RawResponse
     {

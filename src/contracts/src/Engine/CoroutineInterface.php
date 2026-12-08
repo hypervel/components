@@ -46,12 +46,17 @@ interface CoroutineInterface
      *
      * The configuration affects every coroutine subsequently created in
      * the worker process.
+     *
+     * @param array<string, mixed> $config
      */
     #[BootOnly]
     public static function set(array $config): void;
 
     /**
+     * Get the coroutine context.
+     *
      * @param null|int $id coroutine id
+     * @return null|ArrayObject<array-key, mixed>
      */
     public static function getContextFor(?int $id = null): ?ArrayObject;
 
@@ -97,6 +102,8 @@ interface CoroutineInterface
 
     /**
      * Get the coroutine stats.
+     *
+     * @return array<string, int>
      */
     public static function stats(): array;
 

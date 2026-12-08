@@ -278,6 +278,7 @@ class ApplicationRunningInConsoleTest extends TestCase
         $app = new Application;
 
         $this->assertTrue($app->runningConsoleCommand(['serve', 'queue:work']));
+        $this->assertTrue($app->runningConsoleCommand(commands: ['serve', 'queue:work']));
     }
 
     public function testRunningConsoleCommandReturnsFalseWithNoArguments(): void
