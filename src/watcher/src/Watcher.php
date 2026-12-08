@@ -27,6 +27,7 @@ class Watcher
      */
     public function run(): void
     {
+        /** @var Channel<string> $channel */
         $channel = new Channel(999);
         $driverFinished = new WaitGroup(1);
         $driverFailure = null;

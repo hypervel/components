@@ -49,7 +49,7 @@ interface TestCase
     /**
      * Seed a given database connection.
      *
-     * @param class-string<Seeder>|list<string>|string $class
+     * @param array<array-key, string>|class-string<Seeder>|string $class
      * @return $this
      */
     public function seed(array|string $class = 'Database\Seeders\DatabaseSeeder'): static;
