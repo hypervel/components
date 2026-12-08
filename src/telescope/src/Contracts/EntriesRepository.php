@@ -47,7 +47,7 @@ interface EntriesRepository
     /**
      * Determine if any of the given tags are currently being monitored.
      *
-     * @param array<int, string> $tags
+     * @param array<array-key, string> $tags
      */
     public function isMonitoring(array $tags): bool;
 
@@ -61,14 +61,14 @@ interface EntriesRepository
     /**
      * Begin monitoring the given list of tags.
      *
-     * @param array<int, string> $tags
+     * @param array<array-key, string> $tags
      */
     public function monitor(array $tags): void;
 
     /**
      * Stop monitoring the given list of tags.
      *
-     * @param array<int, string> $tags
+     * @param array<array-key, string> $tags
      */
     public function stopMonitoring(array $tags): void;
 }

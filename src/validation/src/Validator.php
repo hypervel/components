@@ -513,7 +513,7 @@ class Validator implements ValidatorContract
     {
         if (is_array($callback) && ! is_callable($callback)) {
             foreach ($callback as $rule) {
-                $this->after(method_exists($rule, 'after') ? $rule->after(...) : $rule);
+                $this->after(is_object($rule) && method_exists($rule, 'after') ? $rule->after(...) : $rule);
             }
 
             return $this;

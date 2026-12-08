@@ -513,9 +513,9 @@ class Store implements Session
      */
     public function flash(UnitEnum|string $key, mixed $value = true): void
     {
-        $key = enum_value($key);
-
         $this->put($key, $value);
+
+        $key = enum_value($key);
 
         $this->push('_flash.new', $key);
 
@@ -527,9 +527,9 @@ class Store implements Session
      */
     public function now(UnitEnum|string $key, mixed $value): void
     {
-        $key = enum_value($key);
-
         $this->put($key, $value);
+
+        $key = enum_value($key);
 
         $this->push('_flash.old', $key);
     }

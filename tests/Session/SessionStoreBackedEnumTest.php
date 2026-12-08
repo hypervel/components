@@ -505,6 +505,25 @@ class SessionStoreBackedEnumTest extends TestCase
         $this->assertFalse($session->has(SessionKey::User));
     }
 
+    public function testFlashWithIntBackedEnum(): void
+    {
+        $session = $this->getSession();
+        $session->getHandler()->expects('read')->returns(serialize([]));
+        $session->start();
+
+        $session->flash(IntBackedKey::First, 'flash-value');
+
+        $this->assertSame('flash-value', $session->get(IntBackedKey::First));
+        $this->assertContains(1, $session->get('_flash.new', []));
+
+        $session->ageFlashData();
+        $this->assertSame('flash-value', $session->get(IntBackedKey::First));
+        $this->assertContains(1, $session->get('_flash.old', []));
+
+        $session->ageFlashData();
+        $this->assertFalse($session->has(IntBackedKey::First));
+    }
+
     // =========================================================================
     // now() tests
     // =========================================================================
@@ -523,6 +542,21 @@ class SessionStoreBackedEnumTest extends TestCase
         // Verify key is stored as string in _flash.old (immediate expiry)
         $flashOld = $session->get('_flash.old');
         $this->assertContains('user', $flashOld);
+    }
+
+    public function testNowWithIntBackedEnum(): void
+    {
+        $session = $this->getSession();
+        $session->getHandler()->expects('read')->returns(serialize([]));
+        $session->start();
+
+        $session->now(IntBackedKey::First, 'now-value');
+
+        $this->assertSame('now-value', $session->get(IntBackedKey::First));
+        $this->assertContains(1, $session->get('_flash.old', []));
+
+        $session->ageFlashData();
+        $this->assertFalse($session->has(IntBackedKey::First));
     }
 
     public function testKeepWithEnums(): void

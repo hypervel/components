@@ -88,7 +88,7 @@ interface Validator extends MessageProvider
     /**
      * Get the failed validation rules.
      *
-     * @return array<string, array<string, array<int, mixed>>>
+     * @return array<array-key, array<string, array<array-key, mixed>>>
      */
     public function failed(): array;
 
@@ -142,14 +142,14 @@ interface Validator extends MessageProvider
     /**
      * Get the validation rules.
      *
-     * @return array<string, array<int, array<array-key, mixed>|object|string>>
+     * @return array<array-key, array<int, array<array-key, mixed>|object|string>>
      */
     public function getRules(): array;
 
     /**
      * Get the validation rules with key placeholders removed.
      *
-     * @return array<string, array<int, array<array-key, mixed>|object|string>>
+     * @return array<array-key, array<int, array<array-key, mixed>|object|string>>
      */
     public function getRulesWithoutPlaceholders(): array;
 
