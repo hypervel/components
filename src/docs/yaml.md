@@ -11,6 +11,7 @@
 - [Diagnostics And Positions](#diagnostics-and-positions)
 - [Limits And Concurrent Use](#limits-and-concurrent-use)
 - [Working With Tokens](#working-with-tokens)
+- [Frontmatter](#frontmatter)
 - [Credits](#credits)
 
 <a name="introduction"></a>
@@ -743,6 +744,134 @@ it may return another callback for exit. With no key, the pending callback runs
 on exit. Visit controls can skip, stop, remove owned items, or choose the next
 sibling. Token editing and reconstruction do not turn document emission into a
 byte-preserving editor.
+
+<a name="frontmatter"></a>
+## Frontmatter
+
+Use `Frontmatter` to read, strip, update, and emit leading YAML metadata blocks
+on UTF-8 documents such as Markdown files, skill manifests, and prompt
+templates:
+
+```php
+use Hypervel\Yaml\Frontmatter;
+
+$source = "---\ntitle: Installation\norder: 1\n---\n# Installation\n";
+
+$metadata = Frontmatter::parse($source); // ['title' => 'Installation', 'order' => 1]
+$body = Frontmatter::strip($source); // "# Installation\n"
+$hasHeader = Frontmatter::has($source); // true
+
+$parts = Frontmatter::split($source);
+$parts->hasFrontmatter(); // true
+$parts->metadata(); // ['title' => 'Installation', 'order' => 1]
+$parts->body(); // "# Installation\n"
+$parts->bodyStartLine; // 5
+$parts->bodyStartOffset; // 37
+```
+
+`split` locates the opening and closing fence lines once and slices `rawYaml`
+and `body` lazily, so reading metadata never copies the body. `has` and `strip`
+never invoke the YAML parser. When no closed frontmatter block is present at the
+start of the input (after an optional UTF-8 BOM), `has` returns false, `parse`
+returns `[]`, and `strip` returns the original string unchanged.
+
+To match non-default fences, pass a `Delimiters` instance. A single argument
+sets both fences; a second argument sets an asymmetric closing fence:
+
+```php
+use Hypervel\Yaml\Frontmatter\Delimiters;
+
+$tilde = new Delimiters('~~~');
+$yamlMarkers = new Delimiters('---', '...');
+$commentBlock = new Delimiters('/*---', '---*/');
+
+$body = Frontmatter::strip($source, $yamlMarkers);
+```
+
+Delimiters match only at column zero with optional trailing spaces or tabs.
+Indented lines matching the fence, longer runs such as `----`, and delimiter
+lines with trailing text remain part of the YAML header.
+
+<a name="frontmatter-documents-and-diagnostics"></a>
+### Documents And Host Diagnostics
+
+`parse` and `$parts->metadata()` accept `ParseOptions` and `ConversionOptions`.
+Empty and comment-only headers return `[]`. Non-mapping roots—including
+sequences, scalars, explicit `null`, and `!!set`—throw `ParseException` with
+code `NON_MAPPING_ROOT`. All `ParseException` diagnostics and
+`ConversionException` ranges are translated to host-file lines and byte offsets.
+
+When you need non-mapping roots, `ConversionOptions(associative: false)`,
+comments, or editable AST nodes, call `$parts->parseDocument()`. It returns a
+`Document` whose ranges stay relative to the YAML header, or `null` when no
+frontmatter is present. Use `hostOffset`, `hostPosition`, and `hostDiagnostic`
+to map header-relative coordinates back to the host file:
+
+```php
+$parts = Frontmatter::split($source);
+$document = $parts->parseDocument();
+
+if ($document !== null) {
+    foreach ($document->errors as $error) {
+        $hostError = $parts->hostDiagnostic($error);
+        $line = $hostError->position?->line;
+    }
+}
+```
+
+<a name="frontmatter-writing-and-editing"></a>
+### Writing And Editing Frontmatter
+
+Use `Frontmatter::dump` to emit a complete document from an associative array,
+integer-keyed array, or mapping `Document`. Pass `DumpOptions`, `CreateOptions`,
+`Delimiters`, and `$newline` (`"\n"`, `"\r\n"`, or `"\r"`) as needed:
+
+```php
+$output = Frontmatter::dump(
+    ['title' => 'Installation', 'order' => 1],
+    "# Installation\n",
+);
+```
+
+`Parts` provides three editing methods with distinct preservation guarantees:
+
+- `replaceBody($body)` preserves the entire original header byte-for-byte
+  (BOM, delimiters, comments, spacing, and line endings), even when the header
+  contains invalid YAML. When `$body` is non-empty, it inserts the header
+  newline if the original closing fence ended at EOF without one, and completes
+  a lone-CR closing break to CRLF when `$body` starts with LF.
+- `replaceMetadata($metadata, $options, $creation)` preserves the body
+  byte-for-byte. Passing an edited `Document` retains comments and quote styles;
+  passing a plain array writes a fresh header. On headerless input, a new
+  LF-delimited header is inserted while keeping any leading UTF-8 BOM at byte
+  zero.
+- `replaceRawYaml($rawYaml)` splices exact YAML bytes back into the existing
+  envelope, preserving surrounding delimiters and body bytes, appending a
+  trailing newline only when non-empty YAML does not already end with one (and
+  completing a lone-CR opening break to CRLF when `$rawYaml` starts with LF).
+  Combine it with the CST `Parser` and `ScalarTokens::replace` for byte-exact
+  single-field edits:
+
+```php
+use Hypervel\Yaml\Cst\Parser;
+use Hypervel\Yaml\Cst\ScalarTokens;
+use Hypervel\Yaml\Frontmatter;
+
+$source = "---\ntitle:    'Old'  # keep\norder: 1\n---\n# Guide\n";
+$parts = Frontmatter::split($source);
+$tokens = iterator_to_array((new Parser)->parse($parts->rawYaml()));
+
+$first = $tokens[0]->value->items[0];
+$first->value = ScalarTokens::replace($first->value, 'Getting Started');
+
+$rawYaml = implode('', array_map(static fn ($token): string => $token->toSource(), $tokens));
+$updated = $parts->replaceRawYaml($rawYaml);
+// "---\ntitle:    'Getting Started'  # keep\norder: 1\n---\n# Guide\n"
+```
+
+`dump`, `replaceMetadata`, and `replaceRawYaml` reject emitted or supplied YAML
+containing a column-zero line matching the closing delimiter by throwing
+`DumpException`.
 
 <a name="credits"></a>
 ## Credits
