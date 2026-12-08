@@ -65,6 +65,8 @@ The `Pagination\Paginator` contract also requires `through()`, `onFirstPage()`, 
 
 The `Pipeline\Pipeline` contract also requires `pipe()`, `toClosure()`, `thenReturn()`, `finally()`, and `withinTransaction()`, and `Pipeline\Hub` also requires `defaults()` and `pipeline()`. Extending `Hypervel\Pipeline\Pipeline` or `Hypervel\Pipeline\Hub` supplies them.
 
+The `Process\InvokedProcess` contract also requires `ensureNotTimedOut()` and `stop()`. Extending `Hypervel\Process\InvokedProcess` supplies them.
+
 The `Support\MessageBag` contract extends `Jsonable`, `JsonSerializable`, `MessageProvider`, and `Stringable`, requires `addIf()`, `hasAny()`, `missing()`, `unique()`, `messages()`, `any()`, and `toPrettyJson()`, and makes the `$key` parameter of `has()` optional. Extending `Hypervel\Support\MessageBag` supplies them.
 
 The `View` contract also requires `gatherData(): array`, which exposes the data used to render the view, including shared values, for response assertions. The standard `Hypervel\View\View` already provides it.

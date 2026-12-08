@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Contracts\Process;
 
+use Hypervel\Process\Exceptions\ProcessFailedException;
+
 interface ProcessResult
 {
     /**
@@ -49,14 +51,20 @@ interface ProcessResult
     /**
      * Throw an exception if the process failed.
      *
+     * @param null|(callable(static, ProcessFailedException): mixed) $callback
      * @return $this
+     *
+     * @throws ProcessFailedException
      */
     public function throw(?callable $callback = null): static;
 
     /**
      * Throw an exception if the process failed and the given condition is true.
      *
+     * @param null|(callable(static, ProcessFailedException): mixed) $callback
      * @return $this
+     *
+     * @throws ProcessFailedException
      */
     public function throwIf(bool $condition, ?callable $callback = null): static;
 }
