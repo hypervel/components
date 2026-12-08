@@ -15,6 +15,7 @@ use Hypervel\Log\Logger;
 use Hypervel\Log\LogManager;
 use Hypervel\Log\Processors\UidProcessor as HypervelUidProcessor;
 use Hypervel\Testbench\TestCase;
+use InvalidArgumentException;
 use Monolog\Formatter\HtmlFormatter;
 use Monolog\Formatter\LineFormatter;
 use Monolog\Formatter\NormalizerFormatter;
@@ -33,6 +34,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Log\LoggerInterface;
 use Psr\Log\LoggerTrait;
+use Psr\Log\NullLogger;
 use ReflectionProperty;
 use RuntimeException;
 use Stringable;
@@ -702,6 +704,24 @@ class LogManagerTest extends TestCase
         $url = new ReflectionProperty(get_class($handler), 'url');
 
         $this->assertSame($path, $url->getValue($handler));
+    }
+
+    public function testOnDemandStackSupportsDirectMonologAndRejectsNonMonologLoggers(): void
+    {
+        $manager = new LogManager($this->app);
+        $handler = new NullHandler;
+        $processor = new MemoryUsageProcessor;
+        $monolog = new Monolog('direct', [$handler], [$processor]);
+
+        $stack = $manager->stack([$monolog]);
+
+        $this->assertSame([$handler], $stack->getLogger()->getHandlers());
+        $this->assertContains($processor, $stack->getLogger()->getProcessors());
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Log stack channels must use a Monolog logger.');
+
+        $manager->stack([new NullLogger]);
     }
 
     public function testLogManagerCanSetChannelNameForOnDemandStack(): void
