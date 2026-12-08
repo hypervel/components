@@ -574,6 +574,8 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
 
     /**
      * Parse a key into namespace, group, and item.
+     *
+     * @return array{string, string, null|string}
      */
     public function parseKey(string $key): array
     {

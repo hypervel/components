@@ -697,7 +697,7 @@ class Stringable implements JsonSerializable, ArrayAccess, BaseStringable, Trans
      * Replace the patterns matching the given regular expression.
      *
      * @param array<array-key, string>|string $pattern
-     * @param (Closure(array<array-key, string>): string)|string|string[] $replace
+     * @param Closure|string|string[] $replace
      */
     public function replaceMatches(array|string $pattern, Closure|array|string $replace, int $limit = -1): static
     {
@@ -885,7 +885,7 @@ class Stringable implements JsonSerializable, ArrayAccess, BaseStringable, Trans
     /**
      * Swap multiple keywords in a string with other keywords.
      *
-     * @param array<string, string> $map
+     * @param array<array-key, string> $map
      */
     public function swap(array $map): static
     {
