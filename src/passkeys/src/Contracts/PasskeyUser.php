@@ -14,7 +14,7 @@ interface PasskeyUser extends Authenticatable
     /**
      * Get the passkeys associated with the user.
      *
-     * @return MorphMany<Passkey, Model>
+     * @return MorphMany<Passkey, covariant Model>
      */
     public function passkeys(): MorphMany;
 
