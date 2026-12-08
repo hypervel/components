@@ -19,6 +19,9 @@ use Hypervel\Tenancy\TenancyManager;
 
 use function is_a;
 
+/**
+ * @phpstan-require-extends Model
+ */
 trait TenantBoundCredential
 {
     /** @use HasBuilder<TenantCredentialBuilder<static>> */
