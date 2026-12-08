@@ -13,3 +13,22 @@ The arguments after the checkout path (or after `run.php` for PHP) are the workl
 size, operation, and repetition count. Each runner prints a JSON record with the
 median elapsed time and memory measurements for its runtime. A YAML file path
 can take the place of a generated workload.
+
+## Frontmatter workloads
+
+Frontmatter workloads run through the PHP runner (`size` is the number of repeated
+Markdown body paragraphs):
+
+```sh
+php tests/Benchmarks/Yaml/run.php frontmatter-absent 20000 frontmatter-parse 20
+php tests/Benchmarks/Yaml/run.php frontmatter 10 frontmatter-parse 20
+php tests/Benchmarks/Yaml/run.php frontmatter 20000 frontmatter-parse 20
+php tests/Benchmarks/Yaml/run.php frontmatter 20000 frontmatter-split 20
+php tests/Benchmarks/Yaml/run.php frontmatter 20000 frontmatter-has 20
+php tests/Benchmarks/Yaml/run.php frontmatter 20000 frontmatter-strip 20
+php tests/Benchmarks/Yaml/run.php frontmatter 20000 frontmatter-replace-body 20
+php tests/Benchmarks/Yaml/run.php frontmatter 20000 frontmatter-replace-metadata 20
+php tests/Benchmarks/Yaml/run.php frontmatter 20000 frontmatter-dump 20
+php tests/Benchmarks/Yaml/run.php frontmatter-malformed 20000 frontmatter-error 20
+php tests/Benchmarks/Yaml/run.php frontmatter-unclosed 20000 frontmatter-has 20
+```
