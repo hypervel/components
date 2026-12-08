@@ -5,17 +5,17 @@ declare(strict_types=1);
 namespace Hypervel\Support\Facades;
 
 /**
- * @method static mixed command(string $method, array $parameters = [])
+ * @method static mixed command(string $method, array<array-key, mixed> $parameters = [])
  * @method static \Hypervel\Redis\RedisProxy connection(\UnitEnum|string|null $name = null)
  * @method static array<string, \Hypervel\Redis\RedisProxy> connections()
  * @method static void disableEvents()
  * @method static void enableEvents()
  * @method static \Hypervel\Redis\Limiters\ConcurrencyLimiterBuilder funnel(string $name)
- * @method static void listen(\Closure $callback)
- * @method static void listenForFailures(\Closure $callback)
- * @method static void psubscribe(array|string $channels, \Closure $callback)
+ * @method static void listen((\Closure(\Hypervel\Redis\Events\CommandExecuted): mixed) $callback)
+ * @method static void listenForFailures((\Closure(\Hypervel\Redis\Events\CommandFailed): mixed) $callback)
+ * @method static void psubscribe(array<int, string>|string $channels, (\Closure(string, string): mixed) $callback)
  * @method static void purge(\UnitEnum|string|null $name = null)
- * @method static void subscribe(array|string $channels, \Closure $callback)
+ * @method static void subscribe(array<int, string>|string $channels, (\Closure(string, string): mixed) $callback)
  * @method static \Hypervel\Redis\Limiters\DurationLimiterBuilder throttle(string $name)
  * @method static bool|\Redis discard()
  * @method static int flushByPattern(string $pattern)

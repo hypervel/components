@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\OpenTelemetry\Instrumentation;
 
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\OpenTelemetry\OpenTelemetryManager;
 use Hypervel\OpenTelemetry\Support\ExceptionContextRegistry;
@@ -13,7 +14,6 @@ use Hypervel\OpenTelemetry\Support\ProcessIdentity;
 use Hypervel\OpenTelemetry\Support\RedisQueryTextFormatter;
 use Hypervel\Redis\Events\CommandExecuted;
 use Hypervel\Redis\Events\CommandFailed;
-use Hypervel\Redis\RedisManager;
 use OpenTelemetry\API\Behavior\LogsMessagesTrait;
 use OpenTelemetry\API\Common\Time\ClockInterface;
 use OpenTelemetry\API\Metrics\HistogramInterface;
@@ -74,7 +74,7 @@ class RedisInstrumentation extends AbstractInstrumentation
         protected MeterProviderInterface $meterProvider,
         protected ClockInterface $clock,
         protected OpenTelemetryManager $openTelemetry,
-        protected RedisManager $redis,
+        protected RedisFactory $redis,
         protected RedisQueryTextFormatter $queryTextFormatter,
         protected ExceptionContextRegistry $exceptionContexts,
         protected OperationOrigin $origins,

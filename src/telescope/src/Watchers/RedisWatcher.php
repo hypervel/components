@@ -6,8 +6,8 @@ namespace Hypervel\Telescope\Watchers;
 
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Redis\Events\CommandExecuted;
-use Hypervel\Redis\RedisManager;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Telescope;
@@ -50,7 +50,7 @@ class RedisWatcher extends Watcher
     #[BootOnly]
     public static function enableRedisEvents(Application $app): void
     {
-        $app->make(RedisManager::class)->enableEvents();
+        $app->make(RedisFactory::class)->enableEvents();
 
         static::$eventsEnabled = true;
     }

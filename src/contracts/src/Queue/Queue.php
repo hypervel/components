@@ -147,6 +147,9 @@ interface Queue
     /**
      * Set the connection name for the queue.
      *
+     * Queue connection instances are cached on QueueManager; runtime use races
+     * across coroutines and changes every concurrent dispatch through this connection.
+     *
      * @return $this
      */
     #[BootOrTestsOnly(whenShared: true)]

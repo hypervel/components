@@ -19,6 +19,9 @@ interface Factory
     /**
      * Register the default queue route for a given class.
      *
+     * The route persists on the singleton QueueRoutes registry for the worker
+     * lifetime and affects every subsequent dispatch of that class.
+     *
      * @param array<class-string, array{null|string|UnitEnum, null|string|UnitEnum}|string|UnitEnum>|class-string $class
      */
     #[BootOnly]
@@ -26,6 +29,9 @@ interface Factory
 
     /**
      * Forward the given queue to another queue and/or connection.
+     *
+     * Forwards persist on the singleton QueueRoutes registry for the worker
+     * lifetime and affect every subsequent dispatch and queue operation.
      *
      * @param array<array-key, null|string|UnitEnum>|string|UnitEnum $queue
      */

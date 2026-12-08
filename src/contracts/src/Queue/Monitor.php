@@ -13,6 +13,9 @@ interface Monitor
     /**
      * Register a callback to be executed before a job is processed.
      *
+     * The listener persists on the singleton event dispatcher for the worker
+     * lifetime and runs for every subsequent matching queue event.
+     *
      * @param array{class-string|object, string}|object|string $callback
      */
     #[BootOnly]
@@ -20,6 +23,9 @@ interface Monitor
 
     /**
      * Register a callback to be executed after a job is processed.
+     *
+     * The listener persists on the singleton event dispatcher for the worker
+     * lifetime and runs for every subsequent matching queue event.
      *
      * @param array{class-string|object, string}|object|string $callback
      */
@@ -29,6 +35,9 @@ interface Monitor
     /**
      * Register a callback to be executed when an exception occurs while processing a job.
      *
+     * The listener persists on the singleton event dispatcher for the worker
+     * lifetime and runs for every subsequent matching queue event.
+     *
      * @param array{class-string|object, string}|object|string $callback
      */
     #[BootOnly]
@@ -36,6 +45,9 @@ interface Monitor
 
     /**
      * Register a callback to be executed on every iteration through the queue loop.
+     *
+     * The listener persists on the singleton event dispatcher for the worker
+     * lifetime and runs for every subsequent matching queue event.
      *
      * @param array{class-string|object, string}|object|string $callback
      */
@@ -45,6 +57,9 @@ interface Monitor
     /**
      * Register a callback to be executed when a job fails after the maximum number of retries.
      *
+     * The listener persists on the singleton event dispatcher for the worker
+     * lifetime and runs for every subsequent matching queue event.
+     *
      * @param array{class-string|object, string}|object|string $callback
      */
     #[BootOnly]
@@ -52,6 +67,9 @@ interface Monitor
 
     /**
      * Register a callback to be executed when a daemon queue is starting.
+     *
+     * The listener persists on the singleton event dispatcher for the worker
+     * lifetime and runs for every subsequent matching queue event.
      *
      * @param array{class-string|object, string}|object|string $callback
      */
@@ -61,6 +79,9 @@ interface Monitor
     /**
      * Register a callback to be executed when a daemon queue is stopping.
      *
+     * The listener persists on the singleton event dispatcher for the worker
+     * lifetime and runs for every subsequent matching queue event.
+     *
      * @param array{class-string|object, string}|object|string $callback
      */
     #[BootOnly]
@@ -68,6 +89,9 @@ interface Monitor
 
     /**
      * Register a callback to be invoked when a job runs for longer than a given amount of time.
+     *
+     * The listener persists on the singleton event dispatcher for the worker
+     * lifetime and runs for every subsequent matching queue event.
      *
      * @param callable(Job, float): mixed $handler
      */
