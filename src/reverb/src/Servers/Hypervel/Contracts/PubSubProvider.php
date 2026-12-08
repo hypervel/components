@@ -34,6 +34,7 @@ interface PubSubProvider
     /**
      * Publish a payload.
      *
+     * @param array<string, mixed> $payload
      * @return int Subscriber count reported by Redis for the published channel
      */
     public function publish(array $payload): int;
