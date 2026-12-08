@@ -20,5 +20,6 @@ Documentation: https://hypervel.org/docs/mcp
 - The Inspector verifies HTTPS certificates. Configure `NODE_EXTRA_CA_CERTS` for locally issued certificates; see [MCP Inspector](https://hypervel.org/docs/mcp#mcp-inspector).
 - `LastModified` attributes require a complete date-time with seconds and a timezone so TypeScript-SDK clients can consume the response. Reformat other timestamp representations as described in [resource annotations](https://hypervel.org/docs/mcp#resource-annotations).
 - Subclasses redeclaring `JsonRpcException::$data` or the client `StdioTransport::$input` must match their updated property types; see the [MCP porting guide](https://hypervel.org/docs/porting-from-laravel#mcp).
+- `SKILL.md` frontmatter is parsed and emitted with `hypervel/yaml` (YAML 1.2 core schema) instead of `symfony/yaml`. Unquoted dates and timestamps stay as written strings instead of being normalized through `DateTime`, and `InlineSkill` omits unnecessary quotes on plain descriptions, which changes rendered `SKILL.md` bytes and SHA-256 digests compared to Symfony YAML. See [skills](https://hypervel.org/docs/mcp#skills).
 
 Ported from: https://github.com/laravel/mcp
