@@ -13,6 +13,8 @@ interface JwtSubject
 
     /**
      * Return custom claims to add to the token.
+     *
+     * @return array<string, mixed>
      */
     public function getJwtCustomClaims(): array;
 }

@@ -10,11 +10,15 @@ interface ProviderContract
 {
     /**
      * Create a JSON Web Token.
+     *
+     * @param array<string, mixed> $payload
      */
     public function encode(array $payload): string;
 
     /**
      * Decode a JSON Web Token.
+     *
+     * @return array<string, mixed>
      */
     public function decode(#[SensitiveParameter] string $token): array;
 }
