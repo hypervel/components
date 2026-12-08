@@ -93,7 +93,8 @@ interface Monitor
      * The listener persists on the singleton event dispatcher for the worker
      * lifetime and runs for every subsequent matching queue event.
      *
-     * @param callable(Job, float): mixed $handler
+     * @param CarbonInterval|DateTimeInterface|float|int $threshold Milliseconds, or a date/interval
+     * @param callable(Job, float): mixed $handler Receives the job and its duration in milliseconds
      */
     #[BootOnly]
     public function whenJobRunsLongerThan(DateTimeInterface|CarbonInterval|float|int $threshold, callable $handler): void;

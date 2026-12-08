@@ -549,22 +549,6 @@ class QueueManagerTest extends TestCase
         $this->assertSame($queue, $manager->connection('sync'));
     }
 
-    public function testCustomConnectorMustReturnBaseQueueInstance(): void
-    {
-        $container = $this->getContainer();
-        $container->make('config')->set('queue.connections.custom', ['driver' => 'custom']);
-
-        $manager = new QueueManager($container);
-        $connector = Double::for(ConnectorInterface::class)->strict();
-        $connector->expects('connect')->with(['driver' => 'custom'])->returns(Double::for(Queue::class)->strict());
-        $manager->addConnector('custom', fn () => $connector);
-
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Queue connectors must return a [' . BaseQueue::class . '] instance.');
-
-        $manager->connection('custom');
-    }
-
     /**
      * Create a manager with real failover and null connectors.
      */

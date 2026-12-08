@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Queue\Connectors;
 
-use Hypervel\Contracts\Queue\Queue;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Queue\DatabaseQueue;
+use Hypervel\Queue\Queue;
 use Hypervel\Support\Arr;
 
 class DatabaseConnector implements ConnectorInterface

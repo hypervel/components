@@ -474,13 +474,7 @@ class QueueManager implements FactoryContract, MonitorContract
                 $this->ensureConnectionsAreAcyclic($constructionConfig, $config['driver']);
             }
 
-            $queue = $connector->connect($constructionConfig);
-
-            if (! $queue instanceof Queue) {
-                throw new InvalidArgumentException('Queue connectors must return a [' . Queue::class . '] instance.');
-            }
-
-            return $queue
+            return $connector->connect($constructionConfig)
                 ->setContainer($this->app)
                 ->setConfig($constructionConfig);
         };

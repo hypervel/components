@@ -9,7 +9,6 @@ use Hypervel\Bus\Queueable;
 use Hypervel\Bus\UniqueLock;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Bus\Dispatcher;
-use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\Contracts\Queue\ShouldBeUnique;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Foundation\Bus\Dispatchable;
@@ -17,6 +16,7 @@ use Hypervel\Queue\Connectors\ConnectorInterface;
 use Hypervel\Queue\Events\UniqueJobSkipped;
 use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Queue\NullQueue;
+use Hypervel\Queue\Queue as BaseQueue;
 use Hypervel\Support\Facades\Bus;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Queue;
@@ -76,7 +76,7 @@ class UniqueJobSchedulingTest extends TestCase
             /**
              * Establish a queue connection.
              */
-            public function connect(array $config): QueueContract
+            public function connect(array $config): BaseQueue
             {
                 return new class extends NullQueue {
                     /**
