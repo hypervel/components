@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Contracts\Session;
 
+use Closure;
+use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Http\Request;
 use Hypervel\Support\Attributes\BootOnly;
+use Hypervel\Support\Uri;
+use RuntimeException;
 use SessionHandlerInterface;
 use UnitEnum;
 
@@ -18,9 +22,17 @@ interface Session
 
     /**
      * Set the name of the session.
+     *
+     * Mutates the shared session store name; per-request use races across
+     * coroutines and changes the cookie name for concurrent requests.
      */
     #[BootOnly(whenShared: true)]
     public function setName(string $name): void;
+
+    /**
+     * Get the current session ID.
+     */
+    public function id(): string;
 
     /**
      * Get the current session ID.
@@ -44,18 +56,38 @@ interface Session
 
     /**
      * Get all of the session data.
+     *
+     * @return array<array-key, mixed>
      */
     public function all(): array;
 
     /**
      * Checks if a key exists.
+     *
+     * @param array<int, string|UnitEnum>|string|UnitEnum $key
      */
     public function exists(array|UnitEnum|string $key): bool;
 
     /**
+     * Determine if the given key is missing from the session data.
+     *
+     * @param array<int, string|UnitEnum>|string|UnitEnum $key
+     */
+    public function missing(array|UnitEnum|string $key): bool;
+
+    /**
      * Checks if a key is present and not null.
+     *
+     * @param array<int, string|UnitEnum>|string|UnitEnum $key
      */
     public function has(array|UnitEnum|string $key): bool;
+
+    /**
+     * Determine if any of the given keys are present and not null.
+     *
+     * @param array<int, string|UnitEnum>|string|UnitEnum $key
+     */
+    public function hasAny(array|UnitEnum|string $key): bool;
 
     /**
      * Get an item from the session.
@@ -69,11 +101,40 @@ interface Session
 
     /**
      * Put a key / value pair or array of key / value pairs in the session.
+     *
+     * @param array<array-key, mixed>|string|UnitEnum $key
      */
     public function put(array|UnitEnum|string $key, mixed $value = null): void;
 
     /**
+     * Get an item from the session, or store the default value.
+     *
+     * @template TValue
+     *
+     * @param Closure(): TValue $callback
+     * @return TValue
+     */
+    public function remember(UnitEnum|string $key, Closure $callback): mixed;
+
+    /**
+     * Push a value onto a session array.
+     */
+    public function push(UnitEnum|string $key, mixed $value): void;
+
+    /**
+     * Increment the value of an item in the session.
+     */
+    public function increment(UnitEnum|string $key, int $amount = 1): int|float;
+
+    /**
+     * Decrement the value of an item in the session.
+     */
+    public function decrement(UnitEnum|string $key, int $amount = 1): int|float;
+
+    /**
      * Replace the given session attributes entirely.
+     *
+     * @param array<array-key, mixed> $attributes
      */
     public function replace(array $attributes): void;
 
@@ -83,7 +144,14 @@ interface Session
     public function flash(UnitEnum|string $key, mixed $value = true): void;
 
     /**
+     * Flash a key / value pair to the session for immediate use.
+     */
+    public function now(UnitEnum|string $key, mixed $value): void;
+
+    /**
      * Flash an array of input to the session.
+     *
+     * @param array<array-key, mixed> $value
      */
     public function flashInput(array $value): void;
 
@@ -93,9 +161,32 @@ interface Session
     public function reflash(): void;
 
     /**
+     * Reflash a subset of the current flash data.
+     *
+     * @param null|array<int, string|UnitEnum>|string|UnitEnum $keys
+     */
+    public function keep(array|UnitEnum|string|null $keys = null): void;
+
+    /**
+     * Get the session cache instance.
+     */
+    public function cache(): CacheRepository;
+
+    /**
      * Get a subset of the session data.
+     *
+     * @param array<int, string|UnitEnum> $keys
+     * @return array<array-key, mixed>
      */
     public function only(array $keys): array;
+
+    /**
+     * Get all the session data except for a specified array of items.
+     *
+     * @param array<int, string|UnitEnum> $keys
+     * @return array<array-key, mixed>
+     */
+    public function except(array $keys): array;
 
     /**
      * Determine if the flashed input contains an item.
@@ -124,6 +215,8 @@ interface Session
 
     /**
      * Remove one or many items from the session.
+     *
+     * @param array<int, string|UnitEnum>|string|UnitEnum $keys
      */
     public function forget(array|UnitEnum|string $keys): void;
 
@@ -163,6 +256,18 @@ interface Session
     public function isReadOnly(): bool;
 
     /**
+     * Determine if the previous URI is available.
+     */
+    public function hasPreviousUri(): bool;
+
+    /**
+     * Get the previous URL from the session as a URI instance.
+     *
+     * @throws RuntimeException
+     */
+    public function previousUri(): Uri;
+
+    /**
      * Get the previous URL from the session.
      */
     public function previousUrl(): ?string;
@@ -171,6 +276,16 @@ interface Session
      * Set the "previous" URL in the session.
      */
     public function setPreviousUrl(string $url): void;
+
+    /**
+     * Get the previous route name from the session.
+     */
+    public function previousRoute(): ?string;
+
+    /**
+     * Set the "previous" route name in the session.
+     */
+    public function setPreviousRoute(?string $route): void;
 
     /**
      * Specify that the user has confirmed their password.

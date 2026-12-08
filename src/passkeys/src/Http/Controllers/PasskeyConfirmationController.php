@@ -15,7 +15,6 @@ use Hypervel\Passkeys\Http\Requests\PasskeyVerificationRequest;
 use Hypervel\Passkeys\Passkeys;
 use Hypervel\Passkeys\Support\WebAuthn;
 use Hypervel\Routing\Controller;
-use Hypervel\Session\Store as SessionStore;
 use RuntimeException;
 
 class PasskeyConfirmationController extends Controller
@@ -65,10 +64,7 @@ class PasskeyConfirmationController extends Controller
             $user
         );
 
-        /** @var SessionStore $session */
-        $session = $request->session();
-
-        $session->passwordConfirmed($guardName);
+        $request->session()->passwordConfirmed($guardName);
 
         return app(PasskeyConfirmationResponse::class);
     }

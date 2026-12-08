@@ -525,6 +525,25 @@ class SessionStoreBackedEnumTest extends TestCase
         $this->assertContains('user', $flashOld);
     }
 
+    public function testKeepWithEnums(): void
+    {
+        $session = $this->getSession();
+        $session->put('user', 'john');
+        $session->put('token', 'abc');
+        $session->put('Settings', 'dark');
+        $session->put('_flash.old', ['user', 'token', 'Settings']);
+
+        $session->keep(SessionKey::User);
+        $this->assertContains('user', $session->get('_flash.new'));
+        $this->assertNotContains('user', $session->get('_flash.old'));
+
+        $session->keep([SessionKey::Token, SessionUnitKey::Settings]);
+        $this->assertContains('token', $session->get('_flash.new'));
+        $this->assertContains('Settings', $session->get('_flash.new'));
+        $this->assertNotContains('token', $session->get('_flash.old'));
+        $this->assertNotContains('Settings', $session->get('_flash.old'));
+    }
+
     // =========================================================================
     // hasOldInput() / getOldInput() tests
     // =========================================================================
