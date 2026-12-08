@@ -1,6 +1,6 @@
 # YAML Frontmatter Support in `hypervel/yaml`
 
-Status: Planned. Next step is implementing Step 1 in `src/yaml` inside `components-markdown`.
+Status: Implemented.
 
 Package root: `src/yaml`
 Package name: `hypervel/yaml`
@@ -9,11 +9,11 @@ Canonical docs: `src/docs/yaml.md`
 
 ## Goal and quality bar
 
-Add first-class, high-performance YAML frontmatter framing, parsing, editing, and serialization directly to `hypervel/yaml` with zero new dependencies (`php ^8.4` and `ext-mbstring` only) and zero changes to `hypervel/yaml`'s core YAML 1.2.2 parser, CST, or `Stringifier`.
+Add first-class, high-performance YAML frontmatter framing, parsing, editing, and serialization directly to `hypervel/yaml` with zero new dependencies (`php ^8.4` and `ext-mbstring` only).
 
-Frontmatter is a general UTF-8 document envelope used across Markdown/MDX docs (`sonicstack/hypervel-markdown`), `SKILL.md` manifests, prompt templates, and static content files. Owning the envelope format in `hypervel/yaml` keeps every consumer on one tested, byte-accurate implementation while staying completely isolated from the `eemeli/yaml` upstream port directories (`Cst/`, `Parsing/`, `Nodes/`, `Schema/`, `Serialization/`).
+Frontmatter is a general UTF-8 document envelope used across Markdown/MDX docs, `SKILL.md` manifests, prompt templates, and static content files. Owning the envelope format in `hypervel/yaml` keeps every consumer on one tested, byte-accurate implementation while keeping the frontmatter layer (`Frontmatter.php` and `Frontmatter/`) isolated from the `eemeli/yaml` upstream port directories (`Cst/`, `Parsing/`, `Nodes/`, `Schema/`, `Serialization/`), aside from two targeted core fixes needed for frontmatter error handling (`Cst\Parser::step()` `FlowErrorEnd` unwinding and `ConversionContext` host byte-offset translation).
 
-Apply `/home/binaryfire/workspace/monorepo/CLAUDE.md` and `AGENTS.md` throughout. Target Hypervel `0.4` and PHP `8.4+` directly.
+Apply `AGENTS.md` throughout. Target Hypervel `0.4` and PHP `8.4+` directly.
 
 ## Architecture and key decisions
 
@@ -32,7 +32,7 @@ src/yaml/src/
 - **Reuse existing `hypervel/yaml` option, diagnostic, and exception types:**
   - Pass `ParseOptions`, `ConversionOptions`, `DumpOptions`, and `CreateOptions` directly to the methods that use them rather than bundling unrelated settings into one catch-all options class.
   - Reuse `Diagnostic`, `Position`, `ParseException`, `ConversionException`, `DepthLimitException`, and `DumpException` rather than inventing parallel exception hierarchies.
-  - Skip rebuilding dot-notation typed getters (`string()`, `integer()`, `boolean()`) inside `hypervel/yaml`: `Document` already provides dot-path lookup, Hypervel applications have `Arr`, and consumers such as the Markdown package expose their own `meta()` convenience.
+  - Skip rebuilding dot-notation typed getters (`string()`, `integer()`, `boolean()`) inside `hypervel/yaml`: `Document` already provides dot-path lookup, Hypervel applications have `Arr`, and consumers such as Markdown parsers can expose their own typed helpers.
 - **Standalone and coroutine-safe:** `Frontmatter` has pure static methods with zero static state (no `flushState()` needed); `Delimiters` and `Parts` are `readonly` immutable value objects safe to share across concurrent Swoole coroutines. `tests/Yaml/StandaloneTest.php` continues asserting `['php' => '^8.4', 'ext-mbstring' => '*']`.
 
 ### Framing contract (header scanning without interpreting the body)
@@ -369,10 +369,10 @@ $written = Frontmatter::dump(['title' => 'Intro'], "# Hello\n");
 
 ## Downstream consumer integration notes
 
-- **`sonicstack/hypervel-markdown` (primary immediate consumer):** after `hypervel/yaml` frontmatter lands in `components-markdown`, update the Markdown package plan to remove `FrontmatterParser`, `FrontmatterResult`, and `FrontmatterException` and call `Frontmatter::split($source)` directly (reading `$parts->metadata()`, `$parts->body()`, `$parts->bodyStartLine`, `$parts->bodyStartOffset`, and letting `Hypervel\Yaml\Exceptions\ParseException` / `ConversionException` propagate naturally).
-- **Existing Hypervel framework consumers (`src/ai` and `src/mcp`):** both currently parse `SKILL.md` frontmatter with custom regexes and `symfony/yaml`, and `src/mcp/src/Server/Skills/InlineSkill.php` hand-assembles `---\n...\n---\n`. Evaluate adoption separately with full upstream-parity checks:
-  - `src/ai/src/Skills/Skill.php` is ported from `laravel/ai` and `tests/Ai/Feature/Tools/LoadSkillTest.php` asserts `Symfony\Component\Yaml\Exception\ParseException` containing the file path; changing its public exception class requires explicit owner approval under `AGENTS.md`.
-  - `src/mcp/src/Server/Skill.php` wraps YAML errors into `InvalidArgumentException` and expects `!php/object` rejection (already enforced by `ConversionContext::ensureConvertible()`). Note for the separate migration review that `Skill::parse()` currently passes `Yaml::PARSE_DATETIME` to Symfony YAML and `Skill::normalize()` reformats `DateTimeInterface` values to `Y-m-d` or `DateTimeInterface::ATOM` — so a datetime spelled with a space and offset (such as `2024-01-01 10:30:00+02:00`) is normalized to `2024-01-01T10:30:00+02:00` today, whereas `hypervel/yaml`'s YAML 1.2 core schema preserves the original string verbatim.
+- **Markdown/MDX and content consumers:** call `Frontmatter::split($source)` directly, reading `$parts->metadata()`, `$parts->body()`, `$parts->bodyStartLine`, and `$parts->bodyStartOffset`, and letting `Hypervel\Yaml\Exceptions\ParseException` / `ConversionException` propagate naturally.
+- **Existing Hypervel framework consumers (`src/ai` and `src/mcp`):** migrated from `symfony/yaml` to `Hypervel\Yaml\Frontmatter` using `hypervel/yaml`'s YAML 1.2 core schema:
+  - `src/ai/src/Skills/Skill.php` parses `SKILL.md` through `Frontmatter::split()` and rethrows `Hypervel\Yaml\Exceptions\ParseException` with the file path and original exception cause.
+  - `src/mcp/src/Server/Skill.php` parses `SKILL.md` through `Frontmatter::split()`, wraps YAML errors into `InvalidArgumentException`, relies on `ConversionContext::ensureConvertible()` for `!php/object` rejection, and preserves date/time strings verbatim under YAML 1.2. `src/mcp/src/Server/Skills/InlineSkill.php` builds frontmatter via `Frontmatter::dump()`.
 
 ## Implementation steps
 
@@ -405,7 +405,7 @@ Run each test file immediately after creating or updating it (`./vendor/bin/phpu
 
 - Add a concise, Laravel-docs-style `## Frontmatter` section to `src/docs/yaml.md` covering `split()`, `parse()`, `strip()`, `has()`, `dump()`, `Delimiters`, mapping-only metadata vs `parseDocument()`, host-file diagnostic translation, and the three write guarantees (`replaceBody()`, `replaceMetadata()`, `replaceRawYaml()` + CST token example).
 - Note in `src/yaml/UPSTREAM.md` that `Frontmatter.php` and `Frontmatter/` are Hypervel-native additions outside the `eemeli/yaml` port.
-- Run verification sequentially from `components-markdown`:
+- Run verification sequentially from the repository root:
   1. `composer analyse`
   2. `composer lint:fix`
   3. `composer test:parallel -- --processes=4 tests/Yaml`
