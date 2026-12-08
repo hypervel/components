@@ -77,6 +77,8 @@ The `Session\Session` contract accepts `UnitEnum` session keys and also requires
 
 The `Support\MessageBag` contract extends `Jsonable`, `JsonSerializable`, `MessageProvider`, and `Stringable`, requires `addIf()`, `hasAny()`, `missing()`, `unique()`, `messages()`, `any()`, and `toPrettyJson()`, and makes the `$key` parameter of `has()` optional. Extending `Hypervel\Support\MessageBag` supplies them.
 
+The `Translation\Loader` contract also requires `addPath()`. The `Translation\Translator` contract accepts an optional `$fallback` parameter on `get()` and also requires `has()`, `hasForLocale()`, `string()`, `array()`, `locale()`, `getFallback()`, and `setFallback()`. Extending `Hypervel\Translation\FileLoader`, `Hypervel\Translation\ArrayLoader`, or `Hypervel\Translation\Translator` supplies them.
+
 The `View` contract also requires `gatherData(): array`, which exposes the data used to render the view, including shared values, for response assertions. The standard `Hypervel\View\View` already provides it.
 
 Ported from: https://github.com/laravel/framework/tree/13.x/src/Illuminate/Contracts
