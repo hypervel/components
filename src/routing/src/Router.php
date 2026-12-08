@@ -101,7 +101,7 @@ class Router implements BindingRegistrar, RegistrarContract
     /**
      * All of the short-hand keys for middlewares.
      *
-     * @var array<string, string>
+     * @var array<string, Closure|string>
      */
     protected array $middleware = [];
 
@@ -1029,7 +1029,7 @@ class Router implements BindingRegistrar, RegistrarContract
     /**
      * Get all of the defined middleware short-hand names.
      *
-     * @return array<string, string>
+     * @return array<string, Closure|string>
      */
     public function getMiddleware(): array
     {

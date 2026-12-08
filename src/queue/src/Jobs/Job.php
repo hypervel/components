@@ -495,9 +495,7 @@ abstract class Job implements JobContract, JobLifecycleCallbacks
     }
 
     /**
-     * The number of seconds to wait before retrying a job that encountered an uncaught exception.
-     *
-     * @return null|int|int[]|string
+     * Get the number of seconds to wait before retrying a job that encountered an uncaught exception.
      */
     public function backoff(): array|int|string|null
     {

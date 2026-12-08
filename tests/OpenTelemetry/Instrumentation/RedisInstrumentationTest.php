@@ -6,6 +6,7 @@ namespace Hypervel\Tests\OpenTelemetry\Instrumentation;
 
 use ArrayObject;
 use Closure;
+use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Events\Dispatcher;
 use Hypervel\OpenTelemetry\Context\CoroutineContextStorage;
 use Hypervel\OpenTelemetry\Instrumentation\RedisInstrumentation;
@@ -17,7 +18,6 @@ use Hypervel\OpenTelemetry\Support\RedisQueryTextFormatter;
 use Hypervel\Redis\Events\CommandExecuted;
 use Hypervel\Redis\Events\CommandFailed;
 use Hypervel\Redis\RedisConnection;
-use Hypervel\Redis\RedisManager;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -382,7 +382,7 @@ class RedisInstrumentationTest extends TestCase
         $openTelemetryManager = Double::for(OpenTelemetryManager::class)->strict();
         $openTelemetryManager->expects('redisQueryTextResolver')->times($resolverCalls)->returns($resolver);
 
-        $redisManager = Double::for(RedisManager::class)->strict();
+        $redisManager = Double::for(RedisFactory::class)->strict();
         $redisManager->expects('enableEvents')->times($enableEventCalls);
 
         return new RedisInstrumentation(

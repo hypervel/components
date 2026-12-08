@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Queue\Connectors;
 
-use Hypervel\Contracts\Queue\Queue;
 use Hypervel\Queue\NullQueue;
+use Hypervel\Queue\Queue;
 
 class NullConnector implements ConnectorInterface
 {

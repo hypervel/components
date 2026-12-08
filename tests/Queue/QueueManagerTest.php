@@ -162,6 +162,8 @@ class QueueManagerTest extends TestCase
         $this->assertFalse($manager->connected(QueueConnectionName::Sync));
         $manager->connection(QueueConnectionName::Sync);
         $this->assertTrue($manager->connected(QueueConnectionName::Sync));
+        $manager->purge(QueueConnectionName::Sync);
+        $this->assertFalse($manager->connected(QueueConnectionName::Sync));
     }
 
     public function testCreatePayloadUsingDoesNotResolveTheDefaultConnection(): void

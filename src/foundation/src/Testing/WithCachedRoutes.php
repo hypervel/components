@@ -6,7 +6,6 @@ namespace Hypervel\Foundation\Testing;
 
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Foundation\Support\Providers\RouteServiceProvider;
-use Hypervel\Routing\AbstractRouteCollection;
 use Hypervel\Routing\Router;
 
 trait WithCachedRoutes
@@ -17,7 +16,6 @@ trait WithCachedRoutes
     protected function setUpWithCachedRoutes(): void
     {
         if ((CachedState::$cachedRoutes ?? null) === null) {
-            /** @var AbstractRouteCollection $routes */
             $routes = $this->app->make(Router::class)->getRoutes();
 
             $routes->refreshNameLookups();

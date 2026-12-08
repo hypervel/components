@@ -20,7 +20,6 @@ use function get_class;
 use function is_array;
 use function is_null;
 use function is_string;
-use function method_exists;
 
 trait InteractsWithQueue
 {
@@ -84,7 +83,7 @@ trait InteractsWithQueue
             return;
         }
 
-        $backoff = method_exists($this->job, 'backoff') ? $this->job->backoff() : null;
+        $backoff = $this->job->backoff();
 
         if (is_null($backoff)) {
             $this->release();

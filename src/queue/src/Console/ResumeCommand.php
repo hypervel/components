@@ -7,7 +7,6 @@ namespace Hypervel\Queue\Console;
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Queue\Factory as QueueFactory;
 use Hypervel\Queue\Console\Concerns\ParsesQueue;
-use Hypervel\Queue\QueueManager;
 use Symfony\Component\Console\Attribute\AsCommand;
 
 #[AsCommand(name: 'queue:resume', aliases: ['queue:continue'])]
@@ -39,7 +38,6 @@ class ResumeCommand extends Command
      */
     public function handle(QueueFactory $manager): int
     {
-        /** @var QueueManager $manager */
         if ($this->option('all')) {
             $manager->resumeAll();
 

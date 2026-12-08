@@ -319,7 +319,7 @@ class QueuePoolProxy extends PoolProxy implements QueueContract, EnqueuesBatchJo
      *
      * @template T
      *
-     * @param Closure(Queue&QueueContract): T $callback
+     * @param Closure(Queue): T $callback
      * @return T
      *
      * @internal
@@ -444,7 +444,7 @@ class QueuePoolProxy extends PoolProxy implements QueueContract, EnqueuesBatchJo
      *
      * @template T
      *
-     * @param Closure(Queue&QueueContract): T $callback
+     * @param Closure(Queue): T $callback
      * @return T
      */
     protected function usingConnection(Closure $callback): mixed
@@ -452,7 +452,7 @@ class QueuePoolProxy extends PoolProxy implements QueueContract, EnqueuesBatchJo
         $lease = $this->lease();
 
         try {
-            /** @var Queue&QueueContract $queue */
+            /** @var Queue $queue */
             $queue = $lease->get();
             $result = $callback($queue);
         } catch (Throwable $operationException) {

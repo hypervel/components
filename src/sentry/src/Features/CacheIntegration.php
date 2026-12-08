@@ -20,13 +20,13 @@ use Hypervel\Cache\Events\WritingKey;
 use Hypervel\Cache\Events\WritingManyKeys;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Redis\Events\CommandExecuted;
 use Hypervel\Redis\Events\CommandFailed;
 use Hypervel\Redis\Pool\PoolManager;
 use Hypervel\Redis\RedisConfig;
-use Hypervel\Redis\RedisManager;
 use Hypervel\Sentry\Features\Concerns\ResolvesEventOrigin;
 use Hypervel\Sentry\Features\Concerns\TracksPushedScopesAndSpans;
 use Hypervel\Sentry\Features\Concerns\WorksWithSpans;
@@ -125,7 +125,7 @@ class CacheIntegration extends Feature
             $dispatcher->listen([CommandExecuted::class, CommandFailed::class], [$this, 'handleRedisCommands']);
 
             // Enabled directly because an afterResolving() callback never runs for a manager resolved before Sentry boots
-            $this->container->make(RedisManager::class)->enableEvents();
+            $this->container->make(RedisFactory::class)->enableEvents();
         }
     }
 

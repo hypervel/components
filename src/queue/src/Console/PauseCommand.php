@@ -7,7 +7,6 @@ namespace Hypervel\Queue\Console;
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Queue\Factory as QueueFactory;
 use Hypervel\Queue\Console\Concerns\ParsesQueue;
-use Hypervel\Queue\QueueManager;
 use Hypervel\Queue\Worker;
 use Symfony\Component\Console\Attribute\AsCommand;
 
@@ -39,7 +38,6 @@ class PauseCommand extends Command
             return self::FAILURE;
         }
 
-        /** @var QueueManager $manager */
         if ($this->option('all')) {
             $manager->pauseAll();
 

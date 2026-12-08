@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Urls;
 
-use Hypervel\Routing\UrlGenerator;
+use Hypervel\Contracts\Routing\UrlGenerator;
 use Hypervel\Tenancy\Resolution\DomainRole;
 
 use function rtrim;

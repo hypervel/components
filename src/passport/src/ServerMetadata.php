@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Passport;
 
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Contracts\Routing\Registrar;
 use Hypervel\Contracts\Routing\UrlGenerator;
 use Hypervel\Contracts\Support\Arrayable;
-use Hypervel\Routing\Router;
 use Hypervel\Support\Uri;
 use LogicException;
 
@@ -23,7 +23,7 @@ class ServerMetadata implements Arrayable
     public function __construct(
         protected ServerFactory $servers,
         protected UrlGenerator $urls,
-        protected Router $router,
+        protected Registrar $router,
         protected Repository $config,
     ) {
     }

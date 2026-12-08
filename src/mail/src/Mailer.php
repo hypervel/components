@@ -22,7 +22,6 @@ use Hypervel\Mail\Mailables\Address;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\HtmlString;
 use Hypervel\Support\Traits\Macroable;
-use InvalidArgumentException;
 use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\SentMessage as SymfonySentMessage;
 use Symfony\Component\Mailer\Transport\TransportInterface;
@@ -312,8 +311,6 @@ class Mailer implements MailerContract, MailQueueContract
 
     /**
      * Parse the given view name or array.
-     *
-     * @throws InvalidArgumentException
      */
     protected function parseView(array|Closure|string $view): array
     {

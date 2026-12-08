@@ -6,11 +6,11 @@ namespace Hypervel\Mcp\Console\Commands;
 
 use Exception;
 use Hypervel\Console\Command;
+use Hypervel\Contracts\Routing\UrlGenerator;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Mcp\Server\Registrar;
 use Hypervel\Routing\Exceptions\UrlGenerationException;
 use Hypervel\Routing\Route;
-use Hypervel\Routing\UrlGenerator;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Facades\Process;
 use Symfony\Component\Console\Attribute\AsCommand;

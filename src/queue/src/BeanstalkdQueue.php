@@ -8,7 +8,6 @@ use Closure;
 use DateInterval;
 use DateTimeInterface;
 use Hypervel\Contracts\Queue\Job as JobContract;
-use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\Queue\Jobs\BeanstalkdJob;
 use Hypervel\Support\Collection;
 use Pheanstalk\Contract\JobIdInterface;
@@ -23,7 +22,7 @@ use Pheanstalk\Values\TubeName;
 use Pheanstalk\Values\TubeStats;
 use UnitEnum;
 
-class BeanstalkdQueue extends Queue implements QueueContract
+class BeanstalkdQueue extends Queue
 {
     /**
      * Create a new Beanstalkd queue instance.

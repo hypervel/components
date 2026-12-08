@@ -86,6 +86,18 @@ interface Job
     public function maxExceptions(): ?int;
 
     /**
+     * Determine if the job should fail when it times out.
+     */
+    public function shouldFailOnTimeout(): bool;
+
+    /**
+     * Get the number of seconds to wait before retrying a job that encountered an uncaught exception.
+     *
+     * @return null|array<int, int>|int|string
+     */
+    public function backoff(): array|int|string|null;
+
+    /**
      * Get the number of seconds the job can run.
      */
     public function timeout(): ?int;

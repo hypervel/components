@@ -450,6 +450,27 @@ class ConnectionGovernorRedisFactory implements RedisFactory
 
         return $this->redis;
     }
+
+    /**
+     * Disconnect the given connection and remove it from local cache.
+     */
+    public function purge(UnitEnum|string|null $name = null): void
+    {
+    }
+
+    /**
+     * Enable Redis command events.
+     */
+    public function enableEvents(): void
+    {
+    }
+
+    /**
+     * Disable Redis command events.
+     */
+    public function disableEvents(): void
+    {
+    }
 }
 
 class ConnectionGovernorConcurrencyBuilder extends ConcurrencyLimiterBuilder

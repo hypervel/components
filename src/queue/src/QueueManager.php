@@ -61,6 +61,8 @@ class QueueManager implements FactoryContract, MonitorContract
 
     /**
      * The array of resolved queue connections.
+     *
+     * @var array<string, Queue|QueuePoolProxy>
      */
     protected array $connections = [];
 
@@ -104,7 +106,7 @@ class QueueManager implements FactoryContract, MonitorContract
      * lifetime and runs for every subsequent matching queue event.
      */
     #[BootOnly]
-    public function before(mixed $callback): void
+    public function before(array|object|string $callback): void
     {
         $this->app->make('events')
             ->listen(JobProcessing::class, $callback);
@@ -117,7 +119,7 @@ class QueueManager implements FactoryContract, MonitorContract
      * lifetime and runs for every subsequent matching queue event.
      */
     #[BootOnly]
-    public function after(mixed $callback): void
+    public function after(array|object|string $callback): void
     {
         $this->app->make('events')
             ->listen(JobProcessed::class, $callback);
@@ -130,7 +132,7 @@ class QueueManager implements FactoryContract, MonitorContract
      * lifetime and runs for every subsequent matching queue event.
      */
     #[BootOnly]
-    public function exceptionOccurred(mixed $callback): void
+    public function exceptionOccurred(array|object|string $callback): void
     {
         $this->app->make('events')
             ->listen(JobExceptionOccurred::class, $callback);
@@ -143,7 +145,7 @@ class QueueManager implements FactoryContract, MonitorContract
      * lifetime and runs for every subsequent matching queue event.
      */
     #[BootOnly]
-    public function looping(mixed $callback): void
+    public function looping(array|object|string $callback): void
     {
         $this->app->make('events')
             ->listen(Looping::class, $callback);
@@ -156,7 +158,7 @@ class QueueManager implements FactoryContract, MonitorContract
      * lifetime and runs for every subsequent matching queue event.
      */
     #[BootOnly]
-    public function failing(mixed $callback): void
+    public function failing(array|object|string $callback): void
     {
         $this->app->make('events')
             ->listen(JobFailed::class, $callback);
@@ -169,7 +171,7 @@ class QueueManager implements FactoryContract, MonitorContract
      * lifetime and runs for every subsequent matching queue event.
      */
     #[BootOnly]
-    public function starting(mixed $callback): void
+    public function starting(array|object|string $callback): void
     {
         $this->app->make('events')
             ->listen(WorkerStarting::class, $callback);
@@ -182,7 +184,7 @@ class QueueManager implements FactoryContract, MonitorContract
      * lifetime and runs for every subsequent matching queue event.
      */
     #[BootOnly]
-    public function stopping(mixed $callback): void
+    public function stopping(array|object|string $callback): void
     {
         $this->app->make('events')
             ->listen(WorkerStopping::class, $callback);
@@ -219,8 +221,6 @@ class QueueManager implements FactoryContract, MonitorContract
      *
      * The route persists on the singleton QueueRoutes registry for the worker
      * lifetime and affects every subsequent dispatch of that class.
-     *
-     * @param array|class-string $class
      */
     #[BootOnly]
     public function route(array|string $class, UnitEnum|string|null $queue = null, UnitEnum|string|null $connection = null): void
@@ -233,8 +233,6 @@ class QueueManager implements FactoryContract, MonitorContract
      *
      * Forwards persist on the singleton QueueRoutes registry for the worker
      * lifetime and affect every subsequent dispatch and queue operation.
-     *
-     * @param array<array-key, string|UnitEnum>|string|UnitEnum $queue
      */
     #[BootOnly]
     public function forward(array|string|UnitEnum $queue, UnitEnum|string|null $to = null, UnitEnum|string|null $connection = null): void
@@ -373,8 +371,9 @@ class QueueManager implements FactoryContract, MonitorContract
     /**
      * Determine which of the given queues are currently paused.
      */
-    public function getPausedQueues(array $queues, ?string $connection = null): array
+    public function getPausedQueues(array $queues, UnitEnum|string|null $connection = null): array
     {
+        $connection = $connection instanceof UnitEnum ? (string) enum_value($connection) : $connection;
         $connection = $connection === null || $connection === '' ? $this->getDefaultDriver() : $connection;
 
         $cache = $this->app->make('cache')->store();
@@ -455,6 +454,8 @@ class QueueManager implements FactoryContract, MonitorContract
     /**
      * Resolve a queue connection.
      *
+     * @return Queue|QueuePoolProxy
+     *
      * @throws InvalidArgumentException
      */
     protected function resolve(string $name): QueueContract
@@ -466,7 +467,7 @@ class QueueManager implements FactoryContract, MonitorContract
         }
 
         $constructionConfig = Arr::except($config, ['pool']);
-        $createCallback = function () use ($config, $constructionConfig): QueueContract {
+        $createCallback = function () use ($config, $constructionConfig): Queue {
             $connector = $this->getConnector($config['driver']);
 
             if ($connector instanceof FailoverConnector) {
@@ -474,7 +475,7 @@ class QueueManager implements FactoryContract, MonitorContract
             }
 
             return $connector->connect($constructionConfig)
-                ->setContainer($this->app) // @phpstan-ignore method.notFound (setContainer is on concrete Queue, not contract)
+                ->setContainer($this->app)
                 ->setConfig($constructionConfig);
         };
 
@@ -621,8 +622,9 @@ class QueueManager implements FactoryContract, MonitorContract
      * Use this to recover broken pooled resources. Other connections sharing
      * the pool transparently acquire a fresh pool on their next operation.
      */
-    public function purge(?string $name = null): void
+    public function purge(UnitEnum|string|null $name = null): void
     {
+        $name = $name instanceof UnitEnum ? (string) enum_value($name) : $name;
         $name = $name === null || $name === ''
             ? $this->getDefaultDriver()
             : $name;

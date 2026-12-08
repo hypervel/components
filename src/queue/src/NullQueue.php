@@ -7,11 +7,10 @@ namespace Hypervel\Queue;
 use DateInterval;
 use DateTimeInterface;
 use Hypervel\Contracts\Queue\Job;
-use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\Support\Collection;
 use UnitEnum;
 
-class NullQueue extends Queue implements QueueContract
+class NullQueue extends Queue
 {
     /**
      * Get the size of the queue.

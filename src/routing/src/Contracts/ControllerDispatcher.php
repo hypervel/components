@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Routing\Contracts;
 
+use Closure;
 use Hypervel\Routing\Route;
 
 interface ControllerDispatcher
@@ -15,6 +16,8 @@ interface ControllerDispatcher
 
     /**
      * Get the middleware for the controller instance.
+     *
+     * @return array<int, Closure|string>
      */
     public function getMiddleware(mixed $controller, string $method): array;
 }

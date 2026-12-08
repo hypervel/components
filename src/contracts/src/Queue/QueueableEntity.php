@@ -13,6 +13,8 @@ interface QueueableEntity
 
     /**
      * Get the relationships for the entity.
+     *
+     * @return array<int, string>
      */
     public function getQueueableRelations(): array;
 

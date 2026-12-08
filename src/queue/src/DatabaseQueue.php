@@ -11,7 +11,6 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Queue\ClearableQueue;
 use Hypervel\Contracts\Queue\Job;
 use Hypervel\Contracts\Queue\PublishesOutboxMessages;
-use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionInterface;
@@ -42,7 +41,7 @@ use function count;
 use function is_object;
 use function max;
 
-class DatabaseQueue extends Queue implements QueueContract, ClearableQueue, PublishesOutboxMessages
+class DatabaseQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
 {
     use EnqueuesPreparedBatches;
     use DetectsConcurrencyErrors;

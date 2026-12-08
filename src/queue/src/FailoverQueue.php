@@ -13,7 +13,6 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Queue\IndexAwareQueue;
 use Hypervel\Contracts\Queue\Job as JobContract;
-use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\DatabaseTransactionRecord;
 use Hypervel\Database\DatabaseTransactionsManager;
@@ -33,7 +32,7 @@ use function in_array;
 use function is_object;
 use function spl_object_id;
 
-class FailoverQueue extends Queue implements QueueContract, IndexAwareQueue
+class FailoverQueue extends Queue implements IndexAwareQueue
 {
     /**
      * Context key prefix for the queues which failed on the last action.

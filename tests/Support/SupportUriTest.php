@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Support;
 
 use BackedEnum;
+use Closure;
 use DateInterval;
 use DateTimeInterface;
 use Hypervel\Contracts\Routing\UrlGenerator;
 use Hypervel\Contracts\Routing\UrlRoutable;
+use Hypervel\Routing\Route;
 use Hypervel\Support\Stringable as HypervelStringable;
 use Hypervel\Support\Uri;
 use Hypervel\Tests\Support\Concerns\TestsInteractsWithDataContract;
@@ -661,6 +663,11 @@ class CustomUrlGeneratorResolver implements UrlGenerator
 {
     public array|string|null $lastAction = null;
 
+    public function full(): string
+    {
+        return 'https://hypervel.org/full';
+    }
+
     public function current(): string
     {
         return 'https://hypervel.org/current';
@@ -671,9 +678,19 @@ class CustomUrlGeneratorResolver implements UrlGenerator
         return 'https://hypervel.org/previous';
     }
 
+    public function previousPath(bool|string $fallback = false): string
+    {
+        return '/previous';
+    }
+
     public function to(string $path, mixed $extra = [], ?bool $secure = null): string
     {
         return 'https://hypervel.org/to';
+    }
+
+    public function query(string $path, array $query = [], mixed $extra = [], ?bool $secure = null): string
+    {
+        return 'https://hypervel.org/query';
     }
 
     public function secure(string $path, mixed $parameters = []): string
@@ -686,9 +703,9 @@ class CustomUrlGeneratorResolver implements UrlGenerator
         return 'https://hypervel.org/asset';
     }
 
-    public function route(BackedEnum|string $name, mixed $parameters = [], bool $absolute = true): string
+    public function formatScheme(?bool $secure = null): string
     {
-        return 'https://hypervel.org/route';
+        return $secure === false ? 'http://' : 'https://';
     }
 
     public function signedRoute(BackedEnum|string $name, mixed $parameters = [], DateInterval|DateTimeInterface|int|null $expiration = null, bool $absolute = true): string
@@ -701,9 +718,14 @@ class CustomUrlGeneratorResolver implements UrlGenerator
         return 'https://hypervel.org/temporary-signed-route';
     }
 
-    public function query(string $path, array $query = [], mixed $extra = [], ?bool $secure = null): string
+    public function route(BackedEnum|string $name, mixed $parameters = [], bool $absolute = true): string
     {
-        return 'https://hypervel.org/query';
+        return 'https://hypervel.org/route';
+    }
+
+    public function toRoute(Route $route, mixed $parameters, bool $absolute): string
+    {
+        return 'https://hypervel.org/route';
     }
 
     public function action(array|string $action, mixed $parameters = [], bool $absolute = true): string
@@ -711,6 +733,64 @@ class CustomUrlGeneratorResolver implements UrlGenerator
         $this->lastAction = $action;
 
         return 'https://hypervel.org/action';
+    }
+
+    public function resolveDefaultsUsing(?Closure $resolver): void
+    {
+    }
+
+    public function defaults(array $defaults): void
+    {
+    }
+
+    public function getDefaultParameters(): array
+    {
+        return [];
+    }
+
+    public function useDefaults(?array $defaults): void
+    {
+    }
+
+    public function getDefaultParameterOverrides(): array
+    {
+        return [];
+    }
+
+    public function forceScheme(?string $scheme): void
+    {
+    }
+
+    public function getForcedScheme(): ?string
+    {
+        return null;
+    }
+
+    public function resolveOriginUsing(?Closure $resolver): void
+    {
+    }
+
+    public function useOrigin(?string $root): void
+    {
+    }
+
+    public function getForcedOrigin(): ?string
+    {
+        return null;
+    }
+
+    public function useAssetOrigin(?string $root): void
+    {
+    }
+
+    public function getForcedAssetOrigin(): ?string
+    {
+        return null;
+    }
+
+    public function formatHostUsing(Closure $callback): static
+    {
+        return $this;
     }
 
     public function getRootControllerNamespace(): ?string

@@ -45,7 +45,6 @@ use Hypervel\Queue\Events\WorkerQueueResumed;
 use Hypervel\Queue\Events\WorkerResuming;
 use Hypervel\Queue\Events\WorkerStarting;
 use Hypervel\Queue\Events\WorkerStopping;
-use Hypervel\Queue\QueueManager as ConcreteQueueManager;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\CarbonImmutable;
@@ -76,7 +75,6 @@ use function is_null;
 use function max;
 use function memory_get_peak_usage;
 use function memory_get_usage;
-use function method_exists;
 use function pcntl_async_signals;
 use function pcntl_signal;
 use function pcntl_signal_get_handler;
@@ -1249,10 +1247,7 @@ class Worker
             return [];
         }
 
-        /** @var ConcreteQueueManager $manager */
-        $manager = $this->manager;
-
-        return $manager->getPausedQueues($queues, $connectionName);
+        return $this->manager->getPausedQueues($queues, $connectionName);
     }
 
     /**
@@ -1802,7 +1797,7 @@ class Worker
      */
     protected function markJobAsFailedIfItShouldFailOnTimeout(string $connectionName, JobContract $job, Throwable $e): void
     {
-        if (method_exists($job, 'shouldFailOnTimeout') ? $job->shouldFailOnTimeout() : false) {
+        if ($job->shouldFailOnTimeout()) {
             $this->failJob($job, $e);
         }
     }
@@ -1820,9 +1815,7 @@ class Worker
      */
     protected function calculateBackoff(JobContract $job, WorkerOptions $options): int
     {
-        $backoff = method_exists($job, 'backoff') && ! is_null($job->backoff())
-            ? $job->backoff()
-            : $options->backoff;
+        $backoff = $job->backoff() ?? $options->backoff;
 
         $backoff = is_array($backoff) ? $backoff : explode(',', (string) $backoff);
 

@@ -407,6 +407,7 @@ class QueuePauseResumeTest extends TestCase
         $this->manager->pause($queue, $connection);
         $this->assertTrue($this->manager->isPaused($queueName, $connectionName));
         $this->assertTrue($this->manager->isPaused($queue, $connection));
+        $this->assertSame([$queueName], $this->manager->getPausedQueues([$queueName], $connection));
 
         $this->manager->resume($queue, $connection);
         $this->assertFalse($this->manager->isPaused($queueName, $connectionName));

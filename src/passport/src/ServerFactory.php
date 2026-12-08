@@ -12,6 +12,7 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Encryption\Encrypter;
+use Hypervel\Contracts\Routing\Registrar;
 use Hypervel\Contracts\Routing\UrlGenerator;
 use Hypervel\Http\Request;
 use Hypervel\Passport\Bridge\AuthCodeGrant;
@@ -30,7 +31,6 @@ use Hypervel\Passport\Bridge\SigningCryptKey;
 use Hypervel\Passport\Bridge\TokenIssuance;
 use Hypervel\Passport\Contracts\ServerSettingsResolver;
 use Hypervel\Passport\Enums\KeyStore;
-use Hypervel\Routing\Router;
 use Hypervel\Support\CarbonImmutable;
 use InvalidArgumentException;
 use League\OAuth2\Server\CryptKey;
@@ -110,7 +110,7 @@ class ServerFactory
             ?? Passport::$clientCredentialsTokensExpireIn ?? $settings->tokensExpireIn ?? Passport::tokensExpireIn());
 
         // Implicit and password grants are omitted; use authorization code with PKCE.
-        if (Passport::$deviceCodeGrantEnabled && $this->app->make(Router::class)->has('passport.device')) {
+        if (Passport::$deviceCodeGrantEnabled && $this->app->make(Registrar::class)->has('passport.device')) {
             $server->enableGrantType($this->makeDeviceCodeGrant($settings), $settings->tokensExpireIn ?? Passport::tokensExpireIn());
         }
 
