@@ -798,8 +798,9 @@ lines with trailing text remain part of the YAML header.
 `parse` and `$parts->metadata()` accept `ParseOptions` and `ConversionOptions`.
 Empty and comment-only headers return `[]`. Non-mapping roots—including
 sequences, scalars, explicit `null`, and `!!set`—throw `ParseException` with
-code `NON_MAPPING_ROOT`. All `ParseException` diagnostics and
-`ConversionException` ranges are translated to host-file lines and byte offsets.
+code `NON_MAPPING_ROOT`. `ParseException` diagnostics and `ConversionException`
+ranges produced for the header are translated to host-file lines and byte
+offsets; exceptions thrown by application revivers propagate unchanged.
 
 When you need non-mapping roots, `ConversionOptions(associative: false)`,
 comments, or editable AST nodes, call `$parts->parseDocument()`. It returns a
