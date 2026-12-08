@@ -1857,7 +1857,7 @@ protected function casts(): array
 
 The request returns a `Contact` from `validated('contact')` and an array of `Contact` objects from `validated('contacts')`. The DataObject does not run another validation step.
 
-The `toArray` and `toJson` methods recursively normalize nested data objects, backed enums, dates, and `Arrayable` values. Public properties remain ordinary PHP properties and may be read or changed directly unless they are declared `readonly`.
+The `toArray` and `toJson` methods recursively normalize nested data objects, backed enums, dates, and `Arrayable` values. Public properties remain ordinary PHP properties and may be read or changed directly unless they are declared `readonly`. When every property of a DataObject is `readonly`, `toArray` reuses the object's property table instead of copying each value, which makes array and JSON output noticeably faster.
 
 An `array` property retains its input items as-is during construction. Convert a one-off list explicitly:
 
