@@ -12,7 +12,9 @@ use Hypervel\JsonSchema\JsonSchemaTypeFactory;
 use Hypervel\Support\Facades\File;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Ai\TestCase;
-use Symfony\Component\Yaml\Exception\ParseException;
+use Hypervel\Yaml\Exceptions\ConversionException;
+use Hypervel\Yaml\Exceptions\DepthLimitException;
+use Hypervel\Yaml\Exceptions\ParseException;
 
 use function dirname;
 use function realpath;
@@ -126,6 +128,7 @@ class LoadSkillTest extends TestCase
     public function testItSkipsASkillWithoutADescriptionButLoadsOneWhoseNameDoesNotMatchItsDirectory(): void
     {
         $this->skill('no-description', 'name: no-description');
+        $this->skill('non-mapping', 'just-a-scalar');
         $this->skill('renamed', "name: actual-name\ndescription: Still loads.");
 
         $this->assertSame(['actual-name'], (new LoadSkill([$this->skills]))->schema(new JsonSchemaTypeFactory)['name']->toArray()['enum']);
@@ -160,10 +163,12 @@ class LoadSkillTest extends TestCase
 
     public function testItKeepsANumericSkillNameAStringInTheSchema(): void
     {
-        $tool = new LoadSkill([new Skill('123', 'Numeric.', 'Body.')]);
+        $this->skill('large-id', "name: 18446744073709551616\ndescription: Large numeric ID.");
+        $tool = new LoadSkill([new Skill('123', 'Numeric.', 'Body.'), $this->skills]);
 
-        $this->assertSame(['123'], $tool->schema(new JsonSchemaTypeFactory)['name']->toArray()['enum']);
+        $this->assertSame(['123', '18446744073709551616'], $tool->schema(new JsonSchemaTypeFactory)['name']->toArray()['enum']);
         $this->assertStringContainsString('<skill_content name="123">', $tool->handle(new Request(['name' => '123'])));
+        $this->assertStringContainsString('<skill_content name="18446744073709551616">', $tool->handle(new Request(['name' => '18446744073709551616'])));
     }
 
     public function testItReportsAnUnknownSkillAndAnEmptySource(): void
@@ -203,6 +208,28 @@ class LoadSkillTest extends TestCase
         $path = $this->skill('pdf', "name: pdf\ndescription: Use when: handling PDFs.");
 
         $this->expectException(ParseException::class);
+        $this->expectExceptionMessage(realpath($path) . '/SKILL.md');
+
+        (new LoadSkill([$this->skills]))->description();
+    }
+
+    public function testItIncludesTheFilePathWhenFrontmatterContainsUnsupportedYamlTags(): void
+    {
+        $path = $this->skill('pdf', "name: pdf\ndescription: Extract PDF text.\nextra: !custom value");
+
+        $this->expectException(ConversionException::class);
+        $this->expectExceptionMessage(realpath($path) . '/SKILL.md');
+
+        (new LoadSkill([$this->skills]))->description();
+    }
+
+    public function testItIncludesTheFilePathWhenFrontmatterExceedsConversionDepth(): void
+    {
+        $deepAnchor = str_repeat('[', 300) . '1' . str_repeat(']', 300);
+        $deepAlias = str_repeat('[', 300) . '*deep' . str_repeat(']', 300);
+        $path = $this->skill('pdf', "name: pdf\ndescription: Extract PDF text.\nanchor: &deep {$deepAnchor}\noverflow: {$deepAlias}");
+
+        $this->expectException(DepthLimitException::class);
         $this->expectExceptionMessage(realpath($path) . '/SKILL.md');
 
         (new LoadSkill([$this->skills]))->description();
