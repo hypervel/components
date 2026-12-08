@@ -255,6 +255,74 @@ class UnusedViewsRuleTest extends RuleTestCase
         }
     }
 
+    public function testFactoryAndFacadeRenderingHelpersAreCollected(): void
+    {
+        $root = ParallelTesting::tempDir('PHPStanUnusedViewsRuleHelpers');
+        $finder = view()->getFinder();
+        $paths = $finder->getPaths();
+
+        (new Filesystem)->deleteDirectory($root);
+        mkdir($root . '/views', 0777, true);
+
+        foreach ([
+            'first-a',
+            'first-b',
+            'when-factory',
+            'unless-factory',
+            'each-factory',
+            'empty-factory',
+            'first-facade',
+            'when-facade',
+            'unless-facade',
+            'each-facade',
+            'empty-facade',
+            'unused-helper',
+        ] as $name) {
+            touch($root . "/views/{$name}.blade.php");
+        }
+
+        $source = $root . '/Calls.php';
+        file_put_contents($source, <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            use Hypervel\Contracts\View\Factory;
+            use Hypervel\Support\Facades\View;
+
+            function renderViews(Factory $factory, bool $flag, array $items, string $dynamic): void
+            {
+                $factory->first(['first-a', 'first-b', $dynamic]);
+                $factory->renderWhen($flag, 'when-factory');
+                $factory->renderUnless($flag, 'unless-factory');
+                $factory->renderEach('each-factory', $items, 'item', 'empty-factory');
+                View::first(['first-facade']);
+                View::renderWhen($flag, 'when-facade');
+                View::renderUnless($flag, 'unless-facade');
+                View::renderEach('each-facade', $items, 'item', 'raw|unused-helper');
+                View::renderEach('each-facade', $items, 'item', 'empty-facade');
+            }
+            PHP);
+
+        $this->viewDirectories = [$root . '/views'];
+        $finder->addLocation($root . '/views');
+
+        try {
+            $reports = array_map(
+                static fn (Error $error): string => str_replace($root . '/views/', '', $error->getFile()),
+                $this->gatherAnalyserErrors([$source]),
+            );
+
+            sort($reports);
+
+            $this->assertSame(['unused-helper.blade.php'], $reports);
+        } finally {
+            $finder->setPaths($paths);
+            $finder->flush();
+            (new Filesystem)->deleteDirectory($root);
+        }
+    }
+
     /** @return string[] */
     public static function getAdditionalConfigFiles(): array
     {

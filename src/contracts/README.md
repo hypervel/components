@@ -81,6 +81,6 @@ The `Translation\Loader` contract also requires `addPath()`. The `Translation\Tr
 
 The `Validation\Factory` contract also requires `validate()` and `extendDependent()`. The `Validation\Validator` contract widens `after()` to accept `array` and also requires `validateWithBag()`, `passes()`, `whenPasses()`, `whenFails()`, `valid()`, `invalid()`, `messages()`, `getTranslator()`, `getData()`, `setData()`, `getRules()`, `getRulesWithoutPlaceholders()`, `setRules()`, `appendRules()`, `retainRules()`, `safe()`, `stopOnFirstFailure()`, `hasRule()`, and `getException()`. Extending `Hypervel\Validation\Factory` or `Hypervel\Validation\Validator` supplies them.
 
-The `View` contract also requires `gatherData(): array`, which exposes the data used to render the view, including shared values, for response assertions. The standard `Hypervel\View\View` already provides it.
+The `View\Factory` contract also requires `first()`, `renderWhen()`, `renderUnless()`, `renderEach()`, `shared()`, `getShared()`, `composers()`, `addLocation()`, `prependLocation()`, `prependNamespace()`, `addExtension()`, and `flushFinderCache()`. The `View\View` contract extends `Htmlable` and `Stringable` in addition to `Renderable`, and also requires `withErrors()`, `fragment()`, `fragments()`, `fragmentIf()`, `fragmentsIf()`, `gatherData()`, and `getPath()`. Extending `Hypervel\View\Factory` or `Hypervel\View\View` supplies them.
 
 Ported from: https://github.com/laravel/framework/tree/13.x/src/Illuminate/Contracts
