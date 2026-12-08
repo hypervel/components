@@ -237,7 +237,7 @@ class Encrypter implements EncrypterContract
     /**
      * Get the JSON array from the given payload.
      *
-     * @return array{iv: string, value: string, mac: string, tag?: string, ...}
+     * @return array{iv: string, value: string, mac: string, tag?: null|string, ...}
      *
      * @throws DecryptException
      */
@@ -258,7 +258,7 @@ class Encrypter implements EncrypterContract
     /**
      * Verify that the encryption payload is valid.
      *
-     * @phpstan-assert-if-true array{iv: string, value: string, mac: string, tag?: string, ...} $payload
+     * @phpstan-assert-if-true =array{iv: string, value: string, mac: string, tag?: null|string, ...} $payload
      */
     protected function validPayload(mixed $payload): bool
     {

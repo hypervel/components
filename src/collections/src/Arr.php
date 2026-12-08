@@ -155,7 +155,7 @@ class Arr
     /**
      * Collapse an array of arrays into a single array.
      *
-     * @param iterable<array-key, mixed> $array
+     * @param iterable<mixed, mixed> $array
      * @return array<array-key, mixed>
      */
     public static function collapse(iterable $array): array
@@ -453,7 +453,7 @@ class Arr
     /**
      * Flatten a multi-dimensional array into a single level.
      *
-     * @param iterable<array-key, mixed> $array
+     * @param iterable<mixed, mixed> $array
      * @return list<mixed>
      */
     public static function flatten(iterable $array, float $depth = INF): array
@@ -720,7 +720,7 @@ class Arr
     /**
      * Determine if all items pass the given truth test.
      *
-     * @param iterable<array-key, mixed> $array
+     * @param iterable<mixed, mixed> $array
      */
     public static function every(iterable $array, callable $callback): bool
     {
@@ -740,7 +740,7 @@ class Arr
     /**
      * Determine if some items pass the given truth test.
      *
-     * @param iterable<array-key, mixed> $array
+     * @param iterable<mixed, mixed> $array
      */
     public static function some(iterable $array, callable $callback): bool
     {
@@ -924,9 +924,9 @@ class Arr
     /**
      * Pluck an array of values from an array.
      *
-     * @param iterable<array-key, mixed> $array
-     * @param null|array<array-key, int|string>|Closure|int|string $value
-     * @param null|array<array-key, int|string>|Closure|int|string $key
+     * @param iterable<mixed, mixed> $array
+     * @param null|array<array-key, null|int|string>|Closure|int|string $value
+     * @param null|array<array-key, null|int|string>|Closure|int|string $key
      * @return array<array-key, mixed>
      */
     public static function pluck(iterable $array, string|array|int|Closure|null $value, string|array|int|Closure|null $key = null): array
@@ -964,9 +964,9 @@ class Arr
     /**
      * Explode the "value" and "key" arguments passed to "pluck".
      *
-     * @param null|array<array-key, int|string>|Closure|int|string $value
-     * @param null|array<array-key, int|string>|Closure|int|string $key
-     * @return array{null|array<array-key, mixed>|Closure|int, null|array<array-key, mixed>|Closure|int}
+     * @param null|array<array-key, null|int|string>|Closure|int|string $value
+     * @param null|array<array-key, null|int|string>|Closure|int|string $key
+     * @return array{null|array<array-key, null|int|string>|Closure|int, null|array<array-key, null|int|string>|Closure|int}
      */
     protected static function explodePluckParameters(string|array|int|Closure|null $value, string|array|int|Closure|null $key): array
     {

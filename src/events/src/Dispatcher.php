@@ -173,14 +173,14 @@ class Dispatcher implements DispatcherContract
     /**
      * The prepared event observers keyed by registered event name.
      *
-     * @var array<string, array<int, Closure>>
+     * @var array<string, list<Closure>>
      */
     protected array $preparedObservers = [];
 
     /**
      * The prepared wildcard observers keyed by registered pattern.
      *
-     * @var array<string, array<int, Closure>>
+     * @var array<string, list<Closure>>
      */
     protected array $preparedWildcardObservers = [];
 
@@ -765,7 +765,7 @@ class Dispatcher implements DispatcherContract
     /**
      * Prepare the observers for a given event.
      *
-     * @return Closure[]
+     * @return list<Closure>
      */
     protected function prepareObservers(string $eventName): array
     {
@@ -805,7 +805,7 @@ class Dispatcher implements DispatcherContract
     /**
      * Prepare the observers for a registered wildcard pattern.
      *
-     * @return Closure[]
+     * @return list<Closure>
      */
     protected function prepareWildcardObservers(string $eventName): array
     {

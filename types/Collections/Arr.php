@@ -7,6 +7,7 @@ use ArrayObject;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\Support\Jsonable;
 use Hypervel\Support\Arr;
+use Hypervel\Support\Collection;
 use JsonSerializable;
 use stdClass;
 use Traversable;
@@ -279,3 +280,11 @@ assertType('ArrayAccess<(int|string), *>', $pushArray);
 /** @var WeakMap<stdClass, int> $weakMap */
 $weakMap = new WeakMap;
 assertType('list<mixed>', Arr::from($weakMap));
+
+/** @var WeakMap<stdClass, list<int>> $nestedWeakMap */
+$nestedWeakMap = new WeakMap;
+assertType('list<mixed>', Arr::flatten($nestedWeakMap));
+
+/** @var Collection<string, int> $typedCollection */
+$typedCollection = new Collection(['count' => 1]);
+assertType('int', Arr::integer($typedCollection, 'count'));

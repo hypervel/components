@@ -2284,7 +2284,7 @@ class Container implements ContainerContract
     /**
      * Fire all of the after resolving attribute callbacks.
      *
-     * @param list<ReflectionAttribute<object>> $attributes
+     * @param array<int, ReflectionAttribute<object>> $attributes
      */
     public function fireAfterResolvingAttributeCallbacks(array $attributes, mixed $object): void
     {

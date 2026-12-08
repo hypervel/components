@@ -17,11 +17,11 @@ use function is_callable;
 /**
  * @param callable[] $callables
  * @param int $concurrent if $concurrent is equal to 0, that means unlimited
- * @param array<string>|bool $copyContext When set, parent coroutine context is copied to each child.
- *                                        false = fresh context (default), true or empty array = copy all keys, non-empty array = copy listed keys only.
- *                                        Objects stored directly in context are shared by reference by default. Values implementing
- *                                        Hypervel\Context\ReplicableContext are copied via replicate(), while values implementing
- *                                        Hypervel\Context\NonCopyableContext are omitted.
+ * @param array<array-key>|bool $copyContext When set, parent coroutine context is copied to each child.
+ *                                           false = fresh context (default), true or empty array = copy all keys, non-empty array = copy listed keys only.
+ *                                           Objects stored directly in context are shared by reference by default. Values implementing
+ *                                           Hypervel\Context\ReplicableContext are copied via replicate(), while values implementing
+ *                                           Hypervel\Context\NonCopyableContext are omitted.
  * @return array<array-key, mixed>
  */
 function parallel(array $callables, int $concurrent = 0, bool|array $copyContext = false): array
@@ -37,11 +37,11 @@ function parallel(array $callables, int $concurrent = 0, bool|array $copyContext
  * @template TReturn
  *
  * @param Closure():TReturn $closure
- * @param array<string>|bool $copyContext When set, parent coroutine context is copied to the child.
- *                                        false = fresh context (default), true or empty array = copy all keys, non-empty array = copy listed keys only.
- *                                        Objects stored directly in context are shared by reference by default. Values implementing
- *                                        Hypervel\Context\ReplicableContext are copied via replicate(), while values implementing
- *                                        Hypervel\Context\NonCopyableContext are omitted.
+ * @param array<array-key>|bool $copyContext When set, parent coroutine context is copied to the child.
+ *                                           false = fresh context (default), true or empty array = copy all keys, non-empty array = copy listed keys only.
+ *                                           Objects stored directly in context are shared by reference by default. Values implementing
+ *                                           Hypervel\Context\ReplicableContext are copied via replicate(), while values implementing
+ *                                           Hypervel\Context\NonCopyableContext are omitted.
  * @param bool $waitForChildTermination Wait without a limit for a canceled child to terminate: after the cleanup allowance on timeout, and before the waiting coroutine's own cancellation propagates
  * @return TReturn
  * @throws WaitTimeoutException When the wait times out
@@ -59,11 +59,11 @@ function wait(
 }
 
 /**
- * @param array<string>|bool $copyContext When set, parent coroutine context is copied to the child.
- *                                        false = fresh context (default), true or empty array = copy all keys, non-empty array = copy listed keys only.
- *                                        Objects stored directly in context are shared by reference by default. Values implementing
- *                                        Hypervel\Context\ReplicableContext are copied via replicate(), while values implementing
- *                                        Hypervel\Context\NonCopyableContext are omitted.
+ * @param array<array-key>|bool $copyContext When set, parent coroutine context is copied to the child.
+ *                                           false = fresh context (default), true or empty array = copy all keys, non-empty array = copy listed keys only.
+ *                                           Objects stored directly in context are shared by reference by default. Values implementing
+ *                                           Hypervel\Context\ReplicableContext are copied via replicate(), while values implementing
+ *                                           Hypervel\Context\NonCopyableContext are omitted.
  */
 function co(callable $callable, bool|array $copyContext = false): int
 {
@@ -78,11 +78,11 @@ function co(callable $callable, bool|array $copyContext = false): int
 // semantics caused import ambiguity bugs. Do not re-add this wrapper.
 
 /**
- * @param array<string>|bool $copyContext When set, parent coroutine context is copied to the child.
- *                                        false = fresh context (default), true or empty array = copy all keys, non-empty array = copy listed keys only.
- *                                        Objects stored directly in context are shared by reference by default. Values implementing
- *                                        Hypervel\Context\ReplicableContext are copied via replicate(), while values implementing
- *                                        Hypervel\Context\NonCopyableContext are omitted.
+ * @param array<array-key>|bool $copyContext When set, parent coroutine context is copied to the child.
+ *                                           false = fresh context (default), true or empty array = copy all keys, non-empty array = copy listed keys only.
+ *                                           Objects stored directly in context are shared by reference by default. Values implementing
+ *                                           Hypervel\Context\ReplicableContext are copied via replicate(), while values implementing
+ *                                           Hypervel\Context\NonCopyableContext are omitted.
  */
 function go(callable $callable, bool|array $copyContext = false): int
 {

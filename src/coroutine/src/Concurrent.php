@@ -101,7 +101,7 @@ class Concurrent
     /**
      * Create a new coroutine with concurrency limiting and parent context propagation.
      *
-     * @param array<string> $keys Context keys to copy (empty = all keys)
+     * @param array<array-key> $keys Context keys to copy (empty = all keys)
      */
     public function fork(callable $callable, array $keys = []): void
     {
@@ -115,7 +115,7 @@ class Concurrent
      * runner exactly once. Outside the runner it must not wait for I/O or other work.
      * Finalize ownership before notifying waiters, which may run immediately.
      *
-     * @param array<string>|false $copyContext
+     * @param array<array-key>|false $copyContext
      * @param null|Closure(Closure(): void): void $wrapper
      */
     protected function start(callable $callable, array|false $copyContext = false, ?Closure $wrapper = null): void
