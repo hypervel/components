@@ -11,8 +11,6 @@ use Hypervel\Pagination\Cursor;
  * @template TKey of array-key
  *
  * @template-covariant TValue
- *
- * @method $this through(callable(TValue): mixed $callback)
  */
 interface CursorPaginator
 {
@@ -24,6 +22,8 @@ interface CursorPaginator
     /**
      * Add a set of query string values to the paginator.
      *
+     * @param null|array<array-key, mixed>|int|string $key
+     * @param null|array<array-key, mixed>|bool|float|int|string $value
      * @return $this
      */
     public function appends(
@@ -63,6 +63,18 @@ interface CursorPaginator
     public function items(): array;
 
     /**
+     * Transform each item in the slice of items using a callback.
+     *
+     * @template TMapValue
+     *
+     * @param callable(TValue, TKey): TMapValue $callback
+     * @return $this
+     *
+     * @phpstan-this-out static<TKey, TMapValue>
+     */
+    public function through(callable $callback): static;
+
+    /**
      * Get the "cursor" of the previous set of items.
      */
     public function previousCursor(): ?Cursor;
@@ -83,6 +95,18 @@ interface CursorPaginator
     public function cursor(): ?Cursor;
 
     /**
+     * Get the query string variable used to store the cursor.
+     */
+    public function getCursorName(): string;
+
+    /**
+     * Set the query string variable used to store the cursor.
+     *
+     * @return $this
+     */
+    public function setCursorName(string $name): static;
+
+    /**
      * Determine if there are enough items to split into multiple pages.
      */
     public function hasPages(): bool;
@@ -93,9 +117,33 @@ interface CursorPaginator
     public function hasMorePages(): bool;
 
     /**
+     * Determine if the paginator is on the first page.
+     */
+    public function onFirstPage(): bool;
+
+    /**
+     * Determine if the paginator is on the last page.
+     */
+    public function onLastPage(): bool;
+
+    /**
+     * Set the base path to assign to all URLs.
+     *
+     * @return $this
+     */
+    public function withPath(string $path): static;
+
+    /**
      * Get the base path for paginator generated URLs.
      */
     public function path(): ?string;
+
+    /**
+     * Get the paginator options.
+     *
+     * @return array<string, mixed>
+     */
+    public function getOptions(): array;
 
     /**
      * Determine if the list of items is empty or not.
@@ -106,6 +154,13 @@ interface CursorPaginator
      * Determine if the list of items is not empty.
      */
     public function isNotEmpty(): bool;
+
+    /**
+     * Render the paginator using the given view.
+     *
+     * @param array<string, mixed> $data
+     */
+    public function links(?string $view = null, array $data = []): Htmlable;
 
     /**
      * Render the paginator using a given view.

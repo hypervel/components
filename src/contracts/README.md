@@ -61,6 +61,8 @@ The `Mail\Mailer` contract also requires `html()`, `plain()`, and `render()`, an
 
 The `Notifications\Dispatcher` contract also requires `locale()`, and `Notifications\Factory` extends `Notifications\Dispatcher` (so `Factory::sendNow()` also accepts the optional `$channels` parameter). Extending `Hypervel\Notifications\ChannelManager` supplies them.
 
+The `Pagination\Paginator` contract also requires `through()`, `onFirstPage()`, `onLastPage()`, `getPageName()`, `setPageName()`, `withPath()`, `getOptions()`, and `links()`, `Pagination\LengthAwarePaginator` also requires `onEachSide()`, and `Pagination\CursorPaginator` also requires `through()`, `getCursorName()`, `setCursorName()`, `onFirstPage()`, `onLastPage()`, `withPath()`, `getOptions()`, and `links()`. Extending `Hypervel\Pagination\Paginator`, `Hypervel\Pagination\LengthAwarePaginator`, or `Hypervel\Pagination\CursorPaginator` supplies them.
+
 The `Support\MessageBag` contract extends `Jsonable`, `JsonSerializable`, `MessageProvider`, and `Stringable`, requires `addIf()`, `hasAny()`, `missing()`, `unique()`, `messages()`, `any()`, and `toPrettyJson()`, and makes the `$key` parameter of `has()` optional. Extending `Hypervel\Support\MessageBag` supplies them.
 
 The `View` contract also requires `gatherData(): array`, which exposes the data used to render the view, including shared values, for response assertions. The standard `Hypervel\View\View` already provides it.
