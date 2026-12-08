@@ -11,6 +11,9 @@ interface ProcessInterface
 {
     /**
      * Create process objects and bind them to the server.
+     *
+     * Swoole only accepts processes added before the server starts, and
+     * coroutine-enabled processes persist in the process-wide collector.
      */
     #[BootOnly]
     public function bind(Server $server): void;

@@ -23,6 +23,9 @@ interface ServerInterface
 
     /**
      * Initialize the server with the given configuration.
+     *
+     * Mutates the underlying Swoole server and registered callbacks; runtime
+     * use races with active workers and request handling.
      */
     #[BootOnly]
     public function init(ServerConfig $config): ServerInterface;
