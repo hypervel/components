@@ -20,13 +20,17 @@ use Hypervel\Yaml\Nodes\Alias;
 use Hypervel\Yaml\Nodes\Mapping;
 use Hypervel\Yaml\Options\CreateOptions;
 use Hypervel\Yaml\Options\DumpOptions;
+use Hypervel\Yaml\Options\ParseOptions;
 use Hypervel\Yaml\Schema;
+use Hypervel\Yaml\Schema\Tags\MappingTag;
+use Hypervel\Yaml\Schema\Tags\StringTag;
 use Hypervel\Yaml\Yaml;
 use InvalidArgumentException;
 use OverflowException;
 
 use function array_map;
 use function implode;
+use function is_array;
 use function iterator_to_array;
 
 class FrontmatterWriteTest extends TestCase
@@ -353,5 +357,55 @@ class FrontmatterWriteTest extends TestCase
         $mappingDocument = new Document(new Mapping(Schema::core()), Schema::core());
 
         $this->assertSame("---\n{}\n---\nBody\n", Frontmatter::dump($mappingDocument, "Body\n"));
+    }
+
+    public function testHonorsCustomMappingSchemaTagsIncludingWhenEmptied(): void
+    {
+        $makeRecordTag = static fn (bool $matchLists = false): MappingTag => new class($matchLists) extends MappingTag {
+            public function __construct(private readonly bool $matchLists)
+            {
+            }
+
+            public function name(): string
+            {
+                return '!record';
+            }
+
+            public function identifies(mixed $value): bool
+            {
+                return $this->matchLists ? is_array($value) : parent::identifies($value);
+            }
+        };
+
+        $customOnlySchema = Schema::custom([$makeRecordTag(), new StringTag]);
+        $dumped = Frontmatter::dump(['title' => 'Intro'], "Body\n", creation: new CreateOptions(schema: $customOnlySchema));
+        $this->assertSame("---\n!record\ntitle: Intro\n---\nBody\n", $dumped);
+        $this->assertSame(['title' => 'Intro'], Frontmatter::parse($dumped, new ParseOptions(schema: $customOnlySchema)));
+
+        $emptiedByReplacer = Frontmatter::dump(
+            ['drop' => 'x'],
+            "Body\n",
+            creation: new CreateOptions(
+                schema: $customOnlySchema,
+                replacer: static fn (mixed $key, mixed $value): mixed => $key === 'drop' ? VisitAction::Remove : $value,
+            ),
+        );
+        $this->assertSame("---\n!record {}\n---\nBody\n", $emptiedByReplacer);
+        $this->assertSame([], Frontmatter::parse($emptiedByReplacer, new ParseOptions(schema: $customOnlySchema)));
+
+        $this->assertSame(
+            "---\n---\nBody\n",
+            Frontmatter::dump([], "Body\n", creation: new CreateOptions(schema: $customOnlySchema)),
+        );
+
+        $precedingSchema = Schema::core()->withTags(static fn (array $tags): array => [$makeRecordTag(true), ...$tags]);
+        $this->assertSame(
+            "---\n!record {}\n---\nBody\n",
+            Frontmatter::dump([], "Body\n", creation: new CreateOptions(schema: $precedingSchema)),
+        );
+        $this->assertSame(
+            "---\n!record\n0: first\n1: second\n---\nBody\n",
+            Frontmatter::dump([0 => 'first', 1 => 'second'], "Body\n", creation: new CreateOptions(schema: $precedingSchema)),
+        );
     }
 }

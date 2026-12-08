@@ -19,11 +19,14 @@ use Hypervel\Yaml\Options\CreateOptions;
 use Hypervel\Yaml\Options\DumpOptions;
 use Hypervel\Yaml\Options\ParseOptions;
 use Hypervel\Yaml\Parsing\Directives;
+use Hypervel\Yaml\Schema\Tags\CollectionTag;
 use Hypervel\Yaml\Serialization\StringFormatter;
 use InvalidArgumentException;
 
+use function array_is_list;
 use function count;
 use function implode;
+use function is_a;
 use function is_array;
 use function str_contains;
 use function str_replace;
@@ -236,7 +239,7 @@ class Frontmatter
             throw new DumpException('Frontmatter metadata must serialize as a YAML mapping.');
         }
 
-        if ($rootValue === [] && ! self::emptyNeedsSerialization($directives, $dumpOptions)) {
+        if ($rootValue === [] && $createOptions->schema === null && ! self::emptyNeedsSerialization($directives, $dumpOptions)) {
             return '';
         }
 
@@ -250,8 +253,23 @@ class Frontmatter
             return self::serializeDocument(new Document($rootValue, $schema, $directives), $dumpOptions, $delimiters);
         }
 
+        $forceDefaultMapTag = false;
+
+        if (is_array($rootValue) && array_is_list($rootValue)) {
+            $identified = $schema->identify($rootValue);
+            $isCustomMapping = $identified instanceof CollectionTag
+                && is_a($identified->nodeClass(), Mapping::class, true)
+                && ! is_a($identified->nodeClass(), Set::class, true);
+
+            if ($rootValue === [] && ! $isCustomMapping && ! self::emptyNeedsSerialization($directives, $dumpOptions)) {
+                return '';
+            }
+
+            $forceDefaultMapTag = ! $isCustomMapping;
+        }
+
         $context = new CreateContext($schema, $createOptions);
-        $node = is_array($rootValue)
+        $node = $forceDefaultMapTag
             ? $context->create($rootValue, 'tag:yaml.org,2002:map')
             : $context->create($rootValue);
         $context->finish([$node]);
@@ -260,12 +278,17 @@ class Frontmatter
             throw new DumpException('Frontmatter metadata must serialize as a YAML mapping.');
         }
 
-        if (is_array($rootValue)) {
+        if ($forceDefaultMapTag) {
             // Clear the synthetic explicit mapping tag so sequential integer-keyed mappings emit cleanly without !!map.
             $node->tag = null;
         }
 
-        if (count($node) === 0 && $node->tag === null && ! self::emptyNeedsSerialization($directives, $dumpOptions)) {
+        if (
+            count($node) === 0
+            && $node->tag === null
+            && $node->definition->name() === 'tag:yaml.org,2002:map'
+            && ! self::emptyNeedsSerialization($directives, $dumpOptions)
+        ) {
             return '';
         }
 
