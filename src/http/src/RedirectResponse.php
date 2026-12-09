@@ -45,6 +45,7 @@ class RedirectResponse extends BaseRedirectResponse implements Responsable
     /**
      * Flash a piece of data to the session.
      *
+     * @param array<array-key, mixed>|string $key
      * @return $this
      */
     public function with(string|array $key, mixed $value = null): static
@@ -61,6 +62,7 @@ class RedirectResponse extends BaseRedirectResponse implements Responsable
     /**
      * Flash an array of input to the session.
      *
+     * @param null|array<array-key, mixed> $input
      * @return $this
      */
     public function withInput(?array $input = null): static
@@ -74,6 +76,9 @@ class RedirectResponse extends BaseRedirectResponse implements Responsable
 
     /**
      * Remove all uploaded files from the given input array.
+     *
+     * @param array<array-key, mixed> $input
+     * @return array<array-key, mixed>
      */
     protected function removeFilesFromInput(array $input): array
     {
@@ -113,6 +118,7 @@ class RedirectResponse extends BaseRedirectResponse implements Responsable
     /**
      * Flash a container of errors to the session.
      *
+     * @param array<array-key, mixed>|MessageProvider|string $provider
      * @return $this
      */
     public function withErrors(MessageProvider|array|string $provider, string $key = 'default'): static
@@ -135,6 +141,8 @@ class RedirectResponse extends BaseRedirectResponse implements Responsable
 
     /**
      * Parse the given errors into an appropriate value.
+     *
+     * @param array<array-key, mixed>|MessageProvider|string $provider
      */
     protected function parseErrors(MessageProvider|array|string $provider): MessageBagContract
     {
@@ -265,6 +273,7 @@ class RedirectResponse extends BaseRedirectResponse implements Responsable
     /**
      * Dynamically bind flash data in the session.
      *
+     * @param array<array-key, mixed> $parameters
      * @throws BadMethodCallException
      */
     public function __call(string $method, array $parameters): mixed

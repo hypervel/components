@@ -136,7 +136,7 @@ function testClassesOverridingMacroableCall(
     assertType('string', $filesystemAdapter->filesystemAdapterMacro());
     // Hypervel: PendingRequest is generic over whether it sends asynchronously.
     assertType('Hypervel\Http\Client\PendingRequest<false>', $httpClientFactory->httpClientFactoryMacro());
-    assertType('Hypervel\Support\Collection', $httpClientResponse->httpClientResponseMacro());
+    assertType('Hypervel\Support\Collection<(int|string), mixed>', $httpClientResponse->httpClientResponseMacro());
     assertType('Hypervel\Http\RedirectResponse', $redirectResponse->redirectResponseMacro());
     assertType('Hypervel\Http\Resources\Json\JsonResource', $jsonResource->jsonResourceMacro());
     assertType('Hypervel\Mail\Mailable', $mailable->mailableMacro());
@@ -201,9 +201,9 @@ class LocalMacroProvider
 // Hypervel: @method tags type Request's macros, and MacroThrowTypeExtension adds the macros' exceptions.
 function taggedMacros(Request $request, NativeValidateRequest $nativeRequest, CustomCallHandler $handler): void
 {
-    assertType('array', $request->validate([]));
-    assertType('array', $request->validateWithBag('bag', []));
-    assertType('array', RequestFacade::validate([]));
+    assertType('array<mixed>', $request->validate([]));
+    assertType('array<mixed>', $request->validateWithBag('bag', []));
+    assertType('array<mixed>', RequestFacade::validate([]));
     assertType('bool', $request->hasValidSignature());
     assertType('bool', $request->hasValidRelativeSignature());
 

@@ -19,11 +19,15 @@ class AnonymousResourceCollection extends BaseAnonymousResourceCollection
 
     /**
      * The included resources resolved for this response.
+     *
+     * @var null|list<array<string, mixed>>
      */
     protected ?array $includedResources = null;
 
     /**
      * Get any additional data that should be returned with the resource array.
+     *
+     * @return array<string, mixed>
      */
     #[Override]
     public function with(Request $request): array
@@ -41,6 +45,8 @@ class AnonymousResourceCollection extends BaseAnonymousResourceCollection
 
     /**
      * Transform the resource into a JSON array.
+     *
+     * @return array<array-key, mixed>|Arrayable|JsonSerializable
      */
     #[Override]
     public function toAttributes(Request $request): array|Arrayable|JsonSerializable
@@ -75,6 +81,8 @@ class AnonymousResourceCollection extends BaseAnonymousResourceCollection
 
     /**
      * Load the requested relationships and resolve the included resources.
+     *
+     * @return list<array<string, mixed>>
      */
     protected function resolveIncludedResources(JsonApiRequest $request): array
     {

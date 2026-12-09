@@ -180,6 +180,8 @@ class DatabaseSessionHandler implements CanManageUserSessions, ExistenceAwareInt
 
     /**
      * Get the default payload for the session.
+     *
+     * @return array<string, mixed>
      */
     protected function getDefaultPayload(string $sessionId, string $data): array
     {
@@ -210,6 +212,7 @@ class DatabaseSessionHandler implements CanManageUserSessions, ExistenceAwareInt
     /**
      * Add the request information to the session payload.
      *
+     * @param array<string, mixed> $payload
      * @return $this
      */
     protected function addRequestInformation(array &$payload): static

@@ -85,6 +85,8 @@ class HandleCors
 
     /**
      * Get the path from the configuration to determine if the CORS service should run.
+     *
+     * @param array<array-key, array<int, string>|string> $paths
      */
     protected function hasMatchingPath(Request $request, array $paths): bool
     {
@@ -93,6 +95,9 @@ class HandleCors
 
     /**
      * Get the CORS paths for the given host.
+     *
+     * @param array<array-key, array<int, string>|string> $paths
+     * @return array<array-key, string>
      */
     protected function getPathsByHost(string $host, array $paths): array
     {

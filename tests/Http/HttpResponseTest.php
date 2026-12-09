@@ -377,10 +377,14 @@ class HttpResponseTest extends TestCase
         $this->assertSame('BAZ', $response->headers->get('bar'));
         $this->assertSame('toto', $response->headers->get('titi'));
 
-        $headerBag = new HeaderBag(['bar' => 'BAAA', 'titi' => 'TATA']);
+        $headerBag = new HeaderBag(['bar' => 'BAAA', 'titi' => 'TATA', '123' => 'numeric']);
         $response->withHeaders($headerBag);
         $this->assertSame('BAAA', $response->headers->get('bar'));
         $this->assertSame('TATA', $response->headers->get('titi'));
+        $this->assertSame('numeric', $response->headers->get('123'));
+
+        $response->withHeaders(['456' => 'direct']);
+        $this->assertSame('direct', $response->headers->get('456'));
     }
 
     public function testWithoutHeader(): void

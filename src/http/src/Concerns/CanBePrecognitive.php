@@ -15,6 +15,9 @@ trait CanBePrecognitive
 {
     /**
      * Filter the given array of rules into an array of rules that are included in precognitive headers.
+     *
+     * @param array<array-key, mixed> $rules
+     * @return array<array-key, mixed>
      */
     public function filterPrecognitiveRules(array $rules): array
     {
@@ -31,6 +34,8 @@ trait CanBePrecognitive
 
     /**
      * Determine if the given attribute should be validated.
+     *
+     * @param array<int, string> $validateOnly
      */
     protected function shouldValidatePrecognitiveAttribute(string $attribute, array $validateOnly): bool
     {

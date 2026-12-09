@@ -87,11 +87,17 @@ class SymfonySessionDecorator implements SessionInterface
         $this->store->put($name, $value);
     }
 
+    /**
+     * @return array<array-key, mixed>
+     */
     public function all(): array
     {
         return $this->store->all();
     }
 
+    /**
+     * @param array<array-key, mixed> $attributes
+     */
     public function replace(array $attributes): void
     {
         $this->store->replace($attributes);

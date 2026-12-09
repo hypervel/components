@@ -52,6 +52,11 @@ class ResourceResponse implements Responsable
 
     /**
      * Wrap the given data if necessary.
+     *
+     * @param array<array-key, mixed>|Collection<array-key, mixed> $data
+     * @param array<array-key, mixed> $with
+     * @param array<array-key, mixed> $additional
+     * @return array<array-key, mixed>
      */
     protected function wrap(Collection|array $data, array $with = [], array $additional = []): array
     {
@@ -70,6 +75,8 @@ class ResourceResponse implements Responsable
 
     /**
      * Determine if we have a default wrapper and the given data is unwrapped.
+     *
+     * @param array<array-key, mixed> $data
      */
     protected function haveDefaultWrapperAndDataIsUnwrapped(array $data): bool
     {
@@ -82,6 +89,10 @@ class ResourceResponse implements Responsable
 
     /**
      * Determine if "with" data has been added and our data is unwrapped.
+     *
+     * @param array<array-key, mixed> $data
+     * @param array<array-key, mixed> $with
+     * @param array<array-key, mixed> $additional
      */
     protected function haveAdditionalInformationAndDataIsUnwrapped(array $data, array $with, array $additional): bool
     {

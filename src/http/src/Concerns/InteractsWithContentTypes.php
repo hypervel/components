@@ -59,6 +59,8 @@ trait InteractsWithContentTypes
 
     /**
      * Determine whether the current requests accepts a given content type.
+     *
+     * @param array<int, string>|string $contentTypes
      */
     public function accepts(string|array $contentTypes): bool
     {
@@ -95,6 +97,8 @@ trait InteractsWithContentTypes
 
     /**
      * Return the most suitable content type from the given array based on content negotiation.
+     *
+     * @param list<string>|string $contentTypes
      */
     public function prefers(string|array $contentTypes): ?string
     {

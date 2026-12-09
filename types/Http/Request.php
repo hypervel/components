@@ -31,5 +31,5 @@ assertType('bool|null', $request->boolean('key', null, true));
 assertType('Hypervel\Routing\Route|null', $request->route());
 assertType('mixed', $request->route('key'));
 
-assertType('Symfony\Component\HttpFoundation\InputBag', $request->json());
+assertType('Symfony\Component\HttpFoundation\InputBag<*>', $request->json());
 assertType('mixed', $request->json('key'));

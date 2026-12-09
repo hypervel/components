@@ -28,6 +28,21 @@ class ValidatedInputTest extends TestCase
         $this->assertEquals(['name' => 'Taylor', 'votes' => 100], $input->all());
     }
 
+    public function testArrayAccessWithIntegerOffsets(): void
+    {
+        $input = new ValidatedInput([['id' => 1], ['id' => 2]]);
+
+        $this->assertTrue(isset($input[0]));
+        $this->assertFalse(isset($input[2]));
+        $this->assertSame(['id' => 1], $input[0]);
+
+        $input[1] = ['id' => 3];
+        $this->assertSame(['id' => 3], $input[1]);
+
+        unset($input[0]);
+        $this->assertFalse(isset($input[0]));
+    }
+
     public function testAllSelectsZeroAndEmptyStringKeys(): void
     {
         $input = new ValidatedInput([0 => 'first', '' => 'empty', 'name' => 'Taylor']);

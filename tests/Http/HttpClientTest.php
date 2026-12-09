@@ -3665,6 +3665,22 @@ class HttpClientTest extends TestCase
             && $response?->status() === 200);
     }
 
+    public function testStubAcceptsArrayCallable(): void
+    {
+        $handler = new class {
+            public function handle(Request $request): PromiseInterface
+            {
+                return Factory::response(['url' => $request->url()]);
+            }
+        };
+
+        $response = (new PendingRequest($this->factory))
+            ->stub([$handler, 'handle'])
+            ->get('https://example.com/test');
+
+        $this->assertSame(['url' => 'https://example.com/test'], $response->json());
+    }
+
     public function testDecoratedSinkCallbacksStillTakeTheResponseAlone(): void
     {
         $stream = Utils::streamFor('');
