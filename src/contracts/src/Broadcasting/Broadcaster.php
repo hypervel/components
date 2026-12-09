@@ -44,7 +44,7 @@ interface Broadcaster
     /**
      * Get all of the registered channels.
      *
-     * @return Collection<string, callable|string>
+     * @return Collection<array-key, callable|string>
      */
     public function getChannels(): Collection;
 }

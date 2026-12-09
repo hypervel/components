@@ -50,14 +50,14 @@ abstract class Broadcaster implements BroadcasterContract
     /**
      * The registered channel authenticators.
      *
-     * @var array<string, callable|string>
+     * @var array<array-key, callable|string>
      */
     protected static array $channels = [];
 
     /**
      * The registered channel options.
      *
-     * @var array<string, array<string, mixed>>
+     * @var array<array-key, array<string, mixed>>
      */
     protected static array $channelOptions = [];
 
@@ -185,6 +185,8 @@ abstract class Broadcaster implements BroadcasterContract
         }
 
         foreach (static::$channels as $pattern => $callback) {
+            $pattern = (string) $pattern;
+
             if (! $this->channelNameMatchesPattern($channel, $pattern)) {
                 continue;
             }
@@ -416,7 +418,7 @@ abstract class Broadcaster implements BroadcasterContract
     protected function retrieveChannelOptions(string $channel): array
     {
         foreach (static::$channelOptions as $pattern => $options) {
-            if (! $this->channelNameMatchesPattern($channel, $pattern)) {
+            if (! $this->channelNameMatchesPattern($channel, (string) $pattern)) {
                 continue;
             }
 

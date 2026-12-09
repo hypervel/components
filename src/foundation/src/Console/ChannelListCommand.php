@@ -57,7 +57,7 @@ class ChannelListCommand extends Command
     /**
      * Display the channel information on the console.
      *
-     * @param Collection<string, callable|string> $channels
+     * @param Collection<array-key, callable|string> $channels
      */
     protected function displayChannels(Collection $channels): void
     {
@@ -67,13 +67,13 @@ class ChannelListCommand extends Command
     /**
      * Convert the given channels to regular CLI output.
      *
-     * @param Collection<string, callable|string> $channels
+     * @param Collection<array-key, callable|string> $channels
      * @return array<int|string, string>
      */
     protected function forCli(Collection $channels): array
     {
         $maxChannelName = $channels->keys()->max(function ($channelName) {
-            return mb_strlen($channelName);
+            return mb_strlen((string) $channelName);
         });
 
         $terminalWidth = static::getTerminalWidth();
@@ -82,6 +82,8 @@ class ChannelListCommand extends Command
 
         /** @var Collection<int|string, string> $lines Widen from non-falsy-string for intentional blank-line formatting */
         $lines = $channels->map(function ($channel, $channelName) use ($maxChannelName, $terminalWidth) {
+            $channelName = (string) $channelName;
+
             $resolver = match (true) {
                 is_string($channel) => $channel,
                 $channel instanceof Closure => 'Closure',
