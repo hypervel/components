@@ -27,7 +27,7 @@ use function strlen;
 
 /**
  * @property int|string $id
- * @property array<int, string> $abilities
+ * @property array<int, int|string> $abilities
  * @property string $token
  * @property string $name
  * @property Model $tokenable

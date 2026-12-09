@@ -11,7 +11,7 @@ use Hypervel\Database\Eloquent\Model;
  * @property string $id
  * @property null|string $client_id
  * @property null|string $registration_id
- * @property array<string, mixed> $parameters
+ * @property array<array-key, mixed> $parameters
  * @property array<int, string> $scopes
  * @property string $redirect_uri
  * @property CarbonInterface $expires_at

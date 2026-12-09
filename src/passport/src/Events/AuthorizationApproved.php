@@ -18,7 +18,7 @@ class AuthorizationApproved
     /**
      * Create a synchronous event inside the authorization's credential transaction.
      *
-     * @param array<string, mixed> $parameters
+     * @param array<array-key, mixed> $parameters
      * @param list<string> $scopes
      * @param ConsentPermissions $permissions
      * @param array<string, mixed> $attributes
