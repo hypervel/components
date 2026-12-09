@@ -14,13 +14,15 @@ class BelongsToManyRelationship
 {
     /**
      * The related factory instance.
+     *
+     * @var array<array-key, mixed>|Collection<array-key, mixed>|Factory<*>|Model
      */
     protected Factory|Collection|Model|array $factory;
 
     /**
      * The pivot attributes / attribute resolver.
      *
-     * @var array|callable
+     * @var array<string, mixed>|callable
      */
     protected mixed $pivot;
 
@@ -31,6 +33,9 @@ class BelongsToManyRelationship
 
     /**
      * Create a new attached relationship definition.
+     *
+     * @param array<array-key, mixed>|Collection<array-key, mixed>|Factory<*>|Model $factory
+     * @param array<string, mixed>|callable $pivot
      */
     public function __construct(Factory|Collection|Model|array $factory, callable|array $pivot, string $relationship)
     {
@@ -60,6 +65,8 @@ class BelongsToManyRelationship
 
     /**
      * Specify the model instances to always use when creating relationships.
+     *
+     * @param Collection<array-key, mixed> $recycle
      */
     public function recycle(Collection $recycle): static
     {

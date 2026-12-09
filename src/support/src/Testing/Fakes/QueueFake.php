@@ -579,7 +579,7 @@ class QueueFake extends QueueManager implements Fake, Queue
         return (new Collection($jobs))
             ->flatten(1)
             ->map(fn (array $data) => new InspectedJob(
-                uuid: $data['uuid'] ?? null,
+                uuid: $data['uuid'],
                 queue: $data['queue'],
                 name: is_object($data['job'])
                     ? (method_exists($data['job'], 'displayName') ? $data['job']->displayName() : get_class($data['job']))

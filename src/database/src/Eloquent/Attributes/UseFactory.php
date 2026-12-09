@@ -30,7 +30,7 @@ class UseFactory
     /**
      * Create a new attribute instance.
      *
-     * @param class-string<Factory> $factoryClass
+     * @param class-string<Factory<*>> $factoryClass
      */
     public function __construct(
         public string $factoryClass,

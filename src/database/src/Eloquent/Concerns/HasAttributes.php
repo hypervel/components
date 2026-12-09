@@ -160,6 +160,8 @@ trait HasAttributes
 
     /**
      * The attributes that have been cast using custom classes.
+     *
+     * @var array<string, mixed>
      */
     protected array $classCastCache = [];
 
@@ -172,6 +174,8 @@ trait HasAttributes
 
     /**
      * The attributes that have been cast using "Attribute" return type mutators.
+     *
+     * @var array<string, mixed>
      */
     protected array $attributeCastCache = [];
 
@@ -184,6 +188,8 @@ trait HasAttributes
 
     /**
      * The cached merged casts array for this instance.
+     *
+     * @var null|array<string, string>
      */
     protected ?array $mergedCastsCache = null;
 
@@ -192,6 +198,8 @@ trait HasAttributes
      *
      * Keyed by predicate name then attribute name. Cleared whenever cast state
      * mutates via flushCastCaches().
+     *
+     * @var array<string, array<string, bool|string>>
      */
     protected array $castMetadataCache = [];
 
@@ -249,21 +257,29 @@ trait HasAttributes
 
     /**
      * The cache of the mutated attributes for each class.
+     *
+     * @var array<class-string, array<int, string>>
      */
     protected static array $mutatorCache = [];
 
     /**
      * The cache of the "Attribute" return type marked mutated attributes for each class.
+     *
+     * @var array<class-string, array<string, bool>>
      */
     protected static array $attributeMutatorCache = [];
 
     /**
      * The cache of the "Attribute" return type marked mutated, gettable attributes for each class.
+     *
+     * @var array<class-string, array<string, bool>>
      */
     protected static array $getAttributeMutatorCache = [];
 
     /**
      * The cache of the "Attribute" return type marked mutated, settable attributes for each class.
+     *
+     * @var array<class-string, array<string, bool>>
      */
     protected static array $setAttributeMutatorCache = [];
 
@@ -284,11 +300,15 @@ trait HasAttributes
 
     /**
      * The cache of the resolved custom caster class instances.
+     *
+     * @var array<class-string, array<string, object>>
      */
     protected static array $casterCache = [];
 
     /**
      * The cache of the converted cast types.
+     *
+     * @var array<string, string>
      */
     protected static array $castTypeCache = [];
 
@@ -615,6 +635,8 @@ trait HasAttributes
 
     /**
      * Get all of the appendable values that are arrayable.
+     *
+     * @return array<string, string>
      */
     protected function getArrayableAppends(): array
     {
@@ -629,6 +651,8 @@ trait HasAttributes
 
     /**
      * Get the model's relationships in array form.
+     *
+     * @return array<string, mixed>
      */
     public function relationsToArray(): array
     {
@@ -667,6 +691,8 @@ trait HasAttributes
 
     /**
      * Get an attribute array of all arrayable relations.
+     *
+     * @return array<string, mixed>
      */
     protected function getArrayableRelations(): array
     {
@@ -675,6 +701,11 @@ trait HasAttributes
 
     /**
      * Get an attribute array of all arrayable values.
+     *
+     * @template TValue
+     *
+     * @param array<string, TValue> $values
+     * @return array<string, TValue>
      */
     protected function getArrayableItems(array $values): array
     {
@@ -1040,6 +1071,7 @@ trait HasAttributes
     /**
      * Merge new casts with existing casts on the model.
      *
+     * @param array<string, non-empty-list<int|string>|string|Stringable> $casts
      * @return $this
      */
     public function mergeCasts(array $casts): static
@@ -1074,6 +1106,9 @@ trait HasAttributes
 
     /**
      * Ensure that the given casts are strings.
+     *
+     * @param array<string, non-empty-list<int|string>|string|Stringable> $casts
+     * @return array<string, string>
      *
      * @throws InvalidArgumentException
      */
@@ -1608,6 +1643,8 @@ trait HasAttributes
 
     /**
      * Get an array attribute with the given key and value set.
+     *
+     * @return array<array-key, mixed>
      */
     protected function getArrayAttributeWithValue(string $path, string $key, mixed $value): array
     {
@@ -1618,6 +1655,8 @@ trait HasAttributes
 
     /**
      * Get an array attribute or return an empty array if it is not set.
+     *
+     * @return array<array-key, mixed>
      */
     protected function getArrayAttributeByKey(string $key): array
     {
@@ -1918,6 +1957,8 @@ trait HasAttributes
 
     /**
      * Determine whether an attribute should be cast to a native type.
+     *
+     * @param null|array<int, string>|string $types
      */
     public function hasCast(string $key, array|string|null $types = null): bool
     {
@@ -2266,6 +2307,9 @@ trait HasAttributes
 
     /**
      * Merge cached cast values, advance their baseline, and indicate whether stored replacements took precedence.
+     *
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed> $storedValues
      */
     protected function mergeCachedCastAttributes(array $attributes, array &$storedValues): bool
     {
@@ -2298,6 +2342,8 @@ trait HasAttributes
 
     /**
      * Normalize the response from a custom class caster.
+     *
+     * @return array<string, mixed>
      */
     protected function normalizeCastClassResponse(string $key, mixed $value): array
     {
@@ -2318,6 +2364,8 @@ trait HasAttributes
 
     /**
      * Get all of the current attributes on the model for an insert operation.
+     *
+     * @return array<string, mixed>
      */
     protected function getAttributesForInsert(): array
     {
@@ -2392,6 +2440,7 @@ trait HasAttributes
     /**
      * Set the array of model attributes. No checking is done.
      *
+     * @param array<string, mixed> $attributes
      * @return $this
      */
     public function setRawAttributes(array $attributes, bool $sync = false): static
@@ -2474,6 +2523,7 @@ trait HasAttributes
      * Get all attributes except the given ones.
      *
      * @param array<string>|mixed $attributes
+     * @return array<string, mixed>
      */
     public function except(mixed $attributes): array
     {
@@ -2963,6 +3013,8 @@ trait HasAttributes
 
     /**
      * Get all of the attribute mutator methods.
+     *
+     * @return list<string>
      */
     protected static function getMutatorMethods(mixed $class): array
     {
@@ -2973,6 +3025,8 @@ trait HasAttributes
 
     /**
      * Get all of the "Attribute" return typed attribute mutator methods.
+     *
+     * @return list<string>
      */
     protected static function getAttributeMarkedMutatorMethods(mixed $class): array
     {

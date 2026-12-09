@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Database\Eloquent;
 
 /**
- * @template TModel of Model
+ * @template-contravariant TModel of Model = Model
  */
 interface Scope
 {

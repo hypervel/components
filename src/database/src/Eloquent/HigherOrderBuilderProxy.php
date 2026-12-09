@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Database\Eloquent;
 
 /**
- * @mixin Builder
+ * @mixin Builder<Model>
  */
 class HigherOrderBuilderProxy
 {
@@ -22,6 +22,8 @@ class HigherOrderBuilderProxy
 
     /**
      * Proxy a scope call onto the query builder.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

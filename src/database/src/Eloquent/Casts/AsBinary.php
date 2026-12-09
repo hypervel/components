@@ -39,6 +39,8 @@ class AsBinary implements Castable
 
             /**
              * Create a new binary cast instance.
+             *
+             * @param array{string} $arguments
              */
             public function __construct(protected array $arguments)
             {
@@ -74,6 +76,8 @@ class AsBinary implements Castable
 
             /**
              * Transform the attribute to its underlying model values.
+             *
+             * @return array<string, null|string>
              */
             public function set(Model $model, string $key, mixed $value, array $attributes): array
             {

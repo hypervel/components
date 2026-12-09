@@ -13,6 +13,8 @@ class Sequence implements Countable
 {
     /**
      * The sequence of return values.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $sequence;
 

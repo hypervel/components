@@ -384,6 +384,8 @@ class ModelInspector
 
     /**
      * Get the default value for the given column.
+     *
+     * @param array<string, mixed> $column
      */
     protected function getColumnDefault(array $column, Model $model): mixed
     {
@@ -394,6 +396,8 @@ class ModelInspector
 
     /**
      * Determine if the given attribute is unique.
+     *
+     * @param array<int, array<string, mixed>> $indexes
      */
     protected function columnIsUnique(string $column, array $indexes): bool
     {

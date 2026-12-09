@@ -447,7 +447,7 @@ trait QueriesRelationships
      * @template TRelatedModel of Model
      *
      * @param  Relation<TRelatedModel, *, *>|string  $relation
-     * @param array|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
+     * @param array<array-key, mixed>|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
      * @return $this
      */
     public function whereRelation(Relation|string $relation, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
@@ -464,6 +464,7 @@ trait QueriesRelationships
     /**
      * Add a basic where clause to a relationship query and eager-load the relationship with the same conditions.
      *
+     * @param array<array-key, mixed>|(Closure(Builder<*>|Relation<*, *, *>): mixed)|ExpressionContract|string $column
      * @return $this
      */
     public function withWhereRelation(string $relation, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
@@ -482,7 +483,7 @@ trait QueriesRelationships
      * @template TRelatedModel of Model
      *
      * @param  Relation<TRelatedModel, *, *>|string  $relation
-     * @param array|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
+     * @param array<array-key, mixed>|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
      * @return $this
      */
     public function orWhereRelation(Relation|string $relation, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
@@ -502,7 +503,7 @@ trait QueriesRelationships
      * @template TRelatedModel of Model
      *
      * @param  Relation<TRelatedModel, *, *>|string  $relation
-     * @param array|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
+     * @param array<array-key, mixed>|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
      * @return $this
      */
     public function whereDoesntHaveRelation(Relation|string $relation, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
@@ -522,7 +523,7 @@ trait QueriesRelationships
      * @template TRelatedModel of Model
      *
      * @param  Relation<TRelatedModel, *, *>|string  $relation
-     * @param array|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
+     * @param array<array-key, mixed>|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
      * @return $this
      */
     public function orWhereDoesntHaveRelation(Relation|string $relation, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
@@ -543,7 +544,7 @@ trait QueriesRelationships
      *
      * @param MorphTo<TRelatedModel, *>|string $relation
      * @param array<int, string>|string $types
-     * @param array|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
+     * @param array<array-key, mixed>|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
      * @return $this
      */
     public function whereMorphRelation(MorphTo|string $relation, string|array $types, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
@@ -560,7 +561,7 @@ trait QueriesRelationships
      *
      * @param MorphTo<TRelatedModel, *>|string $relation
      * @param array<int, string>|string $types
-     * @param array|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
+     * @param array<array-key, mixed>|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
      * @return $this
      */
     public function orWhereMorphRelation(MorphTo|string $relation, string|array $types, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
@@ -577,7 +578,7 @@ trait QueriesRelationships
      *
      * @param MorphTo<TRelatedModel, *>|string $relation
      * @param array<int, string>|string $types
-     * @param array|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
+     * @param array<array-key, mixed>|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
      * @return $this
      */
     public function whereMorphDoesntHaveRelation(MorphTo|string $relation, string|array $types, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
@@ -594,7 +595,7 @@ trait QueriesRelationships
      *
      * @param MorphTo<TRelatedModel, *>|string $relation
      * @param array<int, string>|string $types
-     * @param array|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
+     * @param array<array-key, mixed>|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
      * @return $this
      */
     public function orWhereMorphDoesntHaveRelation(MorphTo|string $relation, string|array $types, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
@@ -911,7 +912,7 @@ trait QueriesRelationships
             // Here, we will grab the relationship sub-query and prepare to add it to the main query
             // as a sub-select. First, we'll get the "has" query and use that to get the relation
             // sub-query. We'll format this relationship name and append this column if needed.
-            /** @var Builder $query */
+            /** @var Builder<*> $query */
             $query = $relation->getRelationExistenceQuery(
                 $relation->getRelated()->newQuery(),
                 $this,
@@ -995,6 +996,7 @@ trait QueriesRelationships
     /**
      * Add subselect queries to include the max of the relation's column.
      *
+     * @param array<array-key, (Closure(Builder<*>): mixed)|string>|string $relation
      * @return $this
      */
     public function withMax(string|array $relation, ExpressionContract|string $column): static
@@ -1005,6 +1007,7 @@ trait QueriesRelationships
     /**
      * Add subselect queries to include the min of the relation's column.
      *
+     * @param array<array-key, (Closure(Builder<*>): mixed)|string>|string $relation
      * @return $this
      */
     public function withMin(string|array $relation, ExpressionContract|string $column): static
@@ -1015,6 +1018,7 @@ trait QueriesRelationships
     /**
      * Add subselect queries to include the sum of the relation's column.
      *
+     * @param array<array-key, (Closure(Builder<*>): mixed)|string>|string $relation
      * @return $this
      */
     public function withSum(string|array $relation, ExpressionContract|string $column): static
@@ -1025,6 +1029,7 @@ trait QueriesRelationships
     /**
      * Add subselect queries to include the average of the relation's column.
      *
+     * @param array<array-key, (Closure(Builder<*>): mixed)|string>|string $relation
      * @return $this
      */
     public function withAvg(string|array $relation, ExpressionContract|string $column): static
@@ -1035,6 +1040,7 @@ trait QueriesRelationships
     /**
      * Add subselect queries to include the existence of related models.
      *
+     * @param array<array-key, (Closure(Builder<*>): mixed)|string>|string $relation
      * @return $this
      */
     public function withExists(string|array $relation): static
@@ -1091,6 +1097,9 @@ trait QueriesRelationships
 
     /**
      * Updates the table name for any columns with a new qualified name.
+     *
+     * @param array<int, array<string, mixed>> $wheres
+     * @return array<int, array<string, mixed>>
      */
     protected function requalifyWhereTables(array $wheres, string $from, string $to): array
     {

@@ -9,22 +9,22 @@ use Hypervel\Support\Fluent;
 use function PHPStan\Testing\assertType;
 
 assertType(
-    'Hypervel\Contracts\Database\Eloquent\CastsAttributes<Hypervel\Database\Eloquent\Casts\ArrayObject<(int|string), mixed>, iterable>',
+    'Hypervel\Contracts\Database\Eloquent\CastsAttributes<Hypervel\Database\Eloquent\Casts\ArrayObject<(int|string), mixed>, iterable<(int|string), mixed>>',
     \Hypervel\Database\Eloquent\Casts\AsArrayObject::castUsing([]),
 );
 
 assertType(
-    'Hypervel\Contracts\Database\Eloquent\CastsAttributes<Hypervel\Support\Collection<(int|string), mixed>, iterable>',
+    'Hypervel\Contracts\Database\Eloquent\CastsAttributes<Hypervel\Support\Collection<(int|string), mixed>, iterable<(int|string), mixed>>',
     \Hypervel\Database\Eloquent\Casts\AsCollection::castUsing([]),
 );
 
 assertType(
-    'Hypervel\Contracts\Database\Eloquent\CastsAttributes<Hypervel\Database\Eloquent\Casts\ArrayObject<(int|string), mixed>, iterable>',
+    'Hypervel\Contracts\Database\Eloquent\CastsAttributes<Hypervel\Database\Eloquent\Casts\ArrayObject<(int|string), mixed>, iterable<(int|string), mixed>>',
     \Hypervel\Database\Eloquent\Casts\AsEncryptedArrayObject::castUsing([]),
 );
 
 assertType(
-    'Hypervel\Contracts\Database\Eloquent\CastsAttributes<Hypervel\Support\Collection<(int|string), mixed>, iterable>',
+    'Hypervel\Contracts\Database\Eloquent\CastsAttributes<Hypervel\Support\Collection<(int|string), mixed>, iterable<(int|string), mixed>>',
     \Hypervel\Database\Eloquent\Casts\AsEncryptedCollection::castUsing([]),
 );
 
@@ -41,7 +41,7 @@ assertType(
 /** @var User $user */
 $fluentCast = AsFluent::castUsing([]);
 
-assertType('Hypervel\Contracts\Database\Eloquent\CastsAttributes<Hypervel\Support\Fluent, array|object>', $fluentCast);
+assertType('Hypervel\Contracts\Database\Eloquent\CastsAttributes<Hypervel\Support\Fluent<(int|string), mixed>, array<mixed>|object>', $fluentCast);
 
 $fluentCast->set($user, 'options', ['theme' => 'dark'], $user->getAttributes());
 $fluentCast->set($user, 'options', new Fluent(['theme' => 'dark']), $user->getAttributes());

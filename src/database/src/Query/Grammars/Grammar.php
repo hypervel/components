@@ -1672,7 +1672,7 @@ class Grammar extends BaseGrammar
     /**
      * Substitute the given bindings into the given raw SQL query.
      *
-     * @param array<int, mixed> $bindings
+     * @param array<array-key, mixed> $bindings
      */
     public function substituteBindingsIntoRawSql(string $sql, array $bindings): string
     {
