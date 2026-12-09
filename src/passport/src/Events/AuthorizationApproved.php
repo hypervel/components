@@ -7,8 +7,12 @@ namespace Hypervel\Passport\Events;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Http\Request;
 use Hypervel\Passport\Client;
+use Hypervel\Passport\Consent;
 use Hypervel\Passport\Enums\AuthorizationApproval;
 
+/**
+ * @phpstan-import-type ConsentPermissions from Consent
+ */
 class AuthorizationApproved
 {
     /**
@@ -16,7 +20,7 @@ class AuthorizationApproved
      *
      * @param array<string, mixed> $parameters
      * @param list<string> $scopes
-     * @param array<string, array> $permissions
+     * @param ConsentPermissions $permissions
      * @param array<string, mixed> $attributes
      */
     public function __construct(

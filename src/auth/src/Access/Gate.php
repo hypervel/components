@@ -60,6 +60,8 @@ class Gate implements GateContract
 
     /**
      * All of the defined abilities using class@method notation.
+     *
+     * @var array<array-key, string>
      */
     protected array $stringCallbacks = [];
 
@@ -85,7 +87,7 @@ class Gate implements GateContract
      * goes through the container each time. Created on first use so that
      * forUser() does not allocate a cache it immediately replaces.
      *
-     * @var null|ArrayObject<string, class-string|false>
+     * @var null|ArrayObject<string, false|string>
      */
     protected ?ArrayObject $policyClassCache = null;
 
@@ -122,6 +124,11 @@ class Gate implements GateContract
 
     /**
      * Create a new gate instance.
+     *
+     * @param array<array-key, callable> $abilities
+     * @param array<string, string> $policies
+     * @param array<int, callable> $beforeCallbacks
+     * @param array<int, callable> $afterCallbacks
      */
     public function __construct(
         protected Container $container,
@@ -548,6 +555,8 @@ class Gate implements GateContract
 
     /**
      * Resolve and call the appropriate authorization callback.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     protected function callAuthCallback(mixed $user, string $ability, array $arguments): bool|Response|null
     {
@@ -558,6 +567,8 @@ class Gate implements GateContract
 
     /**
      * Call all of the before callbacks and return if a result is given.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     protected function callBeforeCallbacks(mixed $user, string $ability, array $arguments): mixed
     {
@@ -576,6 +587,8 @@ class Gate implements GateContract
 
     /**
      * Call all of the after callbacks with check result.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     protected function callAfterCallbacks(mixed $user, string $ability, array $arguments, bool|Response|null $result): bool|Response|null
     {
@@ -594,6 +607,8 @@ class Gate implements GateContract
 
     /**
      * Dispatch a gate evaluation event.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     protected function dispatchGateEvaluatedEvent(mixed $user, string $ability, array $arguments, bool|Response|null $result): void
     {
@@ -610,6 +625,8 @@ class Gate implements GateContract
 
     /**
      * Resolve the callable for the given ability and arguments.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     protected function resolveAuthCallback(mixed $user, string $ability, array $arguments): callable
     {
@@ -677,8 +694,6 @@ class Gate implements GateContract
      * Checks the UsePolicy attribute, convention-based guessing, subclass
      * fallback, and inherited UsePolicy attributes. Returns the policy class
      * string or false if no policy is found.
-     *
-     * @return class-string|false
      */
     private function resolvePolicyClass(string $class, bool $isDeclaredClass): string|false
     {
@@ -730,6 +745,8 @@ class Gate implements GateContract
 
     /**
      * Guess the policy name for the given class.
+     *
+     * @return array<array-key, string>
      */
     protected function guessPolicyName(string $class): array
     {
@@ -783,6 +800,8 @@ class Gate implements GateContract
 
     /**
      * Resolve the callback for a policy check.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     protected function resolvePolicyCallback(mixed $user, string $ability, array $arguments, mixed $policy): bool|callable
     {
@@ -816,6 +835,8 @@ class Gate implements GateContract
 
     /**
      * Call the "before" method on the given policy, if applicable.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     protected function callPolicyBefore(mixed $policy, mixed $user, string $ability, array $arguments): mixed
     {
@@ -832,6 +853,8 @@ class Gate implements GateContract
 
     /**
      * Call the appropriate method on the given policy.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     protected function callPolicyMethod(mixed $policy, string $method, mixed $user, array $arguments): mixed
     {
@@ -1065,6 +1088,7 @@ class Gate implements GateContract
     /**
      * Resolve the policy method and authorization state for a query operation.
      *
+     * @param Builder<*> $query
      * @return array{mixed, mixed, null|string, mixed}
      */
     protected function resolveQueryPolicy(
@@ -1118,6 +1142,8 @@ class Gate implements GateContract
     /**
      * Apply a policy scope to the given query.
      *
+     * @param Builder<*> $query
+     *
      * @throws LogicException
      */
     protected function callPolicyScope(mixed $policy, string $method, mixed $user, Builder $query): void
@@ -1138,6 +1164,8 @@ class Gate implements GateContract
 
     /**
      * Get a scalar boolean selection from a policy method.
+     *
+     * @param Builder<*> $query
      */
     protected function callPolicySelection(
         mixed $policy,
@@ -1150,6 +1178,8 @@ class Gate implements GateContract
 
     /**
      * Build a correlated scalar selection from a policy scope.
+     *
+     * @param Builder<*> $query
      *
      * @throws LogicException
      */

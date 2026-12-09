@@ -344,6 +344,8 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
 
     /**
      * Attempt to authenticate using basic authentication.
+     *
+     * @param array<array-key, mixed> $extraConditions
      */
     protected function attemptBasic(Request $request, string $field, array $extraConditions = []): bool
     {
@@ -359,6 +361,8 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
 
     /**
      * Get the credential array for an HTTP Basic request.
+     *
+     * @return array<string, mixed>
      */
     protected function basicCredentials(Request $request, string $field): array
     {
@@ -444,6 +448,8 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
 
     /**
      * Determine if the user matches the credentials.
+     *
+     * @param array<array-key, mixed> $credentials
      */
     protected function hasValidCredentials(?AuthenticatableContract $user, #[SensitiveParameter] array $credentials): bool
     {
@@ -458,6 +464,8 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
 
     /**
      * Determine if the user should login by executing the given callbacks.
+     *
+     * @param null|array<array-key, callable>|callable $callbacks
      */
     protected function shouldLogin(array|callable|null $callbacks, AuthenticatableContract $user): bool
     {
@@ -472,6 +480,8 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
 
     /**
      * Rehash the user's password if enabled and required.
+     *
+     * @param array<array-key, mixed> $credentials
      */
     protected function rehashPasswordIfRequired(AuthenticatableContract $user, #[SensitiveParameter] array $credentials): void
     {
@@ -731,6 +741,8 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
 
     /**
      * Fire the attempt event with the arguments.
+     *
+     * @param array<array-key, mixed> $credentials
      */
     protected function fireAttemptEvent(#[SensitiveParameter] array $credentials, bool $remember = false): void
     {
@@ -771,6 +783,8 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
 
     /**
      * Fire the failed authentication attempt event with the given arguments.
+     *
+     * @param array<array-key, mixed> $credentials
      */
     protected function fireFailedEvent(?AuthenticatableContract $user, #[SensitiveParameter] array $credentials): void
     {

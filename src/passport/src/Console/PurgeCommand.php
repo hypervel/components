@@ -93,6 +93,8 @@ class PurgeCommand extends Command
 
     /**
      * Delete matching records without locking the table during a full scan.
+     *
+     * @param Builder<*> $query
      */
     protected function purge(Builder $query): void
     {

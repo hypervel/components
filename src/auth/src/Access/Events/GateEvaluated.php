@@ -14,7 +14,7 @@ class GateEvaluated
      * @param mixed $user the user being evaluated
      * @param string $ability the ability being evaluated
      * @param null|bool|Response $result the result of the evaluation
-     * @param array $arguments the arguments given during evaluation
+     * @param array<array-key, mixed> $arguments the arguments given during evaluation
      */
     public function __construct(
         public mixed $user,

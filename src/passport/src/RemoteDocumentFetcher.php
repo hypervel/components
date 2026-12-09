@@ -31,6 +31,8 @@ class RemoteDocumentFetcher
 
     /**
      * Fetch a bounded JSON document from a public HTTPS endpoint.
+     *
+     * @return array<array-key, mixed>
      */
     public function fetch(string $url): array
     {

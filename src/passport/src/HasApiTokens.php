@@ -115,6 +115,8 @@ trait HasApiTokens
 
     /**
      * Create a new personal access token for the user.
+     *
+     * @param array<array-key, string> $scopes
      */
     public function createToken(string $name, array $scopes = []): PersonalAccessTokenResult
     {

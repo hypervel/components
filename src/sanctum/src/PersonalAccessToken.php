@@ -9,7 +9,6 @@ use Hypervel\Cache\ModelCacheCoordinator;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
-use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Sanctum\Contracts\HasAbilities;
@@ -28,14 +27,12 @@ use function strlen;
 
 /**
  * @property int|string $id
- * @property array $abilities
+ * @property array<int, string> $abilities
  * @property string $token
  * @property string $name
  * @property Model $tokenable
  * @property ?CarbonInterface $last_used_at
  * @property ?CarbonInterface $expires_at
- * @method static Builder where(string $column, mixed $operator = null, mixed $value = null, string $boolean = 'and')
- * @method static static|null find(mixed $id, array $columns = ['*'])
  */
 class PersonalAccessToken extends Model implements HasAbilities
 {
@@ -95,6 +92,8 @@ class PersonalAccessToken extends Model implements HasAbilities
 
     /**
      * Get the tokenable model that the access token belongs to.
+     *
+     * @return MorphTo<Model, $this>
      */
     public function tokenable(): MorphTo
     {

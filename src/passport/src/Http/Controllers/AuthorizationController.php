@@ -17,6 +17,7 @@ use Hypervel\Passport\Bridge\Client as ClientEntity;
 use Hypervel\Passport\Bridge\User;
 use Hypervel\Passport\Client;
 use Hypervel\Passport\ClientRepository;
+use Hypervel\Passport\Consent;
 use Hypervel\Passport\ConsentRepository;
 use Hypervel\Passport\Contracts\AccountSelectionViewResponse;
 use Hypervel\Passport\Contracts\AuthorizationViewResponse;
@@ -55,6 +56,9 @@ use function in_array;
 use function is_array;
 use function trim;
 
+/**
+ * @phpstan-import-type ConsentPermissions from Consent
+ */
 #[Middleware(SetAuthorizationResponseHeaders::class)]
 class AuthorizationController
 {
@@ -415,7 +419,7 @@ class AuthorizationController
      * for trusted approval without remembered consent.
      *
      * @param Scope[] $scopes
-     * @param array<string, array> $permissions
+     * @param ConsentPermissions $permissions
      */
     protected function hasGrantedScopes(Authenticatable $user, Client $client, array $scopes, array $permissions = []): bool
     {

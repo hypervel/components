@@ -22,6 +22,7 @@ class Client implements ClientEntityInterface, Transient
      *
      * @param non-empty-string $identifier
      * @param string[] $redirectUri
+     * @param array<int, string> $grantTypes
      */
     public function __construct(
         string $identifier,

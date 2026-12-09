@@ -32,7 +32,7 @@ interface SearchableInterface
     /**
      * Get the requested models from an array of object IDs.
      *
-     * @param Builder<covariant Model> $builder
+     * @param Builder<*> $builder
      * @param array<int|string> $ids
      * @return Collection<int, Model&static>
      */
@@ -41,7 +41,7 @@ interface SearchableInterface
     /**
      * Get a query builder for retrieving the requested models from an array of object IDs.
      *
-     * @param Builder<covariant Model> $builder
+     * @param Builder<*> $builder
      * @param array<int|string> $ids
      * @return EloquentBuilder<Model&static>
      */

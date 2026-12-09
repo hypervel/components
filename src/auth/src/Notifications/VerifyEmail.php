@@ -35,6 +35,8 @@ class VerifyEmail extends Notification
 
     /**
      * Get the notification's channels.
+     *
+     * @return array<int, string>
      */
     public function via(mixed $notifiable): array
     {

@@ -91,6 +91,8 @@ class ClientKeyRepository
 
     /**
      * Validate a public key set before registering or caching it.
+     *
+     * @param array<array-key, mixed> $document
      */
     public function validate(array $document, string $algorithm): void
     {
@@ -129,6 +131,7 @@ class ClientKeyRepository
     /**
      * Select exactly one matching key without trying signatures against every key.
      *
+     * @param array<array-key, mixed> $document
      * @return null|array<string, mixed>
      */
     protected function select(array $document, ?string $identifier, string $algorithm): ?array
@@ -154,6 +157,7 @@ class ClientKeyRepository
     /**
      * Read the keys from a JSON Web Key Set.
      *
+     * @param array<array-key, mixed> $document
      * @return list<array<string, mixed>>
      */
     protected function keySet(array $document): array
