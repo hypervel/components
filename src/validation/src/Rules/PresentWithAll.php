@@ -15,10 +15,15 @@ class PresentWithAll implements ParameterizedRule
 {
     use FormatsParameters;
 
+    /**
+     * @var array<int, string>
+     */
     protected array $fields;
 
     /**
      * Create a new present_with_all rule instance.
+     *
+     * @param array<int, string>|string $fields
      */
     public function __construct(array|string $fields)
     {

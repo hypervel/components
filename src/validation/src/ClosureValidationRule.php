@@ -22,6 +22,8 @@ class ClosureValidationRule implements RuleContract, ValidatorAwareRule
 
     /**
      * The validation error messages.
+     *
+     * @var array<array-key, string>
      */
     public array $messages = [];
 

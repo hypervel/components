@@ -39,6 +39,8 @@ final readonly class DatabaseConditions
 
     /**
      * Decode the extra column/value pairs from a legacy rule.
+     *
+     * @param list<mixed> $parameters
      */
     public static function fromParameters(array $parameters): self
     {
@@ -152,6 +154,8 @@ final readonly class DatabaseConditions
 
     /**
      * Get typed condition data without invoking query callbacks.
+     *
+     * @return list<array{string, string, mixed}|Closure>
      */
     public function toArray(): array
     {
@@ -165,6 +169,8 @@ final readonly class DatabaseConditions
 
     /**
      * Get a plain cache description, or null for executable or opaque operands.
+     *
+     * @return null|list<array{string, string, mixed}>
      */
     public function cacheData(): ?array
     {

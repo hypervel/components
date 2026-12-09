@@ -23,11 +23,15 @@ class ArrayRule implements Stringable, Transient
 {
     /**
      * The accepted keys.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $keys = [];
 
     /**
      * The additional constraints for the array rule.
+     *
+     * @var list<string>
      */
     protected array $constraints = [];
 
@@ -117,6 +121,8 @@ class ArrayRule implements Stringable, Transient
 
     /**
      * Add custom rules to the validation rules array.
+     *
+     * @param array<int, string>|string $rules
      */
     protected function addRule(array|string $rules): static
     {

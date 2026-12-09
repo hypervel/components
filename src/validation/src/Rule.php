@@ -99,6 +99,9 @@ class Rule
 
     /**
      * Apply the given rules if the given condition is truthy.
+     *
+     * @param array<array-key, mixed>|Closure|RuleContract|string|Stringable|ValidationRule $rules
+     * @param array<array-key, mixed>|Closure|RuleContract|string|Stringable|ValidationRule $defaultRules
      */
     public static function when(
         bool|callable $condition,
@@ -110,6 +113,9 @@ class Rule
 
     /**
      * Apply the given rules if the given condition is falsy.
+     *
+     * @param array<array-key, mixed>|Closure|RuleContract|string|Stringable|ValidationRule $rules
+     * @param array<array-key, mixed>|Closure|RuleContract|string|Stringable|ValidationRule $defaultRules
      */
     public static function unless(
         bool|callable $condition,
@@ -129,6 +135,8 @@ class Rule
 
     /**
      * Get an array keys rule builder instance.
+     *
+     * @param array<array-key, int|string|UnitEnum>|Arrayable<array<array-key, mixed>>|int|string|UnitEnum $keys
      */
     public static function arrayKeys(array|Arrayable|UnitEnum|int|string $keys): ArrayKeys
     {
@@ -161,6 +169,8 @@ class Rule
 
     /**
      * Get an in rule builder instance.
+     *
+     * @param array<array-key, mixed>|Arrayable<array<array-key, mixed>>|string|UnitEnum $values
      */
     public static function in(array|Arrayable|UnitEnum|string $values): In
     {
@@ -169,6 +179,8 @@ class Rule
 
     /**
      * Get a not_in rule builder instance.
+     *
+     * @param array<array-key, mixed>|Arrayable<array<array-key, mixed>>|string|UnitEnum $values
      */
     public static function notIn(array|Arrayable|UnitEnum|string $values): NotIn
     {
@@ -329,6 +341,8 @@ class Rule
 
     /**
      * Get an accepted_if rule builder instance.
+     *
+     * @param null|array<array-key, null|bool|float|int|string>|bool|float|int|string $value
      */
     public static function acceptedIf(string $anotherField, array|string|int|float|bool|null $value): AcceptedIf
     {
@@ -337,6 +351,8 @@ class Rule
 
     /**
      * Get a declined_if rule builder instance.
+     *
+     * @param null|array<array-key, null|bool|float|int|string>|bool|float|int|string $value
      */
     public static function declinedIf(string $anotherField, array|string|int|float|bool|null $value): DeclinedIf
     {
@@ -345,6 +361,8 @@ class Rule
 
     /**
      * Get a missing_if rule builder instance.
+     *
+     * @param null|array<array-key, null|bool|float|int|string>|bool|float|int|string $value
      */
     public static function missingIf(string $anotherField, array|string|int|float|bool|null $value): MissingIf
     {
@@ -353,6 +371,8 @@ class Rule
 
     /**
      * Get a missing_unless rule builder instance.
+     *
+     * @param null|array<array-key, null|bool|float|int|string>|bool|float|int|string $value
      */
     public static function missingUnless(string $anotherField, array|string|int|float|bool|null $value): MissingUnless
     {
@@ -361,6 +381,8 @@ class Rule
 
     /**
      * Get a present_if rule builder instance.
+     *
+     * @param null|array<array-key, null|bool|float|int|string>|bool|float|int|string $value
      */
     public static function presentIf(string $anotherField, array|string|int|float|bool|null $value): PresentIf
     {
@@ -369,6 +391,8 @@ class Rule
 
     /**
      * Get a present_unless rule builder instance.
+     *
+     * @param null|array<array-key, null|bool|float|int|string>|bool|float|int|string $value
      */
     public static function presentUnless(string $anotherField, array|string|int|float|bool|null $value): PresentUnless
     {
@@ -409,6 +433,8 @@ class Rule
 
     /**
      * Get an exclude_without rule builder instance.
+     *
+     * @param array<int, string>|string $anotherField
      */
     public static function excludeWithout(array|string $anotherField): ExcludeWithout
     {
@@ -425,6 +451,8 @@ class Rule
 
     /**
      * Get an in_array_keys rule builder instance.
+     *
+     * @param array<int, string>|string $keys
      */
     public static function inArrayKeys(array|string $keys): InArrayKeys
     {
@@ -441,6 +469,8 @@ class Rule
 
     /**
      * Get a missing_with rule builder instance.
+     *
+     * @param array<int, string>|string $fields
      */
     public static function missingWith(array|string $fields): MissingWith
     {
@@ -449,6 +479,8 @@ class Rule
 
     /**
      * Get a missing_with_all rule builder instance.
+     *
+     * @param array<int, string>|string $fields
      */
     public static function missingWithAll(array|string $fields): MissingWithAll
     {
@@ -457,6 +489,8 @@ class Rule
 
     /**
      * Get a present_with rule builder instance.
+     *
+     * @param array<int, string>|string $fields
      */
     public static function presentWith(array|string $fields): PresentWith
     {
@@ -465,6 +499,8 @@ class Rule
 
     /**
      * Get a present_with_all rule builder instance.
+     *
+     * @param array<int, string>|string $fields
      */
     public static function presentWithAll(array|string $fields): PresentWithAll
     {
@@ -489,6 +525,8 @@ class Rule
 
     /**
      * Get a prohibits rule builder instance.
+     *
+     * @param array<int, string>|string $fields
      */
     public static function prohibits(array|string $fields): Prohibits
     {
@@ -513,6 +551,8 @@ class Rule
 
     /**
      * Get a required_array_keys rule builder instance.
+     *
+     * @param array<int, string>|string $keys
      */
     public static function requiredArrayKeys(array|string $keys): RequiredArrayKeys
     {
@@ -537,6 +577,8 @@ class Rule
 
     /**
      * Get a required_with rule builder instance.
+     *
+     * @param array<int, string>|string $fields
      */
     public static function requiredWith(array|string $fields): RequiredWith
     {
@@ -545,6 +587,8 @@ class Rule
 
     /**
      * Get a required_with_all rule builder instance.
+     *
+     * @param array<int, string>|string $fields
      */
     public static function requiredWithAll(array|string $fields): RequiredWithAll
     {
@@ -553,6 +597,8 @@ class Rule
 
     /**
      * Get a required_without rule builder instance.
+     *
+     * @param array<int, string>|string $fields
      */
     public static function requiredWithout(array|string $fields): RequiredWithout
     {
@@ -561,6 +607,8 @@ class Rule
 
     /**
      * Get a required_without_all rule builder instance.
+     *
+     * @param array<int, string>|string $fields
      */
     public static function requiredWithoutAll(array|string $fields): RequiredWithoutAll
     {
@@ -569,6 +617,8 @@ class Rule
 
     /**
      * Get a timezone rule builder instance.
+     *
+     * @param null|array<int, string> $arguments
      */
     public static function timezone(?array $arguments = null): Timezone
     {
@@ -678,7 +728,7 @@ class Rule
     /**
      * Get an enum rule builder instance.
      *
-     * @param class-string $type
+     * @param class-string<UnitEnum> $type
      */
     public static function enum(string $type): Enum
     {
@@ -703,6 +753,8 @@ class Rule
 
     /**
      * Get a dimensions rule builder instance.
+     *
+     * @param array<string, float|int|string> $constraints
      */
     public static function dimensions(array $constraints = []): Dimensions
     {
@@ -728,6 +780,8 @@ class Rule
     /**
      * Get an "any of" rule builder instance.
      *
+     * @param array<int, mixed> $rules
+     *
      * @throws InvalidArgumentException
      */
     public static function anyOf(array $rules): AnyOf
@@ -737,6 +791,8 @@ class Rule
 
     /**
      * Get a contains rule builder instance.
+     *
+     * @param array<array-key, mixed>|Arrayable<array<array-key, mixed>>|string|UnitEnum $values
      */
     public static function contains(array|Arrayable|UnitEnum|string $values): Contains
     {
@@ -745,6 +801,8 @@ class Rule
 
     /**
      * Get a doesnt_contain rule builder instance.
+     *
+     * @param array<array-key, mixed>|Arrayable<array<array-key, mixed>>|string|UnitEnum $values
      */
     public static function doesntContain(array|Arrayable|UnitEnum|string $values): DoesntContain
     {
@@ -753,6 +811,8 @@ class Rule
 
     /**
      * Compile a set of rules for an attribute.
+     *
+     * @param null|array<array-key, mixed> $data
      */
     public static function compile(string $attribute, mixed $rules, ?array $data = null): object
     {

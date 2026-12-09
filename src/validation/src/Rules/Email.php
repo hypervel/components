@@ -17,7 +17,6 @@ use Hypervel\Validation\Rules\Concerns\ClonesCustomRules;
 use Hypervel\Validation\Validator as ValidationValidator;
 use InvalidArgumentException;
 
-use function array_filter;
 use function array_merge;
 use function implode;
 use function is_callable;
@@ -49,23 +48,29 @@ class Email implements Rule, DataAwareRule, ValidatorAwareRule, Transient
 
     /**
      * The data under validation.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $data = [];
 
     /**
      * An array of custom rules that will be merged into the validation rules.
+     *
+     * @var list<mixed>
      */
     protected array $customRules = [];
 
     /**
      * The error message after validation, if any.
+     *
+     * @var list<string>
      */
     protected array $messages = [];
 
     /**
      * The callback that will generate the "default" version of the email rule.
      *
-     * @var null|array|callable|string
+     * @var null|callable|self
      */
     public static $defaultCallback;
 
@@ -191,6 +196,7 @@ class Email implements Rule, DataAwareRule, ValidatorAwareRule, Transient
     /**
      * Specify additional validation rules that should be merged with the default rules during validation.
      *
+     * @param array<int, mixed>|string $rules
      * @return $this
      */
     public function rules(array|string $rules): static
@@ -225,6 +231,8 @@ class Email implements Rule, DataAwareRule, ValidatorAwareRule, Transient
 
     /**
      * Build the array of underlying validation rules based on the current state.
+     *
+     * @return list<mixed>
      */
     protected function buildValidationRules(): array
     {
@@ -260,7 +268,7 @@ class Email implements Rule, DataAwareRule, ValidatorAwareRule, Transient
             $rules = ['email'];
         }
 
-        return array_merge(array_filter($rules), $this->customRules); // @phpstan-ignore arrayFilter.same (defensive)
+        return array_merge($rules, $this->customRules);
     }
 
     /**

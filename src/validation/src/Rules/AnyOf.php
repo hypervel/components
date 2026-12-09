@@ -18,6 +18,8 @@ class AnyOf implements Rule, ValidatorAwareRule, Transient
 {
     /**
      * The rules to match against.
+     *
+     * @var array<int, mixed>
      */
     protected array $rules = [];
 
@@ -28,6 +30,8 @@ class AnyOf implements Rule, ValidatorAwareRule, Transient
 
     /**
      * Sets the validation rules to match against.
+     *
+     * @param array<int, mixed> $rules
      */
     public function __construct(array $rules)
     {

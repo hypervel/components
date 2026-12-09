@@ -15,10 +15,15 @@ class RequiredWithoutAll implements ParameterizedRule
 {
     use FormatsParameters;
 
+    /**
+     * @var array<int, string>
+     */
     protected array $fields;
 
     /**
      * Create a new required_without_all rule instance.
+     *
+     * @param array<int, string>|string $fields
      */
     public function __construct(array|string $fields)
     {

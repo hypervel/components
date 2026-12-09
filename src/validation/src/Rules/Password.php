@@ -31,6 +31,9 @@ use function is_string;
 use function max;
 use function preg_match;
 
+/**
+ * @implements IteratorAggregate<int, mixed>
+ */
 // @phpstan-ignore class.implementsDeprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.), class.implementsDeprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.)
 class Password implements DataAwareRule, ImplicitRule, IteratorAggregate, Rule, ValidatorAwareRule, Transient
 {
@@ -44,6 +47,8 @@ class Password implements DataAwareRule, ImplicitRule, IteratorAggregate, Rule, 
 
     /**
      * The data under validation.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $data = [];
 
@@ -99,18 +104,22 @@ class Password implements DataAwareRule, ImplicitRule, IteratorAggregate, Rule, 
 
     /**
      * Additional validation rules that should be merged into the default rules during validation.
+     *
+     * @var array<int, mixed>
      */
     protected array $customRules = [];
 
     /**
      * The failure messages, if any.
+     *
+     * @var list<string>
      */
     protected array $messages = [];
 
     /**
      * The callback that will generate the "default" version of the password rule.
      *
-     * @var null|array|callable|string
+     * @var null|callable|self
      */
     public static $defaultCallback;
 
@@ -119,7 +128,7 @@ class Password implements DataAwareRule, ImplicitRule, IteratorAggregate, Rule, 
      */
     public function __construct(int $min)
     {
-        $this->min = max((int) $min, 1);
+        $this->min = max($min, 1);
     }
 
     /**
@@ -306,9 +315,10 @@ class Password implements DataAwareRule, ImplicitRule, IteratorAggregate, Rule, 
     /**
      * Specify additional validation rules that should be merged with the default rules during validation.
      *
+     * @param array<int, mixed>|Closure|Rule|string $rules
      * @return $this
      */
-    public function rules(array|Closure|Rule|string $rules): static // @phpstan-ignore parameter.deprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.)
+    public function rules(array|Closure|Rule|string $rules): static // @phpstan-ignore parameter.deprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.), parameter.deprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.)
     {
         $this->customRules = Arr::wrap($rules);
 
@@ -383,6 +393,8 @@ class Password implements DataAwareRule, ImplicitRule, IteratorAggregate, Rule, 
 
     /**
      * Adds the given failures, and return false.
+     *
+     * @param array<int, string>|string $messages
      */
     protected function fail(array|string $messages): bool
     {
@@ -393,6 +405,8 @@ class Password implements DataAwareRule, ImplicitRule, IteratorAggregate, Rule, 
 
     /**
      * Get information about the current state of the password validation rules.
+     *
+     * @return array{min: int, max: ?int, mixedCase: bool, letters: bool, numbers: bool, symbols: bool, uncompromised: bool, compromisedThreshold: int, customRules: array<int, mixed>}
      */
     public function appliedRules(): array
     {
@@ -443,7 +457,7 @@ class Password implements DataAwareRule, ImplicitRule, IteratorAggregate, Rule, 
     /**
      * Get an iterator for the password validation rules.
      *
-     * @return ArrayIterator<array-key, mixed>
+     * @return ArrayIterator<int, mixed>
      */
     public function getIterator(): Traversable
     {

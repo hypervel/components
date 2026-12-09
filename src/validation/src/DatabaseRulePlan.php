@@ -17,7 +17,8 @@ final readonly class DatabaseRulePlan
     /**
      * Capture an unresolved declaration without retaining its rule builder.
      *
-     * @param null|array $extra The extra parameters as written in a legacy rule, or null to render them from the conditions
+     * @param list<mixed> $parameters
+     * @param null|list<mixed> $extra The extra parameters as written in a legacy rule, or null to render them from the conditions
      */
     public function __construct(
         public string $name,
@@ -43,6 +44,7 @@ final readonly class DatabaseRulePlan
      * Build a declaration from already-parsed legacy rule parameters.
      *
      * @param 'Exists'|'Unique' $name
+     * @param list<mixed> $parameters
      */
     public static function fromParameters(string $name, array $parameters): self
     {
@@ -64,7 +66,8 @@ final readonly class DatabaseRulePlan
     /**
      * Get the complete legacy parameter list reported with a failure.
      *
-     * @param array $header The header as validated, after its field references were resolved
+     * @param list<mixed> $header The header as validated, after its field references were resolved
+     * @return list<mixed>
      */
     public function failureParameters(array $header): array
     {
@@ -82,6 +85,8 @@ final readonly class DatabaseRulePlan
 
     /**
      * Get plain cache data only when the complete declaration can be shared.
+     *
+     * @return null|array{string, list<mixed>, list<array{string, string, mixed}>}
      */
     public function cacheData(): ?array
     {

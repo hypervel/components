@@ -215,6 +215,8 @@ trait ValidatesAttributes
 
     /**
      * Get the DNS records for the given hostname.
+     *
+     * @return false|list<array<string, mixed>>
      */
     protected function getDnsRecords(string $hostname, int $type): array|false
     {
@@ -944,7 +946,7 @@ trait ValidatesAttributes
     /**
      * Test if the given width and height fail any conditions.
      *
-     * @param array<string,string> $parameters
+     * @param array<string, ?string> $parameters
      */
     protected function failsBasicDimensionChecks(array $parameters, int $width, int $height): bool
     {
@@ -958,6 +960,8 @@ trait ValidatesAttributes
 
     /**
      * Determine if the given parameters fail a dimension ratio check.
+     *
+     * @param array<string, ?string> $parameters
      */
     protected function failsRatioCheck(array $parameters, int $width, int $height): bool
     {
@@ -977,6 +981,8 @@ trait ValidatesAttributes
 
     /**
      * Determine if the given parameters fail a dimension minimum ratio check.
+     *
+     * @param array<string, ?string> $parameters
      */
     private function failsMinRatioCheck(array $parameters, int $width, int $height): bool
     {
@@ -996,6 +1002,8 @@ trait ValidatesAttributes
 
     /**
      * Determine if the given parameters fail a dimension maximum ratio check.
+     *
+     * @param array<string, ?string> $parameters
      */
     private function failsMaxRatioCheck(array $parameters, int $width, int $height): bool
     {
@@ -1154,6 +1162,9 @@ trait ValidatesAttributes
 
     /**
      * Skip values a custom grouping hook excludes from every comparison.
+     *
+     * @param array<array-key, mixed> $values
+     * @return Generator<array-key, mixed>
      */
     private function admittedDistinctValues(array $values, string $mode): Generator
     {
@@ -1169,6 +1180,7 @@ trait ValidatesAttributes
     /**
      * Group the given distinct values by the groups they belong to.
      *
+     * @param array<array-key, mixed> $values
      * @return array<string, array<array-key, mixed>>
      */
     protected function groupDistinctValues(array $values, string $mode): array
@@ -1376,6 +1388,8 @@ trait ValidatesAttributes
 
     /**
      * Get the values to distinct between.
+     *
+     * @return array<array-key, mixed>
      */
     protected function getDistinctValues(string $attribute): array
     {
@@ -1395,6 +1409,8 @@ trait ValidatesAttributes
 
     /**
      * Extract the distinct values from the data.
+     *
+     * @return array<array-key, mixed>
      */
     protected function extractDistinctValues(string $attribute): array
     {
@@ -1656,6 +1672,7 @@ trait ValidatesAttributes
      * Get the excluded ID column and value for the unique rule.
      *
      * @param array<int, mixed> $parameters
+     * @return array{string, null|int|string}
      */
     protected function getUniqueIds(?string $idColumn, array $parameters): array
     {
@@ -1742,6 +1759,8 @@ trait ValidatesAttributes
 
     /**
      * Get the column name for an exists / unique query.
+     *
+     * @param array<int, mixed> $parameters
      */
     public function getQueryColumn(array $parameters, string $attribute): bool|string
     {
@@ -1766,6 +1785,8 @@ trait ValidatesAttributes
 
     /**
      * Get the extra conditions for a unique / exists rule.
+     *
+     * @param list<mixed> $segments
      */
     protected function getExtraConditions(array $segments): DatabaseConditions
     {
@@ -2523,6 +2544,8 @@ trait ValidatesAttributes
 
     /**
      * Determine if the given value equals any parameter as a string or as a number.
+     *
+     * @param array<int, mixed> $parameters
      */
     protected function valueMatchesAnyParameter(mixed $value, array $parameters): bool
     {
@@ -2907,6 +2930,7 @@ trait ValidatesAttributes
      * Prepare the values and the other value for validation.
      *
      * @param array<int, int|string> $parameters
+     * @return array{array<int, mixed>, mixed}
      */
     public function parseDependentRuleParameters(array $parameters): array
     {
@@ -2938,6 +2962,9 @@ trait ValidatesAttributes
 
     /**
      * Convert the given values to boolean if they are string "true" / "false".
+     *
+     * @param array<int, mixed> $values
+     * @return array<int, mixed>
      */
     protected function convertValuesToBoolean(array $values): array
     {
@@ -2950,6 +2977,9 @@ trait ValidatesAttributes
 
     /**
      * Convert the given values to null if they are string "null".
+     *
+     * @param array<int, mixed> $values
+     * @return array<int, mixed>
      */
     protected function convertValuesToNull(array $values): array
     {
@@ -3008,6 +3038,8 @@ trait ValidatesAttributes
 
     /**
      * Determine if any of the given attributes fail the required test.
+     *
+     * @param array<int, string> $attributes
      */
     protected function anyFailingRequired(array $attributes): bool
     {
@@ -3023,6 +3055,8 @@ trait ValidatesAttributes
 
     /**
      * Determine if all of the given attributes fail the required test.
+     *
+     * @param array<int, string> $attributes
      */
     protected function allFailingRequired(array $attributes): bool
     {
@@ -3285,6 +3319,7 @@ trait ValidatesAttributes
      * Parse named parameters to $key => $value items.
      *
      * @param array<int, int|string> $parameters
+     * @return null|array<string, ?string>
      */
     public function parseNamedParameters(array $parameters): ?array
     {
@@ -3299,6 +3334,8 @@ trait ValidatesAttributes
 
     /**
      * Require a certain number of parameters to be present.
+     *
+     * @param array<array-key, mixed> $parameters
      *
      * @throws InvalidArgumentException
      */

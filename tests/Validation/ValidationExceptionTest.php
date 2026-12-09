@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Validation;
 
+use Hypervel\Support\Facades\Validator as ValidatorFacade;
 use Hypervel\Tests\TestCase;
 use Hypervel\Translation\ArrayLoader;
 use Hypervel\Translation\Translator;
+use Hypervel\Validation\Factory;
 use Hypervel\Validation\ValidationException;
 use Hypervel\Validation\Validator;
 
@@ -124,6 +126,21 @@ class ValidationExceptionTest extends TestCase
         $exception = $this->getException([], ['foo' => 'required']);
 
         $this->assertSame(['foo' => ['validation.required']], $exception->errors());
+    }
+
+    public function testWithMessagesAcceptsNumericKeys(): void
+    {
+        ValidatorFacade::swap(new Factory($this->getTranslator()));
+
+        $exception = ValidationException::withMessages([
+            '0' => 'First item is invalid.',
+            'email' => ['The email is required.'],
+        ]);
+
+        $this->assertSame([
+            0 => ['First item is invalid.'],
+            'email' => ['The email is required.'],
+        ], $exception->errors());
     }
 
     public function testExceptionStatusOneError(): void

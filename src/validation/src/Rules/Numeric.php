@@ -22,6 +22,8 @@ class Numeric implements Stringable, Transient
 
     /**
      * The constraints for the number rule.
+     *
+     * @var list<string>
      */
     protected array $constraints = [];
 
@@ -230,6 +232,7 @@ class Numeric implements Stringable, Transient
     /**
      * Add custom rules to the validation rules array.
      *
+     * @param array<int, string>|string $rules
      * @return $this
      */
     protected function addRule(array|string $rules): static
