@@ -8,6 +8,8 @@ trait EventMap
 {
     /**
      * All of the Horizon event / listener mappings.
+     *
+     * @var array<class-string, list<class-string>>
      */
     protected array $events = [
         Events\JobPending::class => [

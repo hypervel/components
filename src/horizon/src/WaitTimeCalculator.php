@@ -9,6 +9,7 @@ use Hypervel\Horizon\Contracts\MetricsRepository;
 use Hypervel\Horizon\Contracts\SupervisorRepository;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
+use stdClass;
 
 use function array_keys;
 use function array_values;
@@ -80,6 +81,9 @@ class WaitTimeCalculator
 
     /**
      * Get all of the queue names.
+     *
+     * @param Collection<int, stdClass> $supervisors
+     * @return Collection<int, string>
      */
     protected function queueNames(Collection $supervisors, ?string $queue = null): Collection
     {
@@ -94,6 +98,8 @@ class WaitTimeCalculator
 
     /**
      * Get the total process count for a given queue.
+     *
+     * @param Collection<int, stdClass> $allSupervisors
      */
     protected function totalProcessesFor(Collection $allSupervisors, string $queue): int
     {

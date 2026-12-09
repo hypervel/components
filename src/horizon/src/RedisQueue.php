@@ -74,6 +74,8 @@ class RedisQueue extends BaseQueue
 
     /**
      * Store a prepared payload without running Horizon's raw-push lifecycle again.
+     *
+     * @param array<string, mixed> $options
      */
     protected function pushPreparedPayload(string $payload, UnitEnum|string|null $queue = null, array $options = []): mixed
     {
@@ -82,6 +84,9 @@ class RedisQueue extends BaseQueue
 
     /**
      * Create a payload string from the given job and data.
+     *
+     * @param array<array-key, mixed>|object|string $job
+     * @return array<string, mixed>
      */
     #[Override]
     protected function createPayloadArray(array|object|string $job, ?string $queue, mixed $data = ''): array
@@ -177,6 +182,7 @@ class RedisQueue extends BaseQueue
      *
      * @param string $from the formatted Redis source key, already resolved through queue forwarding
      * @param string $to the formatted Redis destination key, already resolved through queue forwarding
+     * @return list<string>
      */
     #[Override]
     public function migrateExpiredJobs(string $from, string $to): array

@@ -8,6 +8,8 @@ trait UsesClusterAwarePipeline
 {
     /**
      * Execute commands in a pipeline, falling back to a transaction.
+     *
+     * @return array<int, mixed>
      */
     protected function pipeline(callable $callback): array
     {

@@ -10,11 +10,25 @@ use Hypervel\Horizon\Contracts\MetricsRepository;
 use Hypervel\Horizon\Contracts\SupervisorRepository;
 use Hypervel\Horizon\Repositories\RedisJobRepository;
 use Hypervel\Horizon\WaitTimeCalculator;
+use Hypervel\Support\Collection;
 
 class DashboardStatsController extends Controller
 {
     /**
      * Get the key performance stats for the dashboard.
+     *
+     * @return array{
+     *     failedJobs: int,
+     *     jobsPerMinute: float,
+     *     pausedMasters: int,
+     *     periods: array{failedJobs: int, recentJobs: int},
+     *     processes: int,
+     *     queueWithMaxRuntime: ?string,
+     *     queueWithMaxThroughput: ?string,
+     *     recentJobs: int,
+     *     status: string,
+     *     wait: Collection<string, float>
+     * }
      */
     public function index(): array
     {

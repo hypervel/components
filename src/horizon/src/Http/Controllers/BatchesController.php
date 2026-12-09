@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace Hypervel\Horizon\Http\Controllers;
 
+use Hypervel\Bus\Batch;
 use Hypervel\Bus\BatchRepository;
 use Hypervel\Bus\DatabaseBatchRepository;
 use Hypervel\Database\QueryException;
 use Hypervel\Horizon\Contracts\JobRepository;
 use Hypervel\Horizon\Jobs\RetryFailedJob;
 use Hypervel\Http\Request;
+use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Config;
 use Hypervel\Support\Facades\DB;
 use ReflectionMethod;
+use stdClass;
 
 use function array_key_last;
 use function array_slice;
@@ -36,6 +39,8 @@ class BatchesController extends Controller
 
     /**
      * Get all of the batches.
+     *
+     * @return array{batches: array<int, Batch>, next_before_id: ?string}
      */
     public function index(Request $request): array
     {
@@ -66,6 +71,8 @@ class BatchesController extends Controller
 
     /**
      * Search the batches by name or ID.
+     *
+     * @return array{batches: array<int, Batch>, next_before_id: ?string}
      */
     private function searchBatches(Request $request): array
     {
@@ -122,6 +129,8 @@ class BatchesController extends Controller
 
     /**
      * Get the details of a batch by ID.
+     *
+     * @return array{batch: ?Batch, failedJobs: null|Collection<int, stdClass>}
      */
     public function show(string $id): array
     {

@@ -10,6 +10,8 @@ class Scale
 {
     /**
      * Process the command.
+     *
+     * @param array{scale: int, ...} $options
      */
     public function process(Supervisor $supervisor, array $options): void
     {

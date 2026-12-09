@@ -60,6 +60,9 @@ class AutoScaler
 
     /**
      * Get the times in milliseconds needed to clear the queues.
+     *
+     * @param Collection<array-key, ProcessPool> $pools
+     * @return Collection<array-key, array{size: int, time: float|int}>
      */
     protected function timeToClearPerQueue(Supervisor $supervisor, Collection $pools): Collection
     {
@@ -85,6 +88,7 @@ class AutoScaler
     /**
      * Get the number of workers needed per queue for proper balance.
      *
+     * @param Collection<array-key, array{size: int, time: float|int}> $queues
      * @return Collection<array-key, float|int>
      */
     protected function numberOfWorkersPerQueue(Supervisor $supervisor, Collection $queues): Collection

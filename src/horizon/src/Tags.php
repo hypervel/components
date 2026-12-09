@@ -27,6 +27,8 @@ class Tags
 
     /**
      * Determine the tags for the given job.
+     *
+     * @return array<int, string>
      */
     public static function for(mixed $job): array
     {
@@ -41,6 +43,8 @@ class Tags
 
     /**
      * Extract tags from job object.
+     *
+     * @return array<int, string>
      */
     public static function extractExplicitTags(mixed $job): array
     {
@@ -51,6 +55,8 @@ class Tags
 
     /**
      * Determine tags for the given queued listener.
+     *
+     * @return array<int, string>
      */
     protected static function tagsForListener(CallQueuedListener $job): array
     {
@@ -71,6 +77,9 @@ class Tags
 
     /**
      * Determine tags for the given job.
+     *
+     * @param array<int, mixed> $jobs
+     * @return array<int, string>
      */
     protected static function explicitTags(array $jobs): array
     {
@@ -81,6 +90,8 @@ class Tags
 
     /**
      * Get the actual target for the given job.
+     *
+     * @return list<mixed>
      */
     public static function targetsFor(mixed $job): array
     {
@@ -95,6 +106,9 @@ class Tags
 
     /**
      * Get the models from the given object.
+     *
+     * @param array<int, mixed> $targets
+     * @return Collection<int, Model>
      */
     public static function modelsFor(array $targets): Collection
     {

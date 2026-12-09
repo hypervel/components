@@ -122,6 +122,9 @@ class RedisTagRepository implements TagRepository
 
     /**
      * Remove the given job IDs from the given tag.
+     *
+     * @param array<int, string>|string $tags
+     * @param array<int, string>|string $ids
      */
     public function forgetJobs(array|string $tags, array|string $ids): void
     {

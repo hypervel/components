@@ -153,6 +153,8 @@ class SupervisorOptions
 
     /**
      * Convert the options to a raw array.
+     *
+     * @return array<string, mixed>
      */
     public function toArray(): array
     {
@@ -185,6 +187,8 @@ class SupervisorOptions
 
     /**
      * Create a new options instance from the given array.
+     *
+     * @param array<string, mixed> $array
      */
     public static function fromArray(array $array): static
     {
