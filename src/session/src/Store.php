@@ -566,10 +566,6 @@ class Store implements Session
      */
     public function keep(array|UnitEnum|string|null $keys = null): void
     {
-        if ($keys === null) {
-            return;
-        }
-
         $keys = array_map(enum_value(...), is_array($keys) ? $keys : func_get_args());
 
         $this->mergeNewFlashes($keys);

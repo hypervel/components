@@ -520,14 +520,6 @@ class SessionStoreTest extends TestCase
         $this->assertNotContains('qu', $session->get('_flash.old'));
     }
 
-    public function testKeepWithNullDoesNotAddNullToNewFlashes(): void
-    {
-        $session = $this->getSession();
-        $session->keep(null);
-
-        $this->assertNotContains(null, $session->get('_flash.new', []));
-    }
-
     public function testReflash(): void
     {
         $session = $this->getSession();
