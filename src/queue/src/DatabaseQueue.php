@@ -41,6 +41,9 @@ use function count;
 use function is_object;
 use function max;
 
+/**
+ * @phpstan-import-type PreparedBatchJob from Queue
+ */
 class DatabaseQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
 {
     use EnqueuesPreparedBatches;
@@ -342,7 +345,8 @@ class DatabaseQueue extends Queue implements ClearableQueue, PublishesOutboxMess
     /**
      * Prepare the payload and delay for each of the given jobs.
      *
-     * @return array<int, array{job: object|string, delay: null|DateInterval|DateTimeInterface|int, payload: string}>
+     * @param array<int, object|string> $jobs
+     * @return array<int, PreparedBatchJob>
      */
     protected function prepareBatchJobs(array $jobs, mixed $data, ?string $queue): array
     {
@@ -351,6 +355,8 @@ class DatabaseQueue extends Queue implements ClearableQueue, PublishesOutboxMess
 
     /**
      * Insert a prepared batch and raise its queue lifecycle events.
+     *
+     * @param array<int, PreparedBatchJob> $jobs
      */
     protected function enqueueBatch(array $jobs, ?string $queue): mixed
     {
@@ -359,6 +365,8 @@ class DatabaseQueue extends Queue implements ClearableQueue, PublishesOutboxMess
 
     /**
      * Preserve custom bulk writers when their acknowledgement details are unavailable.
+     *
+     * @param array<int, PreparedBatchJob> $jobs
      */
     protected function publishPreparedBatch(array $jobs, ?string $queue, ?BatchEnqueueAttempt $attempt): mixed
     {
@@ -375,6 +383,8 @@ class DatabaseQueue extends Queue implements ClearableQueue, PublishesOutboxMess
 
     /**
      * Insert the group and confirm storage before notifying listeners.
+     *
+     * @param array<int, PreparedBatchJob> $jobs
      */
     protected function writePreparedJobs(array $jobs, ?string $queue, ?BatchEnqueueAttempt $attempt): mixed
     {
@@ -526,6 +536,8 @@ class DatabaseQueue extends Queue implements ClearableQueue, PublishesOutboxMess
 
     /**
      * Create an array to insert for the given job.
+     *
+     * @return array<string, mixed>
      */
     protected function buildDatabaseRecord(?string $queue, string $payload, int $availableAt, int $attempts = 0): array
     {

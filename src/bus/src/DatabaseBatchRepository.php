@@ -208,6 +208,8 @@ class DatabaseBatchRepository implements PrunableBatchRepository
 
     /**
      * Preserve the finish and previously reached callback totals so a rejected addition can be undone.
+     *
+     * @param array<string, mixed> $values
      */
     protected function updateEnrollment(string $batchId, int $amount, array $values): void
     {
@@ -227,6 +229,8 @@ class DatabaseBatchRepository implements PrunableBatchRepository
 
     /**
      * Reserve the SQLite writer before reading, as its grammar omits FOR UPDATE.
+     *
+     * @param array<int, string> $ids
      */
     protected function lockParents(array $ids): Builder
     {
@@ -591,6 +595,8 @@ class DatabaseBatchRepository implements PrunableBatchRepository
 
     /**
      * Record external cleanup in the transaction that deletes the parent.
+     *
+     * @param array<int, string> $ids
      */
     protected function recordResultDeletions(array $ids): void
     {
@@ -618,6 +624,8 @@ class DatabaseBatchRepository implements PrunableBatchRepository
 
     /**
      * Clear the cleanup records only after the driver has deleted the results.
+     *
+     * @param array<int, string> $ids
      */
     private function completeResultDeletions(array $ids): void
     {
@@ -628,6 +636,8 @@ class DatabaseBatchRepository implements PrunableBatchRepository
 
     /**
      * Delete this driver's results for the given batches.
+     *
+     * @param array<int, string> $ids
      */
     protected function deleteJobResults(array $ids): void
     {

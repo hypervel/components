@@ -12,6 +12,8 @@ class JobName
 {
     /**
      * Parse the given job name into a class / method array.
+     *
+     * @return array{0: string, 1: string}
      */
     public static function parse(string $job): array
     {
@@ -20,6 +22,8 @@ class JobName
 
     /**
      * Determine whether the payload carries an object job.
+     *
+     * @param array<string, mixed> $payload
      */
     public static function hasJobObject(array $payload): bool
     {
@@ -30,6 +34,8 @@ class JobName
 
     /**
      * Get the resolved name of the queued job class.
+     *
+     * @param array<string, mixed> $payload
      */
     public static function resolve(string $name, array $payload): string
     {

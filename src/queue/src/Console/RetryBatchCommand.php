@@ -86,6 +86,8 @@ class RetryBatchCommand extends Command implements Isolatable
 
     /**
      * Get the batch IDs to be retried.
+     *
+     * @return list<string>
      */
     protected function getBatchJobIds(): array
     {

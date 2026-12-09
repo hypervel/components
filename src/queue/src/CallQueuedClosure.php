@@ -32,6 +32,8 @@ class CallQueuedClosure implements ShouldQueue
 
     /**
      * The callbacks that should be executed on failure.
+     *
+     * @var array<int, callable>
      */
     public array $failureCallbacks = [];
 

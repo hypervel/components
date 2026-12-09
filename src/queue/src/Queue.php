@@ -77,6 +77,9 @@ use function sprintf;
 
 use const JSON_UNESCAPED_UNICODE;
 
+/**
+ * @phpstan-type PreparedBatchJob array{job: object|string, delay: null|DateInterval|DateTimeInterface|int, payload: string, ...<string, mixed>}
+ */
 abstract class Queue implements EnqueuesBatchJobs, QueueContract
 {
     use StagesOutboxJobs;
@@ -96,6 +99,8 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
 
     /**
      * The original configuration for the queue.
+     *
+     * @var array<string, mixed>
      */
     protected array $config = [];
 
@@ -258,6 +263,8 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
 
     /**
      * Stage durable sends before publishing the remaining jobs to this transport.
+     *
+     * @param array<int, object|string> $jobs
      */
     protected function enqueueBulk(array $jobs, mixed $data, ?string $queue, ?BatchEnqueueAttempt $attempt): mixed
     {
@@ -301,6 +308,8 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
 
     /**
      * Validate driver-specific constraints on direct jobs before staging or publishing any jobs.
+     *
+     * @param array<int, object|string> $jobs
      */
     protected function validateBulkJobs(array $jobs, ?string $queue): void
     {
@@ -324,6 +333,9 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
 
     /**
      * Give preparation hooks a list and restore the original offsets for delivery accounting.
+     *
+     * @param array<int, object|string> $jobs
+     * @return array<int, PreparedBatchJob>
      */
     protected function prepareBatchJobsWithOffsets(array $jobs, mixed $data, ?string $queue): array
     {
@@ -337,7 +349,8 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
     /**
      * Prepare payloads and delays for a set-based enqueue operation.
      *
-     * @return array<int, array{job: object|string, delay: null|DateInterval|DateTimeInterface|int, payload: string}>
+     * @param array<int, object|string> $jobs
+     * @return array<int, PreparedBatchJob>
      */
     protected function prepareBatchJobs(array $jobs, mixed $data, ?string $queue): array
     {
@@ -391,7 +404,7 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
     /**
      * Create a payload string from the given job and data.
      *
-     * @param Closure|object|string $job
+     * @param array<array-key, mixed>|Closure|object|string $job
      *
      * @throws InvalidPayloadException
      */
@@ -433,6 +446,9 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
 
     /**
      * Create a payload array from the given job and data.
+     *
+     * @param array<array-key, mixed>|object|string $job
+     * @return array<string, mixed>
      */
     protected function createPayloadArray(array|object|string $job, ?string $queue, mixed $data = ''): array
     {
@@ -444,6 +460,7 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
     /**
      * Create a payload for an object-based queue handler.
      *
+     * @return array<string, mixed>
      * @throws RuntimeException
      */
     protected function createObjectPayload(object $job, ?string $queue): array
@@ -594,6 +611,9 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
 
     /**
      * Create a typical, string based queue payload array.
+     *
+     * @param array<array-key, mixed>|string $job
+     * @return array<string, mixed>
      */
     protected function createStringPayload(array|string $job, ?string $queue, mixed $data): array
     {
@@ -632,6 +652,9 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
 
     /**
      * Create the given payload using any registered payload hooks.
+     *
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
      */
     protected function withCreatePayloadHooks(?string $queue, array $payload): array
     {
@@ -983,7 +1006,8 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
     /**
      * Partition jobs by whether they should be deferred until the active transaction commits.
      *
-     * @return array{0: array, 1: array}
+     * @param array<int, object|string> $jobs
+     * @return array{0: array<int, object|string>, 1: array<int, object|string>}
      */
     protected function partitionJobsByAfterCommit(
         array $jobs,
@@ -1250,6 +1274,8 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
 
     /**
      * Get the queue configuration array.
+     *
+     * @return array<string, mixed>
      */
     public function getConfig(): array
     {
@@ -1263,6 +1289,7 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
      * races across coroutines and changes every concurrent dispatch
      * through this connection.
      *
+     * @param array<string, mixed> $config
      * @return $this
      */
     #[BootOrTestsOnly(whenShared: true)]

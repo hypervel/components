@@ -52,6 +52,10 @@ use function sprintf;
 use function str_ends_with;
 use function strlen;
 
+/**
+ * @phpstan-import-type PreparedBatchJob from Queue
+ * @phpstan-type SqsBatchEntry array{Id: string, MessageBody: string, ...<string, mixed>}
+ */
 class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
 {
     use EnqueuesPreparedBatches;
@@ -73,6 +77,8 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
 
     /**
      * The overflow storage options for large payload offloading.
+     *
+     * @var array<string, mixed>
      */
     protected array $overflowStorage;
 
@@ -83,6 +89,7 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
      * @param string $default the name of the default queue
      * @param string $prefix the queue URL prefix
      * @param string $suffix the queue name suffix
+     * @param array<string, mixed> $overflowStorage
      */
     public function __construct(
         protected SqsClient $sqs,
@@ -347,6 +354,8 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
 
     /**
      * Ensure the jobs do not request unsupported FIFO delays.
+     *
+     * @param array<int, object|string> $jobs
      */
     protected function validateBulkJobs(array $jobs, ?string $queue): void
     {
@@ -363,6 +372,9 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
 
     /**
      * Reuse SQS payload preparation for set-based outbox staging.
+     *
+     * @param array<int, object|string> $jobs
+     * @return array<int, PreparedBatchJob>
      */
     protected function prepareBatchJobs(array $jobs, mixed $data, ?string $queue): array
     {
@@ -374,7 +386,8 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
      *
      * Payloads are created at dispatch time, even for jobs deferred until after the transaction commits.
      *
-     * @return array<int, array{job: mixed, delay: mixed, payload: string}>
+     * @param array<int, object|string> $jobs
+     * @return array<int, PreparedBatchJob>
      */
     protected function prepareBatchMessages(array $jobs, mixed $data, ?string $queue): array
     {
@@ -401,6 +414,7 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
     /**
      * Build entries, dispatch chunks, and raise queued events with SQS message IDs.
      *
+     * @param array<int, PreparedBatchJob> $messages
      * @throws SqsException
      * @throws Throwable
      */
@@ -411,6 +425,8 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
 
     /**
      * Preserve custom SQS batch senders and report the built-in sender's per-entry results.
+     *
+     * @param array<int, PreparedBatchJob> $jobs
      */
     protected function publishPreparedBatch(array $jobs, ?string $queue, ?BatchEnqueueAttempt $attempt): mixed
     {
@@ -427,6 +443,8 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
 
     /**
      * Send prepared chunks and preserve each entry's confirmed outcome.
+     *
+     * @param array<int, PreparedBatchJob> $messages
      */
     protected function writePreparedMessages(array $messages, ?string $queue, ?BatchEnqueueAttempt $attempt): void
     {
@@ -683,6 +701,8 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
 
     /**
      * Describe explicit SQS rejects while retaining the complete response.
+     *
+     * @param list<SqsBatchEntry> $chunk
      */
     protected function batchRejectionException(string $queueUrl, array $chunk, ResultInterface $result): SqsException
     {
@@ -710,6 +730,8 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
      *
      * Treat explicit sender-fault entries as rejected. SDK retries can make
      * server-fault responses ambiguous, so those payloads are retained.
+     *
+     * @param array<string, mixed> $failure
      */
     protected function isSenderFaultRejection(array $failure): bool
     {
@@ -719,8 +741,9 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
     /**
      * Raise queueing-failed or canceled events for every outstanding message.
      *
+     * @param array<int, PreparedBatchJob> $messages
      * @param array<int, true> $outstandingMessageIds
-     * @param array<int, true> $attemptedMessageIds
+     * @param array<array-key, true> $attemptedMessageIds
      */
     protected function raiseBatchFailedEvents(
         array $messages,
@@ -748,7 +771,8 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
     /**
      * Build the SendMessageBatch entry for a prepared message.
      *
-     * @param array{job: mixed, delay: mixed, payload: string} $message
+     * @param PreparedBatchJob $message
+     * @return SqsBatchEntry
      */
     protected function prepareSendMessageBatchEntry(int $id, array $message, ?string $queue): array
     {
@@ -766,6 +790,9 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
 
     /**
      * Chunk batch entries by SQS count and payload-size limits.
+     *
+     * @param list<SqsBatchEntry> $entries
+     * @return list<non-empty-list<SqsBatchEntry>>
      */
     protected function chunkBatchEntries(array $entries): array
     {
@@ -837,6 +864,9 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
 
     /**
      * Store one chunk's overflow payloads, cleaning every attempted write on failure.
+     *
+     * @param list<SqsBatchEntry> $chunk
+     * @param array<array-key, array{path: string, payload: string}> $overflow
      */
     protected function storeBatchOverflowPayloads(array $chunk, array $overflow, CacheRepository $store): void
     {
@@ -1063,6 +1093,8 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
 
     /**
      * Capture FIFO options once while the original job and callbacks are available.
+     *
+     * @return array<string, mixed>
      */
     protected function prepareOutboxOptions(object|string $job, ?string $queue, string $payload): array
     {

@@ -27,6 +27,9 @@ class SqsJob extends Job
 
     /**
      * Create a new job instance.
+     *
+     * @param array<string, mixed> $job
+     * @param array<string, mixed> $overflowStorage
      */
     public function __construct(
         protected Container $container,
@@ -225,6 +228,8 @@ class SqsJob extends Job
 
     /**
      * Get the underlying raw SQS job.
+     *
+     * @return array<string, mixed>
      */
     public function getSqsJob(): array
     {

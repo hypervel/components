@@ -20,6 +20,18 @@ use function array_pad;
 use function explode;
 use function str_contains;
 
+/**
+ * @phpstan-type MonitoredQueue array{
+ *     connection: string,
+ *     queue: string,
+ *     size: int,
+ *     pending: int,
+ *     delayed: int,
+ *     reserved: int,
+ *     oldest_pending: null|int,
+ *     status: string
+ * }
+ */
 #[AsCommand(name: 'queue:monitor')]
 class MonitorCommand extends Command
 {
@@ -68,16 +80,7 @@ class MonitorCommand extends Command
     /**
      * Parse the queues into an array of the connections and queues.
      *
-     * @return Collection<int, array{
-     *     connection: string,
-     *     queue: string,
-     *     size: int,
-     *     pending: int,
-     *     delayed: int,
-     *     reserved: int,
-     *     oldest_pending: null|int,
-     *     status: string
-     * }>
+     * @return Collection<int, MonitoredQueue>
      */
     protected function parseQueues(string $queues): Collection
     {
@@ -108,6 +111,8 @@ class MonitorCommand extends Command
 
     /**
      * Display the queue sizes in the console.
+     *
+     * @param Collection<int, MonitoredQueue> $queues
      */
     protected function displaySizes(Collection $queues): void
     {
@@ -137,6 +142,8 @@ class MonitorCommand extends Command
 
     /**
      * Fire the monitoring events.
+     *
+     * @param Collection<int, MonitoredQueue> $queues
      */
     protected function dispatchEvents(Collection $queues): void
     {

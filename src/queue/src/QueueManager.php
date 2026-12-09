@@ -62,17 +62,21 @@ class QueueManager implements FactoryContract, MonitorContract
     /**
      * The array of resolved queue connections.
      *
-     * @var array<string, Queue|QueuePoolProxy>
+     * @var array<array-key, Queue|QueuePoolProxy>
      */
     protected array $connections = [];
 
     /**
      * The array of resolved queue connectors.
+     *
+     * @var array<string, Closure>
      */
     protected array $connectors = [];
 
     /**
      * The array of drivers which will be wrapped as pool proxies.
+     *
+     * @var array<int, string>
      */
     protected array $poolableDrivers = ['beanstalkd', 'sqs'];
 
@@ -497,6 +501,7 @@ class QueueManager implements FactoryContract, MonitorContract
     /**
      * Reject circular definitions owned by the resolved failover connector.
      *
+     * @param array<string, mixed> $config
      * @param list<string> $path
      */
     protected function ensureConnectionsAreAcyclic(array $config, string $driver, array $path = []): void
@@ -567,6 +572,8 @@ class QueueManager implements FactoryContract, MonitorContract
 
     /**
      * Get the queue connection configuration.
+     *
+     * @return null|array<string, mixed>
      */
     protected function getConfig(string $name): ?array
     {
@@ -707,6 +714,8 @@ class QueueManager implements FactoryContract, MonitorContract
 
     /**
      * Dynamically pass calls to the default connection.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

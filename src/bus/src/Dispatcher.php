@@ -43,11 +43,15 @@ class Dispatcher implements QueueingDispatcher
 
     /**
      * The pipes to send commands through before dispatching.
+     *
+     * @var array<array-key, callable|object|string>
      */
     protected array $pipes = [];
 
     /**
      * The command to handler mapping for non-self-handling events.
+     *
+     * @var array<class-string, string>
      */
     protected array $handlers = [];
 

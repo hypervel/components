@@ -28,6 +28,8 @@ class ChainedBatch implements ShouldQueue
 
     /**
      * The collection of batched jobs.
+     *
+     * @var Collection<array-key, mixed>
      */
     public Collection $jobs;
 
@@ -38,6 +40,8 @@ class ChainedBatch implements ShouldQueue
 
     /**
      * The batch options.
+     *
+     * @var array<string, mixed>
      */
     public array $options;
 
@@ -57,6 +61,9 @@ class ChainedBatch implements ShouldQueue
 
     /**
      * Prepare any nested batches within the given collection of jobs.
+     *
+     * @param Collection<array-key, mixed> $jobs
+     * @return Collection<int, mixed>
      */
     public static function prepareNestedBatches(Collection $jobs): Collection
     {
