@@ -132,7 +132,7 @@ class AuthorizationRequestResolver
     /**
      * Recover a safe error destination when League rejects before returning an authorization.
      *
-     * @param array<string, list<string>|string> $parameters
+     * @param array<array-key, list<string>|string> $parameters
      */
     public function error(OAuthServerException $exception, array $parameters): Response
     {

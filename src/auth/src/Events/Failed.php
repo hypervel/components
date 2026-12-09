@@ -14,7 +14,7 @@ class Failed
      *
      * @param string $guard the authentication guard name
      * @param ?Authenticatable $user the user the attempter was trying to authenticate as
-     * @param array $credentials the credentials provided by the attempter
+     * @param array<array-key, mixed> $credentials the credentials provided by the attempter
      */
     public function __construct(
         public string $guard,

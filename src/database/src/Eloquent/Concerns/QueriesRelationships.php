@@ -756,7 +756,7 @@ trait QueriesRelationships
     /**
      * Add a "belongs to" relationship where clause to the query.
      *
-     * @param EloquentCollection<int, covariant Model>|Model $related
+     * @param EloquentCollection<array-key, *>|Model $related
      * @return $this
      *
      * @throws InvalidArgumentException
@@ -802,7 +802,7 @@ trait QueriesRelationships
     /**
      * Add a "BelongsTo" relationship with an "or where" clause to the query.
      *
-     * @param EloquentCollection<int, covariant Model>|Model $related
+     * @param EloquentCollection<array-key, *>|Model $related
      * @return $this
      */
     public function orWhereBelongsTo(mixed $related, ?string $relationshipName = null): static
@@ -813,7 +813,7 @@ trait QueriesRelationships
     /**
      * Add a "belongs to many" relationship where clause to the query.
      *
-     * @param EloquentCollection<int, covariant Model>|Model $related
+     * @param EloquentCollection<array-key, *>|Model $related
      * @return $this
      *
      * @throws InvalidArgumentException
@@ -855,7 +855,7 @@ trait QueriesRelationships
     /**
      * Add a "belongs to many" relationship with an "or where" clause to the query.
      *
-     * @param EloquentCollection<int, covariant Model>|Model $related
+     * @param EloquentCollection<array-key, *>|Model $related
      * @return $this
      *
      * @throws RuntimeException

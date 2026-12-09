@@ -29,6 +29,9 @@ class JwtManager extends Manager implements ManagerContract
 
     protected bool $blacklistEnabled = false;
 
+    /**
+     * @var array<string, ValidationContract>
+     */
     protected array $validations = [];
 
     /**
@@ -103,6 +106,8 @@ class JwtManager extends Manager implements ManagerContract
 
     /**
      * Run the configured validations against a decoded payload.
+     *
+     * @param array<string, mixed> $payload
      */
     protected function validatePayload(array $payload, bool $refresh = false): void
     {
@@ -167,6 +172,8 @@ class JwtManager extends Manager implements ManagerContract
 
     /**
      * Decode a token for refresh.
+     *
+     * @return array<string, mixed>
      */
     protected function decodeForRefresh(#[SensitiveParameter] string $token): array
     {
@@ -204,6 +211,8 @@ class JwtManager extends Manager implements ManagerContract
 
     /**
      * Validate that the token is still refreshable.
+     *
+     * @param array<string, mixed> $payload
      */
     protected function validateRefreshWindow(array $payload): void
     {

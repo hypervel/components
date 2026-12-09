@@ -18,7 +18,7 @@ class AuthorizationRequestValidated
      * PAR submission has no browser session or user; routeIs('passport.par') identifies it.
      * Additional prompts are applied only during browser authorization and are recomputed on resume.
      *
-     * @param array<string, mixed> $parameters
+     * @param array<array-key, mixed> $parameters
      */
     public function __construct(
         public readonly Request $request,

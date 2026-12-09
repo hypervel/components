@@ -374,7 +374,7 @@ trait Searchable
     /**
      * Get the requested models from an array of object IDs.
      *
-     * @param Builder<covariant Model> $builder
+     * @param Builder<*> $builder
      * @param array<int|string> $ids
      * @return Collection<int, static>
      */
@@ -386,7 +386,7 @@ trait Searchable
     /**
      * Get a query builder for retrieving the requested models from an array of object IDs.
      *
-     * @param Builder<covariant Model> $builder
+     * @param Builder<*> $builder
      * @param array<int|string> $ids
      * @return EloquentBuilder<static>
      */

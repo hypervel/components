@@ -37,6 +37,9 @@ class ClaimFactory
      */
     protected const array RESERVED_CUSTOM_CLAIMS = ['sub', 'prv'];
 
+    /**
+     * @var array<string, string>
+     */
     protected static array $subjectModelHashes = [];
 
     protected ?string $issuer;
@@ -56,6 +59,9 @@ class ClaimFactory
 
     /**
      * Build claims for a newly issued token.
+     *
+     * @param array<string, mixed> $customClaims
+     * @return array<string, mixed>
      */
     public function make(
         Authenticatable $user,
@@ -85,6 +91,11 @@ class ClaimFactory
 
     /**
      * Build claims for a refreshed token.
+     *
+     * @param array<string, mixed> $payload
+     * @param array<int, string> $persistentClaims
+     * @param array<string, mixed> $customClaims
+     * @return array<string, mixed>
      */
     public function refresh(
         array $payload,
@@ -126,6 +137,8 @@ class ClaimFactory
 
     /**
      * Check whether a decoded token belongs to the configured provider model.
+     *
+     * @param array<string, mixed> $payload
      */
     public function subjectMatchesProvider(array $payload, UserProvider $provider): bool
     {
@@ -141,6 +154,8 @@ class ClaimFactory
 
     /**
      * Reject custom claims owned by the package.
+     *
+     * @param array<string, mixed> $claims
      */
     protected function rejectReservedCustomClaims(array $claims): void
     {
@@ -155,6 +170,9 @@ class ClaimFactory
 
     /**
      * Stamp standard claims, then apply caller claims on top.
+     *
+     * @param array<string, mixed> $claims
+     * @return array<string, mixed>
      */
     protected function withDefaults(array $claims, ?int $ttl): array
     {

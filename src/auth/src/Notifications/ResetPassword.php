@@ -54,6 +54,8 @@ class ResetPassword extends Notification
 
     /**
      * Get the notification's channels.
+     *
+     * @return array<int, string>
      */
     public function via(mixed $notifiable): array
     {

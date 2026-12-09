@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Scout\Contracts;
 
-use Hypervel\Database\Eloquent\Model;
 use Hypervel\Scout\Builder;
 
 /**
@@ -20,7 +19,7 @@ interface DeletesByFilter
      * Builder index wins; otherwise deletion targets the model's writable index.
      * A missing target index is a successful no-op.
      *
-     * @param Builder<covariant Model> $builder
+     * @param Builder<*> $builder
      */
     public function deleteByFilter(Builder $builder): void;
 }

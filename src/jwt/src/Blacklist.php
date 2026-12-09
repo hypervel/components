@@ -87,6 +87,8 @@ class Blacklist implements BlacklistContract
 
     /**
      * Add the token to the blacklist indefinitely after its grace period.
+     *
+     * @param array<string, mixed> $payload
      */
     protected function addForeverWithGracePeriod(array $payload): bool
     {
@@ -175,6 +177,8 @@ class Blacklist implements BlacklistContract
 
     /**
      * Get the unique key held within the blacklist.
+     *
+     * @param array<string, mixed> $payload
      */
     public function getKey(array $payload): string
     {

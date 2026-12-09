@@ -79,6 +79,8 @@ class JwtGuard implements Guard
 
     /**
      * Attempt to authenticate a user using the given credentials.
+     *
+     * @param array<array-key, mixed> $credentials
      */
     public function attempt(#[SensitiveParameter] array $credentials = [], bool $login = true): string|bool
     {
@@ -206,6 +208,8 @@ class JwtGuard implements Guard
 
     /**
      * Log a user into the application using their credentials without persisting.
+     *
+     * @param array<array-key, mixed> $credentials
      */
     public function once(#[SensitiveParameter] array $credentials = []): bool
     {
@@ -311,6 +315,8 @@ class JwtGuard implements Guard
 
     /**
      * Add custom claims to the next JWT token.
+     *
+     * @param array<string, mixed> $claims
      */
     public function claims(array $claims): static
     {
@@ -324,6 +330,8 @@ class JwtGuard implements Guard
 
     /**
      * Get the payload from the current JWT token.
+     *
+     * @return array<string, mixed>
      */
     public function getPayload(): array
     {
@@ -338,6 +346,8 @@ class JwtGuard implements Guard
 
     /**
      * Alias for getPayload.
+     *
+     * @return array<string, mixed>
      */
     public function payload(): array
     {
@@ -563,6 +573,8 @@ class JwtGuard implements Guard
 
     /**
      * Rehash the user's password if enabled and required.
+     *
+     * @param array<array-key, mixed> $credentials
      */
     protected function rehashPasswordIfRequired(AuthenticatableContract $user, #[SensitiveParameter] array $credentials): void
     {
@@ -573,6 +585,8 @@ class JwtGuard implements Guard
 
     /**
      * Decode a JWT token, caching the result for the current request.
+     *
+     * @return array<string, mixed>
      */
     protected function decodeToken(#[SensitiveParameter] string $token): array
     {
@@ -600,6 +614,8 @@ class JwtGuard implements Guard
 
     /**
      * Pull custom claims for the next token.
+     *
+     * @return array<string, mixed>
      */
     protected function pullCustomClaims(): array
     {
@@ -682,6 +698,8 @@ class JwtGuard implements Guard
 
     /**
      * Fire the attempt event.
+     *
+     * @param array<array-key, mixed> $credentials
      */
     protected function fireAttemptEvent(array $credentials): void
     {
@@ -698,6 +716,8 @@ class JwtGuard implements Guard
 
     /**
      * Fire the failed authentication attempt event.
+     *
+     * @param array<array-key, mixed> $credentials
      */
     protected function fireFailedEvent(?AuthenticatableContract $user, array $credentials): void
     {

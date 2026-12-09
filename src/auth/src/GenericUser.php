@@ -10,6 +10,8 @@ class GenericUser implements UserContract
 {
     /**
      * Create a new generic User object.
+     *
+     * @param array<string, mixed> $attributes
      */
     public function __construct(
         protected array $attributes,

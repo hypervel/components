@@ -164,6 +164,8 @@ class ClientAuthenticator
 
     /**
      * Read a form credential without changing its opaque value.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     protected function parameter(#[SensitiveParameter] array $parameters, string $name): ?string
     {
@@ -207,6 +209,9 @@ class ClientAuthenticator
 
     /**
      * Verify the assertion before consuming its replay identifier.
+     *
+     * @param array<string, mixed> $header
+     * @param array<string, mixed> $claims
      */
     protected function validateAssertion(
         ServerRequestInterface $request,

@@ -43,6 +43,8 @@ class ServerMetadataController
 
     /**
      * Bound document freshness by the server's key publication and removal policy.
+     *
+     * @param array<string, mixed> $data
      */
     protected function response(array $data): JsonResponse
     {

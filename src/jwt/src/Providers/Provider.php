@@ -30,6 +30,8 @@ abstract class Provider
 
     /**
      * Constructor.
+     *
+     * @param array<string, ?string> $keys
      */
     public function __construct(
         #[SensitiveParameter]
@@ -96,6 +98,7 @@ abstract class Provider
      * On a provider cached by the shared JwtManager, runtime mutation
      * affects every subsequent request and races across coroutines.
      *
+     * @param array<string, ?string> $keys
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -109,6 +112,8 @@ abstract class Provider
 
     /**
      * Get the array of keys used to sign tokens with an asymmetric algorithm.
+     *
+     * @return array<string, ?string>
      */
     public function getKeys(): array
     {

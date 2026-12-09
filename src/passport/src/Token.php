@@ -20,7 +20,7 @@ use function in_array;
  * @property string $client_id
  * @property null|string $consent_id
  * @property null|string $name
- * @property null|array $scopes
+ * @property null|array<int, string> $scopes
  * @property null|list<string> $audience
  * @property null|string $dpop_jkt
  * @property bool $revoked
