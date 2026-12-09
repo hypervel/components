@@ -54,6 +54,8 @@ class PhpRedisClusterConnection extends PhpRedisConnection
 
     /**
      * The default node to use from the cluster.
+     *
+     * @var null|array{string, int}|string
      */
     protected string|array|null $defaultNode = null;
 
@@ -205,12 +207,14 @@ class PhpRedisClusterConnection extends PhpRedisConnection
 
     /**
      * Get server information from the default Cluster node.
+     *
+     * @return array<string, mixed>|false
      */
     protected function callInfo(string ...$sections): array|false
     {
         /** @var RedisCluster $connection */
         $connection = $this->connection;
-        /** @var array|false $result */
+        /** @var array<string, mixed>|false $result */
         $result = $connection->info($this->defaultNode(), ...$sections);
 
         return $result;
@@ -273,6 +277,8 @@ class PhpRedisClusterConnection extends PhpRedisConnection
 
     /**
      * Execute a raw command against the node owning its first argument.
+     *
+     * @param array<int, mixed> $parameters
      */
     protected function callExecuteRaw(array $parameters): mixed
     {
@@ -437,6 +443,8 @@ class PhpRedisClusterConnection extends PhpRedisConnection
 
     /**
      * Return default node to use for cluster.
+     *
+     * @return array{string, int}|string
      *
      * @throws InvalidArgumentException
      */

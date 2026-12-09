@@ -11,6 +11,7 @@ class CacheFlushFailed
     /**
      * Create a new event instance.
      *
+     * @param array<int, string> $tags
      * @param null|Throwable $exception the exception raised while flushing the cache, if one was thrown
      */
     public function __construct(
@@ -23,6 +24,7 @@ class CacheFlushFailed
     /**
      * Set the tags for the cache event.
      *
+     * @param array<int, string> $tags
      * @return $this
      */
     public function setTags(array $tags): static

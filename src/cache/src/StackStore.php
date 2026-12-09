@@ -415,6 +415,11 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
         return $layers;
     }
 
+    /**
+     * Retrieve a record from the first layer that holds it, backfilling upper layers.
+     *
+     * @return null|array<array-key, mixed>
+     */
     protected function getOrRestoreRecord(string $key): ?array
     {
         return $this->callStoresStacked(
@@ -441,7 +446,7 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
      * Mirrors getOrRestoreRecord(), filling the deepest layer first, but writes
      * each layer's records with one putMany() per remaining TTL.
      *
-     * @param array<string, array> $records
+     * @param array<string, array<array-key, mixed>> $records
      * @param array<string, int> $layers the index of the layer each record was found in
      */
     protected function restoreRecords(array $records, array $layers): void
@@ -483,6 +488,11 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
         }
     }
 
+    /**
+     * Store a record across all layers.
+     *
+     * @param array<array-key, mixed> $record
+     */
     protected function putRecord(string $key, array $record): bool
     {
         return $this->callStores(
@@ -495,6 +505,7 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
      * Store a record in all layers, indexing it under the given tags in the taggable layers.
      *
      * @param array<string> $tags
+     * @param array<array-key, mixed> $record
      */
     public function putRecordTagged(array $tags, string $key, array $record): bool
     {
@@ -506,6 +517,8 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
 
     /**
      * Store a record in a single layer.
+     *
+     * @param array<array-key, mixed> $record
      */
     protected function putToStore(StackStoreProxy $store, string $key, array $record): bool
     {
@@ -530,7 +543,8 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
      * expired while a lower layer was read), so callers must not write it: array
      * stores keep non-positive TTL writes forever.
      *
-     * @return array{array, ?int}
+     * @param array<array-key, mixed> $record
+     * @return array{array<array-key, mixed>, ?int}
      */
     protected function normalizeRecord(array $record): array
     {
@@ -552,6 +566,7 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
      * Tagged writes bypass StackStoreProxy, so this mirrors putToStore()'s TTL clamp.
      *
      * @param array<string> $tags
+     * @param array<array-key, mixed> $record
      */
     protected function putToStoreTagged(StackStoreProxy $proxy, array $tags, string $key, array $record): bool
     {

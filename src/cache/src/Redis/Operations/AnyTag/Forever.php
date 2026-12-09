@@ -51,6 +51,8 @@ class Forever
 
     /**
      * Execute for cluster using sequential commands.
+     *
+     * @param array<int, int|string> $tags
      */
     private function executeCluster(string $key, mixed $value, array $tags): bool
     {
@@ -116,6 +118,8 @@ class Forever
 
     /**
      * Execute using Lua script for performance.
+     *
+     * @param array<int, int|string> $tags
      */
     private function executeUsingLua(string $key, mixed $value, array $tags): bool
     {

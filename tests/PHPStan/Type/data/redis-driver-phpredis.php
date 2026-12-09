@@ -40,7 +40,7 @@ function test(): void
 
     // #14 smoke
     assertType('int|Redis|RedisCluster|false', Redis::publish('channel', 'message'));
-    assertType('array|Redis|RedisCluster|false', Redis::hmget('h', ['field1', 'field2']));
+    assertType('array<mixed>|Redis|RedisCluster|false', Redis::hmget('h', ['field1', 'field2']));
     assertType('bool|Redis|RedisCluster', Redis::expire('foo', 3));
 
     $connection = Redis::connection();

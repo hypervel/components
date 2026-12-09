@@ -313,6 +313,7 @@ class SwooleStore implements Store
     /**
      * Read the validated policy values from a table row.
      *
+     * @param array<string, mixed>|false $row
      * @return array{int, int, int}
      */
     protected function parseStoredState(array|false $row): array

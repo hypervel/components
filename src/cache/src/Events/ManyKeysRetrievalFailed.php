@@ -24,6 +24,7 @@ class ManyKeysRetrievalFailed extends CacheEvent
      * Create a new event instance.
      *
      * @param list<string> $keys
+     * @param array<int, string> $tags
      */
     public function __construct(?string $storeName, array $keys, Throwable $exception, array $tags = [])
     {

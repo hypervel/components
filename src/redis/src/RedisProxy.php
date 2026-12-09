@@ -291,6 +291,8 @@ class RedisProxy implements ConnectionContract
 
     /**
      * Pass dynamic method calls to a pooled Redis connection.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public function __call(string $name, array $arguments): mixed
     {
@@ -299,6 +301,8 @@ class RedisProxy implements ConnectionContract
 
     /**
      * Execute a command and settle ownership of its pooled connection.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     private function dispatchCommand(string $name, array $arguments, bool $ownsStart = false): mixed
     {
@@ -535,6 +539,8 @@ class RedisProxy implements ConnectionContract
      *
      * Creates a dedicated socket connection (not from the pool) and bridges
      * the channel-based subscriber to the Laravel-style callback API.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     protected function handleSubscribe(string $name, array $arguments): void
     {
@@ -913,7 +919,7 @@ class RedisProxy implements ConnectionContract
         ?string $scheme,
         array $context,
     ): Subscriber {
-        /** @var null|array|string $password */
+        /** @var null|array<int, string>|string $password */
         $password = $config['password'];
 
         /** @var null|string $username */

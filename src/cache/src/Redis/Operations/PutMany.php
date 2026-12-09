@@ -55,6 +55,8 @@ class PutMany
 
     /**
      * Execute for Redis Cluster using individual SETEX commands.
+     *
+     * @param array<array-key, mixed> $values
      */
     private function executeCluster(array $values, int $seconds): bool
     {
@@ -84,6 +86,8 @@ class PutMany
      * The Lua script loops through all key-value pairs and executes SETEX
      * for each, reducing Redis command parsing overhead compared to
      * sending N individual SETEX commands.
+     *
+     * @param array<array-key, mixed> $values
      */
     private function executeUsingLua(array $values, int $seconds): bool
     {

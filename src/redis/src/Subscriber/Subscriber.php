@@ -38,6 +38,9 @@ class Subscriber
     /**
      * Create a new Redis subscriber.
      *
+     * @param null|array<int, string>|string $password
+     * @param array<string, mixed> $context
+     *
      * @throws SocketException
      * @throws Throwable
      */

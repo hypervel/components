@@ -75,6 +75,8 @@ use function method_exists;
 use function sprintf;
 
 /**
+ * @implements ArrayAccess<string|UnitEnum, mixed>
+ *
  * @mixin Store
  */
 class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract, RawReadable
@@ -111,6 +113,8 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
 
     /**
      * The cache store configuration.
+     *
+     * @var array<string, mixed>
      */
     protected array $config = [];
 
@@ -121,6 +125,8 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
 
     /**
      * Create a new cache repository instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(Store $store, array $config = [])
     {
@@ -1261,6 +1267,8 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
 
     /**
      * Handle a result for the "many" method.
+     *
+     * @param array<array-key, mixed> $keys
      */
     protected function handleManyResult(array $keys, string $key, mixed $value): mixed
     {
@@ -1277,6 +1285,8 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
 
     /**
      * Store multiple items in the cache indefinitely.
+     *
+     * @param array<array-key, mixed> $values
      */
     protected function putManyForever(array $values): bool
     {
@@ -1572,6 +1582,8 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
 
     /**
      * Handle dynamic calls into macros or pass missing methods to the store.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

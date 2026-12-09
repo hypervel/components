@@ -15,6 +15,8 @@ class CommandBuilder
 {
     /**
      * Build a RESP (Redis Serialization Protocol) command string.
+     *
+     * @param null|array<int, mixed>|int|string $args
      */
     public static function build(int|string|array|null $args): string
     {

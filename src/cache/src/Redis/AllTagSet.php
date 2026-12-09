@@ -32,6 +32,8 @@ class AllTagSet extends NamespacedTagSet
 
     /**
      * Get all of the cache entry keys for the tag set.
+     *
+     * @return LazyCollection<int, string>
      */
     public function entries(): LazyCollection
     {

@@ -20,6 +20,8 @@ class KeyWritten extends CacheEvent
 
     /**
      * Create a new event instance.
+     *
+     * @param array<int, string> $tags
      */
     public function __construct(?string $storeName, UnitEnum|string $key, mixed $value, ?int $seconds = null, array $tags = [])
     {
