@@ -165,6 +165,8 @@ class Builder implements BuilderContract
      * Indicates if the query returns distinct results.
      *
      * Occasionally contains the columns that should be distinct.
+     *
+     * @var array<array-key, ExpressionContract|string>|bool
      */
     public bool|array $distinct = false;
 
@@ -185,11 +187,15 @@ class Builder implements BuilderContract
 
     /**
      * The table joins for the query.
+     *
+     * @var null|list<JoinClause>
      */
     public ?array $joins = null;
 
     /**
      * The where constraints for the query.
+     *
+     * @var list<array<string, mixed>>
      */
     public array $wheres = [];
 
@@ -207,21 +213,29 @@ class Builder implements BuilderContract
 
     /**
      * The SELECT orders removed by paging, in removal order.
+     *
+     * @var list<array{index: int, order: array<string, mixed>, bindingOffset: int, bindings: list<mixed>}>
      */
     protected array $removedKeysetOrders = [];
 
     /**
      * The groupings for the query.
+     *
+     * @var null|array<array-key, ExpressionContract|string>
      */
     public ?array $groups = null;
 
     /**
      * The having constraints for the query.
+     *
+     * @var null|list<array<string, mixed>>
      */
     public ?array $havings = null;
 
     /**
      * The orderings for the query.
+     *
+     * @var null|list<array<string, mixed>>
      */
     public ?array $orders = null;
 
@@ -237,6 +251,8 @@ class Builder implements BuilderContract
 
     /**
      * The maximum number of records to return per group.
+     *
+     * @var null|array{value: int, column: string}
      */
     public ?array $groupLimit = null;
 
@@ -247,6 +263,8 @@ class Builder implements BuilderContract
 
     /**
      * The query union statements.
+     *
+     * @var null|list<array{query: self, all: bool}>
      */
     public ?array $unions = null;
 
@@ -262,6 +280,8 @@ class Builder implements BuilderContract
 
     /**
      * The orderings for the union query.
+     *
+     * @var null|list<array<string, mixed>>
      */
     public ?array $unionOrders = null;
 
@@ -282,6 +302,8 @@ class Builder implements BuilderContract
 
     /**
      * The callbacks that should be invoked before the query is executed.
+     *
+     * @var list<callable>
      */
     public array $beforeQueryCallbacks = [];
 
@@ -322,11 +344,15 @@ class Builder implements BuilderContract
 
     /**
      * The PDO fetch mode arguments for the query.
+     *
+     * @var array<array-key, mixed>
      */
     public array $fetchUsing = [];
 
     /**
      * The scoped PDO fetch mode arguments for the current query, or null when no override is active.
+     *
+     * @var null|array<array-key, mixed>
      */
     protected ?array $fetchUsingOverride = null;
 
@@ -399,6 +425,7 @@ class Builder implements BuilderContract
     /**
      * Add a new "raw" select expression to the query.
      *
+     * @param array<array-key, mixed> $bindings
      * @return $this
      */
     public function selectRaw(string $expression, array $bindings = []): static
@@ -453,6 +480,7 @@ class Builder implements BuilderContract
      * Creates a subquery and parse it.
      *
      * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|string  $query
+     * @return array{string, list<mixed>}
      */
     protected function createSub(Closure|self|EloquentBuilder|Relation|string $query): array
     {
@@ -470,6 +498,8 @@ class Builder implements BuilderContract
 
     /**
      * Parse the subquery into SQL and bindings.
+     *
+     * @return array{string, list<mixed>}
      *
      * @throws InvalidArgumentException
      */
@@ -932,14 +962,16 @@ class Builder implements BuilderContract
     /**
      * Merge an array of "where" clauses and bindings.
      *
+     * @param array<int, array<string, mixed>> $wheres
+     * @param array<array-key, mixed> $bindings
      * @return $this
      */
     public function mergeWheres(array $wheres, array $bindings): static
     {
-        $this->wheres = array_merge($this->wheres, (array) $wheres);
+        $this->wheres = array_merge($this->wheres, $wheres);
 
         $this->bindings['where'] = array_values(
-            array_merge($this->bindings['where'], (array) $bindings)
+            array_merge($this->bindings['where'], $bindings)
         );
 
         return $this;
@@ -948,6 +980,7 @@ class Builder implements BuilderContract
     /**
      * Add a basic "where" clause to the query.
      *
+     * @param Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|array<array-key, mixed>|string $column
      * @return $this
      */
     public function where(Closure|self|EloquentBuilder|Relation|ExpressionContract|array|string $column, mixed $operator = null, mixed $value = null, string $boolean = 'and'): static
@@ -1057,6 +1090,7 @@ class Builder implements BuilderContract
     /**
      * Add an array of "where" clauses to the query.
      *
+     * @param array<array-key, mixed> $column
      * @return $this
      */
     protected function addArrayOfWheres(array $column, string $boolean, string $method = 'where'): static
@@ -1074,6 +1108,8 @@ class Builder implements BuilderContract
 
     /**
      * Prepare the value and operator for a where clause.
+     *
+     * @return array{mixed, mixed}
      *
      * @throws InvalidArgumentException
      */
@@ -1121,6 +1157,7 @@ class Builder implements BuilderContract
     /**
      * Add an "or where" clause to the query.
      *
+     * @param Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|array<array-key, mixed>|string $column
      * @return $this
      */
     public function orWhere(Closure|self|EloquentBuilder|Relation|ExpressionContract|array|string $column, mixed $operator = null, mixed $value = null): static
@@ -1137,6 +1174,7 @@ class Builder implements BuilderContract
     /**
      * Add a basic "where not" clause to the query.
      *
+     * @param Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|array<array-key, mixed>|string $column
      * @return $this
      */
     public function whereNot(Closure|self|EloquentBuilder|Relation|ExpressionContract|array|string $column, mixed $operator = null, mixed $value = null, string $boolean = 'and'): static
@@ -1153,6 +1191,7 @@ class Builder implements BuilderContract
     /**
      * Add an "or where not" clause to the query.
      *
+     * @param Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|array<array-key, mixed>|string $column
      * @return $this
      */
     public function orWhereNot(Closure|self|EloquentBuilder|Relation|ExpressionContract|array|string $column, mixed $operator = null, mixed $value = null): static
@@ -1163,6 +1202,7 @@ class Builder implements BuilderContract
     /**
      * Add a "where" clause comparing two columns to the query.
      *
+     * @param array<array-key, mixed>|ExpressionContract|string $first
      * @return $this
      */
     public function whereColumn(ExpressionContract|string|array $first, ExpressionContract|string|null $operator = null, ExpressionContract|string|null $second = null, string $boolean = 'and'): static
@@ -1196,6 +1236,7 @@ class Builder implements BuilderContract
     /**
      * Add an "or where" clause comparing two columns to the query.
      *
+     * @param array<array-key, mixed>|ExpressionContract|string $first
      * @return $this
      */
     public function orWhereColumn(ExpressionContract|string|array $first, ExpressionContract|string|null $operator = null, ExpressionContract|string|null $second = null): static
@@ -1519,6 +1560,7 @@ class Builder implements BuilderContract
     /**
      * Add a "where in raw" clause for integer values to the query.
      *
+     * @param array<array-key, mixed>|Arrayable $values
      * @return $this
      */
     public function whereIntegerInRaw(string $column, Arrayable|array $values, string $boolean = 'and', bool $not = false): static
@@ -1543,6 +1585,7 @@ class Builder implements BuilderContract
     /**
      * Add an "or where in raw" clause for integer values to the query.
      *
+     * @param array<array-key, mixed>|Arrayable $values
      * @return $this
      */
     public function orWhereIntegerInRaw(string $column, Arrayable|array $values): static
@@ -1553,6 +1596,7 @@ class Builder implements BuilderContract
     /**
      * Add a "where not in raw" clause for integer values to the query.
      *
+     * @param array<array-key, mixed>|Arrayable $values
      * @return $this
      */
     public function whereIntegerNotInRaw(string $column, Arrayable|array $values, string $boolean = 'and'): static
@@ -1563,6 +1607,7 @@ class Builder implements BuilderContract
     /**
      * Add an "or where not in raw" clause for integer values to the query.
      *
+     * @param array<array-key, mixed>|Arrayable $values
      * @return $this
      */
     public function orWhereIntegerNotInRaw(string $column, Arrayable|array $values): static
@@ -1573,6 +1618,7 @@ class Builder implements BuilderContract
     /**
      * Add a "where null" clause to the query.
      *
+     * @param array<array-key, ExpressionContract|string>|ExpressionContract|string $columns
      * @return $this
      */
     public function whereNull(string|array|ExpressionContract $columns, string $boolean = 'and', bool $not = false): static
@@ -1589,6 +1635,7 @@ class Builder implements BuilderContract
     /**
      * Add an "or where null" clause to the query.
      *
+     * @param array<array-key, ExpressionContract|string>|ExpressionContract|string $column
      * @return $this
      */
     public function orWhereNull(string|array|ExpressionContract $column): static
@@ -1599,6 +1646,7 @@ class Builder implements BuilderContract
     /**
      * Add a "where not null" clause to the query.
      *
+     * @param array<array-key, ExpressionContract|string>|ExpressionContract|string $columns
      * @return $this
      */
     public function whereNotNull(string|array|ExpressionContract $columns, string $boolean = 'and'): static
@@ -1610,6 +1658,7 @@ class Builder implements BuilderContract
      * Add a "where between" statement to the query.
      *
      * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string  $column
+     * @param iterable<array-key, mixed> $values
      * @return $this
      */
     public function whereBetween(Closure|self|EloquentBuilder|Relation|ExpressionContract|string $column, iterable $values, string $boolean = 'and', bool $not = false): static
@@ -1641,6 +1690,7 @@ class Builder implements BuilderContract
      * Add a "where between" statement using columns to the query.
      *
      * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string  $column
+     * @param array<int, ExpressionContract|string> $values
      * @return $this
      */
     public function whereBetweenColumns(Closure|self|EloquentBuilder|Relation|ExpressionContract|string $column, array $values, string $boolean = 'and', bool $not = false): static
@@ -1663,6 +1713,7 @@ class Builder implements BuilderContract
      * Add an "or where between" statement to the query.
      *
      * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string  $column
+     * @param iterable<array-key, mixed> $values
      * @return $this
      */
     public function orWhereBetween(Closure|self|EloquentBuilder|Relation|ExpressionContract|string $column, iterable $values): static
@@ -1673,6 +1724,8 @@ class Builder implements BuilderContract
     /**
      * Add an "or where between" statement using columns to the query.
      *
+     * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string  $column
+     * @param array<int, ExpressionContract|string> $values
      * @return $this
      */
     public function orWhereBetweenColumns(Closure|self|EloquentBuilder|Relation|ExpressionContract|string $column, array $values): static
@@ -1684,6 +1737,7 @@ class Builder implements BuilderContract
      * Add a "where not between" statement to the query.
      *
      * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string  $column
+     * @param iterable<array-key, mixed> $values
      * @return $this
      */
     public function whereNotBetween(Closure|self|EloquentBuilder|Relation|ExpressionContract|string $column, iterable $values, string $boolean = 'and'): static
@@ -1694,6 +1748,8 @@ class Builder implements BuilderContract
     /**
      * Add a "where not between" statement using columns to the query.
      *
+     * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string  $column
+     * @param array<int, ExpressionContract|string> $values
      * @return $this
      */
     public function whereNotBetweenColumns(Closure|self|EloquentBuilder|Relation|ExpressionContract|string $column, array $values, string $boolean = 'and'): static
@@ -1705,6 +1761,7 @@ class Builder implements BuilderContract
      * Add an "or where not between" statement to the query.
      *
      * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string  $column
+     * @param iterable<array-key, mixed> $values
      * @return $this
      */
     public function orWhereNotBetween(Closure|self|EloquentBuilder|Relation|ExpressionContract|string $column, iterable $values): static
@@ -1715,6 +1772,8 @@ class Builder implements BuilderContract
     /**
      * Add an "or where not between" statement using columns to the query.
      *
+     * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string  $column
+     * @param array<int, ExpressionContract|string> $values
      * @return $this
      */
     public function orWhereNotBetweenColumns(Closure|self|EloquentBuilder|Relation|ExpressionContract|string $column, array $values): static
@@ -1778,6 +1837,7 @@ class Builder implements BuilderContract
     /**
      * Add an "or where not null" clause to the query.
      *
+     * @param array<array-key, ExpressionContract|string>|ExpressionContract|string $column
      * @return $this
      */
     public function orWhereNotNull(array|ExpressionContract|string $column): static
@@ -2201,6 +2261,8 @@ class Builder implements BuilderContract
     /**
      * Add a where condition using row values.
      *
+     * @param array<array-key, ExpressionContract|string> $columns
+     * @param array<array-key, mixed> $values
      * @return $this
      *
      * @throws InvalidArgumentException
@@ -2227,6 +2289,8 @@ class Builder implements BuilderContract
     /**
      * Adds an or where condition using row values.
      *
+     * @param array<array-key, ExpressionContract|string> $columns
+     * @param array<array-key, mixed> $values
      * @return $this
      */
     public function orWhereRowValues(array $columns, string $operator, array $values): static
@@ -2424,6 +2488,7 @@ class Builder implements BuilderContract
     /**
      * Handles dynamic "where" clauses to the query.
      *
+     * @param array<int, mixed> $parameters
      * @return $this
      */
     public function dynamicWhere(string $method, array $parameters): static
@@ -2467,6 +2532,8 @@ class Builder implements BuilderContract
 
     /**
      * Add a single dynamic "where" clause statement to the query.
+     *
+     * @param array<int, mixed> $parameters
      */
     protected function addDynamic(string $segment, string $connector, array $parameters, int $index): void
     {
@@ -2481,6 +2548,8 @@ class Builder implements BuilderContract
     /**
      * Add a "where fulltext" clause to the query.
      *
+     * @param array<array-key, ExpressionContract|string>|string $columns
+     * @param array<string, mixed> $options
      * @return $this
      */
     public function whereFullText(string|array $columns, string $value, array $options = [], string $boolean = 'and'): static
@@ -2499,6 +2568,8 @@ class Builder implements BuilderContract
     /**
      * Add an "or where fulltext" clause to the query.
      *
+     * @param array<array-key, ExpressionContract|string>|string $columns
+     * @param array<string, mixed> $options
      * @return $this
      */
     public function orWhereFullText(string|array $columns, string $value, array $options = []): static
@@ -2599,6 +2670,7 @@ class Builder implements BuilderContract
     /**
      * Add a "group by" clause to the query.
      *
+     * @param array<array-key, ExpressionContract|string>|ExpressionContract|string ...$groups
      * @return $this
      */
     public function groupBy(array|ExpressionContract|string ...$groups): static
@@ -2616,6 +2688,7 @@ class Builder implements BuilderContract
     /**
      * Add a raw "groupBy" clause to the query.
      *
+     * @param array<array-key, mixed> $bindings
      * @return $this
      */
     public function groupByRaw(string $sql, array $bindings = []): static
@@ -2733,6 +2806,7 @@ class Builder implements BuilderContract
     /**
      * Add a "having null" clause to the query.
      *
+     * @param array<array-key, ExpressionContract|string>|string $columns
      * @return $this
      */
     public function havingNull(array|string $columns, string $boolean = 'and', bool $not = false): static
@@ -2759,6 +2833,7 @@ class Builder implements BuilderContract
     /**
      * Add a "having not null" clause to the query.
      *
+     * @param array<array-key, ExpressionContract|string>|string $columns
      * @return $this
      */
     public function havingNotNull(array|string $columns, string $boolean = 'and'): static
@@ -2779,6 +2854,7 @@ class Builder implements BuilderContract
     /**
      * Add a "having between" clause to the query.
      *
+     * @param iterable<array-key, mixed> $values
      * @return $this
      */
     public function havingBetween(string $column, iterable $values, string $boolean = 'and', bool $not = false): static
@@ -2802,6 +2878,7 @@ class Builder implements BuilderContract
     /**
      * Add a "having not between" clause to the query.
      *
+     * @param iterable<array-key, mixed> $values
      * @return $this
      */
     public function havingNotBetween(string $column, iterable $values, string $boolean = 'and'): static
@@ -2812,6 +2889,7 @@ class Builder implements BuilderContract
     /**
      * Add an "or having between" clause to the query.
      *
+     * @param iterable<array-key, mixed> $values
      * @return $this
      */
     public function orHavingBetween(string $column, iterable $values): static
@@ -2822,6 +2900,7 @@ class Builder implements BuilderContract
     /**
      * Add an "or having not between" clause to the query.
      *
+     * @param iterable<array-key, mixed> $values
      * @return $this
      */
     public function orHavingNotBetween(string $column, iterable $values): static
@@ -2832,6 +2911,7 @@ class Builder implements BuilderContract
     /**
      * Resolve the start and end dates from a DatePeriod.
      *
+     * @param DatePeriod<DateTimeInterface, null|DateTimeInterface, null|int> $period
      * @return array{DateTimeInterface, DateTimeInterface}
      */
     protected function resolveDatePeriodBounds(DatePeriod $period): array
@@ -2853,6 +2933,7 @@ class Builder implements BuilderContract
     /**
      * Add a raw "having" clause to the query.
      *
+     * @param array<array-key, mixed> $bindings
      * @return $this
      */
     public function havingRaw(string $sql, array $bindings = [], string $boolean = 'and'): static
@@ -2869,6 +2950,7 @@ class Builder implements BuilderContract
     /**
      * Add a raw "or having" clause to the query.
      *
+     * @param array<array-key, mixed> $bindings
      * @return $this
      */
     public function orHavingRaw(string $sql, array $bindings = []): static
@@ -2927,6 +3009,7 @@ class Builder implements BuilderContract
     /**
      * Add an "order by" clause for a timestamp to the query.
      *
+     * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string  $column
      * @return $this
      */
     public function latest(Closure|self|EloquentBuilder|Relation|ExpressionContract|string $column = 'created_at'): static
@@ -2937,6 +3020,7 @@ class Builder implements BuilderContract
     /**
      * Add an "order by" clause for a timestamp to the query.
      *
+     * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string  $column
      * @return $this
      */
     public function oldest(Closure|self|EloquentBuilder|Relation|ExpressionContract|string $column = 'created_at'): static
@@ -3037,6 +3121,8 @@ class Builder implements BuilderContract
 
     /**
      * Attach bindings to the last column order so removing it also removes its parameters.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     protected function addOrderBindings(array $bindings): void
     {
@@ -3200,6 +3286,7 @@ class Builder implements BuilderContract
     /**
      * Remove all existing orders and optionally add a new order.
      *
+     * @param null|Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string $column
      * @param 'asc'|'desc'|SortDirection $direction
      * @return $this
      */
@@ -3221,6 +3308,7 @@ class Builder implements BuilderContract
     /**
      * Add descending "reorder" clause to the query.
      *
+     * @param null|Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string $column
      * @return $this
      */
     public function reorderDesc(Closure|self|EloquentBuilder|Relation|ExpressionContract|string|null $column): static
@@ -3230,6 +3318,8 @@ class Builder implements BuilderContract
 
     /**
      * Get an array with all orders with a given column removed.
+     *
+     * @return list<array<string, mixed>>
      */
     protected function removeExistingOrdersFor(string $column): array
     {
@@ -3238,6 +3328,10 @@ class Builder implements BuilderContract
 
     /**
      * Remove matching orders and only their owned parameters.
+     *
+     * @param list<array<string, mixed>> $orders
+     * @param list<mixed> $bindings
+     * @return list<array<string, mixed>>
      */
     protected function removeOrdersFor(array $orders, array &$bindings, string $column): array
     {
@@ -3529,6 +3623,8 @@ class Builder implements BuilderContract
 
     /**
      * Get a single expression value from the first result of a query.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     public function rawValue(string $expression, array $bindings = []): mixed
     {
@@ -3620,14 +3716,13 @@ class Builder implements BuilderContract
      */
     protected function withoutGroupLimitKeys(Collection $items): Collection
     {
-        $keysToRemove = ['hypervel_row'];
+        $column = last(explode('.', $this->groupLimit['column']));
 
-        if (is_string($this->groupLimit['column'])) {
-            $column = last(explode('.', $this->groupLimit['column']));
-
-            $keysToRemove[] = '@hypervel_group := ' . $this->grammar->wrap($column);
-            $keysToRemove[] = '@hypervel_group := ' . $this->grammar->wrap('pivot_' . $column);
-        }
+        $keysToRemove = [
+            'hypervel_row',
+            '@hypervel_group := ' . $this->grammar->wrap($column),
+            '@hypervel_group := ' . $this->grammar->wrap('pivot_' . $column),
+        ];
 
         return $items->transform(function ($item) use ($keysToRemove) {
             foreach ($keysToRemove as $key) {
@@ -3648,6 +3743,7 @@ class Builder implements BuilderContract
      * @param (Closure(int): int)|int $perPage
      * @param array<ExpressionContract|string>|ExpressionContract|string $columns
      * @param null|(Closure(): ?int)|int $total
+     * @return LengthAwarePaginator<TKey, TValue, Collection<TKey, TValue>>
      */
     public function paginate(
         int|Closure $perPage = 15,
@@ -3676,6 +3772,7 @@ class Builder implements BuilderContract
      * This is more efficient on larger data-sets, etc.
      *
      * @param array<ExpressionContract|string>|ExpressionContract|string $columns
+     * @return PaginatorContract<TKey, TValue>
      */
     public function simplePaginate(
         int $perPage = 15,
@@ -3699,6 +3796,7 @@ class Builder implements BuilderContract
      * This is more efficient on larger data-sets, etc.
      *
      * @param array<ExpressionContract|string>|ExpressionContract|string $columns
+     * @return CursorPaginatorContract<int, TValue>
      */
     public function cursorPaginate(
         int $perPage = 15,
@@ -3716,6 +3814,8 @@ class Builder implements BuilderContract
 
     /**
      * Ensure the proper order by required for cursor pagination.
+     *
+     * @return Collection<int, array<string, mixed>>
      */
     protected function ensureOrderForCursorPagination(bool $shouldReverse = false): Collection
     {
@@ -3929,6 +4029,9 @@ class Builder implements BuilderContract
 
     /**
      * Add the ordered comparisons for a compound cursor.
+     *
+     * @param list<array{column: string, original: ExpressionContract|string, direction: string}> $orders
+     * @param array<string, mixed> $bindings
      */
     protected function addCursorComparisons(array $orders, array $bindings, int $index): void
     {
@@ -4044,11 +4147,16 @@ class Builder implements BuilderContract
 
     /**
      * Collect paging constraints without rewriting nested groups shared with another query.
+     *
+     * @param list<array<string, mixed>> $wheres
+     * @param list<array{where: array<string, mixed>, bindings: list<mixed>, range: array{offset: int, count: int, union: bool}}> $conditions
+     * @return list<array<string, mixed>>
      */
     protected function collectKeysetConditions(array $wheres, array &$conditions, bool $includeSelect): array
     {
         foreach ($wheres as $index => $where) {
             if (isset($where['keyset']) && ($includeSelect || $where['keyset']['union'])) {
+                /** @var array{offset: int, count: int, union: bool} $range */
                 $range = $where['keyset'];
                 unset($where['keyset']);
                 $conditions[] = [
@@ -4074,6 +4182,9 @@ class Builder implements BuilderContract
 
     /**
      * Normalize only framework-owned comparison columns to selected output names.
+     *
+     * @param array<string, mixed> $where
+     * @return array<string, mixed>
      */
     protected function normalizeKeysetColumns(array $where): array
     {
@@ -4194,6 +4305,9 @@ class Builder implements BuilderContract
 
     /**
      * Collect the output columns used by a compound paging constraint.
+     *
+     * @param array<string, mixed> $where
+     * @param array<array-key, true> $parameters
      */
     protected function collectKeysetParameters(array $where, array &$parameters): void
     {
@@ -4210,6 +4324,7 @@ class Builder implements BuilderContract
     /**
      * Map union output columns only when their correspondence can be proven.
      *
+     * @param list<array-key> $parameters
      * @return array<string, array{string, string}>
      */
     protected function mapUnionKeysetColumns(self $member, array $parameters): array
@@ -4268,6 +4383,9 @@ class Builder implements BuilderContract
 
     /**
      * Apply inherited paging outside member bounds and through unbounded nested unions.
+     *
+     * @param list<array{where: array<string, mixed>, bindings: list<mixed>, range: array{offset: int, count: int, union: bool}}> $conditions
+     * @param list<array-key> $parameters
      */
     protected function applyUnionKeysetConditions(self $root, array $conditions, array $parameters): static
     {
@@ -4297,6 +4415,8 @@ class Builder implements BuilderContract
     /**
      * Append comparisons using the member's source columns or isolated output names.
      *
+     * @param list<array{where: array<string, mixed>, bindings: list<mixed>, range: array{offset: int, count: int, union: bool}}> $conditions
+     * @param array<string, array{string, string}> $mapping
      * @return $this
      */
     protected function appendKeysetConditions(array $conditions, array $mapping = [], bool $output = false): static
@@ -4313,6 +4433,10 @@ class Builder implements BuilderContract
 
     /**
      * Rebind only owned comparisons, preserving user predicates and shared nested groups.
+     *
+     * @param array<string, mixed> $where
+     * @param array<string, array{string, string}> $mapping
+     * @return array<string, mixed>
      */
     protected function rebindKeysetColumns(array $where, array $mapping, bool $output): array
     {
@@ -4623,6 +4747,9 @@ class Builder implements BuilderContract
 
     /**
      * Retrieve column values from rows represented as objects.
+     *
+     * @param array<array-key, mixed> $queryResult
+     * @return Collection<array-key, mixed>
      */
     protected function pluckFromObjectColumn(array $queryResult, string $column, ?string $key): Collection
     {
@@ -4643,6 +4770,9 @@ class Builder implements BuilderContract
 
     /**
      * Retrieve column values from rows represented as arrays.
+     *
+     * @param array<array-key, mixed> $queryResult
+     * @return Collection<array-key, mixed>
      */
     protected function pluckFromArrayColumn(array $queryResult, string $column, ?string $key): Collection
     {
@@ -4779,6 +4909,8 @@ class Builder implements BuilderContract
 
     /**
      * Execute an aggregate function on the database.
+     *
+     * @param array<array-key, ExpressionContract|string> $columns
      */
     public function aggregate(string $function, array $columns = ['*']): mixed
     {
@@ -4807,6 +4939,8 @@ class Builder implements BuilderContract
 
     /**
      * Execute a numeric aggregate function on the database.
+     *
+     * @param array<array-key, ExpressionContract|string> $columns
      */
     public function numericAggregate(string $function, array $columns = ['*']): float|int
     {
@@ -4887,6 +5021,8 @@ class Builder implements BuilderContract
 
     /**
      * Insert new records into the database.
+     *
+     * @param array<array-key, mixed> $values
      */
     public function insert(array $values): bool
     {
@@ -4926,6 +5062,7 @@ class Builder implements BuilderContract
     /**
      * Insert new records into the database while ignoring errors.
      *
+     * @param array<array-key, mixed> $values
      * @return int<0, max>
      */
     public function insertOrIgnore(array $values): int
@@ -4955,6 +5092,7 @@ class Builder implements BuilderContract
     /**
      * Insert records while ignoring conflicts and return the inserted rows.
      *
+     * @param array<array-key, mixed> $values
      * @param non-empty-array<non-empty-string> $returning
      * @param null|non-empty-array<non-empty-string>|non-empty-string $uniqueBy
      * @return Collection<int, object>
@@ -5006,6 +5144,8 @@ class Builder implements BuilderContract
 
     /**
      * Insert a new record and get the value of the primary key.
+     *
+     * @param array<string, mixed> $values
      */
     public function insertGetId(array $values, ?string $sequence = null): int|string
     {
@@ -5021,7 +5161,8 @@ class Builder implements BuilderContract
     /**
      * Insert new records into the table using a subquery.
      *
-     * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|string  $query
+     * @param array<array-key, ExpressionContract|string> $columns
+     * @param Closure|self|EloquentBuilder<*>|Relation<*, *, *>|string $query
      */
     public function insertUsing(array $columns, Closure|self|EloquentBuilder|Relation|string $query): int
     {
@@ -5038,7 +5179,8 @@ class Builder implements BuilderContract
     /**
      * Insert new records into the table using a subquery while ignoring errors.
      *
-     * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|string  $query
+     * @param array<array-key, ExpressionContract|string> $columns
+     * @param Closure|self|EloquentBuilder<*>|Relation<*, *, *>|string $query
      */
     public function insertOrIgnoreUsing(array $columns, Closure|self|EloquentBuilder|Relation|string $query): int
     {
@@ -5055,6 +5197,7 @@ class Builder implements BuilderContract
     /**
      * Update records in the database.
      *
+     * @param array<string, mixed> $values
      * @return int<0, max>
      */
     public function update(array $values): int
@@ -5093,6 +5236,8 @@ class Builder implements BuilderContract
     /**
      * Update records in a PostgreSQL database using the update from syntax.
      *
+     * @param array<string, mixed> $values
+     *
      * @throws LogicException
      */
     public function updateFrom(array $values): int
@@ -5125,7 +5270,8 @@ class Builder implements BuilderContract
     /**
      * Insert or update a record matching the attributes, and fill it with values.
      *
-     * @param array|(callable(bool): array) $values
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed>|(callable(bool): array<string, mixed>) $values
      */
     public function updateOrInsert(array $attributes, array|callable $values = []): bool
     {
@@ -5149,7 +5295,9 @@ class Builder implements BuilderContract
     /**
      * Insert new records or update the existing ones.
      *
+     * @param array<array-key, mixed> $values
      * @param non-empty-array<int, non-empty-string>|non-empty-string $uniqueBy
+     * @param null|array<array-key, mixed> $update
      *
      * @throws InvalidArgumentException
      */
@@ -5198,6 +5346,7 @@ class Builder implements BuilderContract
     /**
      * Increment a column's value by a given amount.
      *
+     * @param array<string, mixed> $extra
      * @return int<0, max>
      *
      * @throws InvalidArgumentException
@@ -5241,6 +5390,7 @@ class Builder implements BuilderContract
     /**
      * Decrement a column's value by a given amount.
      *
+     * @param array<string, mixed> $extra
      * @return int<0, max>
      *
      * @throws InvalidArgumentException
@@ -5356,6 +5506,8 @@ class Builder implements BuilderContract
 
     /**
      * Get the query builder instances that are used in the union of the query.
+     *
+     * @return Collection<int, self>
      */
     protected function getUnionBuilders(): Collection
     {
@@ -5396,6 +5548,8 @@ class Builder implements BuilderContract
 
     /**
      * Get the binding groups in the order used by this select statement.
+     *
+     * @return array<string, list<mixed>>
      */
     protected function getBindingsForSelect(): array
     {
@@ -5634,6 +5788,8 @@ class Builder implements BuilderContract
 
     /**
      * Clone the query without the given properties.
+     *
+     * @param array<int, string> $properties
      */
     public function cloneWithout(array $properties): static
     {
@@ -5642,6 +5798,8 @@ class Builder implements BuilderContract
 
     /**
      * Clear query properties while retaining defaults required by non-nullable types.
+     *
+     * @param array<int, string> $properties
      */
     protected function resetProperties(array $properties): void
     {
@@ -5721,6 +5879,8 @@ class Builder implements BuilderContract
 
     /**
      * Handle dynamic method calls into the method.
+     *
+     * @param array<array-key, mixed> $parameters
      *
      * @throws BadMethodCallException
      */

@@ -28,6 +28,8 @@ class Processor
 
     /**
      * Process an "insert get ID" query.
+     *
+     * @param array<array-key, mixed> $values
      */
     public function processInsertGetId(Builder $query, string $sql, array $values, ?string $sequence = null): int|string
     {
