@@ -12,6 +12,8 @@ class ConfigApplicationProvider implements ApplicationProvider
 {
     /**
      * Create a new config provider instance.
+     *
+     * @param Collection<array-key, array<string, mixed>> $applications
      */
     public function __construct(protected Collection $applications)
     {
@@ -63,6 +65,8 @@ class ConfigApplicationProvider implements ApplicationProvider
 
     /**
      * Build an Application instance from a raw config array.
+     *
+     * @param array<string, mixed> $app
      */
     protected function buildApplication(array $app): Application
     {

@@ -50,8 +50,8 @@ function assertBroadcastingContractTypes(
     Broadcast::broadcast(['stats', new PrivateChannel('orders.1')], 'OrderUpdated', [1, 'ok']);
 
     // Broadcaster::getChannels() and Broadcast::getChannels() carry the channel map generic.
-    assertType('Hypervel\Support\Collection<string, (callable(): mixed)|string>', $broadcaster->getChannels());
-    assertType('Hypervel\Support\Collection<string, (callable(): mixed)|string>', Broadcast::getChannels());
+    assertType('Hypervel\Support\Collection<(int|string), (callable(): mixed)|string>', $broadcaster->getChannels());
+    assertType('Hypervel\Support\Collection<(int|string), (callable(): mixed)|string>', Broadcast::getChannels());
 
     // Factory::on() and AnonymousEvent::broadcastOn() accept and return mixed Channel|string arrays.
     $factory->on(['stats', new Channel('orders.1')]);

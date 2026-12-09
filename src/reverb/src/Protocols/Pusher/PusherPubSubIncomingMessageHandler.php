@@ -45,6 +45,8 @@ class PusherPubSubIncomingMessageHandler implements PubSubIncomingMessageHandler
 
     /**
      * Handle a broadcast message from another node.
+     *
+     * @param array<string, mixed> $event
      */
     protected function handleMessage(array $event): void
     {
@@ -76,6 +78,8 @@ class PusherPubSubIncomingMessageHandler implements PubSubIncomingMessageHandler
 
     /**
      * Handle a metrics request from another node.
+     *
+     * @param array<string, mixed> $event
      */
     protected function handleMetricsRequest(array $event): void
     {
@@ -93,6 +97,8 @@ class PusherPubSubIncomingMessageHandler implements PubSubIncomingMessageHandler
 
     /**
      * Terminate all connections for the given user.
+     *
+     * @param array<string, mixed> $event
      */
     protected function handleTerminate(array $event): void
     {
@@ -111,6 +117,8 @@ class PusherPubSubIncomingMessageHandler implements PubSubIncomingMessageHandler
 
     /**
      * Process the given event through registered listeners.
+     *
+     * @param array<string, mixed> $event
      */
     protected function processEventListeners(array $event): void
     {

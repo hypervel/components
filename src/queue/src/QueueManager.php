@@ -76,7 +76,7 @@ class QueueManager implements FactoryContract, MonitorContract
     /**
      * The array of drivers which will be wrapped as pool proxies.
      *
-     * @var array<int, string>
+     * @var list<string>
      */
     protected array $poolableDrivers = ['beanstalkd', 'sqs'];
 

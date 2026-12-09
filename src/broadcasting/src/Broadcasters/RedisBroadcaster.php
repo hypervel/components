@@ -12,6 +12,7 @@ use Hypervel\Http\Request;
 use Hypervel\Support\Arr;
 use RedisClusterException;
 use RedisException;
+use Stringable;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 use function array_map;
@@ -166,6 +167,9 @@ class RedisBroadcaster extends Broadcaster
 
     /**
      * Format the channel array into an array of strings.
+     *
+     * @param array<array-key, string|Stringable> $channels
+     * @return list<string>
      */
     protected function formatChannels(array $channels): array
     {

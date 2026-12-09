@@ -16,6 +16,7 @@ use Hypervel\Database\ConnectionResolver;
 use Hypervel\Http\Request;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Str;
+use Stringable;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 use function array_filter;
@@ -126,6 +127,8 @@ class AblyBroadcaster extends Broadcaster
 
     /**
      * Generate the signature needed for Ably authentication headers.
+     *
+     * @param null|array<string, mixed> $userData
      */
     public function generateAblySignature(string $channelName, string $socketId, ?array $userData = null): string
     {
@@ -173,6 +176,8 @@ class AblyBroadcaster extends Broadcaster
 
     /**
      * Build an Ably message object for broadcasting.
+     *
+     * @param array<array-key, mixed> $payload
      */
     protected function buildAblyMessage(string $event, array $payload = []): AblyMessage|PubSubMessage
     {
@@ -207,6 +212,9 @@ class AblyBroadcaster extends Broadcaster
 
     /**
      * Format the channel array into an array of strings.
+     *
+     * @param array<array-key, string|Stringable> $channels
+     * @return list<string>
      */
     protected function formatChannels(array $channels): array
     {

@@ -20,6 +20,8 @@ class ClientEvent
 {
     /**
      * Handle a Pusher client event.
+     *
+     * @param array<string, mixed> $event
      */
     public static function handle(Connection $connection, array $event): void
     {
@@ -115,6 +117,8 @@ class ClientEvent
 
     /**
      * Whisper a message to all connections on the channel associated with the event.
+     *
+     * @param array<string, mixed> $payload
      */
     public static function whisper(Connection $connection, array $payload): void
     {

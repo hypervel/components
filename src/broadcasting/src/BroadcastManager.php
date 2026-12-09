@@ -85,16 +85,22 @@ class BroadcastManager implements BroadcastingFactoryContract
 
     /**
      * The array of resolved broadcast drivers.
+     *
+     * @var array<array-key, Broadcaster>
      */
     protected array $drivers = [];
 
     /**
      * The registered custom driver creators.
+     *
+     * @var array<string, Closure>
      */
     protected array $customCreators = [];
 
     /**
      * The array of drivers which will be wrapped as pool proxies.
+     *
+     * @var list<string>
      */
     protected array $poolableDrivers = [];
 
@@ -108,6 +114,8 @@ class BroadcastManager implements BroadcastingFactoryContract
 
     /**
      * Register the routes for handling broadcast channel authentication and sockets.
+     *
+     * @param null|array<string, mixed> $attributes
      */
     public function routes(?array $attributes = null): void
     {
@@ -131,6 +139,8 @@ class BroadcastManager implements BroadcastingFactoryContract
 
     /**
      * Register the routes for handling broadcast user authentication.
+     *
+     * @param null|array<string, mixed> $attributes
      */
     public function userRoutes(?array $attributes = null): void
     {
@@ -156,6 +166,8 @@ class BroadcastManager implements BroadcastingFactoryContract
      * Register the routes for handling broadcast authentication and sockets.
      *
      * Alias of "routes" method.
+     *
+     * @param null|array<string, mixed> $attributes
      */
     public function channelRoutes(?array $attributes = null): void
     {
@@ -409,6 +421,8 @@ class BroadcastManager implements BroadcastingFactoryContract
     /**
      * Resolve the given broadcaster.
      *
+     * @param array<string, mixed> $config
+     *
      * @throws InvalidArgumentException
      * @throws RuntimeException
      */
@@ -441,6 +455,8 @@ class BroadcastManager implements BroadcastingFactoryContract
 
     /**
      * Call a custom driver creator.
+     *
+     * @param array<string, mixed> $config
      */
     protected function callCustomCreator(array $config): Broadcaster
     {
@@ -449,6 +465,8 @@ class BroadcastManager implements BroadcastingFactoryContract
 
     /**
      * Create an instance of the driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createReverbDriver(array $config): Broadcaster
     {
@@ -457,6 +475,8 @@ class BroadcastManager implements BroadcastingFactoryContract
 
     /**
      * Create an instance of the driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createPusherDriver(array $config): Broadcaster
     {
@@ -469,6 +489,8 @@ class BroadcastManager implements BroadcastingFactoryContract
 
     /**
      * Get a Pusher instance for the given configuration.
+     *
+     * @param array<string, mixed> $config
      */
     public function pusher(array $config): Pusher
     {
@@ -512,6 +534,8 @@ class BroadcastManager implements BroadcastingFactoryContract
 
     /**
      * Create an instance of the driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createAblyDriver(array $config): Broadcaster
     {
@@ -525,6 +549,8 @@ class BroadcastManager implements BroadcastingFactoryContract
 
     /**
      * Get an Ably instance for the given configuration.
+     *
+     * @param array<string, mixed> $config
      */
     public function ably(array $config): AblyRest|PubSubHttpClient
     {
@@ -536,6 +562,8 @@ class BroadcastManager implements BroadcastingFactoryContract
 
     /**
      * Create an instance of the driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createRedisDriver(array $config): Broadcaster
     {
@@ -554,6 +582,8 @@ class BroadcastManager implements BroadcastingFactoryContract
 
     /**
      * Create an instance of the driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createLogDriver(array $config): Broadcaster
     {
@@ -562,6 +592,8 @@ class BroadcastManager implements BroadcastingFactoryContract
 
     /**
      * Create an instance of the driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createNullDriver(array $config): Broadcaster
     {
@@ -570,6 +602,8 @@ class BroadcastManager implements BroadcastingFactoryContract
 
     /**
      * Get the connection configuration.
+     *
+     * @return null|array<string, mixed>
      */
     protected function getConfig(string $name): ?array
     {
@@ -735,6 +769,8 @@ class BroadcastManager implements BroadcastingFactoryContract
 
     /**
      * Dynamically call the default driver instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

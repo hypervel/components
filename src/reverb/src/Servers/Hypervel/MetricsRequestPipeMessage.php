@@ -8,6 +8,8 @@ final readonly class MetricsRequestPipeMessage
 {
     /**
      * Create a new metrics request pipe message.
+     *
+     * @param array<string, mixed> $options
      */
     public function __construct(
         public string $requestId,

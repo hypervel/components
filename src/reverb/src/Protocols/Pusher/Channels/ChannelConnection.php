@@ -31,6 +31,8 @@ class ChannelConnection
 {
     /**
      * Create a new channel connection instance.
+     *
+     * @param array<array-key, mixed> $data
      */
     public function __construct(
         protected Connection $connection,
@@ -64,6 +66,8 @@ class ChannelConnection
 
     /**
      * Proxy the given method to the underlying connection.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

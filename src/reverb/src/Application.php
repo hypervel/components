@@ -23,6 +23,11 @@ class Application
 
     /**
      * Create a new application instance.
+     *
+     * @param array<int, string> $allowedOrigins
+     * @param null|array<string, mixed> $rateLimiting
+     * @param array<string, mixed> $options
+     * @param array<string, mixed> $webhooks
      */
     public function __construct(
         protected string $id,
@@ -181,6 +186,8 @@ class Application
 
     /**
      * Get the rate limiting configuration for the application.
+     *
+     * @return null|array<string, mixed>
      */
     public function rateLimiting(): ?array
     {
@@ -197,6 +204,8 @@ class Application
 
     /**
      * Get the application options.
+     *
+     * @return array<string, mixed>
      */
     public function options(): array
     {
@@ -205,6 +214,8 @@ class Application
 
     /**
      * Get the webhook configuration for the application.
+     *
+     * @return array<string, mixed>
      */
     public function webhooks(): array
     {

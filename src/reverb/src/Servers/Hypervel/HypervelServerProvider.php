@@ -34,6 +34,8 @@ class HypervelServerProvider extends ServerProvider
 
     /**
      * Create a new server provider instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(
         protected Container $app,
