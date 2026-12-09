@@ -13,6 +13,8 @@ class Sequence implements Countable
 {
     /**
      * The sequence of return values.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $sequence;
 
@@ -46,7 +48,7 @@ class Sequence implements Countable
     /**
      * Get the next value in the sequence.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<string, mixed>|Model $attributes
      */
     public function __invoke(array|Model $attributes = [], ?Model $parent = null): mixed
     {

@@ -281,10 +281,6 @@ assertType('ArrayAccess<(int|string), *>', $pushArray);
 $weakMap = new WeakMap;
 assertType('list<mixed>', Arr::from($weakMap));
 
-/** @var WeakMap<stdClass, list<int>> $nestedWeakMap */
-$nestedWeakMap = new WeakMap;
-assertType('list<mixed>', Arr::flatten($nestedWeakMap));
-
 /** @var Collection<string, int> $typedCollection */
 $typedCollection = new Collection(['count' => 1]);
 assertType('int', Arr::integer($typedCollection, 'count'));

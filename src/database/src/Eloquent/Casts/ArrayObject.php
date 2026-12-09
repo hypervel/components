@@ -14,11 +14,14 @@ use JsonSerializable;
  * @template TItem
  *
  * @extends BaseArrayObject<TKey, TItem>
+ * @implements Arrayable<array<TKey, TItem>>
  */
 class ArrayObject extends BaseArrayObject implements Arrayable, JsonSerializable
 {
     /**
      * Get a collection containing the underlying array.
+     *
+     * @return Collection<TKey, TItem>
      */
     public function collect(): Collection
     {
@@ -35,6 +38,8 @@ class ArrayObject extends BaseArrayObject implements Arrayable, JsonSerializable
 
     /**
      * Get the array that should be JSON serialized.
+     *
+     * @return array<TKey, TItem>
      */
     public function jsonSerialize(): array
     {

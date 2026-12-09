@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Eloquent;
 
+use Hypervel\Broadcasting\Channel;
 use Hypervel\Broadcasting\InteractsWithSockets;
 use Hypervel\Broadcasting\PrivateChannel;
+use Hypervel\Contracts\Broadcasting\HasBroadcastChannel;
 use Hypervel\Contracts\Broadcasting\ShouldBroadcast;
 use Hypervel\Queue\SerializesModels;
 use Hypervel\Support\Collection;
@@ -20,6 +22,8 @@ class BroadcastableModelEventOccurred implements ShouldBroadcast
 
     /**
      * The channels that the event should be broadcast on.
+     *
+     * @var array<int, Channel|HasBroadcastChannel|string>
      */
     protected array $channels = [];
 
@@ -59,8 +63,10 @@ class BroadcastableModelEventOccurred implements ShouldBroadcast
             ? ($this->model->broadcastOn($this->event) ?: []) // @phpstan-ignore method.notFound (provided by BroadcastsEvents on the broadcasting model)
             : $this->channels;
 
+        // Unlike Laravel, wrap any HasBroadcastChannel (not just Model) so non-model
+        // broadcast channel sources accepted by onChannels() and broadcast*() resolve cleanly.
         return (new Collection($channels))
-            ->map(fn ($channel) => $channel instanceof Model ? new PrivateChannel($channel) : $channel)
+            ->map(fn ($channel) => $channel instanceof HasBroadcastChannel ? new PrivateChannel($channel) : $channel)
             ->all();
     }
 
@@ -78,6 +84,8 @@ class BroadcastableModelEventOccurred implements ShouldBroadcast
 
     /**
      * Get the data that should be sent with the broadcasted event.
+     *
+     * @return null|array<string, mixed>
      */
     public function broadcastWith(): ?array
     {
@@ -89,6 +97,7 @@ class BroadcastableModelEventOccurred implements ShouldBroadcast
     /**
      * Manually specify the channels the event should broadcast on.
      *
+     * @param array<int, Channel|HasBroadcastChannel|string> $channels
      * @return $this
      */
     public function onChannels(array $channels): static

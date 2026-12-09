@@ -34,10 +34,13 @@ class AsEnumArrayObject implements Castable
     public static function castUsing(array $arguments): CastsAttributes
     {
         return new class($arguments) implements CastsAttributes {
+            /** @var array{class-string<UnitEnum>} */
             protected array $arguments;
 
             /**
              * Create a new enum array object cast instance.
+             *
+             * @param array{class-string<UnitEnum>} $arguments
              */
             public function __construct(array $arguments)
             {
@@ -46,6 +49,8 @@ class AsEnumArrayObject implements Castable
 
             /**
              * Transform the attribute from the underlying model values.
+             *
+             * @return null|ArrayObject<array-key, UnitEnum>
              */
             public function get(Model $model, string $key, mixed $value, array $attributes): ?ArrayObject
             {
@@ -61,15 +66,18 @@ class AsEnumArrayObject implements Castable
 
                 $enumClass = $this->arguments[0];
 
+                // Use all() instead of Laravel's toArray() so Arrayable enums stay enum instances.
                 return new ArrayObject((new Collection($data))->map(function ($value) use ($enumClass) {
                     return is_subclass_of($enumClass, BackedEnum::class)
                         ? enum_from($enumClass, $value)
                         : constant($enumClass . '::' . $value);
-                })->toArray());
+                })->all());
             }
 
             /**
              * Transform the attribute to its underlying model values.
+             *
+             * @return array<string, null|string>
              */
             public function set(Model $model, string $key, mixed $value, array $attributes): array
             {
@@ -114,6 +122,9 @@ class AsEnumArrayObject implements Castable
 
             /**
              * Serialize the attribute for an array or JSON response.
+             *
+             * @param array<string, mixed> $attributes
+             * @return array<array-key, int|string>
              */
             public function serialize(Model $model, string $key, mixed $value, array $attributes): array
             {

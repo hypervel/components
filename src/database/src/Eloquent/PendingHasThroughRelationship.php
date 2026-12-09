@@ -114,6 +114,8 @@ class PendingHasThroughRelationship
     /**
      * Handle dynamic method calls into the model.
      *
+     * @param array<array-key, mixed> $parameters
+     *
      * @throws BadMethodCallException
      */
     public function __call(string $method, array $parameters): mixed

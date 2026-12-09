@@ -106,6 +106,10 @@ use function strtolower;
 use function substr;
 use function ucfirst;
 
+/**
+ * @implements Arrayable<array<string, mixed>>
+ * @implements ArrayAccess<string, mixed>
+ */
 abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToString, HasBroadcastChannel, Jsonable, JsonSerializable, QueueableEntity, Stringable, Transient, UrlRoutable
 {
     use Concerns\HasAttributes;
@@ -283,7 +287,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * The array of global scopes on the model.
      *
-     * @var array<class-string<self>, array<int|string, Closure|Scope>>
+     * @var array<class-string<self>, array<int|string, Closure|Scope<*>>>
      */
     protected static array $globalScopes = [];
 
@@ -312,7 +316,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * The callback that is responsible for handling discarded attribute violations.
      *
-     * @var null|(callable(self, array, MassAssignmentException): mixed)
+     * @var null|(callable(self, array<int, string>, MassAssignmentException): mixed)
      */
     protected static mixed $discardedAttributeViolationCallback = null;
 
@@ -830,7 +834,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * and runs on every discarded-attribute violation across all
      * coroutines.
      *
-     * @param null|(callable(self, array, MassAssignmentException): mixed) $callback
+     * @param null|(callable(self, array<int, string>, MassAssignmentException): mixed) $callback
      */
     #[BootOnly]
     public static function handleDiscardedAttributeViolationUsing(?callable $callback): void
@@ -1068,7 +1072,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Begin querying a model with eager loading.
      *
-     * @param array<array-key, array|(callable(Relation<*, *, *>): mixed)|string>|string $relations
+     * @param array<array-key, array<array-key, mixed>|(callable(Relation<*, *, *>): mixed)|string>|string $relations
      * @return Builder<static>
      */
     public static function with(array|string $relations): Builder
@@ -1081,7 +1085,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Eager load relations on the model.
      *
-     * @param array<array-key, array|(callable(Relation<*, *, *>): mixed)|string>|string $relations
+     * @param array<array-key, array<array-key, mixed>|(callable(Relation<*, *, *>): mixed)|string>|string $relations
      * @return $this
      */
     public function load(array|string $relations): static
@@ -1098,7 +1102,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Eager load relationships on the polymorphic relation of a model.
      *
-     * @param array<array-key, array<array-key, array|(callable(Relation<*, *, *>): mixed)|string>|string> $relations
+     * @param array<array-key, array<array-key, array<array-key, mixed>|(callable(Relation<*, *, *>): mixed)|string>|string> $relations
      * @return $this
      */
     public function loadMorph(string $relation, array $relations): static
@@ -1117,7 +1121,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Eager load relations on the model if they are not already eager loaded.
      *
-     * @param array<array-key, array|(callable(Relation<*, *, *>): mixed)|string>|string $relations
+     * @param array<array-key, array<array-key, mixed>|(callable(Relation<*, *, *>): mixed)|string>|string $relations
      * @return $this
      */
     public function loadMissing(array|string $relations): static
@@ -1676,6 +1680,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * Save the model to the database, ignoring specific unique constraint conflicts.
      *
      * @param array{touch?: null|bool, ...<string, mixed>} $options
+     * @param null|non-empty-array<int, non-empty-string>|non-empty-string $uniqueBy
      *
      * @throws LogicException
      */
@@ -1918,6 +1923,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * Perform a model insert operation, ignoring specific unique constraint conflicts.
      *
      * @param Builder<static> $query
+     * @param null|non-empty-array<int, non-empty-string>|non-empty-string $uniqueBy
      *
      * @throws LogicException
      */
@@ -2013,7 +2019,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Destroy the models for the given IDs.
      *
-     * @param array<int, mixed>|BaseCollection|Collection|int|string $ids
+     * @param array<int, mixed>|BaseCollection<array-key, mixed>|Collection<array-key, *>|int|string $ids
      */
     public static function destroy(Collection|BaseCollection|array|int|string $ids): int
     {
@@ -2125,7 +2131,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      *
      * This method protects developers from running forceDestroy when the trait is missing.
      *
-     * @param array<int, mixed>|BaseCollection|Collection|int|string $ids
+     * @param array<int, mixed>|BaseCollection<array-key, mixed>|Collection<array-key, *>|int|string $ids
      */
     public static function forceDestroy(Collection|BaseCollection|array|int|string $ids): int
     {
@@ -2215,6 +2221,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Get a new query instance without a given scope.
      *
+     * @param Scope<*>|int|string $scope
      * @return Builder<static>
      */
     public function newQueryWithoutScope(Scope|int|string $scope): Builder
@@ -2225,6 +2232,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Get a new query to restore one or more models by their queueable IDs.
      *
+     * @param array<array-key, mixed>|int|string $ids
      * @return Builder<static>
      */
     public function newQueryForRestoration(array|int|string $ids): Builder
@@ -2291,7 +2299,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Apply the given named scope if possible.
      *
-     * @param array<int, mixed> $parameters
+     * @param array<array-key, mixed> $parameters
      */
     public function callNamedScope(string $scope, array $parameters = []): mixed
     {
@@ -2435,7 +2443,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Reload a fresh model instance from the database.
      *
-     * @param array<array-key, array|(callable(Relation<*, *, *>): mixed)|string>|string $with
+     * @param array<array-key, array<array-key, mixed>|(callable(Relation<*, *, *>): mixed)|string>|string $with
      */
     public function fresh(array|string $with = []): ?static
     {
@@ -2686,6 +2694,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
     /**
      * Determine whether an array holds only scalars, nulls and arrays of them, none by reference.
+     *
+     * @param array<array-key, mixed> $values
      */
     protected static function holdsOnlyValues(array $values): bool
     {

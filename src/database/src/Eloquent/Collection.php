@@ -377,6 +377,7 @@ class Collection extends BaseCollection implements QueueableCollection
      * Load a relationship path if it is not already eager loaded.
      *
      * @param Collection<int, TModel> $models
+     * @param array<int, array<string, callable|string>> $path
      */
     protected function loadMissingRelation(self $models, array $path): void
     {

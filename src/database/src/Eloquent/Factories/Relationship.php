@@ -14,6 +14,8 @@ class Relationship
 {
     /**
      * The related factory instance.
+     *
+     * @var Factory<*>
      */
     protected Factory $factory;
 
@@ -24,6 +26,8 @@ class Relationship
 
     /**
      * Create a new child relationship instance.
+     *
+     * @param Factory<*> $factory
      */
     public function __construct(Factory $factory, string $relationship)
     {
@@ -56,6 +60,8 @@ class Relationship
 
     /**
      * Specify the model instances to always use when creating relationships.
+     *
+     * @param Collection<array-key, mixed> $recycle
      */
     public function recycle(Collection $recycle): static
     {

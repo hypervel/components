@@ -72,7 +72,7 @@ class AsVector implements Castable
             /**
              * Transform the attribute to its underlying model values.
              *
-             * @return array<string, null|Expression|string>
+             * @return array<string, null|Expression<string>|string>
              *
              * @throws InvalidArgumentException
              * @throws JsonException
