@@ -38,6 +38,8 @@ class PostgresConnector extends Connector implements ConnectorInterface
      * parameterized queries via PQexecParams: one round trip, no named
      * statements on the server (so transaction poolers work), and server-side
      * parameter type inference.
+     *
+     * @var array<int, mixed>
      */
     protected array $options = [
         PDO::ATTR_CASE => PDO::CASE_NATURAL,
@@ -73,6 +75,9 @@ class PostgresConnector extends Connector implements ConnectorInterface
 
     /**
      * Get the PDO options based on the configuration.
+     *
+     * @param array<string, mixed> $config
+     * @return array<int, mixed>
      */
     public function getOptions(array $config): array
     {
@@ -88,6 +93,8 @@ class PostgresConnector extends Connector implements ConnectorInterface
 
     /**
      * Create a DSN string from a configuration.
+     *
+     * @param array<string, mixed> $config
      */
     protected function getDsn(array $config): string
     {
@@ -132,6 +139,8 @@ class PostgresConnector extends Connector implements ConnectorInterface
 
     /**
      * Add the server options to the DSN.
+     *
+     * @param array<string, mixed> $config
      */
     protected function addServerOptions(string $dsn, array $config): string
     {
@@ -189,6 +198,8 @@ class PostgresConnector extends Connector implements ConnectorInterface
 
     /**
      * Add the SSL options to the DSN.
+     *
+     * @param array<string, mixed> $config
      */
     protected function addSslOptions(string $dsn, array $config): string
     {
@@ -203,6 +214,8 @@ class PostgresConnector extends Connector implements ConnectorInterface
 
     /**
      * Add the keepalive options to the DSN.
+     *
+     * @param array<string, mixed> $config
      */
     protected function addKeepaliveOptions(string $dsn, array $config): string
     {
@@ -217,6 +230,8 @@ class PostgresConnector extends Connector implements ConnectorInterface
 
     /**
      * Format the search path as a quoted identifier list.
+     *
+     * @param array<array-key, string> $searchPath
      */
     protected function quoteSearchPath(array $searchPath): string
     {

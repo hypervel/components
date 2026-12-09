@@ -6,6 +6,7 @@ namespace Hypervel\Database\Schema;
 
 use BadMethodCallException;
 use Closure;
+use Hypervel\Contracts\Database\Query\Expression as ExpressionContract;
 use Hypervel\Database\Connection;
 use Hypervel\Database\Eloquent\Concerns\HasUlids;
 use Hypervel\Database\Eloquent\Model;
@@ -18,6 +19,7 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Fluent;
 use Hypervel\Support\Traits\Macroable;
 use InvalidArgumentException;
+use UnitEnum;
 
 use function array_filter;
 use function array_find_key;
@@ -77,7 +79,7 @@ class Blueprint
     /**
      * The commands that should be run for the table.
      *
-     * @var list<Fluent>
+     * @var list<Fluent<string, mixed>>
      */
     protected array $commands = [];
 
@@ -144,6 +146,8 @@ class Blueprint
 
     /**
      * Get the raw SQL statements for the blueprint.
+     *
+     * @return list<string>
      */
     public function toSql(): array
     {
@@ -293,7 +297,7 @@ class Blueprint
     /**
      * Place generated ALTER indexes after their owning columns.
      *
-     * @param list<array{column: ColumnDefinition, command: Fluent}> $generatedIndexes
+     * @param list<array{column: ColumnDefinition, command: Fluent<string, mixed>}> $generatedIndexes
      */
     private function placeGeneratedIndexesAfterColumns(array $generatedIndexes): void
     {
@@ -417,6 +421,8 @@ class Blueprint
 
     /**
      * Indicate that the table needs to be created.
+     *
+     * @return Fluent<string, mixed>
      */
     public function create(): Fluent
     {
@@ -475,6 +481,8 @@ class Blueprint
 
     /**
      * Indicate that the table should be dropped.
+     *
+     * @return Fluent<string, mixed>
      */
     public function drop(): Fluent
     {
@@ -483,6 +491,8 @@ class Blueprint
 
     /**
      * Indicate that the table should be dropped if it exists.
+     *
+     * @return Fluent<string, mixed>
      */
     public function dropIfExists(): Fluent
     {
@@ -491,6 +501,9 @@ class Blueprint
 
     /**
      * Indicate that the given columns should be dropped.
+     *
+     * @param array<int, string>|string $columns
+     * @return Fluent<string, mixed>
      */
     public function dropColumn(array|string $columns): Fluent
     {
@@ -501,6 +514,8 @@ class Blueprint
 
     /**
      * Indicate that the given columns should be renamed.
+     *
+     * @return Fluent<string, mixed>
      */
     public function renameColumn(string $from, string $to): Fluent
     {
@@ -509,6 +524,9 @@ class Blueprint
 
     /**
      * Indicate that the given primary key should be dropped.
+     *
+     * @param null|array<int, string>|string $index
+     * @return Fluent<string, mixed>
      */
     public function dropPrimary(array|string|null $index = null): Fluent
     {
@@ -517,6 +535,9 @@ class Blueprint
 
     /**
      * Indicate that the given unique key should be dropped.
+     *
+     * @param array<int, string>|string $index
+     * @return Fluent<string, mixed>
      */
     public function dropUnique(array|string $index): Fluent
     {
@@ -525,6 +546,9 @@ class Blueprint
 
     /**
      * Indicate that the given index should be dropped.
+     *
+     * @param array<int, string>|string $index
+     * @return Fluent<string, mixed>
      */
     public function dropIndex(array|string $index): Fluent
     {
@@ -533,6 +557,9 @@ class Blueprint
 
     /**
      * Indicate that the given fulltext index should be dropped.
+     *
+     * @param array<int, string>|string $index
+     * @return Fluent<string, mixed>
      */
     public function dropFullText(array|string $index): Fluent
     {
@@ -541,6 +568,9 @@ class Blueprint
 
     /**
      * Indicate that the given spatial index should be dropped.
+     *
+     * @param array<int, string>|string $index
+     * @return Fluent<string, mixed>
      */
     public function dropSpatialIndex(array|string $index): Fluent
     {
@@ -549,6 +579,9 @@ class Blueprint
 
     /**
      * Indicate that the given vector index should be dropped.
+     *
+     * @param array<int, string>|string $index
+     * @return Fluent<string, mixed>
      */
     public function dropVectorIndex(array|string $index): Fluent
     {
@@ -557,6 +590,9 @@ class Blueprint
 
     /**
      * Indicate that the given foreign key should be dropped.
+     *
+     * @param array<int, string>|string $index
+     * @return Fluent<string, mixed>
      */
     public function dropForeign(array|string $index, ?string $name = null): Fluent
     {
@@ -573,6 +609,8 @@ class Blueprint
 
     /**
      * Indicate that the given column and foreign key should be dropped.
+     *
+     * @return Fluent<string, mixed>
      */
     public function dropConstrainedForeignId(string $column): Fluent
     {
@@ -583,6 +621,8 @@ class Blueprint
 
     /**
      * Indicate that the given foreign key should be dropped.
+     *
+     * @return Fluent<string, mixed>
      */
     public function dropForeignIdFor(Model|string $model, ?string $column = null): Fluent
     {
@@ -595,6 +635,8 @@ class Blueprint
 
     /**
      * Indicate that the given foreign key should be dropped.
+     *
+     * @return Fluent<string, mixed>
      */
     public function dropConstrainedForeignIdFor(Model|string $model, ?string $column = null): Fluent
     {
@@ -607,6 +649,8 @@ class Blueprint
 
     /**
      * Indicate that the given indexes should be renamed.
+     *
+     * @return Fluent<string, mixed>
      */
     public function renameIndex(string $from, string $to): Fluent
     {
@@ -669,6 +713,8 @@ class Blueprint
 
     /**
      * Rename the table to a given name.
+     *
+     * @return Fluent<string, mixed>
      */
     public function rename(string $to): Fluent
     {
@@ -677,6 +723,8 @@ class Blueprint
 
     /**
      * Specify the primary key(s) for the table.
+     *
+     * @param array<int, ExpressionContract|string>|string $columns
      */
     public function primary(array|string $columns, ?string $name = null, ?string $algorithm = null): IndexDefinition
     {
@@ -685,6 +733,8 @@ class Blueprint
 
     /**
      * Specify a unique index for the table.
+     *
+     * @param array<int, ExpressionContract|string>|string $columns
      */
     public function unique(array|string $columns, ?string $name = null, ?string $algorithm = null): IndexDefinition
     {
@@ -693,6 +743,8 @@ class Blueprint
 
     /**
      * Specify an index for the table.
+     *
+     * @param array<int, ExpressionContract|string>|string $columns
      */
     public function index(array|string $columns, ?string $name = null, ?string $algorithm = null): IndexDefinition
     {
@@ -701,6 +753,8 @@ class Blueprint
 
     /**
      * Specify a fulltext index for the table.
+     *
+     * @param array<int, ExpressionContract|string>|string $columns
      */
     public function fullText(array|string $columns, ?string $name = null, ?string $algorithm = null): IndexDefinition
     {
@@ -709,6 +763,8 @@ class Blueprint
 
     /**
      * Specify a spatial index for the table.
+     *
+     * @param array<int, ExpressionContract|string>|string $columns
      */
     public function spatialIndex(array|string $columns, ?string $name = null, ?string $operatorClass = null): IndexDefinition
     {
@@ -737,6 +793,8 @@ class Blueprint
 
     /**
      * Specify a foreign key for the table.
+     *
+     * @param array<int, string>|string $columns
      */
     public function foreign(array|string $columns, ?string $name = null): ForeignKeyDefinition
     {
@@ -1102,6 +1160,7 @@ class Blueprint
     /**
      * Create a new enum column on the table.
      *
+     * @param array<int, string|UnitEnum> $allowed
      * @return TColumnDefinition
      */
     public function enum(string $column, array $allowed): ColumnDefinition
@@ -1114,6 +1173,7 @@ class Blueprint
     /**
      * Create a new set column on the table.
      *
+     * @param array<int, string> $allowed
      * @return TColumnDefinition
      */
     public function set(string $column, array $allowed): ColumnDefinition
@@ -1603,6 +1663,8 @@ class Blueprint
 
     /**
      * Add a comment to the table.
+     *
+     * @return Fluent<string, mixed>
      */
     public function comment(string $comment): Fluent
     {
@@ -1611,6 +1673,8 @@ class Blueprint
 
     /**
      * Create a new index command on the blueprint.
+     *
+     * @param array<int, ExpressionContract|string>|string $columns
      */
     protected function indexCommand(string $type, array|string $columns, ?string $index, ?string $algorithm = null, ?string $operatorClass = null): IndexDefinition
     {
@@ -1630,6 +1694,9 @@ class Blueprint
 
     /**
      * Create a new drop index command on the blueprint.
+     *
+     * @param null|array<int, string>|string $index
+     * @return Fluent<string, mixed>
      */
     protected function dropIndexCommand(string $command, string $type, array|string|null $index): Fluent
     {
@@ -1647,6 +1714,8 @@ class Blueprint
 
     /**
      * Create a default index name for the table.
+     *
+     * @param array<int, string> $columns
      */
     protected function createIndexName(string $type, array $columns): string
     {
@@ -1666,6 +1735,7 @@ class Blueprint
     /**
      * Add a new column to the blueprint.
      *
+     * @param array<string, mixed> $parameters
      * @return TColumnDefinition
      */
     public function addColumn(string $type, string $name, array $parameters = []): ColumnDefinition
@@ -1678,6 +1748,7 @@ class Blueprint
     /**
      * Create a new column definition.
      *
+     * @param array<string, mixed> $attributes
      * @return TColumnDefinition
      */
     protected function newColumnDefinition(array $attributes): ColumnDefinition
@@ -1704,7 +1775,6 @@ class Blueprint
         if ($this->after) {
             $definition->after($this->after);
 
-            // @phpstan-ignore property.notFound (name is a Fluent attribute set when column is created)
             $this->after = $definition->name;
         }
 
@@ -1747,6 +1817,9 @@ class Blueprint
 
     /**
      * Add a new command to the blueprint.
+     *
+     * @param array<string, mixed> $parameters
+     * @return Fluent<string, mixed>
      */
     protected function addCommand(string $name, array $parameters = []): Fluent
     {
@@ -1756,7 +1829,7 @@ class Blueprint
     /**
      * Add a new command definition to the blueprint.
      *
-     * @template TCommandDefinition of Fluent
+     * @template TCommandDefinition of Fluent<string, mixed>
      *
      * @param TCommandDefinition $definition
      * @return TCommandDefinition
@@ -1770,6 +1843,9 @@ class Blueprint
 
     /**
      * Create a new Fluent command.
+     *
+     * @param array<string, mixed> $parameters
+     * @return Fluent<string, mixed>
      */
     protected function createCommand(string $name, array $parameters = []): Fluent
     {
@@ -1808,7 +1884,7 @@ class Blueprint
     /**
      * Get the commands on the blueprint.
      *
-     * @return Fluent[]
+     * @return list<Fluent<string, mixed>>
      */
     public function getCommands(): array
     {

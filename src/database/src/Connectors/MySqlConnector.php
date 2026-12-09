@@ -23,6 +23,8 @@ class MySqlConnector extends Connector implements ConnectorInterface
      * Unlike Laravel, prepares are emulated: a prepared query is run once and discarded,
      * so a server-side prepare only adds a round trip. Emulation would also let one prepared
      * query carry several statements, so that is turned off as well.
+     *
+     * @var array<int, mixed>
      */
     protected array $options = [
         PDO::ATTR_CASE => PDO::CASE_NATURAL,
@@ -65,6 +67,9 @@ class MySqlConnector extends Connector implements ConnectorInterface
 
     /**
      * Get the PDO options based on the configuration.
+     *
+     * @param array<string, mixed> $config
+     * @return array<int, mixed>
      */
     public function getOptions(array $config): array
     {
@@ -82,6 +87,8 @@ class MySqlConnector extends Connector implements ConnectorInterface
      * Create a DSN string from a configuration.
      *
      * Chooses socket or host/port based on the 'unix_socket' config value.
+     *
+     * @param array<string, mixed> $config
      */
     protected function getDsn(array $config): string
     {
@@ -92,6 +99,8 @@ class MySqlConnector extends Connector implements ConnectorInterface
 
     /**
      * Determine if the given configuration array has a UNIX socket value.
+     *
+     * @param array<string, mixed> $config
      */
     protected function hasSocket(array $config): bool
     {
@@ -100,6 +109,8 @@ class MySqlConnector extends Connector implements ConnectorInterface
 
     /**
      * Get the DSN string for a socket configuration.
+     *
+     * @param array<string, mixed> $config
      */
     protected function getSocketDsn(array $config): string
     {
@@ -108,6 +119,8 @@ class MySqlConnector extends Connector implements ConnectorInterface
 
     /**
      * Get the DSN string for a host / port configuration.
+     *
+     * @param array<string, mixed> $config
      */
     protected function getHostDsn(array $config): string
     {
@@ -121,6 +134,8 @@ class MySqlConnector extends Connector implements ConnectorInterface
      *
      * With emulated prepares the client escapes bound strings itself, and it only knows
      * a character set given here: one set later with SET NAMES is known to the server alone.
+     *
+     * @param array<string, mixed> $config
      */
     protected function getCharsetDsn(array $config): string
     {
@@ -129,6 +144,8 @@ class MySqlConnector extends Connector implements ConnectorInterface
 
     /**
      * Configure the given PDO connection.
+     *
+     * @param array<string, mixed> $config
      */
     protected function configureConnection(PDO $connection, array $config): void
     {
@@ -170,6 +187,8 @@ class MySqlConnector extends Connector implements ConnectorInterface
 
     /**
      * Get the sql_mode value.
+     *
+     * @param array<string, mixed> $config
      *
      * @throws InvalidArgumentException
      */

@@ -228,6 +228,8 @@ class DatabaseManager implements ConnectionResolverInterface
     /**
      * Build a database connection instance from the given configuration.
      *
+     * @param array<string, mixed> $config
+     *
      * @throws RuntimeException Always - dynamic connections not supported in Hypervel
      */
     #[Unsupported('Configure every connection in config/database.php.')]
@@ -241,6 +243,8 @@ class DatabaseManager implements ConnectionResolverInterface
 
     /**
      * Get a database connection instance from the given configuration.
+     *
+     * @param array<string, mixed> $config
      *
      * @throws RuntimeException Always - dynamic connections not supported in Hypervel
      */
@@ -271,13 +275,15 @@ class DatabaseManager implements ConnectionResolverInterface
     /**
      * Get the configuration for a connection.
      *
+     * @return array<string, mixed>
+     *
      * @throws InvalidArgumentException
      */
     protected function configuration(ConnectionName|string $name): array
     {
         $connectionName = is_string($name) ? ConnectionName::parse($name) : $name;
 
-        /** @var array<string, array> $connections */
+        /** @var array<string, array<string, mixed>> $connections */
         $connections = $this->app->make('config')->array('database.connections', []);
 
         $config = Arr::get($connections, $connectionName->base);
@@ -938,6 +944,8 @@ class DatabaseManager implements ConnectionResolverInterface
 
     /**
      * Dynamically pass methods to the default connection.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

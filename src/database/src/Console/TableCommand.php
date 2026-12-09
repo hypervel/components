@@ -108,6 +108,8 @@ class TableCommand extends DatabaseInspectionCommand
 
     /**
      * Get the information regarding the table's columns.
+     *
+     * @return Collection<int, array{column: string, attributes: Collection<int, string>, default: mixed, type: string}>
      */
     protected function columns(Builder $schema, string $table): Collection
     {
@@ -121,6 +123,9 @@ class TableCommand extends DatabaseInspectionCommand
 
     /**
      * Get the attributes for a table column.
+     *
+     * @param array{type_name: string, generation: null|array{type: null|string, expression: null|string}, auto_increment: bool, nullable: bool, collation: null|string, ...} $column
+     * @return Collection<int, string>
      */
     protected function getAttributesForColumn(array $column): Collection
     {
@@ -135,6 +140,8 @@ class TableCommand extends DatabaseInspectionCommand
 
     /**
      * Get the information regarding the table's indexes.
+     *
+     * @return Collection<int, array{name: string, columns: Collection<int, string>, key_columns: Collection<int, null|string>, attributes: Collection<int, string>}>
      */
     protected function indexes(Builder $schema, string $table): Collection
     {
@@ -148,6 +155,9 @@ class TableCommand extends DatabaseInspectionCommand
 
     /**
      * Get the attributes for a table index.
+     *
+     * @param array{type: null|string, key_columns: list<null|string>, unique: bool, primary: bool, partial: bool, ...} $index
+     * @return Collection<int, string>
      */
     protected function getAttributesForIndex(array $index): Collection
     {
@@ -162,6 +172,8 @@ class TableCommand extends DatabaseInspectionCommand
 
     /**
      * Get the information regarding the table's foreign keys.
+     *
+     * @return Collection<int, array{name: null|string, columns: Collection<int, string>, foreign_schema: null|string, foreign_table: string, foreign_columns: Collection<int, string>, on_update: null|string, on_delete: null|string}>
      */
     protected function foreignKeys(Builder $schema, string $table): Collection
     {
@@ -178,6 +190,8 @@ class TableCommand extends DatabaseInspectionCommand
 
     /**
      * Render the table information.
+     *
+     * @param array<string, mixed> $data
      */
     protected function display(array $data): void
     {
@@ -186,6 +200,8 @@ class TableCommand extends DatabaseInspectionCommand
 
     /**
      * Render the table information as JSON.
+     *
+     * @param array<string, mixed> $data
      */
     protected function displayJson(array $data): void
     {
@@ -195,6 +211,8 @@ class TableCommand extends DatabaseInspectionCommand
 
     /**
      * Render the table information formatted for the CLI.
+     *
+     * @param array<string, mixed> $data
      */
     protected function displayForCli(array $data): void
     {

@@ -69,6 +69,8 @@ class ShowCommand extends DatabaseInspectionCommand
 
     /**
      * Get information regarding the tables within the database.
+     *
+     * @return Collection<int, array{table: string, schema: null|string, schema_qualified_name: string, size: null|int, rows: null|int, engine: null|string, collation: null|string, comment: null|string}>
      */
     protected function tables(ConnectionInterface $connection, Builder $schema): Collection
     {
@@ -88,6 +90,8 @@ class ShowCommand extends DatabaseInspectionCommand
 
     /**
      * Get information regarding the views within the database.
+     *
+     * @return Collection<int, array{view: string, schema: null|string, rows: int}>
      */
     protected function views(ConnectionInterface $connection, Builder $schema): Collection
     {
@@ -101,6 +105,8 @@ class ShowCommand extends DatabaseInspectionCommand
 
     /**
      * Get information regarding the user-defined types within the database.
+     *
+     * @return Collection<int, array{name: string, schema: string, type: string, category: string}>
      */
     protected function types(ConnectionInterface $connection, Builder $schema): Collection
     {
@@ -115,6 +121,8 @@ class ShowCommand extends DatabaseInspectionCommand
 
     /**
      * Render the database information.
+     *
+     * @param array<string, mixed> $data
      */
     protected function display(array $data): void
     {
@@ -123,6 +131,8 @@ class ShowCommand extends DatabaseInspectionCommand
 
     /**
      * Render the database information as JSON.
+     *
+     * @param array<string, mixed> $data
      */
     protected function displayJson(array $data): void
     {
@@ -132,6 +142,8 @@ class ShowCommand extends DatabaseInspectionCommand
 
     /**
      * Render the database information formatted for the CLI.
+     *
+     * @param array<string, mixed> $data
      */
     protected function displayForCli(array $data): void
     {

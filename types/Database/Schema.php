@@ -115,7 +115,7 @@ class CustomBlueprint extends Blueprint
     /**
      * Create a new column definition.
      *
-     * @param array<array-key, mixed> $attributes
+     * @param array<string, mixed> $attributes
      */
     protected function newColumnDefinition(array $attributes): CustomColumnDefinition
     {

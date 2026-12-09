@@ -45,6 +45,11 @@ use function sprintf;
  */
 class DatabasePool extends ConnectionPool
 {
+    /**
+     * The database pool configuration.
+     *
+     * @var array<string, mixed>
+     */
     protected array $config;
 
     protected bool $usesSessionLeases;
@@ -238,6 +243,8 @@ class DatabasePool extends ConnectionPool
 
     /**
      * Determine whether endpoints can share a logical connection without bypassing extensions.
+     *
+     * @param array<string, mixed> $config
      */
     protected function supportsSessionLeases(ConnectionFactory $factory, ConnectionName $name, array $config, bool $allowExtensions = false): bool
     {
@@ -272,6 +279,8 @@ class DatabasePool extends ConnectionPool
 
     /**
      * Determine whether the role receiving this pool's writes can select different servers.
+     *
+     * @param array<string, mixed> $config
      */
     protected function writesReachDifferentServers(ConnectionFactory $factory, ConnectionName $name, array $config): bool
     {
@@ -306,6 +315,7 @@ class DatabasePool extends ConnectionPool
     /**
      * Get the role used by every operation on this pool's connections.
      *
+     * @param array<string, mixed> $config
      * @return 'read'|'write'
      */
     protected function connectionRole(ConnectionFactory $factory, ConnectionName $name, array $config): string
@@ -317,6 +327,7 @@ class DatabasePool extends ConnectionPool
      * Get the merged endpoint configuration of each record a role may select.
      *
      * @param 'read'|'write' $role
+     * @param array<string, mixed> $config
      * @return list<array<string, mixed>>
      */
     protected function roleEndpoints(ConnectionFactory $factory, string $role, array $config): array
@@ -376,6 +387,8 @@ class DatabasePool extends ConnectionPool
 
     /**
      * Check if this pool is for an in-memory SQLite database.
+     *
+     * @param array<string, mixed> $config
      */
     protected function isInMemorySqlite(array $config): bool
     {
@@ -390,6 +403,9 @@ class DatabasePool extends ConnectionPool
 
     /**
      * Resolve consistent pool settings without choosing a physical read endpoint.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
      */
     protected function readPoolConfig(ConnectionFactory $factory, ConnectionName $name, array $config): array
     {
@@ -417,6 +433,8 @@ class DatabasePool extends ConnectionPool
 
     /**
      * Ensure a derived read pool does not point at an in-memory SQLite database.
+     *
+     * @param array<string, mixed> $config
      */
     protected function ensureNotDerivedInMemorySqlitePool(ConnectionName $name, array $config): void
     {

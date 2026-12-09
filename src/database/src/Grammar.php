@@ -196,6 +196,8 @@ abstract class Grammar
 
     /**
      * Create query parameter place-holders for an array.
+     *
+     * @param array<array-key, mixed> $values
      */
     public function parameterize(array $values): string
     {

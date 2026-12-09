@@ -65,6 +65,8 @@ class PooledConnection implements PoolConnection
 
     /**
      * Create a new pooled connection instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(
         protected Container $container,

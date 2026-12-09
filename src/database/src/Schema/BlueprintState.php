@@ -198,6 +198,8 @@ class BlueprintState
 
     /**
      * Update the blueprint's state.
+     *
+     * @param Fluent<string, *> $command
      */
     public function update(Fluent $command): void
     {

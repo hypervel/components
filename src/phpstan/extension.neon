@@ -4,6 +4,7 @@ attributeServicesDirectories:
 parameters:
     universalObjectCratesClasses:
         - Hypervel\Http\Request
+        - Hypervel\Support\Fluent
         - Hypervel\Support\Optional
     # abort() and dd() declare native never returns, so they need no earlyTerminatingFunctionCalls entries.
     mixinExcludeClasses:

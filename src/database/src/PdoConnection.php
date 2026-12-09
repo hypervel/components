@@ -83,6 +83,7 @@ class PdoConnection extends Connection
      * Create a new PDO database connection instance.
      *
      * @param (Closure(): PDO)|PDO $pdo
+     * @param array<string, mixed> $config
      */
     public function __construct(PDO|Closure $pdo, string $database = '', string $tablePrefix = '', array $config = [])
     {
@@ -118,6 +119,10 @@ class PdoConnection extends Connection
 
     /**
      * Run a select statement against the database and return all of the result sets.
+     *
+     * @param array<array-key, mixed> $bindings
+     * @param array<array-key, mixed> $fetchUsing
+     * @return list<array<array-key, mixed>>
      */
     public function selectResultSets(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): array
     {
@@ -298,6 +303,8 @@ class PdoConnection extends Connection
 
     /**
      * Bind values to their parameters in the given statement.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     public function bindValues(PDOStatement $statement, array $bindings): void
     {
@@ -766,6 +773,7 @@ class PdoConnection extends Connection
     /**
      * Set the read PDO connection configuration.
      *
+     * @param array<string, mixed> $config
      * @return $this
      */
     public function setReadPdoConfig(array $config): static

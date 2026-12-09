@@ -345,7 +345,7 @@ class Migrator
      * @param object{migration: string}[] $migrations
      * @param string|string[] $paths
      * @param array<string, mixed> $options
-     * @return string[]
+     * @return list<string>
      */
     protected function rollbackMigrations(array $migrations, array|string $paths, array $options): array
     {
@@ -391,6 +391,7 @@ class Migrator
      * Rolls all of the currently applied migrations back.
      *
      * @param string|string[] $paths
+     * @return list<string>
      */
     public function reset(array|string $paths = [], bool $pretend = false): array
     {
@@ -415,6 +416,7 @@ class Migrator
      *
      * @param string[] $migrations
      * @param string[] $paths
+     * @return list<string>
      */
     protected function resetMigrations(array $migrations, array $paths, bool $pretend = false): array
     {
@@ -525,6 +527,8 @@ class Migrator
 
     /**
      * Get all of the queries that would be run for a migration.
+     *
+     * @return list<array{query: string, bindings: array<array-key, mixed>, time: null|float, readWriteType: null|'read'|'write'}>
      */
     protected function getQueries(object $migration, string $method): array
     {
@@ -613,6 +617,7 @@ class Migrator
     /**
      * Get the distinct connections declared by the migrations at the given paths.
      *
+     * @param array<array-key, string>|string $paths
      * @return list<string>
      */
     public function getMigrationConnections(
@@ -654,6 +659,7 @@ class Migrator
     /**
      * Get all of the migration files in a given path.
      *
+     * @param array<array-key, string>|string $paths
      * @return array<string, string>
      */
     public function getMigrationFiles(array|string $paths): array

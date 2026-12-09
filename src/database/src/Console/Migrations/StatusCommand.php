@@ -100,6 +100,10 @@ class StatusCommand extends BaseCommand
 
     /**
      * Get the status for the given run migrations.
+     *
+     * @param array<int, string> $ran
+     * @param array<string, int> $batches
+     * @return Collection<string, array{string, string}>
      */
     protected function getStatusFor(array $ran, array $batches): Collection
     {
@@ -125,6 +129,8 @@ class StatusCommand extends BaseCommand
 
     /**
      * Get an array of all of the migration files.
+     *
+     * @return array<string, string>
      */
     protected function getAllMigrationFiles(): array
     {

@@ -339,6 +339,8 @@ class Builder
 
     /**
      * Execute a table builder callback if the given table has a given index.
+     *
+     * @param array<int, string>|string $index
      */
     public function whenTableHasIndex(string $table, array|string $index, Closure $callback, ?string $type = null): void
     {
@@ -349,6 +351,8 @@ class Builder
 
     /**
      * Execute a table builder callback if the given table doesn't have a given index.
+     *
+     * @param array<int, string>|string $index
      */
     public function whenTableDoesntHaveIndex(string $table, array|string $index, Closure $callback, ?string $type = null): void
     {
@@ -471,6 +475,8 @@ class Builder
 
     /**
      * Determine if the given table has a given index.
+     *
+     * @param array<int, string>|string $index
      */
     public function hasIndex(string $table, array|string $index, ?string $type = null): bool
     {
@@ -494,6 +500,8 @@ class Builder
 
     /**
      * Determine if the table has a given foreign key.
+     *
+     * @param array<int, string>|string $foreignKey
      */
     public function hasForeignKey(string $table, array|string $foreignKey): bool
     {
@@ -904,6 +912,8 @@ class Builder
 
     /**
      * Read schema metadata from the same write connection that migrations mutate.
+     *
+     * @return array<array-key, mixed>
      */
     protected function selectMetadata(string $query): array
     {

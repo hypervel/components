@@ -16,6 +16,8 @@ use Hypervel\Support\Fluent;
  * @method $this onDelete(string $action) Add an ON DELETE action
  * @method $this onUpdate(string $action) Add an ON UPDATE action
  * @method $this references(string|string[] $columns) Specify the referenced column(s)
+ *
+ * @extends Fluent<string, mixed>
  */
 class ForeignKeyDefinition extends Fluent
 {

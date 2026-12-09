@@ -18,7 +18,7 @@ use function substr;
  * read are kept, so a parser can look behind the current one or rewind. Source
  * skipped by skipGroup() or skipRest() is never read, so it cannot be replayed.
  *
- * @template-covariant TLexer of Lexer
+ * @template-covariant TLexer of Lexer = Lexer
  *
  * @internal
  */

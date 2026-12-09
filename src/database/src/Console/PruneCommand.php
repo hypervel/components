@@ -106,6 +106,8 @@ class PruneCommand extends Command
     /**
      * Determine the models that should be pruned.
      *
+     * @return Collection<int, class-string>
+     *
      * @throws InvalidArgumentException
      */
     protected function models(): Collection
@@ -177,6 +179,8 @@ class PruneCommand extends Command
 
     /**
      * Determine if the given model is prunable.
+     *
+     * @phpstan-assert-if-true class-string<Model> $model
      */
     protected function isPrunable(string $model): bool
     {
