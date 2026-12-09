@@ -203,6 +203,8 @@ class ProcessPool implements Countable
 
     /**
      * Get the processes that are still terminating.
+     *
+     * @return Collection<int, array{process: WorkerProcess, terminatedAt: CarbonImmutable}>
      */
     public function terminatingProcesses(): Collection
     {
@@ -241,6 +243,8 @@ class ProcessPool implements Countable
 
     /**
      * Get all of the current processes as a collection.
+     *
+     * @return Collection<int, WorkerProcess>
      */
     public function processes(): Collection
     {
@@ -249,6 +253,8 @@ class ProcessPool implements Countable
 
     /**
      * Get all of the current running processes as a collection.
+     *
+     * @return Collection<int, WorkerProcess>
      */
     public function runningProcesses(): Collection
     {

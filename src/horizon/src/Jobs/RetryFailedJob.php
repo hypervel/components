@@ -70,6 +70,8 @@ class RetryFailedJob
 
     /**
      * Prepare the timeout.
+     *
+     * @param array<string, mixed> $payload
      */
     protected function prepareNewTimeout(array $payload): ?int
     {

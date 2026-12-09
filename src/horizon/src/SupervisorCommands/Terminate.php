@@ -10,6 +10,8 @@ class Terminate
 {
     /**
      * Process the command.
+     *
+     * @param array{status?: int, ...} $options
      */
     public function process(Terminable $terminable, array $options): void
     {

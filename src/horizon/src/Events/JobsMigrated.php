@@ -22,11 +22,15 @@ class JobsMigrated
 
     /**
      * The job payloads that were migrated.
+     *
+     * @var Collection<int, JobPayload>
      */
     public Collection $payloads;
 
     /**
      * Create a new event instance.
+     *
+     * @param array<int, string> $payloads
      */
     public function __construct(array $payloads)
     {

@@ -11,6 +11,8 @@ class Stopwatch
 {
     /**
      * All of the current timers.
+     *
+     * @var array<array-key, float>
      */
     public array $timers = [];
 

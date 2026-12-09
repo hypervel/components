@@ -190,6 +190,8 @@ class WorkerProcess
 
     /**
      * Pass on method calls to the underlying process.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

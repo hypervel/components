@@ -27,6 +27,8 @@ trait ListensForSignals
 
     /**
      * The pending signals that need to be processed.
+     *
+     * @var array<string, string>
      */
     protected array $pendingSignals = [];
 

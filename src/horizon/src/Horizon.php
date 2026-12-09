@@ -46,6 +46,8 @@ class Horizon
 
     /**
      * The database configuration methods.
+     *
+     * @var array<int, string>
      */
     public static array $databases = [
         'Jobs', 'Supervisors', 'CommandQueue', 'Tags',
@@ -166,6 +168,8 @@ class Horizon
 
     /**
      * Get the default JavaScript variables for Horizon.
+     *
+     * @return array{path: string, proxy_path: string}
      */
     public static function scriptVariables(): array
     {
