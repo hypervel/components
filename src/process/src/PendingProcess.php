@@ -73,7 +73,7 @@ class PendingProcess
     /**
      * The standard input data that should be piped into the command.
      *
-     * @var null|bool|float|int|resource|string|Traversable
+     * @var null|bool|float|int|resource|string|Traversable<mixed, mixed>
      */
     public mixed $input = null;
 
@@ -112,6 +112,7 @@ class PendingProcess
     /**
      * Specify the command that will invoke the process.
      *
+     * @param array<array-key, string>|string $command
      * @return $this
      */
     public function command(array|string $command): static
@@ -185,7 +186,7 @@ class PendingProcess
     /**
      * Set the standard input that should be provided when invoking the process.
      *
-     * @param null|bool|float|int|resource|string|Traversable $input
+     * @param null|bool|float|int|resource|string|Traversable<mixed, mixed> $input
      * @return $this
      */
     public function input(mixed $input): static
@@ -235,6 +236,8 @@ class PendingProcess
     /**
      * Run the process.
      *
+     * @param null|array<array-key, string>|string $command
+     *
      * @throws ProcessTimedOutException
      * @throws RuntimeException
      */
@@ -268,6 +271,8 @@ class PendingProcess
      *
      * Start the process in the coroutine that will wait for it. It is stopped when that
      * coroutine exits, unless the create_new_console option explicitly detaches it.
+     *
+     * @param null|array<array-key, string>|string $command
      *
      * @throws RuntimeException
      */
@@ -315,6 +320,8 @@ class PendingProcess
 
     /**
      * Get a Symfony Process instance from the current pending command.
+     *
+     * @param null|array<array-key, string>|string $command
      */
     protected function toSymfonyProcess(array|string|null $command): Process
     {

@@ -25,6 +25,9 @@ class GoogleCloudStorageAdapter extends FilesystemAdapter
 {
     public const string DEFAULT_API_ENDPOINT = 'https://storage.googleapis.com';
 
+    /**
+     * @param array<string, mixed> $config
+     */
     public function __construct(
         FilesystemOperator $driver,
         FlysystemGoogleCloudAdapter $adapter,
@@ -180,6 +183,7 @@ class GoogleCloudStorageAdapter extends FilesystemAdapter
     /**
      * Read an object without applying the disk's failure policy.
      *
+     * @param array<string, mixed> $options
      * @return resource
      */
     private function readStreamWithOptions(string $path, array $options): mixed
@@ -200,6 +204,9 @@ class GoogleCloudStorageAdapter extends FilesystemAdapter
 
     /**
      * Apply a plain-origin storage API URI as bucket-bound signing options.
+     *
+     * @param array<string, mixed> $options
+     * @return array<string, mixed>
      */
     private function applyStorageApiUriOptions(array $options): array
     {

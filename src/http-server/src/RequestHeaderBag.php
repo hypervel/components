@@ -19,6 +19,9 @@ use function strtr;
  */
 final class RequestHeaderBag extends HeaderBag
 {
+    /**
+     * @param array<array-key, null|array<array-key, null|string>|string> $headers
+     */
     public function __construct(array $headers = [])
     {
         foreach ($headers as $key => $values) {

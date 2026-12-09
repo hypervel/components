@@ -29,6 +29,8 @@ class AwsS3V3Adapter extends FilesystemAdapter
 
     /**
      * Create a new AwsS3V3FilesystemAdapter instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(FilesystemOperator $driver, FlysystemAdapter $adapter, array $config, S3Client $client)
     {
@@ -192,6 +194,7 @@ class AwsS3V3Adapter extends FilesystemAdapter
     /**
      * Read an object while preserving configured options and operation-owned keys.
      *
+     * @param array<string, mixed> $operationOptions
      * @return resource
      */
     private function readStreamWithOptions(string $path, array $operationOptions = []): mixed

@@ -51,6 +51,8 @@ trait InteractsWithPooledFilesystem
 
     /**
      * Assert that the given file or directory exists.
+     *
+     * @param array<int, string>|string $path
      */
     public function assertExists(array|string $path, ?string $content = null): static
     {
@@ -71,6 +73,8 @@ trait InteractsWithPooledFilesystem
 
     /**
      * Assert that the given file or directory does not exist.
+     *
+     * @param array<int, string>|string $path
      */
     public function assertMissing(array|string $path): static
     {
@@ -189,6 +193,8 @@ trait InteractsWithPooledFilesystem
 
     /**
      * Write a file using the Flysystem operator.
+     *
+     * @param array<string, mixed> $config
      */
     public function write(string $location, string $contents, array $config = []): void
     {
@@ -197,6 +203,8 @@ trait InteractsWithPooledFilesystem
 
     /**
      * Create a directory using the Flysystem operator.
+     *
+     * @param array<string, mixed> $config
      */
     public function createDirectory(string $location, array $config = []): void
     {
@@ -715,6 +723,8 @@ trait InteractsWithPooledFilesystem
 
     /**
      * Build a file response using short borrows and a leased stream.
+     *
+     * @param array<string, mixed> $headers
      */
     protected function buildFileResponse(
         Request $request,
@@ -752,6 +762,8 @@ trait InteractsWithPooledFilesystem
 
     /**
      * Reject methods that have not been audited for deferred results.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): never
     {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Server;
 
+use Hypervel\Contracts\ServerProcess\ProcessInterface;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Server\Exceptions\InvalidArgumentException;
 use Swoole\Constant;
@@ -20,18 +21,21 @@ use function trim;
 
 /**
  * @method ServerConfig setMode(int $mode)
- * @method ServerConfig setServers(array $servers)
- * @method ServerConfig setProcesses(array $processes)
- * @method ServerConfig setSettings(array $settings)
- * @method ServerConfig setCallbacks(array $callbacks)
+ * @method ServerConfig setServers(array<int, Port> $servers)
+ * @method ServerConfig setProcesses(array<int, ProcessInterface|string> $processes)
+ * @method ServerConfig setSettings(array<string, mixed> $settings)
+ * @method ServerConfig setCallbacks(array<string, array{string, string}|callable> $callbacks)
  * @method int getMode()
- * @method Port[] getServers()
- * @method array getProcesses()
- * @method array getSettings()
- * @method array getCallbacks()
+ * @method list<Port> getServers()
+ * @method array<int, ProcessInterface|string> getProcesses()
+ * @method array<string, mixed> getSettings()
+ * @method array<string, array{string, string}|callable> getCallbacks()
  */
 class ServerConfig implements Arrayable
 {
+    /**
+     * @param array<string, mixed> $config
+     */
     public function __construct(protected array $config = [])
     {
         if (empty($config['servers'] ?? [])) {
@@ -76,6 +80,8 @@ class ServerConfig implements Arrayable
 
     /**
      * Handle dynamic getter and setter calls.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public function __call(string $name, array $arguments): mixed
     {

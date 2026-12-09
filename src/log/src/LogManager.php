@@ -73,11 +73,15 @@ class LogManager implements LoggerInterface
 
     /**
      * The array of resolved channels.
+     *
+     * @var array<array-key, Logger>
      */
     protected array $channels = [];
 
     /**
      * The registered custom driver creators.
+     *
+     * @var array<string, Closure>
      */
     protected array $customCreators = [];
 
@@ -96,6 +100,8 @@ class LogManager implements LoggerInterface
 
     /**
      * Build an on-demand log channel.
+     *
+     * @param array<string, mixed> $config
      */
     public function build(array $config): LoggerInterface
     {
@@ -104,6 +110,8 @@ class LogManager implements LoggerInterface
 
     /**
      * Create a new, on-demand aggregate logger instance.
+     *
+     * @param array<int, null|LoggerInterface|string|UnitEnum> $channels
      */
     public function stack(array $channels, ?string $channel = null): LoggerInterface
     {
@@ -146,6 +154,8 @@ class LogManager implements LoggerInterface
 
     /**
      * Attempt to get the log from the local cache.
+     *
+     * @param null|array<string, mixed> $config
      */
     protected function get(?string $name, ?array $config = null): LoggerInterface
     {
@@ -158,6 +168,8 @@ class LogManager implements LoggerInterface
 
     /**
      * Create a configured logger, optionally retaining a named channel.
+     *
+     * @param null|array<string, mixed> $config
      */
     protected function createLogger(?string $name, ?array $config = null, bool $cache = false): LoggerInterface
     {
@@ -199,6 +211,8 @@ class LogManager implements LoggerInterface
 
     /**
      * Apply the configured taps for the logger.
+     *
+     * @param array<string, mixed> $config
      */
     protected function tap(array $config, Logger $logger): Logger
     {
@@ -213,6 +227,8 @@ class LogManager implements LoggerInterface
 
     /**
      * Parse the given tap class string into a class name and arguments string.
+     *
+     * @return array{string, string}
      */
     protected function parseTap(string $tap): array
     {
@@ -240,6 +256,8 @@ class LogManager implements LoggerInterface
     /**
      * Resolve the given log instance by name.
      *
+     * @param array<string, mixed> $config
+     *
      * @throws InvalidArgumentException
      */
     protected function resolve(?string $name, array $config): LoggerInterface
@@ -259,6 +277,8 @@ class LogManager implements LoggerInterface
 
     /**
      * Call a custom driver creator.
+     *
+     * @param array<string, mixed> $config
      */
     protected function callCustomCreator(array $config): mixed
     {
@@ -267,6 +287,8 @@ class LogManager implements LoggerInterface
 
     /**
      * Create a custom log driver instance.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createCustomDriver(array $config): LoggerInterface
     {
@@ -277,6 +299,8 @@ class LogManager implements LoggerInterface
 
     /**
      * Create an aggregate log driver instance.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createStackDriver(array $config): LoggerInterface
     {
@@ -322,6 +346,8 @@ class LogManager implements LoggerInterface
 
     /**
      * Create an instance of the single file log driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createSingleDriver(array $config): LoggerInterface
     {
@@ -341,6 +367,8 @@ class LogManager implements LoggerInterface
 
     /**
      * Create an instance of the daily file log driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createDailyDriver(array $config): LoggerInterface
     {
@@ -353,6 +381,8 @@ class LogManager implements LoggerInterface
 
     /**
      * Create an instance of the monthly file log driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createMonthlyDriver(array $config): LoggerInterface
     {
@@ -365,6 +395,8 @@ class LogManager implements LoggerInterface
 
     /**
      * Create an instance of a rotating file log driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createRotatingDriver(array $config, string $dateFormat, int $maxFiles): LoggerInterface
     {
@@ -383,6 +415,8 @@ class LogManager implements LoggerInterface
 
     /**
      * Create an instance of the Slack log driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createSlackDriver(array $config): LoggerInterface
     {
@@ -404,6 +438,8 @@ class LogManager implements LoggerInterface
 
     /**
      * Create an instance of the syslog log driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createSyslogDriver(array $config): LoggerInterface
     {
@@ -418,6 +454,8 @@ class LogManager implements LoggerInterface
 
     /**
      * Create an instance of the "error log" log driver.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createErrorlogDriver(array $config): LoggerInterface
     {
@@ -431,6 +469,8 @@ class LogManager implements LoggerInterface
 
     /**
      * Create an instance of any handler available in Monolog.
+     *
+     * @param array<string, mixed> $config
      *
      * @throws InvalidArgumentException
      */
@@ -491,6 +531,9 @@ class LogManager implements LoggerInterface
 
     /**
      * Prepare the handlers for usage by Monolog.
+     *
+     * @param array<int, HandlerInterface> $handlers
+     * @return array<int, HandlerInterface>
      */
     protected function prepareHandlers(array $handlers): array
     {
@@ -503,6 +546,8 @@ class LogManager implements LoggerInterface
 
     /**
      * Prepare the handler for usage by Monolog.
+     *
+     * @param array<string, mixed> $config
      */
     protected function prepareHandler(HandlerInterface $handler, array $config = []): HandlerInterface
     {
@@ -554,6 +599,7 @@ class LogManager implements LoggerInterface
     /**
      * Share context across channels and stacks.
      *
+     * @param array<array-key, mixed> $context
      * @return $this
      */
     public function shareContext(array $context): self
@@ -571,6 +617,8 @@ class LogManager implements LoggerInterface
 
     /**
      * The context shared across channels and stacks.
+     *
+     * @return array<array-key, mixed>
      */
     public function sharedContext(): array
     {
@@ -580,7 +628,7 @@ class LogManager implements LoggerInterface
     /**
      * Flush the log context on all currently resolved channels.
      *
-     * @param null|string[] $keys
+     * @param null|array<int, int|string> $keys
      * @return $this
      */
     public function withoutContext(?array $keys = null): self
@@ -616,6 +664,8 @@ class LogManager implements LoggerInterface
 
     /**
      * Get the log connection configuration.
+     *
+     * @return null|array<string, mixed>
      */
     protected function configurationFor(?string $name): ?array
     {
@@ -712,6 +762,8 @@ class LogManager implements LoggerInterface
 
     /**
      * Get all of the resolved log channels.
+     *
+     * @return array<array-key, Logger>
      */
     public function getChannels(): array
     {
@@ -720,6 +772,8 @@ class LogManager implements LoggerInterface
 
     /**
      * System is unusable.
+     *
+     * @param array<array-key, mixed>|Arrayable|Jsonable|string|Stringable $message
      */
     public function emergency(Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
@@ -731,6 +785,8 @@ class LogManager implements LoggerInterface
      *
      * Example: Entire website down, database unavailable, etc. This should
      * trigger the SMS alerts and wake you up.
+     *
+     * @param array<array-key, mixed>|Arrayable|Jsonable|string|Stringable $message
      */
     public function alert(Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
@@ -741,6 +797,8 @@ class LogManager implements LoggerInterface
      * Critical conditions.
      *
      * Example: Application component unavailable, unexpected exception.
+     *
+     * @param array<array-key, mixed>|Arrayable|Jsonable|string|Stringable $message
      */
     public function critical(Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
@@ -750,6 +808,8 @@ class LogManager implements LoggerInterface
     /**
      * Runtime errors that do not require immediate action but should typically
      * be logged and monitored.
+     *
+     * @param array<array-key, mixed>|Arrayable|Jsonable|string|Stringable $message
      */
     public function error(Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
@@ -761,6 +821,8 @@ class LogManager implements LoggerInterface
      *
      * Example: Use of deprecated APIs, poor use of an API, undesirable things
      * that are not necessarily wrong.
+     *
+     * @param array<array-key, mixed>|Arrayable|Jsonable|string|Stringable $message
      */
     public function warning(Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
@@ -769,6 +831,8 @@ class LogManager implements LoggerInterface
 
     /**
      * Normal but significant events.
+     *
+     * @param array<array-key, mixed>|Arrayable|Jsonable|string|Stringable $message
      */
     public function notice(Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
@@ -779,6 +843,8 @@ class LogManager implements LoggerInterface
      * Interesting events.
      *
      * Example: User logs in, SQL logs.
+     *
+     * @param array<array-key, mixed>|Arrayable|Jsonable|string|Stringable $message
      */
     public function info(Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
@@ -787,6 +853,8 @@ class LogManager implements LoggerInterface
 
     /**
      * Detailed debug information.
+     *
+     * @param array<array-key, mixed>|Arrayable|Jsonable|string|Stringable $message
      */
     public function debug(Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
@@ -797,6 +865,7 @@ class LogManager implements LoggerInterface
      * Logs with an arbitrary level.
      *
      * @param string $level
+     * @param array<array-key, mixed>|Arrayable|Jsonable|string|Stringable $message
      */
     public function log($level, Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
@@ -822,6 +891,8 @@ class LogManager implements LoggerInterface
 
     /**
      * Dynamically call the default driver instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

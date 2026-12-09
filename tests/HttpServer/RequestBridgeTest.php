@@ -370,6 +370,19 @@ class RequestBridgeTest extends TestCase
         $this->assertSame('custom-value', $request->headers->get('x-custom-mixed-header'));
     }
 
+    public function testNumericHeaderNamesAreNormalizedWithoutTypeError(): void
+    {
+        $swooleRequest = $this->createSwooleRequest(
+            server: ['request_method' => 'get', 'request_uri' => '/'],
+            header: [123 => 'abc'],
+        );
+
+        $request = RequestBridge::createFromSwoole($swooleRequest);
+
+        $this->assertSame('abc', $request->server->get('HTTP_123'));
+        $this->assertSame('abc', $request->headers->get('123'));
+    }
+
     public function testContentTypeAndContentLengthGetSpecialTreatment(): void
     {
         $swooleRequest = $this->createSwooleRequest(

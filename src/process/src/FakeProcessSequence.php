@@ -30,7 +30,7 @@ class FakeProcessSequence
     /**
      * Create a new fake process sequence instance.
      *
-     * @param array<int, array|FakeProcessDescription|ProcessResultContract|string> $processes
+     * @param array<int, array<int, string>|FakeProcessDescription|ProcessResultContract|string> $processes
      */
     public function __construct(protected array $processes = [])
     {
@@ -42,6 +42,7 @@ class FakeProcessSequence
     /**
      * Push a new process result or description onto the sequence.
      *
+     * @param array<int, string>|FakeProcessDescription|ProcessResultContract|string $process
      * @return $this
      */
     public function push(array|FakeProcessDescription|ProcessResultContract|string $process): static
@@ -54,6 +55,7 @@ class FakeProcessSequence
     /**
      * Make the sequence return a default result when it is empty.
      *
+     * @param array<int, string>|FakeProcessDescription|ProcessResultContract|string $process
      * @return $this
      */
     public function whenEmpty(array|FakeProcessDescription|ProcessResultContract|string $process): static
@@ -66,6 +68,8 @@ class FakeProcessSequence
 
     /**
      * Convert the given result into an actual process result or description.
+     *
+     * @param array<int, string>|FakeProcessDescription|ProcessResultContract|string $process
      */
     protected function toProcessResult(array|FakeProcessDescription|ProcessResultContract|string $process): FakeProcessDescription|ProcessResultContract
     {

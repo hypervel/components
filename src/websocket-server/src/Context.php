@@ -15,6 +15,7 @@ class Context
 {
     public const string FD = 'ws.fd';
 
+    /** @var array<int, array<array-key, mixed>> */
     protected static array $storage = [];
 
     /**
@@ -130,6 +131,8 @@ class Context
 
     /**
      * Get the entire context storage.
+     *
+     * @return array<int, array<array-key, mixed>>
      */
     public static function getStorage(): array
     {

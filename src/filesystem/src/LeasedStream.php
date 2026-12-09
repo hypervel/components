@@ -150,6 +150,8 @@ final class LeasedStream
 
     /**
      * Get statistics for the inner stream.
+     *
+     * @return array<int|string, int>|false
      */
     public function stream_stat(): array|false
     {

@@ -19,6 +19,8 @@ class GrpcRouteRegistrar
 
     /**
      * Register a unary RPC.
+     *
+     * @param array<array-key, mixed>|callable|string $action
      */
     public function unary(string $method, array|string|callable $action): Route
     {
@@ -27,6 +29,8 @@ class GrpcRouteRegistrar
 
     /**
      * Register a server-streaming RPC.
+     *
+     * @param array<array-key, mixed>|callable|string $action
      */
     public function serverStream(string $method, array|string|callable $action): Route
     {
@@ -56,6 +60,8 @@ class GrpcRouteRegistrar
 
     /**
      * Begin a registration with shared middleware.
+     *
+     * @param array<int, string>|string $middleware
      */
     public function middleware(array|string $middleware): PendingGrpcRegistration
     {
@@ -64,6 +70,8 @@ class GrpcRouteRegistrar
 
     /**
      * Begin a registration with excluded middleware.
+     *
+     * @param array<int, string>|string $middleware
      */
     public function withoutMiddleware(array|string $middleware): PendingGrpcRegistration
     {
@@ -80,6 +88,8 @@ class GrpcRouteRegistrar
 
     /**
      * Register one validated RPC route.
+     *
+     * @param array<array-key, mixed>|callable|string $action
      */
     private function register(
         string $method,

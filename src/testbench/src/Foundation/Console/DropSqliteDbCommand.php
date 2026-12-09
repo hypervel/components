@@ -41,7 +41,7 @@ class DropSqliteDbCommand extends Command
             pretending: $pretending,
         ))->handle(
             match ($this->option('all')) {
-                true => [...$filesystem->glob(glob_quote($databasePath) . '/*.sqlite')],
+                true => $filesystem->glob(glob_quote($databasePath) . '/*.sqlite') ?: [],
                 default => [join_paths($databasePath, $this->databaseName())],
             }
         );

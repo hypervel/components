@@ -44,6 +44,7 @@ class Server implements ServerInterface
 {
     protected ?SwooleServer $server = null;
 
+    /** @var array<string, string> */
     protected array $onRequestCallbacks = [];
 
     /** @var array<string, null|Closure> */
@@ -201,6 +202,8 @@ class Server implements ServerInterface
 
     /**
      * Register Swoole event callbacks on the server or port.
+     *
+     * @param array<string, null|array{string, string}|callable> $events
      */
     protected function registerSwooleEvents(SwoolePort|SwooleServer $server, array $events, string $serverName): void
     {
@@ -347,6 +350,8 @@ class Server implements ServerInterface
 
     /**
      * Get the default server callbacks for the bootstrap lifecycle.
+     *
+     * @return array<string, array{class-string, string}>
      */
     protected function defaultCallbacks(): array
     {
