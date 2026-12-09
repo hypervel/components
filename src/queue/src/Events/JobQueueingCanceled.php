@@ -42,6 +42,7 @@ class JobQueueingCanceled
     /**
      * Get the decoded job payload.
      *
+     * @return array<string, mixed>
      * @throws JsonException
      */
     public function payload(): array

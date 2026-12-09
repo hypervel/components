@@ -48,6 +48,8 @@ class FailoverQueue extends Queue implements IndexAwareQueue
 
     /**
      * Create a new failover queue instance.
+     *
+     * @param list<null|string|UnitEnum> $connections
      */
     public function __construct(
         public QueueManager $manager,
@@ -199,6 +201,8 @@ class FailoverQueue extends Queue implements IndexAwareQueue
 
     /**
      * Keep the normal per-job failover order while enrollment waits for its owner.
+     *
+     * @param array<int, object|string> $jobs
      */
     protected function enqueueBulk(array $jobs, mixed $data, ?string $queue, ?BatchEnqueueAttempt $attempt): mixed
     {
@@ -306,6 +310,7 @@ class FailoverQueue extends Queue implements IndexAwareQueue
     /**
      * Attempt the given method on all connections.
      *
+     * @param array<int, mixed> $arguments
      * @throws Throwable
      */
     protected function attemptOnAllConnections(string $method, array $arguments, object|string|null $job = null): mixed
@@ -328,6 +333,8 @@ class FailoverQueue extends Queue implements IndexAwareQueue
 
     /**
      * Forward an operation to the first available child connection.
+     *
+     * @param array<int, mixed> $arguments
      */
     protected function attemptOnConnections(
         string $method,
@@ -415,6 +422,8 @@ class FailoverQueue extends Queue implements IndexAwareQueue
 
     /**
      * Publish once every participating transaction commits, or discard on the first rollback.
+     *
+     * @param array<int, string> $connections
      */
     protected function afterConnectionsCommit(DatabaseTransactionsManager $transactions, array $connections, Closure $commit, Closure $rollback): void
     {
@@ -443,6 +452,8 @@ class FailoverQueue extends Queue implements IndexAwareQueue
 
     /**
      * Defer the failover attempt until every applicable transaction commits.
+     *
+     * @param array<int, mixed> $arguments
      */
     protected function deferUntilAllTransactionsCommit(
         DatabaseTransactionsManager $transactions,

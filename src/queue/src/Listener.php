@@ -113,6 +113,9 @@ class Listener
 
     /**
      * Add the environment option to the given command.
+     *
+     * @param array<int, string> $command
+     * @return list<string>
      */
     protected function addEnvironment(array $command, ListenerOptions $options): array
     {
@@ -121,6 +124,8 @@ class Listener
 
     /**
      * Create the command with the listener options.
+     *
+     * @return array<int, string>
      */
     protected function createCommand(?string $connection, string $queue, ListenerOptions $options): array
     {

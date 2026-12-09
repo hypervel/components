@@ -57,6 +57,9 @@ class SqsConnector implements ConnectorInterface
 
     /**
      * Get the default configuration for SQS.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
      */
     protected function getDefaultConfiguration(array $config): array
     {
@@ -88,6 +91,9 @@ class SqsConnector implements ConnectorInterface
 
     /**
      * Get the AWS client configuration for the given connection config.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
      */
     protected function clientConfiguration(array $config): array
     {
@@ -111,6 +117,8 @@ class SqsConnector implements ConnectorInterface
     /**
      * Configure the credentials for the given connection config.
      *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
      * @throws InvalidArgumentException
      */
     protected function withCredentials(array $config): array
@@ -144,6 +152,7 @@ class SqsConnector implements ConnectorInterface
     /**
      * Resolve a credential provider from the given config.
      *
+     * @param array<string, mixed> $config
      * @throws InvalidArgumentException
      */
     protected function resolveCredentialProvider(array $config): mixed
@@ -180,6 +189,8 @@ class SqsConnector implements ConnectorInterface
 
     /**
      * Wrap the given credential provider so the credentials it resolves are shared across processes via the cache.
+     *
+     * @param array<string, mixed> $config
      */
     protected function cachedCredentialProvider(callable $provider, array $config): callable
     {
@@ -205,6 +216,8 @@ class SqsConnector implements ConnectorInterface
      * roles. Within that scope it separates the configured provider and the
      * environment and configuration values that select its credentials.
      * Secret values are hashed before they reach the key.
+     *
+     * @param array<string, mixed> $config
      */
     public static function credentialsCacheKey(array $config): string
     {
@@ -279,6 +292,8 @@ class SqsConnector implements ConnectorInterface
 
     /**
      * Determine if resolved credentials should be shared across processes via the cache.
+     *
+     * @param array<string, mixed> $config
      */
     protected function credentialCachingEnabled(array $config): bool
     {

@@ -9,6 +9,7 @@ use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Database\ConnectionResolverInterface;
 use InvalidArgumentException;
+use UnitEnum;
 
 use function array_any;
 use function Hypervel\Support\enum_value;
@@ -67,6 +68,8 @@ class RoutingBatchRepository extends DatabaseBatchRepository
 
     /**
      * Follow failover routes that can execute a job before the enrollment commits.
+     *
+     * @param array<array-key, true> $visited
      */
     private function runsInline(?string $connection, array $visited = []): bool
     {
@@ -81,7 +84,10 @@ class RoutingBatchRepository extends DatabaseBatchRepository
 
         $visited[$connection] = true;
 
-        return array_any($config['connections'], fn ($name) => $this->runsInline(enum_value($name), $visited));
+        return array_any(
+            $config['connections'],
+            fn ($name) => $this->runsInline($name instanceof UnitEnum ? (string) enum_value($name) : $name, $visited),
+        );
     }
 
     /**

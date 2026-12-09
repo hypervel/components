@@ -16,6 +16,8 @@ trait EnqueuesPreparedBatches
 {
     /**
      * Keep immediate and deferred sends grouped while capturing their payloads at dispatch.
+     *
+     * @param array<int, object|string> $jobs
      */
     protected function enqueueBulk(array $jobs, mixed $data, ?string $queue, ?BatchEnqueueAttempt $attempt): mixed
     {

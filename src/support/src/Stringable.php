@@ -553,7 +553,7 @@ class Stringable implements JsonSerializable, ArrayAccess, BaseStringable, Trans
     /**
      * Parse a Class@method style callback into class and method.
      *
-     * @return array{string, null|string}
+     * @return ($default is string ? array{string, string} : array{string, null|string})
      */
     public function parseCallback(?string $default = null): array
     {
