@@ -36,11 +36,15 @@ class Enum implements Rule, Stringable, ValidatorAwareRule, Transient
 
     /**
      * The cases that should be considered valid.
+     *
+     * @var array<array-key, UnitEnum>
      */
     protected array $only = [];
 
     /**
      * The cases that should be considered invalid.
+     *
+     * @var array<array-key, UnitEnum>
      */
     protected array $except = [];
 

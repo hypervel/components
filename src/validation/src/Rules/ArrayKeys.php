@@ -21,11 +21,15 @@ class ArrayKeys implements ParameterizedRule
 
     /**
      * The accepted keys.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $keys;
 
     /**
      * Create a new array keys rule instance.
+     *
+     * @param array<array-key, int|string|UnitEnum>|Arrayable<array<array-key, mixed>>|int|string|UnitEnum $keys
      */
     public function __construct(array|Arrayable|UnitEnum|int|string $keys)
     {

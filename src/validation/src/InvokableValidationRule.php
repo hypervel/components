@@ -23,6 +23,8 @@ class InvokableValidationRule implements Rule, ValidatorAwareRule
 
     /**
      * The validation error messages.
+     *
+     * @var array<array-key, string>
      */
     protected array $messages = [];
 
@@ -33,6 +35,8 @@ class InvokableValidationRule implements Rule, ValidatorAwareRule
 
     /**
      * The data under validation.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $data = [];
 
@@ -104,6 +108,7 @@ class InvokableValidationRule implements Rule, ValidatorAwareRule
     /**
      * Set the data under validation.
      *
+     * @param array<array-key, mixed> $data
      * @return $this
      */
     public function setData(array $data): static

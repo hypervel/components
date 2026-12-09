@@ -105,6 +105,17 @@ class ValidationDataTest extends TestCase
         ]));
     }
 
+    public function testInitializeAndGatherDataPreservesRootNumericKeys(): void
+    {
+        $this->assertSame([
+            2 => 'a',
+            5 => 'b',
+        ], ValidationData::initializeAndGatherData('*', [
+            2 => 'a',
+            5 => 'b',
+        ]));
+    }
+
     /**
      * Test matched wildcards emit missing fixed leaves for required rules.
      */

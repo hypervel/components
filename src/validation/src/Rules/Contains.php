@@ -22,11 +22,15 @@ class Contains implements ParameterizedRule
 
     /**
      * The values that should be contained in the attribute.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $values;
 
     /**
      * Create a new contains rule instance.
+     *
+     * @param array<array-key, mixed>|Arrayable<array<array-key, mixed>>|string|UnitEnum $values
      */
     public function __construct(array|Arrayable|UnitEnum|string $values)
     {

@@ -15,10 +15,15 @@ class MissingWith implements ParameterizedRule
 {
     use FormatsParameters;
 
+    /**
+     * @var array<array-key, string>
+     */
     protected array $fields;
 
     /**
      * Create a new missing_with rule instance.
+     *
+     * @param array<array-key, string>|string $fields
      */
     public function __construct(array|string $fields)
     {

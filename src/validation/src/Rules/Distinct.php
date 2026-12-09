@@ -15,6 +15,9 @@ class Distinct implements ParameterizedRule, Transient
 {
     use FormatsParameters;
 
+    /**
+     * @var list<string>
+     */
     protected array $options = [];
 
     /**

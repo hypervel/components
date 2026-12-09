@@ -27,11 +27,15 @@ class In implements ParameterizedRule
 
     /**
      * The accepted values.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $values;
 
     /**
      * Create a new in rule instance.
+     *
+     * @param array<array-key, mixed>|Arrayable<array<array-key, mixed>>|string|UnitEnum $values
      */
     public function __construct(array|Arrayable|UnitEnum|string $values)
     {

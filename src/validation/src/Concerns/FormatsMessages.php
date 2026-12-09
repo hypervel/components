@@ -31,9 +31,12 @@ use function preg_match;
 use function preg_quote;
 use function preg_replace;
 use function str_contains;
+use function str_ends_with;
 use function str_ireplace;
 use function str_replace;
+use function strlen;
 use function strtolower;
+use function substr;
 
 trait FormatsMessages
 {
@@ -113,6 +116,9 @@ trait FormatsMessages
 
     /**
      * Get the inline message for a rule if it exists.
+     *
+     * @param null|array<array-key, array<string, array<string, string>|string>|string> $source
+     * @return null|array<string, string>|string
      */
     protected function getFromLocalArray(string $attribute, string $lowerRule, ?array $source = null): array|string|null
     {
@@ -120,10 +126,14 @@ trait FormatsMessages
 
         $displayAttribute = $this->replacePlaceholderInString($attribute);
 
+        $shortRuleName = $this->getAttributeType($attribute) !== 'file'
+            ? Str::snake(class_basename($lowerRule))
+            : null;
+
         $keys = ["{$attribute}.{$lowerRule}", $lowerRule, $attribute];
 
-        if ($this->getAttributeType($attribute) !== 'file') {
-            $shortRule = "{$attribute}." . Str::snake(class_basename($lowerRule));
+        if ($shortRuleName !== null) {
+            $shortRule = "{$attribute}.{$shortRuleName}";
 
             if (! in_array($shortRule, $keys)) {
                 $keys[] = $shortRule;
@@ -133,18 +143,49 @@ trait FormatsMessages
         // First we will check for a custom message for an attribute specific rule
         // message for the fields, then we will check for a general custom line
         // that is not attribute specific. If we find either we'll return it.
-        foreach ($keys as $key) {
+        foreach ($keys as $index => $key) {
             $displayKey = $this->replacePlaceholderInString($key);
+            $ruleSuffix = match ($index) {
+                0 => ".{$lowerRule}",
+                3 => ".{$shortRuleName}",
+                default => null,
+            };
+            $isRuleOnlyKey = $index === 1;
 
             foreach (array_keys($source) as $sourceKey) {
                 $sourceKey = (string) $sourceKey;
 
                 if (str_contains($sourceKey, '*')) {
-                    if (preg_match($this->getWildcardMessagePattern($sourceKey), $key) === 1) {
+                    // Wildcards match only the attribute part of a key; rule names must match literally.
+                    if ($isRuleOnlyKey) {
+                        continue;
+                    }
+
+                    if ($ruleSuffix !== null) {
+                        if (! str_ends_with($sourceKey, $ruleSuffix)) {
+                            continue;
+                        }
+
+                        $attributePattern = substr($sourceKey, 0, -strlen($ruleSuffix));
+
+                        if (preg_match($this->getWildcardMessagePattern($attributePattern), $attribute) !== 1) {
+                            continue;
+                        }
+
+                        return $source[$sourceKey];
+                    }
+
+                    if (preg_match($this->getWildcardMessagePattern($sourceKey), $attribute) === 1) {
                         $message = $source[$sourceKey];
 
-                        if (is_array($message) && isset($message[$lowerRule])) {
-                            return $message[$lowerRule];
+                        // Only attribute keys hold rule maps; rule keys like items.*.min
+                        // hold per-type size maps (unlike Laravel #59339).
+                        if (is_array($message)) {
+                            if (isset($message[$lowerRule])) {
+                                return $message[$lowerRule];
+                            }
+
+                            continue;
                         }
 
                         return $message;
@@ -157,7 +198,11 @@ trait FormatsMessages
                     $message = $source[$sourceKey];
 
                     if ($sourceKey === $displayAttribute && is_array($message)) {
-                        return $message[$lowerRule] ?? null;
+                        if (isset($message[$lowerRule])) {
+                            return $message[$lowerRule];
+                        }
+
+                        continue;
                     }
 
                     return $message;
@@ -170,6 +215,8 @@ trait FormatsMessages
 
     /**
      * Get the custom error message from the translator.
+     *
+     * @param array<int, string>|string $keys
      */
     protected function getCustomMessageFromTranslator(array|string $keys): string
     {
@@ -203,6 +250,8 @@ trait FormatsMessages
 
     /**
      * Check the given messages for a wildcard key.
+     *
+     * @param array<array-key, string> $messages
      */
     protected function getWildcardCustomMessages(array $messages, string $search, string $default): string
     {
@@ -276,6 +325,8 @@ trait FormatsMessages
      *
      * Attribute paths and dependent field parameters retain their encoded literal
      * dots and asterisks until display or delivery to a registered custom replacer.
+     *
+     * @param array<int, mixed> $parameters
      */
     public function makeReplacements(string $message, string $attribute, string $rule, array $parameters): string
     {
@@ -361,6 +412,8 @@ trait FormatsMessages
 
     /**
      * Get the custom name for an attribute if it exists in the given array.
+     *
+     * @param null|array<array-key, string> $source
      */
     protected function getAttributeFromLocalArray(string $attribute, ?array $source = null): ?string
     {
@@ -550,6 +603,9 @@ trait FormatsMessages
 
     /**
      * Transform an array of attributes to their displayable form.
+     *
+     * @param array<array-key, string> $values
+     * @return array<array-key, string>
      */
     protected function getAttributeList(array $values): array
     {
@@ -567,6 +623,8 @@ trait FormatsMessages
 
     /**
      * Call a custom validator message replacer.
+     *
+     * @param array<int, mixed> $parameters
      */
     protected function callReplacer(string $message, string $attribute, string $rule, array $parameters, Validator $validator): string
     {
@@ -581,6 +639,8 @@ trait FormatsMessages
 
     /**
      * Call a class based validator message replacer.
+     *
+     * @param array<int, mixed> $parameters
      */
     protected function callClassBasedReplacer(string $callback, string $message, string $attribute, string $rule, array $parameters, Validator $validator): string
     {

@@ -35,8 +35,8 @@ use function trim;
  * sibling context (numeric semantics, date format, array presence) to bake
  * compile-time decisions into check params.
  *
- * @phpstan-type PreparedParameterizedRule array{export: array, parsed: array{object|string, array}, cacheable: bool}
- * @phpstan-type RuleDeclarations WeakMap<object, array{plan: DatabaseRulePlan, cacheData: ?array}|PreparedParameterizedRule>
+ * @phpstan-type PreparedParameterizedRule array{export: list<mixed>, parsed: array{object|string, list<mixed>}, cacheable: bool}
+ * @phpstan-type RuleDeclarations WeakMap<object, array{plan: DatabaseRulePlan, cacheData: ?array{string, list<mixed>, list<array{string, string, mixed}>}}|PreparedParameterizedRule>
  */
 final class RuleCompiler
 {
@@ -326,6 +326,8 @@ final class RuleCompiler
 
     /**
      * Append a parsed delegated check to the plan.
+     *
+     * @param list<mixed> $parameters
      */
     private static function appendDelegatedCheck(
         AttributePlan $plan,
@@ -364,6 +366,7 @@ final class RuleCompiler
      *
      * Returns null if the rule is not inline-eligible (it will become a DelegatedCheck).
      *
+     * @param list<mixed> $parameters
      * @param array{numeric: bool, dateFormat: ?string, hasSiblingArrayRule: bool} $context
      */
     private static function tryInline(string $ruleName, array $parameters, array $context): ?InlineCheck
@@ -462,6 +465,9 @@ final class RuleCompiler
      * Try to inline a min/max/size rule as a size check.
      *
      * Returns null when there's no numeric parameter.
+     *
+     * @param list<mixed> $parameters
+     * @param array{numeric: bool, dateFormat: ?string, hasSiblingArrayRule: bool} $context
      */
     private static function tryInlineSize(CheckType $type, array $parameters, array $context): ?InlineCheck
     {
@@ -483,6 +489,9 @@ final class RuleCompiler
      * Try to inline a between rule as a size-between check.
      *
      * Returns null when the parameter count is wrong or bounds aren't numeric.
+     *
+     * @param list<mixed> $parameters
+     * @param array{numeric: bool, dateFormat: ?string, hasSiblingArrayRule: bool} $context
      */
     private static function tryInlineSizeBetween(array $parameters, array $context): ?InlineCheck
     {
@@ -522,6 +531,8 @@ final class RuleCompiler
 
     /**
      * Determine if the parameters are exact integer strings.
+     *
+     * @param list<mixed> $parameters
      */
     private static function hasExactIntegerParameters(array $parameters, int $count): bool
     {
@@ -541,6 +552,7 @@ final class RuleCompiler
      * those must go through DelegatedCheck where compareDates() resolves the
      * referenced attribute's value.
      *
+     * @param list<mixed> $parameters
      * @param array{numeric: bool, dateFormat: ?string, hasSiblingArrayRule: bool} $context
      */
     private static function tryInlineDate(CheckType $type, array $parameters, array $context): ?InlineCheck

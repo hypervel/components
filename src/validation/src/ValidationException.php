@@ -42,13 +42,15 @@ class ValidationException extends Exception
 
     /**
      * Create a new validation exception from a plain array of messages.
+     *
+     * @param array<array-key, array<array-key, string>|string> $messages
      */
     public static function withMessages(array $messages): static
     {
         return new static(tap(Validator::make([], []), function ($validator) use ($messages) {
             foreach ($messages as $key => $value) {
                 foreach (Arr::wrap($value) as $message) {
-                    $validator->errors()->add($key, $message);
+                    $validator->errors()->add((string) $key, $message);
                 }
             }
         }));
@@ -78,6 +80,8 @@ class ValidationException extends Exception
 
     /**
      * Get all of the validation error messages.
+     *
+     * @return array<array-key, array<array-key, string>>
      */
     public function errors(): array
     {

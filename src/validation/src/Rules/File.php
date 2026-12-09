@@ -46,11 +46,15 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
 
     /**
      * The MIME types that the given file should match. This array may also contain file extensions.
+     *
+     * @var array<int, string>
      */
     protected array $allowedMimetypes = [];
 
     /**
      * The extensions that the given file should match.
+     *
+     * @var array<int, string>
      */
     protected array $allowedExtensions = [];
 
@@ -71,16 +75,22 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
 
     /**
      * An array of custom rules that will be merged into the validation rules.
+     *
+     * @var list<mixed>
      */
     protected array $customRules = [];
 
     /**
      * The error message after validation, if any.
+     *
+     * @var list<string>
      */
     protected array $messages = [];
 
     /**
      * The data under validation.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $data = [];
 
@@ -92,7 +102,7 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
     /**
      * The callback that will generate the "default" version of the file rule.
      *
-     * @var null|array|callable|string
+     * @var null|callable|self
      */
     public static $defaultCallback;
 
@@ -168,6 +178,7 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
     /**
      * Limit the uploaded file to the given file extensions.
      *
+     * @param array<int, string>|string $extensions
      * @return $this
      */
     public function extensions(array|string $extensions): static
@@ -268,6 +279,7 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
     /**
      * Specify additional validation rules that should be merged with the default rules during validation.
      *
+     * @param array<int, mixed>|string|Stringable $rules
      * @return $this
      */
     public function rules(array|string|Stringable $rules): static
@@ -304,6 +316,9 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
 
     /**
      * Include the declarations of built-in file rules when inspecting sibling rules.
+     *
+     * @param array<int, mixed> $rules
+     * @return iterable<int, mixed>
      *
      * @internal
      */
@@ -352,6 +367,8 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
 
     /**
      * Build the array of underlying validation rules based on the current state.
+     *
+     * @return list<mixed>
      */
     protected function buildValidationRules(): array
     {
@@ -380,6 +397,8 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
 
     /**
      * Separate the given MIME types from extensions and return an array of correct rules to validate against.
+     *
+     * @return list<string>
      */
     protected function buildMimetypes(): array
     {
@@ -409,6 +428,8 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
 
     /**
      * Adds the given failures, and return false.
+     *
+     * @param array<int, string>|string $messages
      */
     protected function fail(array|string $messages): bool
     {

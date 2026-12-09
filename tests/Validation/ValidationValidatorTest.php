@@ -20,6 +20,7 @@ use Hypervel\Contracts\Translation\Translator as TranslatorContract;
 use Hypervel\Contracts\Validation\DataAwareRule;
 use Hypervel\Contracts\Validation\ImplicitRule;
 use Hypervel\Contracts\Validation\Rule;
+use Hypervel\Contracts\Validation\ValidationRule as ValidationRuleContract;
 use Hypervel\Contracts\Validation\Validator as ValidatorContract;
 use Hypervel\Contracts\Validation\ValidatorAwareRule;
 use Hypervel\Database\Eloquent\Model;
@@ -199,6 +200,63 @@ class ValidationValidatorTest extends TestCase
 
         $this->assertFalse($validator->passes());
         $this->assertSame('users.0.name must contain 3 characters', $validator->errors()->first('users.0.name'));
+    }
+
+    #[DataProvider('wildcardLocalMessageLookupProvider')]
+    public function testWildcardLocalMessageLookup(array $data, array $rules, array $messages, array $expected): void
+    {
+        $validator = new Validator($this->getArrayTranslator(), $data, $rules, $messages);
+
+        $this->assertFalse($validator->passes());
+        $this->assertSame($expected, $validator->errors()->toArray());
+    }
+
+    public static function wildcardLocalMessageLookupProvider(): array
+    {
+        return [
+            'wildcard attribute map does not hijack size rule' => [
+                ['items' => ['ab']],
+                ['items.*' => ['string', 'min:5']],
+                ['items.*' => ['string' => 'MUST BE STRING']],
+                ['items.0' => ['validation.min.string']],
+            ],
+            'wildcard nested size map does not break custom rule' => [
+                ['items' => ['ab']],
+                ['items.*' => ['min:1', new AlwaysFailingCustomRule]],
+                ['items.*' => ['min' => ['string' => 'TOO SHORT']]],
+                ['items.0' => ['Custom rule failed.']],
+            ],
+            'root wildcard does not match bare rule name for nested attributes' => [
+                ['user' => ['name' => 'ab']],
+                ['user.name' => 'integer'],
+                ['*' => 'ROOT ONLY'],
+                ['user.name' => ['validation.integer']],
+            ],
+            'flat wildcard size rule preserves per-type messages' => [
+                ['items' => ['ab']],
+                ['items.*' => ['string', 'min:5']],
+                ['items.*.min' => ['string' => 'TOO SHORT']],
+                ['items.0' => ['TOO SHORT']],
+            ],
+            'exact attribute map does not shadow short class rule key' => [
+                ['foo' => 'ab'],
+                ['foo' => ['required', new AlwaysFailingCustomRule]],
+                ['foo' => ['required' => 'Required'], 'foo.always_failing_custom_rule' => 'Short rule message'],
+                ['foo' => ['Short rule message']],
+            ],
+            'child wildcard string message does not hijack parent size rule' => [
+                ['items' => ['bad']],
+                ['items' => 'array|min:2', 'items.*' => 'integer'],
+                ['items.*' => 'Each item must be an integer.'],
+                ['items' => ['validation.min.array'], 'items.0' => ['Each item must be an integer.']],
+            ],
+            'child wildcard map with nested size array does not crash parent custom rule' => [
+                ['items' => ['a']],
+                ['items' => [new AlwaysFailingCustomRule]],
+                ['items.*' => [AlwaysFailingCustomRule::class => 'Bad child', 'min' => ['string' => 'Too short']]],
+                ['items' => ['Custom rule failed.']],
+            ],
+        ];
     }
 
     public function testSometimesWorksOnNestedArrays(): void
@@ -10410,6 +10468,67 @@ class ValidationValidatorTest extends TestCase
         );
     }
 
+    public function testValidAndInvalidMethodsHandleRootNumericKeys(): void
+    {
+        $v = new Validator(
+            $this->getArrayTranslator(),
+            ['bad', 123],
+            ['*' => 'integer']
+        );
+
+        $this->assertSame([1 => 123], $v->valid());
+        $this->assertSame([0 => 'bad'], $v->invalid());
+    }
+
+    #[DataProvider('numericRootAttributeMutationProvider')]
+    public function testNumericRootAttributesSurviveSettersAndAppendRules(
+        array $data,
+        array $rules,
+        array $messages,
+        Closure $mutate,
+        array $expectedErrors,
+    ): void {
+        $validator = new Validator($this->getArrayTranslator(), $data, $rules, $messages);
+        $mutate($validator);
+
+        $this->assertFalse($validator->passes());
+        $this->assertSame($expectedErrors, $validator->errors()->toArray());
+    }
+
+    public static function numericRootAttributeMutationProvider(): array
+    {
+        return [
+            'setCustomMessages preserves numeric keys' => [
+                ['ok', ''],
+                ['*' => 'required'],
+                [],
+                fn (Validator $validator) => $validator->setCustomMessages(['1' => ['required' => 'Second item is required.']]),
+                [1 => ['Second item is required.']],
+            ],
+            'addCustomAttributes preserves numeric keys' => [
+                ['ok', ''],
+                ['*' => 'required'],
+                ['required' => ':attribute is required.'],
+                fn (Validator $validator) => $validator->addCustomAttributes(['1' => 'Second item']),
+                [1 => ['Second item is required.']],
+            ],
+            'addCustomValues preserves numeric keys' => [
+                ['', 'x'],
+                ['0' => 'required_if:1,x'],
+                ['required_if' => ':attribute requires :other not to be :value.'],
+                fn (Validator $validator) => $validator->addCustomValues(['1' => ['x' => 'Ex']]),
+                [0 => ['0 requires 1 not to be Ex.']],
+            ],
+            'appendRules preserves numeric keys' => [
+                ['a', 'b'],
+                ['0' => 'string', '1' => 'string'],
+                [],
+                fn (Validator $validator) => $validator->appendRules(['1' => 'integer']),
+                [1 => ['validation.integer']],
+            ],
+        ];
+    }
+
     public function testNestedInvalidMethod(): void
     {
         $trans = $this->getArrayTranslator();
@@ -12481,6 +12600,14 @@ class ExplicitTableAndConnectionModel extends Model
 
 class NonEloquentModel
 {
+}
+
+class AlwaysFailingCustomRule implements ValidationRuleContract
+{
+    public function validate(string $attribute, mixed $value, Closure $fail): void
+    {
+        $fail('Custom rule failed.');
+    }
 }
 
 class SizedFile extends File
