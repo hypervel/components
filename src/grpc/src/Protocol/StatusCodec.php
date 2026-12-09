@@ -213,6 +213,8 @@ class StatusCodec
 
     /**
      * Decode one optional rich status field.
+     *
+     * @param null|list<string>|string $value
      */
     private static function decodeDetails(string|array|null $value): ?RichStatus
     {

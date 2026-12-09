@@ -128,6 +128,8 @@ class FilesystemOperatorAdapter implements FilesystemOperator
 
     /**
      * Write a file.
+     *
+     * @param array<string, mixed> $config
      */
     public function write(string $location, string $contents, array $config = []): void
     {
@@ -140,6 +142,7 @@ class FilesystemOperatorAdapter implements FilesystemOperator
      * Write a file stream.
      *
      * @param resource $contents
+     * @param array<string, mixed> $config
      */
     public function writeStream(string $location, mixed $contents, array $config = []): void
     {
@@ -180,6 +183,8 @@ class FilesystemOperatorAdapter implements FilesystemOperator
 
     /**
      * Create a directory.
+     *
+     * @param array<string, mixed> $config
      */
     public function createDirectory(string $location, array $config = []): void
     {
@@ -190,6 +195,8 @@ class FilesystemOperatorAdapter implements FilesystemOperator
 
     /**
      * Move a file.
+     *
+     * @param array<string, mixed> $config
      */
     public function move(string $source, string $destination, array $config = []): void
     {
@@ -200,6 +207,8 @@ class FilesystemOperatorAdapter implements FilesystemOperator
 
     /**
      * Copy a file.
+     *
+     * @param array<string, mixed> $config
      */
     public function copy(string $source, string $destination, array $config = []): void
     {

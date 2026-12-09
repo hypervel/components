@@ -514,6 +514,8 @@ class PendingConnection implements SshTarget
 
     /**
      * Run a command on the SSH target.
+     *
+     * @param array<string, bool|float|int|string> $env
      */
     public function run(
         string $command,

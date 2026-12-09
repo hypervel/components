@@ -89,6 +89,9 @@ use function strlen;
 use function trim;
 
 /**
+ * @method void createDirectory(string $location, array<string, mixed> $config = [])
+ * @method void write(string $location, string $contents, array<string, mixed> $config = [])
+ *
  * @mixin FilesystemOperator
  */
 class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
@@ -108,6 +111,8 @@ class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
 
     /**
      * The filesystem configuration.
+     *
+     * @var array<string, mixed>
      */
     protected array $config;
 
@@ -138,6 +143,8 @@ class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
 
     /**
      * Create a new filesystem adapter instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(
         protected FilesystemOperator $driver,
@@ -158,6 +165,7 @@ class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
     /**
      * Assert that the given file or directory exists.
      *
+     * @param array<int, string>|string $path
      * @return $this
      */
     public function assertExists(array|string $path, ?string $content = null): static
@@ -209,6 +217,7 @@ class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
     /**
      * Assert that the given file or directory does not exist.
      *
+     * @param array<int, string>|string $path
      * @return $this
      */
     public function assertMissing(array|string $path): static
@@ -393,6 +402,8 @@ class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
 
     /**
      * Build a file response using the supplied request context.
+     *
+     * @param array<string, mixed> $headers
      */
     protected function buildFileResponse(
         Request $request,
@@ -1295,6 +1306,8 @@ class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
 
     /**
      * Pass dynamic methods call onto Flysystem.
+     *
+     * @param array<array-key, mixed> $parameters
      *
      * @throws BadMethodCallException
      */

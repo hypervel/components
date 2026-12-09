@@ -46,6 +46,8 @@ trait TransfersFiles
 
     /**
      * Transfer a file without holding a source lease during the destination write.
+     *
+     * @param array<string, mixed>|string $options
      */
     protected function transferFile(FilesystemContract $source, string $from, FilesystemContract $destination, string $to, array|string $options = []): bool
     {

@@ -18,6 +18,7 @@ use function rtrim;
 
 abstract class AbstractDriver implements DriverInterface
 {
+    /** @var null|Channel<never> */
     protected ?Channel $stopSignal = null;
 
     protected bool $stopping = false;

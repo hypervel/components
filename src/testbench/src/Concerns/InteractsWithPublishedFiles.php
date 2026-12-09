@@ -265,7 +265,7 @@ trait InteractsWithPublishedFiles
         $filesystem = $this->app->make(Filesystem::class);
         $files = (new Collection($this->files ?? []))
             ->map(fn ($file) => str_contains($file, '*')
-                ? [...$filesystem->glob(join_paths(glob_quote($this->app->basePath()), $file))]
+                ? ($filesystem->glob(join_paths(glob_quote($this->app->basePath()), $file)) ?: [])
                 : $this->app->basePath($file))
             ->flatten()
             ->filter(fn ($file) => $filesystem->exists($file))

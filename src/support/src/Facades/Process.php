@@ -9,21 +9,21 @@ use Hypervel\Process\Factory;
 use Hypervel\Support\Attributes\TestsOnly;
 
 /**
- * @method static \Hypervel\Process\PendingProcess command(array|string $command)
+ * @method static \Hypervel\Process\PendingProcess command(array<array-key, string>|string $command)
  * @method static \Hypervel\Process\PendingProcess env(array<string, false|string|\Stringable> $environment)
  * @method static void flushMacros()
  * @method static void flushState()
  * @method static \Hypervel\Process\PendingProcess forever()
  * @method static bool hasMacro(string $name)
  * @method static \Hypervel\Process\PendingProcess idleTimeout(\Carbon\CarbonInterval|int $timeout)
- * @method static \Hypervel\Process\PendingProcess input(null|bool|float|int|resource|string|\Traversable $input)
+ * @method static \Hypervel\Process\PendingProcess input(null|bool|float|int|resource|string|\Traversable<mixed, mixed> $input)
  * @method static void macro(string $name, callable|object $macro)
  * @method static void mixin(object $mixin, bool $replace = true)
  * @method static \Hypervel\Process\PendingProcess options(array<string, mixed> $options)
  * @method static \Hypervel\Process\PendingProcess path(string $path)
  * @method static \Hypervel\Process\PendingProcess quietly()
- * @method static \Hypervel\Contracts\Process\ProcessResult run(array|string|null $command = null, callable|null $output = null)
- * @method static \Hypervel\Contracts\Process\InvokedProcess start(array|string|null $command = null, callable|null $output = null)
+ * @method static \Hypervel\Contracts\Process\ProcessResult run(null|array<array-key, string>|string $command = null, callable|null $output = null)
+ * @method static \Hypervel\Contracts\Process\InvokedProcess start(null|array<array-key, string>|string $command = null, callable|null $output = null)
  * @method static bool supportsTty()
  * @method static \Hypervel\Process\PendingProcess timeout(\Carbon\CarbonInterval|int $timeout)
  * @method static \Hypervel\Process\PendingProcess tty(bool $tty = true)
@@ -41,14 +41,14 @@ use Hypervel\Support\Attributes\TestsOnly;
  * @method static bool isRecording()
  * @method static mixed macroCall(string $method, array<array-key, mixed> $parameters)
  * @method static \Hypervel\Process\PendingProcess newPendingProcess()
- * @method static \Hypervel\Contracts\Process\ProcessResult pipe(callable|array $callback, callable|null $output = null)
+ * @method static \Hypervel\Contracts\Process\ProcessResult pipe(array<int, array<array-key, string>|string>|callable $callback, callable|null $output = null)
  * @method static \Hypervel\Process\Pool pool(callable $callback)
  * @method static bool preventingStrayProcesses()
  * @method static \Hypervel\Process\Factory preventStrayProcesses(bool $prevent = true)
  * @method static \Hypervel\Process\Factory record(\Hypervel\Process\PendingProcess $process, \Hypervel\Contracts\Process\ProcessResult $result)
  * @method static \Hypervel\Process\Factory recordIfRecording(\Hypervel\Process\PendingProcess $process, \Hypervel\Contracts\Process\ProcessResult $result)
- * @method static \Hypervel\Process\FakeProcessResult result(array|string $output = '', array|string $errorOutput = '', int $exitCode = 0)
- * @method static \Hypervel\Process\FakeProcessSequence sequence(array<int, array|\Hypervel\Process\FakeProcessDescription|\Hypervel\Contracts\Process\ProcessResult|string> $processes = [])
+ * @method static \Hypervel\Process\FakeProcessResult result(array<int, string>|string $output = '', array<int, string>|string $errorOutput = '', int $exitCode = 0)
+ * @method static \Hypervel\Process\FakeProcessSequence sequence(array<int, array<int, string>|\Hypervel\Process\FakeProcessDescription|\Hypervel\Contracts\Process\ProcessResult|string> $processes = [])
  *
  * @see \Hypervel\Process\PendingProcess
  * @see \Hypervel\Process\Factory

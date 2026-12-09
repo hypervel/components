@@ -12,6 +12,7 @@ use IteratorAggregate;
 use Traversable;
 
 /**
+ * @implements ArrayAccess<int|string, ProcessResultContract>
  * @implements IteratorAggregate<int|string, ProcessResultContract>
  */
 class ProcessPoolResults implements ArrayAccess, IteratorAggregate
@@ -43,6 +44,8 @@ class ProcessPoolResults implements ArrayAccess, IteratorAggregate
 
     /**
      * Get the results as a collection.
+     *
+     * @return Collection<int|string, ProcessResultContract>
      */
     public function collect(): Collection
     {

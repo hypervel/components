@@ -17,6 +17,8 @@ final readonly class TlsOptions
 
     /**
      * Create TLS options from a Laravel-style stream context.
+     *
+     * @param array<string, mixed> $options
      */
     public static function fromArray(array $options): self
     {

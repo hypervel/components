@@ -73,6 +73,9 @@ class RequestBridge
 
     /**
      * Build request headers directly while retaining Symfony's authorization aliases.
+     *
+     * @param array<array-key, array<int, string>|string> $headers
+     * @param array<string, mixed> $server
      */
     protected static function transformHeaders(array $headers, array &$server): RequestHeaderBag
     {
@@ -132,6 +135,10 @@ class RequestBridge
      *
      * Swoole uses lowercase keys and splits headers from server vars.
      * HttpFoundation expects $_SERVER-style uppercase keys with HTTP_ prefix for headers.
+     *
+     * @param array<string, mixed> $server
+     * @param array<array-key, array<int, string>|string> $headers
+     * @return array<string, mixed>
      */
     protected static function transformServerParams(array $server, array $headers): array
     {
@@ -160,7 +167,7 @@ class RequestBridge
                 'x-forwarded-port' => 'HTTP_X_FORWARDED_PORT',
                 'x-forwarded-proto' => 'HTTP_X_FORWARDED_PROTO',
                 'x-request-id' => 'HTTP_X_REQUEST_ID',
-                default => 'HTTP_' . strtoupper(str_replace('-', '_', $key)),
+                default => 'HTTP_' . strtoupper(str_replace('-', '_', (string) $key)),
             };
             $result[$httpKey] = $value;
         }
@@ -187,6 +194,9 @@ class RequestBridge
      *
      * UploadedFile instances constructed here pass through FileBag unchanged
      * because FileBag::convertFileInformation returns them as-is.
+     *
+     * @param array<array-key, mixed> $files
+     * @return array<array-key, mixed>
      */
     protected static function transformFiles(array $files): array
     {
@@ -207,6 +217,9 @@ class RequestBridge
 
     /**
      * Transform nested file upload arrays (multi-file fields).
+     *
+     * @param array<string, mixed> $files
+     * @return array<array-key, mixed>
      */
     protected static function transformNestedFiles(array $files): array
     {
@@ -238,6 +251,9 @@ class RequestBridge
      *
      * A file input submitted without a file stays an array, so FileBag treats it as
      * no file, as it does for PHP's own uploads: null, or removed from a list.
+     *
+     * @param array<string, mixed> $spec
+     * @return array<string, mixed>|UploadedFile
      */
     protected static function transformFile(array $spec): UploadedFile|array
     {
@@ -260,6 +276,8 @@ class RequestBridge
      * Route matching trims trailing slashes itself, so the request keeps the
      * target it arrived with for anything that reads it, such as URL
      * signatures.
+     *
+     * @param array<string, mixed> $server
      */
     protected static function extractPathInfo(array $server): ?string
     {

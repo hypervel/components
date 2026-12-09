@@ -42,10 +42,12 @@ abstract class Call
 
     private int $attempts = 1;
 
+    /** @var null|Channel<true> */
     private ?Channel $attemptSemaphore = null;
 
     private bool $attemptSemaphoreClosed = false;
 
+    /** @var null|Channel<never> */
     private ?Channel $retryDelayChannel = null;
 
     private ?Status $cancellationStatus = null;
@@ -55,6 +57,7 @@ abstract class Call
 
     private ?RetryBackoff $retryBackoff;
 
+    /** @var null|Channel<true> */
     private ?Channel $completionSemaphore = null;
 
     private bool $completionSemaphoreClosed = false;
@@ -77,6 +80,7 @@ abstract class Call
 
     private Compression $requestCompression = Compression::Identity;
 
+    /** @var null|Channel<true> */
     private ?Channel $writeSemaphore = null;
 
     private bool $writeSemaphoreClosed = false;

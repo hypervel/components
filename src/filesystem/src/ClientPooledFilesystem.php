@@ -25,6 +25,7 @@ class ClientPooledFilesystem implements Cloud, FlysystemFilesystem, InvalidatesP
      *
      * @param Closure(): object $clientFactory
      * @param Closure(object): FilesystemAdapter $stackFactory
+     * @param array<string, mixed> $config
      * @param ?Closure(object): void $releaseCallback
      */
     public function __construct(
@@ -71,6 +72,8 @@ class ClientPooledFilesystem implements Cloud, FlysystemFilesystem, InvalidatesP
 
     /**
      * Invoke a synchronous method against a per-operation stack.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     protected function invoke(string $method, array $parameters): mixed
     {

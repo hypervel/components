@@ -52,6 +52,19 @@ class SenderTest extends TestCase
         $this->assertFalse($sender->push(42, 'second'));
     }
 
+    public function testSupportsNamedFdArgumentOnProxyCalls(): void
+    {
+        $server = $this->server();
+        $server->expects('connection_info')->with(42)->times(2)->returns(['websocket_status' => WEBSOCKET_STATUS_ACTIVE]);
+        $server->expects('push')->with(42, 'named')->returns(true);
+        $server->expects('disconnect')->with(42)->returns(true);
+        $server->expects('sendMessage')->never();
+        $sender = $this->sender($server);
+
+        $this->assertTrue($sender->push(fd: 42, data: 'named'));
+        $this->assertTrue($sender->disconnect(fd: 42));
+    }
+
     public function testDoesNotFanOutMissingProcessModeConnections(): void
     {
         $server = $this->server();

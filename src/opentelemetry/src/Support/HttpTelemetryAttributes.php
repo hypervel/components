@@ -83,7 +83,7 @@ class HttpTelemetryAttributes
     /**
      * Return configured request-header attributes.
      *
-     * @param array<string, list<string>> $headers
+     * @param array<array-key, list<string>> $headers
      * @return array<string, list<string>>
      */
     public function requestHeaderAttributes(array $headers): array
@@ -94,7 +94,7 @@ class HttpTelemetryAttributes
     /**
      * Return configured response-header attributes.
      *
-     * @param array<string, list<string>> $headers
+     * @param array<array-key, list<string>> $headers
      * @return array<string, list<string>>
      */
     public function responseHeaderAttributes(array $headers): array
@@ -192,7 +192,7 @@ class HttpTelemetryAttributes
     /**
      * Return allowlisted header attributes.
      *
-     * @param array<string, list<string>> $headers
+     * @param array<array-key, list<string>> $headers
      * @param array<string, true> $allowlist
      * @return array<string, list<string>>
      */
@@ -205,7 +205,7 @@ class HttpTelemetryAttributes
         $attributes = [];
 
         foreach ($headers as $name => $values) {
-            $normalizedName = strtolower($name);
+            $normalizedName = strtolower((string) $name);
 
             if (! isset($allowlist[$normalizedName])) {
                 continue;

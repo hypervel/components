@@ -442,6 +442,8 @@ class Rsync
 
     /**
      * Build the ssh transport command.
+     *
+     * @param array<int, string> $hostKeyOptions
      */
     protected function sshCommand(?string $identityFile, array $hostKeyOptions): string
     {

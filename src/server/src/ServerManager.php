@@ -8,6 +8,7 @@ use Hypervel\Support\Attributes\BootOnly;
 
 class ServerManager
 {
+    /** @var array<string, array{int, mixed}> */
     protected static array $container = [];
 
     /**
@@ -16,6 +17,8 @@ class ServerManager
      * The registry is process-wide static state populated during server boot
      * (before fork); runtime use mutates state shared across every coroutine
      * in the worker.
+     *
+     * @param array{int, mixed} $value
      */
     #[BootOnly]
     public static function add(string $name, array $value): void
@@ -41,6 +44,8 @@ class ServerManager
 
     /**
      * Get all registered server entries.
+     *
+     * @return array<string, array{int, mixed}>
      */
     public static function list(): array
     {
