@@ -1690,7 +1690,7 @@ class Builder implements BuilderContract
      * Add a "where between" statement using columns to the query.
      *
      * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string  $column
-     * @param array<int, ExpressionContract|string> $values
+     * @param array<array-key, ExpressionContract|string> $values
      * @return $this
      */
     public function whereBetweenColumns(Closure|self|EloquentBuilder|Relation|ExpressionContract|string $column, array $values, string $boolean = 'and', bool $not = false): static
@@ -1725,7 +1725,7 @@ class Builder implements BuilderContract
      * Add an "or where between" statement using columns to the query.
      *
      * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string  $column
-     * @param array<int, ExpressionContract|string> $values
+     * @param array<array-key, ExpressionContract|string> $values
      * @return $this
      */
     public function orWhereBetweenColumns(Closure|self|EloquentBuilder|Relation|ExpressionContract|string $column, array $values): static
@@ -1749,7 +1749,7 @@ class Builder implements BuilderContract
      * Add a "where not between" statement using columns to the query.
      *
      * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string  $column
-     * @param array<int, ExpressionContract|string> $values
+     * @param array<array-key, ExpressionContract|string> $values
      * @return $this
      */
     public function whereNotBetweenColumns(Closure|self|EloquentBuilder|Relation|ExpressionContract|string $column, array $values, string $boolean = 'and'): static
@@ -1773,7 +1773,7 @@ class Builder implements BuilderContract
      * Add an "or where not between" statement using columns to the query.
      *
      * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string  $column
-     * @param array<int, ExpressionContract|string> $values
+     * @param array<array-key, ExpressionContract|string> $values
      * @return $this
      */
     public function orWhereNotBetweenColumns(Closure|self|EloquentBuilder|Relation|ExpressionContract|string $column, array $values): static
