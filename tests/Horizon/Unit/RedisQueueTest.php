@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Horizon\Unit;
 
+use DateInterval;
 use Hypervel\Bus\DispatchLockContext;
 use Hypervel\Bus\UniqueLock;
 use Hypervel\Cache\Repository;
@@ -15,12 +16,14 @@ use Hypervel\Contracts\Queue\Job;
 use Hypervel\Contracts\Redis\Factory;
 use Hypervel\Events\Dispatcher;
 use Hypervel\Horizon\Events\JobPushed;
+use Hypervel\Horizon\Events\JobReleased;
 use Hypervel\Horizon\Events\JobsMigrated;
 use Hypervel\Horizon\RedisQueue;
 use Hypervel\Queue\Events\JobQueued;
 use Hypervel\Queue\Events\JobQueueing;
 use Hypervel\Queue\Events\JobQueueingCanceled;
 use Hypervel\Queue\Events\JobQueueingFailed;
+use Hypervel\Queue\Jobs\RedisJob;
 use Hypervel\Queue\LuaScripts;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\CarbonImmutable;
@@ -240,6 +243,43 @@ class RedisQueueTest extends UnitTestCase
         $queue->migrateExpiredJobs('queues:low:delayed', 'queues:low');
 
         $this->assertSame(['low'], $queues);
+    }
+
+    public function testDeleteAndReleaseConvertsIntervalDelayForJobReleasedEvent(): void
+    {
+        CarbonImmutable::setTestNow($now = CarbonImmutable::create(2026, 1, 1, 0, 0, 0));
+        $reservedPayload = '{"uuid":"job-1","job":"ExampleJob","data":{}}';
+        [$connection, $client] = $this->redisConnection();
+        $client->allows('getLastError')->returns(null);
+        $client->expects('eval')
+            ->with(LuaScripts::release(), ['queues:default:delayed', 'queues:default:reserved', $reservedPayload, $now->addSeconds(30)->getTimestamp()], 2)
+            ->returns(1);
+
+        $redis = Double::for(Factory::class)->strict();
+        $redis->allows('connection')->with('default')->returns($connection);
+
+        $container = new Container;
+        $events = new Dispatcher($container);
+        $container->instance(DispatcherContract::class, $events);
+
+        $released = [];
+        $events->listen(JobReleased::class, static function (JobReleased $event) use (&$released): void {
+            $released[] = $event;
+        });
+
+        $job = Double::for(RedisJob::class)->strict();
+        $job->allows('getReservedJob')->returns($reservedPayload);
+
+        $queue = new RedisQueue($redis, 'default', 'default');
+        $queue->setContainer($container);
+        $queue->setConnectionName('redis');
+
+        $queue->deleteAndRelease('default', $job, new DateInterval('PT30S'));
+
+        $this->assertCount(1, $released);
+        $this->assertSame(30, $released[0]->delay);
+        $this->assertSame('redis', $released[0]->connectionName);
+        $this->assertSame('default', $released[0]->queue);
     }
 
     /**

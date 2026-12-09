@@ -75,7 +75,7 @@ class RedisQueue extends BaseQueue
     /**
      * Store a prepared payload without running Horizon's raw-push lifecycle again.
      *
-     * @param array<string, mixed> $options
+     * @param array<array-key, mixed> $options
      */
     protected function pushPreparedPayload(string $payload, UnitEnum|string|null $queue = null, array $options = []): mixed
     {
@@ -230,7 +230,7 @@ class RedisQueue extends BaseQueue
         }
 
         try {
-            $event = new JobReleased($job->getReservedJob(), $delay);
+            $event = new JobReleased($job->getReservedJob(), $this->secondsUntil($delay));
         } catch (InvalidPayloadException) {
             return;
         }

@@ -40,7 +40,7 @@ class BatchesController extends Controller
     /**
      * Get all of the batches.
      *
-     * @return array{batches: array<int, Batch>, next_before_id: ?string}
+     * @return array{batches: array<array-key, Batch>, next_before_id: ?string}
      */
     public function index(Request $request): array
     {

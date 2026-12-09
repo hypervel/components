@@ -125,7 +125,7 @@ class Tags
                     return [$value];
                 }
                 if ($value instanceof EloquentCollection) {
-                    return $value->all();
+                    return $value->values()->all();
                 }
             })->collapse()->filter()->all();
         }
