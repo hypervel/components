@@ -32,7 +32,7 @@ class Serialization
     /**
      * Create a new serialization instance.
      *
-     * @param null|array<int, class-string>|bool $serializableClasses
+     * @param null|array<array-key, class-string>|bool $serializableClasses
      */
     public function __construct(
         protected array|bool|null $serializableClasses = null,

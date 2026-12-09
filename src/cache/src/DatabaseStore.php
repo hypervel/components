@@ -93,7 +93,7 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
     /**
      * The classes that should be allowed during unserialization.
      *
-     * @var null|array<int, class-string>|bool
+     * @var null|array<array-key, class-string>|bool
      */
     protected array|bool|null $serializableClasses;
 
@@ -106,7 +106,7 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
      * Create a new database store.
      *
      * @param array{int, int}|array{} $lockLottery
-     * @param null|array<int, class-string>|bool $serializableClasses
+     * @param null|array<array-key, class-string>|bool $serializableClasses
      */
     public function __construct(
         ConnectionResolverInterface $resolver,

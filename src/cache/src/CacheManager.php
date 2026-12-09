@@ -69,7 +69,7 @@ class CacheManager implements FactoryContract
     /**
      * The array of resolved cache stores.
      *
-     * @var array<string, CacheRepository>
+     * @var array<array-key, CacheRepository>
      */
     protected array $stores = [];
 

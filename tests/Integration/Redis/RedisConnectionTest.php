@@ -468,6 +468,11 @@ class RedisConnectionTest extends TestCase
             );
 
             $this->assertSame(
+                ['mohamed'],
+                $redis->hmget('hash', 'name')
+            );
+
+            $this->assertSame(
                 ['mohamed', 'diving'],
                 $redis->hmget('hash', ['name', 'hobby'])
             );

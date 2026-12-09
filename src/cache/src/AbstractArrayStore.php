@@ -27,7 +27,7 @@ abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks
     /**
      * The classes that should be allowed during unserialization.
      *
-     * @var null|array<int, class-string>|bool
+     * @var null|array<array-key, class-string>|bool
      */
     protected array|bool|null $serializableClasses;
 
@@ -39,7 +39,7 @@ abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks
     /**
      * Create a new array-family store.
      *
-     * @param null|array<int, class-string>|bool $serializableClasses
+     * @param null|array<array-key, class-string>|bool $serializableClasses
      */
     public function __construct(
         bool $serializesValues = false,
