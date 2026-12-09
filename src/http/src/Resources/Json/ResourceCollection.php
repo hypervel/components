@@ -16,6 +16,9 @@ use Override;
 
 use function is_null;
 
+/**
+ * @implements IteratorAggregate<array-key, mixed>
+ */
 class ResourceCollection extends JsonResource implements Countable, IteratorAggregate
 {
     use CollectsResources;
@@ -27,6 +30,8 @@ class ResourceCollection extends JsonResource implements Countable, IteratorAggr
 
     /**
      * The mapped collection instance.
+     *
+     * @var null|Collection<array-key, mixed>
      */
     public ?Collection $collection = null;
 
@@ -37,6 +42,8 @@ class ResourceCollection extends JsonResource implements Countable, IteratorAggr
 
     /**
      * The query parameters that should be added to the pagination links.
+     *
+     * @var null|array<array-key, mixed>
      */
     protected ?array $queryParameters = null;
 
@@ -65,6 +72,7 @@ class ResourceCollection extends JsonResource implements Countable, IteratorAggr
     /**
      * Specify the query string parameters that should be present on pagination links.
      *
+     * @param array<array-key, mixed> $query
      * @return $this
      */
     public function withQuery(array $query): static
@@ -86,6 +94,8 @@ class ResourceCollection extends JsonResource implements Countable, IteratorAggr
 
     /**
      * Transform the resource into a JSON array.
+     *
+     * @return array<array-key, mixed>
      */
     #[Override]
     public function toArray(Request $request): array

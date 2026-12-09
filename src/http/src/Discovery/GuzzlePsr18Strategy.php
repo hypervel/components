@@ -20,7 +20,9 @@ class GuzzlePsr18Strategy implements DiscoveryStrategy
 {
     /**
      * Return discovery candidates for the given type.
+     *
      * @param mixed $type
+     * @return list<array{class: class-string, condition: class-string}>
      */
     public static function getCandidates($type): array
     {

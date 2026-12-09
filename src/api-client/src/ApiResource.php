@@ -18,6 +18,7 @@ use function is_array;
 use function json_encode;
 
 /**
+ * @implements ArrayAccess<array-key, mixed>
  * @implements Arrayable<array<array-key, mixed>>
  * @mixin ApiResponse
  */
@@ -83,6 +84,8 @@ class ApiResource implements Stringable, ArrayAccess, JsonSerializable, Arrayabl
 
     /**
      * Dynamically pass method calls to the underlying resource.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

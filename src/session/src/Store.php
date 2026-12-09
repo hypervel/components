@@ -165,6 +165,8 @@ class Store implements Session
 
     /**
      * Get the session attributes.
+     *
+     * @return array<array-key, mixed>
      */
     protected function getAttributes(): array
     {
@@ -173,6 +175,8 @@ class Store implements Session
 
     /**
      * Set the session attributes.
+     *
+     * @param array<array-key, mixed> $attributes
      */
     protected function setAttributes(array $attributes): void
     {
@@ -181,6 +185,8 @@ class Store implements Session
 
     /**
      * Replace the session attributes.
+     *
+     * @param array<array-key, mixed> $attributes
      */
     protected function replaceAttributes(array $attributes): void
     {
@@ -202,6 +208,8 @@ class Store implements Session
 
     /**
      * Read the session data from the handler.
+     *
+     * @return array<array-key, mixed>
      */
     protected function readFromHandler(): array
     {
@@ -234,6 +242,9 @@ class Store implements Session
 
     /**
      * Marshal the ViewErrorBag in the given session attributes.
+     *
+     * @param array<array-key, mixed> $attributes
+     * @return array<array-key, mixed>
      */
     protected function marshalErrorBagIn(array $attributes): array
     {
@@ -287,6 +298,9 @@ class Store implements Session
 
     /**
      * Prepare the ViewErrorBag in the given session attributes for JSON serialization.
+     *
+     * @param array<array-key, mixed> $attributes
+     * @return array<array-key, mixed>
      */
     protected function prepareErrorBagForSerialization(array $attributes): array
     {
@@ -326,6 +340,9 @@ class Store implements Session
 
     /**
      * Age the flash data in the given session attributes.
+     *
+     * @param array<array-key, mixed> $attributes
+     * @return array<array-key, mixed>
      */
     protected function ageFlashDataIn(array $attributes): array
     {
@@ -558,6 +575,8 @@ class Store implements Session
 
     /**
      * Merge new flash keys into the new flash array.
+     *
+     * @param array<int, int|string> $keys
      */
     protected function mergeNewFlashes(array $keys): void
     {
@@ -568,6 +587,8 @@ class Store implements Session
 
     /**
      * Remove the given keys from the old flash data.
+     *
+     * @param array<int, int|string> $keys
      */
     protected function removeFromOldFlashData(array $keys): void
     {

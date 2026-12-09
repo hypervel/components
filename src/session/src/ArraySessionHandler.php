@@ -16,6 +16,8 @@ class ArraySessionHandler implements SessionHandlerInterface
 
     /**
      * The array of stored values.
+     *
+     * @var array<array-key, array{data: string, time: int}>
      */
     protected array $storage = [];
 

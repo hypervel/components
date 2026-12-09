@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Http\Resources\JsonApi;
 
 use BadMethodCallException;
+use Closure;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Http\JsonResponse;
@@ -34,22 +35,28 @@ class JsonApiResource extends JsonResource
     /**
      * The resource's "version" for JSON:API.
      *
-     * @var array{version?: string, ext?: array, profile?: array, meta?: array}
+     * @var array{version?: string, ext?: array<int, string>, profile?: array<int, string>, meta?: array<string, mixed>}
      */
     public static array $jsonApiInformation = [];
 
     /**
      * The resource's "links" for JSON:API.
+     *
+     * @var array<string, mixed>
      */
     protected array $jsonApiLinks = [];
 
     /**
      * The resource's "meta" for JSON:API.
+     *
+     * @var array<string, mixed>
      */
     protected array $jsonApiMeta = [];
 
     /**
      * The included resources resolved for this response.
+     *
+     * @var null|list<array<string, mixed>>
      */
     protected ?array $includedResources = null;
 
@@ -58,6 +65,10 @@ class JsonApiResource extends JsonResource
      *
      * The configuration persists in a static property for the worker lifetime
      * and applies to every JSON:API response across all coroutines.
+     *
+     * @param array<int, string> $ext
+     * @param array<int, string> $profile
+     * @param array<string, mixed> $meta
      */
     #[BootOnly]
     public static function configure(?string $version = null, array $ext = [], array $profile = [], array $meta = []): void
@@ -88,6 +99,8 @@ class JsonApiResource extends JsonResource
 
     /**
      * Transform the resource into an array.
+     *
+     * @return array<array-key, mixed>|Arrayable|JsonSerializable
      */
     #[Override]
     public function toAttributes(Request $request): array|Arrayable|JsonSerializable
@@ -101,6 +114,8 @@ class JsonApiResource extends JsonResource
 
     /**
      * Transform the resource into its default attributes.
+     *
+     * @return array<array-key, mixed>|Arrayable|JsonSerializable
      */
     #[Override]
     public function toArray(Request $request): array|Arrayable|JsonSerializable
@@ -122,6 +137,8 @@ class JsonApiResource extends JsonResource
 
     /**
      * Get the resource's relationships.
+     *
+     * @return array<array-key, Closure|string>|Arrayable
      */
     public function toRelationships(Request $request): Arrayable|array
     {
@@ -134,6 +151,8 @@ class JsonApiResource extends JsonResource
 
     /**
      * Get the resource's links.
+     *
+     * @return array<string, mixed>
      */
     public function toLinks(Request $request): array
     {
@@ -142,6 +161,8 @@ class JsonApiResource extends JsonResource
 
     /**
      * Get the resource's meta information.
+     *
+     * @return array<string, mixed>
      */
     public function toMeta(Request $request): array
     {
@@ -150,6 +171,8 @@ class JsonApiResource extends JsonResource
 
     /**
      * Get metadata for this resource's relationship identifier.
+     *
+     * @return array<string, mixed>
      */
     public function toIdentifierMeta(Request $request): array
     {
@@ -158,6 +181,8 @@ class JsonApiResource extends JsonResource
 
     /**
      * Get any additional data that should be returned with the resource array.
+     *
+     * @return array<string, mixed>
      */
     #[Override]
     public function with(Request $request): array
@@ -176,6 +201,8 @@ class JsonApiResource extends JsonResource
 
     /**
      * Resolve the resource to an array.
+     *
+     * @return array<string, mixed>
      */
     #[Override]
     public function resolve(?Request $request = null): array
@@ -187,6 +214,8 @@ class JsonApiResource extends JsonResource
 
     /**
      * Resolve the resource data to an array.
+     *
+     * @return array<string, mixed>|Arrayable|JsonSerializable
      */
     #[Override]
     public function resolveResourceData(Request $request): array|Arrayable|JsonSerializable

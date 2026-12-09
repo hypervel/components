@@ -26,6 +26,9 @@ use function is_null;
 use function json_encode;
 use function property_exists;
 
+/**
+ * @implements ArrayAccess<array-key, mixed>
+ */
 class JsonResource implements ArrayAccess, JsonSerializable, Responsable, UrlRoutable
 {
     use ConditionallyLoadsAttributes;
@@ -38,6 +41,8 @@ class JsonResource implements ArrayAccess, JsonSerializable, Responsable, UrlRou
 
     /**
      * The additional data that should be added to the top-level resource array.
+     *
+     * @var array<array-key, mixed>
      */
     public array $with = [];
 
@@ -45,6 +50,8 @@ class JsonResource implements ArrayAccess, JsonSerializable, Responsable, UrlRou
      * The additional metadata that should be added to the resource response.
      *
      * Added during response construction by the developer.
+     *
+     * @var array<array-key, mixed>
      */
     public array $additional = [];
 
@@ -102,6 +109,8 @@ class JsonResource implements ArrayAccess, JsonSerializable, Responsable, UrlRou
 
     /**
      * Resolve the resource to an array.
+     *
+     * @return array<array-key, mixed>
      */
     public function resolve(?Request $request = null): array
     {
@@ -120,6 +129,8 @@ class JsonResource implements ArrayAccess, JsonSerializable, Responsable, UrlRou
 
     /**
      * Transform the resource into an array.
+     *
+     * @return array<array-key, mixed>|Arrayable|JsonSerializable
      */
     public function toAttributes(Request $request): array|Arrayable|JsonSerializable
     {
@@ -132,6 +143,8 @@ class JsonResource implements ArrayAccess, JsonSerializable, Responsable, UrlRou
 
     /**
      * Resolve the resource data to an array.
+     *
+     * @return array<array-key, mixed>|Arrayable|JsonSerializable
      */
     public function resolveResourceData(Request $request): array|Arrayable|JsonSerializable
     {
@@ -140,6 +153,8 @@ class JsonResource implements ArrayAccess, JsonSerializable, Responsable, UrlRou
 
     /**
      * Transform the resource into an array.
+     *
+     * @return array<array-key, mixed>|Arrayable|JsonSerializable
      */
     public function toArray(Request $request): array|Arrayable|JsonSerializable
     {
@@ -180,6 +195,8 @@ class JsonResource implements ArrayAccess, JsonSerializable, Responsable, UrlRou
 
     /**
      * Get any additional data that should be returned with the resource array.
+     *
+     * @return array<array-key, mixed>
      */
     public function with(Request $request): array
     {
@@ -189,6 +206,7 @@ class JsonResource implements ArrayAccess, JsonSerializable, Responsable, UrlRou
     /**
      * Add additional metadata to the resource response.
      *
+     * @param array<array-key, mixed> $data
      * @return $this
      */
     public function additional(array $data): static
@@ -265,6 +283,8 @@ class JsonResource implements ArrayAccess, JsonSerializable, Responsable, UrlRou
 
     /**
      * Prepare the resource for JSON serialization.
+     *
+     * @return array<array-key, mixed>
      */
     public function jsonSerialize(): array
     {

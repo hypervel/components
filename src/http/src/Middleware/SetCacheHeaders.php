@@ -27,6 +27,8 @@ class SetCacheHeaders
 {
     /**
      * Specify the options for the middleware.
+     *
+     * @param array<array-key, bool|int|string>|string $options
      */
     public static function using(array|string $options): string
     {
@@ -50,6 +52,7 @@ class SetCacheHeaders
     /**
      * Add cache related HTTP headers.
      *
+     * @param array<string, mixed>|string $options
      * @throws InvalidArgumentException
      */
     public function handle(Request $request, Closure $next, array|string $options = []): Response
@@ -89,6 +92,8 @@ class SetCacheHeaders
 
     /**
      * Parse the given header options.
+     *
+     * @return array<string, bool|string>
      */
     protected function parseOptions(string $options): array
     {

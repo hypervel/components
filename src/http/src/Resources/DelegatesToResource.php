@@ -112,6 +112,8 @@ trait DelegatesToResource
 
     /**
      * Dynamically pass method calls to the underlying resource.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

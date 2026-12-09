@@ -30,6 +30,8 @@ class CookieValuePrefix
      * Validate a cookie value contains a valid prefix.
      *
      * If it does, return the cookie value with the prefix removed. Otherwise, return null.
+     *
+     * @param array<int, string> $keys
      */
     public static function validate(string $cookieName, string $cookieValue, array $keys): ?string
     {

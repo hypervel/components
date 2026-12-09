@@ -162,7 +162,7 @@ class ValidatedInput implements ValidatedData
      */
     public function offsetExists(mixed $offset): bool
     {
-        return $this->exists($offset);
+        return $this->exists((string) $offset);
     }
 
     /**
@@ -170,7 +170,7 @@ class ValidatedInput implements ValidatedData
      */
     public function offsetGet(mixed $offset): mixed
     {
-        return $this->input($offset);
+        return $this->input((string) $offset);
     }
 
     /**

@@ -52,6 +52,8 @@ trait FileHelpers
 
     /**
      * Get the dimensions of the image (if applicable).
+     *
+     * @return null|array{0: int, 1: int, 2: int, 3: string, bits?: int, channels?: int, mime: string}
      */
     public function dimensions(): ?array
     {

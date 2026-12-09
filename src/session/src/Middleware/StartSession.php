@@ -24,12 +24,15 @@ use Throwable;
 use function is_null;
 use function random_int;
 
+/**
+ * @phpstan-type SessionCookieConfig array{path: string, domain: ?string, secure: ?bool, http_only: bool, same_site: ?string, partitioned: bool}
+ */
 class StartSession
 {
     /**
      * The callbacks used to configure the session cookie attributes.
      *
-     * @var array<int, Closure>
+     * @var array<int, Closure(Request, SessionCookieConfig): SessionCookieConfig>
      */
     protected static array $sessionCookieCallbacks = [];
 
@@ -189,6 +192,8 @@ class StartSession
 
     /**
      * Determine if the configuration odds hit the lottery.
+     *
+     * @param array<string, mixed> $config
      */
     protected function configHitsLottery(array $config): bool
     {
@@ -238,7 +243,8 @@ class StartSession
     /**
      * Get the session cookie configuration.
      *
-     * @return array{path: string, domain: ?string, secure: ?bool, http_only: bool, same_site: ?string, partitioned: bool}
+     * @param array<string, mixed> $config
+     * @return SessionCookieConfig
      */
     public static function resolveCookieConfig(Request $request, array $config): array
     {
@@ -266,7 +272,7 @@ class StartSession
      * in registration order; later callbacks receive the values returned by
      * earlier callbacks and may overwrite them.
      *
-     * @param Closure(Request, array): array $callback
+     * @param Closure(Request, SessionCookieConfig): SessionCookieConfig $callback
      */
     #[BootOnly]
     public static function configureSessionCookieUsing(Closure $callback): void
@@ -312,6 +318,8 @@ class StartSession
 
     /**
      * Determine if the configured session driver is persistent.
+     *
+     * @param null|array<string, mixed> $config
      */
     protected function sessionIsPersistent(?array $config = null): bool
     {

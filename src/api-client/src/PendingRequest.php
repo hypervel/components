@@ -31,6 +31,7 @@ use LogicException;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\StreamInterface;
 use Throwable;
+use UnitEnum;
 
 use function func_num_args;
 use function is_a;
@@ -39,40 +40,40 @@ use function sprintf;
 /**
  * @template TResource of ApiResource = ApiResource
  * @method static baseUrl(string $url)
- * @method static withBody(null|resource|StreamInterface|string|Stringable $content, string $contentType = 'application/json')
+ * @method static withBody(null|resource|StreamInterface|string|Stringable $content, ?string $contentType = 'application/json')
  * @method static asJson()
  * @method static asForm()
- * @method static attach(array|string $name, resource|string $contents = '', ?string $filename = null, array $headers = [])
+ * @method static attach(array<int, array<array-key, mixed>>|string $name, resource|string $contents = '', ?string $filename = null, array<string, mixed> $headers = [])
  * @method static asMultipart()
  * @method static bodyFormat(string $format)
- * @method static withQueryParameters(array $parameters)
+ * @method static withQueryParameters(array<array-key, mixed> $parameters)
  * @method static contentType(string $contentType)
  * @method static acceptJson()
  * @method static accept(string $contentType)
- * @method static withHeaders(array $headers)
+ * @method static withHeaders(array<string, mixed> $headers)
  * @method static withHeader(string $name, mixed $value)
- * @method static replaceHeaders(array $headers)
+ * @method static replaceHeaders(array<string, mixed> $headers)
  * @method static withBasicAuth(string $username, string $password)
  * @method static withDigestAuth(string $username, string $password)
  * @method static withToken(string $token, string $type = 'Bearer')
  * @method static withUserAgent(bool|string $userAgent)
- * @method static withUrlParameters(array $parameters = [])
+ * @method static withUrlParameters(array<array-key, mixed> $parameters = [])
  * @method static withCookie(SetCookie $cookie)
- * @method static withCookies(array $cookies, string $domain)
+ * @method static withCookies(array<array-key, mixed> $cookies, string $domain)
  * @method static maxRedirects(int $max)
  * @method static withoutRedirecting()
  * @method static withoutVerifying()
  * @method static sink(resource|StreamInterface|string $to)
  * @method static timeout(float|int $seconds)
  * @method static connectTimeout(float|int $seconds)
- * @method static retry(array|int $times, Closure|int $sleepMilliseconds = 0, ?callable $when = null, bool $throw = true)
- * @method static withOptions(array $options)
+ * @method static retry(array<int, float|int>|int $times, Closure|int $sleepMilliseconds = 0, ?callable $when = null, bool $throw = true)
+ * @method static withOptions(array<string, mixed> $options)
  * @method static withMiddleware(callable $middleware)
  * @method static withRequestMiddleware(callable $middleware)
  * @method static withResponseMiddleware(callable $middleware)
- * @method static withAttributes(array $attributes)
+ * @method static withAttributes(array<array-key, mixed> $attributes)
  * @method static withoutTelescope()
- * @method static withTelescopeTags(array $tags)
+ * @method static withTelescopeTags(array<int, string|UnitEnum> $tags)
  * @method static beforeSending(callable $callback)
  * @method static afterResponse(callable $callback)
  * @method static throw(?callable $callback = null)
@@ -80,13 +81,13 @@ use function sprintf;
  * @method static throwUnless(bool|callable $condition, ?callable $callback = null)
  * @method static dump()
  * @method static dd()
- * @method static stub(callable|Collection $callback)
+ * @method static stub(callable|Collection<array-key, callable> $callback)
  * @method static preventStrayRequests(bool $prevent = true)
- * @method static allowStrayRequests(array $only)
+ * @method static allowStrayRequests(array<int, string> $only)
  * @method static truncateExceptionsAt(int $length)
  * @method static dontTruncateExceptions()
  * @method static setHandler(callable $handler)
- * @method static connection(string $connection, ?array $config = null)
+ * @method static connection(string $connection, ?array<string, mixed> $config = null)
  * @mixin ClientPendingRequest
  */
 class PendingRequest implements Transient
@@ -224,6 +225,7 @@ class PendingRequest implements Transient
     /**
      * Issue a GET request to the given URL.
      *
+     * @param null|array<array-key, mixed>|Arrayable|JsonSerializable|string $query
      * @return TResource
      * @throws ConnectionException
      * @throws InvalidArgumentException
@@ -238,6 +240,7 @@ class PendingRequest implements Transient
     /**
      * Issue a HEAD request to the given URL.
      *
+     * @param null|array<array-key, mixed>|Arrayable|JsonSerializable|string $query
      * @return TResource
      * @throws ConnectionException
      * @throws InvalidArgumentException
@@ -252,6 +255,7 @@ class PendingRequest implements Transient
     /**
      * Issue a QUERY request to the given URL.
      *
+     * @param array<array-key, mixed>|Arrayable|JsonSerializable $data
      * @return TResource
      * @throws ConnectionException
      * @throws InvalidArgumentException
@@ -264,6 +268,7 @@ class PendingRequest implements Transient
     /**
      * Issue a POST request to the given URL.
      *
+     * @param array<array-key, mixed>|Arrayable|JsonSerializable $data
      * @return TResource
      * @throws ConnectionException
      * @throws InvalidArgumentException
@@ -276,6 +281,7 @@ class PendingRequest implements Transient
     /**
      * Issue a PATCH request to the given URL.
      *
+     * @param array<array-key, mixed>|Arrayable|JsonSerializable $data
      * @return TResource
      * @throws ConnectionException
      * @throws InvalidArgumentException
@@ -288,6 +294,7 @@ class PendingRequest implements Transient
     /**
      * Issue a PUT request to the given URL.
      *
+     * @param array<array-key, mixed>|Arrayable|JsonSerializable $data
      * @return TResource
      * @throws ConnectionException
      * @throws InvalidArgumentException
@@ -300,6 +307,7 @@ class PendingRequest implements Transient
     /**
      * Issue a DELETE request to the given URL.
      *
+     * @param array<array-key, mixed>|Arrayable|JsonSerializable $data
      * @return TResource
      * @throws ConnectionException
      * @throws InvalidArgumentException
@@ -312,6 +320,7 @@ class PendingRequest implements Transient
     /**
      * Send the request to the given URL.
      *
+     * @param array<string, mixed> $options
      * @return TResource
      * @throws ConnectionException|Throwable
      * @throws InvalidArgumentException
@@ -423,6 +432,8 @@ class PendingRequest implements Transient
 
     /**
      * Dynamically pass method calls to the underlying HTTP client.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

@@ -64,16 +64,22 @@ class Factory
 
     /**
      * The middleware to apply to every request.
+     *
+     * @var list<callable>
      */
     protected array $globalMiddleware = [];
 
     /**
      * The options to apply to every request.
+     *
+     * @var array<string, mixed>|Closure
      */
     protected array|Closure $globalOptions = [];
 
     /**
      * The stub callables that will handle requests.
+     *
+     * @var Collection<int, Closure>
      */
     protected Collection $stubCallbacks;
 
@@ -84,11 +90,15 @@ class Factory
 
     /**
      * The recorded response array.
+     *
+     * @var list<array{Request, null|Response}>
      */
     protected array $recorded = [];
 
     /**
      * All created response sequences.
+     *
+     * @var list<ResponseSequence>
      */
     protected array $responseSequences = [];
 
@@ -99,11 +109,15 @@ class Factory
 
     /**
      * The URL patterns that are allowed as stray requests.
+     *
+     * @var list<string>
      */
     protected array $allowedStrayRequestUrls = [];
 
     /**
      * The configuration for all registered connections.
+     *
+     * @var array<string, array<string, mixed>>
      */
     protected array $connectionConfigs = [];
 
@@ -181,6 +195,7 @@ class Factory
      * The options persist on the shared factory for the worker lifetime and
      * affect every subsequently created pending request.
      *
+     * @param array<string, mixed>|Closure $options
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -217,7 +232,8 @@ class Factory
     /**
      * Create a new response instance for use during stubbing.
      *
-     * @param null|array|resource|StreamInterface|string $body
+     * @param null|array<array-key, mixed>|resource|StreamInterface|string $body
+     * @param array<string, mixed> $headers
      */
     public static function response(
         mixed $body = null,
@@ -232,7 +248,8 @@ class Factory
     /**
      * Create a new PSR-7 response instance for use during stubbing.
      *
-     * @param null|array|resource|StreamInterface|string $body
+     * @param null|array<array-key, mixed>|resource|StreamInterface|string $body
+     * @param array<string, mixed> $headers
      *
      * @throws InvalidArgumentException
      */
@@ -260,6 +277,9 @@ class Factory
 
     /**
      * Normalize the given fake response headers.
+     *
+     * @param array<string, mixed> $headers
+     * @return array<string, array<array-key, string>|string>
      *
      * @throws InvalidArgumentException
      */
@@ -322,7 +342,8 @@ class Factory
     /**
      * Create a new RequestException instance for use during stubbing.
      *
-     * @param null|array|resource|StreamInterface|string $body
+     * @param null|array<array-key, mixed>|resource|StreamInterface|string $body
+     * @param array<string, mixed> $headers
      */
     public static function failedRequest(
         mixed $body = null,
@@ -351,6 +372,8 @@ class Factory
      * Get an invokable object that returns a sequence of responses in order for use during stubbing.
      *
      * The sequence is retained by the shared factory for the worker lifetime.
+     *
+     * @param array<int, mixed> $responses
      */
     #[TestsOnly(whenShared: true)]
     public function sequence(array $responses = []): ResponseSequence
@@ -364,6 +387,7 @@ class Factory
      * Stubs persist on the shared factory for the worker lifetime and affect
      * every subsequently created pending request.
      *
+     * @param null|array<string, array<array-key, mixed>|callable|int|PromiseInterface|Response|string>|callable $callback
      * @return $this
      */
     #[TestsOnly(whenShared: true)]
@@ -432,6 +456,7 @@ class Factory
      * The stub persists on the shared factory for the worker lifetime and
      * affects every subsequently created pending request.
      *
+     * @param array<array-key, mixed>|callable|int|PromiseInterface|Response|string $callback
      * @return $this
      *
      * @throws InvalidArgumentException
@@ -497,6 +522,7 @@ class Factory
      * The policy persists on the shared factory for the worker lifetime and
      * affects every subsequently created pending request.
      *
+     * @param null|array<int, string> $only
      * @return $this
      */
     #[BootOrTestsOnly(whenShared: true)]
@@ -551,6 +577,8 @@ class Factory
 
     /**
      * Assert that the given request was sent in the given order.
+     *
+     * @param list<callable|string> $callbacks
      */
     public function assertSentInOrder(array $callbacks): void
     {
@@ -618,6 +646,7 @@ class Factory
      * Get a collection of the request / response pairs matching the given truth test.
      *
      * @param null|(callable(Request, null|Response): bool) $callback
+     * @return Collection<int, array{Request, null|Response}>
      */
     public function recorded(?callable $callback = null): Collection
     {
@@ -691,6 +720,8 @@ class Factory
 
     /**
      * Get the array of global middleware.
+     *
+     * @return list<callable>
      */
     public function getGlobalMiddleware(): array
     {
@@ -705,6 +736,7 @@ class Factory
      * The connection preset and shared transport handler registry persist on
      * the shared factory for the worker lifetime.
      *
+     * @param array<string, mixed> $config
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -760,6 +792,8 @@ class Factory
 
     /**
      * Get the transport options owned by a registered connection.
+     *
+     * @return array<string, mixed>
      */
     protected function connectionHandlerOptions(?string $name): array
     {
@@ -781,6 +815,8 @@ class Factory
 
     /**
      * Create a reusable transport handler with incremental streaming support.
+     *
+     * @param array<string, mixed> $options
      */
     protected function createConnectionHandler(array $options): callable
     {
@@ -792,6 +828,8 @@ class Factory
 
     /**
      * Create new Guzzle client.
+     *
+     * @param HandlerStack<*> $handlerStack
      */
     public function createClient(HandlerStack $handlerStack, CookieJar $cookies): ClientInterface
     {
@@ -803,6 +841,8 @@ class Factory
 
     /**
      * Get the configuration for all connections.
+     *
+     * @return array<string, array<string, mixed>>
      */
     public function getConnectionConfigs(): array
     {
@@ -811,6 +851,8 @@ class Factory
 
     /**
      * Get the configuration for a specific connection.
+     *
+     * @return array<string, mixed>
      */
     public function getConnectionConfig(string $name): array
     {
@@ -819,6 +861,8 @@ class Factory
 
     /**
      * Get the request-option preset for a registered connection.
+     *
+     * @return array<string, mixed>
      */
     public function getConnectionOptions(string $name): array
     {
@@ -833,6 +877,7 @@ class Factory
      * Reconfiguration replaces the worker-lifetime preset and
      * invalidates its shared transport handler for subsequent requests.
      *
+     * @param array<string, mixed> $config
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -875,6 +920,8 @@ class Factory
 
     /**
      * Validate a registered connection configuration.
+     *
+     * @param array<string, mixed> $config
      */
     protected function validateConnectionConfig(array $config): void
     {
@@ -897,6 +944,8 @@ class Factory
 
     /**
      * Execute a method against a new pending request instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

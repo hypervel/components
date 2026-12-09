@@ -81,6 +81,8 @@ class CurlStreamingBody implements StreamInterface
 
     /**
      * Take ownership of a configured transfer and its bounded receive buffer.
+     *
+     * @param array<string, mixed> $options
      */
     public function __construct(
         protected CurlStreamingHandler $handler,

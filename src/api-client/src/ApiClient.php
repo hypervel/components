@@ -68,6 +68,8 @@ class ApiClient
 
     /**
      * Dynamically pass method calls to a pending API request.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

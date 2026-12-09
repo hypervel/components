@@ -49,6 +49,8 @@ class JsonResponse extends BaseJsonResponse implements Transient
 
     /**
      * Create a new JSON response instance.
+     *
+     * @param array<array-key, mixed> $headers
      */
     public function __construct(mixed $data = null, int $status = 200, array $headers = [], int $options = 0, bool $json = false)
     {
@@ -100,6 +102,8 @@ class JsonResponse extends BaseJsonResponse implements Transient
 
     /**
      * Create an instance from a JSON string.
+     *
+     * @param array<array-key, mixed> $headers
      */
     #[Override]
     public static function fromJsonString(?string $data = null, int $status = 200, array $headers = []): static

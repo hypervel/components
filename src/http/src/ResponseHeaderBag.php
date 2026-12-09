@@ -48,6 +48,8 @@ class ResponseHeaderBag extends SymfonyResponseHeaderBag
 
     /**
      * Return headers with their original capitalization, excluding cookies.
+     *
+     * @return array<array-key, list<null|string>>
      */
     #[Override]
     public function allPreserveCaseWithoutCookies(): array

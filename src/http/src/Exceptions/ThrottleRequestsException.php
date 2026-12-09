@@ -11,6 +11,8 @@ class ThrottleRequestsException extends TooManyRequestsHttpException
 {
     /**
      * Create a new throttle requests exception instance.
+     *
+     * @param array<array-key, mixed> $headers
      */
     public function __construct(string $message = '', ?Throwable $previous = null, array $headers = [], int $code = 0)
     {
