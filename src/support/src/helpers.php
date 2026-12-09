@@ -324,7 +324,7 @@ if (! function_exists('retry')) {
      *
      * @template TValue
      *
-     * @param array<int, float|int>|int $times
+     * @param int|list<float|int> $times
      * @param callable(int): TValue $callback
      * @param CarbonInterval|(Closure(int, Throwable): (CarbonInterval|float|int))|float|int $sleepMilliseconds
      * @param null|(callable(Throwable): bool) $when

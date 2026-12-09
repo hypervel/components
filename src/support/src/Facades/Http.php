@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Support\Facades;
 
+use Closure;
 use GuzzleHttp\Promise\PromiseInterface;
 use Hypervel\Http\Client\Factory;
-use Hypervel\Http\Client\Response;
 use Hypervel\Http\Client\ResponseSequence;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Attributes\TestsOnly;
@@ -21,7 +21,7 @@ use Hypervel\Support\Attributes\TestsOnly;
  * @method static void assertSequencesAreEmpty()
  * @method static \GuzzleHttp\ClientInterface createClient(\GuzzleHttp\HandlerStack<*> $handlerStack, \GuzzleHttp\Cookie\CookieJar $cookies)
  * @method static \Hypervel\Http\Client\PendingRequest<false> createPendingRequest()
- * @method static \Closure failedConnection(string|null $message = null)
+ * @method static Closure failedConnection(string|null $message = null)
  * @method static \Hypervel\Http\Client\RequestException failedRequest(null|array<array-key, mixed>|resource|\Psr\Http\Message\StreamInterface|string $body = null, int $status = 200, array<string, mixed> $headers = [])
  * @method static void flushMacros()
  * @method static void flushState()
@@ -34,7 +34,7 @@ use Hypervel\Support\Attributes\TestsOnly;
  * @method static \Hypervel\Contracts\Events\Dispatcher|null getDispatcher()
  * @method static array<int, callable> getGlobalMiddleware()
  * @method static \Hypervel\Http\Client\Factory globalMiddleware(callable $middleware)
- * @method static \Hypervel\Http\Client\Factory globalOptions(array<string, mixed>|\Closure $options)
+ * @method static \Hypervel\Http\Client\Factory globalOptions(array<string, mixed>|Closure $options)
  * @method static \Hypervel\Http\Client\Factory globalRequestMiddleware(callable $middleware)
  * @method static \Hypervel\Http\Client\Factory globalResponseMiddleware(callable $middleware)
  * @method static bool hasConnection(string $name)
@@ -52,7 +52,7 @@ use Hypervel\Support\Attributes\TestsOnly;
  * @method static \Hypervel\Http\Client\ResponseSequence sequence(array<int, mixed> $responses = [])
  * @method static \Hypervel\Http\Client\Factory setConnectionConfig(string $name, array<string, mixed> $config)
  * @method static void setDispatcher(\Hypervel\Contracts\Events\Dispatcher|null $dispatcher)
- * @method static TReturn withoutGlobalConfiguration<TReturn>((\Closure(): TReturn) $callback)
+ * @method static TReturn withoutGlobalConfiguration<TReturn>((Closure(): TReturn) $callback)
  * @method static \Hypervel\Http\Client\PendingRequest accept(string $contentType)
  * @method static \Hypervel\Http\Client\PendingRequest acceptJson()
  * @method static \Hypervel\Http\Client\PendingRequest afterResponse((callable(\Hypervel\Http\Client\Response, null|\Hypervel\Http\Client\Request): mixed) $callback)
@@ -65,11 +65,11 @@ use Hypervel\Support\Attributes\TestsOnly;
  * @method static \Hypervel\Http\Client\PendingRequest baseUrl(string $url)
  * @method static \Hypervel\Http\Client\PendingRequest beforeSending(callable $callback)
  * @method static \Hypervel\Http\Client\PendingRequest bodyFormat(string $format)
- * @method static \Closure buildBeforeSendingHandler()
+ * @method static Closure buildBeforeSendingHandler()
  * @method static \GuzzleHttp\ClientInterface buildClient()
  * @method static \GuzzleHttp\HandlerStack<(callable(\Psr\Http\Message\RequestInterface, array<array-key, mixed>): \GuzzleHttp\Promise\PromiseInterface<\Psr\Http\Message\ResponseInterface, mixed>)> buildHandlerStack()
- * @method static \Closure buildRecorderHandler()
- * @method static \Closure buildStubHandler()
+ * @method static Closure buildRecorderHandler()
+ * @method static Closure buildStubHandler()
  * @method static \Hypervel\Http\Client\PendingRequest connection(string $connection, null|array<string, mixed> $config = null)
  * @method static \Hypervel\Http\Client\PendingRequest connectTimeout(int|float $seconds)
  * @method static \Hypervel\Http\Client\PendingRequest contentType(string $contentType)
@@ -92,7 +92,7 @@ use Hypervel\Support\Attributes\TestsOnly;
  * @method static \Hypervel\Http\Client\Response|\GuzzleHttp\Promise\PromiseInterface put(string $url, array<array-key, mixed>|\Hypervel\Contracts\Support\Arrayable|\JsonSerializable $data = [])
  * @method static \Hypervel\Http\Client\Response|\GuzzleHttp\Promise\PromiseInterface query(string $url, array<array-key, mixed>|\Hypervel\Contracts\Support\Arrayable|\JsonSerializable $data = [])
  * @method static \Hypervel\Http\Client\PendingRequest replaceHeaders(array<string, mixed> $headers)
- * @method static \Hypervel\Http\Client\PendingRequest retry(array<int, float|int>|int $times, (\Closure(int, \Throwable): int)|int $sleepMilliseconds = 0, null|(callable(null|\Throwable, \Hypervel\Http\Client\PendingRequest, null|string): bool) $when = null, bool $throw = true)
+ * @method static \Hypervel\Http\Client\PendingRequest retry(int|array<int, float|int> $times, (Closure(int, \Throwable): int)|int $sleepMilliseconds = 0, null|(callable(null|\Throwable, \Hypervel\Http\Client\PendingRequest, null|string): bool) $when = null, bool $throw = true)
  * @method static \Psr\Http\Message\RequestInterface runBeforeSendingCallbacks(\Psr\Http\Message\RequestInterface $request, array<string, mixed> $options)
  * @method static \Hypervel\Http\Client\Response|\GuzzleHttp\Promise\PromiseInterface send(string $method, string $url, array<string, mixed> $options = [])
  * @method static \Hypervel\Http\Client\PendingRequest setClient(\GuzzleHttp\ClientInterface $client)
@@ -104,8 +104,8 @@ use Hypervel\Support\Attributes\TestsOnly;
  * @method static \Hypervel\Http\Client\PendingRequest throwUnless(callable|bool $condition, null|(callable(\Hypervel\Http\Client\Response, \Hypervel\Http\Client\RequestException): mixed) $callback = null)
  * @method static \Hypervel\Http\Client\PendingRequest timeout(int|float $seconds)
  * @method static \Hypervel\Http\Client\PendingRequest truncateExceptionsAt(int $length)
- * @method static ($callback is null ? ($default is null ? \Hypervel\Http\Client\PendingRequest|\Hypervel\Support\HigherOrderWhenProxy<\Hypervel\Http\Client\PendingRequest, bool>|TUnlessReturnType : \Hypervel\Http\Client\PendingRequest|TUnlessReturnType) : \Hypervel\Http\Client\PendingRequest|TUnlessReturnType) unless<TUnlessParameter, TUnlessReturnType = never>(null|\Closure(\Hypervel\Http\Client\PendingRequest): TUnlessParameter|TUnlessParameter $value = null, null|callable(\Hypervel\Http\Client\PendingRequest, TUnlessParameter): (null|TUnlessReturnType|void) $callback = null, null|callable(\Hypervel\Http\Client\PendingRequest, TUnlessParameter): (null|TUnlessReturnType|void) $default = null)
- * @method static ($callback is null ? ($default is null ? \Hypervel\Http\Client\PendingRequest|\Hypervel\Support\HigherOrderWhenProxy<\Hypervel\Http\Client\PendingRequest, bool>|TWhenReturnType : \Hypervel\Http\Client\PendingRequest|TWhenReturnType) : \Hypervel\Http\Client\PendingRequest|TWhenReturnType) when<TWhenParameter, TWhenReturnType = never>(null|\Closure(\Hypervel\Http\Client\PendingRequest): TWhenParameter|TWhenParameter $value = null, null|callable(\Hypervel\Http\Client\PendingRequest, TWhenParameter): (null|TWhenReturnType|void) $callback = null, null|callable(\Hypervel\Http\Client\PendingRequest, TWhenParameter): (null|TWhenReturnType|void) $default = null)
+ * @method static ($callback is null ? ($default is null ? \Hypervel\Http\Client\PendingRequest|\Hypervel\Support\HigherOrderWhenProxy<\Hypervel\Http\Client\PendingRequest, bool>|TUnlessReturnType : \Hypervel\Http\Client\PendingRequest|TUnlessReturnType) : \Hypervel\Http\Client\PendingRequest|TUnlessReturnType) unless<TUnlessParameter, TUnlessReturnType = never>(null|Closure(\Hypervel\Http\Client\PendingRequest): TUnlessParameter|TUnlessParameter $value = null, null|callable(\Hypervel\Http\Client\PendingRequest, TUnlessParameter): (null|TUnlessReturnType|void) $callback = null, null|callable(\Hypervel\Http\Client\PendingRequest, TUnlessParameter): (null|TUnlessReturnType|void) $default = null)
+ * @method static ($callback is null ? ($default is null ? \Hypervel\Http\Client\PendingRequest|\Hypervel\Support\HigherOrderWhenProxy<\Hypervel\Http\Client\PendingRequest, bool>|TWhenReturnType : \Hypervel\Http\Client\PendingRequest|TWhenReturnType) : \Hypervel\Http\Client\PendingRequest|TWhenReturnType) when<TWhenParameter, TWhenReturnType = never>(null|Closure(\Hypervel\Http\Client\PendingRequest): TWhenParameter|TWhenParameter $value = null, null|callable(\Hypervel\Http\Client\PendingRequest, TWhenParameter): (null|TWhenReturnType|void) $callback = null, null|callable(\Hypervel\Http\Client\PendingRequest, TWhenParameter): (null|TWhenReturnType|void) $default = null)
  * @method static \Hypervel\Http\Client\PendingRequest withAttributes(array<array-key, mixed> $attributes)
  * @method static \Hypervel\Http\Client\PendingRequest withBasicAuth(string $username, string $password)
  * @method static \Hypervel\Http\Client\PendingRequest withBody(null|resource|\Psr\Http\Message\StreamInterface|string|\Hypervel\Support\Stringable $content, string|null $contentType = 'application/json')
@@ -140,10 +140,10 @@ class Http extends Facade
      *
      * Stubs persist on the HTTP factory for the worker lifetime.
      *
-     * @param null|array<string, array<array-key, mixed>|callable|int|PromiseInterface|Response|string>|callable $callback
+     * @param null|array<string, array<array-key, mixed>|Closure|int|PromiseInterface|ResponseSequence|string>|Closure $callback
      */
     #[TestsOnly]
-    public static function fake(array|callable|null $callback = null): Factory
+    public static function fake(array|Closure|null $callback = null): Factory
     {
         return tap(static::getFacadeRoot(), function ($fake) use ($callback) {
             static::swap($fake->fake($callback));
@@ -183,10 +183,10 @@ class Http extends Facade
      *
      * The stub persists on the HTTP factory for the worker lifetime.
      *
-     * @param array<array-key, mixed>|callable|int|PromiseInterface|Response|string $callback
+     * @param array<array-key, mixed>|Closure|int|PromiseInterface|ResponseSequence|string $callback
      */
     #[TestsOnly]
-    public static function stubUrl(string $url, array|callable|int|PromiseInterface|Response|string $callback): Factory
+    public static function stubUrl(string $url, array|Closure|int|PromiseInterface|ResponseSequence|string $callback): Factory
     {
         return tap(static::getFacadeRoot(), function ($fake) use ($url, $callback) {
             static::swap($fake->stubUrl($url, $callback));

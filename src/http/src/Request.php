@@ -52,6 +52,7 @@ use function hash;
 use function implode;
 use function in_array;
 use function is_array;
+use function is_int;
 use function is_null;
 use function is_string;
 use function json_decode;
@@ -1521,7 +1522,7 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      */
     public function offsetGet(mixed $offset): mixed
     {
-        return $this->__get((string) $offset);
+        return $this->__get(is_int($offset) ? (string) $offset : $offset);
     }
 
     /**
@@ -1529,7 +1530,7 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      */
     public function offsetSet(mixed $offset, mixed $value): void
     {
-        $this->getInputSource()->set((string) $offset, $value);
+        $this->getInputSource()->set(is_int($offset) ? (string) $offset : $offset, $value);
     }
 
     /**
@@ -1537,7 +1538,7 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      */
     public function offsetUnset(mixed $offset): void
     {
-        $this->getInputSource()->remove((string) $offset);
+        $this->getInputSource()->remove(is_int($offset) ? (string) $offset : $offset);
     }
 
     /**

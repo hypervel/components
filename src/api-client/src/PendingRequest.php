@@ -66,7 +66,7 @@ use function sprintf;
  * @method static sink(resource|StreamInterface|string $to)
  * @method static timeout(float|int $seconds)
  * @method static connectTimeout(float|int $seconds)
- * @method static retry(array<int, float|int>|int $times, Closure|int $sleepMilliseconds = 0, ?callable $when = null, bool $throw = true)
+ * @method static retry(int|list<float|int> $times, Closure|int $sleepMilliseconds = 0, ?callable $when = null, bool $throw = true)
  * @method static withOptions(array<string, mixed> $options)
  * @method static withMiddleware(callable $middleware)
  * @method static withRequestMiddleware(callable $middleware)

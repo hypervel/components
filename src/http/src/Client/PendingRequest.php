@@ -220,7 +220,7 @@ class PendingRequest implements Transient
     /**
      * The number of times to try the request.
      *
-     * @var array<int, float|int>|int
+     * @var int|list<float|int>
      */
     protected array|int $tries = 1;
 
@@ -792,7 +792,7 @@ class PendingRequest implements Transient
     /**
      * Specify the number of times the request should be attempted.
      *
-     * @param array<int, float|int>|int $times
+     * @param int|list<float|int> $times
      * @param (Closure(int, Throwable): int)|int $sleepMilliseconds
      * @param null|(callable(null|Throwable, static, null|string): bool) $when
      * @return $this

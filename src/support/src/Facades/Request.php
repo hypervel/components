@@ -111,7 +111,7 @@ namespace Hypervel\Support\Facades;
  * @method static bool hasValidRelativeSignatureWhileIgnoring(array<int, string>|\Closure $ignoreQuery = [])
  * @method static bool hasValidSignature(bool $absolute = true)
  * @method static bool hasValidSignatureWhileIgnoring(array<int, string>|\Closure $ignoreQuery = [], bool $absolute = true)
- * @method static ($key is null ? array<array-key, array<int, null|string>> : null|string) header(string|null $key = null, null|array<int, string>|string $default = null)
+ * @method static ($key is null ? array<array-key, array<int, null|string>> : null|string) header(string|null $key = null, string|null $default = null)
  * @method static string host()
  * @method static string httpHost()
  * @method static \Hypervel\Image\Image|null image(string $key)

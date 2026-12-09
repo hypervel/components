@@ -56,10 +56,9 @@ trait InteractsWithInput
      *
      * A header stored with a null value returns null even when a default is given.
      *
-     * @param null|array<int, string>|string $default
      * @return ($key is null ? array<array-key, list<null|string>> : null|string)
      */
-    public function header(?string $key = null, string|array|null $default = null): string|array|null
+    public function header(?string $key = null, ?string $default = null): string|array|null
     {
         return $this->retrieveItem('headers', $key, $default);
     }

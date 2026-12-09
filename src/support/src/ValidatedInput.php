@@ -15,6 +15,7 @@ use function array_keys;
 use function array_merge;
 use function func_get_args;
 use function is_array;
+use function is_int;
 use function is_null;
 use function reset;
 
@@ -162,7 +163,7 @@ class ValidatedInput implements ValidatedData
      */
     public function offsetExists(mixed $offset): bool
     {
-        return $this->exists((string) $offset);
+        return $this->exists(is_int($offset) ? (string) $offset : $offset);
     }
 
     /**
@@ -170,7 +171,7 @@ class ValidatedInput implements ValidatedData
      */
     public function offsetGet(mixed $offset): mixed
     {
-        return $this->input((string) $offset);
+        return $this->input(is_int($offset) ? (string) $offset : $offset);
     }
 
     /**

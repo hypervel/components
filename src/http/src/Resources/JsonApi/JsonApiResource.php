@@ -138,7 +138,7 @@ class JsonApiResource extends JsonResource
     /**
      * Get the resource's relationships.
      *
-     * @return array<array-key, Closure|string>|Arrayable
+     * @return array<array-key, null|Closure|string>|Arrayable
      */
     public function toRelationships(Request $request): Arrayable|array
     {

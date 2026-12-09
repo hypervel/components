@@ -387,11 +387,11 @@ class Factory
      * Stubs persist on the shared factory for the worker lifetime and affect
      * every subsequently created pending request.
      *
-     * @param null|array<string, array<array-key, mixed>|callable|int|PromiseInterface|Response|string>|callable $callback
+     * @param null|array<string, array<array-key, mixed>|Closure|int|PromiseInterface|ResponseSequence|string>|Closure $callback
      * @return $this
      */
     #[TestsOnly(whenShared: true)]
-    public function fake(array|callable|null $callback = null): static
+    public function fake(array|Closure|null $callback = null): static
     {
         $this->record();
 
@@ -456,13 +456,13 @@ class Factory
      * The stub persists on the shared factory for the worker lifetime and
      * affects every subsequently created pending request.
      *
-     * @param array<array-key, mixed>|callable|int|PromiseInterface|Response|string $callback
+     * @param array<array-key, mixed>|Closure|int|PromiseInterface|ResponseSequence|string $callback
      * @return $this
      *
      * @throws InvalidArgumentException
      */
     #[TestsOnly(whenShared: true)]
-    public function stubUrl(string $url, array|callable|int|PromiseInterface|Response|string $callback): static
+    public function stubUrl(string $url, array|Closure|int|PromiseInterface|ResponseSequence|string $callback): static
     {
         return $this->fake(function ($request, $options) use ($url, $callback) {
             $pattern = Str::start($url, '*');
