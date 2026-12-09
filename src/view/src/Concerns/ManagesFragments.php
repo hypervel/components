@@ -75,6 +75,8 @@ trait ManagesFragments
 
     /**
      * Get the entire array of rendered fragments.
+     *
+     * @return array<string, string>
      */
     public function getFragments(): array
     {

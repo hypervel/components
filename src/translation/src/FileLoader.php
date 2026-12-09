@@ -23,11 +23,15 @@ class FileLoader implements Loader
 {
     /**
      * The default paths for the loader.
+     *
+     * @var array<int, string>
      */
     protected array $paths = [];
 
     /**
      * All of the registered paths to JSON translation files.
+     *
+     * @var list<string>
      */
     protected array $jsonPaths = [];
 
@@ -40,6 +44,8 @@ class FileLoader implements Loader
 
     /**
      * Create a new file loader instance.
+     *
+     * @param array<int, string>|string $path
      */
     public function __construct(
         protected Filesystem $files,
@@ -78,6 +84,8 @@ class FileLoader implements Loader
 
     /**
      * Load a namespaced translation group.
+     *
+     * @return array<array-key, mixed>
      */
     protected function loadNamespaced(string $locale, string $group, string $namespace): array
     {
@@ -92,6 +100,9 @@ class FileLoader implements Loader
 
     /**
      * Load a local namespaced translation group for overrides.
+     *
+     * @param array<array-key, mixed> $lines
+     * @return array<array-key, mixed>
      */
     protected function loadNamespaceOverrides(array $lines, string $locale, string $group, string $namespace): array
     {
@@ -108,6 +119,9 @@ class FileLoader implements Loader
 
     /**
      * Load a locale from a given path.
+     *
+     * @param array<int, string> $paths
+     * @return array<array-key, mixed>
      */
     protected function loadPaths(array $paths, string $locale, string $group): array
     {
@@ -125,6 +139,7 @@ class FileLoader implements Loader
     /**
      * Load a locale from the given JSON file path.
      *
+     * @return array<array-key, mixed>
      * @throws RuntimeException
      */
     protected function loadJsonPaths(string $locale): array
@@ -200,6 +215,8 @@ class FileLoader implements Loader
 
     /**
      * Get an array of all the registered paths to translation files.
+     *
+     * @return array<int, string>
      */
     public function paths(): array
     {
@@ -208,6 +225,8 @@ class FileLoader implements Loader
 
     /**
      * Get an array of all the registered paths to JSON translation files.
+     *
+     * @return list<string>
      */
     public function jsonPaths(): array
     {

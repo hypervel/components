@@ -123,6 +123,8 @@ abstract class AbstractRouteCollection implements RouteCollectionInterface
     /**
      * Throw a method not allowed HTTP exception.
      *
+     * @param array<int, string> $others
+     *
      * @throws MethodNotAllowedHttpException
      */
     protected function requestMethodNotAllowed(Request $request, array $others, string $method): never

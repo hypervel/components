@@ -42,6 +42,9 @@ trait ResolvesRouteDependencies
 
     /**
      * Resolve the object method's type-hinted dependencies.
+     *
+     * @param array<array-key, mixed> $parameters
+     * @return array<array-key, mixed>
      */
     protected function resolveClassMethodDependencies(array $parameters, object $instance, string $method): array
     {
@@ -58,7 +61,9 @@ trait ResolvesRouteDependencies
     /**
      * Resolve the given method's type-hinted dependencies.
      *
+     * @param array<array-key, mixed> $parameters
      * @param array<int, ReflectionParameter> $reflectedParameters
+     * @return array<array-key, mixed>
      */
     public function resolveMethodDependencies(array $parameters, array $reflectedParameters): array
     {
@@ -92,6 +97,8 @@ trait ResolvesRouteDependencies
 
     /**
      * Attempt to transform the given parameter into a class instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     protected function transformDependency(ReflectionParameter $parameter, array $parameters, object $skippableValue): mixed
     {
@@ -117,6 +124,8 @@ trait ResolvesRouteDependencies
 
     /**
      * Determine if an object of the given class is in a list of parameters.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     protected function alreadyInParameters(string $class, array $parameters): bool
     {
@@ -125,6 +134,8 @@ trait ResolvesRouteDependencies
 
     /**
      * Splice the given value into the parameter list.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     protected function spliceIntoParameters(array &$parameters, int $offset, mixed $value): void
     {

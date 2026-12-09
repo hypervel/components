@@ -33,6 +33,8 @@ class PendingSingletonResourceRegistration
 
     /**
      * The resource options.
+     *
+     * @var array<string, mixed>
      */
     protected array $options = [];
 
@@ -43,6 +45,8 @@ class PendingSingletonResourceRegistration
 
     /**
      * Create a new pending singleton resource registration instance.
+     *
+     * @param array<string, mixed> $options
      */
     public function __construct(ResourceRegistrar $registrar, string $name, string $controller, array $options)
     {
@@ -54,6 +58,8 @@ class PendingSingletonResourceRegistration
 
     /**
      * Set the methods the controller should apply to.
+     *
+     * @param array<int, string>|string $methods
      */
     public function only(array|string $methods): static
     {
@@ -64,6 +70,8 @@ class PendingSingletonResourceRegistration
 
     /**
      * Set the methods the controller should exclude.
+     *
+     * @param array<int, string>|string $methods
      */
     public function except(array|string $methods): static
     {
@@ -98,6 +106,8 @@ class PendingSingletonResourceRegistration
 
     /**
      * Set the route names for controller actions.
+     *
+     * @param array<string, string>|string $names
      */
     public function names(array|string $names): static
     {
@@ -118,6 +128,8 @@ class PendingSingletonResourceRegistration
 
     /**
      * Override the route parameter names.
+     *
+     * @param array<string, string>|string $parameters
      */
     public function parameters(array|string $parameters): static
     {
@@ -164,6 +176,8 @@ class PendingSingletonResourceRegistration
     /**
      * Specify middleware that should be added to the specified resource routes.
      *
+     * @param array<int, string>|string $methods
+     * @param array<int, string>|string $middleware
      * @return $this
      */
     public function middlewareFor(array|string $methods, array|string $middleware): static
@@ -188,6 +202,7 @@ class PendingSingletonResourceRegistration
     /**
      * Specify middleware that should be removed from the resource routes.
      *
+     * @param array<int, string>|string $middleware
      * @return $this
      */
     public function withoutMiddleware(array|string $middleware): static
@@ -203,6 +218,8 @@ class PendingSingletonResourceRegistration
     /**
      * Specify middleware that should be removed from the specified resource routes.
      *
+     * @param array<int, string>|string $methods
+     * @param array<int, string>|string $middleware
      * @return $this
      */
     public function withoutMiddlewareFor(array|string $methods, array|string $middleware): static
@@ -232,6 +249,7 @@ class PendingSingletonResourceRegistration
     /**
      * Add metadata to the registered singleton resource routes.
      *
+     * @param array<array-key, mixed> $metadata
      * @return $this
      */
     public function metadata(array $metadata): static

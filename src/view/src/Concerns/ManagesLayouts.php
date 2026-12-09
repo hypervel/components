@@ -205,6 +205,8 @@ trait ManagesLayouts
 
     /**
      * Get the entire array of sections.
+     *
+     * @return array<string, string>
      */
     public function getSections(): array
     {

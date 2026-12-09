@@ -105,26 +105,36 @@ class BladeCompiler extends Compiler
 
     /**
      * All of the registered extensions.
+     *
+     * @var list<callable>
      */
     protected array $extensions = [];
 
     /**
      * All custom "directive" handlers.
+     *
+     * @var array<string, callable>
      */
     protected array $customDirectives = [];
 
     /**
      * All custom "condition" handlers.
+     *
+     * @var array<string, callable>
      */
     protected array $conditions = [];
 
     /**
      * The registered string preparation callbacks.
+     *
+     * @var list<callable>
      */
     protected array $prepareStringsForCompilationUsing = [];
 
     /**
      * All of the registered precompilers.
+     *
+     * @var list<callable>
      */
     protected array $precompilers = [];
 
@@ -135,6 +145,8 @@ class BladeCompiler extends Compiler
 
     /**
      * All of the available compiler functions.
+     *
+     * @var list<string>
      */
     protected array $compilers = [
         'Extensions',
@@ -144,16 +156,22 @@ class BladeCompiler extends Compiler
 
     /**
      * Array of opening and closing tags for raw echos.
+     *
+     * @var array{string, string}
      */
     protected array $rawTags = ['{!!', '!!}'];
 
     /**
      * Array of opening and closing tags for regular echos.
+     *
+     * @var array{string, string}
      */
     protected array $contentTags = ['{{', '}}'];
 
     /**
      * Array of opening and closing tags for escaped echos.
+     *
+     * @var array{string, string}
      */
     protected array $escapedTags = ['{{{', '}}}'];
 
@@ -164,21 +182,29 @@ class BladeCompiler extends Compiler
 
     /**
      * The array of anonymous component paths to search for components in.
+     *
+     * @var list<array{path: string, prefix: ?string, prefixHash: string}>
      */
     protected array $anonymousComponentPaths = [];
 
     /**
      * The array of anonymous component namespaces to autoload from.
+     *
+     * @var array<string, string>
      */
     protected array $anonymousComponentNamespaces = [];
 
     /**
      * The array of class component aliases and their class names.
+     *
+     * @var array<string, string>
      */
     protected array $classComponentAliases = [];
 
     /**
      * The array of class component namespaces to autoload from.
+     *
+     * @var array<string, string>
      */
     protected array $classComponentNamespaces = [];
 
@@ -255,6 +281,8 @@ class BladeCompiler extends Compiler
 
     /**
      * Get the open and closing PHP tag tokens from the given string.
+     *
+     * @return Collection<int, int>
      */
     protected function getOpenAndClosingPhpTokens(string $contents): Collection
     {
@@ -355,6 +383,8 @@ class BladeCompiler extends Compiler
 
     /**
      * Evaluate and render a Blade string to HTML.
+     *
+     * @param array<string, mixed> $data
      */
     public static function render(string $string, array $data = [], bool $deleteCachedView = false): string
     {
@@ -583,6 +613,8 @@ class BladeCompiler extends Compiler
 
     /**
      * Parse the tokens from the template.
+     *
+     * @param array{int, string, int} $token
      */
     protected function parseToken(array $token): string
     {
@@ -662,11 +694,11 @@ class BladeCompiler extends Compiler
 
     /**
      * Replace the first match for a statement compilation operation.
+     *
+     * @return array{string, int}
      */
     protected function replaceFirstStatement(string $search, string $replace, string $subject, int $offset): array
     {
-        $search = (string) $search;
-
         if ($search === '') {
             return [$subject, 0];
         }
@@ -715,6 +747,8 @@ class BladeCompiler extends Compiler
 
     /**
      * Compile a single Blade @ statement.
+     *
+     * @param array{string, string, string, ?string, ?string} $match
      */
     protected function compileStatement(array $match): string
     {
@@ -825,6 +859,8 @@ class BladeCompiler extends Compiler
 
     /**
      * Get the extensions used by the compiler.
+     *
+     * @return list<callable>
      */
     public function getExtensions(): array
     {
@@ -906,6 +942,8 @@ class BladeCompiler extends Compiler
      *
      * Delegates to component() per entry; all aliases persist on the singleton
      * BladeCompiler for the worker lifetime.
+     *
+     * @param array<array-key, string> $components
      */
     #[BootOnly(whenShared: true)]
     public function components(array $components, string $prefix = ''): void
@@ -921,6 +959,8 @@ class BladeCompiler extends Compiler
 
     /**
      * Get the registered class component aliases.
+     *
+     * @return array<string, string>
      */
     public function getClassComponentAliases(): array
     {
@@ -981,6 +1021,8 @@ class BladeCompiler extends Compiler
 
     /**
      * Get the registered anonymous component paths.
+     *
+     * @return list<array{path: string, prefix: ?string, prefixHash: string}>
      */
     public function getAnonymousComponentPaths(): array
     {
@@ -989,6 +1031,8 @@ class BladeCompiler extends Compiler
 
     /**
      * Get the registered anonymous component namespaces.
+     *
+     * @return array<string, string>
      */
     public function getAnonymousComponentNamespaces(): array
     {
@@ -997,6 +1041,8 @@ class BladeCompiler extends Compiler
 
     /**
      * Get the registered class component namespaces.
+     *
+     * @return array<string, string>
      */
     public function getClassComponentNamespaces(): array
     {
@@ -1087,6 +1133,8 @@ class BladeCompiler extends Compiler
 
     /**
      * Get the list of custom directives.
+     *
+     * @return array<string, callable>
      */
     public function getCustomDirectives(): array
     {

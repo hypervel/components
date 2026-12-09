@@ -118,6 +118,8 @@ trait ManagesEvents
 
     /**
      * Parse a class based composer name.
+     *
+     * @return array{string, string}
      */
     protected function parseClassEvent(string $class, string $prefix): array
     {

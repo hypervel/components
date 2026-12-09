@@ -137,6 +137,8 @@ class Router implements BindingRegistrar, RegistrarContract
 
     /**
      * The route group attribute stack.
+     *
+     * @var list<array<array-key, mixed>>
      */
     protected array $groupStack = [];
 
@@ -425,6 +427,8 @@ class Router implements BindingRegistrar, RegistrarContract
 
     /**
      * Update the group stack with the given attributes.
+     *
+     * @param array<array-key, mixed> $attributes
      */
     protected function updateGroupStack(array $attributes): void
     {
@@ -437,6 +441,9 @@ class Router implements BindingRegistrar, RegistrarContract
 
     /**
      * Merge the given array with the last group stack.
+     *
+     * @param array<array-key, mixed> $new
+     * @return array<array-key, mixed>
      */
     public function mergeWithLastGroup(array $new, bool $prependExistingPrefix = true): array
     {
@@ -471,6 +478,9 @@ class Router implements BindingRegistrar, RegistrarContract
 
     /**
      * Add a route to the underlying route collection.
+     *
+     * @param array<int, string>|string $methods
+     * @param null|array<array-key, mixed>|callable|string $action
      */
     public function addRoute(array|string $methods, string $uri, array|string|callable|null $action): Route
     {
@@ -479,6 +489,8 @@ class Router implements BindingRegistrar, RegistrarContract
 
     /**
      * Create a new route instance.
+     *
+     * @param array<int, string>|string $methods
      */
     protected function createRoute(array|string $methods, string $uri, mixed $action): Route
     {
@@ -522,6 +534,9 @@ class Router implements BindingRegistrar, RegistrarContract
 
     /**
      * Add a controller based route action to the action array.
+     *
+     * @param array<array-key, mixed>|string $action
+     * @return array<array-key, mixed>
      */
     protected function convertToControllerAction(array|string $action): array
     {
@@ -581,6 +596,8 @@ class Router implements BindingRegistrar, RegistrarContract
 
     /**
      * Create a new Route object.
+     *
+     * @param array<int, string>|string $methods
      */
     public function newRoute(array|string $methods, string $uri, mixed $action): Route
     {
@@ -778,6 +795,7 @@ class Router implements BindingRegistrar, RegistrarContract
     /**
      * Convert gathered middleware into descriptors, caching only the route's canonical list.
      *
+     * @param array<int, mixed> $middleware
      * @return array<int, mixed>
      */
     protected function middlewareDescriptorsFor(Route $route, array $middleware): array
@@ -798,6 +816,7 @@ class Router implements BindingRegistrar, RegistrarContract
     /**
      * Convert class-string middleware into immutable pipe descriptors.
      *
+     * @param array<int, mixed> $middleware
      * @return array<int, mixed>
      */
     protected function describeMiddleware(array $middleware): array
@@ -826,6 +845,8 @@ class Router implements BindingRegistrar, RegistrarContract
     /**
      * Resolve a flat array of middleware classes from the provided array.
      *
+     * @param array<int, Closure|string> $middleware
+     * @param array<int, Closure|string> $excluded
      * @return array<int, mixed>
      */
     public function resolveMiddleware(array $middleware, array $excluded = []): array
@@ -836,6 +857,8 @@ class Router implements BindingRegistrar, RegistrarContract
     /**
      * Resolve middleware aliases without expanding middleware groups.
      *
+     * @param array<int, Closure|string> $middleware
+     * @param array<int, Closure|string> $excluded
      * @return array<int, mixed>
      */
     public function resolveMiddlewareWithoutGroups(array $middleware, array $excluded = []): array
@@ -846,6 +869,9 @@ class Router implements BindingRegistrar, RegistrarContract
     /**
      * Resolve middleware using the given middleware groups.
      *
+     * @param array<int, Closure|string> $middleware
+     * @param array<int, Closure|string> $excluded
+     * @param array<string, array<int, string>> $middlewareGroups
      * @return array<int, mixed>
      */
     protected function resolveMiddlewareUsingGroups(array $middleware, array $excluded, array $middlewareGroups): array
@@ -894,6 +920,7 @@ class Router implements BindingRegistrar, RegistrarContract
     /**
      * Sort the given middleware by priority.
      *
+     * @param Collection<int, mixed> $middlewares
      * @return array<int, mixed>
      */
     protected function sortMiddleware(Collection $middlewares): array
@@ -1076,6 +1103,7 @@ class Router implements BindingRegistrar, RegistrarContract
      * The middleware group persists in the singleton Router for the worker
      * lifetime and applies to every subsequent route resolution.
      *
+     * @param array<int, string> $middleware
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -1136,6 +1164,7 @@ class Router implements BindingRegistrar, RegistrarContract
      * The group mutation persists on the singleton Router and does not
      * invalidate middleware already resolved on routes.
      *
+     * @param array<int, string>|string $middleware
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -1261,6 +1290,8 @@ class Router implements BindingRegistrar, RegistrarContract
 
     /**
      * Get the current group stack for the router.
+     *
+     * @return list<array<array-key, mixed>>
      */
     public function getGroupStack(): array
     {
@@ -1391,6 +1422,8 @@ class Router implements BindingRegistrar, RegistrarContract
      * Set the global resource parameter mapping.
      *
      * The mapping persists in static state for the worker lifetime.
+     *
+     * @param array<string, string> $parameters
      */
     #[BootOnly]
     public function resourceParameters(array $parameters = []): void
@@ -1402,6 +1435,9 @@ class Router implements BindingRegistrar, RegistrarContract
      * Get or set the verbs used in the resource URIs.
      *
      * Given verbs persist in static state for the worker lifetime.
+     *
+     * @param array<string, string> $verbs
+     * @return null|array<string, string>
      */
     #[BootOnly(whenNotDefault: 'verbs')]
     public function resourceVerbs(array $verbs = []): ?array
@@ -1447,6 +1483,8 @@ class Router implements BindingRegistrar, RegistrarContract
      * Replaces the singleton Router's route collection and rebinds the
      * container's 'routes' instance; runtime use breaks every concurrent
      * request mid-dispatch.
+     *
+     * @param array{compiled: array<int, mixed>, attributes: array<array-key, array{methods: array<array-key, string>, uri: string, action: array<array-key, mixed>, fallback: bool, defaults: array<string, mixed>, wheres: array<string, string>, bindingFields: array<string, ?string>, lockSeconds?: ?int, waitSeconds?: ?int, readOnlySession: bool, withTrashed?: bool}>} $routes
      */
     #[BootOnly]
     public function setCompiledRoutes(array $routes): void
@@ -1565,6 +1603,11 @@ class Router implements BindingRegistrar, RegistrarContract
 
     /**
      * Remove any duplicate middleware from the given array.
+     *
+     * @template TMiddleware
+     *
+     * @param array<array-key, TMiddleware> $middleware
+     * @return list<TMiddleware>
      */
     public static function uniqueMiddleware(array $middleware): array
     {
@@ -1609,6 +1652,8 @@ class Router implements BindingRegistrar, RegistrarContract
 
     /**
      * Dynamically handle calls into the router instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

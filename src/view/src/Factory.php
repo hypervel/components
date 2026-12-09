@@ -58,11 +58,15 @@ class Factory implements FactoryContract
 
     /**
      * Data that should be available to all templates.
+     *
+     * @var array<string, mixed>
      */
     protected array $shared = [];
 
     /**
      * The extension to engine bindings.
+     *
+     * @var array<string, string>
      */
     protected array $extensions = [
         'blade.php' => 'blade',
@@ -72,17 +76,16 @@ class Factory implements FactoryContract
     ];
 
     /**
-     * The view composer events.
-     */
-    protected array $composers = [];
-
-    /**
      * The cached array of engines for paths.
+     *
+     * @var array<string, string>
      */
     protected array $pathEngineCache = [];
 
     /**
      * The cache of normalized names for views.
+     *
+     * @var array<string, string>
      */
     protected array $normalizedNameCache = [];
 
@@ -93,6 +96,8 @@ class Factory implements FactoryContract
      * tracing) that persist for the worker lifetime. They must NOT be cleared by
      * flushState(), which resets per-render/per-coroutine state (sections, stacks,
      * components, etc.).
+     *
+     * @var list<callable>
      */
     protected array $renderingObservers = [];
 
@@ -101,6 +106,8 @@ class Factory implements FactoryContract
      *
      * These boot-time registrations persist for the worker lifetime and are
      * intentionally independent from the per-coroutine rendering state.
+     *
+     * @var list<callable>
      */
     protected array $renderedObservers = [];
 
@@ -143,6 +150,8 @@ class Factory implements FactoryContract
      *
      * The view name must already be normalized. The path is unique to one render,
      * so it is not kept in the engine cache.
+     *
+     * @param array<string, mixed>|Arrayable<array<array-key, mixed>> $data
      *
      * @internal
      */
@@ -255,6 +264,8 @@ class Factory implements FactoryContract
 
     /**
      * Parse the given data into a raw array.
+     *
+     * @return array<array-key, mixed>
      */
     protected function parseData(mixed $data): array
     {
@@ -263,6 +274,8 @@ class Factory implements FactoryContract
 
     /**
      * Create a new view instance from the given arguments.
+     *
+     * @param array<array-key, mixed>|Arrayable<array<array-key, mixed>> $data
      */
     protected function viewInstance(string $view, string $path, Arrayable|array $data): ViewContract
     {
@@ -586,6 +599,8 @@ class Factory implements FactoryContract
 
     /**
      * Get the extension to engine bindings.
+     *
+     * @return array<string, string>
      */
     public function getExtensions(): array
     {
@@ -686,6 +701,9 @@ class Factory implements FactoryContract
 
     /**
      * Merge shared data into the given view data.
+     *
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
      */
     public function mergeSharedData(array $data): array
     {

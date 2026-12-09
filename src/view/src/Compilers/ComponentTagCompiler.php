@@ -56,6 +56,9 @@ class ComponentTagCompiler
 
     /**
      * Create a new component tag compiler.
+     *
+     * @param array<string, string> $aliases
+     * @param array<string, string> $namespaces
      */
     public function __construct(
         protected array $aliases = [],
@@ -239,6 +242,8 @@ class ComponentTagCompiler
 
     /**
      * Compile the Blade component string for the given component and attributes.
+     *
+     * @param array<string, string> $attributes
      *
      * @throws InvalidArgumentException
      */
@@ -486,6 +491,11 @@ class ComponentTagCompiler
 
     /**
      * Partition the data and extra attributes from the given array of attributes.
+     *
+     * @template TValue
+     *
+     * @param array<string, TValue> $attributes
+     * @return array{Collection<string, TValue>, Collection<string, TValue>}
      */
     public function partitionDataAndAttributes(string $class, array $attributes): array
     {
@@ -597,6 +607,8 @@ class ComponentTagCompiler
 
     /**
      * Get an array of attributes from the given attribute string.
+     *
+     * @return array<string, string>
      */
     protected function getAttributesFromAttributeString(string $attributeString): array
     {
@@ -767,6 +779,8 @@ class ComponentTagCompiler
 
     /**
      * Convert an array of attributes to a string.
+     *
+     * @param array<string, string> $attributes
      */
     protected function attributesToString(array $attributes, bool $escapeBound = true): string
     {

@@ -75,6 +75,8 @@ class ControllerDispatcher implements ControllerDispatcherContract
 
     /**
      * Resolve the parameters for the controller.
+     *
+     * @return array<array-key, mixed>
      */
     protected function resolveParameters(Route $route, mixed $controller, string $method): array
     {
@@ -89,6 +91,9 @@ class ControllerDispatcher implements ControllerDispatcherContract
      * Resolve the object method's type-hinted dependencies.
      *
      * Overrides ResolvesRouteDependencies to use a static parameter cache.
+     *
+     * @param array<array-key, mixed> $parameters
+     * @return array<array-key, mixed>
      */
     protected function resolveClassMethodDependencies(array $parameters, object $instance, string $method): array
     {
