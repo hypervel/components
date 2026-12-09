@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Database;
 
 use Hypervel\Contracts\Encryption\Encrypter;
+use Hypervel\Contracts\Support\Arrayable;
+use Hypervel\Database\Eloquent\Casts\ArrayObject;
 use Hypervel\Database\Eloquent\Casts\AsArrayObject;
 use Hypervel\Database\Eloquent\Casts\AsCollection;
 use Hypervel\Database\Eloquent\Casts\AsEncryptedArrayObject;
@@ -136,6 +138,15 @@ class DatabaseEloquentJsonCastTest extends TestCase
         }
     }
 
+    public function testEnumArrayObjectCastPreservesArrayableEnumInstances(): void
+    {
+        $result = AsEnumArrayObject::castUsing([ArrayableJsonCastStatus::class])
+            ->get(new JsonCastModel, 'statuses', '["ready"]', ['statuses' => '["ready"]']);
+
+        $this->assertInstanceOf(ArrayObject::class, $result);
+        $this->assertSame([ArrayableJsonCastStatus::Ready], $result->getArrayCopy());
+    }
+
     public function testJsonPathAssignmentRejectsEncoderFalseBeforeStorageOrEncryption(): void
     {
         $model = new JsonCastModel;
@@ -187,4 +198,14 @@ class JsonCastModel extends Model
 enum JsonCastStatus: string
 {
     case Ready = 'ready';
+}
+
+enum ArrayableJsonCastStatus: string implements Arrayable
+{
+    case Ready = 'ready';
+
+    public function toArray(): array
+    {
+        return ['status' => $this->value];
+    }
 }

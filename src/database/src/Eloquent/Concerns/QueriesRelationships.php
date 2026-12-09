@@ -996,7 +996,7 @@ trait QueriesRelationships
     /**
      * Add subselect queries to include the max of the relation's column.
      *
-     * @param array<array-key, (Closure(Builder<*>): mixed)|string>|string $relation
+     * @param array<array-key, array{}|(callable(Builder<*>): mixed)|string>|string $relation
      * @return $this
      */
     public function withMax(string|array $relation, ExpressionContract|string $column): static
@@ -1007,7 +1007,7 @@ trait QueriesRelationships
     /**
      * Add subselect queries to include the min of the relation's column.
      *
-     * @param array<array-key, (Closure(Builder<*>): mixed)|string>|string $relation
+     * @param array<array-key, array{}|(callable(Builder<*>): mixed)|string>|string $relation
      * @return $this
      */
     public function withMin(string|array $relation, ExpressionContract|string $column): static
@@ -1018,7 +1018,7 @@ trait QueriesRelationships
     /**
      * Add subselect queries to include the sum of the relation's column.
      *
-     * @param array<array-key, (Closure(Builder<*>): mixed)|string>|string $relation
+     * @param array<array-key, array{}|(callable(Builder<*>): mixed)|string>|string $relation
      * @return $this
      */
     public function withSum(string|array $relation, ExpressionContract|string $column): static
@@ -1029,7 +1029,7 @@ trait QueriesRelationships
     /**
      * Add subselect queries to include the average of the relation's column.
      *
-     * @param array<array-key, (Closure(Builder<*>): mixed)|string>|string $relation
+     * @param array<array-key, array{}|(callable(Builder<*>): mixed)|string>|string $relation
      * @return $this
      */
     public function withAvg(string|array $relation, ExpressionContract|string $column): static
@@ -1040,7 +1040,7 @@ trait QueriesRelationships
     /**
      * Add subselect queries to include the existence of related models.
      *
-     * @param array<array-key, (Closure(Builder<*>): mixed)|string>|string $relation
+     * @param array<array-key, array{}|(callable(Builder<*>): mixed)|string>|string $relation
      * @return $this
      */
     public function withExists(string|array $relation): static
