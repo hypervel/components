@@ -746,7 +746,7 @@ class Builder implements BuilderContract
      *
      * @template TValue
      *
-     * @param (Closure(): TValue)|list<string>|string $columns
+     * @param array<array-key, Expression|string>|(Closure(): TValue)|string $columns
      * @param null|(Closure(): TValue) $callback
      * @return (
      *     $id is Model ? TModel|TValue : (
@@ -926,7 +926,7 @@ class Builder implements BuilderContract
      *
      * @template TValue
      *
-     * @param (Closure(): TValue)|list<string> $columns
+     * @param array<array-key, Expression|string>|(Closure(): TValue) $columns
      * @param null|(Closure(): TValue) $callback
      * @return TModel|TValue
      */
