@@ -34,6 +34,8 @@ class PhpEngine implements Engine
 
     /**
      * Get the evaluated contents of the view at the given path.
+     *
+     * @param array<string, mixed> $data
      */
     protected function evaluatePath(string $path, array $data): string
     {

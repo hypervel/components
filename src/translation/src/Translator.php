@@ -75,6 +75,8 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
 
     /**
      * The array of loaded translation groups. Empty loader results are excluded.
+     *
+     * @var array<string, array<string, array<string, array<array-key, mixed>>>>
      */
     protected array $loaded = [];
 
@@ -172,6 +174,10 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
 
     /**
      * Get the translation using separate line and missing-key replacements.
+     *
+     * @param array<array-key, mixed> $lineReplacements
+     * @param array<array-key, mixed> $missingKeyReplacements
+     * @return array<array-key, mixed>|string
      */
     protected function getTranslation(
         string $key,
@@ -239,6 +245,8 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
 
     /**
      * Ensure a translation value is a string.
+     *
+     * @param array<array-key, mixed>|string $value
      */
     protected function ensureStringTranslation(string $key, array|string $value): string
     {
@@ -308,6 +316,9 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
 
     /**
      * Retrieve a language line out the loaded array.
+     *
+     * @param array<array-key, mixed> $replace
+     * @return null|array<array-key, mixed>|string
      */
     protected function getLine(string $namespace, string $group, string $locale, ?string $item, array $replace): array|string|null
     {
@@ -327,7 +338,9 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
     /**
      * Make the place-holder replacements on a line.
      *
-     * @return ($line is array ? array : string)
+     * @param array<array-key, mixed>|string $line
+     * @param array<array-key, mixed> $replace
+     * @return ($line is array ? array<array-key, mixed> : string)
      */
     protected function makeReplacements(array|string $line, array $replace): array|string
     {
@@ -380,6 +393,8 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
      *
      * The lines are stored on the shared Translator instance and affect
      * every subsequent lookup in the worker.
+     *
+     * @param array<string, mixed> $lines
      */
     #[BootOnly(whenShared: true)]
     public function addLines(array $lines, string $locale, string $namespace = '*'): void
@@ -474,6 +489,8 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
 
     /**
      * Handle a missing translation key.
+     *
+     * @param array<array-key, mixed> $replace
      */
     protected function handleMissingTranslationKey(string $key, array $replace, ?string $locale, bool $fallback): string
     {
@@ -528,7 +545,7 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
      * The callback is stored on the shared Translator instance and affects
      * every subsequent missing-key lookup in the worker.
      *
-     * @param null|callable(string, array, ?string, bool): ?string $callback
+     * @param null|callable(string, array<array-key, mixed>, ?string, bool): ?string $callback
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -590,6 +607,8 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
 
     /**
      * Get the array of locales to be checked.
+     *
+     * @return list<string>
      */
     protected function localeArray(?string $locale): array
     {
@@ -729,6 +748,8 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
      *
      * The groups are stored on the shared Translator instance and affect
      * every subsequent translation lookup in the worker.
+     *
+     * @param array<string, array<string, array<string, array<array-key, mixed>>>> $loaded
      */
     #[BootOnly(whenShared: true)]
     public function setLoaded(array $loaded): void

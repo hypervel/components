@@ -41,7 +41,7 @@ function test(
     assertType('string', $user->getTable());
     assertType('int<0, max>', $users->count());
     assertType('User|null', $users->first());
-    assertType('ArrayIterator', $users->getIterator());
+    assertType('ArrayIterator<(int|string), mixed>', $users->getIterator());
 
     acceptsNullableBool($flag);
 }

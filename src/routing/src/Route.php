@@ -40,6 +40,7 @@ use LogicException;
 use ReflectionAttribute;
 use ReflectionClass;
 use ReflectionException;
+use ReflectionParameter;
 use Stringable;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\CompiledRoute;
@@ -114,12 +115,14 @@ class Route
     /**
      * The HTTP methods the route responds to.
      *
-     * @var array<string>
+     * @var array<int, string>
      */
     public array $methods;
 
     /**
      * The route action array.
+     *
+     * @var array<array-key, mixed>
      */
     public array $action;
 
@@ -130,16 +133,22 @@ class Route
 
     /**
      * The default values for the route.
+     *
+     * @var array<string, mixed>
      */
     public array $defaults = [];
 
     /**
      * The regular expression requirements.
+     *
+     * @var array<string, string>
      */
     public array $wheres = [];
 
     /**
      * The parameter names for the route.
+     *
+     * @var null|list<string>
      */
     public ?array $parameterNames = null;
 
@@ -168,6 +177,8 @@ class Route
      *
      * Safe to cache on the Route instance — middleware is deterministic
      * per route (same route always produces the same middleware list).
+     *
+     * @var null|list<Closure|string>
      */
     public ?array $computedMiddleware = null;
 
@@ -177,6 +188,8 @@ class Route
      * Computed by Router::gatherRouteMiddleware() from the $computedMiddleware
      * list. Cached here because the router's middleware aliases and groups are
      * stable after boot in Swoole workers.
+     *
+     * @var null|array<int, mixed>
      */
     public ?array $resolvedMiddleware = null;
 
@@ -247,7 +260,7 @@ class Route
      *
      * Kept with the value it was derived from, so replacing the action is noticed without a reset.
      *
-     * @var null|array{0: mixed, 1: bool, 2: null|array}
+     * @var null|array{0: mixed, 1: bool, 2: null|array{string, ?string}}
      */
     private ?array $controllerAction = null;
 
@@ -268,6 +281,8 @@ class Route
 
     /**
      * The fields that implicit binding should use for a given parameter.
+     *
+     * @var array<string, ?string>
      */
     protected array $bindingFields = [];
 
@@ -280,6 +295,9 @@ class Route
 
     /**
      * Create a new Route instance.
+     *
+     * @param array<int, string>|string $methods
+     * @param null|array<array-key, mixed>|callable $action
      */
     public function __construct(array|string $methods, string $uri, callable|array|null $action)
     {
@@ -296,6 +314,9 @@ class Route
 
     /**
      * Parse the route action into a standard array.
+     *
+     * @param null|array<array-key, mixed>|callable $action
+     * @return array<array-key, mixed>
      *
      * @throws UnexpectedValueException
      */
@@ -462,6 +483,8 @@ class Route
 
     /**
      * Parse the controller.
+     *
+     * @return array{string, ?string}
      */
     protected function parseControllerCallback(): array
     {
@@ -611,6 +634,7 @@ class Route
     /**
      * Store the route's current and original parameters for this coroutine.
      *
+     * @param array<string, mixed> $parameters
      * @return $this
      */
     private function storeParameters(array $parameters): static
@@ -688,6 +712,8 @@ class Route
     /**
      * Get the key / value list of parameters for the route.
      *
+     * @return array<string, mixed>
+     *
      * @throws LogicException
      */
     public function parameters(): array
@@ -704,6 +730,8 @@ class Route
     /**
      * Get the key / value list of original parameters for the route.
      *
+     * @return array<string, mixed>
+     *
      * @throws LogicException
      */
     public function originalParameters(): array
@@ -719,6 +747,8 @@ class Route
 
     /**
      * Get the key / value list of parameters without null values.
+     *
+     * @return array<string, mixed>
      */
     public function parametersWithoutNulls(): array
     {
@@ -731,6 +761,8 @@ class Route
 
     /**
      * Get all of the parameter names for the route.
+     *
+     * @return list<string>
      */
     public function parameterNames(): array
     {
@@ -739,6 +771,8 @@ class Route
 
     /**
      * Get the parameter names for the route.
+     *
+     * @return list<string>
      */
     protected function compileParameterNames(): array
     {
@@ -749,6 +783,9 @@ class Route
 
     /**
      * Get the parameters that are listed in the route / controller signature.
+     *
+     * @param array<string, mixed>|string $conditions
+     * @return array<int, ReflectionParameter>
      */
     public function signatureParameters(array|string $conditions = []): array
     {
@@ -771,6 +808,8 @@ class Route
 
     /**
      * Get the binding fields for the route.
+     *
+     * @return array<string, ?string>
      */
     public function bindingFields(): array
     {
@@ -780,6 +819,7 @@ class Route
     /**
      * Set the binding fields for the route.
      *
+     * @param array<string, ?string> $bindingFields
      * @return $this
      */
     public function setBindingFields(array $bindingFields): static
@@ -839,6 +879,7 @@ class Route
     /**
      * Set the default values for the route.
      *
+     * @param array<string, mixed> $defaults
      * @return $this
      */
     public function setDefaults(array $defaults): static
@@ -851,6 +892,7 @@ class Route
     /**
      * Set a regular expression requirement on the route.
      *
+     * @param array<string, string>|string $name
      * @return $this
      */
     public function where(array|string $name, ?string $expression = null): static
@@ -864,6 +906,9 @@ class Route
 
     /**
      * Parse arguments to the where method into an array.
+     *
+     * @param array<string, string>|string $name
+     * @return array<string, ?string>
      */
     protected function parseWhere(array|string $name, ?string $expression): array
     {
@@ -873,6 +918,7 @@ class Route
     /**
      * Set a list of regular expression requirements on the route.
      *
+     * @param array<string, string> $wheres
      * @return $this
      */
     public function setWheres(array $wheres): static
@@ -911,7 +957,7 @@ class Route
     /**
      * Get the HTTP verbs the route responds to.
      *
-     * @return array<string>
+     * @return array<int, string>
      */
     public function methods(): array
     {
@@ -1117,6 +1163,7 @@ class Route
     /**
      * Set the handler for the route.
      *
+     * @param array{string, string}|Closure|string $action
      * @return $this
      */
     public function uses(Closure|array|string $action): static
@@ -1174,6 +1221,7 @@ class Route
     /**
      * Set the action array for the route.
      *
+     * @param array<array-key, mixed> $action
      * @return $this
      */
     public function setAction(array $action): static
@@ -1238,6 +1286,8 @@ class Route
 
     /**
      * Get all middleware, including the ones from the controller.
+     *
+     * @return list<Closure|string>
      */
     public function gatherMiddleware(): array
     {
@@ -1256,7 +1306,8 @@ class Route
     /**
      * Get or set the middlewares attached to the route.
      *
-     * @return ($middleware is null ? array<Closure|string> : $this)
+     * @param null|array<int, string|Stringable>|string|Stringable $middleware
+     * @return ($middleware is null ? array<int, Closure|string> : $this)
      */
     public function middleware(array|string|Stringable|null $middleware = null): static|array
     {
@@ -1283,6 +1334,7 @@ class Route
     /**
      * Specify that the "Authorize" / "can" middleware should be applied to the route.
      *
+     * @param array<int, string>|string $models
      * @return $this
      */
     public function can(UnitEnum|string $ability, array|string $models = []): static
@@ -1296,6 +1348,8 @@ class Route
 
     /**
      * Get the middleware for the route's controller.
+     *
+     * @return list<Closure|string>
      */
     public function controllerMiddleware(): array
     {
@@ -1325,6 +1379,8 @@ class Route
 
     /**
      * Get the statically provided controller middleware for the given class and method.
+     *
+     * @return list<Closure|string>
      */
     protected function staticallyProvidedControllerMiddleware(string $class, string $method): array
     {
@@ -1349,6 +1405,8 @@ class Route
 
     /**
      * Get the attribute provided controller middleware for the given class and method.
+     *
+     * @return list<Closure|string>
      */
     protected function attributeProvidedControllerMiddleware(string $class, string $method): array
     {
@@ -1394,6 +1452,8 @@ class Route
 
     /**
      * Get the excluded middleware for the route's controller.
+     *
+     * @return list<string>
      */
     public function excludedControllerMiddleware(): array
     {
@@ -1411,6 +1471,8 @@ class Route
 
     /**
      * Get the attribute provided excluded controller middleware for the given class and method.
+     *
+     * @return list<string>
      */
     protected function attributeProvidedControllerMiddlewareExclusions(string $class, string $method): array
     {
@@ -1456,6 +1518,7 @@ class Route
     /**
      * Specify middleware that should be removed from the given route.
      *
+     * @param array<int, string>|string $middleware
      * @return $this
      */
     public function withoutMiddleware(array|string $middleware): static
@@ -1470,6 +1533,8 @@ class Route
 
     /**
      * Get the middleware that should be removed from the route.
+     *
+     * @return list<string>
      */
     public function excludedMiddleware(): array
     {
@@ -1581,6 +1646,7 @@ class Route
     /**
      * Add metadata to the route.
      *
+     * @param array<array-key, mixed> $metadata
      * @return $this
      */
     public function metadata(array $metadata): static
@@ -1608,6 +1674,7 @@ class Route
     /**
      * Set the metadata for the route, replacing any existing metadata.
      *
+     * @param array<array-key, mixed> $metadata
      * @return $this
      */
     public function setMetadata(array $metadata): static

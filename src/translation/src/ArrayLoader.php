@@ -10,6 +10,8 @@ class ArrayLoader implements Loader
 {
     /**
      * All of the translation messages.
+     *
+     * @var array<string, array<string, array<string, array<array-key, mixed>>>>
      */
     protected array $messages = [];
 
@@ -47,6 +49,7 @@ class ArrayLoader implements Loader
     /**
      * Add messages to the loader.
      *
+     * @param array<array-key, mixed> $messages
      * @return $this
      */
     public function addMessages(string $locale, string $group, array $messages, ?string $namespace = null): static

@@ -30,6 +30,7 @@ class PotentiallyTranslatedString implements Stringable
     /**
      * Translate the string.
      *
+     * @param array<array-key, mixed> $replace
      * @return $this
      */
     public function translate(array $replace = [], ?string $locale = null): static
@@ -42,6 +43,8 @@ class PotentiallyTranslatedString implements Stringable
     /**
      * Translate the string based on a count.
      *
+     * @param array<array-key, mixed>|Countable|float|int $number
+     * @param array<array-key, mixed> $replace
      * @return $this
      */
     public function translateChoice(array|Countable|float|int $number, array $replace = [], ?string $locale = null): static

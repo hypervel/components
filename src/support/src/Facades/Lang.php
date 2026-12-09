@@ -6,7 +6,7 @@ namespace Hypervel\Support\Facades;
 
 /**
  * @method static void addJsonPath(string $path)
- * @method static void addLines(array $lines, string $locale, string $namespace = '*')
+ * @method static void addLines(array<string, mixed> $lines, string $locale, string $namespace = '*')
  * @method static void addNamespace(string $namespace, string $hint)
  * @method static void addPath(string $path)
  * @method static array<array-key, mixed> array(string $key, array<array-key, mixed> $replace = [], string|null $locale = null, bool $fallback = true)
@@ -20,7 +20,7 @@ namespace Hypervel\Support\Facades;
  * @method static \Hypervel\Contracts\Translation\Loader getLoader()
  * @method static string getLocale()
  * @method static \Hypervel\Translation\MessageSelector getSelector()
- * @method static \Hypervel\Translation\Translator handleMissingKeysUsing(null|(callable(string, array, ?string, bool): ?string) $callback)
+ * @method static \Hypervel\Translation\Translator handleMissingKeysUsing(null|(callable(string, array<array-key, mixed>, ?string, bool): ?string) $callback)
  * @method static bool has(string $key, string|null $locale = null, bool $fallback = true)
  * @method static bool hasForLocale(string $key, string|null $locale = null)
  * @method static bool hasMacro(string $name)
@@ -31,7 +31,7 @@ namespace Hypervel\Support\Facades;
  * @method static array{string, string, null|string} parseKey(string $key)
  * @method static void setBaseLocale(string $locale)
  * @method static void setFallback(string $fallback)
- * @method static void setLoaded(array $loaded)
+ * @method static void setLoaded(array<string, array<string, array<string, array<array-key, mixed>>>> $loaded)
  * @method static void setLocale(string $locale)
  * @method static void setParsedKey(string $key, array{null|string, string, null|string} $parsed)
  * @method static void setSelector(\Hypervel\Translation\MessageSelector $selector)

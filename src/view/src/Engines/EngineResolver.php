@@ -16,11 +16,15 @@ class EngineResolver
 {
     /**
      * The array of engine resolvers.
+     *
+     * @var array<string, Closure>
      */
     protected array $resolvers = [];
 
     /**
      * The resolved engine instances.
+     *
+     * @var array<string, Engine>
      */
     protected array $resolved = [];
 
