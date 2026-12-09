@@ -9,7 +9,7 @@ use Hypervel\Support\Str;
 use Hypervel\Support\UndefinedValue;
 
 use function array_key_exists;
-use function array_merge;
+use function array_replace;
 use function array_unique;
 use function count;
 use function explode;
@@ -159,7 +159,7 @@ class ValidationData
     {
         $data = Arr::dot(static::initializeAttributeOnData($attribute, $masterData));
 
-        return array_merge($data, static::extractValuesForWildcards(
+        return array_replace($data, static::extractValuesForWildcards(
             $masterData,
             $data,
             $attribute

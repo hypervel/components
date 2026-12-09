@@ -244,6 +244,18 @@ class ValidationValidatorTest extends TestCase
                 ['foo' => ['required' => 'Required'], 'foo.always_failing_custom_rule' => 'Short rule message'],
                 ['foo' => ['Short rule message']],
             ],
+            'child wildcard string message does not hijack parent size rule' => [
+                ['items' => ['bad']],
+                ['items' => 'array|min:2', 'items.*' => 'integer'],
+                ['items.*' => 'Each item must be an integer.'],
+                ['items' => ['validation.min.array'], 'items.0' => ['Each item must be an integer.']],
+            ],
+            'child wildcard map with nested size array does not crash parent custom rule' => [
+                ['items' => ['a']],
+                ['items' => [new AlwaysFailingCustomRule]],
+                ['items.*' => [AlwaysFailingCustomRule::class => 'Bad child', 'min' => ['string' => 'Too short']]],
+                ['items' => ['Custom rule failed.']],
+            ],
         ];
     }
 
@@ -10466,6 +10478,55 @@ class ValidationValidatorTest extends TestCase
 
         $this->assertSame([1 => 123], $v->valid());
         $this->assertSame([0 => 'bad'], $v->invalid());
+    }
+
+    #[DataProvider('numericRootAttributeMutationProvider')]
+    public function testNumericRootAttributesSurviveSettersAndAppendRules(
+        array $data,
+        array $rules,
+        array $messages,
+        Closure $mutate,
+        array $expectedErrors,
+    ): void {
+        $validator = new Validator($this->getArrayTranslator(), $data, $rules, $messages);
+        $mutate($validator);
+
+        $this->assertFalse($validator->passes());
+        $this->assertSame($expectedErrors, $validator->errors()->toArray());
+    }
+
+    public static function numericRootAttributeMutationProvider(): array
+    {
+        return [
+            'setCustomMessages preserves numeric keys' => [
+                ['ok', ''],
+                ['*' => 'required'],
+                [],
+                fn (Validator $validator) => $validator->setCustomMessages(['1' => ['required' => 'Second item is required.']]),
+                [1 => ['Second item is required.']],
+            ],
+            'addCustomAttributes preserves numeric keys' => [
+                ['ok', ''],
+                ['*' => 'required'],
+                ['required' => ':attribute is required.'],
+                fn (Validator $validator) => $validator->addCustomAttributes(['1' => 'Second item']),
+                [1 => ['Second item is required.']],
+            ],
+            'addCustomValues preserves numeric keys' => [
+                ['', 'x'],
+                ['0' => 'required_if:1,x'],
+                ['required_if' => ':attribute requires :other not to be :value.'],
+                fn (Validator $validator) => $validator->addCustomValues(['1' => ['x' => 'Ex']]),
+                [0 => ['0 requires 1 not to be Ex.']],
+            ],
+            'appendRules preserves numeric keys' => [
+                ['a', 'b'],
+                ['0' => 'string', '1' => 'string'],
+                [],
+                fn (Validator $validator) => $validator->appendRules(['1' => 'integer']),
+                [1 => ['validation.integer']],
+            ],
+        ];
     }
 
     public function testNestedInvalidMethod(): void

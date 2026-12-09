@@ -42,7 +42,7 @@ use function array_key_exists;
 use function array_keys;
 use function array_map;
 use function array_merge;
-use function array_merge_recursive;
+use function array_replace;
 use function array_shift;
 use function array_slice;
 use function array_splice;
@@ -267,7 +267,7 @@ class Validator implements ValidatorContract
     /**
      * The array of custom displayable values.
      *
-     * @var array<string, array<array-key, string>>
+     * @var array<array-key, array<array-key, string>>
      */
     public array $customValues = [];
 
@@ -1930,11 +1930,19 @@ class Validator implements ValidatorContract
      */
     public function appendRules(array $rules): static
     {
-        $rules = (new Collection($rules))
-            ->map(fn ($value) => is_string($value) ? explode('|', $value) : $value)
-            ->all();
+        $merged = $this->getRulesWithoutPlaceholders();
 
-        return $this->setRules(array_merge_recursive($this->getRulesWithoutPlaceholders(), $rules));
+        foreach ($rules as $attribute => $rule) {
+            $rule = is_string($rule) ? explode('|', $rule) : $rule;
+
+            if (isset($merged[$attribute])) {
+                $merged[$attribute] = array_merge($merged[$attribute], Arr::wrap($rule));
+            } else {
+                $merged[$attribute] = $rule;
+            }
+        }
+
+        return $this->setRules($merged);
     }
 
     /**
@@ -2126,7 +2134,7 @@ class Validator implements ValidatorContract
      */
     public function setCustomMessages(array $messages): static
     {
-        $this->customMessages = array_merge($this->customMessages, $messages);
+        $this->customMessages = array_replace($this->customMessages, $messages);
 
         return $this;
     }
@@ -2152,7 +2160,7 @@ class Validator implements ValidatorContract
      */
     public function addCustomAttributes(array $attributes): static
     {
-        $this->customAttributes = array_merge($this->customAttributes, $attributes);
+        $this->customAttributes = array_replace($this->customAttributes, $attributes);
 
         return $this;
     }
@@ -2172,7 +2180,7 @@ class Validator implements ValidatorContract
     /**
      * Set the custom values on the validator.
      *
-     * @param array<string, array<array-key, string>> $values
+     * @param array<array-key, array<array-key, string>> $values
      * @return $this
      */
     public function setValueNames(array $values): static
@@ -2185,12 +2193,12 @@ class Validator implements ValidatorContract
     /**
      * Add the custom values for the validator.
      *
-     * @param array<string, array<array-key, string>> $customValues
+     * @param array<array-key, array<array-key, string>> $customValues
      * @return $this
      */
     public function addCustomValues(array $customValues): static
     {
-        $this->customValues = array_merge($this->customValues, $customValues);
+        $this->customValues = array_replace($this->customValues, $customValues);
 
         return $this;
     }

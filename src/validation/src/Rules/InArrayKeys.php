@@ -16,14 +16,14 @@ class InArrayKeys implements ParameterizedRule
     use FormatsParameters;
 
     /**
-     * @var array<int, string>
+     * @var array<array-key, int|string>
      */
     protected array $keys;
 
     /**
      * Create a new in_array_keys rule instance.
      *
-     * @param array<int, string>|string $keys
+     * @param array<array-key, int|string>|string $keys
      */
     public function __construct(array|string $keys)
     {

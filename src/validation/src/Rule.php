@@ -434,7 +434,7 @@ class Rule
     /**
      * Get an exclude_without rule builder instance.
      *
-     * @param array<int, string>|string $anotherField
+     * @param array<array-key, string>|string $anotherField
      */
     public static function excludeWithout(array|string $anotherField): ExcludeWithout
     {
@@ -452,7 +452,7 @@ class Rule
     /**
      * Get an in_array_keys rule builder instance.
      *
-     * @param array<int, string>|string $keys
+     * @param array<array-key, int|string>|string $keys
      */
     public static function inArrayKeys(array|string $keys): InArrayKeys
     {
@@ -470,7 +470,7 @@ class Rule
     /**
      * Get a missing_with rule builder instance.
      *
-     * @param array<int, string>|string $fields
+     * @param array<array-key, string>|string $fields
      */
     public static function missingWith(array|string $fields): MissingWith
     {
@@ -480,7 +480,7 @@ class Rule
     /**
      * Get a missing_with_all rule builder instance.
      *
-     * @param array<int, string>|string $fields
+     * @param array<array-key, string>|string $fields
      */
     public static function missingWithAll(array|string $fields): MissingWithAll
     {
@@ -490,7 +490,7 @@ class Rule
     /**
      * Get a present_with rule builder instance.
      *
-     * @param array<int, string>|string $fields
+     * @param array<array-key, string>|string $fields
      */
     public static function presentWith(array|string $fields): PresentWith
     {
@@ -500,7 +500,7 @@ class Rule
     /**
      * Get a present_with_all rule builder instance.
      *
-     * @param array<int, string>|string $fields
+     * @param array<array-key, string>|string $fields
      */
     public static function presentWithAll(array|string $fields): PresentWithAll
     {
@@ -526,7 +526,7 @@ class Rule
     /**
      * Get a prohibits rule builder instance.
      *
-     * @param array<int, string>|string $fields
+     * @param array<array-key, string>|string $fields
      */
     public static function prohibits(array|string $fields): Prohibits
     {
@@ -552,7 +552,7 @@ class Rule
     /**
      * Get a required_array_keys rule builder instance.
      *
-     * @param array<int, string>|string $keys
+     * @param array<array-key, int|string>|string $keys
      */
     public static function requiredArrayKeys(array|string $keys): RequiredArrayKeys
     {
@@ -578,7 +578,7 @@ class Rule
     /**
      * Get a required_with rule builder instance.
      *
-     * @param array<int, string>|string $fields
+     * @param array<array-key, string>|string $fields
      */
     public static function requiredWith(array|string $fields): RequiredWith
     {
@@ -588,7 +588,7 @@ class Rule
     /**
      * Get a required_with_all rule builder instance.
      *
-     * @param array<int, string>|string $fields
+     * @param array<array-key, string>|string $fields
      */
     public static function requiredWithAll(array|string $fields): RequiredWithAll
     {
@@ -598,7 +598,7 @@ class Rule
     /**
      * Get a required_without rule builder instance.
      *
-     * @param array<int, string>|string $fields
+     * @param array<array-key, string>|string $fields
      */
     public static function requiredWithout(array|string $fields): RequiredWithout
     {
@@ -608,7 +608,7 @@ class Rule
     /**
      * Get a required_without_all rule builder instance.
      *
-     * @param array<int, string>|string $fields
+     * @param array<array-key, string>|string $fields
      */
     public static function requiredWithoutAll(array|string $fields): RequiredWithoutAll
     {
@@ -618,7 +618,7 @@ class Rule
     /**
      * Get a timezone rule builder instance.
      *
-     * @param null|array<int, string> $arguments
+     * @param null|array<array-key, string> $arguments
      */
     public static function timezone(?array $arguments = null): Timezone
     {
