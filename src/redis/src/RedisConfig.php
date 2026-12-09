@@ -148,6 +148,9 @@ class RedisConfig
      * produced by the URL parser into a `scheme` key for transport
      * protocol selection (tcp/tls). The `driver` key is removed since
      * Redis connections don't have a driver concept like databases.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
      */
     private function parseConnectionConfiguration(array $config): array
     {
@@ -268,6 +271,9 @@ class RedisConfig
 
     /**
      * Normalize the transport shared by all nodes in a Redis Cluster.
+     *
+     * @param array<string, mixed> $connectionConfig
+     * @return array<string, mixed>
      */
     private function normalizeClusterConfiguration(string $name, array $connectionConfig): array
     {

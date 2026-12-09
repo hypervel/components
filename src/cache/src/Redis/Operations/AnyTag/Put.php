@@ -64,6 +64,8 @@ class Put
 
     /**
      * Execute for cluster using sequential commands.
+     *
+     * @param array<int, int|string> $tags
      */
     private function executeCluster(string $key, mixed $value, int $seconds, array $tags): bool
     {
@@ -142,6 +144,8 @@ class Put
 
     /**
      * Execute using Lua script for performance.
+     *
+     * @param array<int, int|string> $tags
      */
     private function executeUsingLua(string $key, mixed $value, int $seconds, array $tags): bool
     {

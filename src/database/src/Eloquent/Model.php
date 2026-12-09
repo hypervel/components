@@ -1059,7 +1059,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Get all of the models from the database.
      *
-     * @param array<int, string>|string $columns
+     * @param array<array-key, Expression|string>|string $columns
      * @return Collection<int, static>
      */
     public static function all(array|string $columns = ['*']): Collection

@@ -692,6 +692,8 @@ LUA;
 
     /**
      * Execute a rate limiter script through Redis's SHA cache.
+     *
+     * @param array<int, mixed> $arguments
      */
     protected function execute(string $script, string $key, array $arguments): mixed
     {

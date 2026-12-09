@@ -44,6 +44,8 @@ class Connection
 
     /**
      * Create a new Redis subscriber connection.
+     *
+     * @param array<string, mixed> $context
      */
     public function __construct(
         string $host = '',
@@ -146,6 +148,8 @@ class Connection
 
     /**
      * Build the stream endpoint.
+     *
+     * @param array<string, mixed> $context
      */
     private function endpoint(
         string $host,
@@ -351,6 +355,8 @@ class Connection
 
     /**
      * Read an array.
+     *
+     * @return null|list<mixed>
      */
     private function readArray(int $length): ?array
     {

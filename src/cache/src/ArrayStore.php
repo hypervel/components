@@ -39,6 +39,8 @@ class ArrayStore extends AbstractArrayStore
 
     /**
      * Create a new Array store.
+     *
+     * @param null|array<int, class-string>|bool $serializableClasses
      */
     public function __construct(
         bool $serializesValues = false,

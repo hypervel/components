@@ -64,36 +64,36 @@ use function ucfirst;
  *
  * @method mixed get(string $key) Get the value of a key
  * @method mixed set(string $key, mixed $value, mixed $expireResolution = null, int|null $expireTTL = null, string|null $flag = null) Set the value of a key
- * @method array|false|Redis|RedisCluster mget(array $keys) Get the values of multiple keys
+ * @method array<int, mixed>|false|Redis|RedisCluster mget(array<int, string> $keys) Get the values of multiple keys
  * @method bool|int|Redis|RedisCluster setnx(string $key, mixed $value) Set key if not exists
- * @method array|false|Redis|RedisCluster hmget(string $key, array $fields) Get hash field values
- * @method bool|Redis|RedisCluster hmset(string $key, array $fieldValues) Set hash field values
+ * @method array<array-key, mixed>|false|Redis|RedisCluster hmget(string $key, array<int, string> $fields) Get hash field values
+ * @method bool|Redis|RedisCluster hmset(string $key, array<array-key, mixed> $fieldValues) Set hash field values
  * @method bool|int|Redis|RedisCluster hsetnx(string $hash, string $key, mixed $value) Set hash field if not exists
  * @method mixed hget(string $key, string $member) Get hash field value
  * @method false|int|Redis|RedisCluster hset(string $key, mixed ...$fields_and_vals) Set hash field values
  * @method false|int lrem(string $key, int $count, mixed $value) Remove list elements
  * @method false|int|Redis|RedisCluster llen(string $key) Get list length
- * @method null|array|false|Redis|RedisCluster blpop(array|string $key_or_keys, float|int|string $timeout_or_key, mixed ...$extra_args) Blocking left pop from list
- * @method null|array|false|Redis|RedisCluster brpop(array|string $key_or_keys, float|int|string $timeout_or_key, mixed ...$extra_args) Blocking right pop from list
+ * @method null|array<int, mixed>|false|Redis|RedisCluster blpop(array<int, string>|string $key_or_keys, float|int|string $timeout_or_key, mixed ...$extra_args) Blocking left pop from list
+ * @method null|array<int, mixed>|false|Redis|RedisCluster brpop(array<int, string>|string $key_or_keys, float|int|string $timeout_or_key, mixed ...$extra_args) Blocking right pop from list
  * @method mixed spop(string $key, int $count = 0) Remove and return random set member
  * @method false|int|Redis|RedisCluster sRem(string $key, mixed $value, mixed ...$other_values) Remove members from set
- * @method false|float|int|Redis|RedisCluster zadd(string $key, array|float $score_or_options, mixed ...$more_scores_and_mems) Add members to sorted set
+ * @method false|float|int|Redis|RedisCluster zadd(string $key, array<array-key, mixed>|float $score_or_options, mixed ...$more_scores_and_mems) Add members to sorted set
  * @method false|int|Redis|RedisCluster zcard(string $key) Get sorted set cardinality
  * @method false|int|Redis|RedisCluster zcount(string $key, float|int|string $start, float|int|string $end) Count sorted set members by score range
- * @method array|false|Redis|RedisCluster zrangebyscore(string $key, float|int|string $min, float|int|string $max, array $options = []) Get sorted set members by score range
- * @method array|false|Redis|RedisCluster zrevrangebyscore(string $key, float|int|string $max, float|int|string $min, array $options = []) Get sorted set members by score range (reverse)
- * @method false|int|Redis|RedisCluster zinterstore(string $output, array $keys, array $options = []) Intersect sorted sets
- * @method false|int|Redis|RedisCluster zunionstore(string $output, array $keys, array $options = []) Union sorted sets
+ * @method array<array-key, mixed>|false|Redis|RedisCluster zrangebyscore(string $key, float|int|string $min, float|int|string $max, array<string, mixed> $options = []) Get sorted set members by score range
+ * @method array<array-key, mixed>|false|Redis|RedisCluster zrevrangebyscore(string $key, float|int|string $max, float|int|string $min, array<string, mixed> $options = []) Get sorted set members by score range (reverse)
+ * @method false|int|Redis|RedisCluster zinterstore(string $output, array<int, string> $keys, array<string, mixed> $options = []) Intersect sorted sets
+ * @method false|int|Redis|RedisCluster zunionstore(string $output, array<int, string> $keys, array<string, mixed> $options = []) Union sorted sets
  * @method mixed eval(string $script, int $numberOfKeys, mixed ...$arguments) Evaluate Lua script
  * @method mixed evalsha(string $script, int $numkeys, mixed ...$arguments) Evaluate Lua script by SHA1
  * @method mixed flushdb(mixed ...$arguments) Flush database
- * @method mixed executeRaw(array $parameters) Execute raw Redis command
+ * @method mixed executeRaw(array<int, mixed> $parameters) Execute raw Redis command
  * @method bool|Redis pipeline() Execute commands in a pipeline
- * @method array|false|Redis|RedisCluster smembers(string $key) Get all set members
+ * @method array<int, mixed>|false|Redis|RedisCluster smembers(string $key) Get all set members
  * @method false|int|Redis|RedisCluster hdel(string $key, string $field, string ...$other_fields) Delete hash fields
  * @method false|int|Redis|RedisCluster zrem(mixed $key, mixed $member, mixed ...$other_members) Remove sorted set members
  * @method false|int|Redis|RedisCluster hlen(string $key) Get number of hash fields
- * @method array|false|Redis|RedisCluster hkeys(string $key) Get all hash field names
+ * @method array<int, string>|false|Redis|RedisCluster hkeys(string $key) Get all hash field names
  * @method string _serialize(mixed $value) Serialize a value using configured serializer
  * @method string _digest(mixed $value)
  * @method string _pack(mixed $value)
@@ -103,58 +103,58 @@ use function ucfirst;
  * @method bool|Redis auth(mixed $credentials)
  * @method bool|Redis|RedisCluster bgSave()
  * @method bool|Redis|RedisCluster bgrewriteaof()
- * @method array|false|Redis|RedisCluster waitaof(int $numlocal, int $numreplicas, int $timeout)
+ * @method array<int, int>|false|Redis|RedisCluster waitaof(int $numlocal, int $numreplicas, int $timeout)
  * @method false|int|Redis|RedisCluster bitcount(string $key, int $start = 0, int $end = -1, bool $bybit = false)
  * @method false|int|Redis|RedisCluster bitop(string $operation, string $deskey, string $srckey, string ...$other_keys)
  * @method false|int|Redis|RedisCluster bitpos(string $key, bool $bit, int $start = 0, int $end = -1, bool $bybit = false)
  * @method false|Redis|RedisCluster|string brpoplpush(string $src, string $dst, float|int $timeout)
- * @method array|false|Redis|RedisCluster bzPopMax(array|string $key, int|string $timeout_or_key, mixed ...$extra_args)
- * @method array|false|Redis|RedisCluster bzPopMin(array|string $key, int|string $timeout_or_key, mixed ...$extra_args)
- * @method null|array|false|Redis|RedisCluster bzmpop(float $timeout, array $keys, string $from, int $count = 1)
- * @method null|array|false|Redis|RedisCluster zmpop(array $keys, string $from, int $count = 1)
- * @method null|array|false|Redis|RedisCluster blmpop(float $timeout, array $keys, string $from, int $count = 1)
- * @method null|array|false|Redis|RedisCluster lmpop(array $keys, string $from, int $count = 1)
+ * @method array<int, mixed>|false|Redis|RedisCluster bzPopMax(array<int, string>|string $key, int|string $timeout_or_key, mixed ...$extra_args)
+ * @method array<int, mixed>|false|Redis|RedisCluster bzPopMin(array<int, string>|string $key, int|string $timeout_or_key, mixed ...$extra_args)
+ * @method null|array<array-key, mixed>|false|Redis|RedisCluster bzmpop(float $timeout, array<int, string> $keys, string $from, int $count = 1)
+ * @method null|array<array-key, mixed>|false|Redis|RedisCluster zmpop(array<int, string> $keys, string $from, int $count = 1)
+ * @method null|array<array-key, mixed>|false|Redis|RedisCluster blmpop(float $timeout, array<int, string> $keys, string $from, int $count = 1)
+ * @method null|array<array-key, mixed>|false|Redis|RedisCluster lmpop(array<int, string> $keys, string $from, int $count = 1)
  * @method bool clearLastError()
  * @method mixed command(string|null $opt = null, mixed ...$args)
- * @method mixed config(string $operation, array|string|null $key_or_settings = null, string|null $value = null)
- * @method bool connect(string $host, int $port = 6379, float $timeout = 0, string|null $persistent_id = null, int $retry_interval = 0, float $read_timeout = 0, array|null $context = null)
- * @method bool|Redis|RedisCluster copy(string $src, string $dst, array|null $options = null)
+ * @method mixed config(string $operation, array<array-key, mixed>|string|null $key_or_settings = null, string|null $value = null)
+ * @method bool connect(string $host, int $port = 6379, float $timeout = 0, string|null $persistent_id = null, int $retry_interval = 0, float $read_timeout = 0, array<string, mixed>|null $context = null)
+ * @method bool|Redis|RedisCluster copy(string $src, string $dst, array<array-key, mixed>|null $options = null)
  * @method false|int|Redis|RedisCluster dbSize()
  * @method Redis|string debug(string $key)
  * @method false|int|Redis|RedisCluster decr(string $key, int $by = 1)
  * @method false|int|Redis|RedisCluster decrBy(string $key, int $value)
- * @method false|int|Redis|RedisCluster del(array|string $key, string ...$other_keys)
- * @method false|int|Redis|RedisCluster delex(string $key, array|null $options = null)
+ * @method false|int|Redis|RedisCluster del(array<int, string>|string $key, string ...$other_keys)
+ * @method false|int|Redis|RedisCluster delex(string $key, array<array-key, mixed>|null $options = null)
  * @method false|int|Redis|RedisCluster delifeq(string $key, mixed $value)
  * @method false|Redis|RedisCluster|string digest(string $key)
  * @method false|Redis|RedisCluster|string dump(string $key)
  * @method false|Redis|RedisCluster|string echo(string $str)
- * @method mixed eval_ro(string $script_sha, array $args = [], int $num_keys = 0)
- * @method mixed evalsha_ro(string $sha1, array $args = [], int $num_keys = 0)
- * @method array|false|Redis exec()
+ * @method mixed eval_ro(string $script_sha, array<int, mixed> $args = [], int $num_keys = 0)
+ * @method mixed evalsha_ro(string $sha1, array<int, mixed> $args = [], int $num_keys = 0)
+ * @method array<int, mixed>|false|Redis exec()
  * @method bool|int|Redis|RedisCluster exists(mixed $key, mixed ...$other_keys)
  * @method bool|Redis|RedisCluster expire(string $key, int $timeout, string|null $mode = null)
  * @method bool|Redis|RedisCluster expireAt(string $key, int $timestamp, string|null $mode = null)
- * @method bool|Redis failover(array|null $to = null, bool $abort = false, int $timeout = 0)
+ * @method bool|Redis failover(array<array-key, mixed>|null $to = null, bool $abort = false, int $timeout = 0)
  * @method false|int|Redis|RedisCluster expiretime(string $key)
  * @method false|int|Redis|RedisCluster pexpiretime(string $key)
- * @method mixed fcall(string $fn, array $keys = [], array $args = [])
- * @method mixed fcall_ro(string $fn, array $keys = [], array $args = [])
+ * @method mixed fcall(string $fn, array<int, string> $keys = [], array<int, mixed> $args = [])
+ * @method mixed fcall_ro(string $fn, array<int, string> $keys = [], array<int, mixed> $args = [])
  * @method bool|Redis|RedisCluster flushAll(bool|null $sync = null)
- * @method array|bool|Redis|string function(string $operation, mixed ...$args)
+ * @method array<array-key, mixed>|bool|Redis|string function(string $operation, mixed ...$args)
  * @method false|int|Redis|RedisCluster geoadd(string $key, float $lng, float $lat, string $member, mixed ...$other_triples_and_options)
  * @method false|float|Redis|RedisCluster geodist(string $key, string $src, string $dst, string|null $unit = null)
- * @method array|false|Redis|RedisCluster geohash(string $key, string $member, string ...$other_members)
- * @method array|false|Redis|RedisCluster geopos(string $key, string $member, string ...$other_members)
- * @method mixed georadius(string $key, float $lng, float $lat, float $radius, string $unit, array $options = [])
- * @method mixed georadius_ro(string $key, float $lng, float $lat, float $radius, string $unit, array $options = [])
- * @method mixed georadiusbymember(string $key, string $member, float $radius, string $unit, array $options = [])
- * @method mixed georadiusbymember_ro(string $key, string $member, float $radius, string $unit, array $options = [])
- * @method array geosearch(string $key, array|string $position, array|int|float $shape, string $unit, array $options = [])
- * @method array|false|int|Redis|RedisCluster geosearchstore(string $dst, string $src, array|string $position, array|int|float $shape, string $unit, array $options = [])
+ * @method array<int, mixed>|false|Redis|RedisCluster geohash(string $key, string $member, string ...$other_members)
+ * @method array<int, mixed>|false|Redis|RedisCluster geopos(string $key, string $member, string ...$other_members)
+ * @method mixed georadius(string $key, float $lng, float $lat, float $radius, string $unit, array<array-key, mixed> $options = [])
+ * @method mixed georadius_ro(string $key, float $lng, float $lat, float $radius, string $unit, array<array-key, mixed> $options = [])
+ * @method mixed georadiusbymember(string $key, string $member, float $radius, string $unit, array<array-key, mixed> $options = [])
+ * @method mixed georadiusbymember_ro(string $key, string $member, float $radius, string $unit, array<array-key, mixed> $options = [])
+ * @method array<int, mixed> geosearch(string $key, array<int, float|int>|string $position, array<int, float|int>|int|float $shape, string $unit, array<array-key, mixed> $options = [])
+ * @method array<int, mixed>|false|int|Redis|RedisCluster geosearchstore(string $dst, string $src, array<int, float|int>|string $position, array<int, float|int>|int|float $shape, string $unit, array<array-key, mixed> $options = [])
  * @method mixed getAuth()
  * @method false|int|Redis|RedisCluster getBit(string $key, int $idx)
- * @method bool|Redis|RedisCluster|string getEx(string $key, array $options = [])
+ * @method bool|Redis|RedisCluster|string getEx(string $key, array<array-key, mixed> $options = [])
  * @method int getDBNum()
  * @method bool|Redis|RedisCluster|string getDel(string $key)
  * @method string getHost()
@@ -164,44 +164,44 @@ use function ucfirst;
  * @method null|string getPersistentID()
  * @method int getPort()
  * @method false|Redis|RedisCluster|string getRange(string $key, int $start, int $end)
- * @method array|false|int|Redis|RedisCluster|string lcs(string $key1, string $key2, array|null $options = null)
+ * @method array<string, mixed>|false|int|Redis|RedisCluster|string lcs(string $key1, string $key2, array<array-key, mixed>|null $options = null)
  * @method float getReadTimeout()
  * @method false|Redis|RedisCluster|string getset(string $key, mixed $value)
  * @method false|float getTimeout()
- * @method array getTransferredBytes()
+ * @method array<int, int> getTransferredBytes()
  * @method void clearTransferredBytes()
- * @method array|false|Redis|RedisCluster getWithMeta(string $key)
- * @method array|false|Redis|RedisCluster hexpire(string $key, int $ttl, array $fields, string|null $mode = null)
- * @method array|false|Redis|RedisCluster hpexpire(string $key, int $ttl, array $fields, string|null $mode = null)
- * @method array|false|Redis|RedisCluster hexpireat(string $key, int $time, array $fields, string|null $mode = null)
- * @method array|false|Redis|RedisCluster hpexpireat(string $key, int $mstime, array $fields, string|null $mode = null)
- * @method array|false|Redis|RedisCluster httl(string $key, array $fields)
- * @method array|false|Redis|RedisCluster hpttl(string $key, array $fields)
- * @method array|false|Redis|RedisCluster hexpiretime(string $key, array $fields)
- * @method array|false|Redis|RedisCluster hpexpiretime(string $key, array $fields)
- * @method array|false|Redis|RedisCluster hpersist(string $key, array $fields)
+ * @method array<array-key, mixed>|false|Redis|RedisCluster getWithMeta(string $key)
+ * @method array<int, int>|false|Redis|RedisCluster hexpire(string $key, int $ttl, array<int, string> $fields, string|null $mode = null)
+ * @method array<int, int>|false|Redis|RedisCluster hpexpire(string $key, int $ttl, array<int, string> $fields, string|null $mode = null)
+ * @method array<int, int>|false|Redis|RedisCluster hexpireat(string $key, int $time, array<int, string> $fields, string|null $mode = null)
+ * @method array<int, int>|false|Redis|RedisCluster hpexpireat(string $key, int $mstime, array<int, string> $fields, string|null $mode = null)
+ * @method array<int, int>|false|Redis|RedisCluster httl(string $key, array<int, string> $fields)
+ * @method array<int, int>|false|Redis|RedisCluster hpttl(string $key, array<int, string> $fields)
+ * @method array<int, int>|false|Redis|RedisCluster hexpiretime(string $key, array<int, string> $fields)
+ * @method array<int, int>|false|Redis|RedisCluster hpexpiretime(string $key, array<int, string> $fields)
+ * @method array<int, int>|false|Redis|RedisCluster hpersist(string $key, array<int, string> $fields)
  * @method bool|Redis|RedisCluster hExists(string $key, string $field)
- * @method array|false|Redis|RedisCluster hGetAll(string $key)
+ * @method array<array-key, mixed>|false|Redis|RedisCluster hGetAll(string $key)
  * @method mixed hGetWithMeta(string $key, string $member)
- * @method array|false|Redis|RedisCluster hgetdel(string $key, array $fields)
- * @method array|false|Redis|RedisCluster hgetex(string $key, array $fields, string|array|null $expiry = null)
+ * @method array<array-key, mixed>|false|Redis|RedisCluster hgetdel(string $key, array<int, string> $fields)
+ * @method array<array-key, mixed>|false|Redis|RedisCluster hgetex(string $key, array<int, string> $fields, string|array<array-key, mixed>|null $expiry = null)
  * @method false|int|Redis|RedisCluster hIncrBy(string $key, string $field, int $value)
  * @method false|float|Redis|RedisCluster hIncrByFloat(string $key, string $field, float $value)
- * @method array|false|Redis|RedisCluster|string hRandField(string $key, array|null $options = null)
- * @method false|int|Redis|RedisCluster hsetex(string $key, array $fields, array|null $expiry = null)
+ * @method array<array-key, mixed>|false|Redis|RedisCluster|string hRandField(string $key, array<array-key, mixed>|null $options = null)
+ * @method false|int|Redis|RedisCluster hsetex(string $key, array<array-key, mixed> $fields, array<array-key, mixed>|null $expiry = null)
  * @method false|int|Redis|RedisCluster hStrLen(string $key, string $field)
- * @method array|false|Redis|RedisCluster hVals(string $key)
+ * @method array<int, mixed>|false|Redis|RedisCluster hVals(string $key)
  * @method false|int|Redis|RedisCluster incr(string $key, int $by = 1)
  * @method false|int|Redis|RedisCluster incrBy(string $key, int $value)
  * @method false|float|Redis|RedisCluster incrByFloat(string $key, float $value)
- * @method array|false|Redis|RedisCluster info(string ...$sections)
+ * @method array<string, mixed>|false|Redis|RedisCluster info(string ...$sections)
  * @method bool isConnected()
- * @method array|false|Redis|RedisCluster keys(string $pattern)
+ * @method array<int, string>|false|Redis|RedisCluster keys(string $pattern)
  * @method false|int|Redis|RedisCluster lInsert(string $key, string $pos, mixed $pivot, mixed $value)
  * @method false|Redis|RedisCluster|string lMove(string $src, string $dst, string $wherefrom, string $whereto)
  * @method false|Redis|RedisCluster|string blmove(string $src, string $dst, string $wherefrom, string $whereto, float $timeout)
- * @method array|bool|Redis|RedisCluster|string lPop(string $key, int $count = 0)
- * @method null|array|bool|int|Redis|RedisCluster lPos(string $key, mixed $value, array|null $options = null)
+ * @method array<int, mixed>|bool|Redis|RedisCluster|string lPop(string $key, int $count = 0)
+ * @method null|array<int, int>|bool|int|Redis|RedisCluster lPos(string $key, mixed $value, array<string, mixed>|null $options = null)
  * @method false|int|Redis|RedisCluster lPush(string $key, mixed ...$elements)
  * @method false|int|Redis|RedisCluster rPush(string $key, mixed ...$elements)
  * @method false|int|Redis|RedisCluster lPushx(string $key, mixed $value)
@@ -209,47 +209,47 @@ use function ucfirst;
  * @method bool|Redis|RedisCluster lSet(string $key, int $index, mixed $value)
  * @method int lastSave()
  * @method mixed lindex(string $key, int $index)
- * @method array|false|Redis|RedisCluster lrange(string $key, int $start, int $end)
+ * @method array<int, mixed>|false|Redis|RedisCluster lrange(string $key, int $start, int $end)
  * @method bool|Redis|RedisCluster ltrim(string $key, int $start, int $end)
- * @method bool|Redis migrate(string $host, int $port, array|string $key, int $dstdb, int $timeout, bool $copy = false, bool $replace = false, mixed $credentials = null)
+ * @method bool|Redis migrate(string $host, int $port, array<int, string>|string $key, int $dstdb, int $timeout, bool $copy = false, bool $replace = false, mixed $credentials = null)
  * @method bool|Redis move(string $key, int $index)
- * @method bool|Redis|RedisCluster mset(array $key_values)
- * @method false|int|Redis|RedisCluster msetex(array $key_values, int|float|array|null $expiry = null)
- * @method bool|Redis|RedisCluster msetnx(array $key_values)
+ * @method bool|Redis|RedisCluster mset(array<array-key, mixed> $key_values)
+ * @method false|int|Redis|RedisCluster msetex(array<array-key, mixed> $key_values, int|float|array<array-key, mixed>|null $expiry = null)
+ * @method bool|Redis|RedisCluster msetnx(array<array-key, mixed> $key_values)
  * @method bool|Redis|RedisCluster multi(int $value = 1)
  * @method false|int|Redis|RedisCluster|string object(string $subcommand, string $key)
- * @method bool pconnect(string $host, int $port = 6379, float $timeout = 0, string|null $persistent_id = null, int $retry_interval = 0, float $read_timeout = 0, array|null $context = null)
+ * @method bool pconnect(string $host, int $port = 6379, float $timeout = 0, string|null $persistent_id = null, int $retry_interval = 0, float $read_timeout = 0, array<string, mixed>|null $context = null)
  * @method bool|Redis|RedisCluster persist(string $key)
  * @method bool pexpire(string $key, int $timeout, string|null $mode = null)
  * @method bool|Redis|RedisCluster pexpireAt(string $key, int $timestamp, string|null $mode = null)
- * @method int|Redis|RedisCluster pfadd(string $key, array $elements)
- * @method false|int|Redis|RedisCluster pfcount(array|string $key_or_keys)
- * @method bool|Redis|RedisCluster pfmerge(string $dst, array $srckeys)
+ * @method int|Redis|RedisCluster pfadd(string $key, array<int, mixed> $elements)
+ * @method false|int|Redis|RedisCluster pfcount(array<int, string>|string $key_or_keys)
+ * @method bool|Redis|RedisCluster pfmerge(string $dst, array<int, string> $srckeys)
  * @method bool|Redis|RedisCluster|string ping(string|null $message = null)
  * @method bool|Redis|RedisCluster psetex(string $key, int $expire, mixed $value)
  * @method false|int|Redis|RedisCluster pttl(string $key)
  * @method false|int|Redis|RedisCluster publish(string $channel, string $message)
  * @method mixed pubsub(string $command, mixed $arg = null)
- * @method array|bool|Redis punsubscribe(array $patterns)
- * @method array|bool|Redis|RedisCluster|string rPop(string $key, int $count = 0)
+ * @method array<array-key, mixed>|bool|Redis punsubscribe(array<int, string> $patterns)
+ * @method array<int, mixed>|bool|Redis|RedisCluster|string rPop(string $key, int $count = 0)
  * @method false|Redis|RedisCluster|string randomKey()
  * @method mixed rawcommand(string $command, mixed ...$args)
  * @method bool|Redis|RedisCluster rename(string $old_name, string $new_name)
  * @method bool|Redis|RedisCluster renameNx(string $key_src, string $key_dst)
- * @method bool|Redis|RedisCluster restore(string $key, int $ttl, string $value, array|null $options = null)
+ * @method bool|Redis|RedisCluster restore(string $key, int $ttl, string $value, array<array-key, mixed>|null $options = null)
  * @method mixed role()
  * @method false|Redis|RedisCluster|string rpoplpush(string $srckey, string $dstkey)
  * @method false|int|Redis|RedisCluster sAdd(string $key, mixed $value, mixed ...$other_values)
- * @method int sAddArray(string $key, array $values)
- * @method array|false|Redis|RedisCluster sDiff(string $key, string ...$other_keys)
+ * @method int sAddArray(string $key, array<int, mixed> $values)
+ * @method array<int, mixed>|false|Redis|RedisCluster sDiff(string $key, string ...$other_keys)
  * @method false|int|Redis|RedisCluster sDiffStore(string $dst, string $key, string ...$other_keys)
- * @method array|false|Redis|RedisCluster sInter(array|string $key, string ...$other_keys)
- * @method false|int|Redis|RedisCluster sintercard(array $keys, int $limit = -1)
- * @method false|int|Redis|RedisCluster sInterStore(array|string $key, string ...$other_keys)
- * @method array|false|Redis|RedisCluster sMisMember(string $key, string $member, string ...$other_members)
+ * @method array<int, mixed>|false|Redis|RedisCluster sInter(array<int, string>|string $key, string ...$other_keys)
+ * @method false|int|Redis|RedisCluster sintercard(array<int, string> $keys, int $limit = -1)
+ * @method false|int|Redis|RedisCluster sInterStore(array<int, string>|string $key, string ...$other_keys)
+ * @method array<int, int>|false|Redis|RedisCluster sMisMember(string $key, string $member, string ...$other_members)
  * @method bool|Redis|RedisCluster sMove(string $src, string $dst, mixed $value)
  * @method mixed sRandMember(string $key, int $count = 0)
- * @method array|false|Redis|RedisCluster sUnion(string $key, string ...$other_keys)
+ * @method array<int, mixed>|false|Redis|RedisCluster sUnion(string $key, string ...$other_keys)
  * @method false|int|Redis|RedisCluster sUnionStore(string $dst, string $key, string ...$other_keys)
  * @method bool|Redis|RedisCluster save()
  * @method false|int|Redis|RedisCluster scard(string $key)
@@ -263,71 +263,71 @@ use function ucfirst;
  * @method bool|Redis|RedisCluster setex(string $key, int $expire, mixed $value)
  * @method bool|Redis|RedisCluster sismember(string $key, mixed $value)
  * @method bool|Redis replicaof(string|null $host = null, int $port = 6379)
- * @method false|int|Redis|RedisCluster touch(array|string $key_or_array, string ...$more_keys)
+ * @method false|int|Redis|RedisCluster touch(array<int, string>|string $key_or_array, string ...$more_keys)
  * @method mixed slowlog(string $operation, int $length = 0)
- * @method mixed sort(string $key, array|null $options = null)
- * @method mixed sort_ro(string $key, array|null $options = null)
+ * @method mixed sort(string $key, array<array-key, mixed>|null $options = null)
+ * @method mixed sort_ro(string $key, array<array-key, mixed>|null $options = null)
  * @method false|int|Redis|RedisCluster strlen(string $key)
- * @method array|bool|Redis sunsubscribe(array $channels)
+ * @method array<array-key, mixed>|bool|Redis sunsubscribe(array<int, string> $channels)
  * @method bool|Redis swapdb(int $src, int $dst)
- * @method array|Redis|RedisCluster time()
+ * @method array<int, string>|Redis|RedisCluster time()
  * @method false|int|Redis|RedisCluster ttl(string $key)
  * @method false|int|Redis|RedisCluster type(string $key)
- * @method false|int|Redis|RedisCluster unlink(array|string $key, string ...$other_keys)
- * @method array|bool|Redis unsubscribe(array $channels)
+ * @method false|int|Redis|RedisCluster unlink(array<int, string>|string $key, string ...$other_keys)
+ * @method array<array-key, mixed>|bool|Redis unsubscribe(array<int, string> $channels)
  * @method null|bool|Redis unwatch()
- * @method false|int|Redis|RedisCluster vadd(string $key, array $values, mixed $element, array|null $options = null)
+ * @method false|int|Redis|RedisCluster vadd(string $key, array<int, float|int> $values, mixed $element, array<array-key, mixed>|null $options = null)
  * @method false|int|Redis|RedisCluster vcard(string $key)
  * @method false|int|Redis|RedisCluster vdim(string $key)
- * @method array|false|Redis|RedisCluster vemb(string $key, mixed $member, bool $raw = false)
- * @method array|false|Redis|RedisCluster|string vgetattr(string $key, mixed $member, bool $decode = true)
- * @method array|false|Redis|RedisCluster vinfo(string $key)
+ * @method array<int, mixed>|false|Redis|RedisCluster vemb(string $key, mixed $member, bool $raw = false)
+ * @method array<array-key, mixed>|false|Redis|RedisCluster|string vgetattr(string $key, mixed $member, bool $decode = true)
+ * @method array<string, mixed>|false|Redis|RedisCluster vinfo(string $key)
  * @method bool|Redis|RedisCluster vismember(string $key, mixed $member)
- * @method array|false|Redis|RedisCluster vlinks(string $key, mixed $member, bool $withscores = false)
- * @method array|false|Redis|RedisCluster|string vrandmember(string $key, int $count = 0)
- * @method array|false|Redis|RedisCluster vrange(string $key, string $min, string $max, int $count = -1)
+ * @method array<array-key, mixed>|false|Redis|RedisCluster vlinks(string $key, mixed $member, bool $withscores = false)
+ * @method array<int, mixed>|false|Redis|RedisCluster|string vrandmember(string $key, int $count = 0)
+ * @method array<int, mixed>|false|Redis|RedisCluster vrange(string $key, string $min, string $max, int $count = -1)
  * @method false|int|Redis|RedisCluster vrem(string $key, mixed $member)
- * @method false|int|Redis|RedisCluster vsetattr(string $key, mixed $member, array|string $attributes)
- * @method array|false|Redis|RedisCluster vsim(string $key, mixed $member, array|null $options = null)
- * @method bool|Redis|RedisCluster watch(array|string $key, string ...$other_keys)
+ * @method false|int|Redis|RedisCluster vsetattr(string $key, mixed $member, array<array-key, mixed>|string $attributes)
+ * @method array<array-key, mixed>|false|Redis|RedisCluster vsim(string $key, mixed $member, array<array-key, mixed>|null $options = null)
+ * @method bool|Redis|RedisCluster watch(array<int, string>|string $key, string ...$other_keys)
  * @method false|int wait(int $numreplicas, int $timeout)
- * @method false|int xack(string $key, string $group, array $ids)
- * @method false|Redis|RedisCluster|string xadd(string $key, int|string $id, array $values, int $maxlen = 0, bool $approx = false, bool $nomkstream = false)
- * @method array|bool|Redis|RedisCluster xautoclaim(string $key, string $group, string $consumer, int $min_idle, int|string $start, int $count = -1, bool $justid = false)
- * @method array|bool|Redis|RedisCluster xclaim(string $key, string $group, string $consumer, int $min_idle, array $ids, array $options)
- * @method false|int|Redis|RedisCluster xdel(string $key, array $ids)
- * @method array|false|Redis|RedisCluster xdelex(string $key, array $ids, string|null $mode = null)
+ * @method false|int xack(string $key, string $group, array<int, string> $ids)
+ * @method false|Redis|RedisCluster|string xadd(string $key, int|string $id, array<array-key, mixed> $values, int $maxlen = 0, bool $approx = false, bool $nomkstream = false)
+ * @method array<int, mixed>|bool|Redis|RedisCluster xautoclaim(string $key, string $group, string $consumer, int $min_idle, int|string $start, int $count = -1, bool $justid = false)
+ * @method array<array-key, mixed>|bool|Redis|RedisCluster xclaim(string $key, string $group, string $consumer, int $min_idle, array<int, string> $ids, array<array-key, mixed> $options)
+ * @method false|int|Redis|RedisCluster xdel(string $key, array<int, string> $ids)
+ * @method array<int, int>|false|Redis|RedisCluster xdelex(string $key, array<int, string> $ids, string|null $mode = null)
  * @method mixed xgroup(string $operation, string|null $key = null, string|null $group = null, int|string|null $id_or_consumer = null, bool $mkstream = false, int $entries_read = -2)
  * @method mixed xinfo(string $operation, string|null $arg1 = null, string|null $arg2 = null, int $count = -1)
  * @method false|int|Redis|RedisCluster xlen(string $key)
- * @method array|false|Redis|RedisCluster xpending(string $key, string $group, int|string|null $start = null, int|string|null $end = null, int $count = -1, string|null $consumer = null)
- * @method array|bool|Redis|RedisCluster xrange(string $key, int|string $start, int|string $end, int $count = -1)
- * @method array|bool|Redis|RedisCluster xread(array $streams, int $count = -1, int $block = -1)
- * @method array|bool|Redis|RedisCluster xreadgroup(string $group, string $consumer, array $streams, int $count = 1, int $block = 1)
- * @method array|bool|Redis|RedisCluster xrevrange(string $key, int|string $end, int|string $start, int $count = -1)
+ * @method array<int, mixed>|false|Redis|RedisCluster xpending(string $key, string $group, int|string|null $start = null, int|string|null $end = null, int $count = -1, string|null $consumer = null)
+ * @method array<string, mixed>|bool|Redis|RedisCluster xrange(string $key, int|string $start, int|string $end, int $count = -1)
+ * @method array<array-key, mixed>|bool|Redis|RedisCluster xread(array<string, int|string> $streams, int $count = -1, int $block = -1)
+ * @method array<array-key, mixed>|bool|Redis|RedisCluster xreadgroup(string $group, string $consumer, array<string, int|string> $streams, int $count = 1, int $block = 1)
+ * @method array<string, mixed>|bool|Redis|RedisCluster xrevrange(string $key, int|string $end, int|string $start, int $count = -1)
  * @method false|int|Redis|RedisCluster xtrim(string $key, int|string $threshold, bool $approx = false, bool $minid = false, int $limit = -1)
  * @method false|float|Redis|RedisCluster zIncrBy(string $key, float $value, mixed $member)
  * @method false|int|Redis|RedisCluster zLexCount(string $key, string $min, string $max)
- * @method array|false|Redis|RedisCluster zMscore(string $key, mixed $member, mixed ...$other_members)
- * @method array|false|Redis|RedisCluster zPopMax(string $key, int|null $count = null)
- * @method array|false|Redis|RedisCluster zPopMin(string $key, int|null $count = null)
- * @method array|false|Redis|RedisCluster zRange(string $key, string|int $start, string|int $end, array|bool|null $options = null)
- * @method array|false|Redis|RedisCluster zRangeByLex(string $key, string $min, string $max, int $offset = -1, int $count = -1)
- * @method false|int|Redis|RedisCluster zrangestore(string $dstkey, string $srckey, string $start, string $end, array|bool|null $options = null)
- * @method array|Redis|RedisCluster|string zRandMember(string $key, array|null $options = null)
+ * @method array<int, false|float>|false|Redis|RedisCluster zMscore(string $key, mixed $member, mixed ...$other_members)
+ * @method array<array-key, float>|false|Redis|RedisCluster zPopMax(string $key, int|null $count = null)
+ * @method array<array-key, float>|false|Redis|RedisCluster zPopMin(string $key, int|null $count = null)
+ * @method array<array-key, mixed>|false|Redis|RedisCluster zRange(string $key, string|int $start, string|int $end, array<array-key, mixed>|bool|null $options = null)
+ * @method array<int, mixed>|false|Redis|RedisCluster zRangeByLex(string $key, string $min, string $max, int $offset = -1, int $count = -1)
+ * @method false|int|Redis|RedisCluster zrangestore(string $dstkey, string $srckey, string $start, string $end, array<array-key, mixed>|bool|null $options = null)
+ * @method array<array-key, mixed>|Redis|RedisCluster|string zRandMember(string $key, array<array-key, mixed>|null $options = null)
  * @method false|int|Redis|RedisCluster zRank(string $key, mixed $member)
  * @method false|int|Redis|RedisCluster zRemRangeByLex(string $key, string $min, string $max)
  * @method false|int|Redis|RedisCluster zRemRangeByRank(string $key, int $start, int $end)
  * @method false|int|Redis|RedisCluster zRemRangeByScore(string $key, float|int|string $start, float|int|string $end)
- * @method array|false|Redis|RedisCluster zRevRange(string $key, int $start, int $end, mixed $scores = null)
- * @method array|false|Redis|RedisCluster zRevRangeByLex(string $key, string $max, string $min, int $offset = -1, int $count = -1)
+ * @method array<array-key, mixed>|false|Redis|RedisCluster zRevRange(string $key, int $start, int $end, mixed $scores = null)
+ * @method array<int, mixed>|false|Redis|RedisCluster zRevRangeByLex(string $key, string $max, string $min, int $offset = -1, int $count = -1)
  * @method false|int|Redis|RedisCluster zRevRank(string $key, mixed $member)
  * @method false|float|Redis|RedisCluster zScore(string $key, mixed $member)
- * @method array|false|Redis|RedisCluster zdiff(array $keys, array|null $options = null)
- * @method false|int|Redis|RedisCluster zdiffstore(string $dst, array $keys)
- * @method array|false|Redis|RedisCluster zinter(array $keys, array|null $weights = null, array|null $options = null)
- * @method false|int|Redis|RedisCluster zintercard(array $keys, int $limit = -1)
- * @method array|false|Redis|RedisCluster zunion(array $keys, array|null $weights = null, array|null $options = null)
+ * @method array<array-key, mixed>|false|Redis|RedisCluster zdiff(array<int, string> $keys, array<array-key, mixed>|null $options = null)
+ * @method false|int|Redis|RedisCluster zdiffstore(string $dst, array<int, string> $keys)
+ * @method array<array-key, mixed>|false|Redis|RedisCluster zinter(array<int, string> $keys, array<int, float|int>|null $weights = null, array<array-key, mixed>|null $options = null)
+ * @method false|int|Redis|RedisCluster zintercard(array<int, string> $keys, int $limit = -1)
+ * @method array<array-key, mixed>|false|Redis|RedisCluster zunion(array<int, string> $keys, array<int, float|int>|null $weights = null, array<array-key, mixed>|null $options = null)
  */
 abstract class RedisConnection extends BaseConnection implements NonCopyableContext
 {
@@ -357,6 +357,9 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
 
     protected ?Dispatcher $eventDispatcher = null;
 
+    /**
+     * @var array<string, mixed>
+     */
     protected array $config;
 
     /**
@@ -387,6 +390,8 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
 
     /**
      * Pass other method calls down to the underlying client.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public function __call(string $name, array $arguments): mixed
     {
@@ -435,7 +440,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     /**
      * Execute a Redis command, applying transforms when enabled.
      *
-     * @param array<int, mixed> $arguments
+     * @param array<array-key, mixed> $arguments
      */
     private function executeCommand(string $name, array $arguments): mixed
     {
@@ -1145,6 +1150,9 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
 
     /**
      * Get the values of all the given keys.
+     *
+     * @param array<int, string> $keys
+     * @return array<int, mixed>|false
      */
     protected function callMget(array $keys): array|false
     {
@@ -1213,6 +1221,8 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
 
     /**
      * Get the value of the given hash fields.
+     *
+     * @return false|list<mixed>
      */
     protected function callHmget(string $key, mixed ...$dictionary): array|false
     {
@@ -1289,6 +1299,8 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
 
     /**
      * Removes and returns the first element of the list stored at key.
+     *
+     * @return null|array<int, mixed>
      */
     protected function callBlpop(mixed ...$arguments): ?array
     {
@@ -1299,6 +1311,8 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
 
     /**
      * Removes and returns the last element of the list stored at key.
+     *
+     * @return null|array<int, mixed>
      */
     protected function callBrpop(mixed ...$arguments): ?array
     {
@@ -1374,6 +1388,8 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
 
     /**
      * Claim pending stream entries that have been idle long enough.
+     *
+     * @return array<int, mixed>|bool
      */
     protected function callXautoclaim(mixed ...$arguments): array|bool
     {
@@ -1414,6 +1430,8 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
 
     /**
      * Get pending entries in a stream consumer group.
+     *
+     * @return array<int, mixed>|false
      */
     protected function callXpending(mixed ...$arguments): array|false
     {
@@ -1434,6 +1452,8 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
 
     /**
      * Get stream entries within the given ID range.
+     *
+     * @return array<string, mixed>|bool
      */
     protected function callXrange(mixed ...$arguments): array|bool
     {
@@ -1454,6 +1474,8 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
 
     /**
      * Get stream entries within the given ID range in reverse order.
+     *
+     * @return array<string, mixed>|bool
      */
     protected function callXrevrange(mixed ...$arguments): array|bool
     {
@@ -1584,6 +1606,9 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
 
     /**
      * Return elements with score between $min and $max.
+     *
+     * @param array<string, mixed> $options
+     * @return array<array-key, mixed>|false
      */
     protected function callZrangebyscore(string $key, float|int|string $min, float|int|string $max, array $options = []): array|false
     {
@@ -1614,6 +1639,9 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
 
     /**
      * Return elements with score between $max and $min in reverse order.
+     *
+     * @param array<string, mixed> $options
+     * @return array<array-key, mixed>|false
      */
     protected function callZrevrangebyscore(string $key, float|int|string $max, float|int|string $min, array $options = []): array|false
     {
@@ -1637,6 +1665,9 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
 
     /**
      * Find the intersection between sets and store in a new set.
+     *
+     * @param array<int, string> $keys
+     * @param array<string, mixed> $options
      */
     protected function callZinterstore(string $output, array $keys, array $options = []): false|int
     {
@@ -1660,6 +1691,9 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
 
     /**
      * Find the union between sets and store in a new set.
+     *
+     * @param array<int, string> $keys
+     * @param array<string, mixed> $options
      */
     protected function callZunionstore(string $output, array $keys, array $options = []): false|int
     {
@@ -1670,6 +1704,9 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
 
     /**
      * Get the Redis scan options.
+     *
+     * @param array<array-key, mixed> $arguments
+     * @return array<string, mixed>
      */
     protected function getScanOptions(array $arguments): array
     {
@@ -1867,6 +1904,8 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
 
     /**
      * Execute a raw command.
+     *
+     * @param array<int, mixed> $parameters
      */
     protected function callExecuteRaw(array $parameters): mixed
     {
@@ -1884,6 +1923,8 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      *     Redis::subscribe($channels, $callback);
      *     Redis::psubscribe($channels, $callback);
      *     $subscriber = Redis::subscriber();
+     *
+     * @param array<array-key, mixed> $arguments
      *
      * @throws BadMethodCallException
      */

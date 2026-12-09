@@ -40,7 +40,7 @@ final class SerializableClassPolicy
     /**
      * Create a serializable class policy.
      *
-     * @param null|(Closure(): (null|array|bool)) $configuredClassesResolver
+     * @param null|(Closure(): (null|array<array-key, class-string>|bool)) $configuredClassesResolver
      */
     public function __construct(
         private ?Closure $configuredClassesResolver = null,

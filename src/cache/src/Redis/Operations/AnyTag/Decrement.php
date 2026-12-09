@@ -54,6 +54,8 @@ class Decrement
 
     /**
      * Execute for cluster using sequential commands.
+     *
+     * @param array<int, int|string> $tags
      */
     private function executeCluster(string $key, int $value, array $tags): int|false
     {
@@ -131,6 +133,8 @@ class Decrement
 
     /**
      * Execute using Lua script for performance.
+     *
+     * @param array<int, int|string> $tags
      */
     private function executeUsingLua(string $key, int $value, array $tags): int|false
     {

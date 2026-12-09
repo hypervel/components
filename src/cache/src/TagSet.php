@@ -18,11 +18,15 @@ abstract class TagSet
 
     /**
      * The tag names.
+     *
+     * @var array<int, string>
      */
     protected array $names = [];
 
     /**
      * Create a new TagSet instance.
+     *
+     * @param array<int, string> $names
      */
     public function __construct(Store $store, array $names = [])
     {
@@ -87,6 +91,8 @@ abstract class TagSet
 
     /**
      * Get all of the tag names in the set.
+     *
+     * @return array<int, string>
      */
     public function getNames(): array
     {

@@ -105,6 +105,8 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
 
     /**
      * The classes that should be allowed during unserialization.
+     *
+     * @var null|array<int, class-string>|bool
      */
     protected array|bool|null $serializableClasses;
 
@@ -115,6 +117,8 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
 
     /**
      * Create a new Redis store.
+     *
+     * @param null|array<int, class-string>|bool $serializableClasses
      */
     public function __construct(
         Redis $redis,

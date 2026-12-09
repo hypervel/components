@@ -26,6 +26,8 @@ class KeyWriteFailed extends CacheEvent
 
     /**
      * Create a new event instance.
+     *
+     * @param array<int, string> $tags
      */
     public function __construct(
         ?string $storeName,

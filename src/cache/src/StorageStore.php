@@ -49,6 +49,8 @@ class StorageStore implements Store
 
     /**
      * The classes that should be allowed during unserialization.
+     *
+     * @var null|array<int, class-string>|bool
      */
     protected array|bool|null $serializableClasses;
 
@@ -59,6 +61,8 @@ class StorageStore implements Store
 
     /**
      * Create a new storage cache store instance.
+     *
+     * @param null|array<int, class-string>|bool $serializableClasses
      */
     public function __construct(
         Filesystem $disk,

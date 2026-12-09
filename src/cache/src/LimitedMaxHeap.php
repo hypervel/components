@@ -7,8 +7,16 @@ namespace Hypervel\Cache;
 use InvalidArgumentException;
 use SplMaxHeap;
 
+/**
+ * @template TValue
+ *
+ * @extends SplMaxHeap<TValue>
+ */
 class LimitedMaxHeap extends SplMaxHeap
 {
+    /**
+     * Create a new limited max heap instance.
+     */
     public function __construct(protected int $limit)
     {
         if ($limit < 1) {
@@ -16,6 +24,11 @@ class LimitedMaxHeap extends SplMaxHeap
         }
     }
 
+    /**
+     * Insert a value while keeping at most the configured limit of smallest values.
+     *
+     * @param TValue $value
+     */
     public function insert(mixed $value): true
     {
         if ($this->count() < $this->limit) {
