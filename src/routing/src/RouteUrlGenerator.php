@@ -490,7 +490,7 @@ class RouteUrlGenerator
      * Get the numeric parameters from a given list.
      *
      * @param array<array-key, mixed> $parameters
-     * @return array<int, mixed>
+     * @return array<array-key, mixed>
      */
     protected function getNumericParameters(array $parameters): array
     {
