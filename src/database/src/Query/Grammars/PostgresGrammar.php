@@ -81,6 +81,8 @@ class PostgresGrammar extends Grammar
 
     /**
      * Compile a basic where clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereBasic(Builder $query, array $where): string
     {
@@ -98,6 +100,8 @@ class PostgresGrammar extends Grammar
 
     /**
      * Compile a bitwise operator where clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereBitwise(Builder $query, array $where): string
     {
@@ -110,6 +114,8 @@ class PostgresGrammar extends Grammar
 
     /**
      * Compile a "where like" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereLike(Builder $query, array $where): string
     {
@@ -122,6 +128,8 @@ class PostgresGrammar extends Grammar
 
     /**
      * Compile a "where date" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereDate(Builder $query, array $where): string
     {
@@ -137,6 +145,8 @@ class PostgresGrammar extends Grammar
 
     /**
      * Compile a "where time" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereTime(Builder $query, array $where): string
     {
@@ -152,6 +162,8 @@ class PostgresGrammar extends Grammar
 
     /**
      * Compile a date based where clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function dateBasedWhere(string $type, Builder $query, array $where): string
     {
@@ -162,6 +174,8 @@ class PostgresGrammar extends Grammar
 
     /**
      * Compile a "where fulltext" clause.
+     *
+     * @param array<string, mixed> $where
      */
     public function whereFullText(Builder $query, array $where): string
     {
@@ -265,6 +279,8 @@ class PostgresGrammar extends Grammar
 
     /**
      * Compile the "select *" portion of the query.
+     *
+     * @param array<array-key, Expression|string> $columns
      */
     protected function compileColumns(Builder $query, array $columns): ?string
     {
@@ -349,6 +365,8 @@ class PostgresGrammar extends Grammar
 
     /**
      * Compile a single having clause.
+     *
+     * @param array<string, mixed> $having
      */
     protected function compileHaving(array $having): string
     {
@@ -361,6 +379,8 @@ class PostgresGrammar extends Grammar
 
     /**
      * Compile a having clause involving a bitwise operator.
+     *
+     * @param array<string, mixed> $having
      */
     protected function compileHavingBitwise(array $having): string
     {
@@ -397,6 +417,8 @@ class PostgresGrammar extends Grammar
 
     /**
      * Compile an insert ignore statement into SQL.
+     *
+     * @param array<array-key, mixed> $values
      */
     public function compileInsertOrIgnore(Builder $query, array $values): string
     {
@@ -405,6 +427,10 @@ class PostgresGrammar extends Grammar
 
     /**
      * Compile an insert or ignore statement with a returning clause into SQL.
+     *
+     * @param array<array-key, mixed> $values
+     * @param array<array-key, Expression|string> $returning
+     * @param null|array<array-key, Expression|string> $uniqueBy
      */
     public function compileInsertOrIgnoreReturning(Builder $query, array $values, array $returning, ?array $uniqueBy): string
     {
@@ -418,6 +444,8 @@ class PostgresGrammar extends Grammar
 
     /**
      * Compile an insert ignore statement using a subquery into SQL.
+     *
+     * @param array<array-key, Expression|string> $columns
      */
     public function compileInsertOrIgnoreUsing(Builder $query, array $columns, string $sql): string
     {
@@ -426,6 +454,8 @@ class PostgresGrammar extends Grammar
 
     /**
      * Compile an insert and get ID statement into SQL.
+     *
+     * @param array<array-key, mixed> $values
      */
     public function compileInsertGetId(Builder $query, array $values, ?string $sequence): string
     {
@@ -434,6 +464,8 @@ class PostgresGrammar extends Grammar
 
     /**
      * Compile an update statement into SQL.
+     *
+     * @param array<string, mixed> $values
      */
     public function compileUpdate(Builder $query, array $values): string
     {
@@ -446,6 +478,8 @@ class PostgresGrammar extends Grammar
 
     /**
      * Compile the columns for an update statement.
+     *
+     * @param array<string, mixed> $values
      */
     protected function compileUpdateColumns(Builder $query, array $values): string
     {
@@ -463,6 +497,10 @@ class PostgresGrammar extends Grammar
 
     /**
      * Compile an "upsert" statement into SQL.
+     *
+     * @param array<array-key, mixed> $values
+     * @param array<array-key, Expression|string> $uniqueBy
+     * @param array<array-key, mixed> $update
      */
     public function compileUpsert(Builder $query, array $values, array $uniqueBy, array $update): string
     {
@@ -489,6 +527,8 @@ class PostgresGrammar extends Grammar
 
     /**
      * Prepare a JSON column being updated using the JSONB_SET function.
+     *
+     * @param array<string, mixed> $values
      */
     protected function compileJsonUpdateColumn(string $key, array $values): string
     {
@@ -509,6 +549,8 @@ class PostgresGrammar extends Grammar
 
     /**
      * Compile an update from statement into SQL.
+     *
+     * @param array<string, mixed> $values
      */
     public function compileUpdateFrom(Builder $query, array $values): string
     {
@@ -589,6 +631,10 @@ class PostgresGrammar extends Grammar
 
     /**
      * Prepare the bindings for an update statement.
+     *
+     * @param array<string, list<mixed>> $bindings
+     * @param array<string, mixed> $values
+     * @return list<mixed>
      */
     public function prepareBindingsForUpdateFrom(array $bindings, array $values): array
     {
@@ -601,6 +647,8 @@ class PostgresGrammar extends Grammar
 
     /**
      * Compile an update statement with joins or limit into SQL.
+     *
+     * @param array<string, mixed> $values
      */
     protected function compileUpdateWithJoinsOrLimit(Builder $query, array $values): string
     {
@@ -613,6 +661,10 @@ class PostgresGrammar extends Grammar
 
     /**
      * Prepare the bindings for an update statement.
+     *
+     * @param array<string, list<mixed>> $bindings
+     * @param array<string, mixed> $values
+     * @return list<mixed>
      */
     #[Override]
     public function prepareBindingsForUpdate(array $bindings, array $values): array
@@ -664,6 +716,8 @@ class PostgresGrammar extends Grammar
 
     /**
      * Compile a truncate table statement into SQL.
+     *
+     * @return array<string, list<mixed>>
      */
     public function compileTruncate(Builder $query): array
     {
@@ -722,6 +776,9 @@ class PostgresGrammar extends Grammar
 
     /**
      * Wrap the attributes of the given JSON path.
+     *
+     * @param array<int, string> $path
+     * @return array<int, string>
      */
     protected function wrapJsonPathAttributes(array $path): array
     {
@@ -749,6 +806,8 @@ class PostgresGrammar extends Grammar
 
     /**
      * Parse the given JSON path attribute for array keys.
+     *
+     * @return array<int, string>
      */
     protected function parseJsonPathArrayKeys(string $attribute): array
     {
@@ -769,6 +828,8 @@ class PostgresGrammar extends Grammar
 
     /**
      * Substitute the given bindings into the given raw SQL query.
+     *
+     * @param array<int, mixed> $bindings
      */
     public function substituteBindingsIntoRawSql(string $sql, array $bindings): string
     {

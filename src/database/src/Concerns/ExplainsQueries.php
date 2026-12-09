@@ -12,6 +12,8 @@ trait ExplainsQueries
     /**
      * Explain the query.
      *
+     * @return Collection<array-key, mixed>
+     *
      * @throws InvalidArgumentException
      */
     public function explain(): Collection

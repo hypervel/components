@@ -13,7 +13,8 @@ function test() {
     assertType('mixed', User::query()->aggregate('sum', ['id']));
     assertType('mixed', User::query()->doesntExistOr(fn () => 'x'));
     assertType('mixed', User::query()->existsOr(fn () => 'x'));
-    assertType('Hypervel\Support\Collection', User::query()->explain());
+    // Unlike upstream, ExplainsQueries::explain() declares generic Collection type arguments.
+    assertType('Hypervel\Support\Collection<(int|string), mixed>', User::query()->explain());
     // Unlike upstream, the bindings are keyed by the builder's TBindingType, which custom builders can extend.
     assertType("array<'from'|'groupBy'|'having'|'join'|'order'|'select'|'union'|'unionOrder'|'where', list<mixed>>", User::query()->getRawBindings());
     assertType('string', User::query()->implode('name'));

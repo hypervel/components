@@ -84,6 +84,8 @@ class MySqlGrammar extends Grammar
 
     /**
      * Get the query parameters for values compared with the given column.
+     *
+     * @param array<array-key, mixed> $values
      */
     #[Override]
     protected function comparisonParameters(Expression|string $column, array $values): string
@@ -129,6 +131,8 @@ class MySqlGrammar extends Grammar
 
     /**
      * Compile a "where binary" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereBinary(Builder $query, array $where): string
     {
@@ -139,6 +143,8 @@ class MySqlGrammar extends Grammar
 
     /**
      * Compile a "where like" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereLike(Builder $query, array $where): string
     {
@@ -153,6 +159,8 @@ class MySqlGrammar extends Grammar
 
     /**
      * Compile a "where null safe equals" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereNullSafeEquals(Builder $query, array $where): string
     {
@@ -161,6 +169,8 @@ class MySqlGrammar extends Grammar
 
     /**
      * Add a "where null" clause to the query.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereNull(Builder $query, array $where): string
     {
@@ -177,6 +187,8 @@ class MySqlGrammar extends Grammar
 
     /**
      * Add a "where not null" clause to the query.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereNotNull(Builder $query, array $where): string
     {
@@ -193,6 +205,8 @@ class MySqlGrammar extends Grammar
 
     /**
      * Compile a where row values condition.
+     *
+     * @param array<string, mixed> $where
      */
     #[Override]
     protected function whereRowValues(Builder $query, array $where): string
@@ -208,6 +222,8 @@ class MySqlGrammar extends Grammar
 
     /**
      * Compile a "where fulltext" clause.
+     *
+     * @param array<string, mixed> $where
      */
     public function whereFullText(Builder $query, array $where): string
     {
@@ -262,6 +278,8 @@ class MySqlGrammar extends Grammar
 
     /**
      * Arrange select bindings while retaining legacy group-limit ordering.
+     *
+     * @return array<string, list<mixed>>
      */
     public function prepareBindingsForSelect(Builder $query): array
     {
@@ -289,7 +307,7 @@ class MySqlGrammar extends Grammar
      */
     protected function compileLegacyGroupLimit(Builder $query): string
     {
-        $limit = (int) $query->groupLimit['value'];
+        $limit = $query->groupLimit['value'];
         $offset = $query->offset;
 
         if (isset($offset)) {
@@ -331,6 +349,8 @@ class MySqlGrammar extends Grammar
 
     /**
      * Compile an insert ignore statement into SQL.
+     *
+     * @param array<array-key, mixed> $values
      */
     public function compileInsertOrIgnore(Builder $query, array $values): string
     {
@@ -339,6 +359,8 @@ class MySqlGrammar extends Grammar
 
     /**
      * Compile an insert ignore statement using a subquery into SQL.
+     *
+     * @param array<array-key, Expression|string> $columns
      */
     public function compileInsertOrIgnoreUsing(Builder $query, array $columns, string $sql): string
     {
@@ -436,6 +458,8 @@ class MySqlGrammar extends Grammar
 
     /**
      * Compile nested union members using the syntax supported by the server.
+     *
+     * @param array{query: Builder, all: bool} $union
      */
     protected function compileUnion(array $union): string
     {
@@ -482,6 +506,8 @@ class MySqlGrammar extends Grammar
 
     /**
      * Compile an insert statement into SQL.
+     *
+     * @param array<array-key, mixed> $values
      */
     public function compileInsert(Builder $query, array $values): string
     {
@@ -494,6 +520,8 @@ class MySqlGrammar extends Grammar
 
     /**
      * Compile the columns for an update statement.
+     *
+     * @param array<string, mixed> $values
      */
     protected function compileUpdateColumns(Builder $query, array $values): string
     {
@@ -519,6 +547,7 @@ class MySqlGrammar extends Grammar
     /**
      * Group update values by column in order of first appearance.
      *
+     * @param array<string, mixed> $values
      * @return array<string, array<string, mixed>>
      */
     protected function groupJsonColumnsForUpdate(array $values): array
@@ -537,6 +566,10 @@ class MySqlGrammar extends Grammar
 
     /**
      * Compile an "upsert" statement into SQL.
+     *
+     * @param array<array-key, mixed> $values
+     * @param array<array-key, Expression|string> $uniqueBy
+     * @param array<array-key, mixed> $update
      */
     public function compileUpsert(Builder $query, array $values, array $uniqueBy, array $update): string
     {
@@ -581,6 +614,8 @@ class MySqlGrammar extends Grammar
 
     /**
      * Prepare a JSON column being updated using the JSON_SET function.
+     *
+     * @param array<string, mixed> $values
      */
     protected function compileJsonUpdateColumn(string $key, array $values): string
     {
@@ -643,6 +678,10 @@ class MySqlGrammar extends Grammar
      * Prepare the bindings for an update statement.
      *
      * Booleans, integers, and doubles are inserted into JSON updates as raw values.
+     *
+     * @param array<string, list<mixed>> $bindings
+     * @param array<string, mixed> $values
+     * @return list<mixed>
      */
     #[Override]
     public function prepareBindingsForUpdate(array $bindings, array $values): array
@@ -657,6 +696,10 @@ class MySqlGrammar extends Grammar
 
     /**
      * Prepare the bindings for an update statement with joins.
+     *
+     * @param array<string, list<mixed>> $bindings
+     * @param array<string, mixed> $values
+     * @return list<mixed>
      */
     public function prepareBindingsForUpdateWithJoins(array $bindings, array $values): array
     {
