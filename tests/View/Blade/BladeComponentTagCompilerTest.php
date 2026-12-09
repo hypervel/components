@@ -1001,6 +1001,22 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
         $this->assertSame('ok', $attributes->get('other'));
     }
 
+    public function testLateComponentAliasAndNamespaceRegistrationsInvalidateCachedTagCompiler(): void
+    {
+        $this->mockViewFactory(false);
+
+        // Warm up the cached ComponentTagCompiler on the BladeCompiler instance.
+        $this->compiler->compileString('<div>warm</div>');
+
+        $this->compiler->component('late-alert', TestAlertComponent::class);
+        $aliasCompiled = $this->compiler->compileString('<x-late-alert />');
+        $this->assertStringContainsString(TestAlertComponent::class . '::resolve', $aliasCompiled);
+
+        $this->compiler->componentNamespace(__NAMESPACE__, 'late');
+        $namespaceCompiled = $this->compiler->compileString('<x-late::test-profile-component />');
+        $this->assertStringContainsString(TestProfileComponent::class . '::resolve', $namespaceCompiled);
+    }
+
     /**
      * Register a view factory with a default existence result.
      */
