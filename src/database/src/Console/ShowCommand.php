@@ -106,7 +106,7 @@ class ShowCommand extends DatabaseInspectionCommand
     /**
      * Get information regarding the user-defined types within the database.
      *
-     * @return Collection<int, array{name: string, schema: string, type: string, category: string}>
+     * @return Collection<int, array{name: string, schema: string, type: null|string, category: null|string}>
      */
     protected function types(ConnectionInterface $connection, Builder $schema): Collection
     {

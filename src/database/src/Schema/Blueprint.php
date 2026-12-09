@@ -502,7 +502,7 @@ class Blueprint
     /**
      * Indicate that the given columns should be dropped.
      *
-     * @param array<int, string>|string $columns
+     * @param array<array-key, string>|string $columns
      * @return Fluent<string, mixed>
      */
     public function dropColumn(array|string $columns): Fluent

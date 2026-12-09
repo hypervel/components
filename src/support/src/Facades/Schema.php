@@ -43,7 +43,7 @@ use Hypervel\Database\Schema\Builder;
  * @method static array<int, array{name: string, path: null|string, default: bool}> getSchemas()
  * @method static array<int, string> getTableListing(null|string|string[] $schema = null, bool $schemaQualified = true)
  * @method static array<int, array{name: string, schema: null|string, schema_qualified_name: string, size: null|int, comment: null|string, collation: null|string, engine: null|string, partition_of: null|string}> getTables(null|string|string[] $schema = null)
- * @method static array<int, array{name: string, schema: string, schema_qualified_name: string, type: string, category: string, implicit: bool}> getTypes(null|string|string[] $schema = null)
+ * @method static array<int, array{name: string, schema: string, schema_qualified_name: string, type: null|string, category: null|string, implicit: bool}> getTypes(null|string|string[] $schema = null)
  * @method static array<int, array{name: string, schema: null|string, schema_qualified_name: string, definition: string}> getViews(null|string|string[] $schema = null)
  * @method static bool hasColumn(string $table, string $column)
  * @method static bool hasColumns(string $table, array<string> $columns)

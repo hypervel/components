@@ -507,7 +507,7 @@ class PostgresGrammar extends Grammar
     /**
      * Compile a spatial index key command.
      *
-     * @param Fluent<string, *> $command
+     * @param Fluent<string, mixed> $command
      */
     public function compileSpatialIndex(Blueprint $blueprint, Fluent $command): string
     {

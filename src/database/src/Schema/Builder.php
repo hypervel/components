@@ -277,7 +277,7 @@ class Builder
      * Get the user-defined types that belong to the connection.
      *
      * @param null|string|string[] $schema
-     * @return list<array{name: string, schema: string, schema_qualified_name: string, type: string, category: string, implicit: bool}>
+     * @return list<array{name: string, schema: string, schema_qualified_name: string, type: null|string, category: null|string, implicit: bool}>
      */
     public function getTypes(array|string|null $schema = null): array
     {

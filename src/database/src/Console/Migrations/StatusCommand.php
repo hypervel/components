@@ -102,7 +102,7 @@ class StatusCommand extends BaseCommand
      * Get the status for the given run migrations.
      *
      * @param array<int, string> $ran
-     * @param array<string, int> $batches
+     * @param array<string, int|numeric-string> $batches
      * @return Collection<string, array{string, string}>
      */
     protected function getStatusFor(array $ran, array $batches): Collection
