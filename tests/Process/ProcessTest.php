@@ -2328,6 +2328,27 @@ class ProcessTest extends TestCase
         $this->assertSame('ls -la', $process->command());
     }
 
+    public function testFakeAcceptsCustomProcessResultContract(): void
+    {
+        $customResult = Double::for(ProcessResult::class)->strict();
+        $customResult->expects('output')->returns("custom stdout\n");
+        $customResult->expects('errorOutput')->returns("custom stderr\n");
+        $customResult->expects('exitCode')->returns(2);
+
+        $factory = new Factory;
+        $factory->fake([
+            'sync-cmd' => $customResult,
+            'async-cmd' => $customResult,
+        ]);
+
+        $this->assertSame($customResult, $factory->run('sync-cmd'));
+
+        $asyncResult = $factory->start('async-cmd')->wait();
+        $this->assertSame("custom stdout\n", $asyncResult->output());
+        $this->assertSame("custom stderr\n", $asyncResult->errorOutput());
+        $this->assertSame(2, $asyncResult->exitCode());
+    }
+
     protected function stopProcess(InvokedProcessContract $process): ?int
     {
         return $process->stop(0);

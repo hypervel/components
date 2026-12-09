@@ -105,7 +105,7 @@ class Sender
             throw new InvalidMethodException(sprintf('Method [%s] is not allowed.', $method));
         }
 
-        return [(int) $arguments[0], $method];
+        return [(int) ($arguments[0] ?? $arguments['fd']), $method];
     }
 
     /**

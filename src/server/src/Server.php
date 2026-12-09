@@ -139,9 +139,14 @@ class Server implements ServerInterface
 
             // Trigger beforeStart event.
             if (isset($callbacks[Event::ON_BEFORE_START])) {
-                [$class, $method] = $callbacks[Event::ON_BEFORE_START];
-                if ($this->container->has($class)) {
-                    $this->container->make($class)->{$method}();
+                $beforeStart = $callbacks[Event::ON_BEFORE_START];
+                if ($beforeStart instanceof Closure) {
+                    $beforeStart();
+                } else {
+                    [$class, $method] = $beforeStart;
+                    if ($this->container->has($class)) {
+                        $this->container->make($class)->{$method}();
+                    }
                 }
             }
 
@@ -203,7 +208,7 @@ class Server implements ServerInterface
     /**
      * Register Swoole event callbacks on the server or port.
      *
-     * @param array<string, null|array{string, string}|callable> $events
+     * @param array<string, null|array{string, string}|Closure> $events
      */
     protected function registerSwooleEvents(SwoolePort|SwooleServer $server, array $events, string $serverName): void
     {

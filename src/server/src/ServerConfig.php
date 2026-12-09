@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Server;
 
+use Closure;
 use Hypervel\Contracts\ServerProcess\ProcessInterface;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Server\Exceptions\InvalidArgumentException;
@@ -24,12 +25,12 @@ use function trim;
  * @method ServerConfig setServers(array<int, Port> $servers)
  * @method ServerConfig setProcesses(array<int, ProcessInterface|string> $processes)
  * @method ServerConfig setSettings(array<string, mixed> $settings)
- * @method ServerConfig setCallbacks(array<string, array{string, string}|callable> $callbacks)
+ * @method ServerConfig setCallbacks(array<string, array{string, string}|Closure> $callbacks)
  * @method int getMode()
  * @method list<Port> getServers()
  * @method array<int, ProcessInterface|string> getProcesses()
  * @method array<string, mixed> getSettings()
- * @method array<string, array{string, string}|callable> getCallbacks()
+ * @method array<string, array{string, string}|Closure> getCallbacks()
  */
 class ServerConfig implements Arrayable
 {

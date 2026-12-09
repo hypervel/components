@@ -10,7 +10,7 @@ class MessageLogged
      * Create a new event instance.
      *
      * @param array<array-key, mixed> $context
-     * @param array<string, mixed> $extra
+     * @param array<array-key, mixed> $extra
      */
     public function __construct(
         public string $level,

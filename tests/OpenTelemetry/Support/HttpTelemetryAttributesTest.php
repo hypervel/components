@@ -29,6 +29,7 @@ class HttpTelemetryAttributesTest extends TestCase
             'authorization' => ['Bearer secret'],
             'x-private' => ['secret'],
             'x-ignored' => ['ignored'],
+            123 => ['numeric'],
         ]));
         $this->assertSame([
             'http.response.header.x-response-id' => ['456'],

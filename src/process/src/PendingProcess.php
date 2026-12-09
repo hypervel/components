@@ -406,8 +406,8 @@ class PendingProcess
         }
 
         return match (true) {
-            $result instanceof ProcessResult => $result,
             $result instanceof FakeProcessResult => $result->withCommand($command),
+            $result instanceof ProcessResultContract => $result,
             $result instanceof FakeProcessDescription => $result->toProcessResult($command),
             $result instanceof FakeProcessSequence => $this->resolveSynchronousFake($command, fn () => $result()),
             $result instanceof Throwable => throw $result,
@@ -433,17 +433,7 @@ class PendingProcess
             $result = new FakeProcessResult(output: $result);
         }
 
-        if ($result instanceof ProcessResult) {
-            return (new FakeInvokedProcess(
-                $command,
-                (new FakeProcessDescription)
-                    ->replaceOutput($result->output())
-                    ->replaceErrorOutput($result->errorOutput())
-                    ->runsFor(iterations: 0)
-                    ->exitCode($result->exitCode())
-            ))->withOutputHandler($output);
-        }
-        if ($result instanceof FakeProcessResult) {
+        if ($result instanceof ProcessResultContract) {
             return (new FakeInvokedProcess(
                 $command,
                 (new FakeProcessDescription)
