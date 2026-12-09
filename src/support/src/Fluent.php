@@ -312,6 +312,8 @@ class Fluent implements Arrayable, ArrayAccess, IteratorAggregate, Jsonable, Jso
 
     /**
      * Dynamically set the value of an attribute.
+     *
+     * @param TValue $value
      */
     public function __set(string $key, mixed $value): void
     {

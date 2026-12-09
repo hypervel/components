@@ -19,6 +19,8 @@ class ForeignIdColumnDefinition extends ColumnDefinition
 
     /**
      * Create a new foreign ID column definition.
+     *
+     * @param array<string, mixed> $attributes
      */
     public function __construct(Blueprint $blueprint, array $attributes = [])
     {

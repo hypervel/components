@@ -229,6 +229,8 @@ abstract class AbstractPaginator implements CanBeEscapedWhenCastToString, Htmlab
     /**
      * Add a set of query string values to the paginator.
      *
+     * @param null|array<array-key, mixed>|int|string $key
+     * @param null|array<array-key, mixed>|bool|float|int|string $value
      * @return $this
      */
     public function appends(
@@ -526,6 +528,9 @@ abstract class AbstractPaginator implements CanBeEscapedWhenCastToString, Htmlab
 
     /**
      * Resolve the query string or return the default value.
+     *
+     * @param null|array<array-key, mixed>|string $default
+     * @return null|array<array-key, mixed>|string
      */
     public static function resolveQueryString(string|array|null $default = null): string|array|null
     {
@@ -749,6 +754,8 @@ abstract class AbstractPaginator implements CanBeEscapedWhenCastToString, Htmlab
 
     /**
      * Make dynamic calls into the collection.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

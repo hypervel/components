@@ -18,6 +18,8 @@ trait CompilesJsonPaths
 {
     /**
      * Split the given JSON selector into the field and the optional path and wrap them separately.
+     *
+     * @return array{string, string}
      */
     protected function wrapJsonFieldAndPath(string $column): array
     {

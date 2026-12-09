@@ -28,6 +28,8 @@ class SchemaProxy
 
     /**
      * Forward a schema operation to the current connection's builder.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public function __call(string $name, array $arguments): mixed
     {

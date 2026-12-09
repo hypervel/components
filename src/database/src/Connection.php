@@ -68,6 +68,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * The database connection configuration options for reading.
+     *
+     * @var array<string, mixed>
      */
     protected array $readConnectionConfig = [];
 
@@ -93,6 +95,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * The database connection configuration options.
+     *
+     * @var array<string, mixed>
      */
     protected array $config = [];
 
@@ -285,6 +289,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Create a new database connection instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(string $database = '', string $tablePrefix = '', array $config = [])
     {
@@ -451,6 +457,10 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Run a select statement against the database and return all of the result sets.
+     *
+     * @param array<array-key, mixed> $bindings
+     * @param array<array-key, mixed> $fetchUsing
+     * @return list<array<array-key, mixed>>
      */
     public function selectResultSets(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): array
     {
@@ -620,6 +630,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     /**
      * Run a SQL statement and log its execution context.
      *
+     * @param array<array-key, mixed> $bindings
+     *
      * @throws CanceledException
      * @throws QueryException
      */
@@ -694,7 +706,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      * @template TKey of array-key
      * @template TValue
      *
-     * @param Closure(string, array): iterable<TKey, TValue> $callback
+     * @param array<array-key, mixed> $bindings
+     * @param Closure(string, array<array-key, mixed>): iterable<TKey, TValue> $callback
      * @return Generator<TKey, TValue>
      *
      * @throws CanceledException
@@ -785,6 +798,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     /**
      * Run a SQL statement.
      *
+     * @param array<array-key, mixed> $bindings
+     *
      * @throws CanceledException
      * @throws QueryException
      */
@@ -813,6 +828,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Create an exception containing the query and connection context.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     protected function newQueryException(string $query, array $bindings, Exception $previous): QueryException
     {
@@ -867,6 +884,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Log a query in the connection's query log.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     public function logQuery(string $query, array $bindings, ?float $time = null): void
     {
@@ -999,6 +1018,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     /**
      * Handle a query exception.
      *
+     * @param array<array-key, mixed> $bindings
+     *
      * @throws CanceledException
      * @throws QueryException
      */
@@ -1018,6 +1039,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Handle a query exception that occurred during query execution.
+     *
+     * @param array<array-key, mixed> $bindings
      *
      * @throws CanceledException
      * @throws QueryException
@@ -1073,6 +1096,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      *
      * Laravel reconnects lazily, so a failed connection surfaces from the query callback
      * as a QueryException. Driver resources are established eagerly here instead.
+     *
+     * @param array<array-key, mixed> $bindings
      *
      * @throws QueryException
      */
@@ -1839,6 +1864,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Get the basic connection information as an array for debugging.
+     *
+     * @return array{driver: string, name: null|string, host: mixed, port: mixed, database: mixed, unix_socket: mixed}
      */
     protected function getConnectionDetails(): array
     {

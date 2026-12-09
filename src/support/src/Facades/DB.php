@@ -14,10 +14,10 @@ use Hypervel\Support\Attributes\BootOnly;
 /**
  * @method static void allowQueryDurationHandlersToRunAgain()
  * @method static string[] availableDrivers()
- * @method static never build(array $config)
+ * @method static never build(array<string, mixed> $config)
  * @method static \Hypervel\Database\Connection connection(\UnitEnum|string|null $name = null)
  * @method static string connectionDateFormat(\UnitEnum|string|null $name = null)
- * @method static never connectUsing(string $name, array $config, bool $force = false)
+ * @method static never connectUsing(string $name, array<string, mixed> $config, bool $force = false)
  * @method static void disconnect(\UnitEnum|string|null $name = null)
  * @method static void extend(string $name, callable $resolver)
  * @method static void flushMacros()
@@ -87,7 +87,7 @@ use Hypervel\Support\Attributes\BootOnly;
  * @method static bool inTransaction()
  * @method static void listen((\Closure(\Hypervel\Database\Events\QueryExecuted): mixed) $callback)
  * @method static bool logging()
- * @method static void logQuery(string $query, array $bindings, float|null $time = null)
+ * @method static void logQuery(string $query, array<array-key, mixed> $bindings, float|null $time = null)
  * @method static string mergeCommitIds(string[] $values)
  * @method static array<array-key, mixed> prepareBindings(array<array-key, mixed> $bindings)
  * @method static array<int, array{query: string, bindings: array<array-key, mixed>, time: null|float, readWriteType: null|'read'|'write'}> pretend((\Closure(\Hypervel\Database\Connection): mixed) $callback)
@@ -104,7 +104,7 @@ use Hypervel\Support\Attributes\BootOnly;
  * @method static array<array-key, mixed> select(string $query, array<array-key, mixed> $bindings = [], bool $useReadPdo = true, array<array-key, mixed> $fetchUsing = [])
  * @method static array<array-key, mixed> selectFromWriteConnection(string $query, array<array-key, mixed> $bindings = [])
  * @method static mixed selectOne(string $query, array<array-key, mixed> $bindings = [], bool $useReadPdo = true)
- * @method static array selectResultSets(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = [])
+ * @method static array<int, array<array-key, mixed>> selectResultSets(string $query, array<array-key, mixed> $bindings = [], bool $useReadPdo = true, array<array-key, mixed> $fetchUsing = [])
  * @method static \Hypervel\Database\Connection setDatabaseName(string $database)
  * @method static \Hypervel\Database\Connection setEventDispatcher(\Hypervel\Contracts\Events\Dispatcher $events)
  * @method static \Hypervel\Database\Connection setPostProcessor(\Hypervel\Database\Query\Processors\Processor $processor)
@@ -134,7 +134,7 @@ use Hypervel\Support\Attributes\BootOnly;
  * @method static TReturn withoutPretending<TReturn>((\Closure(): TReturn) $callback)
  * @method static TReturn withoutTablePrefix<TReturn>((\Closure(\Hypervel\Database\Connection): TReturn) $callback)
  * @method static TReturn withPinnedSession<TReturn>((\Closure(): TReturn) $callback, bool $reconnect = true)
- * @method static void bindValues(\PDOStatement $statement, array $bindings)
+ * @method static void bindValues(\PDOStatement $statement, array<array-key, mixed> $bindings)
  * @method static void configureSessionUsing(\Hypervel\Database\SessionConfigurator $configurator)
  * @method static \PDO getPdo()
  * @method static \PDO|\Closure|null getRawPdo()
@@ -143,7 +143,7 @@ use Hypervel\Support\Attributes\BootOnly;
  * @method static int maxBindings()
  * @method static \Hypervel\Database\PdoConnection setPdo(\PDO|\Closure|null $pdo)
  * @method static \Hypervel\Database\PdoConnection setReadPdo(\PDO|\Closure|null $pdo)
- * @method static \Hypervel\Database\PdoConnection setReadPdoConfig(array $config)
+ * @method static \Hypervel\Database\PdoConnection setReadPdoConfig(array<string, mixed> $config)
  *
  * @see \Hypervel\Database\DatabaseManager
  *

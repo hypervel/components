@@ -11,7 +11,7 @@ class DatabaseCliManager
     /**
      * The registered database client resolvers.
      *
-     * @var array<string, callable(array): DatabaseCliConfiguration>
+     * @var array<string, callable(array<string, mixed>): DatabaseCliConfiguration>
      */
     protected array $extensions = [];
 
@@ -21,7 +21,7 @@ class DatabaseCliManager
      * The resolver persists on the auto-singleton manager for the worker
      * lifetime and applies to every subsequent database CLI session.
      *
-     * @param callable(array): DatabaseCliConfiguration $resolver
+     * @param callable(array<string, mixed>): DatabaseCliConfiguration $resolver
      */
     #[BootOnly(whenShared: true)]
     public function extend(string $driver, callable $resolver): void
@@ -31,6 +31,8 @@ class DatabaseCliManager
 
     /**
      * Resolve a registered database client configuration.
+     *
+     * @param array<string, mixed> $connection
      */
     public function resolve(array $connection): ?DatabaseCliConfiguration
     {
