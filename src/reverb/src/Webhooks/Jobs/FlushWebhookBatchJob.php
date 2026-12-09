@@ -20,6 +20,8 @@ class FlushWebhookBatchJob implements ShouldQueue
 
     /**
      * Create a new job instance.
+     *
+     * @param array<string, mixed> $webhookConfig
      */
     public function __construct(
         public string $appId,

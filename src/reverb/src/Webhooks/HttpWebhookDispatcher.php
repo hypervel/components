@@ -102,6 +102,9 @@ class HttpWebhookDispatcher implements WebhookDispatcher
 
     /**
      * Build the per-event data array matching the Pusher webhook spec.
+     *
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
      */
     protected function buildEventData(
         Application $application,

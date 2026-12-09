@@ -36,6 +36,8 @@ class WebhookBatchBuffer
      * Uses a single Lua script for one Redis round-trip: RPUSH the event
      * data and SET NX the debounce lock. Returns true if the lock was
      * newly acquired (caller should schedule a flush job).
+     *
+     * @param array<string, mixed> $eventData
      */
     public function appendAndCheckSchedule(string $appId, array $eventData): bool
     {

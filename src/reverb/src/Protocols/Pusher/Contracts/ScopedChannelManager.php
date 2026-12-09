@@ -19,7 +19,7 @@ interface ScopedChannelManager
     /**
      * Get all the channels.
      *
-     * @return array<string, Channel>
+     * @return array<array-key, Channel>
      */
     public function all(): array;
 

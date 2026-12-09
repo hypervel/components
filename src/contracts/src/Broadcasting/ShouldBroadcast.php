@@ -11,7 +11,7 @@ interface ShouldBroadcast
     /**
      * Get the channels the event should broadcast on.
      *
-     * @return array<array-key, Channel|string>|array<string, array<array-key, Channel|string>>|Channel|string
+     * @return array<array-key, array<array-key, Channel|string>>|array<array-key, Channel|string>|Channel|string
      */
     public function broadcastOn(): array|Channel|string;
 }

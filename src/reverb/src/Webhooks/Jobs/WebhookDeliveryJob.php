@@ -45,6 +45,8 @@ class WebhookDeliveryJob implements ShouldQueue
 
     /**
      * Create a new job instance.
+     *
+     * @param array<string, mixed> $headers
      */
     public function __construct(
         public WebhookPayload $payload,

@@ -24,6 +24,8 @@ class EventDispatcher
 {
     /**
      * Dispatch a message to a channel.
+     *
+     * @param array<string, mixed> $payload
      */
     public static function dispatch(
         Application $app,
@@ -59,6 +61,8 @@ class EventDispatcher
      *
      * In single-node mode, also sends a pipe message to all other workers
      * so they can broadcast to their local connections.
+     *
+     * @param array<string, mixed> $payload
      */
     public static function dispatchSynchronously(
         Application $app,
@@ -118,6 +122,8 @@ class EventDispatcher
      *
      * Used for internal protocol events (member_added, member_removed)
      * that should not populate cache channel payloads.
+     *
+     * @param array<string, mixed> $payload
      */
     public static function dispatchInternallySynchronously(Application $app, array $payload, ?Connection $connection = null, bool $fanOut = true): void
     {
@@ -171,6 +177,8 @@ class EventDispatcher
      *
      * In scaling mode, publishes to Redis with an 'internal' flag so the
      * receiving handler uses broadcastInternally() on the remote node too.
+     *
+     * @param array<string, mixed> $payload
      */
     public static function dispatchInternalToChannel(Application $app, Channel $channel, array $payload, ?Connection $connection = null): void
     {
@@ -226,6 +234,9 @@ class EventDispatcher
 
     /**
      * Send a broadcast pipe message to all other workers on this node.
+     *
+     * @param array<int, string> $channels
+     * @param array<string, mixed> $payload
      */
     protected static function fanOutToOtherWorkers(
         Application $app,

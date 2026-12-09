@@ -52,6 +52,8 @@ class BroadcastEvent implements ShouldQueue
 
     /**
      * The number of seconds to wait before retrying the job when encountering an uncaught exception.
+     *
+     * @var null|array<int, int>|int
      */
     public array|int|null $backoff;
 
@@ -122,6 +124,8 @@ class BroadcastEvent implements ShouldQueue
 
     /**
      * Get the payload for the given event.
+     *
+     * @return array<array-key, mixed>
      */
     protected function getPayloadFromEvent(mixed $event): array
     {
@@ -160,6 +164,9 @@ class BroadcastEvent implements ShouldQueue
 
     /**
      * Get the channels for the given connection.
+     *
+     * @param array<array-key, array<array-key, Channel|string>>|array<array-key, Channel|string> $channels
+     * @return array<array-key, Channel|string>
      */
     protected function getConnectionChannels(array $channels, ?string $connection): array
     {
@@ -170,6 +177,9 @@ class BroadcastEvent implements ShouldQueue
 
     /**
      * Get the payload for the given connection.
+     *
+     * @param array<array-key, mixed> $payload
+     * @return array<array-key, mixed>
      */
     protected function getConnectionPayload(array $payload, ?string $connection): array
     {

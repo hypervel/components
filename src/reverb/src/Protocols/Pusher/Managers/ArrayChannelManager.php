@@ -19,7 +19,7 @@ class ArrayChannelManager implements ChannelManagerInterface
     /**
      * The underlying array of applications and their channels.
      *
-     * @var array<string, array<string, Channel>>
+     * @var array<array-key, array<array-key, Channel>>
      */
     protected array $applications = [];
 
@@ -34,7 +34,7 @@ class ArrayChannelManager implements ChannelManagerInterface
     /**
      * Get the channels for an application, optionally filtered by name.
      *
-     * @return null|array<string, Channel>|Channel
+     * @return null|array<array-key, Channel>|Channel
      */
     public function channels(string $appId, ?string $channel = null): Channel|array|null
     {
