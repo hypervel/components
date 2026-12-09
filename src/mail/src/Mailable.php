@@ -75,26 +75,36 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * The person the message is from.
+     *
+     * @var array<int, array{name: null|string, address: string}>
      */
     public array $from = [];
 
     /**
      * The "to" recipients of the message.
+     *
+     * @var array<int, array{name: null|string, address: string}>
      */
     public array $to = [];
 
     /**
      * The "cc" recipients of the message.
+     *
+     * @var array<int, array{name: null|string, address: string}>
      */
     public array $cc = [];
 
     /**
      * The "bcc" recipients of the message.
+     *
+     * @var array<int, array{name: null|string, address: string}>
      */
     public array $bcc = [];
 
     /**
      * The "reply to" recipients of the message.
+     *
+     * @var array<int, array{name: null|string, address: string}>
      */
     public array $replyTo = [];
 
@@ -125,26 +135,36 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * The view data for the message.
+     *
+     * @var array<string, mixed>
      */
     public array $viewData = [];
 
     /**
      * The attachments for the message.
+     *
+     * @var array<int, array{file: string, options: array<string, mixed>}>
      */
     public array $attachments = [];
 
     /**
      * The raw attachments for the message.
+     *
+     * @var array<int, array{data: string, name: string, options: array<string, mixed>}>
      */
     public array $rawAttachments = [];
 
     /**
      * The attachments from a storage disk.
+     *
+     * @var array<int, array{disk: null|string, path: string, name: string, options: array<string, mixed>}>
      */
     public array $diskAttachments = [];
 
     /**
      * The tags for the message.
+     *
+     * @var array<int, string>
      */
     protected array $tags = [];
 
@@ -157,6 +177,8 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * The callbacks for the message.
+     *
+     * @var array<int, callable>
      */
     public array $callbacks = [];
 
@@ -172,6 +194,8 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * The rendered mailable views for testing / assertions.
+     *
+     * @var array{string, string}|array{}
      */
     protected array $assertionableRenderStrings = [];
 
@@ -339,6 +363,8 @@ class Mailable implements MailableContract, Renderable
     /**
      * Build the Markdown view for the message.
      *
+     * @return array{html: Closure, text: Closure}
+     *
      * @throws ReflectionException
      */
     protected function buildMarkdownView(): array
@@ -353,6 +379,8 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * Build the view data for the message.
+     *
+     * @return array<string, mixed>
      *
      * @throws ReflectionException
      */
@@ -387,6 +415,8 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * Build the HTML view for a Markdown message.
+     *
+     * @param array<string, mixed> $viewData
      */
     protected function buildMarkdownHtml(array $viewData): Closure
     {
@@ -399,6 +429,8 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * Build the text view for a Markdown message.
+     *
+     * @param array<string, mixed> $viewData
      */
     protected function buildMarkdownText(array $viewData): Closure
     {
@@ -602,6 +634,7 @@ class Mailable implements MailableContract, Renderable
     /**
      * Set the sender of the message.
      *
+     * @param array<array-key, mixed>|object|string $address
      * @return $this
      */
     public function from(array|object|string $address, ?string $name = null): static
@@ -611,6 +644,8 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * Determine if the given recipient is set on the mailable.
+     *
+     * @param array<array-key, mixed>|object|string $address
      */
     public function hasFrom(array|object|string $address, ?string $name = null): bool
     {
@@ -633,6 +668,8 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * Determine if the given recipient is set on the mailable.
+     *
+     * @param array<array-key, mixed>|object|string $address
      */
     public function hasTo(array|object|string $address, ?string $name = null): bool
     {
@@ -651,6 +688,8 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * Determine if the given recipient is set on the mailable.
+     *
+     * @param array<array-key, mixed>|object|string $address
      */
     public function hasCc(array|object|string $address, ?string $name = null): bool
     {
@@ -669,6 +708,8 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * Determine if the given recipient is set on the mailable.
+     *
+     * @param array<array-key, mixed>|object|string $address
      */
     public function hasBcc(array|object|string $address, ?string $name = null): bool
     {
@@ -678,6 +719,7 @@ class Mailable implements MailableContract, Renderable
     /**
      * Set the "reply to" address of the message.
      *
+     * @param array<array-key, mixed>|object|string $address
      * @return $this
      */
     public function replyTo(array|object|string $address, ?string $name = null): static
@@ -687,6 +729,8 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * Determine if the given replyTo is set on the mailable.
+     *
+     * @param array<array-key, mixed>|object|string $address
      */
     public function hasReplyTo(array|object|string $address, ?string $name = null): bool
     {
@@ -698,6 +742,7 @@ class Mailable implements MailableContract, Renderable
      *
      * All recipients are stored internally as [['name' => ?, 'address' => ?]]
      *
+     * @param array<array-key, mixed>|object|string $address
      * @return $this
      */
     protected function setAddress(array|object|string $address, ?string $name = null, string $property = 'to'): static
@@ -727,6 +772,9 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * Convert the given recipient arguments to an array.
+     *
+     * @param array<array-key, mixed>|object|string $address
+     * @return array<array-key, mixed>
      */
     protected function addressesToArray(array|object|string $address, ?string $name): array
     {
@@ -769,6 +817,7 @@ class Mailable implements MailableContract, Renderable
     /**
      * Determine if the given recipient is set on the mailable.
      *
+     * @param array<array-key, mixed>|object|string $address
      * @param 'bcc'|'cc'|'from'|'replyTo'|'to' $property
      */
     protected function hasRecipient(array|object|string $address, ?string $name = null, string $property = 'to'): bool
@@ -841,6 +890,7 @@ class Mailable implements MailableContract, Renderable
     /**
      * Set the Markdown template for the message.
      *
+     * @param array<string, mixed> $data
      * @return $this
      */
     public function markdown(string $view, array $data = []): static
@@ -854,6 +904,7 @@ class Mailable implements MailableContract, Renderable
     /**
      * Set the view and view data for the message.
      *
+     * @param array<string, mixed> $data
      * @return $this
      */
     public function view(string $view, array $data = []): static
@@ -879,6 +930,7 @@ class Mailable implements MailableContract, Renderable
     /**
      * Set the plain text view for the message.
      *
+     * @param array<string, mixed> $data
      * @return $this
      */
     public function text(string $textView, array $data = []): static
@@ -892,6 +944,7 @@ class Mailable implements MailableContract, Renderable
     /**
      * Set the view data for the message.
      *
+     * @param array<string, mixed>|string $key
      * @return $this
      */
     public function with(array|string $key, mixed $value = null): static
@@ -908,6 +961,7 @@ class Mailable implements MailableContract, Renderable
     /**
      * Attach a file to the message.
      *
+     * @param array<string, mixed> $options
      * @return $this
      */
     public function attach(Attachable|Attachment|string $file, array $options = []): static
@@ -931,6 +985,7 @@ class Mailable implements MailableContract, Renderable
     /**
      * Attach multiple files to the message.
      *
+     * @param array<array-key, array<string, mixed>|Attachable|Attachment|string> $files
      * @return $this
      */
     public function attachMany(array $files): static
@@ -948,6 +1003,8 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * Determine if the mailable has the given attachment.
+     *
+     * @param array<string, mixed> $options
      */
     public function hasAttachment(Attachable|Attachment|string $file, array $options = []): bool
     {
@@ -984,6 +1041,8 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * Determine if the mailable has the given declared attachment.
+     *
+     * @param array<string, mixed> $options
      */
     private function hasDeclaredAttachment(Attachment $attachment, array $options = []): bool
     {
@@ -1001,6 +1060,7 @@ class Mailable implements MailableContract, Renderable
     /**
      * Attach a file to the message from storage.
      *
+     * @param array<string, mixed> $options
      * @return $this
      */
     public function attachFromStorage(string $path, ?string $name = null, array $options = []): static
@@ -1011,6 +1071,7 @@ class Mailable implements MailableContract, Renderable
     /**
      * Attach a file to the message from storage.
      *
+     * @param array<string, mixed> $options
      * @return $this
      */
     public function attachFromStorageDisk(?string $disk, string $path, ?string $name = null, array $options = []): static
@@ -1029,6 +1090,8 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * Determine if the mailable has the given attachment from storage.
+     *
+     * @param array<string, mixed> $options
      */
     public function hasAttachmentFromStorage(string $path, ?string $name = null, array $options = []): bool
     {
@@ -1037,6 +1100,8 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * Determine if the mailable has the given attachment from a specific storage disk.
+     *
+     * @param array<string, mixed> $options
      */
     public function hasAttachmentFromStorageDisk(?string $disk, string $path, ?string $name = null, array $options = []): bool
     {
@@ -1051,6 +1116,7 @@ class Mailable implements MailableContract, Renderable
     /**
      * Attach in-memory data as an attachment.
      *
+     * @param array<string, mixed> $options
      * @return $this
      */
     public function attachData(string $data, string $name, array $options = []): static
@@ -1065,6 +1131,8 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * Determine if the mailable has the given data as an attachment.
+     *
+     * @param array<string, mixed> $options
      */
     public function hasAttachedData(string $data, ?string $name, array $options = []): bool
     {
@@ -1099,6 +1167,7 @@ class Mailable implements MailableContract, Renderable
     /**
      * Add a metadata header to the message when supported by the underlying transport.
      *
+     * @param array<string, null|int|string>|string $key
      * @return $this
      */
     public function metadata(array|string $key, int|string|null $value = null): static
@@ -1124,6 +1193,7 @@ class Mailable implements MailableContract, Renderable
     /**
      * Assert that the mailable is from the given address.
      *
+     * @param array<array-key, mixed>|object|string $address
      * @return $this
      */
     public function assertFrom(array|object|string $address, ?string $name = null): static
@@ -1144,6 +1214,7 @@ class Mailable implements MailableContract, Renderable
     /**
      * Assert that the mailable has the given recipient.
      *
+     * @param array<array-key, mixed>|object|string $address
      * @return $this
      */
     public function assertTo(array|object|string $address, ?string $name = null): static
@@ -1164,6 +1235,7 @@ class Mailable implements MailableContract, Renderable
     /**
      * Assert that the mailable has the given recipient.
      *
+     * @param array<array-key, mixed>|object|string $address
      * @return $this
      */
     public function assertHasTo(array|object|string $address, ?string $name = null): static
@@ -1174,6 +1246,7 @@ class Mailable implements MailableContract, Renderable
     /**
      * Assert that the mailable has the given recipient.
      *
+     * @param array<array-key, mixed>|object|string $address
      * @return $this
      */
     public function assertHasCc(array|object|string $address, ?string $name = null): static
@@ -1194,6 +1267,7 @@ class Mailable implements MailableContract, Renderable
     /**
      * Assert that the mailable has the given recipient.
      *
+     * @param array<array-key, mixed>|object|string $address
      * @return $this
      */
     public function assertHasBcc(array|object|string $address, ?string $name = null): static
@@ -1214,6 +1288,7 @@ class Mailable implements MailableContract, Renderable
     /**
      * Assert that the mailable has the given "reply to" address.
      *
+     * @param array<array-key, mixed>|object|string $address
      * @return $this
      */
     public function assertHasReplyTo(array|object|string $address, ?string $name = null): static
@@ -1233,6 +1308,8 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * Format the mailable recipient for display in an assertion message.
+     *
+     * @param array<array-key, mixed>|object|string $address
      */
     private function formatAssertionRecipient(array|object|string $address, ?string $name = null): string
     {
@@ -1249,6 +1326,8 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * Format actual recipients for display in assertion messages.
+     *
+     * @param array<int, array{name: null|string, address: string}> $recipients
      */
     private function formatActualRecipients(array $recipients): string
     {
@@ -1425,6 +1504,9 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * Assert the mailable has the given attachment.
+     *
+     * @param array<string, mixed> $options
+     * @return $this
      */
     public function assertHasAttachment(Attachable|Attachment|string $file, array $options = []): static
     {
@@ -1441,6 +1523,7 @@ class Mailable implements MailableContract, Renderable
     /**
      * Assert the mailable has the given data as an attachment.
      *
+     * @param array<string, mixed> $options
      * @return $this
      */
     public function assertHasAttachedData(string $data, string $name, array $options = []): static
@@ -1458,6 +1541,7 @@ class Mailable implements MailableContract, Renderable
     /**
      * Assert the mailable has the given attachment from storage.
      *
+     * @param array<string, mixed> $options
      * @return $this
      */
     public function assertHasAttachmentFromStorage(string $path, ?string $name = null, array $options = []): static
@@ -1475,6 +1559,7 @@ class Mailable implements MailableContract, Renderable
     /**
      * Assert the mailable has the given attachment from a specific storage disk.
      *
+     * @param array<string, mixed> $options
      * @return $this
      */
     public function assertHasAttachmentFromStorageDisk(string $disk, string $path, ?string $name = null, array $options = []): static
@@ -1530,6 +1615,8 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * Render the HTML and plain-text version of the mailable into views for assertions.
+     *
+     * @return array{string, string}
      *
      * @throws ReflectionException
      */
@@ -1756,6 +1843,8 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * Dynamically bind parameters to the message.
+     *
+     * @param array<array-key, mixed> $parameters
      *
      * @throws BadMethodCallException
      */

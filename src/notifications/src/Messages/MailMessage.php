@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace Hypervel\Notifications\Messages;
 
+use Closure;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Mail\Attachable;
 use Hypervel\Contracts\Support\Arrayable;
+use Hypervel\Contracts\Support\Htmlable;
 use Hypervel\Contracts\Support\Renderable;
 use Hypervel\Mail\Attachment;
 use Hypervel\Mail\Markdown;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Traits\Conditionable;
+use Symfony\Component\Mime\Address;
 
 use function array_merge;
 use function is_array;
@@ -25,11 +28,15 @@ class MailMessage extends SimpleMessage implements Renderable
 
     /**
      * The view to be rendered.
+     *
+     * @var null|array<array-key, null|Closure|Htmlable|string>|string
      */
     public array|string|null $view = null;
 
     /**
      * The view data for the message.
+     *
+     * @var array<string, mixed>
      */
     public array $viewData = [];
 
@@ -46,47 +53,49 @@ class MailMessage extends SimpleMessage implements Renderable
     /**
      * The "from" information for the message.
      *
-     * @var array{0: array|string, 1?: null|string, ...}|array{}
+     * @var array{0: array<int, Address|string>|string, 1?: null|string, ...}|array{}
      */
     public array $from = [];
 
     /**
      * The "reply to" information for the message.
      *
-     * @var array<array{0: array|string, 1?: null|string, ...}>
+     * @var array<array-key, array{0: array<array-key, mixed>|string, 1?: null|string, ...}>
      */
     public array $replyTo = [];
 
     /**
      * The "cc" information for the message.
      *
-     * @var array<array{0: array|string, 1?: null|string, ...}>
+     * @var array<array-key, array{0: array<array-key, mixed>|string, 1?: null|string, ...}>
      */
     public array $cc = [];
 
     /**
      * The "bcc" information for the message.
      *
-     * @var array<array{0: array|string, 1?: null|string, ...}>
+     * @var array<array-key, array{0: array<array-key, mixed>|string, 1?: null|string, ...}>
      */
     public array $bcc = [];
 
     /**
      * The attachments for the message.
      *
-     * @var array<array{file: Attachable|Attachment|string, options: array, ...}>
+     * @var array<array-key, array{file: Attachable|Attachment|string, options: array<string, mixed>, ...}>
      */
     public array $attachments = [];
 
     /**
      * The raw attachments for the message.
      *
-     * @var array<array{data: resource|string, name: string, options: array, ...}>
+     * @var array<array-key, array{data: resource|string, name: string, options: array<string, mixed>, ...}>
      */
     public array $rawAttachments = [];
 
     /**
      * The tags for the message.
+     *
+     * @var array<int, string>
      */
     public array $tags = [];
 
@@ -104,12 +113,16 @@ class MailMessage extends SimpleMessage implements Renderable
 
     /**
      * The callbacks for the message.
+     *
+     * @var array<int, callable>
      */
     public array $callbacks = [];
 
     /**
      * Set the view for the mail message.
      *
+     * @param array<array-key, null|Closure|Htmlable|string>|string $view
+     * @param array<string, mixed> $data
      * @return $this
      */
     public function view(array|string $view, array $data = []): static
@@ -125,6 +138,7 @@ class MailMessage extends SimpleMessage implements Renderable
     /**
      * Set the plain text view for the mail message.
      *
+     * @param array<string, mixed> $data
      * @return $this
      */
     public function text(string $textView, array $data = []): static
@@ -138,6 +152,7 @@ class MailMessage extends SimpleMessage implements Renderable
     /**
      * Set the Markdown template for the notification.
      *
+     * @param array<string, mixed> $data
      * @return $this
      */
     public function markdown(string $view, array $data = []): static
@@ -237,6 +252,7 @@ class MailMessage extends SimpleMessage implements Renderable
     /**
      * Attach a file to the message.
      *
+     * @param array<string, mixed> $options
      * @return $this
      */
     public function attach(Attachable|Attachment|string $file, array $options = []): static
@@ -257,7 +273,7 @@ class MailMessage extends SimpleMessage implements Renderable
     /**
      * Attach multiple files to the message.
      *
-     * @param array<array|Attachable|Attachment|string> $files
+     * @param array<array-key, array<string, mixed>|Attachable|Attachment|string> $files
      * @return $this
      */
     public function attachMany(array $files): static
@@ -276,6 +292,7 @@ class MailMessage extends SimpleMessage implements Renderable
     /**
      * Attach in-memory data as an attachment.
      *
+     * @param array<string, mixed> $options
      * @return $this
      */
     public function attachData(string $data, string $name, array $options = []): static
@@ -288,6 +305,7 @@ class MailMessage extends SimpleMessage implements Renderable
     /**
      * Attach a file to the message from storage.
      *
+     * @param array<string, mixed> $options
      * @return $this
      */
     public function attachFromStorage(
@@ -301,6 +319,7 @@ class MailMessage extends SimpleMessage implements Renderable
     /**
      * Attach a file to the message from storage.
      *
+     * @param array<string, mixed> $options
      * @return $this
      */
     public function attachFromStorageDisk(
@@ -362,6 +381,8 @@ class MailMessage extends SimpleMessage implements Renderable
 
     /**
      * Get the data array for the mail message.
+     *
+     * @return array<string, mixed>
      */
     public function data(): array
     {
@@ -370,6 +391,9 @@ class MailMessage extends SimpleMessage implements Renderable
 
     /**
      * Parse the multi-address array into the necessary format.
+     *
+     * @param Arrayable<array<array-key, mixed>>|iterable<array-key, mixed> $value
+     * @return list<array{0: mixed, 1: null|string}>
      */
     protected function parseAddresses(Arrayable|iterable $value): array
     {

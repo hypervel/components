@@ -12,6 +12,8 @@ class AnonymousNotifiable
 {
     /**
      * All of the notification routing information.
+     *
+     * @var array<string, mixed>
      */
     public array $routes = [];
 

@@ -9,6 +9,7 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Mail\Factory as MailFactory;
 use Hypervel\Contracts\Mail\Mailable;
 use Hypervel\Contracts\Queue\ShouldQueue;
+use Hypervel\Contracts\Support\Htmlable;
 use Hypervel\Mail\Markdown;
 use Hypervel\Mail\Message;
 use Hypervel\Mail\SentMessage;
@@ -77,6 +78,8 @@ class MailChannel
 
     /**
      * Build the notification's view.
+     *
+     * @return array<array-key, null|Closure|Htmlable|string>|string
      */
     protected function buildView(MailMessage $message): array|string
     {
@@ -134,6 +137,8 @@ class MailChannel
 
     /**
      * Get additional meta-data to pass along with the view data.
+     *
+     * @return array<string, mixed>
      */
     protected function additionalMessageData(Notification $notification): array
     {
@@ -220,6 +225,8 @@ class MailChannel
 
     /**
      * Get the recipients of the given message.
+     *
+     * @return array<array-key, mixed>
      */
     protected function getRecipients(mixed $notifiable, Notification $notification, MailMessage $message): array
     {

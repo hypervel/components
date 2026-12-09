@@ -41,6 +41,7 @@ class Message
     /**
      * Add a "from" address to the message.
      *
+     * @param array<int, Address|string>|string $address
      * @return $this
      */
     public function from(array|string $address, ?string $name = null): static
@@ -55,6 +56,7 @@ class Message
     /**
      * Set the "sender" of the message.
      *
+     * @param array<int, Address|string>|string $address
      * @return $this
      */
     public function sender(array|string $address, ?string $name = null): static
@@ -83,6 +85,7 @@ class Message
     /**
      * Add a recipient to the message.
      *
+     * @param array<array-key, mixed>|string $address
      * @return $this
      */
     public function to(array|string $address, ?string $name = null, bool $override = false): static
@@ -118,6 +121,7 @@ class Message
     /**
      * Add a carbon copy to the message.
      *
+     * @param array<array-key, mixed>|string $address
      * @return $this
      */
     public function cc(array|string $address, ?string $name = null, bool $override = false): static
@@ -153,6 +157,7 @@ class Message
     /**
      * Add a blind carbon copy to the message.
      *
+     * @param array<array-key, mixed>|string $address
      * @return $this
      */
     public function bcc(array|string $address, ?string $name = null, bool $override = false): static
@@ -188,6 +193,7 @@ class Message
     /**
      * Add a "reply to" address to the message.
      *
+     * @param array<array-key, mixed>|string $address
      * @return $this
      */
     public function replyTo(array|string $address, ?string $name = null): static
@@ -198,6 +204,7 @@ class Message
     /**
      * Add a recipient to the message.
      *
+     * @param array<array-key, mixed>|string $address
      * @return $this
      */
     protected function addAddresses(array|string $address, ?string $name, string $type): static
@@ -307,6 +314,7 @@ class Message
     /**
      * Attach a file to the message.
      *
+     * @param array<string, mixed> $options
      * @return $this
      */
     public function attach(Attachable|Attachment|string $file, array $options = []): static
@@ -328,6 +336,7 @@ class Message
      * Attach in-memory data as an attachment.
      *
      * @param resource|string $data
+     * @param array<string, mixed> $options
      * @return $this
      */
     public function attachData(mixed $data, string $name, array $options = []): static
@@ -398,6 +407,8 @@ class Message
 
     /**
      * Dynamically pass missing methods to the Symfony instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

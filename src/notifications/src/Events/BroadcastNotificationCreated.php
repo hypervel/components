@@ -30,7 +30,7 @@ class BroadcastNotificationCreated implements ShouldBroadcast
      *
      * @param mixed $notifiable the notifiable entity who received the notification
      * @param Notification $notification the notification instance
-     * @param array $data the notification data
+     * @param array<array-key, mixed> $data the notification data
      */
     public function __construct(
         public mixed $notifiable,
@@ -68,6 +68,8 @@ class BroadcastNotificationCreated implements ShouldBroadcast
     /**
      * Get the broadcast channel name for the event.
      *
+     * @return array<array-key, string>|string
+     *
      * @throws LogicException
      */
     protected function channelName(): array|string
@@ -89,6 +91,8 @@ class BroadcastNotificationCreated implements ShouldBroadcast
 
     /**
      * Get the data that should be sent with the broadcasted event.
+     *
+     * @return array<array-key, mixed>
      */
     public function broadcastWith(): array
     {

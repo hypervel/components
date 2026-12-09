@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Notifications;
 
+use Hypervel\Broadcasting\Channel;
 use Hypervel\Queue\SerializesModels;
 
 class Notification
@@ -22,6 +23,8 @@ class Notification
 
     /**
      * Get the channels the event should broadcast on.
+     *
+     * @return array<array-key, array<array-key, Channel|string>>|array<array-key, Channel|string>
      */
     public function broadcastOn(): array
     {

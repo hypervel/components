@@ -41,6 +41,8 @@ class SendQueuedNotifications implements ShouldQueue
 
     /**
      * The notifiable entities that should receive the notification.
+     *
+     * @var Collection<array-key, mixed>
      */
     public Collection $notifiables;
 
@@ -51,6 +53,8 @@ class SendQueuedNotifications implements ShouldQueue
 
     /**
      * All of the channels to send the notification to.
+     *
+     * @var null|array<array-key, string>
      */
     public ?array $channels = null;
 
@@ -91,6 +95,8 @@ class SendQueuedNotifications implements ShouldQueue
 
     /**
      * Create a new job instance.
+     *
+     * @param null|array<array-key, string> $channels
      */
     public function __construct(mixed $notifiables, mixed $notification, ?array $channels = null)
     {
@@ -125,6 +131,8 @@ class SendQueuedNotifications implements ShouldQueue
 
     /**
      * Wrap the notifiable(s) in a collection.
+     *
+     * @return Collection<array-key, mixed>
      */
     protected function wrapNotifiables(mixed $notifiables): Collection
     {

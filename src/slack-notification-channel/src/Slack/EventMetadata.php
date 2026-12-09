@@ -10,6 +10,8 @@ class EventMetadata implements Arrayable
 {
     /**
      * Create a new event metadata instance.
+     *
+     * @param array<string, mixed> $payload
      */
     public function __construct(
         protected string $type,
@@ -19,6 +21,8 @@ class EventMetadata implements Arrayable
 
     /**
      * Fluently create a new event metadata instance.
+     *
+     * @param array<string, mixed> $payload
      */
     public static function make(string $type, array $payload = []): static
     {

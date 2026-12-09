@@ -24,21 +24,29 @@ class Envelope
 
     /**
      * The recipients of the message.
+     *
+     * @var array<int, Address>
      */
     public array $to;
 
     /**
      * The recipients receiving a copy of the message.
+     *
+     * @var array<int, Address>
      */
     public array $cc;
 
     /**
      * The recipients receiving a blind copy of the message.
+     *
+     * @var array<int, Address>
      */
     public array $bcc;
 
     /**
      * The recipients that should be replied to.
+     *
+     * @var array<int, Address>
      */
     public array $replyTo;
 
@@ -49,16 +57,22 @@ class Envelope
 
     /**
      * The message's tags.
+     *
+     * @var array<int, string>
      */
     public array $tags = [];
 
     /**
      * The message's metadata.
+     *
+     * @var array<string, int|string>
      */
     public array $metadata = [];
 
     /**
      * The message's Symfony Message customization callbacks.
+     *
+     * @var array<int, Closure>
      */
     public array $using = [];
 
@@ -69,6 +83,9 @@ class Envelope
      * @param array<int, Address|string> $cc
      * @param array<int, Address|string> $bcc
      * @param array<int, Address|string> $replyTo
+     * @param array<int, string> $tags
+     * @param array<string, int|string> $metadata
+     * @param array<int, Closure>|Closure $using
      *
      * @named-arguments-supported
      */
@@ -113,6 +130,7 @@ class Envelope
     /**
      * Add a "to" recipient to the message envelope.
      *
+     * @param Address|array<int, Address|string>|string $address
      * @return $this
      */
     public function to(Address|array|string $address, ?string $name = null): static
@@ -127,6 +145,7 @@ class Envelope
     /**
      * Add a "cc" recipient to the message envelope.
      *
+     * @param Address|array<int, Address|string>|string $address
      * @return $this
      */
     public function cc(Address|array|string $address, ?string $name = null): static
@@ -141,6 +160,7 @@ class Envelope
     /**
      * Add a "bcc" recipient to the message envelope.
      *
+     * @param Address|array<int, Address|string>|string $address
      * @return $this
      */
     public function bcc(Address|array|string $address, ?string $name = null): static
@@ -155,6 +175,7 @@ class Envelope
     /**
      * Add a "reply to" recipient to the message envelope.
      *
+     * @param Address|array<int, Address|string>|string $address
      * @return $this
      */
     public function replyTo(Address|array|string $address, ?string $name = null): static
@@ -181,6 +202,7 @@ class Envelope
     /**
      * Add "tags" to the message.
      *
+     * @param array<int, string> $tags
      * @return $this
      */
     public function tags(array $tags): static
@@ -289,6 +311,8 @@ class Envelope
 
     /**
      * Determine if the message has the given recipient.
+     *
+     * @param array<int, Address> $recipients
      */
     protected function hasRecipient(array $recipients, string $address, ?string $name = null): bool
     {

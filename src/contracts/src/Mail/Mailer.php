@@ -44,7 +44,7 @@ interface Mailer
     /**
      * Send a new message with only a plain part.
      *
-     * @param array<array-key, mixed> $data
+     * @param array<string, mixed> $data
      * @param (Closure(Message): mixed)|string $callback
      */
     public function plain(string $view, array $data, Closure|string $callback): ?SentMessage;
@@ -53,7 +53,7 @@ interface Mailer
      * Render the given message as a view.
      *
      * @param array<array-key, null|Closure|Htmlable|string>|Closure|string $view
-     * @param array<array-key, mixed> $data
+     * @param array<string, mixed> $data
      */
     public function render(array|Closure|string $view, array $data = []): string;
 
@@ -61,7 +61,7 @@ interface Mailer
      * Send a new message using a view.
      *
      * @param array<array-key, null|Closure|Htmlable|string>|Mailable|string $view
-     * @param array<array-key, mixed> $data
+     * @param array<string, mixed> $data
      * @param null|(Closure(Message): mixed)|string $callback
      */
     public function send(array|Mailable|string $view, array $data = [], Closure|string|null $callback = null): ?SentMessage;
@@ -70,7 +70,7 @@ interface Mailer
      * Send a new message synchronously using a view.
      *
      * @param array<array-key, null|Closure|Htmlable|string>|Mailable|string $mailable
-     * @param array<array-key, mixed> $data
+     * @param array<string, mixed> $data
      * @param null|(Closure(Message): mixed)|string $callback
      */
     public function sendNow(array|Mailable|string $mailable, array $data = [], Closure|string|null $callback = null): ?SentMessage;
