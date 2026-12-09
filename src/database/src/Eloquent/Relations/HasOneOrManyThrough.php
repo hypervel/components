@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Database\Eloquent\Relations;
 
 use Closure;
+use Hypervel\Contracts\Database\Query\Expression;
 use Hypervel\Contracts\Pagination\CursorPaginator;
 use Hypervel\Contracts\Pagination\Paginator;
 use Hypervel\Contracts\Support\Arrayable;
@@ -14,6 +15,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Database\Eloquent\Relations\Concerns\InteractsWithDictionary;
 use Hypervel\Database\MultipleRecordsFoundException;
+use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Database\Query\Grammars\MySqlGrammar;
 use Hypervel\Database\UniqueConstraintViolationException;
 use Hypervel\Pagination\Cursor;
@@ -221,6 +223,7 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Find a related model by its primary key or return a new instance of the related model.
      *
+     * @param array<int, Expression|string> $columns
      * @return ($id is Model ? TRelatedModel : ($id is (array<mixed>|Arrayable<array<array-key, mixed>>) ? EloquentCollection<int, TRelatedModel> : TRelatedModel))
      */
     public function findOrNew(mixed $id, array $columns = ['*']): EloquentCollection|Model
@@ -235,7 +238,8 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Get the first related model record matching the attributes or instantiate it.
      *
-     * @param array|(Closure(): array) $values
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
      * @return TRelatedModel
      */
     public function firstOrNew(array $attributes = [], Closure|array $values = []): Model
@@ -250,7 +254,8 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Get the first record matching the attributes. If the record is not found, create it.
      *
-     * @param array|(Closure(): array) $values
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
      * @return TRelatedModel
      */
     public function firstOrCreate(array $attributes = [], Closure|array $values = []): Model
@@ -267,7 +272,8 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Attempt to create the record. If a unique constraint violation occurs, attempt to find the matching record.
      *
-     * @param array|(Closure(): array) $values
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
      * @return TRelatedModel
      *
      * @throws UniqueConstraintViolationException
@@ -286,7 +292,8 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Get the first record matching the attributes, including trashed records, and restore it. If the record is not found, create it.
      *
-     * @param array|(Closure(): array) $values
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
      * @return TRelatedModel
      */
     public function restoreOrCreate(array $attributes = [], Closure|array $values = []): Model
@@ -301,7 +308,8 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Attempt to create the record. If a unique constraint violation occurs, find the matching record, including trashed records, and restore it.
      *
-     * @param array|(Closure(): array) $values
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
      * @return TRelatedModel
      *
      * @throws UniqueConstraintViolationException
@@ -318,7 +326,8 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Create or update a related record matching the attributes, and fill it with values.
      *
-     * @param array|(Closure(): array) $values
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
      * @return TRelatedModel
      */
     public function updateOrCreate(array $attributes, Closure|array $values = []): Model
@@ -332,6 +341,9 @@ abstract class HasOneOrManyThrough extends Relation
 
     /**
      * Qualify the given attribute keys with the related model's table.
+     *
+     * @param array<string, mixed> $attributes
+     * @return array<string, mixed>
      */
     protected function qualifyRelatedAttributes(array $attributes): array
     {
@@ -343,6 +355,8 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Create a related record matching the attributes, or increment the existing record.
      *
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed> $extra
      * @return TRelatedModel
      */
     public function incrementOrCreate(array $attributes, string $column = 'count', float|int $default = 1, float|int $step = 1, array $extra = []): Model
@@ -357,6 +371,7 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Add a basic where clause to the query, and return the first result.
      *
+     * @param array<array-key, mixed>|(Closure(($operator is null ? Builder<TRelatedModel> : QueryBuilder)): mixed)|string $column
      * @return null|TRelatedModel
      */
     public function firstWhere(Closure|string|array $column, mixed $operator = null, mixed $value = null, string $boolean = 'and'): ?Model
@@ -367,6 +382,7 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Execute the query and get the first related model.
      *
+     * @param array<int, Expression|string> $columns
      * @return null|TRelatedModel
      */
     public function first(array $columns = ['*']): ?Model
@@ -379,6 +395,7 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Execute the query and get the first result or throw an exception.
      *
+     * @param array<int, Expression|string> $columns
      * @return TRelatedModel
      *
      * @throws ModelNotFoundException<TRelatedModel>
@@ -397,7 +414,7 @@ abstract class HasOneOrManyThrough extends Relation
      *
      * @template TValue
      *
-     * @param (Closure(): TValue)|list<string> $columns
+     * @param array<int, Expression|string>|(Closure(): TValue) $columns
      * @param null|(Closure(): TValue) $callback
      * @return TRelatedModel|TValue
      */
@@ -419,6 +436,7 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Find a related model by its primary key.
      *
+     * @param array<int, Expression|string> $columns
      * @return ($id is Model ? null|TRelatedModel : ($id is (array<mixed>|Arrayable<array<array-key, mixed>>) ? EloquentCollection<int, TRelatedModel> : null|TRelatedModel))
      */
     public function find(mixed $id, array $columns = ['*']): EloquentCollection|Model|null
@@ -437,6 +455,7 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Find a sole related model by its primary key.
      *
+     * @param array<int, Expression|string> $columns
      * @return TRelatedModel
      *
      * @throws ModelNotFoundException<TRelatedModel>
@@ -455,6 +474,7 @@ abstract class HasOneOrManyThrough extends Relation
      * Find multiple related models by their primary keys.
      *
      * @param array<mixed>|Arrayable<array<array-key, mixed>> $ids
+     * @param array<int, Expression|string> $columns
      * @return EloquentCollection<int, TRelatedModel>
      */
     public function findMany(Arrayable|array $ids, array $columns = ['*']): EloquentCollection
@@ -474,6 +494,7 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Find a related model by its primary key or throw an exception.
      *
+     * @param array<int, Expression|string> $columns
      * @return ($id is Model ? TRelatedModel : ($id is (array<mixed>|Arrayable<array<array-key, mixed>>) ? EloquentCollection<int, TRelatedModel> : TRelatedModel))
      *
      * @throws ModelNotFoundException<TRelatedModel>
@@ -509,7 +530,7 @@ abstract class HasOneOrManyThrough extends Relation
      *
      * @template TValue
      *
-     * @param (Closure(): TValue)|list<string>|string $columns
+     * @param array<int, Expression|string>|(Closure(): TValue)|string $columns
      * @param null|(Closure(): TValue) $callback
      * @return (
      *     $id is Model ? TRelatedModel|TValue : (
@@ -534,7 +555,8 @@ abstract class HasOneOrManyThrough extends Relation
             $id = $id->eager();
         }
 
-        $result = $this->find($id, $columns);
+        // find() requires an array natively, unlike Laravel's untyped version.
+        $result = $this->find($id, is_array($columns) ? $columns : [$columns]);
 
         $id = $this->parseFindIds($id);
 
@@ -554,6 +576,7 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Execute the query as a "select" statement.
      *
+     * @param array<int, Expression|string> $columns
      * @return EloquentCollection<int, TRelatedModel>
      */
     public function get(array $columns = ['*']): BaseCollection
@@ -577,6 +600,7 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Get a paginator for the "select" statement.
      *
+     * @param array<int, Expression|string> $columns
      * @param null|(Closure(): ?int)|int $total
      * @return LengthAwarePaginator<int, TRelatedModel, EloquentCollection<int, TRelatedModel>>
      */
@@ -590,6 +614,7 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Paginate the given query into a simple paginator.
      *
+     * @param array<int, Expression|string> $columns
      * @return Paginator<int, TRelatedModel>
      */
     public function simplePaginate(?int $perPage = null, array $columns = ['*'], string $pageName = 'page', ?int $page = null): mixed
@@ -602,6 +627,7 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Paginate the given query into a cursor paginator.
      *
+     * @param array<int, Expression|string> $columns
      * @return CursorPaginator<int, TRelatedModel>
      */
     public function cursorPaginate(
@@ -617,6 +643,9 @@ abstract class HasOneOrManyThrough extends Relation
 
     /**
      * Set the select clause for the relation query.
+     *
+     * @param array<int, Expression|string> $columns
+     * @return array<int, Expression|string>
      */
     protected function shouldSelect(array $columns = ['*']): array
     {
@@ -808,6 +837,7 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Prepare the query builder for query execution.
      *
+     * @param array<int, Expression|string> $columns
      * @return Builder<TRelatedModel>
      */
     protected function prepareQueryBuilder(array $columns = ['*']): Builder

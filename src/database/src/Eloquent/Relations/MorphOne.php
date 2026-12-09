@@ -73,6 +73,8 @@ class MorphOne extends MorphOneOrMany implements SupportsPartialRelations
 
     /**
      * Get the columns that should be selected by the one of many subquery.
+     *
+     * @return array<int, string>|string
      */
     public function getOneOfManySubQuerySelectColumns(): array|string
     {

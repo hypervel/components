@@ -317,6 +317,11 @@ class DatabaseEloquentHasManyThroughIntegrationTest extends TestCase
         $this->assertSame(1, $result->id);
         $this->assertNull($result->title);
 
+        $result = Country::first()->posts()->findOr(1, 'posts.id', fn (): string => 'callback result');
+        $this->assertInstanceOf(Post::class, $result);
+        $this->assertSame(1, $result->id);
+        $this->assertNull($result->title);
+
         $result = Country::first()->posts()->findOr(2, fn (): string => 'callback result');
         $this->assertSame('callback result', $result);
 
