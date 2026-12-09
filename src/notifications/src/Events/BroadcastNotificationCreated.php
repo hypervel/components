@@ -6,6 +6,7 @@ namespace Hypervel\Notifications\Events;
 
 use Hypervel\Broadcasting\PrivateChannel;
 use Hypervel\Bus\Queueable;
+use Hypervel\Contracts\Broadcasting\HasBroadcastChannel;
 use Hypervel\Contracts\Broadcasting\ShouldBroadcast;
 use Hypervel\Notifications\AnonymousNotifiable;
 use Hypervel\Notifications\Notification;
@@ -68,7 +69,7 @@ class BroadcastNotificationCreated implements ShouldBroadcast
     /**
      * Get the broadcast channel name for the event.
      *
-     * @return array<array-key, string>|string
+     * @return array<array-key, HasBroadcastChannel|string>|string
      *
      * @throws LogicException
      */

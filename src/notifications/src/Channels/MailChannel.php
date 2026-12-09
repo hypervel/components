@@ -79,7 +79,7 @@ class MailChannel
     /**
      * Build the notification's view.
      *
-     * @return array<array-key, null|Closure|Htmlable|string>|string
+     * @return array{0: null|Closure|Htmlable|string, 1: null|Closure|Htmlable|string}|array{html?: null|Closure|Htmlable|string, text?: null|Closure|Htmlable|string, raw?: null|string}|string
      */
     protected function buildView(MailMessage $message): array|string
     {

@@ -29,7 +29,7 @@ class MailMessage extends SimpleMessage implements Renderable
     /**
      * The view to be rendered.
      *
-     * @var null|array<array-key, null|Closure|Htmlable|string>|string
+     * @var null|array{0: null|Closure|Htmlable|string, 1: null|Closure|Htmlable|string}|array{html?: null|Closure|Htmlable|string, text?: null|Closure|Htmlable|string, raw?: null|string}|string
      */
     public array|string|null $view = null;
 
@@ -121,7 +121,7 @@ class MailMessage extends SimpleMessage implements Renderable
     /**
      * Set the view for the mail message.
      *
-     * @param array<array-key, null|Closure|Htmlable|string>|string $view
+     * @param array{0: null|Closure|Htmlable|string, 1: null|Closure|Htmlable|string}|array{html?: null|Closure|Htmlable|string, text?: null|Closure|Htmlable|string, raw?: null|string}|string $view
      * @param array<string, mixed> $data
      * @return $this
      */

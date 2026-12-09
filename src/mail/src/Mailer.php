@@ -323,7 +323,7 @@ class Mailer implements MailerContract, MailQueueContract
     /**
      * Parse the given view name or array.
      *
-     * @param array<array-key, null|Closure|Htmlable|string>|Closure|string $view
+     * @param array{0: null|Closure|Htmlable|string, 1: null|Closure|Htmlable|string}|array{html?: null|Closure|Htmlable|string, text?: null|Closure|Htmlable|string, raw?: null|string}|Closure|string $view
      * @return array{null|Closure|Htmlable|string, null|Closure|Htmlable|string, null|string}
      */
     protected function parseView(array|Closure|string $view): array

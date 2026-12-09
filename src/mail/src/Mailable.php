@@ -329,7 +329,7 @@ class Mailable implements MailableContract, Renderable
     /**
      * Build the view for the message.
      *
-     * @return array<int|string, null|Closure|Htmlable|string>|string
+     * @return array{0: null|Closure|Htmlable|string, 1: null|Closure|Htmlable|string}|array{html?: null|Closure|Htmlable|string, text?: null|Closure|Htmlable|string, raw?: null|string}|string
      *
      * @throws ReflectionException
      */
