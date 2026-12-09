@@ -9,8 +9,8 @@ class Router
      *
      * @param view-string $view
      * @param array<string, mixed> $data
-     * @param int|array<string, string> $status an array is taken as the headers
-     * @param array<string, string> $headers
+     * @param array<string, mixed>|int $status an array is taken as the headers
+     * @param array<string, mixed> $headers
      */
     public function view(string $uri, string $view, array $data = [], int|array $status = 200, array $headers = []): Route;
 }
