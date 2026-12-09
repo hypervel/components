@@ -57,26 +57,36 @@ class MorphTo extends BelongsTo
 
     /**
      * All of the models keyed by ID.
+     *
+     * @var array<int|string, array<int|string, array<array-key, TDeclaringModel>>>
      */
     protected array $dictionary = [];
 
     /**
      * A buffer of dynamic calls to query macros.
+     *
+     * @var list<array{method: string, parameters: array<array-key, mixed>}>
      */
     protected array $macroBuffer = [];
 
     /**
      * A map of relations to load for each individual morph type.
+     *
+     * @var array<int|string, array<array-key, mixed>|string>
      */
     protected array $morphableEagerLoads = [];
 
     /**
      * A map of relationship counts to load for each individual morph type.
+     *
+     * @var array<int|string, array<array-key, mixed>|string>
      */
     protected array $morphableEagerLoadCounts = [];
 
     /**
      * A map of constraints to apply for each individual morph type.
+     *
+     * @var array<int|string, callable(Builder<*>): mixed>
      */
     protected array $morphableConstraints = [];
 
@@ -123,14 +133,13 @@ class MorphTo extends BelongsTo
     #[Override]
     public function addEagerConstraints(array $models): void
     {
-        // @phpstan-ignore argument.type (MorphTo eager loading uses declaring model, not related model)
         $this->buildDictionary($this->models = new EloquentCollection($models));
     }
 
     /**
      * Build a dictionary with the models.
      *
-     * @param EloquentCollection<int, TRelatedModel> $models
+     * @param EloquentCollection<int, TDeclaringModel> $models
      */
     protected function buildDictionary(EloquentCollection $models): void
     {
@@ -214,6 +223,8 @@ class MorphTo extends BelongsTo
 
     /**
      * Gather all of the foreign keys for a given type.
+     *
+     * @return list<int|string>
      */
     protected function gatherKeysByType(int|string $type, string $keyType): array
     {
@@ -335,6 +346,8 @@ class MorphTo extends BelongsTo
 
     /**
      * Get the dictionary used by the relationship.
+     *
+     * @return array<int|string, array<int|string, array<array-key, TDeclaringModel>>>
      */
     public function getDictionary(): array
     {
@@ -366,6 +379,7 @@ class MorphTo extends BelongsTo
     /**
      * Specify which relations to load for a given morph type.
      *
+     * @param array<int|string, array<array-key, mixed>|string> $with
      * @return $this
      */
     public function morphWith(array $with): static
@@ -381,6 +395,7 @@ class MorphTo extends BelongsTo
     /**
      * Specify which relationship counts to load for a given morph type.
      *
+     * @param array<int|string, array<array-key, mixed>|string> $withCount
      * @return $this
      */
     public function morphWithCount(array $withCount): static
@@ -396,6 +411,7 @@ class MorphTo extends BelongsTo
     /**
      * Specify constraints on the query for a given morph type.
      *
+     * @param array<int|string, callable(Builder<*>): mixed> $callbacks
      * @return $this
      */
     public function constrain(array $callbacks): static
@@ -410,6 +426,11 @@ class MorphTo extends BelongsTo
 
     /**
      * Resolve morph map aliases used as keys to their class names.
+     *
+     * @template TValue
+     *
+     * @param array<int|string, TValue> $values
+     * @return array<int|string, TValue>
      */
     protected function resolveMorphTypes(array $values): array
     {
@@ -500,6 +521,8 @@ class MorphTo extends BelongsTo
 
     /**
      * Handle dynamic method calls to the relationship.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

@@ -55,7 +55,9 @@ trait CanBeOneOfMany
     abstract public function addOneOfManySubQueryConstraints(Builder $query, ?string $column = null, ?string $aggregate = null): void;
 
     /**
-     * Get the columns the determine the relationship groups.
+     * Get the columns that determine the relationship groups.
+     *
+     * @return array<int, string>|string
      */
     abstract public function getOneOfManySubQuerySelectColumns(): array|string;
 
@@ -151,6 +153,7 @@ trait CanBeOneOfMany
     /**
      * Indicate that the relation is the latest single result of a larger one-to-many relationship.
      *
+     * @param null|array<int, string>|string $column
      * @return $this
      */
     public function latestOfMany(string|array|null $column = 'id', ?string $relation = null): static
@@ -163,6 +166,7 @@ trait CanBeOneOfMany
     /**
      * Indicate that the relation is the oldest single result of a larger one-to-many relationship.
      *
+     * @param null|array<int, string>|string $column
      * @return $this
      */
     public function oldestOfMany(string|array|null $column = 'id', ?string $relation = null): static
@@ -189,6 +193,7 @@ trait CanBeOneOfMany
     /**
      * Get a new query for the related model, grouping the query by the given column, often the foreign key of the relationship.
      *
+     * @param array<int, string>|string $groupBy
      * @param null|array<string> $columns
      * @return Builder<*>
      */

@@ -585,6 +585,11 @@ class EloquentBelongsToManyTest extends DatabaseTestCase
         $this->assertSame(1, $result->id);
         $this->assertNull($result->name);
 
+        $result = $post->tags()->findOr(1, 'id', fn () => 'callback result');
+        $this->assertInstanceOf(Tag::class, $result);
+        $this->assertSame(1, $result->id);
+        $this->assertNull($result->name);
+
         $result = $post->tags()->findOr(2, fn () => 'callback result');
         $this->assertSame('callback result', $result);
     }

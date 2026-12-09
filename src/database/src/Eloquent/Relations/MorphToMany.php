@@ -98,6 +98,8 @@ class MorphToMany extends BelongsToMany
 
     /**
      * Create a new pivot attachment record.
+     *
+     * @return array<string, mixed>
      */
     protected function baseAttachRecord(mixed $id, bool $timed): array
     {
@@ -127,6 +129,7 @@ class MorphToMany extends BelongsToMany
     /**
      * Create a new pivot model instance.
      *
+     * @param array<string, mixed> $attributes
      * @return TPivotModel
      */
     public function newPivot(array $attributes = [], bool $exists = false): Model
@@ -156,6 +159,8 @@ class MorphToMany extends BelongsToMany
      * Get the pivot columns for the relation.
      *
      * "pivot_" is prefixed at each column for easy removal later.
+     *
+     * @return array<int, string>
      */
     protected function aliasedPivotColumns(): array
     {

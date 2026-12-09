@@ -7,6 +7,7 @@ namespace Hypervel\Database\Eloquent\Relations;
 use Closure;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Database\Eloquent\Builder as BuilderContract;
+use Hypervel\Contracts\Database\Query\Expression as ExpressionContract;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
@@ -21,6 +22,7 @@ use Hypervel\Support\Collection as BaseCollection;
 use Hypervel\Support\Enumerable;
 use Hypervel\Support\Traits\ForwardsCalls;
 use Hypervel\Support\Traits\Macroable;
+use Stringable;
 
 use function array_chunk;
 use function array_combine;
@@ -263,6 +265,7 @@ abstract class Relation implements BuilderContract
     /**
      * Execute the query and get the first result if it's the sole matching record.
      *
+     * @param array<int, ExpressionContract|string>|string $columns
      * @return TRelatedModel
      *
      * @throws ModelNotFoundException<TRelatedModel>
@@ -270,7 +273,8 @@ abstract class Relation implements BuilderContract
      */
     public function sole(array|string $columns = ['*']): Model
     {
-        $result = $this->limit(2)->get($columns);
+        // Relation::get() requires an array natively, unlike Laravel's untyped version.
+        $result = $this->limit(2)->get(is_array($columns) ? $columns : [$columns]);
 
         $count = $result->count();
 
@@ -288,6 +292,7 @@ abstract class Relation implements BuilderContract
     /**
      * Execute the query as a "select" statement.
      *
+     * @param array<int, ExpressionContract|string> $columns
      * @return EloquentCollection<int, TRelatedModel>
      */
     public function get(array $columns = ['*']): BaseCollection
@@ -339,6 +344,8 @@ abstract class Relation implements BuilderContract
 
     /**
      * Run a raw update against the base query.
+     *
+     * @param array<string, mixed> $attributes
      */
     public function rawUpdate(array $attributes = []): int
     {
@@ -520,6 +527,7 @@ abstract class Relation implements BuilderContract
     /**
      * Add a whereIn eager constraint for the given set of model keys to be loaded.
      *
+     * @param array<int, mixed> $modelKeys
      * @param null|Builder<TRelatedModel> $query
      */
     protected function whereInEager(string $whereIn, string $key, array $modelKeys, ?Builder $query = null): void
@@ -647,6 +655,9 @@ abstract class Relation implements BuilderContract
 
     /**
      * Apply query-time casts to the relationship.
+     *
+     * @param array<string, non-empty-list<int|string>|string|Stringable> $casts
+     * @return $this
      */
     public function withCasts(array $casts): static
     {
@@ -679,6 +690,8 @@ abstract class Relation implements BuilderContract
 
     /**
      * Handle dynamic method calls to the relationship.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

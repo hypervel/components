@@ -111,6 +111,7 @@ class BelongsTo extends Relation
      * Gather the keys from an array of related models.
      *
      * @param array<int, TDeclaringModel> $models
+     * @return list<mixed>
      */
     protected function getEagerModelKeys(array $models): array
     {

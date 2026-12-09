@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\NestedSet\Eloquent;
 
+use Hypervel\Contracts\Database\Query\Expression as ExpressionContract;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\ModelNotFoundException;
@@ -43,6 +44,8 @@ class QueryBuilder extends EloquentBuilder
 {
     /**
      * Get a node's structural values.
+     *
+     * @return array<string, mixed>
      */
     public function getNodeData(int|string $id, bool $required = false): array
     {
@@ -68,6 +71,8 @@ class QueryBuilder extends EloquentBuilder
 
     /**
      * Get plain node data.
+     *
+     * @return array{mixed, mixed}
      */
     public function getPlainNodeData(int|string $id, bool $required = false): array
     {
@@ -160,6 +165,7 @@ class QueryBuilder extends EloquentBuilder
     /**
      * Get ancestors of specified node.
      *
+     * @param array<int, ExpressionContract|string> $columns
      * @return Collection<int, TModel>
      */
     public function ancestorsOf(Model|int|string $id, array $columns = ['*']): BaseCollection
@@ -170,6 +176,7 @@ class QueryBuilder extends EloquentBuilder
     /**
      * Get ancestors and the node itself.
      *
+     * @param array<int, ExpressionContract|string> $columns
      * @return Collection<int, TModel>
      */
     public function ancestorsAndSelf(Model|int|string $id, array $columns = ['*']): BaseCollection
@@ -179,6 +186,8 @@ class QueryBuilder extends EloquentBuilder
 
     /**
      * Add node selection statement between specified range.
+     *
+     * @param array<int, mixed> $values
      */
     public function whereNodeBetween(array $values, string $boolean = 'and', bool $not = false, ?BaseQueryBuilder $query = null): static
     {
@@ -194,6 +203,8 @@ class QueryBuilder extends EloquentBuilder
 
     /**
      * Add node selection statement between specified range joined with `or` operator.
+     *
+     * @param array<int, mixed> $values
      */
     public function orWhereNodeBetween(array $values): static
     {
@@ -262,6 +273,7 @@ class QueryBuilder extends EloquentBuilder
     /**
      * Get descendants of specified node.
      *
+     * @param array<int, ExpressionContract|string> $columns
      * @return Collection<int, TModel>
      */
     public function descendantsOf(Model|int|string $id, array $columns = ['*'], bool $andSelf = false): BaseCollection
@@ -276,6 +288,7 @@ class QueryBuilder extends EloquentBuilder
     /**
      * Get descendants and the node itself.
      *
+     * @param array<int, ExpressionContract|string> $columns
      * @return Collection<int, TModel>
      */
     public function descendantsAndSelf(Model|int|string $id, array $columns = ['*']): BaseCollection
@@ -361,6 +374,7 @@ class QueryBuilder extends EloquentBuilder
     /**
      * Get the leaf nodes.
      *
+     * @param array<int, ExpressionContract|string> $columns
      * @return Collection<int, TModel>
      */
     public function leaves(array $columns = ['*']): BaseCollection
@@ -388,6 +402,8 @@ class QueryBuilder extends EloquentBuilder
 
     /**
      * Get wrapped `lft` and `rgt` column names.
+     *
+     * @return array{string, string}
      */
     protected function wrappedColumns(): array
     {
@@ -559,6 +575,8 @@ class QueryBuilder extends EloquentBuilder
 
     /**
      * Create a nested set lookup that inherits the current read route.
+     *
+     * @return self<TModel>
      */
     protected function newNestedSetLookupQuery(?string $table = null): self
     {
@@ -598,6 +616,9 @@ class QueryBuilder extends EloquentBuilder
 
     /**
      * Get patch for columns.
+     *
+     * @param array<string, int> $params
+     * @return array<string, Expression<string>>
      */
     protected function patch(array $params): array
     {
@@ -624,6 +645,9 @@ class QueryBuilder extends EloquentBuilder
 
     /**
      * Get the depth-column patch for a moved subtree.
+     *
+     * @param array<string, int> $params
+     * @return Expression<string>
      */
     protected function depthPatch(string $column, array $params): Expression
     {
@@ -641,6 +665,9 @@ class QueryBuilder extends EloquentBuilder
 
     /**
      * Get patch for single column.
+     *
+     * @param array<string, int> $params
+     * @return Expression<string>
      */
     protected function columnPatch(string $col, array $params): Expression
     {
@@ -676,6 +703,8 @@ class QueryBuilder extends EloquentBuilder
 
     /**
      * Get statistics of errors of the tree.
+     *
+     * @return array<string, int>
      */
     public function countErrors(): array
     {
@@ -1177,6 +1206,8 @@ class QueryBuilder extends EloquentBuilder
      * Fix the tree based on parentage information.
      *
      * Nodes with invalid parents become roots of the repaired selection.
+     *
+     * @param array<int, string> $extraColumns
      */
     public function fixTree(?Model $root = null, array $extraColumns = []): int
     {
@@ -1224,6 +1255,8 @@ class QueryBuilder extends EloquentBuilder
 
     /**
      * Fix a subtree based on parentage information.
+     *
+     * @param array<int, string> $extraColumns
      */
     public function fixSubtree(?Model $root, array $extraColumns = []): int
     {
@@ -1232,6 +1265,10 @@ class QueryBuilder extends EloquentBuilder
 
     /**
      * Repair ordered nodes from their parent dictionaries.
+     *
+     * @param list<Model|stdClass> $roots
+     * @param array<int|string, list<Model|stdClass>> $childrenByParent
+     * @param list<null|int|string> $parentOrder
      */
     protected function fixNodes(
         array $roots,
@@ -1404,6 +1441,9 @@ class QueryBuilder extends EloquentBuilder
 
     /**
      * Shift stored bounds as the preceding gap update shifted the row.
+     *
+     * @param array<string, mixed> $attributes
+     * @return array<string, mixed>
      */
     protected static function shiftRepairBoundsAfterGap(
         array $attributes,
@@ -1429,6 +1469,10 @@ class QueryBuilder extends EloquentBuilder
 
     /**
      * Place a set of nodes at contiguous bounds and depths, recording each placement in tree order.
+     *
+     * @param array<int|string, list<Model|stdClass>> $childrenByParent
+     * @param list<array{0: Model|stdClass, 1: int, 2: int, 3: null|int|string, 4: int}> $placements
+     * @param list<Model|stdClass> $nodes
      */
     protected static function reorderNodes(
         array &$childrenByParent,
@@ -1440,7 +1484,7 @@ class QueryBuilder extends EloquentBuilder
         int $depth,
     ): int {
         $stack = [[
-            'nodes' => array_values($nodes),
+            'nodes' => $nodes,
             'index' => 0,
             'parent_id' => $parentId,
             'depth' => $depth,
@@ -1485,7 +1529,7 @@ class QueryBuilder extends EloquentBuilder
             unset($childrenByParent[$key]);
 
             $stack[] = [
-                'nodes' => array_values($children),
+                'nodes' => $children,
                 'index' => 0,
                 'parent_id' => $key,
                 'depth' => $stack[$frameIndex]['depth'] + 1,
@@ -1513,6 +1557,10 @@ class QueryBuilder extends EloquentBuilder
 
     /**
      * Add a repair node to its parent bucket.
+     *
+     * @param list<Model|stdClass> $roots
+     * @param array<int|string, list<Model|stdClass>> $childrenByParent
+     * @param list<null|int|string> $parentOrder
      */
     protected static function addRepairNode(
         array &$roots,
@@ -1558,6 +1606,7 @@ class QueryBuilder extends EloquentBuilder
      * Rebuild the tree based on raw data.
      * If item data does not contain primary key, new node will be created.
      *
+     * @param array<int, array<string, mixed>> $data
      * @param bool $delete whether to delete nodes that exists but not in the data array
      */
     public function rebuildTree(array $data, bool $delete = false, ?Model $root = null): int
@@ -1627,7 +1676,7 @@ class QueryBuilder extends EloquentBuilder
                         $childrenByParent,
                         $parentOrder,
                         $existingModel,
-                        $existingModel->getParentId(),
+                        $existingModel->getParentId(), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
                     );
                 }
             }
@@ -1643,6 +1692,8 @@ class QueryBuilder extends EloquentBuilder
 
     /**
      * Rebuild a subtree from raw data.
+     *
+     * @param array<int, array<string, mixed>> $data
      */
     public function rebuildSubtree(Model $root, array $data, bool $delete = false): int
     {
@@ -1651,6 +1702,13 @@ class QueryBuilder extends EloquentBuilder
 
     /**
      * Build repair dictionaries from nested rebuild data.
+     *
+     * @param list<Model|stdClass> $roots
+     * @param array<int|string, list<Model|stdClass>> $childrenByParent
+     * @param list<null|int|string> $parentOrder
+     * @param array<int, array<string, mixed>> $data
+     * @param array<int|string, TModel> $existing
+     * @param array<string, mixed> $scopeAttributes
      */
     protected function buildRebuildDictionary(
         array &$roots,
@@ -1686,10 +1744,10 @@ class QueryBuilder extends EloquentBuilder
                 // Set the intended parent without scheduling a tree action.
                 static::assignRepairNode(
                     $model,
-                    $model->getLft(),
-                    $model->getRgt(),
+                    $model->getLft(), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
+                    $model->getRgt(), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
                     $parentId,
-                    $model->getDepth(),
+                    $model->getDepth(), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
                 );
 
                 unset($existing[$key]);
@@ -1698,11 +1756,11 @@ class QueryBuilder extends EloquentBuilder
             foreach ([
                 'children',
                 $keyName,
-                $model->getParentIdName(),
-                $model->getLftName(),
-                $model->getRgtName(),
-                $model->getDepthName(),
-                ...array_keys($model->getNestedSetScope()),
+                $model->getParentIdName(), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
+                $model->getLftName(), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
+                $model->getRgtName(), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
+                $model->getDepthName(), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
+                ...array_keys($model->getNestedSetScope()), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
             ] as $ownedAttribute) {
                 unset($itemData[$ownedAttribute]);
             }
@@ -1710,7 +1768,7 @@ class QueryBuilder extends EloquentBuilder
             $model->fill($itemData);
 
             static::saveRepairNode($model);
-            static::addRepairNode($roots, $childrenByParent, $parentOrder, $model, $model->getParentId());
+            static::addRepairNode($roots, $childrenByParent, $parentOrder, $model, $model->getParentId()); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
 
             if ($children === null) {
                 continue;
@@ -1740,6 +1798,7 @@ class QueryBuilder extends EloquentBuilder
     /**
      * Get the root node.
      *
+     * @param array<int, ExpressionContract|string> $columns
      * @return null|TModel
      */
     public function root(array $columns = ['*']): ?Model

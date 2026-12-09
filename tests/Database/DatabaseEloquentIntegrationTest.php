@@ -2678,6 +2678,12 @@ class DatabaseEloquentIntegrationTest extends TestCase
         $soleFriend = $user->friends()->where('email', 'abigailotwell@gmail.com')->sole();
 
         $this->assertInstanceOf(FriendPivot::class, $soleFriend->pivot);
+
+        $soleFriendByColumn = $user->friends()->where('email', 'abigailotwell@gmail.com')->sole('users.id');
+
+        $this->assertInstanceOf(FriendPivot::class, $soleFriendByColumn->pivot);
+        $this->assertSame($soleFriend->id, $soleFriendByColumn->id);
+        $this->assertNull($soleFriendByColumn->email);
     }
 
     public function testBelongsToManyRelationshipMissingModelExceptionWithSoleQueryWorks(): void

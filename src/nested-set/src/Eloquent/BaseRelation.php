@@ -65,6 +65,8 @@ abstract class BaseRelation extends Relation
 
     /**
      * Constrain the eager query to the prepared parent models.
+     *
+     * @param list<TModel> $models
      */
     abstract protected function constrainEagerModels(Builder $query, array $models): void;
 
@@ -75,7 +77,9 @@ abstract class BaseRelation extends Relation
      * matchFromIndex(); this hook receives every parent so a relation can
      * match them together.
      *
-     * @return array<int, list<Model>> related models keyed by the parent's object ID
+     * @param list<TModel> $models
+     * @param Collection<int, TModel> $results
+     * @return array<int, list<TModel>> related models keyed by the parent's object ID
      */
     abstract protected function matchMany(array $models, Collection $results): array;
 
@@ -239,6 +243,11 @@ abstract class BaseRelation extends Relation
      * rejects expressions deeper than 1,000 levels, so long eager constraint
      * lists are split into bounded groups instead of one chain. The callback
      * adds one "or" constraint for an item.
+     *
+     * @template TItem
+     *
+     * @param list<TItem> $items
+     * @param Closure(Builder, TItem): void $constraint
      */
     protected function addBalancedOrConstraints(Builder $query, array $items, Closure $constraint): void
     {
@@ -267,6 +276,9 @@ abstract class BaseRelation extends Relation
 
     /**
      * Deduplicate the parent models used to constrain an eager query.
+     *
+     * @param array<int, TModel> $models
+     * @return list<TModel>
      */
     protected function prepareEagerModels(array $models): array
     {
@@ -332,6 +344,8 @@ abstract class BaseRelation extends Relation
 
     /**
      * Ensure a persisted relation model contains its required projection.
+     *
+     * @param array<string, bool> $columns
      */
     protected function ensureProjection(Model $model, array $columns, string $context): void
     {
@@ -354,7 +368,8 @@ abstract class BaseRelation extends Relation
     /**
      * Group eager results by scope in left-bound order, keeping their query positions.
      *
-     * @return array<string, array{models: list<Model>, keys: list<null|string>, lfts: list<int>, rgts: list<int>, positions: list<int>, ordered: bool}>
+     * @param Collection<int, TModel> $results
+     * @return array<string, array{models: list<TModel>, keys: list<null|string>, lfts: list<int>, rgts: list<int>, positions: list<int>, ordered: bool}>
      */
     protected function sortedResultBuckets(Collection $results, bool $includeRgt): array
     {
@@ -402,8 +417,9 @@ abstract class BaseRelation extends Relation
     /**
      * Restore query order among matched bucket entries when the bucket was re-sorted.
      *
+     * @param array{models: list<TModel>, keys: list<null|string>, lfts: list<int>, rgts: list<int>, positions: list<int>, ordered: bool} $bucket
      * @param list<int> $matches bucket indexes in left-bound order
-     * @return list<Model>
+     * @return list<TModel>
      */
     protected function bucketModels(array $bucket, array $matches): array
     {
@@ -414,7 +430,7 @@ abstract class BaseRelation extends Relation
             );
         }
 
-        return array_map(static fn (int $index): Model => $bucket['models'][$index], $matches);
+        return array_map(static fn (int $index) => $bucket['models'][$index], $matches);
     }
 
     /**

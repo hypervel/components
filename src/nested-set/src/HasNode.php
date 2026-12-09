@@ -6,6 +6,7 @@ namespace Hypervel\NestedSet;
 
 use Closure;
 use DateTimeInterface;
+use Hypervel\Contracts\Database\Query\Expression;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\HasBuilder;
 use Hypervel\Database\Eloquent\Model;
@@ -54,6 +55,8 @@ trait HasNode
 
     /**
      * Pending operations.
+     *
+     * @var list<mixed>
      */
     protected array $pending = [];
 
@@ -91,7 +94,7 @@ trait HasNode
             ));
         }
 
-        /** @var QueryBuilder $builder */
+        /** @var QueryBuilder<static> $builder */
         $builder = new $builderClass($query);
 
         return $builder;
@@ -215,6 +218,8 @@ trait HasNode
 
     /**
      * Save the model to the database.
+     *
+     * @param array{touch?: null|bool, ...<string, mixed>} $options
      */
     public function save(array $options = []): bool
     {
@@ -223,6 +228,9 @@ trait HasNode
 
     /**
      * Save the model to the database, ignoring specific unique constraint conflicts.
+     *
+     * @param array{touch?: null|bool, ...<string, mixed>} $options
+     * @param null|non-empty-array<int, non-empty-string>|non-empty-string $uniqueBy
      */
     public function saveOrIgnore(array $options = [], array|string|null $uniqueBy = null): bool
     {
@@ -231,6 +239,8 @@ trait HasNode
 
     /**
      * Run a save, restoring its consumed action when the save does not complete.
+     *
+     * @param Closure(): bool $save
      */
     protected function restorePendingActionUnlessSaved(Closure $save): bool
     {
@@ -418,6 +428,8 @@ trait HasNode
 
     /**
      * Prepare a model to participate in a structural mutation.
+     *
+     * @param array<int, string> $extraColumns
      */
     public function prepareForNestedSetMutation(array $extraColumns = []): void
     {
@@ -438,6 +450,8 @@ trait HasNode
 
     /**
      * Prepare an existing model for a structural mutation from its persisted row.
+     *
+     * @param array<string, mixed> $persisted
      */
     protected function prepareFromPersistedAttributes(array $persisted): void
     {
@@ -448,6 +462,8 @@ trait HasNode
 
     /**
      * Apply an authoritative structural snapshot to this model.
+     *
+     * @param array<string, mixed> $attributes
      */
     protected function applyPersistedNodeAttributes(array $attributes): void
     {
@@ -458,6 +474,9 @@ trait HasNode
 
     /**
      * Read selected attributes from the exact persisted row.
+     *
+     * @param array<int, string> $columns
+     * @return array<string, mixed>
      */
     protected function getPersistedNodeAttributes(array $columns): array
     {
@@ -467,6 +486,9 @@ trait HasNode
 
     /**
      * Read selected attributes from the exact persisted row, if it still exists.
+     *
+     * @param array<int, string> $columns
+     * @return null|array<string, mixed>
      */
     protected function findPersistedNodeAttributes(array $columns): ?array
     {
@@ -571,6 +593,7 @@ trait HasNode
     /**
      * Get the node siblings and the node itself.
      *
+     * @param array<int, Expression|string> $columns
      * @return Collection<int, static>
      */
     public function getSiblingsAndSelf(array $columns = ['*']): Collection
@@ -992,7 +1015,8 @@ trait HasNode
     /**
      * Change descendants one at a time in bounded chunks ordered by their left bound.
      *
-     * @param Closure(Model): (null|bool|int) $change
+     * @param QueryBuilder<static> $query
+     * @param Closure(static): (null|bool|int) $change
      */
     protected function changeDescendantsWithEvents(
         QueryBuilder $query,
@@ -1083,7 +1107,7 @@ trait HasNode
     /**
      * Apply the concrete tree scope to the query.
      *
-     * @template TQuery of BaseQueryBuilder|EloquentBuilder
+     * @template TQuery of BaseQueryBuilder|EloquentBuilder<*>
      *
      * @param TQuery $query
      * @return TQuery
@@ -1115,6 +1139,8 @@ trait HasNode
 
     /**
      * Get the attributes that partition nested set trees.
+     *
+     * @return array<int, string>
      */
     protected function getScopeAttributes(): array
     {
@@ -1137,6 +1163,8 @@ trait HasNode
 
     /**
      * Ensure an existing model has not changed tree scope.
+     *
+     * @param null|array<string, mixed> $persisted
      */
     protected function ensureNestedSetScopeIsUnchanged(?array $persisted = null): void
     {
@@ -1259,6 +1287,7 @@ trait HasNode
     /**
      * Begin a query for one concrete nested set scope.
      *
+     * @param array<string, mixed> $attributes
      * @return QueryBuilder<static>
      */
     public static function scoped(array $attributes): QueryBuilder
@@ -1283,6 +1312,8 @@ trait HasNode
 
     /**
      * Use `children` key on `$attributes` to create child nodes.
+     *
+     * @param array<string, mixed> $attributes
      */
     public static function create(array $attributes = [], ?self $parent = null): static
     {
@@ -1460,6 +1491,7 @@ trait HasNode
      * Return the node that is next to the current node without constraining to siblings.
      * This can be either a next sibling or a next sibling of the parent node.
      *
+     * @param array<int, Expression|string> $columns
      * @return null|static
      */
     public function getNextNode(array $columns = ['*']): ?Model
@@ -1471,6 +1503,7 @@ trait HasNode
      * Return the node that is before the current node without constraining to siblings.
      * This can be either a prev sibling or parent node.
      *
+     * @param array<int, Expression|string> $columns
      * @return null|static
      */
     public function getPrevNode(array $columns = ['*']): ?Model
@@ -1481,6 +1514,7 @@ trait HasNode
     /**
      * Get the node's ancestors.
      *
+     * @param array<int, Expression|string> $columns
      * @return Collection<int, static>
      */
     public function getAncestors(array $columns = ['*']): Collection
@@ -1491,6 +1525,7 @@ trait HasNode
     /**
      * Get the node's descendants.
      *
+     * @param array<int, Expression|string> $columns
      * @return Collection<int, static>
      */
     public function getDescendants(array $columns = ['*']): Collection
@@ -1501,6 +1536,7 @@ trait HasNode
     /**
      * Get the node's siblings.
      *
+     * @param array<int, Expression|string> $columns
      * @return Collection<int, static>
      */
     public function getSiblings(array $columns = ['*']): Collection
@@ -1511,6 +1547,7 @@ trait HasNode
     /**
      * Get siblings after the node.
      *
+     * @param array<int, Expression|string> $columns
      * @return Collection<int, static>
      */
     public function getNextSiblings(array $columns = ['*']): Collection
@@ -1521,6 +1558,7 @@ trait HasNode
     /**
      * Get siblings before the node.
      *
+     * @param array<int, Expression|string> $columns
      * @return Collection<int, static>
      */
     public function getPrevSiblings(array $columns = ['*']): Collection
@@ -1531,6 +1569,7 @@ trait HasNode
     /**
      * Get the next sibling.
      *
+     * @param array<int, Expression|string> $columns
      * @return null|static
      */
     public function getNextSibling(array $columns = ['*']): ?Model
@@ -1541,6 +1580,7 @@ trait HasNode
     /**
      * Get the previous sibling.
      *
+     * @param array<int, Expression|string> $columns
      * @return null|static
      */
     public function getPrevSibling(array $columns = ['*']): ?Model
@@ -1891,6 +1931,8 @@ trait HasNode
 
     /**
      * Clone the node without structural attributes.
+     *
+     * @param null|array<int, string> $except
      */
     public function replicate(?array $except = null): static
     {
