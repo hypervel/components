@@ -49,7 +49,7 @@ class FailoverQueue extends Queue implements IndexAwareQueue
     /**
      * Create a new failover queue instance.
      *
-     * @param list<string|UnitEnum> $connections
+     * @param list<null|string|UnitEnum> $connections
      */
     public function __construct(
         public QueueManager $manager,

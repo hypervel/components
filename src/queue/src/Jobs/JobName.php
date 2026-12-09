@@ -13,7 +13,7 @@ class JobName
     /**
      * Parse the given job name into a class / method array.
      *
-     * @return array{0: string, 1: string}
+     * @return array{string, string}
      */
     public static function parse(string $job): array
     {
