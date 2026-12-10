@@ -166,10 +166,9 @@ class Schedule
     /**
      * Add a new callback event to the schedule.
      *
-     * @param array{class-string|object, string}|callable|string $callback
      * @param array<array-key, mixed> $parameters
      */
-    public function call(callable|string|array $callback, array $parameters = []): CallbackEvent
+    public function call(callable|string $callback, array $parameters = []): CallbackEvent
     {
         $this->events[] = $event = new CallbackEvent(
             $this->eventMutex,

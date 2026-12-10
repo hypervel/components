@@ -21,6 +21,7 @@ use Hypervel\Support\Traits\Tappable;
 use Hypervel\Testing\Console\FakeBufferedOutput;
 use Hypervel\Testing\Console\FakeOutputStyle;
 use PHPUnit\Framework\AssertionFailedError;
+use Stringable;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\Table;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -106,7 +107,7 @@ class PendingCommand
      *
      * @return $this
      */
-    public function expectsChoice(string $question, array|string $answer, array $answers, bool $strict = false): static
+    public function expectsChoice(string $question, array|bool|float|int|string|Stringable|null $answer, array $answers, bool $strict = false): static
     {
         $this->test->expectedChoices[$question] = [
             'expected' => $answers,
@@ -121,7 +122,7 @@ class PendingCommand
      *
      * @return $this
      */
-    public function expectsSearch(string $question, array|string $answer, string $search, array $answers): static
+    public function expectsSearch(string $question, array|bool|float|int|string|Stringable|null $answer, string $search, array $answers): static
     {
         return $this
             ->expectsQuestion($question, $search)

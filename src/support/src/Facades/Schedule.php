@@ -8,7 +8,7 @@ use Hypervel\Console\Scheduling\Schedule as ConsoleSchedule;
 
 /**
  * @method static void alwaysOnOneServer(bool $value = true)
- * @method static \Hypervel\Console\Scheduling\CallbackEvent call(array{class-string|object, string}|callable|string $callback, array<array-key, mixed> $parameters = [])
+ * @method static \Hypervel\Console\Scheduling\CallbackEvent call(callable|string $callback, array<array-key, mixed> $parameters = [])
  * @method static \Hypervel\Console\Scheduling\Event command(\Symfony\Component\Console\Command\Command|string $command, array<array-key, mixed> $parameters = [])
  * @method static string compileArrayInput(string|int $key, array<array-key, mixed> $value)
  * @method static \Hypervel\Support\Collection<int, \Hypervel\Console\Scheduling\Event> dueEvents(\Hypervel\Contracts\Foundation\Application $app)

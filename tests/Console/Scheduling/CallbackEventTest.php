@@ -9,7 +9,6 @@ use Hypervel\Console\Scheduling\EventMutex;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Engine\Channel;
 use Hypervel\Testbench\TestCase;
-use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -63,22 +62,6 @@ class CallbackEventTest extends TestCase
         $event = new CallbackEvent($this->mutex, 'strlen');
 
         $this->assertInstanceOf(CallbackEvent::class, $event);
-    }
-
-    public function testConstructorThrowsForNonCallable(): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('Invalid scheduled callback event. Must be a string or callable.');
-
-        new CallbackEvent($this->mutex, ['not', 'callable', 'array']);
-    }
-
-    public function testConstructorThrowsForNonInvokableObject(): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('Invalid scheduled callback event. Must be a string or callable.');
-
-        new CallbackEvent($this->mutex, new CallbackEventTestNonInvokable);
     }
 
     public function testRunInBackgroundThrowsException(): void
@@ -343,12 +326,5 @@ class CallbackEventTestInvokable
     public function __invoke(): string
     {
         return 'invoked';
-    }
-}
-
-class CallbackEventTestNonInvokable
-{
-    public function doSomething(): void
-    {
     }
 }
