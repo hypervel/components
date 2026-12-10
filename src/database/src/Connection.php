@@ -611,14 +611,13 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      */
     public function prepareBindings(array $bindings): array
     {
-        $grammar = $this->getQueryGrammar();
-
         foreach ($bindings as $key => $value) {
             // We need to transform all instances of DateTimeInterface into the actual
             // date string. Each query grammar maintains its own date string format
             // so we'll just ask the grammar for the format to get from the date.
+            // Unlike Laravel, the grammar is only asked when a date is bound.
             if ($value instanceof DateTimeInterface) {
-                $bindings[$key] = $value->format($grammar->getDateFormat());
+                $bindings[$key] = $value->format($format ??= $this->getQueryGrammar()->getDateFormat());
             } elseif (is_bool($value)) {
                 $bindings[$key] = (int) $value;
             }
