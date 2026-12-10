@@ -14,6 +14,7 @@ use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\Support\Jsonable;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Enumerable;
 use Hypervel\Support\HtmlString;
 use Hypervel\Support\ItemNotFoundException;
 use Hypervel\Support\Json;
@@ -6957,6 +6958,56 @@ class SupportCollectionTest extends TestCase
         $collection = new $collection([]);
 
         $this->assertNull($collection->percentage(fn ($value) => $value === 1));
+    }
+
+    #[DataProvider('collectionClassProvider')]
+    public function testItemKeysCanBeIntegers(string $collection): void
+    {
+        $rows = [['a', 2, 'x'], ['b', 1, 'x'], ['a', 3, null]];
+
+        $calls = [
+            'uniqueStrict' => [fn ($c) => $c->uniqueStrict(0), [0 => $rows[0], 1 => $rows[1]]],
+            'duplicates' => [fn ($c) => $c->duplicates(0), [2 => 'a']],
+            'duplicatesStrict' => [fn ($c) => $c->duplicatesStrict(0), [2 => 'a']],
+            'average' => [fn ($c) => $c->average(1), 2],
+            'median' => [fn ($c) => $c->median(1), 2],
+            'mode' => [fn ($c) => $c->mode(1), [2, 1, 3]],
+            'groupBy' => [fn ($c) => $c->groupBy(0), ['a' => [$rows[0], $rows[2]], 'b' => [$rows[1]]]],
+            'keyBy' => [fn ($c) => $c->keyBy(0), ['a' => $rows[2], 'b' => $rows[1]]],
+            'countBy' => [fn ($c) => $c->countBy(0), ['a' => 2, 'b' => 1]],
+            'chunkBy' => [fn ($c) => $c->chunkBy(0), [[0 => $rows[0]], [1 => $rows[1]], [2 => $rows[2]]]],
+            'implode' => [fn ($c) => $c->implode(0, ','), 'a,b,a'],
+            'where' => [fn ($c) => $c->where(0, 'a'), [0 => $rows[0], 2 => $rows[2]]],
+            'where without a value' => [fn ($c) => $c->where(0), $rows],
+            'whereStrict' => [fn ($c) => $c->whereStrict(0, 'a'), [0 => $rows[0], 2 => $rows[2]]],
+            'whereNull' => [fn ($c) => $c->whereNull(2), [2 => $rows[2]]],
+            'whereNotNull' => [fn ($c) => $c->whereNotNull(2), [0 => $rows[0], 1 => $rows[1]]],
+            'whereIn' => [fn ($c) => $c->whereIn(0, ['a']), [0 => $rows[0], 2 => $rows[2]]],
+            'whereInStrict' => [fn ($c) => $c->whereInStrict(0, ['a']), [0 => $rows[0], 2 => $rows[2]]],
+            'whereNotIn' => [fn ($c) => $c->whereNotIn(0, ['a']), [1 => $rows[1]]],
+            'whereNotInStrict' => [fn ($c) => $c->whereNotInStrict(0, ['a']), [1 => $rows[1]]],
+            'whereBetween' => [fn ($c) => $c->whereBetween(1, [2, 3]), [0 => $rows[0], 2 => $rows[2]]],
+            'whereNotBetween' => [fn ($c) => $c->whereNotBetween(1, [2, 3]), [1 => $rows[1]]],
+            'firstWhere' => [fn ($c) => $c->firstWhere(0, 'b'), $rows[1]],
+            'value' => [fn ($c) => $c->value(0), 'a'],
+            'sole' => [fn ($c) => $c->sole(0, 'b'), $rows[1]],
+            'firstOrFail' => [fn ($c) => $c->firstOrFail(0, 'b'), $rows[1]],
+            'hasSole' => [fn ($c) => $c->hasSole(0, 'b'), true],
+            'hasMany' => [fn ($c) => $c->hasMany(0, 'a'), true],
+            'contains' => [fn ($c) => $c->contains(0, 'b'), true],
+            'doesntContain' => [fn ($c) => $c->doesntContain(0, 'b'), false],
+            'some' => [fn ($c) => $c->some(0, 'b'), true],
+            'every' => [fn ($c) => $c->every(2, 'x'), false],
+            'partition' => [fn ($c) => $c->partition(0, 'a'), [[0 => $rows[0], 2 => $rows[2]], [1 => $rows[1]]]],
+        ];
+
+        foreach ($calls as $method => [$call, $expected]) {
+            $result = $call(new $collection($rows));
+
+            $this->assertSame($expected, $result instanceof Enumerable ? $result->toArray() : $result, $method);
+        }
+
+        $this->assertSame('', (new $collection([]))->implode(0, ','));
     }
 
     /**

@@ -835,14 +835,14 @@ class Arr
      * @template TNewKey of array-key|null|UnitEnum|BaseStringable
      *
      * @param iterable<TKey, TValue> $array
-     * @param array<array-key, int|string>|(callable(TValue, TKey): TNewKey)|string $keyBy
-     * @return ($keyBy is (array|string)
+     * @param array<array-key, int|string>|(callable(TValue, TKey): TNewKey)|int|string $keyBy
+     * @return ($keyBy is (array|int|string)
      *     ? array<array-key, TValue>
      *     : (TNewKey is array-key
      *         ? array<TNewKey, TValue>
      *         : (TNewKey is (null|BaseStringable) ? array<string, TValue> : array<array-key, TValue>)))
      */
-    public static function keyBy(iterable $array, callable|array|string $keyBy): array
+    public static function keyBy(iterable $array, callable|array|int|string $keyBy): array
     {
         return (new Collection($array))->keyBy($keyBy)->all();
     }

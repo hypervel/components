@@ -186,9 +186,9 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Get the median of a given key.
      *
-     * @param null|array<array-key, string>|string $key
+     * @param null|array<array-key, int|string>|int|string $key
      */
-    public function median(string|array|null $key = null): float|int|null
+    public function median(string|int|array|null $key = null): float|int|null
     {
         $values = (isset($key) ? $this->pluck($key) : $this)
             ->reject(fn ($item) => is_null($item))
@@ -214,10 +214,10 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Get the mode of a given key.
      *
-     * @param null|array<array-key, string>|string $key
+     * @param null|array<array-key, int|string>|int|string $key
      * @return null|array<int, float|int>
      */
-    public function mode(string|array|null $key = null): ?array
+    public function mode(string|int|array|null $key = null): ?array
     {
         $collection = (isset($key) ? $this->pluck($key) : $this)
             ->reject(fn ($item) => is_null($item));
@@ -295,7 +295,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Determine if an item exists in the collection.
      *
-     * @param (callable(TValue, TKey): bool)|string|TValue $key
+     * @param (callable(TValue, TKey): bool)|int|string|TValue $key
      */
     public function contains(mixed $key, mixed $operator = null, mixed $value = null): bool
     {
@@ -446,10 +446,10 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      *
      * @template TMapValue
      *
-     * @param null|(callable(TValue): TMapValue)|string $callback
-     * @return static<TKey, ($callback is null ? TValue : ($callback is string ? mixed : TMapValue))>
+     * @param null|(callable(TValue): TMapValue)|int|string $callback
+     * @return static<TKey, ($callback is null ? TValue : ($callback is (int|string) ? mixed : TMapValue))>
      */
-    public function duplicates(callable|string|null $callback = null, bool $strict = false): Collection
+    public function duplicates(callable|int|string|null $callback = null, bool $strict = false): Collection
     {
         $items = $this->map($this->valueRetriever($callback));
 
@@ -476,10 +476,10 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      *
      * @template TMapValue
      *
-     * @param null|(callable(TValue): TMapValue)|string $callback
-     * @return static<TKey, ($callback is null ? TValue : ($callback is string ? mixed : TMapValue))>
+     * @param null|(callable(TValue): TMapValue)|int|string $callback
+     * @return static<TKey, ($callback is null ? TValue : ($callback is (int|string) ? mixed : TMapValue))>
      */
-    public function duplicatesStrict(callable|string|null $callback = null): Collection
+    public function duplicatesStrict(callable|int|string|null $callback = null): Collection
     {
         return $this->duplicates($callback, true);
     }
@@ -632,18 +632,18 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      *
      * @template TGroupKey of array-key|bool|null|UnitEnum|BaseStringable
      *
-     * @param array<array-key, (callable(TValue, TKey): (array<array-key, TGroupKey>|TGroupKey))|string>|(callable(TValue, TKey): (array<array-key, TGroupKey>|TGroupKey))|string $groupBy
+     * @param array<array-key, (callable(TValue, TKey): (array<array-key, TGroupKey>|TGroupKey))|int|string>|(callable(TValue, TKey): (array<array-key, TGroupKey>|TGroupKey))|int|string $groupBy
      * @return ($groupBy is array
      *  ? Collection<array-key, Collection<array-key, mixed>>|static<array-key, Collection<array-key, mixed>>
      *  : static<
-     *      ($groupBy is string
+     *      ($groupBy is (int|string)
      *          ? array-key
      *          : (TGroupKey is array-key ? TGroupKey : (TGroupKey is bool ? int : (TGroupKey is (BaseStringable|null) ? string : array-key)))),
      *      static<($preserveKeys is true ? TKey : int), TValue>
      *  >)
      */
     #[Override]
-    public function groupBy(callable|array|string $groupBy, bool $preserveKeys = false): Collection|static
+    public function groupBy(callable|array|int|string $groupBy, bool $preserveKeys = false): Collection|static
     {
         return $this->groupItems($this->items, $groupBy, $preserveKeys, $this->newInstance(...));
     }
@@ -654,11 +654,11 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @TODO Remove repeated generic tags once PHPStan correctly inherits method templates.
      * @template TNewKey of array-key|null|UnitEnum|BaseStringable
      *
-     * @param array<array-key, int|string>|(callable(TValue, TKey): TNewKey)|string $keyBy
-     * @return static<($keyBy is (array|string) ? array-key : (TNewKey is array-key ? TNewKey : (TNewKey is (null|BaseStringable) ? string : array-key))), TValue>
+     * @param array<array-key, int|string>|(callable(TValue, TKey): TNewKey)|int|string $keyBy
+     * @return static<($keyBy is (array|int|string) ? array-key : (TNewKey is array-key ? TNewKey : (TNewKey is (null|BaseStringable) ? string : array-key))), TValue>
      */
     #[Override]
-    public function keyBy(callable|array|string $keyBy): static
+    public function keyBy(callable|array|int|string $keyBy): static
     {
         $keyBy = $this->valueRetriever($keyBy);
 
@@ -714,22 +714,22 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Concatenate values of a given key as a string.
      *
-     * @param null|(callable(TValue, TKey): mixed)|string $value
+     * @param null|(callable(TValue, TKey): mixed)|int|string $value
      */
-    public function implode(callable|string|null $value, ?string $glue = null): string
+    public function implode(callable|int|string|null $value, ?string $glue = null): string
     {
         if ($this->useAsCallable($value)) {
             return implode($glue ?? '', $this->map($value)->all());
         }
 
-        /** @var null|string $value */
+        /** @var null|int|string $value */
         $first = $this->first();
 
         if (is_array($first) || (is_object($first) && ! $first instanceof Stringable)) {
             return implode($glue ?? '', $this->pluck($value)->all());
         }
 
-        return implode($value ?? '', $this->items);
+        return implode((string) $value, $this->items);
     }
 
     /**
@@ -865,8 +865,8 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @template TPluckValue
      * @template TPluckKey of array-key|BaseStringable
      *
-     * @param null|array<array-key, string>|(Closure(TValue): TPluckValue)|int|string $value
-     * @param null|array<array-key, string>|(Closure(TValue): TPluckKey)|int|string $key
+     * @param null|array<array-key, int|string>|(Closure(TValue): TPluckValue)|int|string $value
+     * @param null|array<array-key, int|string>|(Closure(TValue): TPluckKey)|int|string $key
      * @return static<($key is Closure ? (TPluckKey is int ? int : string) : array-key), ($value is Closure ? TPluckValue : mixed)>
      */
     public function pluck(Closure|string|int|array|null $value, Closure|string|int|array|null $key = null): Collection
@@ -1480,13 +1480,13 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Get the first item in the collection, but only if exactly one item exists. Otherwise, throw an exception.
      *
-     * @param null|(callable(TValue, TKey): bool)|string $key
+     * @param null|(callable(TValue, TKey): bool)|int|string $key
      * @return TValue
      *
      * @throws ItemNotFoundException
      * @throws MultipleItemsFoundException
      */
-    public function sole(callable|string|null $key = null, mixed $operator = null, mixed $value = null): mixed
+    public function sole(callable|int|string|null $key = null, mixed $operator = null, mixed $value = null): mixed
     {
         $filter = func_num_args() > 1
             ? $this->operatorForWhere(...func_get_args())
@@ -1510,9 +1510,9 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Determine if the collection contains a single item, optionally matching the given criteria.
      *
-     * @param null|(callable(TValue, TKey): bool)|string $key
+     * @param null|(callable(TValue, TKey): bool)|int|string $key
      */
-    public function hasSole(callable|string|null $key = null, mixed $operator = null, mixed $value = null): bool
+    public function hasSole(callable|int|string|null $key = null, mixed $operator = null, mixed $value = null): bool
     {
         $filter = func_num_args() > 1
             ? $this->operatorForWhere(...func_get_args())
@@ -1527,12 +1527,12 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Get the first item in the collection but throw an exception if no matching items exist.
      *
-     * @param null|(callable(TValue, TKey): bool)|string $key
+     * @param null|(callable(TValue, TKey): bool)|int|string $key
      * @return TValue
      *
      * @throws ItemNotFoundException
      */
-    public function firstOrFail(callable|string|null $key = null, mixed $operator = null, mixed $value = null): mixed
+    public function firstOrFail(callable|int|string|null $key = null, mixed $operator = null, mixed $value = null): mixed
     {
         $filter = func_num_args() > 1
             ? $this->operatorForWhere(...func_get_args())
@@ -1889,7 +1889,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Return only unique items from the collection array.
      *
-     * @param null|(callable(TValue, TKey): mixed)|string $key
+     * @param null|(callable(TValue, TKey): mixed)|int|string $key
      */
     public function unique(callable|int|string|null $key = null, bool $strict = false): static
     {
@@ -2036,7 +2036,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static<array-key, int>
      */
     #[Override]
-    public function countBy(callable|string|null $countBy = null): Collection
+    public function countBy(callable|int|string|null $countBy = null): Collection
     {
         return $this->newInstance($this->lazy()->countBy($countBy)->all());
     }

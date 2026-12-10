@@ -275,9 +275,9 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     /**
      * Get the median of a given key.
      *
-     * @param null|array<array-key, string>|string $key
+     * @param null|array<array-key, int|string>|int|string $key
      */
-    public function median(string|array|null $key = null): float|int|null
+    public function median(string|int|array|null $key = null): float|int|null
     {
         return (new Collection($this->bufferValues()))->median($key);
     }
@@ -285,10 +285,10 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     /**
      * Get the mode of a given key.
      *
-     * @param null|array<string>|string $key
+     * @param null|array<int|string>|int|string $key
      * @return null|array<int, float|int>
      */
-    public function mode(string|array|null $key = null): ?array
+    public function mode(string|int|array|null $key = null): ?array
     {
         return (new Collection($this->bufferValues()))->mode($key);
     }
@@ -332,7 +332,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     /**
      * Determine if an item exists in the enumerable.
      *
-     * @param (callable(TValue, TKey): bool)|string|TValue $key
+     * @param (callable(TValue, TKey): bool)|int|string|TValue $key
      */
     public function contains(mixed $key, mixed $operator = null, mixed $value = null): bool
     {
@@ -423,7 +423,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      * @return static<array-key, int>
      */
     #[Override]
-    public function countBy(callable|string|null $countBy = null): static
+    public function countBy(callable|int|string|null $countBy = null): static
     {
         $countBy = is_null($countBy)
             ? $this->identity()
@@ -518,7 +518,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      * Retrieve duplicate items from the collection.
      */
     #[Override]
-    public function duplicates(callable|string|null $callback = null, bool $strict = false): static
+    public function duplicates(callable|int|string|null $callback = null, bool $strict = false): static
     {
         // @phpstan-ignore return.type (passthru loses generic type info)
         return $this->passthruItems(function (Collection $items, ?array $keys) use ($callback, $strict) {
@@ -535,7 +535,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      * Retrieve duplicate items from the collection using strict comparison.
      */
     #[Override]
-    public function duplicatesStrict(callable|string|null $callback = null): static
+    public function duplicatesStrict(callable|int|string|null $callback = null): static
     {
         return $this->duplicates($callback, true);
     }
@@ -712,18 +712,18 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      *
      * @template TGroupKey of array-key|bool|null|UnitEnum|BaseStringable
      *
-     * @param array<array-key, (callable(TValue, TKey): (array<array-key, TGroupKey>|TGroupKey))|string>|(callable(TValue, TKey): (array<array-key, TGroupKey>|TGroupKey))|string $groupBy
+     * @param array<array-key, (callable(TValue, TKey): (array<array-key, TGroupKey>|TGroupKey))|int|string>|(callable(TValue, TKey): (array<array-key, TGroupKey>|TGroupKey))|int|string $groupBy
      * @return ($groupBy is array
      *  ? static<array-key, Collection<array-key, mixed>>
      *  : static<
-     *      ($groupBy is string
+     *      ($groupBy is (int|string)
      *          ? array-key
      *          : (TGroupKey is array-key ? TGroupKey : (TGroupKey is bool ? int : (TGroupKey is (BaseStringable|null) ? string : array-key)))),
      *      Collection<($preserveKeys is true ? TKey : int), TValue>
      *  >)
      */
     #[Override]
-    public function groupBy(callable|array|string $groupBy, bool $preserveKeys = false): static
+    public function groupBy(callable|array|int|string $groupBy, bool $preserveKeys = false): static
     {
         // Collecting the source before grouping would discard items whose keys repeat.
         return $this->newInstance(fn () => $this->groupItems(
@@ -740,11 +740,11 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      * @TODO Remove repeated generic tags once PHPStan correctly inherits method templates.
      * @template TNewKey of array-key|null|UnitEnum|BaseStringable
      *
-     * @param array<array-key, int|string>|(callable(TValue, TKey): TNewKey)|string $keyBy
-     * @return static<($keyBy is (array|string) ? array-key : (TNewKey is array-key ? TNewKey : (TNewKey is (null|BaseStringable) ? string : array-key))), TValue>
+     * @param array<array-key, int|string>|(callable(TValue, TKey): TNewKey)|int|string $keyBy
+     * @return static<($keyBy is (array|int|string) ? array-key : (TNewKey is array-key ? TNewKey : (TNewKey is (null|BaseStringable) ? string : array-key))), TValue>
      */
     #[Override]
-    public function keyBy(callable|array|string $keyBy): static
+    public function keyBy(callable|array|int|string $keyBy): static
     {
         return $this->newInstance(function () use ($keyBy) {
             $keyBy = $this->valueRetriever($keyBy);
@@ -825,9 +825,9 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     /**
      * Concatenate values of a given key as a string.
      *
-     * @param null|(callable(TValue, TKey): mixed)|string $value
+     * @param null|(callable(TValue, TKey): mixed)|int|string $value
      */
-    public function implode(callable|string|null $value, ?string $glue = null): string
+    public function implode(callable|int|string|null $value, ?string $glue = null): string
     {
         if (! $this->useAsCallable($value)) {
             return (new Collection($this->bufferValues()))->implode(...func_get_args());
@@ -946,8 +946,8 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      * @template TPluckValue
      * @template TPluckKey of array-key|BaseStringable
      *
-     * @param null|array<array-key, string>|(Closure(TValue): TPluckValue)|int|string $value
-     * @param null|array<array-key, string>|(Closure(TValue): TPluckKey)|int|string $key
+     * @param null|array<array-key, int|string>|(Closure(TValue): TPluckValue)|int|string $value
+     * @param null|array<array-key, int|string>|(Closure(TValue): TPluckKey)|int|string $key
      * @return static<($key is Closure ? (TPluckKey is int ? int : string) : array-key), ($value is Closure ? TPluckValue : mixed)>
      */
     public function pluck(Closure|string|int|array|null $value, Closure|string|int|array|null $key = null): static
@@ -1299,7 +1299,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     /**
      * Partition the collection into two arrays using the given callback or key.
      *
-     * @param (callable(TValue, TKey): bool)|string|TValue $key
+     * @param (callable(TValue, TKey): bool)|int|string|TValue $key
      * @return static<int<0, 1>, static<TKey, TValue>>
      */
     public function partition(mixed $key, mixed $operator = null, mixed $value = null): static
@@ -1666,13 +1666,13 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     /**
      * Get the first item in the collection, but only if exactly one item exists. Otherwise, throw an exception.
      *
-     * @param null|(callable(TValue, TKey): bool)|string $key
+     * @param null|(callable(TValue, TKey): bool)|int|string $key
      * @return TValue
      *
      * @throws ItemNotFoundException
      * @throws MultipleItemsFoundException
      */
-    public function sole(callable|string|null $key = null, mixed $operator = null, mixed $value = null): mixed
+    public function sole(callable|int|string|null $key = null, mixed $operator = null, mixed $value = null): mixed
     {
         $filter = func_num_args() > 1
             ? $this->operatorForWhere(...func_get_args())
@@ -1690,9 +1690,9 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     /**
      * Determine if the collection contains a single item or a single item matching the given criteria.
      *
-     * @param null|(callable(TValue, TKey): bool)|string $key
+     * @param null|(callable(TValue, TKey): bool)|int|string $key
      */
-    public function hasSole(callable|string|null $key = null, mixed $operator = null, mixed $value = null): bool
+    public function hasSole(callable|int|string|null $key = null, mixed $operator = null, mixed $value = null): bool
     {
         $filter = func_num_args() > 1
             ? $this->operatorForWhere(...func_get_args())
@@ -1708,12 +1708,12 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     /**
      * Get the first item in the collection but throw an exception if no matching items exist.
      *
-     * @param null|(callable(TValue, TKey): bool)|string $key
+     * @param null|(callable(TValue, TKey): bool)|int|string $key
      * @return TValue
      *
      * @throws ItemNotFoundException
      */
-    public function firstOrFail(callable|string|null $key = null, mixed $operator = null, mixed $value = null): mixed
+    public function firstOrFail(callable|int|string|null $key = null, mixed $operator = null, mixed $value = null): mixed
     {
         $filter = func_num_args() > 1
             ? $this->operatorForWhere(...func_get_args())
@@ -2107,7 +2107,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     /**
      * Return only unique items from the collection array.
      *
-     * @param null|(callable(TValue, TKey): mixed)|string $key
+     * @param null|(callable(TValue, TKey): mixed)|int|string $key
      * @return static<TKey, TValue>
      */
     public function unique(callable|int|string|null $key = null, bool $strict = false): static

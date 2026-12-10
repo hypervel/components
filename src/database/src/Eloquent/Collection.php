@@ -672,7 +672,7 @@ class Collection extends BaseCollection implements QueueableCollection
     /**
      * Return only unique items from the collection.
      *
-     * @param null|(callable(TModel, TKey): mixed)|string $key
+     * @param null|(callable(TModel, TKey): mixed)|int|string $key
      */
     #[Override]
     public function unique(mixed $key = null, bool $strict = false): static
@@ -895,7 +895,7 @@ class Collection extends BaseCollection implements QueueableCollection
      * @return BaseCollection<array-key, int>
      */
     #[Override]
-    public function countBy(callable|string|null $countBy = null): BaseCollection
+    public function countBy(callable|int|string|null $countBy = null): BaseCollection
     {
         return $this->toBase()->countBy($countBy);
     }
@@ -974,8 +974,8 @@ class Collection extends BaseCollection implements QueueableCollection
      * @template TPluckValue
      * @template TPluckKey of array-key|Stringable
      *
-     * @param null|array<array-key, string>|(Closure(TModel): TPluckValue)|int|string $value
-     * @param null|array<array-key, string>|(Closure(TModel): TPluckKey)|int|string $key
+     * @param null|array<array-key, int|string>|(Closure(TModel): TPluckValue)|int|string $value
+     * @param null|array<array-key, int|string>|(Closure(TModel): TPluckKey)|int|string $key
      * @return BaseCollection<($key is Closure ? (TPluckKey is int ? int : string) : array-key), ($value is Closure ? TPluckValue : mixed)>
      */
     #[Override]
@@ -1000,11 +1000,11 @@ class Collection extends BaseCollection implements QueueableCollection
     /**
      * Retrieve duplicate items from the collection.
      *
-     * @param null|(callable(TModel): mixed)|string $callback
+     * @param null|(callable(TModel): mixed)|int|string $callback
      * @return ($callback is null ? static : BaseCollection<array-key, mixed>)
      */
     #[Override]
-    public function duplicates(callable|string|null $callback = null, bool $strict = false): BaseCollection
+    public function duplicates(callable|int|string|null $callback = null, bool $strict = false): BaseCollection
     {
         if (! is_null($callback)) {
             return $this->toBase()->duplicates($callback, $strict);
@@ -1016,11 +1016,11 @@ class Collection extends BaseCollection implements QueueableCollection
     /**
      * Retrieve duplicate items from the collection using strict comparison.
      *
-     * @param null|(callable(TModel): mixed)|string $callback
+     * @param null|(callable(TModel): mixed)|int|string $callback
      * @return ($callback is null ? static : BaseCollection<array-key, mixed>)
      */
     #[Override]
-    public function duplicatesStrict(callable|string|null $callback = null): BaseCollection
+    public function duplicatesStrict(callable|int|string|null $callback = null): BaseCollection
     {
         if (! is_null($callback)) {
             return $this->toBase()->duplicatesStrict($callback);
