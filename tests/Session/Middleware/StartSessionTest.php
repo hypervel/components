@@ -189,7 +189,6 @@ class StartSessionTest extends TestCase
             'lottery' => [0, 1],
         ]);
         $exceptionHandler->expects('afterResponse')->with(Argument::capture($afterResponse));
-        $manager->expects('driver')->returns($session);
         $session->expects('save');
 
         try {
@@ -228,7 +227,6 @@ class StartSessionTest extends TestCase
             'lottery' => [0, 1],
             'driver' => null,
         ]);
-        $manager->expects('driver')->times(2)->returns($session);
         $session->expects('save')->times(2)->throws($failure);
         $exceptionHandler->expects('afterResponse')->with(Argument::capture($afterResponse));
 
@@ -247,6 +245,41 @@ class StartSessionTest extends TestCase
         $this->assertIsCallable($afterResponse);
 
         $afterResponse();
+    }
+
+    public function testPrecognitiveRequestsDoNotSaveTheSession(): void
+    {
+        $manager = Double::for(SessionManager::class)->strict();
+        $session = Double::for(Session::class)->strict();
+        $middleware = new StartSession(
+            $manager,
+            Double::for(CacheFactoryContract::class)->strict(),
+            Double::for(ExceptionHandlerContract::class)->strict(),
+        );
+        $request = Request::create('/');
+        $request->setHypervelSession($session);
+        $request->attributes->set('precognitive', true);
+
+        (new ClassInvoker($middleware))->saveSession($request);
+
+        $manager->unused();
+        $session->unused();
+    }
+
+    public function testSavingWithoutASessionOnTheRequestSavesTheManagersDriver(): void
+    {
+        $manager = Double::for(SessionManager::class)->strict();
+        $session = Double::for(Session::class)->strict();
+        $middleware = new StartSession(
+            $manager,
+            Double::for(CacheFactoryContract::class)->strict(),
+            Double::for(ExceptionHandlerContract::class)->strict(),
+        );
+
+        $manager->expects('driver')->returns($session);
+        $session->expects('save');
+
+        (new ClassInvoker($middleware))->saveSession(Request::create('/'));
     }
 
     public function testBlockingPreservesRequestFailureWhenReleaseAlsoFails(): void
