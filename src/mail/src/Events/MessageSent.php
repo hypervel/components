@@ -22,6 +22,8 @@ class MessageSent
 {
     /**
      * Create a new event instance.
+     *
+     * @param array<string, mixed> $data
      */
     public function __construct(
         public SentMessage $sent,
@@ -45,6 +47,8 @@ class MessageSent
 
     /**
      * Marshal the object from its serialized data.
+     *
+     * @param array<string, mixed> $data
      */
     public function __unserialize(array $data): void
     {

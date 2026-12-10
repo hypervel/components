@@ -37,11 +37,15 @@ class SimpleMessage
 
     /**
      * The "intro" lines of the notification.
+     *
+     * @var array<int, Htmlable|string>
      */
     public array $introLines = [];
 
     /**
      * The "outro" lines of the notification.
+     *
+     * @var array<int, Htmlable|string>
      */
     public array $outroLines = [];
 
@@ -159,6 +163,7 @@ class SimpleMessage
     /**
      * Add lines of text to the notification.
      *
+     * @param iterable<mixed, mixed> $lines
      * @return $this
      */
     public function lines(iterable $lines): static
@@ -173,6 +178,7 @@ class SimpleMessage
     /**
      * Add lines of text to the notification if the given condition is true.
      *
+     * @param iterable<mixed, mixed> $lines
      * @return $this
      */
     public function linesIf(bool $boolean, iterable $lines): static
@@ -204,6 +210,8 @@ class SimpleMessage
 
     /**
      * Format the given line of text.
+     *
+     * @param null|array<int, string>|Htmlable|string $line
      */
     protected function formatLine(array|Htmlable|string|null $line): Htmlable|string
     {
@@ -245,6 +253,8 @@ class SimpleMessage
 
     /**
      * Get an array representation of the message.
+     *
+     * @return array<string, mixed>
      */
     public function toArray(): array
     {

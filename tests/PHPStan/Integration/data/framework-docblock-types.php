@@ -24,7 +24,8 @@ function prepareMail(MailMessage $mail, $stream): void
 {
     $mail->view = null;
     $mail->from = ['sender@example.com'];
-    $mail->from = [['sender@example.com' => 'Sender'], null, 'tracking' => 42];
+    // Message::from() spreads the array, so string-keyed addresses fail at runtime.
+    $mail->from = [['sender@example.com'], null, 'tracking' => 42];
     $mail->replyTo = array_filter($mail->replyTo, static fn (array $address): bool => $address[0] !== 'internal@example.com');
     $mail->replyTo = ['support' => [['support@example.com' => 'Support']]];
     $mail->attachments = array_filter($mail->attachments, static fn (array $attachment): bool => $attachment['file'] !== 'internal.pdf');

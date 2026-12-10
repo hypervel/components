@@ -41,6 +41,7 @@ class Message
     /**
      * Add a "from" address to the message.
      *
+     * @param array<int, Address|string>|string $address
      * @return $this
      */
     public function from(array|string $address, ?string $name = null): static
@@ -55,6 +56,7 @@ class Message
     /**
      * Set the "sender" of the message.
      *
+     * @param array<int, Address|string>|string $address
      * @return $this
      */
     public function sender(array|string $address, ?string $name = null): static
@@ -83,14 +85,13 @@ class Message
     /**
      * Add a recipient to the message.
      *
+     * @param array<array-key, mixed>|string $address
      * @return $this
      */
     public function to(array|string $address, ?string $name = null, bool $override = false): static
     {
-        if ($override) {
-            is_array($address)
-                ? $this->message->to(...$this->ensureAddressesAreSafe($address))
-                : $this->message->to($this->createAddress($address, (string) $name));
+        if ($override && is_string($address)) {
+            $this->message->to($this->createAddress($address, (string) $name));
 
             return $this;
         }
@@ -118,14 +119,13 @@ class Message
     /**
      * Add a carbon copy to the message.
      *
+     * @param array<array-key, mixed>|string $address
      * @return $this
      */
     public function cc(array|string $address, ?string $name = null, bool $override = false): static
     {
-        if ($override) {
-            is_array($address)
-                ? $this->message->cc(...$this->ensureAddressesAreSafe($address))
-                : $this->message->cc($this->createAddress($address, (string) $name));
+        if ($override && is_string($address)) {
+            $this->message->cc($this->createAddress($address, (string) $name));
 
             return $this;
         }
@@ -153,14 +153,13 @@ class Message
     /**
      * Add a blind carbon copy to the message.
      *
+     * @param array<array-key, mixed>|string $address
      * @return $this
      */
     public function bcc(array|string $address, ?string $name = null, bool $override = false): static
     {
-        if ($override) {
-            is_array($address)
-                ? $this->message->bcc(...$this->ensureAddressesAreSafe($address))
-                : $this->message->bcc($this->createAddress($address, (string) $name));
+        if ($override && is_string($address)) {
+            $this->message->bcc($this->createAddress($address, (string) $name));
 
             return $this;
         }
@@ -188,6 +187,7 @@ class Message
     /**
      * Add a "reply to" address to the message.
      *
+     * @param array<array-key, mixed>|string $address
      * @return $this
      */
     public function replyTo(array|string $address, ?string $name = null): static
@@ -198,6 +198,7 @@ class Message
     /**
      * Add a recipient to the message.
      *
+     * @param array<array-key, mixed>|string $address
      * @return $this
      */
     protected function addAddresses(array|string $address, ?string $name, string $type): static
@@ -256,8 +257,8 @@ class Message
     /**
      * Ensure the given addresses cannot inject additional headers or commands.
      *
-     * @param array<Address|string> $addresses
-     * @return array<Address|string>
+     * @param array<int, Address|string> $addresses
+     * @return array<int, Address|string>
      */
     protected function ensureAddressesAreSafe(array $addresses): array
     {
@@ -307,6 +308,7 @@ class Message
     /**
      * Attach a file to the message.
      *
+     * @param array<string, mixed> $options
      * @return $this
      */
     public function attach(Attachable|Attachment|string $file, array $options = []): static
@@ -328,6 +330,7 @@ class Message
      * Attach in-memory data as an attachment.
      *
      * @param resource|string $data
+     * @param array<string, mixed> $options
      * @return $this
      */
     public function attachData(mixed $data, string $name, array $options = []): static
@@ -398,6 +401,8 @@ class Message
 
     /**
      * Dynamically pass missing methods to the Symfony instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

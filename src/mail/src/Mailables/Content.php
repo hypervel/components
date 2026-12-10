@@ -20,7 +20,7 @@ class Content
      * @param null|string $html The Blade view that should be rendered for the mailable. (Alternative syntax for "view".)
      * @param null|string $text the Blade view that represents the text version of the message
      * @param null|string $markdown the Blade view that represents the Markdown version of the message
-     * @param array $with the message's view data
+     * @param array<string, mixed> $with the message's view data
      * @param null|string $htmlString the pre-rendered HTML of the message
      */
     public function __construct(
@@ -94,6 +94,7 @@ class Content
     /**
      * Add a piece of view data to the message.
      *
+     * @param array<string, mixed>|string $key
      * @return $this
      */
     public function with(array|string $key, mixed $value = null): static

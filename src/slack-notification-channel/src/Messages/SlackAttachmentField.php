@@ -59,6 +59,8 @@ class SlackAttachmentField
 
     /**
      * Get the array representation of the attachment field.
+     *
+     * @return array{title: null|string, value: null|string, short: bool}
      */
     public function toArray(): array
     {

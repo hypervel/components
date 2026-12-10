@@ -76,6 +76,8 @@ class NotificationSender
 
     /**
      * Send the given notification immediately.
+     *
+     * @param null|array<array-key, string> $channels
      */
     public function sendNow(mixed $notifiables, mixed $notification, ?array $channels = null): void
     {
@@ -294,6 +296,8 @@ class NotificationSender
 
     /**
      * Format the notifiables into a Collection / array if necessary.
+     *
+     * @return array<array-key, mixed>|Collection<array-key, mixed>
      */
     protected function formatNotifiables(mixed $notifiables): array|Collection
     {

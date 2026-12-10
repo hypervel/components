@@ -213,6 +213,8 @@ class SlackMessage implements Arrayable
 
     /**
      * Set the metadata the message should include.
+     *
+     * @param array<string, mixed> $payload
      */
     public function metadata(string $eventType, array $payload = []): static
     {
