@@ -46,7 +46,7 @@
         "hypervel/pagination": "^0.4",
         "hypervel/session": "^0.4",
         "hypervel/support": "^0.4",
-        "nesbot/carbon": "^3.13.1",
+        "nesbot/carbon": "^3.15.3@dev",
         "psr/http-message": "^2.0",
         "symfony/http-foundation": "^8.1.11",
         "symfony/http-kernel": "^8.1.11",

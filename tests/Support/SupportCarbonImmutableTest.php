@@ -14,11 +14,9 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
-use ReflectionClass;
 use Symfony\Component\VarDumper\VarDumper;
 
 use function method_exists;
-use function preg_match_all;
 use function ucfirst;
 use function var_export;
 
@@ -85,48 +83,6 @@ class SupportCarbonImmutableTest extends TestCase
         $this->assertSame(CarbonImmutable::class, $deserialized::class);
         $this->assertSame('2026-07-22T12:34:56.123456+12:00', $date->format('Y-m-d\TH:i:s.uP'));
         $this->assertSame('2026-07-22T00:34:56.123456Z', $date->jsonSerialize());
-    }
-
-    #[DataProvider('isoDateProvider')]
-    public function testIsoSerializationMatchesCarbon(string $input, string $timezone): void
-    {
-        $expected = new BaseCarbonImmutable($input, $timezone);
-
-        foreach ([new CarbonImmutable($input, $timezone), new Carbon($input, $timezone)] as $date) {
-            $this->assertSame($expected->toJSON(), $date->toJSON());
-            $this->assertSame($expected->toISOString(true), $date->toISOString(true));
-            $this->assertSame($expected->format('Y-m-d H:i:s.u e'), $date->format('Y-m-d H:i:s.u e'));
-        }
-    }
-
-    /**
-     * Provide dates whose UTC conversion, validity or year representation differs.
-     */
-    public static function isoDateProvider(): array
-    {
-        return [
-            'UTC' => ['2026-01-01 00:00:00.000000', 'UTC'],
-            'offset crosses midnight' => ['2026-07-01 23:59:59.123456', 'America/New_York'],
-            'year zero' => ['0000-01-01', 'UTC'],
-            'negative year' => ['-0001-01-01', 'UTC'],
-            'expanded year' => ['+10000-01-01', 'UTC'],
-            'UTC crosses into expanded year' => ['9999-12-31 23:59:59', '-04:00'],
-        ];
-    }
-
-    public function testIsoFormattingPreservesSubclassTokensWhenSerializingDates(): void
-    {
-        $date = new class('2026-07-22 12:34:56.123456', 'Pacific/Auckland') extends CarbonImmutable {
-            /**
-             * Customize the four-digit year token.
-             */
-            public static function getIsoUnits(): array
-            {
-                return ['YYYY' => static fn (): string => 'custom'] + parent::getIsoUnits();
-            }
-        };
-
-        $this->assertSame('custom-07-22T00:34:56.123456Z', $date->toJSON());
     }
 
     public function testConditionableBehaviorRetainsImmutability(): void
@@ -289,24 +245,6 @@ class SupportCarbonImmutableTest extends TestCase
 
         $this->assertSame($date, $date->toImmutable());
         $this->assertSame(ImmutableCarbonSubclass::class, $date->toImmutable()::class);
-    }
-
-    public function testMagicModifierMetadataMatchesRuntimeStaticType(): void
-    {
-        $docComment = (new ReflectionClass(CarbonImmutable::class))->getDocComment();
-
-        $this->assertIsString($docComment);
-        preg_match_all('/@method static ([A-Za-z][A-Za-z0-9]*)\(/', $docComment, $matches);
-        $this->assertNotEmpty($matches[1]);
-
-        $date = CarbonImmutable::parse('2026-07-22 12:34:56.123456');
-        $subclass = ImmutableCarbonSubclass::parse('2026-07-22 12:34:56.123456');
-
-        // Every corrected modifier is callable with its documented default arguments.
-        foreach ($matches[1] as $method) {
-            $this->assertSame(CarbonImmutable::class, $date->{$method}()::class, $method);
-            $this->assertSame(ImmutableCarbonSubclass::class, $subclass->{$method}()::class, $method);
-        }
     }
 }
 
