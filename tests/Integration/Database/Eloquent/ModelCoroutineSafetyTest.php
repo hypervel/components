@@ -13,6 +13,7 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Engine\Channel;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tests\Integration\Database\DatabaseTestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
 use function Hypervel\Coroutine\go;
@@ -467,8 +468,13 @@ class ModelCoroutineSafetyTest extends DatabaseTestCase
         }
     }
 
-    public function testSerializingTheSameModelInOverlappingCoroutinesKeepsBothRelationTrees(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testSerializingTheSameModelInOverlappingCoroutinesKeepsBothRelationTrees(bool $copyContext): void
     {
+        // The test's coroutine has a recursion guard of its own before the others start.
+        (new CoroutineTestUser)->toArray();
+
         $model = new class extends Model {
             public ?Closure $onSerialize = null;
 
@@ -501,7 +507,7 @@ class ModelCoroutineSafetyTest extends DatabaseTestCase
                     $resume->push(true);
                 }
             },
-        ]);
+        ], copyContext: $copyContext);
 
         $expected = ['id' => 5, 'self' => ['id' => 5]];
         $this->assertSame([$expected, $expected], $results);
