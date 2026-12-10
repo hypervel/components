@@ -119,8 +119,10 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * The query grammar implementation.
+     *
+     * Null only once the connection's lease has ended. Read it through getQueryGrammar().
      */
-    protected QueryGrammar $queryGrammar;
+    protected ?QueryGrammar $queryGrammar = null;
 
     /**
      * The schema grammar implementation.
@@ -925,7 +927,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
         }
 
         $query = $this->pretending === true
-            ? $this->queryGrammar->substituteBindingsIntoRawSql($query, $this->prepareBindings($bindings))
+            ? $this->getQueryGrammar()->substituteBindingsIntoRawSql($query, $this->prepareBindings($bindings))
             : $query;
 
         if ($this->loggingQueries) {
@@ -1832,6 +1834,23 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     }
 
     /**
+     * Drop what holds the connection in a reference cycle once its lease has ended.
+     *
+     * A grammar points back at its connection, and the reconnector at the lease. Left in
+     * place, they keep an ended connection alive until PHP's cycle collector runs.
+     *
+     * @param Closure(): never $unavailable
+     *
+     * @internal
+     */
+    public function endLease(Closure $unavailable): void
+    {
+        $this->reconnector = $unavailable;
+        $this->queryGrammar = null;
+        $this->schemaGrammar = null;
+    }
+
+    /**
      * Get the database connection name.
      */
     public function getName(): ?string
@@ -1917,7 +1936,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      */
     public function getQueryGrammar(): QueryGrammar
     {
-        return $this->queryGrammar;
+        return $this->queryGrammar ??= $this->getDefaultQueryGrammar();
     }
 
     /**
@@ -2136,7 +2155,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     public function getRawQueryLog(): array
     {
         return array_map(fn (array $log) => [
-            'raw_query' => $this->queryGrammar->substituteBindingsIntoRawSql(
+            'raw_query' => $this->getQueryGrammar()->substituteBindingsIntoRawSql(
                 $log['query'],
                 $this->prepareBindings($log['bindings'])
             ),

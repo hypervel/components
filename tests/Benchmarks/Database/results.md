@@ -1,0 +1,37 @@
+# Database lease measurements
+
+An ended database connection no longer waits for PHP's cycle collector, so a request that uses the database leaves nothing for it. Before, the collector ran once per 2,000 such requests, and each run walked everything the worker holds: 1.3 ms in a bare application, 19 ms with 100,000 held objects and 165 ms with 1,000,000, with every coroutine in the worker stopped while it ran.
+
+## What changed
+
+- When a lease ends, its connection drops what tied the two together: both grammars, which point back at the connection, the reconnector, and the handles or resolvers that reach the lease. The connection, its lease and their closures are then freed as soon as the coroutine lets go of them.
+- A connection whose slot is already connected receives the open handles directly. The lease builds its resolvers only when the connection has to borrow a session again.
+- A `LeasableConnection` driver's resolver closure holds its lease weakly.
+
+## Method
+
+Measured December 10, 2026, on an idle Linux x86-64 machine with six logical processors reporting Intel Core i7-7700 at 3.60 GHz. PHP 8.4.28, CLI OPcache enabled, JIT disabled, each process pinned to one core.
+
+- Before: components `9d956ec46`, running this revision's `benchmark.php`.
+- After: the same code with the changes above.
+- Both worktrees had independent installs with equal dependency versions.
+
+```shell
+taskset -c 2 php -d opcache.enable_cli=1 -d opcache.jit=disable tests/Benchmarks/Database/benchmark.php --samples=1 --concurrency=1 --queries=0 --held-objects=N
+```
+
+Each process measured one sample of 10,000 requests that resolve the connection and end. Each figure is the median of five processes per revision, seven with no held objects, alternating which revision ran first.
+
+## Results
+
+| Held objects | Time per request, before → after | Change | Range before / after | Collector runs | Collector time | Peak heap |
+| ---: | --- | ---: | --- | --- | --- | --- |
+| 0 | 22.93 → 22.64 µs | −1.3% | 22.45–27.53 / 22.42–23.57 | 5 → 0 | 6.5 ms → 0 | 11.7 → 7.9 MB |
+| 100,000 | 31.71 → 22.88 µs | −27.9% | 31.19–32.90 / 22.29–24.33 | 5 → 0 | 92.8 ms → 0 | 98.7 → 94.3 MB |
+| 1,000,000 | 105.08 → 22.71 µs | −78.4% | 103.50–106.55 / 22.28–23.84 | 5 → 0 | 823.1 ms → 0 | 876.8 → 865.1 MB |
+
+Collector time is the total for the sample's 10,000 requests. Before, the collector freed 49,825 objects per sample, five per request; after, none.
+
+With nothing held, the time per request is level: the ranges overlap. The gain is the collector run that no longer happens. Its cost grows with what the worker holds, because a run walks everything its garbage can reach, and a dead connection reached the container.
+
+Counted per request through the HTTP kernel, with the collector off for 500 requests and then run once: a plain, session, validation, view and cache request left it nothing before or after. A select, a model query, an eager load and a transaction each left five objects before and none after.

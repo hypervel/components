@@ -14,6 +14,7 @@ use Hypervel\Database\PdoConnection;
 use LogicException;
 use PDO;
 use Throwable;
+use WeakReference;
 
 /**
  * Keep a caller's logical connection stable while its physical sessions are pooled.
@@ -24,17 +25,21 @@ use Throwable;
  */
 class ConnectionLease implements NonCopyableContext
 {
+    protected const string UNAVAILABLE_MESSAGE = 'This database connection is no longer available because the coroutine or task that resolved it has finished or failed to set it up. Resolve the connection where you use it.';
+
     public readonly Connection $connection;
 
     protected ?PooledConnection $pooledConnection;
 
     protected bool $ended = false;
 
-    /** @var null|Closure(): PDO */
-    protected readonly ?Closure $pdoResolver;
+    protected bool $hasReadPdo = false;
 
     /** @var null|Closure(): PDO */
-    protected readonly ?Closure $readPdoResolver;
+    protected ?Closure $pdoResolver = null;
+
+    /** @var null|Closure(): PDO */
+    protected ?Closure $readPdoResolver = null;
 
     /**
      * Create a logical connection from its initially borrowed physical session.
@@ -48,19 +53,24 @@ class ConnectionLease implements NonCopyableContext
         $this->pooledConnection = $pooledConnection;
 
         if ($physicalConnection instanceof LeasableConnection) {
-            $this->pdoResolver = null;
-            $this->readPdoResolver = null;
-            $this->connection = $physicalConnection->newLeasedConnection($this->resolvePhysicalConnection(...));
+            // The driver keeps this closure for the life of its connection, so it must not
+            // hold the lease: the two would then only be freed by the cycle collector.
+            $lease = WeakReference::create($this);
+            $this->connection = $physicalConnection->newLeasedConnection(
+                static fn (): Connection&LeasableConnection => ($lease->get() ?? throw new LogicException(self::UNAVAILABLE_MESSAGE))->resolvePhysicalConnection()
+            );
         } else {
             /** @var PdoConnection $physicalConnection */
-            $this->pdoResolver = fn (): PDO => $this->resolvePdo();
-            $this->readPdoResolver = $physicalConnection->getRawReadPdo() !== null
-                ? fn (): PDO => $this->resolvePdo(read: true)
-                : null;
-            $connection = $factory->makeWithPdoResolvers(
+            $pdo = $physicalConnection->getRawPdo();
+            $readPdo = $physicalConnection->getRawReadPdo();
+            $this->hasReadPdo = $readPdo !== null;
+
+            // A connected slot's handles go straight to the factory, so the resolvers are
+            // only built when the connection has to borrow a session again.
+            $connection = $factory->makeWithPdo(
                 $physicalConnection->getConfig(),
-                $this->pdoResolver,
-                $this->readPdoResolver,
+                $pdo instanceof PDO ? $pdo : $this->pdoResolver(),
+                $readPdo instanceof PDO ? $readPdo : $this->readPdoResolver(),
             );
             $connection->attachPdoResources($physicalConnection);
             $this->connection = $connection;
@@ -71,13 +81,35 @@ class ConnectionLease implements NonCopyableContext
     }
 
     /**
+     * Get the resolver that borrows a session for the write handle.
+     *
+     * @return Closure(): PDO
+     */
+    protected function pdoResolver(): Closure
+    {
+        return $this->pdoResolver ??= fn (): PDO => $this->resolvePdo();
+    }
+
+    /**
+     * Get the resolver that borrows a session for the read handle, when the connection has one.
+     *
+     * @return null|Closure(): PDO
+     */
+    protected function readPdoResolver(): ?Closure
+    {
+        return $this->hasReadPdo
+            ? $this->readPdoResolver ??= fn (): PDO => $this->resolvePdo(read: true)
+            : null;
+    }
+
+    /**
      * Get the held pooled connection, borrowing one when the session was returned early.
      */
     protected function heldPooledConnection(): PooledConnection
     {
         if ($this->pooledConnection === null) {
             if ($this->ended) {
-                throw new LogicException('This database connection is no longer available because the coroutine or task that resolved it has finished or failed to set it up. Resolve the connection where you use it.');
+                throw new LogicException(self::UNAVAILABLE_MESSAGE);
             }
 
             /** @var PooledConnection $pooledConnection */
@@ -153,14 +185,14 @@ class ConnectionLease implements NonCopyableContext
         $this->connection->disconnect();
         $this->pooledConnection?->reconnect();
 
-        if ($this->pdoResolver !== null) {
-            /** @var PdoConnection $connection */
-            $connection = $this->connection;
-            $connection->setPdo($this->pdoResolver)->setReadPdo($this->readPdoResolver);
-            $connection->getPdo();
-        } else {
+        if ($this->connection instanceof LeasableConnection) {
             // Announce the replacement while failed listener queries are still guarded against another reconnect.
             $this->resolvePhysicalConnection();
+        } else {
+            /** @var PdoConnection $connection */
+            $connection = $this->connection;
+            $connection->setPdo($this->pdoResolver())->setReadPdo($this->readPdoResolver());
+            $connection->getPdo();
         }
 
         return $this->connection;
@@ -187,7 +219,12 @@ class ConnectionLease implements NonCopyableContext
     public function release(): void
     {
         $this->ended = true;
-        $this->pooledConnection?->release();
+
+        if ($this->pooledConnection === null) {
+            $this->endConnection();
+        } else {
+            $this->pooledConnection->release();
+        }
     }
 
     /**
@@ -196,7 +233,12 @@ class ConnectionLease implements NonCopyableContext
     public function discard(): void
     {
         $this->ended = true;
-        $this->pooledConnection?->discard();
+
+        if ($this->pooledConnection === null) {
+            $this->endConnection();
+        } else {
+            $this->pooledConnection->discard();
+        }
     }
 
     /**
@@ -215,11 +257,29 @@ class ConnectionLease implements NonCopyableContext
         $this->pooledConnection = null;
         $this->connection->detachLeasedResources();
 
-        if ($this->pdoResolver !== null) {
+        if ($this->ended) {
+            $this->endConnection();
+        } elseif (! $this->connection instanceof LeasableConnection) {
             /** @var PdoConnection $connection */
             $connection = $this->connection;
-            $connection->detachPdoResources($this->pdoResolver, $this->readPdoResolver);
+            $connection->detachPdoResources($this->pdoResolver(), $this->readPdoResolver());
         }
+    }
+
+    /**
+     * Leave nothing on the ended connection that reaches this lease.
+     *
+     * The two are then freed as soon as their coroutine drops them. A reference cycle
+     * would wait for PHP's cycle collector, whose every run walks the whole container.
+     */
+    protected function endConnection(): void
+    {
+        // It captures nothing, so one closure serves every ended connection.
+        static $unavailable = static fn (): never => throw new LogicException(self::UNAVAILABLE_MESSAGE);
+
+        $this->pdoResolver = null;
+        $this->readPdoResolver = null;
+        $this->connection->endLease($unavailable);
     }
 
     /**

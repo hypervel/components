@@ -74,15 +74,15 @@ class ConnectionFactory
     }
 
     /**
-     * Create a logical connection from selected endpoint configuration and PDO resolvers.
+     * Create a logical connection from selected endpoint configuration and its PDO handles or resolvers.
      *
      * @param array<string, mixed> $config
-     * @param Closure(): PDO $pdo
-     * @param null|Closure(): PDO $readPdo
+     * @param (Closure(): PDO)|PDO $pdo
+     * @param null|(Closure(): PDO)|PDO $readPdo
      *
      * @internal
      */
-    public function makeWithPdoResolvers(array $config, Closure $pdo, ?Closure $readPdo = null): PdoConnection
+    public function makeWithPdo(array $config, PDO|Closure $pdo, PDO|Closure|null $readPdo = null): PdoConnection
     {
         return $this->createConnection(
             $config['driver'],

@@ -533,6 +533,21 @@ class PdoConnection extends Connection
     }
 
     /**
+     * Drop what holds the connection in a reference cycle once its lease has ended.
+     *
+     * @param Closure(): never $unavailable
+     *
+     * @internal
+     */
+    public function endLease(Closure $unavailable): void
+    {
+        // Reads fall back to the write resolver, so the read handle is only dropped.
+        $this->detachPdoResources($unavailable, null);
+
+        parent::endLease($unavailable);
+    }
+
+    /**
      * Synchronize the desired state for a physical database session.
      */
     protected function synchronizeSession(bool $read): PDO
@@ -949,7 +964,7 @@ class PdoConnection extends Connection
     protected function createSavepoint(): void
     {
         $this->resolvePdo()->exec(
-            $this->queryGrammar->compileSavepoint('trans' . ($this->transactions + 1))
+            $this->getQueryGrammar()->compileSavepoint('trans' . ($this->transactions + 1))
         );
     }
 
@@ -988,9 +1003,9 @@ class PdoConnection extends Connection
                 if ($pdo->inTransaction()) {
                     $pdo->rollBack();
                 }
-            } elseif ($this->queryGrammar->supportsSavepoints()) {
+            } elseif ($this->getQueryGrammar()->supportsSavepoints()) {
                 $pdo->exec(
-                    $this->queryGrammar->compileSavepointRollBack('trans' . ($toLevel + 1))
+                    $this->getQueryGrammar()->compileSavepointRollBack('trans' . ($toLevel + 1))
                 );
             }
         } catch (Throwable $exception) {

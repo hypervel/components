@@ -71,6 +71,8 @@ use Throwable;
 use WeakReference;
 
 use function error_reporting;
+use function gc_disable;
+use function gc_enable;
 use function Hypervel\Coroutine\parallel;
 use function in_array;
 use function restore_error_handler;
@@ -874,6 +876,54 @@ class DatabaseConnectionLeaseTest extends TestCase
         $this->assertSame(1, $this->app->make(PoolManager::class)->pool('insert_id_leases')->getIdleCount());
         $connection->insert('insert into records default values');
         $this->assertSame('2', $connection->getLastInsertId());
+    }
+
+    public function testAReadEndpointConnectedByOneOwnerServesTheNext(): void
+    {
+        $read = static fn (): PDO => DB::connection('physical_leases')->getReadPdo();
+
+        [$first] = parallel([$read]);
+        [$second] = parallel([$read]);
+
+        $this->assertSame($first, $second);
+    }
+
+    public function testAnEndedReadWriteConnectionIsFreedWithoutTheCycleCollector(): void
+    {
+        gc_disable();
+
+        try {
+            [$reference] = parallel([static function (): WeakReference {
+                $connection = DB::connection('physical_leases');
+                $connection->getPdo();
+                $connection->getReadPdo();
+
+                return WeakReference::create($connection);
+            }]);
+
+            $this->assertNull($reference->get());
+        } finally {
+            gc_enable();
+        }
+    }
+
+    public function testAnEndedReadWriteConnectionCannotReadAgain(): void
+    {
+        [$connection] = parallel([static function (): Connection {
+            $connection = DB::connection('physical_leases');
+            $connection->getReadPdo();
+
+            return $connection;
+        }]);
+
+        try {
+            $connection->getReadPdo();
+            $this->fail('Expected the finished connection owner to reject a read.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('coroutine or task that resolved it has finished', $exception->getMessage());
+        }
+
+        $this->assertSame(0, $this->app->make(PoolManager::class)->pool('physical_leases')->getBorrowedCount());
     }
 
     public function testReadWriteRolesAndStickyRoutingSurviveEarlyRelease(): void
