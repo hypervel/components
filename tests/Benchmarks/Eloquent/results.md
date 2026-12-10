@@ -1,6 +1,6 @@
 # Eloquent measurements
 
-Two changes are measured here: one serialization pass per collection, and a shorter per-row loop when the rows of a query are hydrated.
+Three changes are measured here: one serialization pass per collection, a shorter per-row loop when the rows of a query are hydrated, and relation keys gathered in one loop.
 
 ## Serialization pass
 
@@ -48,6 +48,8 @@ Microseconds per conversion. Bytes are the peak heap one conversion adds.
 | `collection-json-100` | 1,230.4 | 439.1 | −64.3% | 1,219.4–1,264.9 / 430.4–442.1 | 128,928 → 85,008 |
 | `model-to-array` | 11.64 | 11.65 | 0.0% | 11.39–11.91 / 11.41–12.15 | 2,872 → 2,104 |
 | `model-to-array-plain` | 4.21 | 4.05 | −3.9% | 4.10–4.27 / 3.93–4.28 | 1,624 → 1,240 |
+
+A collection of two models is the smallest that starts a pass. Measured afterwards the same way, with the later changes on this branch also in place: `collection-to-array-2` 26.81 → 22.45 µs, −16.3% (ranges 26.12–30.26 / 21.93–23.27, bytes 4,736 → 5,256).
 
 Reuse of shared related models, measured on its own by switching it off (median of five processes each): with reuse off, the shared and the unshared 100-chirp cases take the same time. Reuse makes the shared case 53% faster. It costs the unshared case about 6%: 0.15 µs per parent to look up the pass and 0.35 µs per related model to keep its array. Keeping the arrays in a `WeakMap` and in arrays keyed by object id measured the same.
 
@@ -97,6 +99,8 @@ Microseconds per call. A call hydrates the rows through one query builder, as a 
 
 A row costs 1.16 µs before and 0.25 µs after. Removing one step at a time from the old loop (median of five processes each) puts 0.69 µs on the `retrieved` event call, 0.16 µs on `setRawAttributes()` and 0.03 µs on `setConnection()`.
 
+Two rows are the smallest batch. Measured afterwards the same way: `hydrate-2` 14.50 → 12.53 µs, −13.6% (ranges 14.11–15.63 / 12.41–13.38, 4,152 bytes both).
+
 One row is built on its own and does not use this path, so `hydrate-1` is level: its ranges overlap. The serialization scenarios run none of the changed code and read within 3% either way, each with overlapping ranges.
 
 #### Request level
@@ -109,3 +113,36 @@ One row is built on its own and does not use this path, so `hydrate-1` is level:
 | p95 at 50 requests per second | 6.15 ms (5.65–6.40) | 6.15 ms (5.48–6.21) | level |
 
 Every trial after is faster than every trial before. A page of this workload hydrates 60 rows, so the request gains less than the micro scenarios.
+
+## Relation keys
+
+Gathering the keys of an eager load is 50% to 95% faster, and its cost no longer grows with the square of the number of parents.
+
+### What changed
+
+- `Relation::getKeys()`, which has-one, has-many, many-to-many and through relations use for an eager load, reads each parent's key in one loop. Integer and string keys are deduplicated through array lookups. Before, each key was compared with every key kept so far, through four intermediate collections.
+- The result is the same array: each key once, compared strictly, under the position of its first model, in sorted order.
+
+### Method
+
+- Before: components `f832c3022`.
+- After: the same code with the change above.
+- The machine, the PHP build and the micro method are the ones above.
+- No request-level run: the chirps workload eager loads a `belongsTo` relation, which gathers its keys elsewhere.
+
+### Results
+
+Microseconds per call. A call gathers the keys of that many parents, each with its own key, newest first.
+
+| Scenario | Before | After | Change | Range before / after | Bytes before → after |
+| --- | ---: | ---: | ---: | --- | --- |
+| `relation-keys-15` | 9.21 | 3.82 | −58.6% | 9.03–9.35 / 3.74–3.85 | 3,680 → 1,744 |
+| `relation-keys-100` | 53.1 | 24.6 | −53.7% | 52.2–54.7 / 24.2–24.9 | 13,552 → 19,088 |
+| `relation-keys-1000` | 1,079.5 | 283.8 | −73.7% | 1,057.5–1,099.3 / 281.0–288.3 | 82,160 → 102,544 |
+| `relation-keys-10000` | 66,770.5 | 4,946.1 | −92.6% | 66,316.4–68,147.8 / 4,667.0–5,064.1 | 1,188,080 → 1,577,104 |
+| `relation-keys-string-15` | 9.67 | 3.94 | −59.2% | 9.50–9.81 / 3.90–4.03 | 3,680 → 1,744 |
+| `relation-keys-string-100` | 78.2 | 39.0 | −50.2% | 77.7–78.8 / 38.2–40.4 | 13,552 → 19,088 |
+| `relation-keys-string-1000` | 2,570.0 | 553.0 | −78.5% | 2,511.9–2,603.4 / 544.1–558.0 | 82,160 → 102,544 |
+| `relation-keys-string-10000` | 195,323.6 | 8,938.7 | −95.4% | 193,160.6–196,606.5 / 8,587.1–9,251.2 | 1,188,080 → 1,577,104 |
+
+From 100 keys up, the peak heap of a call is 25% to 41% higher: the lookup array is held beside the result until the call returns, 0.39 MB more for 10,000 parents.

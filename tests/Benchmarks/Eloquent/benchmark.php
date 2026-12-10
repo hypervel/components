@@ -5,6 +5,7 @@ declare(strict_types=1);
 
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Collection;
+use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Http\Request;
@@ -15,6 +16,7 @@ use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Author;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Chirp;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\ObservedChirp;
 use Hypervel\Tests\Benchmarks\MicroBenchmark;
+use Swoole\Runtime;
 
 use function Hypervel\Coroutine\run;
 
@@ -116,13 +118,57 @@ try {
     ObservedChirp::retrieved(static function (ObservedChirp $chirp): void {
     });
 
+    // Whole queries. Inside a coroutine Swoole runs each SQLite step on its thread pool, about 9 µs a row,
+    // which would bury what the framework itself costs, so that hook is off while these run.
+    $query = static fn (int $count): Closure => static function (int $operations) use ($count): void {
+        $flags = Runtime::getHookFlags();
+        Runtime::setHookFlags($flags & ~SWOOLE_HOOK_PDO_SQLITE);
+
+        try {
+            for ($index = 0; $index < $operations; ++$index) {
+                Chirp::query()->orderByDesc('id')->limit($count)->get();
+            }
+        } finally {
+            Runtime::setHookFlags($flags);
+        }
+    };
+
+    // The keys a hasMany eager load asks for: one per parent, in the order a page sorted by newest first gives.
+    $relationKeys = static fn (string $key, int $count): Closure => static function (int $operations) use (&$fixtures, $key, $count): void {
+        [$gather, $authors] = $fixtures["keys-{$key}-{$count}"] ??= [
+            Closure::bind(fn (array $models): array => $this->getKeys($models, $key), (new Author)->chirps(), Relation::class),
+            array_map(
+                static fn (int $id): Author => (new Author)->forceFill(['id' => $id, 'uuid' => substr_replace(md5((string) $id), '-', 8, 0)]),
+                range($count, 1),
+            ),
+        ];
+
+        for ($index = 0; $index < $operations; ++$index) {
+            $gather($authors);
+        }
+    };
+
     MicroBenchmark::run([
+        'query-1' => $query(1),
+        'query-15' => $query(15),
+        'query-100' => $query(100),
+        'query-200' => $query(200),
         // One row is built on its own, as find() and first() do.
         'hydrate-1' => $hydrate(Chirp::class, 1),
+        'hydrate-2' => $hydrate(Chirp::class, 2),
         'hydrate-15' => $hydrate(Chirp::class, 15),
         'hydrate-100' => $hydrate(Chirp::class, 100),
         'hydrate-1000' => $hydrate(Chirp::class, 1000),
         'hydrate-listener-100' => $hydrate(ObservedChirp::class, 100),
+        'relation-keys-15' => $relationKeys('id', 15),
+        'relation-keys-100' => $relationKeys('id', 100),
+        'relation-keys-1000' => $relationKeys('id', 1000),
+        'relation-keys-10000' => $relationKeys('id', 10000),
+        'relation-keys-string-15' => $relationKeys('uuid', 15),
+        'relation-keys-string-100' => $relationKeys('uuid', 100),
+        'relation-keys-string-1000' => $relationKeys('uuid', 1000),
+        'relation-keys-string-10000' => $relationKeys('uuid', 10000),
+        'collection-to-array-2' => $toArray(2, true),
         'collection-to-array-15' => $toArray(15, true),
         'collection-to-array-100' => $toArray(100, true),
         'collection-to-array-plain-100' => $toArray(100, false),

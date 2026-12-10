@@ -1,6 +1,6 @@
 # Eloquent benchmarks
 
-This developer-only harness times how Eloquent builds models from the rows of a query, and how it turns models into arrays and JSON: collections, their related models, resource collections and single models. It shows what a change to hydration or serialization costs or saves for each of those shapes. It is not an application command or part of the PHPUnit suite.
+This developer-only harness times how Eloquent runs a query and builds models from its rows, how it gathers the keys of an eager load, and how it turns models into arrays and JSON: collections, their related models, resource collections and single models. It shows what a change to any of those costs or saves for each shape. It is not an application command or part of the PHPUnit suite.
 
 See [recorded measurements](results.md).
 
@@ -11,7 +11,7 @@ php -d opcache.enable_cli=1 -d opcache.jit=disable tests/Benchmarks/Eloquent/ben
 php -d opcache.enable_cli=1 -d opcache.jit=disable tests/Benchmarks/Eloquent/benchmark.php --scenarios=collection-to-array-100,model-to-array --json
 ```
 
-The script creates a temporary SQLite database with 10 authors and 200 chirps, the data of the public chirps workload, and removes it when it finishes. Models and rows are prepared once per scenario, before timing starts, so only the hydration or the conversion is timed.
+The script creates a temporary SQLite database with 10 authors and 200 chirps, the data of the public chirps workload, and removes it when it finishes. Models and rows are prepared once per scenario, before timing starts, so only the hydration, the key gathering or the conversion is timed. The `query-*` scenarios time whole queries.
 
 `--scenarios` accepts comma-separated names. `--samples` sets the number of timed samples (default 7) and `--sample-ms` their length (default 200); `--operations` fixes the loop count instead. The table shows nanoseconds per call (median, minimum and maximum of the samples) and the peak heap one call adds. `--json` prints the same figures as JSON.
 
@@ -19,9 +19,12 @@ The script creates a temporary SQLite database with 10 authors and 200 chirps, t
 
 | Scenarios | Purpose |
 |---|---|
-| `hydrate-1`, `hydrate-15`, `hydrate-100`, `hydrate-1000` | `hydrate()` on one query builder for that many rows; one row is built on its own, as `find()` does |
+| `query-1`, `query-15`, `query-100`, `query-200` | A whole `get()` of that many chirps. Swoole's SQLite hook is off while they run: inside a coroutine it sends every row step to a thread pool, which would bury the framework's own cost |
+| `hydrate-1`, `hydrate-2`, `hydrate-15`, `hydrate-100`, `hydrate-1000` | `hydrate()` on one query builder for that many rows; one row is built on its own, as `find()` does |
 | `hydrate-listener-100` | The same for a model with a `retrieved` listener |
-| `collection-to-array-15`, `collection-to-array-100` | `toArray()` on chirps that share ten eager-loaded authors, as a page of results does |
+| `relation-keys-15` to `relation-keys-10000` | The keys a `hasMany` eager load gathers from that many parents, each with its own integer key |
+| `relation-keys-string-15` to `relation-keys-string-10000` | The same with string keys |
+| `collection-to-array-2`, `collection-to-array-15`, `collection-to-array-100` | `toArray()` on chirps that share ten eager-loaded authors, as a page of results does |
 | `collection-to-array-plain-100` | The same without relations |
 | `collection-to-array-unshared-100` | Every chirp holds its own author instance, so nothing can be reused |
 | `collection-to-array-nested` | Ten authors, each with a collection of twenty chirps |

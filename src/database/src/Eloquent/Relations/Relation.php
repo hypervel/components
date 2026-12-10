@@ -29,12 +29,15 @@ use function array_combine;
 use function array_is_list;
 use function array_map;
 use function array_search;
+use function asort;
 use function count;
 use function explode;
 use function get_class;
 use function in_array;
 use function is_array;
+use function is_int;
 use function is_null;
+use function is_string;
 
 /**
  * @template TRelatedModel of Model
@@ -402,9 +405,35 @@ abstract class Relation implements BuilderContract
      */
     protected function getKeys(array $models, ?string $key = null): array
     {
-        return (new BaseCollection($models))->map(function ($value) use ($key) {
-            return $key ? $value->getAttribute($key) : $value->getKey();
-        })->values()->unique(null, true)->sort()->all();
+        $keys = $integers = $strings = $others = [];
+        $position = 0;
+
+        // Unlike Laravel, integer and string keys are deduplicated through array lookups, so the cost
+        // does not grow with the square of the model count. Each key keeps the position of its first model.
+        foreach ($models as $model) {
+            $value = $key ? $model->getAttribute($key) : $model->getKey();
+
+            if (is_int($value)) {
+                if (! isset($integers[$value])) {
+                    $integers[$value] = true;
+                    $keys[$position] = $value;
+                }
+            } elseif (is_string($value)) {
+                if (! isset($strings[$value])) {
+                    $strings[$value] = true;
+                    $keys[$position] = $value;
+                }
+            } elseif (! in_array($value, $others, true)) {
+                $others[] = $value;
+                $keys[$position] = $value;
+            }
+
+            ++$position;
+        }
+
+        asort($keys, SORT_REGULAR);
+
+        return $keys;
     }
 
     /**
