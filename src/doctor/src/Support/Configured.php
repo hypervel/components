@@ -30,6 +30,8 @@ final class Configured
 
     /**
      * Get a configuration record, treating malformed records as missing during diagnostics.
+     *
+     * @return null|array<array-key, mixed>
      */
     public static function array(string $key): ?array
     {

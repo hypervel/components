@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Wayfinder;
 
+use Hypervel\Contracts\Routing\UrlRoutable;
 use Hypervel\Database\Eloquent\Model;
 use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\UnionTypeNode;
@@ -26,10 +27,13 @@ use function strtolower;
 
 class BindingResolver
 {
+    /** @var array<string, UrlRoutable> */
     protected static array $booted = [];
 
+    /** @var array<class-string<Model>, list<array{name: string, type_name: string, ...}>> */
     protected static array $columns = [];
 
+    /** @var array<class-string<Model>, array<string, string[]>> */
     protected static array $docBlocks = [];
 
     protected static bool $skipDatabase = false;
@@ -106,6 +110,8 @@ class BindingResolver
 
     /**
      * Return column metadata for the model.
+     *
+     * @return list<array{name: string, type_name: string, ...}>
      */
     protected static function getColumns(Model $model): array
     {

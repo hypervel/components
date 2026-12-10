@@ -325,6 +325,7 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
     /**
      * Parse the incoming Artisan command and its input.
      *
+     * @param array<array-key, mixed> $parameters
      * @return array{?string, ArrayInput|StringInput}
      */
     protected function parseCommand(string|SymfonyCommand $command, array $parameters): array

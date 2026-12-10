@@ -13,6 +13,8 @@ class AskWithCompletion extends Component
 {
     /**
      * Render the component using the given arguments.
+     *
+     * @param callable|iterable<mixed, string> $choices
      */
     public function render(string $question, iterable|callable $choices, ?string $default = null): mixed
     {

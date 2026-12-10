@@ -82,6 +82,7 @@ class GenerateCommand extends Command
 
     private ?string $forcedScheme = null;
 
+    /** @var array<string, array<string, null|bool|float|int|string>> */
     private array $urlDefaults = [];
 
     private string $pathDirectory = 'actions';

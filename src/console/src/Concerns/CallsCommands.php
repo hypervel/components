@@ -23,6 +23,8 @@ trait CallsCommands
 
     /**
      * Call another console command.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public function call(SymfonyCommand|string $command, array $arguments = []): int
     {
@@ -31,6 +33,8 @@ trait CallsCommands
 
     /**
      * Call another console command without output.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public function callSilent(SymfonyCommand|string $command, array $arguments = []): int
     {
@@ -39,6 +43,8 @@ trait CallsCommands
 
     /**
      * Call another console command without output.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public function callSilently(SymfonyCommand|string $command, array $arguments = []): int
     {
@@ -47,6 +53,8 @@ trait CallsCommands
 
     /**
      * Run the given console command.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     protected function runCommand(SymfonyCommand|string $command, array $arguments, OutputInterface $output): int
     {
@@ -65,6 +73,8 @@ trait CallsCommands
 
     /**
      * Create an input instance from the given arguments.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     protected function createInputFromArguments(array $arguments): ArrayInput
     {

@@ -243,6 +243,8 @@ class ScheduleRunCommand extends Command
 
     /**
      * Run the given repeating events for the remainder of the current minute.
+     *
+     * @param Collection<int, Event> $events
      */
     protected function repeatEvents(Collection $events): void
     {
@@ -297,6 +299,8 @@ class ScheduleRunCommand extends Command
 
     /**
      * Evaluate and run the scheduled events for the given time.
+     *
+     * @param Collection<int, Event> $events
      */
     protected function runEvents(Collection $events, CarbonInterface $startedAt): void
     {

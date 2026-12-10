@@ -99,6 +99,8 @@ class ScheduleListCommand extends Command
 
     /**
      * Render the scheduled tasks information as JSON.
+     *
+     * @param Collection<int, Event> $events
      */
     protected function displayJson(Collection $events, DateTimeZone $timezone): void
     {
@@ -146,6 +148,8 @@ class ScheduleListCommand extends Command
 
     /**
      * Render the scheduled tasks information formatted for the CLI.
+     *
+     * @param Collection<int, Event> $events
      */
     protected function displayForCli(Collection $events, DateTimeZone $timezone): void
     {
@@ -167,6 +171,7 @@ class ScheduleListCommand extends Command
     /**
      * Get the spacing to be used on each event row.
      *
+     * @param Collection<int, Event> $events
      * @return array<int, int>
      */
     private function getCronExpressionSpacing(Collection $events): array
@@ -178,6 +183,8 @@ class ScheduleListCommand extends Command
 
     /**
      * Get the spacing to be used on each event row.
+     *
+     * @param Collection<int, Event> $events
      */
     private function getRepeatExpressionSpacing(Collection $events): int
     {
@@ -185,7 +192,10 @@ class ScheduleListCommand extends Command
     }
 
     /**
-     * List the given even in the console.
+     * List the given event in the console.
+     *
+     * @param array<int, int> $expressionSpacing
+     * @return array{string, string}
      */
     private function listEvent(Event $event, int $terminalWidth, array $expressionSpacing, int $repeatExpressionSpacing, DateTimeZone $timezone): array
     {
@@ -262,6 +272,9 @@ class ScheduleListCommand extends Command
 
     /**
      * Sort the events by due date if option set.
+     *
+     * @param Collection<int, Event> $events
+     * @return Collection<int, Event>
      */
     private function sortEvents(Collection $events, DateTimeZone $timezone): Collection
     {
@@ -272,6 +285,8 @@ class ScheduleListCommand extends Command
 
     /**
      * Render the scheduled tasks information.
+     *
+     * @param Collection<int, Event> $events
      */
     protected function display(Collection $events, DateTimeZone $timezone): void
     {

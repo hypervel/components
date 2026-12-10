@@ -583,6 +583,28 @@ class CommandTest extends TestCase
         $this->assertSame(['option-1', 'option-2'], $answer);
     }
 
+    public function testChoiceReturnsNonStringListValue(): void
+    {
+        $command = new CommandTestStubCommand;
+        $command->setOutput($this->outputStyleWithAnswer('4'));
+
+        $answer = $command->choice('Pick a number', [1, 2, 4, 8]);
+
+        $this->assertSame(4, $answer);
+    }
+
+    public function testChoiceReturnsNullWhenNonInteractiveWithoutDefault(): void
+    {
+        $input = new ArrayInput([]);
+        $input->setInteractive(false);
+
+        $command = new CommandTestStubCommand;
+        $command->setOutput(new OutputStyle($input, new NullOutput));
+
+        $this->assertNull($command->choice('Pick one', ['a', 'b']));
+        $this->assertNull($command->choice('Pick many', ['a', 'b'], null, null, true));
+    }
+
     public function testSignatureAttributeCanSetAliases(): void
     {
         $command = new SignatureWithAliasesCommand;

@@ -90,11 +90,15 @@ class Event
 
     /**
      * The array of callbacks to be run before the event is started.
+     *
+     * @var array<int, Closure>
      */
     protected array $beforeCallbacks = [];
 
     /**
      * The array of callbacks to be run after the event is finished.
+     *
+     * @var array<int, Closure>
      */
     protected array $afterCallbacks = [];
 

@@ -9,8 +9,6 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Support\Attributes\Unsupported;
-use Hypervel\Support\Reflector;
-use InvalidArgumentException;
 use LogicException;
 use RuntimeException;
 use Throwable;
@@ -36,25 +34,19 @@ class CallbackEvent extends Event
 
     /**
      * The parameters to pass to the method.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $parameters;
 
     /**
      * Create a new event instance.
      *
-     * @param callable|string $callback
+     * @param array<array-key, mixed> $parameters
      * @param null|DateTimeZone|string $timezone
-     *
-     * @throws InvalidArgumentException
      */
-    public function __construct(EventMutex $mutex, $callback, array $parameters = [], $timezone = null)
+    public function __construct(EventMutex $mutex, callable|string $callback, array $parameters = [], $timezone = null)
     {
-        if (! is_string($callback) && ! Reflector::isCallable($callback)) {
-            throw new InvalidArgumentException(
-                'Invalid scheduled callback event. Must be a string or callable.'
-            );
-        }
-
         $this->mutex = $mutex;
         $this->callback = $callback;
         $this->parameters = $parameters;

@@ -16,9 +16,9 @@ use function ucfirst;
 /**
  * @method void alert(string $string, int $verbosity = OutputInterface::VERBOSITY_NORMAL)
  * @method mixed ask(string $question, ?string $default = null, bool $multiline = false)
- * @method mixed askWithCompletion(string $question, iterable|callable $choices, ?string $default = null)
- * @method void bulletList(array $elements, int $verbosity = OutputInterface::VERBOSITY_NORMAL)
- * @method mixed choice(string $question, array $choices, mixed $default = null, ?int $attempts = null, bool $multiple = false)
+ * @method mixed askWithCompletion(string $question, callable|iterable<mixed, string> $choices, ?string $default = null)
+ * @method void bulletList(array<int, string> $elements, int $verbosity = OutputInterface::VERBOSITY_NORMAL)
+ * @method mixed choice(string $question, array<array-key, string> $choices, mixed $default = null, ?int $attempts = null, bool $multiple = false)
  * @method bool confirm(string $question, bool $default = false)
  * @method void info(string $string, int $verbosity = OutputInterface::VERBOSITY_NORMAL)
  * @method void success(string $string, int $verbosity = OutputInterface::VERBOSITY_NORMAL)
@@ -41,6 +41,8 @@ class Factory
 
     /**
      * Dynamically handle calls into the component instance.
+     *
+     * @param array<array-key, mixed> $parameters
      *
      * @throws InvalidArgumentException
      */

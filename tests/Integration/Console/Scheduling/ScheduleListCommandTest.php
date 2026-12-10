@@ -628,7 +628,8 @@ class FooCall
     {
     }
 
-    public function fooFunction(): void
+    // Static so the pair is callable; upstream's non-static method only passes because the event is never run.
+    public static function fooFunction(): void
     {
     }
 }
