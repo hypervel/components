@@ -2187,7 +2187,7 @@ class SupportCollectionTest extends TestCase
         ], $c->uniqueStrict('id')->all());
     }
 
-    #[DataProvider('collectionClassProvider')]
+    #[DataProvider('uniqueImplementationProvider')]
     public function testUniqueStrictKeepsTheFirstOfEachIdenticalValue(string $collection): void
     {
         $object = new stdClass;
@@ -2196,7 +2196,7 @@ class SupportCollectionTest extends TestCase
         $this->assertSame([0, 1, 4, 6, 8, 9, 10], $c->uniqueStrict()->keys()->all());
     }
 
-    #[DataProvider('collectionClassProvider')]
+    #[DataProvider('uniqueImplementationProvider')]
     public function testUniqueWithCallbackComparesLoosely(string $collection): void
     {
         $cases = [
@@ -2218,6 +2218,20 @@ class SupportCollectionTest extends TestCase
         foreach ($cases as [$items, $kept]) {
             $this->assertSame($kept, (new $collection($items))->unique(fn ($item) => $item)->keys()->all(), json_encode($items));
         }
+    }
+
+    /**
+     * Provide each implementation of unique().
+     *
+     * The eager loop, the lazy one, and Laravel's, which a class that customizes filtering keeps.
+     */
+    public static function uniqueImplementationProvider(): array
+    {
+        return [
+            [Collection::class],
+            [LazyCollection::class],
+            [TestCollectionWithItsOwnFilter::class],
+        ];
     }
 
     public function testUniqueCallsTheMethodsACollectionClassOverrides(): void
@@ -7516,6 +7530,14 @@ class TestCollectionMapIntoObject
 
 class TestCollectionSubclass extends Collection
 {
+}
+
+class TestCollectionWithItsOwnFilter extends Collection
+{
+    public function filter(?callable $callback = null): static
+    {
+        return parent::filter($callback);
+    }
 }
 
 class TestCollectionWithExtraState extends Collection
