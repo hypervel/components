@@ -9,7 +9,7 @@ use Hypervel\Foundation\Support\Providers\EventServiceProvider;
 use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 
-use function array_merge;
+use function array_merge_recursive;
 use function get_class;
 use function is_string;
 use function octdec;
@@ -56,19 +56,17 @@ class EventCacheCommand extends Command
     /**
      * Get all of the events and listeners configured for the application.
      *
-     * @return array<class-string<EventServiceProvider>, array<array-key, array<int, string>>>
+     * @return array<class-string<EventServiceProvider>, array<string, array<int, string>>>
      */
     protected function getEvents(): array
     {
         $events = [];
 
         foreach ($this->hypervel->getProviders(EventServiceProvider::class) as $provider) {
-            $providerEvents = $provider->shouldDiscoverEvents() ? $provider->discoverEvents() : [];
-
-            // array_merge_recursive() renumbers numeric event names, so merge each event's listeners by key.
-            foreach ($provider->listens() as $event => $listeners) {
-                $providerEvents[$event] = array_merge($providerEvents[$event] ?? [], $listeners);
-            }
+            $providerEvents = array_merge_recursive(
+                $provider->shouldDiscoverEvents() ? $provider->discoverEvents() : [],
+                $provider->listens()
+            );
 
             $events[get_class($provider)] = $providerEvents;
         }

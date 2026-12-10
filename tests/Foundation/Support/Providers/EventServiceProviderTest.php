@@ -245,21 +245,6 @@ class EventServiceProviderTest extends TestCase
         Event::assertDispatched('App\Events\CustomEvent');
     }
 
-    public function testRegisterRegistersNumericEventNames(): void
-    {
-        $provider = new class($this->app) extends EventServiceProvider {
-            protected array $listen = [
-                '123' => [
-                    'App\Listeners\NumericEventListener',
-                ],
-            ];
-        };
-
-        $this->app->register($provider);
-
-        $this->assertTrue($this->app->make('events')->hasListeners('123'));
-    }
-
     public function testConfigureEmailVerificationRegistersListenerWhenNotInListen(): void
     {
         $provider = new EventServiceProvider($this->app);

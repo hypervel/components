@@ -184,25 +184,6 @@ class EventListCommandTest extends \Hypervel\Testbench\TestCase
         $this->assertStringNotContainsString('ExampleSubscriberEventName', $output);
     }
 
-    public function testDisplayNumericEventNames(): void
-    {
-        $this->dispatcher->listen('123', ExampleListener::class);
-
-        $this->artisan(EventListCommand::class, ['--event' => '123'])
-            ->assertSuccessful()
-            ->expectsOutputToContain('123')
-            ->expectsOutputToContain('ExampleListener');
-
-        $this->withoutMockingConsoleOutput()->artisan(EventListCommand::class, [
-            '--event' => '123',
-            '--json' => true,
-        ]);
-
-        $decoded = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
-        $this->assertSame('123', $decoded[0]['event']);
-        $this->assertSame([ExampleListener::class], $decoded[0]['listeners']);
-    }
-
     protected function tearDown(): void
     {
         EventListCommand::resolveEventsUsing(null);

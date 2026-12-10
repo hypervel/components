@@ -73,13 +73,13 @@ class EventListCommand extends Command
     /**
      * Display events and their listeners in JSON.
      *
-     * @param Collection<array-key, list<string>> $events
+     * @param Collection<covariant string, list<string>> $events
      */
     protected function displayJson(Collection $events): void
     {
         $data = $events->map(function ($listeners, $event) {
             return [
-                'event' => strip_tags($this->appendEventInterfaces((string) $event)),
+                'event' => strip_tags($this->appendEventInterfaces($event)),
                 'listeners' => (new Collection($listeners))->map(fn ($listener) => strip_tags($listener))->values()->all(),
             ];
         })->values();
@@ -90,14 +90,14 @@ class EventListCommand extends Command
     /**
      * Display the events and their listeners for the CLI.
      *
-     * @param Collection<array-key, list<string>> $events
+     * @param Collection<covariant string, list<string>> $events
      */
     protected function displayForCli(Collection $events): void
     {
         $this->newLine();
 
         $events->each(function ($listeners, $event) {
-            $this->components->twoColumnDetail($this->appendEventInterfaces((string) $event));
+            $this->components->twoColumnDetail($this->appendEventInterfaces($event));
             $this->components->bulletList($listeners);
         });
 
@@ -107,7 +107,7 @@ class EventListCommand extends Command
     /**
      * Get all of the events and listeners configured for the application.
      *
-     * @return Collection<array-key, list<string>>
+     * @return Collection<covariant string, list<string>>
      */
     protected function getEvents(): Collection
     {
@@ -123,7 +123,7 @@ class EventListCommand extends Command
     /**
      * Get the event / listeners from the dispatcher object.
      *
-     * @return array<array-key, list<string>>
+     * @return array<string, list<string>>
      */
     protected function getListenersOnDispatcher(): array
     {
@@ -209,8 +209,8 @@ class EventListCommand extends Command
     /**
      * Filter the given events using the provided event name filter.
      *
-     * @param Collection<array-key, list<string>> $events
-     * @return Collection<array-key, list<string>>
+     * @param Collection<covariant string, list<string>> $events
+     * @return Collection<covariant string, list<string>>
      */
     protected function filterEvents(Collection $events): Collection
     {
@@ -219,7 +219,7 @@ class EventListCommand extends Command
         }
 
         return $events->filter(
-            fn ($listeners, $event) => str_contains((string) $event, $eventName)
+            fn ($listeners, $event) => str_contains($event, $eventName)
         );
     }
 
@@ -234,7 +234,7 @@ class EventListCommand extends Command
     /**
      * Get the raw version of event listeners from the event dispatcher.
      *
-     * @return array<array-key, array<int, null|array{class-string|object, string}|object|string>>
+     * @return array<string, array<int, null|array{class-string|object, string}|object|string>>
      *
      * @throws BindingResolutionException
      */
