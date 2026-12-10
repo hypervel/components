@@ -172,22 +172,24 @@ abstract class Component
             return $view;
         }
 
-        $resolver = function ($view) {
-            if ($view instanceof ViewContract) {
-                return $view;
-            }
+        // Unlike Laravel, a resolver closure is built only when render() returns a closure.
+        if ($view instanceof Closure) {
+            return function (array $data = []) use ($view) {
+                $view = $view($data);
 
-            if ($view instanceof RawTemplate) {
-                return $this->createBladeViewFromRawTemplate($view);
-            }
+                if ($view instanceof ViewContract) {
+                    return $view;
+                }
 
-            return $this->extractBladeViewFromString($view);
-        };
-
-        return $view instanceof Closure ? function (array $data = []) use ($view, $resolver) {
-            return $resolver($view($data));
+                return $view instanceof RawTemplate
+                    ? $this->createBladeViewFromRawTemplate($view)
+                    : $this->extractBladeViewFromString($view);
+            };
         }
-        : $resolver($view);
+
+        return $view instanceof RawTemplate
+            ? $this->createBladeViewFromRawTemplate($view)
+            : $this->extractBladeViewFromString($view);
     }
 
     /**
