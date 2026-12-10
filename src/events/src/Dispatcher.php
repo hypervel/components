@@ -337,12 +337,46 @@ class Dispatcher implements DispatcherContract
     }
 
     /**
+     * Determine whether dispatching the given event name is sure to do nothing.
+     *
+     * The answer leaves the payload out: one that broadcasts is always dispatched, which the caller checks.
+     *
+     * @internal
+     */
+    public function ignores(string $eventName): bool
+    {
+        // Covers every receiver dispatch() would call. Its early return gives up on any wildcard or
+        // interface listener; this is asked once for many events, so it matches them against the name.
+        return static::class === self::class
+            && ! isset($this->listeners[$eventName])
+            && ! isset($this->observers[$eventName])
+            && ($this->wildcards === [] || ! $this->hasWildcardListeners($eventName))
+            && ($this->observerWildcards === [] || ! $this->hasWildcardObservers($eventName))
+            && ($this->interfaceListeners === [] || ! $this->hasInterfaceListeners($eventName))
+            && ! $this->shouldDeferEvent($eventName);
+    }
+
+    /**
      * Determine if the given event has any wildcard listeners.
      */
     public function hasWildcardListeners(string $eventName): bool
     {
         // Keep this loop to avoid an extra callback per wildcard.
         foreach ($this->wildcards as $key => $listeners) {
+            if ($key === '*' || preg_match($this->compiledWildcardPatterns[$key], $eventName) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Determine if the given event has any wildcard observers.
+     */
+    protected function hasWildcardObservers(string $eventName): bool
+    {
+        foreach ($this->observerWildcards as $key => $observers) {
             if ($key === '*' || preg_match($this->compiledWildcardPatterns[$key], $eventName) === 1) {
                 return true;
             }
@@ -489,9 +523,9 @@ class Dispatcher implements DispatcherContract
             return null;
         }
 
-        // Unlike Laravel, an event that nothing can receive returns here: a model fires one for each
-        // row it hydrates. Any wildcard or interface listener sends every event down the usual path,
-        // as does a subclass, which may supply listeners of its own.
+        // Unlike Laravel, an event that nothing can receive returns here: a model fires many of them.
+        // Any wildcard or interface listener sends every event down the usual path, as does a subclass,
+        // which may supply listeners of its own. ignores() covers the same receivers and changes with them.
         if (static::class === self::class
             && ! isset($this->listeners[$parsedEvent])
             && ! isset($this->observers[$parsedEvent])

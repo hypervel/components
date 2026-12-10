@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Database\Eloquent\Concerns;
 
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Contracts\Broadcasting\ShouldBroadcast;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Eloquent\Attributes\ObservedBy;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Events\Dispatcher as EventDispatcher;
 use Hypervel\Events\NullDispatcher;
 use Hypervel\Events\QueuedClosure;
 use Hypervel\Support\Arr;
@@ -256,6 +258,31 @@ trait HasEvents
             "eloquent.{$event}: " . static::class,
             $this
         );
+    }
+
+    /**
+     * Determine whether firing the given model event is sure to do nothing.
+     *
+     * Hydration asks this once for a batch of rows and skips the event for each of them.
+     */
+    protected function ignoresModelEvent(string $event): bool
+    {
+        if (! (static::$defaultEventFiring[static::class] ??= static::inheritsModelMethods(['fireModelEvent', 'fireCustomModelEvent', 'filterModelEventResults']))) {
+            return false;
+        }
+
+        if (! isset(static::$dispatcher)) {
+            return true;
+        }
+
+        return (! isset($this->dispatchesEvents[$event])
+            // The dispatcher broadcasts a payload that is a broadcast event, with or without listeners.
+            && ! $this instanceof ShouldBroadcast
+            // A fake or another dispatcher records or handles events in its own way.
+            && static::$dispatcher instanceof EventDispatcher
+            && static::$dispatcher->ignores("eloquent.{$event}: " . static::class))
+            // Asked last: it reads coroutine context, and an event nothing listens to never needs the answer.
+            || static::eventsDisabled();
     }
 
     /**

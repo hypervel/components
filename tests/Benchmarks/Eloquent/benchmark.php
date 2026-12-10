@@ -13,6 +13,7 @@ use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Author;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Chirp;
+use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\ObservedChirp;
 use Hypervel\Tests\Benchmarks\MicroBenchmark;
 
 use function Hypervel\Coroutine\run;
@@ -73,9 +74,9 @@ try {
     });
 
     // Fixtures are read on a scenario's first call, which the harness does not time.
-    $collections = [];
-    $chirps = static function (int $count, bool $withAuthor) use (&$collections): Collection {
-        return $collections[$count . ($withAuthor ? '-author' : '')] ??= Chirp::query()
+    $fixtures = [];
+    $chirps = static function (int $count, bool $withAuthor) use (&$fixtures): Collection {
+        return $fixtures[$count . ($withAuthor ? '-author' : '')] ??= Chirp::query()
             ->when($withAuthor, fn ($query) => $query->with('author'))
             ->orderByDesc('id')
             ->limit($count)
@@ -98,13 +99,36 @@ try {
         }
     };
 
+    // Rows as the query builder returns them, hydrated through one builder as a query does.
+    $hydrate = static function (string $model, int $count) use (&$fixtures): Closure {
+        return static function (int $operations) use (&$fixtures, $model, $count): void {
+            [$query, $rows] = $fixtures["rows-{$model}-{$count}"] ??= [$model::query(), array_map(
+                static fn (int $id): object => (object) ['id' => $id, 'text' => "Chirp {$id}", 'author_id' => ($id - 1) % 10 + 1, 'created_at' => '2026-01-01 00:00:00', 'updated_at' => '2026-01-01 00:00:00'],
+                range(1, $count),
+            )];
+
+            for ($index = 0; $index < $operations; ++$index) {
+                $query->hydrate($rows);
+            }
+        };
+    };
+
+    ObservedChirp::retrieved(static function (ObservedChirp $chirp): void {
+    });
+
     MicroBenchmark::run([
+        // One row is built on its own, as find() and first() do.
+        'hydrate-1' => $hydrate(Chirp::class, 1),
+        'hydrate-15' => $hydrate(Chirp::class, 15),
+        'hydrate-100' => $hydrate(Chirp::class, 100),
+        'hydrate-1000' => $hydrate(Chirp::class, 1000),
+        'hydrate-listener-100' => $hydrate(ObservedChirp::class, 100),
         'collection-to-array-15' => $toArray(15, true),
         'collection-to-array-100' => $toArray(100, true),
         'collection-to-array-plain-100' => $toArray(100, false),
         // Every chirp holds its own author instance, as a hasOne relation gives.
-        'collection-to-array-unshared-100' => static function (int $operations) use (&$collections): void {
-            $collection = $collections['unshared'] ??= Chirp::query()->orderByDesc('id')->limit(100)->get()
+        'collection-to-array-unshared-100' => static function (int $operations) use (&$fixtures): void {
+            $collection = $fixtures['unshared'] ??= Chirp::query()->orderByDesc('id')->limit(100)->get()
                 ->each(fn (Chirp $chirp) => $chirp->setRelation('author', Author::query()->find($chirp->author_id)));
 
             for ($index = 0; $index < $operations; ++$index) {
@@ -112,16 +136,16 @@ try {
             }
         },
         // Ten authors, each with a collection of twenty chirps.
-        'collection-to-array-nested' => static function (int $operations) use (&$collections): void {
-            $collection = $collections['nested'] ??= Author::query()->with('chirps')->get();
+        'collection-to-array-nested' => static function (int $operations) use (&$fixtures): void {
+            $collection = $fixtures['nested'] ??= Author::query()->with('chirps')->get();
 
             for ($index = 0; $index < $operations; ++$index) {
                 $collection->toArray();
             }
         },
         // Every chirp holds an empty child collection, as a hasMany relation without rows gives.
-        'collection-to-array-empty-children-100' => static function (int $operations) use (&$collections): void {
-            $collection = $collections['empty-children'] ??= Chirp::query()->orderByDesc('id')->limit(100)->get()
+        'collection-to-array-empty-children-100' => static function (int $operations) use (&$fixtures): void {
+            $collection = $fixtures['empty-children'] ??= Chirp::query()->orderByDesc('id')->limit(100)->get()
                 ->each(fn (Chirp $chirp) => $chirp->setRelation('replies', new Collection));
 
             for ($index = 0; $index < $operations; ++$index) {
@@ -129,9 +153,8 @@ try {
             }
         },
         // Resources without a toArray() of their own return their model's array.
-        'resource-collection-100' => static function (int $operations) use ($chirps): void {
-            $resources = JsonResource::collection($chirps(100, true));
-            $request = Request::create('/');
+        'resource-collection-100' => static function (int $operations) use ($chirps, &$fixtures): void {
+            [$resources, $request] = $fixtures['resources'] ??= [JsonResource::collection($chirps(100, true)), Request::create('/')];
 
             for ($index = 0; $index < $operations; ++$index) {
                 $resources->resolve($request);

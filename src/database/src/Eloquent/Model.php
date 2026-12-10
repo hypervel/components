@@ -374,6 +374,20 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     protected static array $clonesNewInstances = [];
 
     /**
+     * Whether each class sets a stored row and its connection with the framework's own methods.
+     *
+     * @var array<class-string, bool>
+     */
+    protected static array $defaultRowHydration = [];
+
+    /**
+     * Whether each class fires model events with the framework's own methods.
+     *
+     * @var array<class-string, bool>
+     */
+    protected static array $defaultEventFiring = [];
+
+    /**
      * Whether each class guards recursion with the framework's own methods.
      *
      * @var array<class-string, bool>
@@ -2633,21 +2647,41 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             return null;
         }
 
-        $connection = $this->getConnectionName();
+        $assignsRows = static::$defaultRowHydration[static::class] ??= static::inheritsModelMethods([
+            'setRawAttributes', 'syncOriginal', 'getAttributes', 'mergeAttributesFromCachedCasts',
+            'mergeAttributesFromClassCasts', 'mergeAttributesFromAttributeCasts', 'setConnection',
+        ]);
+        $connection = $assignsRows ? null : $this->getConnectionName();
+        // Whether the event can reach anything is the same for every row, so it is worked out once.
+        $firesRetrieved = ! $prototype->ignoresModelEvent('retrieved');
+
+        if ($preventsLazyLoading && ! $firesRetrieved) {
+            $prototype->preventsLazyLoading = true;
+        }
+
         $models = [];
 
-        // Only construction is replaced by the copy. Each row then goes through the same steps as newFromBuilder().
+        // Each row ends up as newFromBuilder() would leave it. The steps that could not change that are left out.
         foreach ($records as $key => $record) {
             $model = clone $prototype;
 
-            $model->setRawAttributes((array) $record, true);
+            if ($assignsRows) {
+                // The copy already has the connection and empty cast caches, so this is all that
+                // setRawAttributes() and setConnection() would change.
+                $model->attributes = $model->original = (array) $record;
+            } else {
+                $model->setRawAttributes((array) $record, true);
 
-            $model->setConnection($connection);
+                $model->setConnection($connection);
+            }
 
-            $model->fireModelEvent('retrieved', false);
+            if ($firesRetrieved) {
+                $model->fireModelEvent('retrieved', false);
 
-            if ($preventsLazyLoading) {
-                $model->preventsLazyLoading = true;
+                // A retrieved listener may lazy load, so the flag follows the event.
+                if ($preventsLazyLoading) {
+                    $model->preventsLazyLoading = true;
+                }
             }
 
             $models[$key] = $model;
@@ -3286,6 +3320,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$globalScopes = [];
         static::$resolvesDefaultConnections = [];
         static::$clonesNewInstances = [];
+        static::$defaultRowHydration = [];
+        static::$defaultEventFiring = [];
         static::$defaultRecursionGuards = [];
         static::$classAttributes = [];
         static::$classAttributeOverrides = [];
