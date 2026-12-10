@@ -126,6 +126,20 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     protected static array $defaultFiltering = [];
 
     /**
+     * Whether each collection class inherits the methods duplicates() does without when it is given no key.
+     *
+     * @var array<class-string<self>, bool>
+     */
+    protected static array $defaultMapping = [];
+
+    /**
+     * Whether each collection class inherits the methods duplicates() does without when it walks the unique items.
+     *
+     * @var array<class-string<self>, bool>
+     */
+    protected static array $defaultShifting = [];
+
+    /**
      * Create a new collection.
      *
      * The object template preserves key and value inference for Arrayable inputs.
@@ -451,7 +465,12 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function duplicates(callable|int|string|null $callback = null, bool $strict = false): Collection
     {
-        $items = $this->map($this->valueRetriever($callback));
+        // Unlike Laravel, a call without a key uses the collection itself in place of an identical mapped
+        // copy, for a collection class that inherits the methods that would have built the copy.
+        $items = is_null($callback) && (static::$defaultMapping[static::class] ??= static::inheritsCollectionMethods(
+            static::class,
+            ['__construct', 'getArrayableItems', 'map', 'newInstance', 'useAsCallable', 'valueRetriever'],
+        )) ? $this : $this->map($this->valueRetriever($callback));
 
         $uniqueItems = $items->unique(null, $strict);
 
@@ -459,9 +478,32 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
 
         $duplicates = $this->newInstance();
 
+        // A collection class that customizes a method the walk below does without keeps Laravel's loop.
+        if (! (static::$defaultShifting[$uniqueItems::class] ??= static::inheritsCollectionMethods(
+            $uniqueItems::class,
+            ['first', 'isEmpty', 'isNotEmpty', 'shift'],
+        ))) {
+            foreach ($items as $key => $value) {
+                if ($uniqueItems->isNotEmpty() && $compare($value, $uniqueItems->first())) {
+                    $uniqueItems->shift();
+                } else {
+                    // @phpstan-ignore offsetAssign.dimType (PHPStan rejects template keys on ArrayAccess)
+                    $duplicates[$key] = $value;
+                }
+            }
+
+            return $duplicates;
+        }
+
+        // Unlike Laravel, the unique items are walked by position. Shifting each one off the front
+        // renumbers the rest every time, so the cost grew with the square of the item count.
+        $unique = array_values($uniqueItems->items);
+        $count = count($unique);
+        $position = 0;
+
         foreach ($items as $key => $value) {
-            if ($uniqueItems->isNotEmpty() && $compare($value, $uniqueItems->first())) {
-                $uniqueItems->shift();
+            if ($position < $count && $compare($value, $unique[$position])) {
+                ++$position;
             } else {
                 // @phpstan-ignore offsetAssign.dimType (PHPStan rejects template keys on ArrayAccess)
                 $duplicates[$key] = $value;
@@ -496,6 +538,23 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
         }
 
         return fn ($a, $b) => $a == $b;
+    }
+
+    /**
+     * Determine whether the collection class inherits each given method from the base collection unchanged.
+     *
+     * A shortcut that does without overridable methods checks this first, so a class that customizes
+     * one of them keeps Laravel's path. Each list names every method its shortcut does without.
+     *
+     * @param class-string<self> $class
+     * @param list<string> $methods
+     */
+    protected static function inheritsCollectionMethods(string $class, array $methods): bool
+    {
+        return array_all(
+            $methods,
+            static fn (string $method): bool => (new ReflectionMethod($class, $method))->class === self::class,
+        );
     }
 
     /**
@@ -1338,15 +1397,9 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             return $this->newInstance();
         }
 
-        $results = [];
-
-        $collectionCount = $this->count();
-
-        foreach (range(1, min($count, $collectionCount)) as $item) {
-            $results[] = array_shift($this->items);
-        }
-
-        return $this->newInstance($results);
+        // Unlike Laravel, the items are removed with one splice. A shift per item renumbers the
+        // items that remain every time, so the cost grew with the square of the count.
+        return $this->newInstance(array_values(array_splice($this->items, 0, min($count, $this->count()))));
     }
 
     /**
@@ -1898,9 +1951,9 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
         }
 
         // A collection class that customizes a method the loop below does without keeps Laravel's path.
-        if (! (static::$defaultFiltering[static::class] ??= array_all(
+        if (! (static::$defaultFiltering[static::class] ??= static::inheritsCollectionMethods(
+            static::class,
             ['filter', 'reject', 'useAsCallable', 'valueRetriever'],
-            static fn (string $method): bool => (new ReflectionMethod(static::class, $method))->class === self::class,
         ))) {
             return $this->uniqueFromTrait($key, $strict);
         }
@@ -2120,5 +2173,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
         static::flushMacros();
         static::flushProxies();
         static::$defaultFiltering = [];
+        static::$defaultMapping = [];
+        static::$defaultShifting = [];
     }
 }

@@ -51,4 +51,51 @@ foreach ($cases as $name => [$write, $key, $strict]) {
     }
 }
 
+// Each case: how an item is written, the key duplicates() is given, and whether it compares strictly.
+// One item in ten repeats an earlier one, except in the few-distinct case, which holds ten values.
+$repeating = static fn (int $index): int => $index % 10 === 0 ? $index - 5 : $index;
+
+$cases = [
+    'duplicates' => [$repeating, null, false],
+    'duplicates-strict' => [$repeating, null, true],
+    'duplicates-key' => [static fn (int $index): array => ['email' => "user-{$repeating($index)}@example.com"], 'email', false],
+    'duplicates-few-distinct' => [static fn (int $index): int => $index % 10, null, false],
+];
+
+foreach ($cases as $name => [$write, $key, $strict]) {
+    foreach ([100, 1000, 10000] as $count) {
+        $items = array_map($write, range(1, $count));
+
+        $collection = new Collection($items);
+
+        $scenarios["{$name}-{$count}"] = static function (int $operations) use ($collection, $key, $strict): void {
+            for ($index = 0; $index < $operations; ++$index) {
+                $collection->duplicates($key, $strict);
+            }
+        };
+
+        if ($count === 1000) {
+            $lazy = new LazyCollection($items);
+
+            $scenarios["lazy-{$name}-{$count}"] = static function (int $operations) use ($lazy, $key, $strict): void {
+                for ($index = 0; $index < $operations; ++$index) {
+                    $lazy->duplicates($key, $strict)->all();
+                }
+            };
+        }
+    }
+}
+
+foreach ([100, 1000, 10000] as $count) {
+    $collection = new Collection(range(1, $count));
+    $half = intdiv($count, 2);
+
+    // shift() removes the items from the collection it is called on, so each call gets a copy.
+    $scenarios["shift-half-{$count}"] = static function (int $operations) use ($collection, $half): void {
+        for ($index = 0; $index < $operations; ++$index) {
+            (clone $collection)->shift($half);
+        }
+    };
+}
+
 MicroBenchmark::run($scenarios);

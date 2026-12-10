@@ -15,7 +15,7 @@ Each scenario is a tight loop over one call. `--scenarios` accepts comma-separat
 
 ## Coverage
 
-Every scenario name ends in its item count. The ids repeat after half the items, so about half of the items are duplicates.
+Every scenario name ends in its item count. In the `unique` scenarios the ids repeat after half the items, so about half of the items are duplicates. In the `duplicates` scenarios one item in ten repeats an earlier one.
 
 | Scenarios | Purpose |
 |---|---|
@@ -25,7 +25,13 @@ Every scenario name ends in its item count. The ids repeat after half the items,
 | `unique-key-string-15` to `unique-key-string-10000` | The same with ids that are not numbers, such as email addresses |
 | `unique-key-integer-string-15` to `unique-key-integer-string-10000` | The same with integers held as strings |
 | `unique-key-decimal-15` to `unique-key-decimal-1000` | The same with decimal strings such as `'7.50'`, which PHP compares as numbers and `unique()` therefore still checks against every id it has kept |
-| `lazy-*-15`, `lazy-*-1000` | Each of the above on a lazy collection, read to the end |
+| `lazy-unique-*-15`, `lazy-unique-*-1000` | Each of the above on a lazy collection, read to the end |
+| `duplicates-100` to `duplicates-10000` | `duplicates()` on integers |
+| `duplicates-strict-100` to `duplicates-strict-10000` | `duplicatesStrict()` on the same integers |
+| `duplicates-key-100` to `duplicates-key-10000` | `duplicates('email')` on rows |
+| `duplicates-few-distinct-100` to `duplicates-few-distinct-10000` | `duplicates()` on integers that hold only ten values |
+| `lazy-duplicates-*-1000` | Each of the four above on a lazy collection, read to the end |
+| `shift-half-100` to `shift-half-10000` | `shift()` of half the items, on a copy of the collection |
 
 ## Comparing revisions
 

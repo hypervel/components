@@ -53,6 +53,7 @@ use WeakMap;
 
 use function array_intersect_assoc;
 use function array_keys;
+use function array_map;
 use function array_values;
 use function chunk_split;
 use function collator_create;
@@ -63,6 +64,7 @@ use function Hypervel\Testbench\php_version_compare;
 use function implode;
 use function ini_get;
 use function ini_set;
+use function intdiv;
 use function is_null;
 use function is_numeric;
 use function is_string;
@@ -526,6 +528,11 @@ class SupportCollectionTest extends TestCase
 
         $this->assertEquals(new Collection([]), $data->shift(0));
         $this->assertEquals(collect(['foo', 'bar', 'baz']), $data);
+
+        $data = new Collection(['a' => 'foo', 5 => 'bar', 'b' => 'baz', 9 => 'qux']);
+
+        $this->assertSame(['foo', 'bar'], $data->shift(2)->all());
+        $this->assertSame(['b' => 'baz', 0 => 'qux'], $data->all());
 
         $this->expectException('InvalidArgumentException');
         (new Collection(['foo', 'bar', 'baz']))->shift(-1);
@@ -1845,6 +1852,87 @@ class SupportCollectionTest extends TestCase
         $expected = new Collection(['hypervel']);
         $duplicates = $collection::make([new Collection(['hypervel']), $expected, $expected, [], '2', '2'])->duplicates()->all();
         $this->assertSame([1 => $expected, 2 => $expected, 5 => '2'], $duplicates);
+    }
+
+    public function testDuplicatesUsesTheMethodsACollectionClassOverrides(): void
+    {
+        $everyItem = [0 => 1, 1 => 2, 2 => 2];
+
+        $collections = [
+            '__construct' => [[0 => 2, 1 => 2], new class([8, 8, 4]) extends Collection {
+                public function __construct(mixed $items = [])
+                {
+                    parent::__construct(array_map(fn (int $value): int => intdiv($value, 2), $items));
+                }
+            }],
+            'getArrayableItems' => [[0 => 2, 1 => 2], new class([8, 8, 4]) extends Collection {
+                protected function getArrayableItems(mixed $items): array
+                {
+                    return array_map(fn (int $value): int => intdiv($value, 2), parent::getArrayableItems($items));
+                }
+            }],
+            'map' => [[1 => 'x', 2 => 'x'], new class([1, 2, 3]) extends Collection {
+                public function map(callable $callback): static
+                {
+                    return parent::map(fn (): string => 'x');
+                }
+            }],
+            'newInstance' => [[0 => 4, 1 => 4], new class([8, 8, 4]) extends Collection {
+                protected function newInstance(mixed $items = []): static
+                {
+                    return new self(array_map(fn (int $value): int => intdiv($value, 2), $items));
+                }
+            }],
+            'valueRetriever' => [[1 => 'x', 2 => 'x'], new class([1, 2, 3]) extends Collection {
+                protected function valueRetriever(array|callable|int|string|null $value): callable
+                {
+                    return fn (): string => 'x';
+                }
+            }],
+            'first' => [$everyItem, new class([1, 2, 2]) extends Collection {
+                public function first(?callable $callback = null, mixed $default = null): mixed
+                {
+                    return null;
+                }
+            }],
+            'isEmpty' => [$everyItem, new class([1, 2, 2]) extends Collection {
+                public function isEmpty(): bool
+                {
+                    return true;
+                }
+            }],
+            'isNotEmpty' => [$everyItem, new class([1, 2, 2]) extends Collection {
+                public function isNotEmpty(): bool
+                {
+                    return false;
+                }
+            }],
+            'shift' => [[1 => 2, 2 => 2], new class([1, 2, 2]) extends Collection {
+                public function shift(int $count = 1): mixed
+                {
+                    return null;
+                }
+            }],
+        ];
+
+        foreach ($collections as $method => [$expected, $collection]) {
+            $this->assertSame($expected, $collection->duplicates()->all(), $method);
+        }
+
+        $collection = new class([1, 2, 2]) extends Collection {
+            public bool $asked = false;
+
+            protected function useAsCallable(mixed $value): bool
+            {
+                $this->asked = true;
+
+                return parent::useAsCallable($value);
+            }
+        };
+
+        $collection->duplicates();
+
+        $this->assertTrue($collection->asked);
     }
 
     #[DataProvider('collectionClassProvider')]

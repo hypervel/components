@@ -94,3 +94,69 @@ Measured on prototypes with 100 items before the change was built, in microsecon
 | `unique('id')` on integers | 26.4 | 28.6 | 29.5 |
 
 Those readings still called the retriever for a null key. A shared object also made a lazy collection of 15 items slower than it was. Keeping `reject()` and changing only the comparison inside its closure took 16.6 µs for the first row.
+
+## `duplicates()` and `shift()`
+
+Both removed items from the front of an array one at a time. PHP renumbers the rest of the array on each removal, so the cost grew with the square of the item count: `duplicates()` on 10,000 integers took 62 ms and `shift(5000)` on 10,000 items 53 ms. They now take 1.4 ms and 66 µs.
+
+### What changed
+
+- `Collection::duplicates()` walks the unique items by position. Before, it compared each item with the first unique item and shifted that one off.
+- Without a key it uses the collection itself, where it built an identical mapped copy through one closure call per item.
+- `Collection::shift()` with a count removes the items with one `array_splice()`.
+- A collection class that overrides a method one of these steps does without keeps the path it had: `first()`, `isEmpty()`, `isNotEmpty()` or `shift()` for the walk, and `__construct()`, `getArrayableItems()`, `map()`, `newInstance()`, `useAsCallable()` or `valueRetriever()` for the call without a key.
+
+The results are the same: 400,000 random `duplicates()` calls and 200,000 random `shift()` calls gave what the old code gave. `LazyCollection::duplicates()` runs `Collection::duplicates()` and gains with it.
+
+### Method
+
+Measured December 11, 2026, on the same machine and with the same method as above.
+
+- Before: components `97422e20a`.
+- After: the same code with the changes above.
+
+### Results
+
+One item in ten repeats an earlier one, except in the few-distinct rows, which hold ten values. Median microseconds per call, lowest and highest of the seven runs in parentheses:
+
+| Scenario | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| `duplicates-100` | 41.86 (41.61-42.42) | 12.19 (12.02-12.32) | -70.9% |
+| `duplicates-1000` | 926.0 (916.6-952.5) | 127.0 (126.5-128.2) | -86.3% |
+| `duplicates-10000` | 61,571 (60,819-62,201) | 1,447 (1,439-1,457) | -97.6% |
+| `duplicates-strict-100` | 42.49 (42.05-42.77) | 12.35 (12.29-12.88) | -70.9% |
+| `duplicates-strict-1000` | 919.7 (907.5-923.7) | 111.7 (110.4-115.2) | -87.8% |
+| `duplicates-strict-10000` | 60,766 (60,550-61,965) | 1,106 (1,086-1,133) | -98.2% |
+| `duplicates-key-100` | 68.42 (67.99-70.89) | 45.39 (45.02-45.66) | -33.7% |
+| `duplicates-key-1000` | 1,240 (1,235-1,277) | 498.7 (493.2-505.2) | -59.8% |
+| `duplicates-key-10000` | 65,016 (64,522-65,365) | 5,479 (5,412-5,648) | -91.6% |
+| `duplicates-few-distinct-100` | 28.72 (28.35-29.56) | 16.26 (16.05-16.43) | -43.4% |
+| `duplicates-few-distinct-1000` | 268.8 (267.0-271.2) | 167.2 (165.2-168.5) | -37.8% |
+| `duplicates-few-distinct-10000` | 2,841 (2,809-2,905) | 1,860 (1,845-1,906) | -34.5% |
+| `lazy-duplicates-1000` | 944.8 (928.3-962.7) | 132.5 (131.5-137.0) | -86.0% |
+| `lazy-duplicates-strict-1000` | 924.4 (913.2-966.6) | 117.5 (115.3-121.0) | -87.3% |
+| `lazy-duplicates-key-1000` | 1,260 (1,245-1,278) | 509.8 (502.1-513.9) | -59.5% |
+| `lazy-duplicates-few-distinct-1000` | 303.3 (302.0-312.4) | 201.7 (199.0-204.4) | -33.5% |
+| `shift-half-100` | 8.18 (8.01-8.73) | 1.00 (0.98-1.01) | -87.8% |
+| `shift-half-1000` | 547.3 (541.0-560.3) | 6.88 (6.75-6.96) | -98.7% |
+| `shift-half-10000` | 53,128 (52,188-53,927) | 65.84 (65.45-67.35) | -99.9% |
+
+With a key most of what is left is reading the key from each row.
+
+### Memory
+
+Without a key the peak heap of a call is lower than before, by the mapped copy it no longer builds: 82 KB to 73 KB at 1,000 integers and 934 KB to 861 KB at 10,000.
+
+With a key it is higher, by a list of the unique values that lives for the call: 12 KB more at 1,000 rows (82 KB to 94 KB) and 194 KB more at 10,000 (934 KB to 1,128 KB), which is 16 bytes per distinct value. When no value repeats, PHP returns the unique items as that list without copying them.
+
+### Checked and not built
+
+Measured on prototypes with 1,000 integers, while a call without a key still built its mapped copy, in microseconds:
+
+| | Time | Extra peak heap |
+| --- | ---: | ---: |
+| Position in a list of the unique values (built) | 187 | 12 KB |
+| A generator over the unique items | 223 | none |
+| Moving the unique collection's own array pointer | 243 | none |
+
+Gathering the result in a plain array and reading the items without their iterator took another 18% to 35% off, and writing the comparison inline 10%. Both need a second copy of the loop, for a collection class that overrides `offsetSet()`, `getIterator()` or `duplicateComparator()`.
