@@ -1,6 +1,6 @@
 # Eloquent measurements
 
-Three changes are measured here: one serialization pass per collection, a shorter per-row loop when the rows of a query are hydrated, and relation keys gathered in one loop.
+Four changes are measured here: one serialization pass per collection, a shorter per-row loop when the rows of a query are hydrated, relation keys gathered in one loop, and `belongsTo` keys deduplicated as they are gathered.
 
 ## Serialization pass
 
@@ -146,3 +146,41 @@ Microseconds per call. A call gathers the keys of that many parents, each with i
 | `relation-keys-string-10000` | 195,323.6 | 8,938.7 | −95.4% | 193,160.6–196,606.5 / 8,587.1–9,251.2 | 1,188,080 → 1,577,104 |
 
 From 100 keys up, the peak heap of a call is 25% to 41% higher: the lookup array is held beside the result until the call returns, 0.39 MB more for 10,000 parents.
+
+## BelongsTo keys
+
+Gathering the foreign keys of a `belongsTo` eager load is 7% to 26% faster, and a call that had to hold every child's key now holds only the distinct ones.
+
+### What changed
+
+- `BelongsTo::getEagerModelKeys()` deduplicates the keys as it gathers them, through the array's own keys, when they are all integers or all strings. Only the distinct keys are then sorted. Before, it sorted every child's key and then removed the duplicates with `array_unique()`, which converts each one to a string to compare it.
+- Any other mix of keys, such as integers with numeric strings, takes the same steps as before.
+- The list holds the same keys. Its order is the same whenever PHP orders the keys consistently, which covers integers, UUIDs and other strings of one kind. PHP's comparison has no consistent order for some mixes of numeric and other strings (`'9'`, `'10'` and `'5a'`); there the old order already depended on the order of the children, and the new one can differ from it.
+
+### Method
+
+- Before: components `02c1a46d6`.
+- After: the same code with the change above.
+- The machine, the PHP build and the micro method are the ones above.
+- No request-level run: a page of the chirps workload gathers 50 keys, and the change saves 2.4 µs of its 1.48 ms.
+
+### Results
+
+Microseconds per call. A call gathers the foreign keys of that many children, newest first. The first four rows and `belongs-to-keys-string-100` are children of ten parents.
+
+| Scenario | Before | After | Change | Range before / after | Bytes before → after |
+| --- | ---: | ---: | ---: | --- | --- |
+| `belongs-to-keys-15` | 5.28 | 4.73 | −10.5% | 5.21–5.33 / 4.69–4.91 | 2,064 → 1,048 |
+| `belongs-to-keys-50` | 17.02 | 14.60 | −14.2% | 16.54–17.23 / 14.42–14.92 | 4,944 → 1,048 |
+| `belongs-to-keys-100` | 35.07 | 28.77 | −18.0% | 34.21–35.98 / 28.42–29.34 | 11,856 → 1,048 |
+| `belongs-to-keys-1000` | 402.4 | 296.4 | −26.3% | 396.8–407.5 / 290.6–302.0 | 62,544 → 1,048 |
+| `belongs-to-keys-distinct-100` | 35.34 | 32.95 | −6.8% | 34.93–35.76 / 32.49–33.24 | 16,368 → 10,840 |
+| `belongs-to-keys-distinct-1000` | 391.7 | 364.4 | −7.0% | 383.7–394.4 / 361.6–370.5 | 113,776 → 61,528 |
+| `belongs-to-keys-string-100` | 39.57 | 30.35 | −23.3% | 38.75–40.12 / 29.99–30.58 | 11,856 → 1,048 |
+| `belongs-to-keys-string-distinct-1000` | 479.5 | 483.0 | +0.7% | 475.1–483.9 / 482.0–500.7 | 82,064 → 61,528 |
+
+A thousand distinct string keys are level: nothing is deduplicated, and the ranges overlap. Every other row is outside its spread.
+
+Most of what is left is reading the foreign key from each child, about 0.23 µs a child.
+
+Two other forms were measured on the bare lists, without the models: gathering every key and deduplicating integers afterwards with `array_flip()` was slower and raised the peak heap by up to 31%, and a version with one state per kind of key was at most 5% faster on the bare list, 0.05 µs for a page of 50 keys, with three times the code.

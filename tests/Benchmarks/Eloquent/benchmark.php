@@ -5,6 +5,7 @@ declare(strict_types=1);
 
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Collection;
+use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Database\Schema\Blueprint;
@@ -148,6 +149,21 @@ try {
         }
     };
 
+    // The keys a belongsTo eager load asks for: one foreign key per child, spread over the given number of parents.
+    $foreignKeys = static fn (int $count, int $parents, string $prefix = ''): Closure => static function (int $operations) use (&$fixtures, $count, $parents, $prefix): void {
+        [$gather, $chirps] = $fixtures["foreign-keys-{$count}-{$parents}-{$prefix}"] ??= [
+            Closure::bind(fn (array $models): array => $this->getEagerModelKeys($models), (new Chirp)->author(), BelongsTo::class),
+            array_map(
+                static fn (int $id): Chirp => (new Chirp)->forceFill(['id' => $id, 'author_id' => $prefix === '' ? ($id - 1) % $parents + 1 : $prefix . (($id - 1) % $parents + 1)]),
+                range($count, 1),
+            ),
+        ];
+
+        for ($index = 0; $index < $operations; ++$index) {
+            $gather($chirps);
+        }
+    };
+
     MicroBenchmark::run([
         'query-1' => $query(1),
         'query-15' => $query(15),
@@ -168,6 +184,14 @@ try {
         'relation-keys-string-100' => $relationKeys('uuid', 100),
         'relation-keys-string-1000' => $relationKeys('uuid', 1000),
         'relation-keys-string-10000' => $relationKeys('uuid', 10000),
+        'belongs-to-keys-15' => $foreignKeys(15, 10),
+        'belongs-to-keys-50' => $foreignKeys(50, 10),
+        'belongs-to-keys-100' => $foreignKeys(100, 10),
+        'belongs-to-keys-1000' => $foreignKeys(1000, 10),
+        'belongs-to-keys-distinct-100' => $foreignKeys(100, 100),
+        'belongs-to-keys-distinct-1000' => $foreignKeys(1000, 1000),
+        'belongs-to-keys-string-100' => $foreignKeys(100, 10, 'author-'),
+        'belongs-to-keys-string-distinct-1000' => $foreignKeys(1000, 1000, 'author-'),
         'collection-to-array-2' => $toArray(2, true),
         'collection-to-array-15' => $toArray(15, true),
         'collection-to-array-100' => $toArray(100, true),

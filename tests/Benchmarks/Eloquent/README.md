@@ -24,6 +24,9 @@ The script creates a temporary SQLite database with 10 authors and 200 chirps, t
 | `hydrate-listener-100` | The same for a model with a `retrieved` listener |
 | `relation-keys-15` to `relation-keys-10000` | The keys a `hasMany` eager load gathers from that many parents, each with its own integer key |
 | `relation-keys-string-15` to `relation-keys-string-10000` | The same with string keys |
+| `belongs-to-keys-15` to `belongs-to-keys-1000` | The foreign keys a `belongsTo` eager load gathers from that many children of ten parents, as a page of chirps gives |
+| `belongs-to-keys-distinct-100`, `belongs-to-keys-distinct-1000` | The same when every child has its own parent |
+| `belongs-to-keys-string-100`, `belongs-to-keys-string-distinct-1000` | String foreign keys, shared and one per child |
 | `collection-to-array-2`, `collection-to-array-15`, `collection-to-array-100` | `toArray()` on chirps that share ten eager-loaded authors, as a page of results does |
 | `collection-to-array-plain-100` | The same without relations |
 | `collection-to-array-unshared-100` | Every chirp holds its own author instance, so nothing can be reused |
