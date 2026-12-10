@@ -43,7 +43,7 @@ use Hypervel\Contracts\Broadcasting\Factory as BroadcastingFactoryContract;
  * @method static \Closure|null channelFormatter()
  * @method static void flushState()
  * @method static void formatChannelsUsing(\Closure|null $callback)
- * @method static \Hypervel\Support\Collection<array-key, callable|string> getChannels()
+ * @method static \Hypervel\Support\Collection<string, callable|string> getChannels()
  * @method static null|array<string, mixed> resolveAuthenticatedUser(\Hypervel\Http\Request $request)
  * @method static void resolveAuthenticatedUserUsing(\Closure|null $callback)
  * @method static mixed validAuthenticationResponse(\Hypervel\Http\Request $request, mixed $result)

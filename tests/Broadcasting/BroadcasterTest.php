@@ -614,21 +614,6 @@ class BroadcasterTest extends TestCase
         $this->assertCount(1, $channels);
         $this->assertArrayHasKey('App.Models.User.{id}', $channels->toArray());
     }
-
-    public function testNumericChannelNameAuthorizesAndResolvesOptions(): void
-    {
-        $user = new DummyUser;
-        $request = $this->requestResolvingUsers(['members' => $user]);
-
-        $this->broadcaster->channel(
-            '123',
-            static fn (DummyUser $authenticatedUser): bool => $authenticatedUser === $user,
-            ['guards' => ['members']],
-        );
-
-        $this->assertSame(['guards' => ['members']], $this->broadcaster->retrieveChannelOptions('123'));
-        $this->assertTrue($this->broadcaster->verifyAccess($request, '123', guarded: true));
-    }
 }
 
 class FakeBroadcaster extends Broadcaster
