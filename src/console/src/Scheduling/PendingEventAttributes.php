@@ -46,7 +46,7 @@ class PendingEventAttributes
     /**
      * The recorded macro and deferred method calls to replay on each event.
      *
-     * @var array<int, array{string, array}>
+     * @var array<int, array{string, array<array-key, mixed>}>
      */
     protected array $macros = [];
 
@@ -135,6 +135,8 @@ class PendingEventAttributes
 
     /**
      * Proxy missing methods onto the underlying schedule.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

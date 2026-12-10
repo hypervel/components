@@ -165,6 +165,9 @@ class Schedule
 
     /**
      * Add a new callback event to the schedule.
+     *
+     * @param array{class-string|object, string}|callable|string $callback
+     * @param array<array-key, mixed> $parameters
      */
     public function call(callable|string|array $callback, array $parameters = []): CallbackEvent
     {
@@ -182,6 +185,8 @@ class Schedule
 
     /**
      * Add a new Artisan command event to the schedule.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function command(SymfonyCommand|string $command, array $parameters = []): Event
     {
@@ -317,6 +322,8 @@ class Schedule
 
     /**
      * Add a new command event to the schedule.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function exec(string $command, array $parameters = [], bool $isSystem = true): Event
     {
@@ -373,6 +380,8 @@ class Schedule
 
     /**
      * Compile parameters for a command.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     protected function compileParameters(array $parameters): string
     {
@@ -391,6 +400,8 @@ class Schedule
 
     /**
      * Compile array input for a command.
+     *
+     * @param array<array-key, mixed> $value
      */
     public function compileArrayInput(int|string $key, array $value): string
     {
@@ -428,6 +439,8 @@ class Schedule
 
     /**
      * Get all of the events on the schedule that are due.
+     *
+     * @return Collection<int, Event>
      */
     public function dueEvents(Application $app): Collection
     {
@@ -436,6 +449,8 @@ class Schedule
 
     /**
      * Get all of the events on the schedule that are due at the given time.
+     *
+     * @return Collection<int, Event>
      */
     public function dueEventsAt(Application $app, DateTimeInterface $time): Collection
     {
@@ -626,6 +641,8 @@ class Schedule
 
     /**
      * Dynamically handle calls into the schedule instance.
+     *
+     * @param array<array-key, mixed> $parameters
      *
      * @throws BadMethodCallException
      */

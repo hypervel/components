@@ -30,19 +30,22 @@ class CallbackEvent extends Event
     /**
      * The callback to call.
      *
-     * @var callable|string
+     * @var array{class-string|object, string}|callable|string
      */
     protected $callback;
 
     /**
      * The parameters to pass to the method.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $parameters;
 
     /**
      * Create a new event instance.
      *
-     * @param callable|string $callback
+     * @param array{class-string|object, string}|callable|string $callback
+     * @param array<array-key, mixed> $parameters
      * @param null|DateTimeZone|string $timezone
      *
      * @throws InvalidArgumentException

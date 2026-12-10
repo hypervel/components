@@ -24,8 +24,8 @@ assertType('array<Symfony\Component\Console\Input\InputArgument>', $arguments);
 assertType('array<Symfony\Component\Console\Input\InputOption>', $options);
 
 $command = new ConsoleTypingCommand('example');
-assertType('array', $command->argument());
-assertType('array', $command->option());
+assertType('array<string, mixed>', $command->argument());
+assertType('array<string, mixed>', $command->option());
 assertType('mixed', $command->argument('name'));
 assertType('mixed', $command->option('force'));
 assertType('true', $command->confirmToProceed(callback: false));

@@ -106,6 +106,8 @@ class ScheduleTestCommand extends Command
 
     /**
      * Get the selected command name by index.
+     *
+     * @param array<int, string> $commandNames
      */
     protected function getSelectedCommandByIndex(array $commandNames): int
     {

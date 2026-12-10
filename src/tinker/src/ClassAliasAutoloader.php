@@ -18,6 +18,8 @@ class ClassAliasAutoloader
 {
     /**
      * All of the discovered classes.
+     *
+     * @var array<string, string>
      */
     protected array $classes = [];
 
@@ -28,16 +30,23 @@ class ClassAliasAutoloader
 
     /**
      * Explicitly included namespaces/classes.
+     *
+     * @var Collection<int, string>
      */
     protected Collection $includedAliases;
 
     /**
      * Excluded namespaces/classes.
+     *
+     * @var Collection<int, string>
      */
     protected Collection $excludedAliases;
 
     /**
      * Register a new alias loader instance.
+     *
+     * @param array<int, string> $includedAliases
+     * @param array<int, string> $excludedAliases
      */
     public static function register(Shell $shell, string $classMapPath, array $includedAliases = [], array $excludedAliases = []): static
     {
@@ -48,6 +57,9 @@ class ClassAliasAutoloader
 
     /**
      * Create a new alias loader instance.
+     *
+     * @param array<int, string> $includedAliases
+     * @param array<int, string> $excludedAliases
      */
     public function __construct(
         protected Shell $shell,

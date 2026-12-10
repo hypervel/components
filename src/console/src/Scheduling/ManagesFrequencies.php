@@ -263,7 +263,7 @@ trait ManagesFrequencies
     /**
      * Schedule the event to run hourly at a given offset in the hour.
      *
-     * @param array|int<0, 59>|int<0, 59>[]|string $offset
+     * @param array<int, int<0, 59>|string>|int<0, 59>|string $offset
      * @return $this
      */
     public function hourlyAt(array|int|string $offset): static
@@ -274,6 +274,7 @@ trait ManagesFrequencies
     /**
      * Schedule the event to run every odd hour.
      *
+     * @param array<int, int|string>|int|string $offset
      * @return $this
      */
     public function everyOddHour(array|int|string $offset = 0): static
@@ -284,6 +285,7 @@ trait ManagesFrequencies
     /**
      * Schedule the event to run every two hours.
      *
+     * @param array<int, int|string>|int|string $offset
      * @return $this
      */
     public function everyTwoHours(array|int|string $offset = 0): static
@@ -294,6 +296,7 @@ trait ManagesFrequencies
     /**
      * Schedule the event to run every three hours.
      *
+     * @param array<int, int|string>|int|string $offset
      * @return $this
      */
     public function everyThreeHours(array|int|string $offset = 0): static
@@ -304,6 +307,7 @@ trait ManagesFrequencies
     /**
      * Schedule the event to run every four hours.
      *
+     * @param array<int, int|string>|int|string $offset
      * @return $this
      */
     public function everyFourHours(array|int|string $offset = 0): static
@@ -314,6 +318,7 @@ trait ManagesFrequencies
     /**
      * Schedule the event to run every six hours.
      *
+     * @param array<int, int|string>|int|string $offset
      * @return $this
      */
     public function everySixHours(array|int|string $offset = 0): static
@@ -386,8 +391,8 @@ trait ManagesFrequencies
     /**
      * Schedule the event to run at the given minutes and hours.
      *
-     * @param array|int<0, 59>|string $minutes
-     * @param array|int<0, 23>|string $hours
+     * @param array<int, int<0, 59>|string>|int<0, 59>|string $minutes
+     * @param array<int, int<0, 23>|string>|int<0, 23>|string $hours
      * @return $this
      */
     protected function hourBasedSchedule(array|int|string $minutes, array|int|string $hours): static

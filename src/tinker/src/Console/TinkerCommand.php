@@ -12,6 +12,7 @@ use Psy\Exception\BreakException;
 use Psy\Shell;
 use Psy\VersionUpdater\Checker;
 use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputOption;
 use Throwable;
@@ -24,6 +25,8 @@ class TinkerCommand extends Command
 {
     /**
      * Artisan commands to include in the tinker shell.
+     *
+     * @var array<int, string>
      */
     protected array $commandWhitelist = [
         'clear-compiled', 'down', 'env', 'inspire', 'migrate', 'migrate:install', 'optimize', 'up',
@@ -107,6 +110,8 @@ class TinkerCommand extends Command
 
     /**
      * Get artisan commands to pass through to PsySH.
+     *
+     * @return list<SymfonyCommand>
      */
     protected function getCommands(): array
     {
@@ -133,6 +138,8 @@ class TinkerCommand extends Command
 
     /**
      * Get an array of Hypervel tailored casters.
+     *
+     * @return array<string, callable>
      */
     protected function getCasters(): array
     {
