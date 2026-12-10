@@ -20,7 +20,6 @@ use function Hypervel\Coroutine\run;
 use function implode;
 use function intdiv;
 use function is_array;
-use function is_string;
 use function json_encode;
 use function max;
 use function memory_get_peak_usage;
@@ -52,13 +51,7 @@ final class MicroBenchmark
             throw new InvalidArgumentException('Unknown argument: ' . $_SERVER['argv'][$restIndex]);
         }
 
-        $selected = $options['scenarios'] ?? null;
-
-        if ($selected !== null && ! is_string($selected)) {
-            throw new InvalidArgumentException('--scenarios must be given once.');
-        }
-
-        $names = $selected === null ? array_keys($scenarios) : explode(',', $selected);
+        $names = isset($options['scenarios']) ? explode(',', $options['scenarios']) : array_keys($scenarios);
         $unknown = array_diff($names, array_keys($scenarios));
 
         if ($unknown !== []) {
