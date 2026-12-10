@@ -235,6 +235,9 @@ class PostgresConnection extends PdoConnection
      */
     protected function getDefaultPostProcessor(): PostgresProcessor
     {
-        return new PostgresProcessor;
+        // Shared by every connection, as in Connection::getDefaultPostProcessor().
+        static $processor = new PostgresProcessor;
+
+        return $processor;
     }
 }

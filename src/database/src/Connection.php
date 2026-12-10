@@ -304,7 +304,12 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
         $this->configuredTablePrefix = $tablePrefix;
 
         $this->config = $config;
-        $this->config['mask_bindings_in_exception_messages'] = (bool) ($config['mask_bindings_in_exception_messages'] ?? false);
+
+        // A leased connection is built from its holder's config, where the flag is
+        // already a boolean. Writing it again would copy the whole array.
+        if (! is_bool($config['mask_bindings_in_exception_messages'] ?? null)) {
+            $this->config['mask_bindings_in_exception_messages'] = (bool) ($config['mask_bindings_in_exception_messages'] ?? false);
+        }
 
         $this->readWriteType = $config[self::READ_WRITE_TYPE_CONFIG_KEY] ?? null;
 
@@ -361,7 +366,11 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      */
     protected function getDefaultPostProcessor(): Processor
     {
-        return new Processor;
+        // Unlike Laravel, every connection shares one processor. Processors hold no
+        // state, and a pooled worker builds a logical connection for each borrower.
+        static $processor = new Processor;
+
+        return $processor;
     }
 
     /**

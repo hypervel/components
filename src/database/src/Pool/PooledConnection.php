@@ -449,10 +449,16 @@ class PooledConnection implements PoolConnection
             $this->markInvalid();
         }
 
-        // A reset can release driver resources, so a failing one must not skip another.
-        foreach ([$owner, $replacement] as $resetConnection) {
+        // A reset can release driver resources, so a failing one must not skip the other.
+        try {
+            $owner?->resetForPool();
+        } catch (Throwable $exception) {
+            $failure = Coroutine::preferCancellation($failure, $exception);
+        }
+
+        if ($replacement !== null) {
             try {
-                $resetConnection?->resetForPool();
+                $replacement->resetForPool();
             } catch (Throwable $exception) {
                 $failure = Coroutine::preferCancellation($failure, $exception);
             }
@@ -482,6 +488,11 @@ class PooledConnection implements PoolConnection
      */
     public function recordDateFormat(): void
     {
+        // No caller can reach a leased holder's grammar, so a recorded format is still right.
+        if ($this->lease !== null && $this->pool->recordedDateFormat() !== null) {
+            return;
+        }
+
         if (! $this->invalid && $this->connection instanceof Connection) {
             $this->pool->recordDateFormat($this->connection);
         }
