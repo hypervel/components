@@ -2099,6 +2099,110 @@ class SupportCollectionTest extends TestCase
     }
 
     #[DataProvider('collectionClassProvider')]
+    public function testUniqueStrictKeepsTheFirstOfEachIdenticalValue(string $collection): void
+    {
+        $object = new stdClass;
+        $c = new $collection([1, '1', 1, '1', 1.0, 1.0, null, null, true, $object, new stdClass, $object]);
+
+        $this->assertSame([0, 1, 4, 6, 8, 9, 10], $c->uniqueStrict()->keys()->all());
+    }
+
+    #[DataProvider('collectionClassProvider')]
+    public function testUniqueWithCallbackComparesLoosely(string $collection): void
+    {
+        $cases = [
+            [[1, '1', 2, 'a', 'a', '2'], [0, 2, 3]],
+            [['abc', 'ABC', 'abc'], [0, 1]],
+            [['a', 0], [0, 1]],
+            [[1, '01'], [0]],
+            [['10', '1e1'], [0]],
+            [['1e1', '10', 10], [0]],
+            [[1000000000000000000, '1.0E+18'], [0]],
+            [[1, 1.0], [0]],
+            [[1.0, 1], [0]],
+            [[0, null], [0]],
+            [['0', null], [0, 1]],
+            [['', null], [0]],
+            [['x', null, 'x', 'y'], [0, 1, 3]],
+        ];
+
+        foreach ($cases as [$items, $kept]) {
+            $this->assertSame($kept, (new $collection($items))->unique(fn ($item) => $item)->keys()->all(), json_encode($items));
+        }
+    }
+
+    public function testUniqueCallsTheMethodsACollectionClassOverrides(): void
+    {
+        $collections = [
+            new class([1, 1, 2]) extends Collection {
+                public int $calls = 0;
+
+                public function filter(?callable $callback = null): static
+                {
+                    ++$this->calls;
+
+                    return parent::filter($callback);
+                }
+            },
+            new class([1, 1, 2]) extends Collection {
+                public int $calls = 0;
+
+                public function reject(mixed $callback = true): static
+                {
+                    ++$this->calls;
+
+                    return parent::reject($callback);
+                }
+            },
+            new class([1, 1, 2]) extends Collection {
+                public int $calls = 0;
+
+                protected function useAsCallable(mixed $value): bool
+                {
+                    ++$this->calls;
+
+                    return parent::useAsCallable($value);
+                }
+            },
+            new class([1, 1, 2]) extends Collection {
+                public int $calls = 0;
+
+                protected function valueRetriever(array|callable|int|string|null $value): callable
+                {
+                    ++$this->calls;
+
+                    return parent::valueRetriever($value);
+                }
+            },
+            new class([1, 1, 2]) extends LazyCollection {
+                public int $calls = 0;
+
+                protected function useAsCallable(mixed $value): bool
+                {
+                    ++$this->calls;
+
+                    return parent::useAsCallable($value);
+                }
+            },
+            new class([1, 1, 2]) extends LazyCollection {
+                public int $calls = 0;
+
+                protected function valueRetriever(array|callable|int|string|null $value): callable
+                {
+                    ++$this->calls;
+
+                    return parent::valueRetriever($value);
+                }
+            },
+        ];
+
+        foreach ($collections as $collection) {
+            $this->assertSame([0 => 1, 2 => 2], $collection->uniqueStrict()->all());
+            $this->assertGreaterThan(0, $collection->calls);
+        }
+    }
+
+    #[DataProvider('collectionClassProvider')]
     public function testCollapse(string $collection): void
     {
         // Normal case: a two-dimensional array with different elements

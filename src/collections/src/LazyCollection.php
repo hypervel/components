@@ -22,6 +22,7 @@ use Iterator;
 use IteratorAggregate;
 use IteratorIterator;
 use Override;
+use ReflectionMethod;
 use SortDirection;
 use stdClass;
 use Stringable as BaseStringable;
@@ -30,6 +31,7 @@ use UnitEnum;
 use ValueError;
 
 use function abs;
+use function array_all;
 use function array_combine;
 use function array_fill_keys;
 use function array_key_exists;
@@ -38,6 +40,7 @@ use function array_map;
 use function array_merge;
 use function array_replace;
 use function array_slice;
+use function array_values;
 use function ceil;
 use function class_exists;
 use function count;
@@ -53,6 +56,7 @@ use function is_float;
 use function is_infinite;
 use function is_int;
 use function is_null;
+use function is_numeric;
 use function is_object;
 use function is_string;
 use function is_subclass_of;
@@ -88,6 +92,13 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      * @var array<TKey, TValue>|(Closure(): iterable<TKey, TValue>)|static
      */
     public Closure|self|array $source;
+
+    /**
+     * Whether each lazy collection class inherits the value retriever unique() does without.
+     *
+     * @var array<class-string<self>, bool>
+     */
+    protected static array $defaultValueRetrieval = [];
 
     /**
      * Create a new lazy collection instance.
@@ -2101,17 +2112,62 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      */
     public function unique(callable|int|string|null $key = null, bool $strict = false): static
     {
-        $callback = $this->valueRetriever($key);
+        // Without a key each item is its own id. A class that customizes the retriever still has it called.
+        $callback = is_null($key) && (static::$defaultValueRetrieval[static::class] ??= array_all(
+            ['useAsCallable', 'valueRetriever'],
+            static fn (string $method): bool => (new ReflectionMethod(static::class, $method))->class === self::class,
+        )) ? null : $this->valueRetriever($key);
 
         return $this->newInstance(function () use ($callback, $strict) {
-            $exists = [];
+            $integers = $strings = $seen = $others = [];
+            $exact = true;
 
-            foreach ($this as $key => $item) {
-                if (! in_array($id = $callback($item, $key), $exists, $strict)) {
-                    yield $key => $item;
+            // The same loop as Collection::unique(), which explains each branch.
+            foreach ($this as $itemKey => $item) {
+                $id = $callback === null ? $item : $callback($item, $itemKey);
 
-                    $exists[] = $id;
+                if ($strict) {
+                    if (is_int($id)) {
+                        if (isset($integers[$id])) {
+                            continue;
+                        }
+
+                        $integers[$id] = true;
+                    } elseif (is_string($id)) {
+                        if (isset($strings[$id])) {
+                            continue;
+                        }
+
+                        $strings[$id] = true;
+                    } elseif (in_array($id, $others, true)) {
+                        continue;
+                    } else {
+                        $others[] = $id;
+                    }
+                } elseif ($exact && (
+                    is_int($id)
+                    || (is_string($id) && (! is_numeric($id) || (is_int($number = $id + 0) && (string) $number === $id)))
+                )) {
+                    if (isset($seen[$id])) {
+                        continue;
+                    }
+
+                    $seen[$id] = $id;
+                } else {
+                    if ($exact) {
+                        $others = array_values($seen);
+                        $seen = [];
+                        $exact = false;
+                    }
+
+                    if (in_array($id, $others)) {
+                        continue;
+                    }
+
+                    $others[] = $id;
                 }
+
+                yield $itemKey => $item;
             }
         });
     }
@@ -2562,5 +2618,6 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     {
         static::flushMacros();
         static::flushProxies();
+        static::$defaultValueRetrieval = [];
     }
 }

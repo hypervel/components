@@ -1,0 +1,96 @@
+# Collection measurements
+
+`unique()` with a key or in strict mode no longer compares every item with every id it has kept. A collection of 1,000 items is 57% to 94% faster to deduplicate and one of 10,000 items 90% to 99% faster. Small collections gain too, because the loop no longer runs three closures per item. Floats and decimal strings compared loosely are the one case that costs what it did.
+
+## What changed
+
+- `Collection::unique()` and `LazyCollection::unique()` look ids up as array keys where PHP compares them exactly: every integer and string in strict mode, and integers, integer strings and strings that are not numeric in loose mode. Before, each id was searched for in the list of ids kept so far.
+- In loose mode any other id (null, a bool, a float, a decimal string) can equal several different ids, so from the first such id the list is used as before.
+- `Collection::unique()` builds its result in one loop. It went through `reject()`, `filter()` and `Arr::where()` before.
+- Without a key each item is its own id, and the value retriever is not called.
+- A collection class that overrides `filter()`, `reject()`, `useAsCallable()` or `valueRetriever()` keeps the path it had.
+
+The items kept are the same. `unique()` without a key in loose mode on a `Collection` was already a single `array_unique()` call and is not changed.
+
+## Method
+
+Measured December 10, 2026, on an idle Linux x86-64 machine with six logical processors reporting Intel Core i7-7700 at 3.60 GHz.
+
+- Before: components `233403761`.
+- After: the same code with the changes above.
+- Both worktrees had independent installs with equal dependency versions.
+
+PHP 8.4.28, CLI OPcache enabled, JIT disabled, each process pinned to one core. Each figure is the median of seven processes per revision, alternating which revision ran first. Each process took seven 200 ms samples per scenario and reported their median. Ranges are the lowest and highest process medians.
+
+No request-level run: the chirps workload does not call `unique()`.
+
+## Results
+
+Microseconds per call. Bytes are the peak heap one call adds. The ids repeat after half the items. The decimal rows were measured the same way in a run of their own.
+
+### Collection
+
+| Scenario | Before | After | Change | Range before / after | Bytes before → after |
+| --- | ---: | ---: | ---: | --- | --- |
+| `unique-strict-15` | 3.39 | 0.67 | −80.2% | 3.37–3.46 / 0.65–0.68 | 2,888 → 528 |
+| `unique-strict-100` | 20.47 | 2.94 | −85.7% | 20.24–20.71 / 2.90–2.99 | 5,128 → 2,768 |
+| `unique-strict-1000` | 459.1 | 25.9 | −94.4% | 450.4–466.3 / 25.7–26.2 | 27,144 → 24,784 |
+| `unique-strict-10000` | 31,235 | 250.4 | −99.2% | 30,703–31,968 / 248.7–253.9 | 272,904 → 270,544 |
+| `unique-strict-key-uuid-15` | 6.68 | 4.66 | −30.3% | 6.48–6.85 / 4.56–4.74 | 3,224 → 1,800 |
+| `unique-strict-key-uuid-100` | 48.03 | 28.97 | −39.7% | 47.73–48.48 / 28.50–29.39 | 5,464 → 5,368 |
+| `unique-strict-key-uuid-1000` | 1,316.8 | 281.9 | −78.6% | 1,294.0–1,337.2 / 276.0–289.3 | 27,480 → 41,848 |
+| `unique-strict-key-uuid-10000` | 98,595 | 2,932 | −97.0% | 97,665–99,290 / 2,842–2,951 | 273,240 → 562,040 |
+| `unique-key-15` | 6.33 | 4.37 | −31.1% | 6.27–6.45 / 4.32–4.62 | 3,224 → 1,640 |
+| `unique-key-100` | 39.73 | 26.14 | −34.2% | 39.46–40.13 / 25.86–26.33 | 5,464 → 3,880 |
+| `unique-key-1000` | 595.3 | 256.1 | −57.0% | 589.5–606.8 / 255.0–268.0 | 27,480 → 25,896 |
+| `unique-key-10000` | 27,278 | 2,686 | −90.2% | 26,769–27,583 / 2,617–2,719 | 273,240 → 271,656 |
+| `unique-key-string-15` | 6.59 | 4.66 | −29.3% | 6.55–6.76 / 4.60–4.79 | 3,224 → 1,800 |
+| `unique-key-string-100` | 46.28 | 28.13 | −39.2% | 45.49–47.52 / 27.68–28.63 | 5,464 → 5,368 |
+| `unique-key-string-1000` | 1,113.0 | 280.7 | −74.8% | 1,085.2–1,123.2 / 276.1–288.6 | 27,480 → 41,848 |
+| `unique-key-string-10000` | 76,004 | 2,886 | −96.2% | 74,928–77,492 / 2,840–2,938 | 273,240 → 562,040 |
+| `unique-key-integer-string-15` | 7.30 | 5.38 | −26.3% | 7.14–7.39 / 5.35–5.48 | 3,224 → 1,640 |
+| `unique-key-integer-string-100` | 88.94 | 35.49 | −60.1% | 87.27–89.99 / 34.97–35.95 | 5,464 → 3,880 |
+| `unique-key-integer-string-1000` | 5,760.7 | 353.6 | −93.9% | 5,697.3–5,833.7 / 348.8–357.9 | 27,480 → 25,896 |
+| `unique-key-integer-string-10000` | 575,898 | 3,659 | −99.4% | 571,850–581,691 / 3,607–3,699 | 273,240 → 271,656 |
+| `unique-key-decimal-15` | 8.86 | 7.09 | −19.9% | 8.81–8.93 / 7.01–7.22 | 3,224 → 1,640 |
+| `unique-key-decimal-100` | 151.9 | 140.5 | −7.5% | 150.7–152.6 / 139.9–141.8 | 5,464 → 3,880 |
+| `unique-key-decimal-1000` | 12,010.3 | 11,848.1 | −1.3% | 11,820.0–12,224.7 / 11,759.9–12,031.5 | 27,480 → 25,896 |
+
+Integer strings gained the most because PHP compares two of them as numbers, which made each of the old comparisons slow. `uniqueStrict()` on plain values gains more than the keyed calls at small sizes: with a key, most of what is left is the retriever reading the id from each row.
+
+Decimal strings show what the list still costs. At 15 and 100 items they gain what the plain loop saves; at 1,000 the comparisons are nearly all of the call and it is level, with overlapping ranges.
+
+With string ids the peak heap is higher from 1,000 items: 14 KB more at 1,000 and 289 KB more at 10,000. A lookup keyed by strings takes more room than the list of ids it replaces. It is freed when the call returns.
+
+### Lazy collection
+
+Each call reads the collection to the end.
+
+| Scenario | Before | After | Change | Range before / after | Bytes before → after |
+| --- | ---: | ---: | ---: | --- | --- |
+| `lazy-unique-strict-15` | 3.13 | 2.00 | −36.0% | 3.09–3.18 / 1.99–2.02 | 3,352 → 2,672 |
+| `lazy-unique-strict-1000` | 438.1 | 68.9 | −84.3% | 432.0–442.4 / 68.3–69.6 | 47,768 → 47,088 |
+| `lazy-unique-strict-key-uuid-15` | 6.23 | 6.08 | −2.5% | 6.16–6.28 / 6.00–6.17 | 3,784 → 4,040 |
+| `lazy-unique-strict-key-uuid-1000` | 1,282.4 | 336.7 | −73.7% | 1,262.6–1,344.7 / 334.3–344.1 | 48,200 → 64,248 |
+| `lazy-unique-key-15` | 5.96 | 5.81 | −2.6% | 5.90–6.18 / 5.77–5.87 | 3,784 → 3,880 |
+| `lazy-unique-key-1000` | 563.8 | 312.6 | −44.6% | 550.6–576.5 / 308.9–315.8 | 48,200 → 48,296 |
+| `lazy-unique-key-string-15` | 6.28 | 6.05 | −3.6% | 6.17–6.33 / 5.99–6.18 | 3,784 → 4,040 |
+| `lazy-unique-key-string-1000` | 1,077.5 | 337.2 | −68.7% | 1,065.1–1,103.1 / 329.4–340.2 | 48,200 → 64,248 |
+| `lazy-unique-key-integer-string-15` | 6.89 | 6.89 | level | 6.78–7.00 / 6.83–6.94 | 3,784 → 3,880 |
+| `lazy-unique-key-integer-string-1000` | 5,748.9 | 409.8 | −92.9% | 5,677.5–5,765.0 / 405.5–421.1 | 48,200 → 48,296 |
+| `lazy-unique-key-decimal-15` | 8.46 | 8.55 | +1.0% | 8.37–8.56 / 8.50–8.74 | 3,784 → 3,880 |
+| `lazy-unique-key-decimal-1000` | 11,950.4 | 11,893.1 | −0.5% | 11,723.5–12,145.5 / 11,775.3–12,009.7 | 48,200 → 48,296 |
+
+A lazy collection never went through `reject()`, so with a key 15 items are level to 4% faster. The one row that reads slower is `lazy-unique-key-decimal-15`, by 0.09 µs with overlapping ranges: decimal strings gain nothing from the lookups and pay for the loop's checks of which mode it is in. Without a key a lazy collection gains from not calling the retriever.
+
+## Checked and not built
+
+Measured on prototypes with 100 items before the change was built, in microseconds:
+
+| | One loop in each class | The test in a shared object | The loop in a shared generator |
+| --- | ---: | ---: | ---: |
+| `uniqueStrict()` on integers | 7.64 | 10.12 | 9.55 |
+| `uniqueStrict('id')` on UUIDs | 28.8 | 31.0 | 30.5 |
+| `unique('id')` on integers | 26.4 | 28.6 | 29.5 |
+
+Those readings still called the retriever for a null key. A shared object also made a lazy collection of 15 items slower than it was. Keeping `reject()` and changing only the comparison inside its closure took 16.6 µs for the first row.

@@ -17,6 +17,7 @@ use Hypervel\Support\Traits\TransformsToResourceCollection;
 use IntlException;
 use InvalidArgumentException;
 use Override;
+use ReflectionMethod;
 use SortDirection;
 use stdClass;
 use Stringable as BaseStringable;
@@ -70,7 +71,9 @@ use function intdiv;
 use function is_array;
 use function is_callable;
 use function is_float;
+use function is_int;
 use function is_null;
+use function is_numeric;
 use function is_object;
 use function is_string;
 use function key;
@@ -101,7 +104,9 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * @use EnumeratesValues<TKey, TValue>
      */
-    use EnumeratesValues;
+    use EnumeratesValues {
+        unique as private uniqueFromTrait;
+    }
 
     use Macroable;
     use TransformsToResourceCollection;
@@ -112,6 +117,13 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @var array<TKey, TValue>
      */
     protected array $items = [];
+
+    /**
+     * Whether each collection class inherits the methods unique() does without.
+     *
+     * @var array<class-string<self>, bool>
+     */
+    protected static array $defaultFiltering = [];
 
     /**
      * Create a new collection.
@@ -1885,17 +1897,74 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             return $this->newInstance(array_unique($this->items, SORT_REGULAR));
         }
 
-        $callback = $this->valueRetriever($key);
+        // A collection class that customizes a method the loop below does without keeps Laravel's path.
+        if (! (static::$defaultFiltering[static::class] ??= array_all(
+            ['filter', 'reject', 'useAsCallable', 'valueRetriever'],
+            static fn (string $method): bool => (new ReflectionMethod(static::class, $method))->class === self::class,
+        ))) {
+            return $this->uniqueFromTrait($key, $strict);
+        }
 
-        $exists = [];
+        $callback = is_null($key) ? null : $this->valueRetriever($key);
+        $unique = $integers = $strings = $seen = $others = [];
+        $exact = true;
 
-        return $this->reject(function ($item, $key) use ($callback, $strict, &$exists) {
-            if (in_array($id = $callback($item, $key), $exists, $strict)) {
-                return true;
+        // Unlike Laravel, ids are looked up as array keys wherever PHP compares them exactly, so the cost does
+        // not grow with the square of the item count. LazyCollection::unique() holds the same loop.
+        foreach ($this->items as $itemKey => $item) {
+            $id = $callback === null ? $item : $callback($item, $itemKey);
+
+            if ($strict) {
+                // Integers and strings have a lookup each, so that 1 and '1' stay distinct.
+                if (is_int($id)) {
+                    if (isset($integers[$id])) {
+                        continue;
+                    }
+
+                    $integers[$id] = true;
+                } elseif (is_string($id)) {
+                    if (isset($strings[$id])) {
+                        continue;
+                    }
+
+                    $strings[$id] = true;
+                } elseif (in_array($id, $others, true)) {
+                    continue;
+                } else {
+                    $others[] = $id;
+                }
+            } elseif ($exact && (
+                is_int($id)
+                || (is_string($id) && (! is_numeric($id) || (is_int($number = $id + 0) && (string) $number === $id)))
+            )) {
+                // An integer, an integer string or a string that is not numeric equals only itself, except
+                // that 1 equals '1', and those two are one array key.
+                if (isset($seen[$id])) {
+                    continue;
+                }
+
+                $seen[$id] = $id;
+            } else {
+                // Any other id, such as null, a float or a decimal string, can equal several different ids,
+                // so no lookup is exact for it. From here on every id is compared with each id kept so far,
+                // as Laravel does. The lookup held those in their original form: '0' is not equal to null.
+                if ($exact) {
+                    $others = array_values($seen);
+                    $seen = [];
+                    $exact = false;
+                }
+
+                if (in_array($id, $others)) {
+                    continue;
+                }
+
+                $others[] = $id;
             }
 
-            $exists[] = $id;
-        });
+            $unique[$itemKey] = $item;
+        }
+
+        return $this->newInstance($unique);
     }
 
     /**
@@ -2050,5 +2119,6 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     {
         static::flushMacros();
         static::flushProxies();
+        static::$defaultFiltering = [];
     }
 }
