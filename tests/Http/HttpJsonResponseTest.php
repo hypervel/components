@@ -17,6 +17,7 @@ use Stringable;
 use Symfony\Component\HttpFoundation\JsonResponse as SymfonyJsonResponse;
 use TypeError;
 
+use function json_decode;
 use function tmpfile;
 
 class HttpJsonResponseTest extends TestCase
@@ -107,6 +108,22 @@ class HttpJsonResponseTest extends TestCase
             [$recursiveObject],
             [$nan],
         ];
+    }
+
+    public function testAnEarlierJsonErrorDoesNotFailAValidResponse(): void
+    {
+        $jsonable = new class implements Jsonable {
+            public function toJson(int $options = 0): string
+            {
+                return '{"foo":"bar"}';
+            }
+        };
+
+        foreach ([[['foo' => 'bar'], 0], [['foo' => 'bar'], JSON_THROW_ON_ERROR], [$jsonable, 0]] as [$data, $options]) {
+            json_decode('{');
+
+            $this->assertSame('{"foo":"bar"}', (new JsonResponse($data, 200, [], $options))->getContent());
+        }
     }
 
     public function testFromJsonString(): void
