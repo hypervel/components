@@ -1,0 +1,33 @@
+# Eloquent benchmarks
+
+This developer-only harness times how Eloquent turns models into arrays and JSON: collections, their related models, resource collections and single models. It shows what a change to model serialization costs or saves for each of those shapes. It is not an application command or part of the PHPUnit suite.
+
+See [recorded measurements](results.md).
+
+Run from the components root on an idle machine:
+
+```shell
+php -d opcache.enable_cli=1 -d opcache.jit=disable tests/Benchmarks/Eloquent/benchmark.php
+php -d opcache.enable_cli=1 -d opcache.jit=disable tests/Benchmarks/Eloquent/benchmark.php --scenarios=collection-to-array-100,model-to-array --json
+```
+
+The script creates a temporary SQLite database with 10 authors and 200 chirps, the data of the public chirps workload, and removes it when it finishes. Models are loaded once per scenario, before timing starts, so only the conversion is timed.
+
+`--scenarios` accepts comma-separated names. `--samples` sets the number of timed samples (default 7) and `--sample-ms` their length (default 200); `--operations` fixes the loop count instead. The table shows nanoseconds per conversion (median, minimum and maximum of the samples) and the peak heap one conversion adds. `--json` prints the same figures as JSON.
+
+## Coverage
+
+| Scenarios | Purpose |
+|---|---|
+| `collection-to-array-15`, `collection-to-array-100` | `toArray()` on chirps that share ten eager-loaded authors, as a page of results does |
+| `collection-to-array-plain-100` | The same without relations |
+| `collection-to-array-unshared-100` | Every chirp holds its own author instance, so nothing can be reused |
+| `collection-to-array-nested` | Ten authors, each with a collection of twenty chirps |
+| `collection-to-array-empty-children-100` | Every chirp holds an empty child collection |
+| `resource-collection-100` | `JsonResource::collection()` over resources that return their model's array |
+| `collection-json-15`, `collection-json-100` | `json_encode()` on the shared-author collections |
+| `model-to-array`, `model-to-array-plain` | One model on its own, with and without its author |
+
+## Comparing revisions
+
+Run the same script in independently installed baseline and modified worktrees with the same PHP build and settings. Start a new process for each run, alternate which worktree goes first, and compare the medians of at least five runs each. Check the single-model scenarios as well as the collection ones: work shared across a collection must not make a lone model slower.

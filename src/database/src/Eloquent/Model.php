@@ -86,7 +86,6 @@ use function Hypervel\Support\enum_value;
 use function implode;
 use function in_array;
 use function is_array;
-use function is_callable;
 use function is_int;
 use function is_null;
 use function is_object;
@@ -2383,12 +2382,11 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         if (array_key_exists(__METHOD__, $stack)) {
             // This model is already being serialized, so the nested call gets its attributes alone.
-            return is_callable($stack[__METHOD__])
-                ? static::setRecursiveCallValue($this, __METHOD__, $stack[__METHOD__]())
-                : $stack[__METHOD__];
+            return $stack[__METHOD__] ?? static::setRecursiveCallValue($this, __METHOD__, $this->attributesToArray());
         }
 
-        $stack[__METHOD__] = $this->attributesToArray(...);
+        // The entry stays null until a nested call needs the attributes.
+        $stack[__METHOD__] = null;
         $cache[$this] = $stack;
 
         try {
@@ -3320,6 +3318,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$directAttributes = [];
         static::$defaultCastSerialization = [];
         static::$defaultDateSerialization = [];
+        static::$defaultDateFormats = [];
         static::$casterCache = [];
         static::$castTypeCache = [];
         static::$encrypter = null;

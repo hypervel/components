@@ -6,7 +6,9 @@ namespace Hypervel\Tests\Integration\Database\Eloquent;
 
 use Closure;
 use Hypervel\Coroutine\WaitGroup;
+use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\SerializationPass;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Engine\Channel;
 use Hypervel\Support\Facades\Schema;
@@ -505,6 +507,54 @@ class ModelCoroutineSafetyTest extends DatabaseTestCase
         $this->assertSame([$expected, $expected], $results);
     }
 
+    public function testSerializationPassesStayInTheirCoroutine(): void
+    {
+        $convert = static function (): array {
+            $passes = [];
+            $children = [];
+            $model = static function () use (&$passes, &$children): PassObservingModel {
+                $model = new PassObservingModel;
+                $model->whenSerialized = static function () use (&$passes, &$children): void {
+                    $passes[] = SerializationPass::current();
+                    $children[] = parallel([static fn () => SerializationPass::current()], copyContext: true)[0];
+                    usleep(10000);
+                };
+
+                return $model;
+            };
+
+            (new Collection([$model(), $model()]))->toArray();
+
+            return [$passes, $children];
+        };
+
+        [[$first, $firstChildren], [$second, $secondChildren], $outside] = parallel([
+            $convert,
+            $convert,
+            static function (): ?SerializationPass {
+                // The other two coroutines are in the middle of their conversions now.
+                usleep(5000);
+                $pass = null;
+                $model = new PassObservingModel;
+                $model->whenSerialized = static function () use (&$pass): void {
+                    $pass = SerializationPass::current();
+                };
+                $model->toArray();
+
+                return $pass;
+            },
+        ]);
+
+        $this->assertInstanceOf(SerializationPass::class, $first[0]);
+        $this->assertSame($first[0], $first[1]);
+        $this->assertInstanceOf(SerializationPass::class, $second[0]);
+        $this->assertSame($second[0], $second[1]);
+        $this->assertNotSame($first[0], $second[0]);
+        $this->assertSame([null, null], $firstChildren);
+        $this->assertSame([null, null], $secondChildren);
+        $this->assertNull($outside);
+    }
+
     public function testWithoutRecursionIsCoroutineIsolated(): void
     {
         $model = new RecursionTestModel;
@@ -623,6 +673,18 @@ class CoroutineTestUser extends Model
     protected array $fillable = ['name', 'email'];
 
     public static array $eventLog = [];
+}
+
+class PassObservingModel extends Model
+{
+    public ?Closure $whenSerialized = null;
+
+    public function attributesToArray(): array
+    {
+        $this->whenSerialized?->__invoke();
+
+        return parent::attributesToArray();
+    }
 }
 
 class RecursionTestModel extends Model

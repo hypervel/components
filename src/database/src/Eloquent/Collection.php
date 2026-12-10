@@ -831,6 +831,35 @@ class Collection extends BaseCollection implements QueueableCollection
     }
 
     /**
+     * Get the collection of items as a plain array.
+     *
+     * @return array<TKey, mixed>
+     */
+    #[Override]
+    public function toArray(): array
+    {
+        // Unlike Laravel, the models are converted within one serialization pass, so they share its work.
+        // One model has nothing to share a pass with. Its child collections start their own.
+        return count($this->items) < 2
+            ? parent::toArray()
+            : SerializationPass::run(fn () => parent::toArray());
+    }
+
+    /**
+     * Convert the object into something JSON serializable.
+     *
+     * @return array<TKey, mixed>
+     */
+    #[Override]
+    public function jsonSerialize(): array
+    {
+        // Unlike Laravel, this runs within a serialization pass, as toArray() does.
+        return count($this->items) < 2
+            ? parent::jsonSerialize()
+            : SerializationPass::run(fn () => parent::jsonSerialize());
+    }
+
+    /**
      * Get a dictionary keyed by primary keys.
      *
      * @param null|iterable<array-key, TModel> $items

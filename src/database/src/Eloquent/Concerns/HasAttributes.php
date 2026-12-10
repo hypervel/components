@@ -35,6 +35,7 @@ use Hypervel\Database\Eloquent\InvalidCastException;
 use Hypervel\Database\Eloquent\JsonEncodingException;
 use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Relations\Relation;
+use Hypervel\Database\Eloquent\SerializationPass;
 use Hypervel\Database\LazyLoadingViolationException;
 use Hypervel\Engine\Coroutine;
 use Hypervel\Support\Arr;
@@ -341,6 +342,13 @@ trait HasAttributes
     protected static array $defaultDateSerialization = [];
 
     /**
+     * Whether each class gets its date format from its own property or its connection's name with the framework's own methods.
+     *
+     * @var array<class-string, bool>
+     */
+    protected static array $defaultDateFormats = [];
+
+    /**
      * The encrypter instance that is used to encrypt attributes.
      */
     public static ?EncrypterContract $encrypter = null;
@@ -469,13 +477,41 @@ trait HasAttributes
      */
     protected function serializesStoredDatesDirectly(): bool
     {
-        return (static::$defaultDateSerialization[static::class] ??= static::inheritsModelMethods(['asDateTime', 'serializeDate', 'isStandardDateFormat']))
-            && Date::getFacadeRoot()::class === DateFactory::class
-            && DateFactory::usesDefault()
-            && date_default_timezone_get() === 'UTC'
-            // Carbon consults a test clock on every parse, and a clock given as a closure can count on that.
-            && ! CarbonImmutable::hasTestNow()
-            && $this->getDateFormat() === 'Y-m-d H:i:s';
+        if (! (static::$defaultDateSerialization[static::class] ??= static::inheritsModelMethods(['asDateTime', 'serializeDate', 'isStandardDateFormat']))) {
+            return false;
+        }
+
+        // The models of a collection share these answers, so a pass works each one out once.
+        $pass = SerializationPass::current();
+        $createsDefaultDates = $pass?->createsDefaultDates;
+
+        if ($createsDefaultDates === null) {
+            $createsDefaultDates = Date::getFacadeRoot()::class === DateFactory::class
+                && DateFactory::usesDefault()
+                && date_default_timezone_get() === 'UTC'
+                // Carbon consults a test clock on every parse, and a clock given as a closure can count on that.
+                && ! CarbonImmutable::hasTestNow();
+
+            if ($pass !== null) {
+                $pass->createsDefaultDates = $createsDefaultDates;
+            }
+        }
+
+        if (! $createsDefaultDates) {
+            return false;
+        }
+
+        // A connection's format is shared by name. A model without a connection name follows the default
+        // connection, which can change within a pass, and a model with its own format does not use the connection's.
+        if ($pass === null
+            || $this->dateFormat
+            || ($connection = $this->getConnectionName()) === null
+            || $connection === ''
+            || ! (static::$defaultDateFormats[static::class] ??= static::inheritsModelMethods(['getDateFormat', 'getConnectionDateFormat']) && $this->usesDefaultConnectionResolution())) {
+            return $this->getDateFormat() === 'Y-m-d H:i:s';
+        }
+
+        return $pass->standardDateFormats[$connection] ??= $this->getConnectionDateFormat() === 'Y-m-d H:i:s';
     }
 
     /**
@@ -657,12 +693,23 @@ trait HasAttributes
     public function relationsToArray(): array
     {
         $attributes = [];
+        $pass = null;
 
         foreach ($this->getArrayableRelations() as $key => $value) {
+            // Unlike Laravel, a related model that the parents of a collection share is converted once per
+            // pass, so its accessors, casts and toArray() run once and not once per parent. That is intended:
+            // code that gives another array for an unchanged model, or changes a shared model during the
+            // conversion, is not supported. Only a model without loaded relations is reused: with relations,
+            // its array depends on which models are being converted around it. A model that loads a relation
+            // while it is converted has it when the next parent reaches it, so it is converted again there.
+            if ($value instanceof self && $value->relations === [] && ($pass ??= SerializationPass::current() ?? false)) {
+                $relation = $pass->related[$value] ??= $value->toArray();
+            }
+
             // If the values implement the Arrayable interface we can just call this
             // toArray method on the instances which will convert both models and
             // collections to their proper array form and we'll set the values.
-            if ($value instanceof Arrayable) {
+            elseif ($value instanceof Arrayable) {
                 $relation = $value->toArray();
             }
 

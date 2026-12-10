@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Database\Eloquent\ModelSerializationTest;
 
 use Carbon\CarbonInterface;
+use Closure;
 use DateTimeInterface;
 use Hypervel\Database\Capsule\Manager;
 use Hypervel\Database\Connection;
+use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Casts\AsStringable;
 use Hypervel\Database\Eloquent\Casts\Attribute;
+use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\SerializationPass;
 use Hypervel\Database\Query\Grammars\SQLiteGrammar;
 use Hypervel\Database\SQLiteConnection;
 use Hypervel\Support\CarbonImmutable;
@@ -20,6 +24,8 @@ use Hypervel\Support\Stringable;
 use Hypervel\Tests\Database\Concerns\InteractsWithInMemoryConnection;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
+use WeakReference;
 
 use function date_default_timezone_get;
 use function date_default_timezone_set;
@@ -312,6 +318,172 @@ class ModelSerializationTest extends TestCase
         $this->assertSame('custom text', $post->body);
     }
 
+    public function testModelsInACollectionSerializeLikeModelsOnTheirOwn(): void
+    {
+        $this->useDayFirstConnection();
+
+        $attributes = ['created_at' => '2026-02-01 00:00:00', 'published_at' => '2026-02-01 00:00:00'];
+        $posts = new Collection([
+            (new Post)->setConnection('default')->setRawAttributes($attributes),
+            (new Post)->setConnection('day_first')->setRawAttributes($attributes),
+            (new Post)->setConnection('default')->setRawAttributes($attributes),
+            (new Post)->setConnection('day_first')->setRawAttributes($attributes),
+            (new Post)->setRawAttributes($attributes),
+            (new DayFirstPost)->setConnection('default')->setRawAttributes($attributes),
+            (new ConnectionDayFirstPost)->setConnection('default')->setRawAttributes($attributes),
+            (new ParsedDatesPost)->setConnection('default')->setRawAttributes($attributes),
+        ]);
+        $alone = $posts->map(fn (Model $post) => $post->toArray())->all();
+
+        $this->assertSame('2026-02-01T00:00:00.000000Z', $alone[0]['created_at']);
+        $this->assertSame('2026-01-02T00:00:00.000000Z', $alone[1]['created_at']);
+        $this->assertSame($alone, $posts->toArray());
+        $this->assertSame($alone, $posts->jsonSerialize());
+    }
+
+    public function testModelsWithoutAConnectionNameFollowTheDefaultConnectionWithinAPass(): void
+    {
+        $manager = $this->useDayFirstConnection();
+        $posts = new Collection([
+            (new Post)->setRawAttributes(['created_at' => '2026-02-01 00:00:00']),
+            (new Post)->setRawAttributes(['created_at' => '2026-02-01 00:00:00']),
+        ]);
+
+        // A resource collection runs application code inside its pass, where the default connection can change.
+        [$default, $dayFirst] = SerializationPass::run(fn () => [
+            $posts->toArray(),
+            $manager->usingConnection('day_first', fn () => $posts->toArray()),
+        ]);
+
+        $this->assertSame('2026-02-01T00:00:00.000000Z', $default[1]['created_at']);
+        $this->assertSame('2026-01-02T00:00:00.000000Z', $dayFirst[1]['created_at']);
+    }
+
+    public function testEachCollectionConversionReadsTheDateSettingsAgain(): void
+    {
+        $posts = new Collection([
+            (new Post)->setConnection('default')->setRawAttributes(['created_at' => '2026-02-01 03:04:05']),
+            (new Post)->setConnection('default')->setRawAttributes(['created_at' => '2026-02-01 03:04:05']),
+        ]);
+
+        $this->assertSame('2026-02-01T03:04:05.000000Z', $posts->toArray()[1]['created_at']);
+
+        $timezone = date_default_timezone_get();
+        date_default_timezone_set('Asia/Tokyo');
+
+        try {
+            $this->assertSame('2026-01-31T18:04:05.000000Z', $posts->toArray()[1]['created_at']);
+        } finally {
+            date_default_timezone_set($timezone);
+        }
+
+        $connection = Model::resolveConnection('default');
+        $connection->setQueryGrammar(new DayFirstGrammar($connection));
+
+        $this->assertSame('2026-01-02T03:04:05.000000Z', $posts->toArray()[1]['created_at']);
+    }
+
+    public function testAPassIsReleasedWhenItsConversionFails(): void
+    {
+        $pass = null;
+        $exception = new RuntimeException('Cannot serialize.');
+        $post = new ObservedPost;
+        $post->whenSerialized = function () use (&$pass): void {
+            $pass = WeakReference::create(SerializationPass::current());
+        };
+        $failing = new ObservedPost;
+        $failing->whenSerialized = fn () => throw $exception;
+
+        try {
+            (new Collection([$post, $failing]))->toArray();
+            $this->fail('The conversion did not fail.');
+        } catch (RuntimeException $caught) {
+            $this->assertSame($exception, $caught);
+        }
+
+        $this->assertInstanceOf(WeakReference::class, $pass);
+        $this->assertNull($pass->get());
+    }
+
+    public function testChildCollectionsJoinTheRunningPass(): void
+    {
+        $passes = [];
+        $post = function () use (&$passes): ObservedPost {
+            $post = new ObservedPost;
+            $post->whenSerialized = function () use (&$passes): void {
+                $passes[] = SerializationPass::current();
+            };
+
+            return $post;
+        };
+
+        (new Collection([
+            $post()->setRelation('comments', new Collection([$post(), $post()])),
+            $post()->setRelation('comments', new Collection([$post(), $post()])),
+        ]))->toArray();
+
+        $this->assertCount(6, $passes);
+        $this->assertInstanceOf(SerializationPass::class, $passes[0]);
+
+        foreach ($passes as $pass) {
+            $this->assertSame($passes[0], $pass);
+        }
+    }
+
+    public function testASharedRelatedModelIsConvertedOncePerCollection(): void
+    {
+        $conversions = 0;
+        $author = (new ObservedPost)->setRawAttributes(['name' => 'Taylor']);
+        $author->whenSerialized = function () use (&$conversions): void {
+            ++$conversions;
+        };
+        $posts = new Collection([
+            (new Post)->setRawAttributes(['id' => 1])->setRelation('author', $author),
+            (new Post)->setRawAttributes(['id' => 2])->setRelation('author', $author),
+            (new Post)->setRawAttributes(['id' => 3])->setRelation('author', $author),
+        ]);
+        $expected = [
+            ['id' => 1, 'author' => ['name' => 'Taylor']],
+            ['id' => 2, 'author' => ['name' => 'Taylor']],
+            ['id' => 3, 'author' => ['name' => 'Taylor']],
+        ];
+
+        $this->assertSame($expected, $posts->toArray());
+        $this->assertSame(1, $conversions);
+
+        $this->assertSame($expected, $posts->jsonSerialize());
+        $this->assertSame(2, $conversions);
+    }
+
+    public function testRelatedModelsWithLoadedRelationsSerializeLikeModelsOnTheirOwn(): void
+    {
+        $author = (new Post)->setRawAttributes(['id' => 9]);
+        $first = (new Post)->setRawAttributes(['id' => 1])->setRelation('author', $author);
+        $second = (new Post)->setRawAttributes(['id' => 2])->setRelation('author', $author);
+        $author->setRelation('posts', new Collection([$first, $second]));
+
+        // The author's array differs under each post: the post being converted appears in it by its attributes alone.
+        $alone = [$first->toArray(), $second->toArray()];
+
+        $this->assertNotSame($alone[0]['author'], $alone[1]['author']);
+        $this->assertSame($alone, (new Collection([$first, $second]))->toArray());
+    }
+
+    /**
+     * Use a default connection with the standard date format and a "day_first" connection with another.
+     */
+    protected function useDayFirstConnection(): DatabaseManager
+    {
+        $database = new Manager;
+        $database->addConnection(['driver' => 'sqlite', 'database' => ':memory:']);
+        $database->addConnection(['driver' => 'sqlite', 'database' => ':memory:'], 'day_first');
+        $database->bootEloquent();
+        $connection = $database->getConnection('day_first');
+        $connection->setQueryGrammar(new DayFirstGrammar($connection));
+
+        return $database->getDatabaseManager();
+    }
+
     /**
      * Assert that a stored date serializes as it does through a parsed date instance.
      */
@@ -460,6 +632,32 @@ class LazyAuthorPost extends Model
         }
 
         return $this->author->name;
+    }
+}
+
+class ObservedPost extends Model
+{
+    public ?Closure $whenSerialized = null;
+
+    /**
+     * Convert the model's attributes to an array.
+     */
+    public function attributesToArray(): array
+    {
+        $this->whenSerialized?->__invoke();
+
+        return parent::attributesToArray();
+    }
+}
+
+class DayFirstGrammar extends SQLiteGrammar
+{
+    /**
+     * Get the format for database stored dates.
+     */
+    public function getDateFormat(): string
+    {
+        return 'Y-d-m H:i:s';
     }
 }
 
