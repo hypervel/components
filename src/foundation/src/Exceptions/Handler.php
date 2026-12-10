@@ -120,6 +120,8 @@ class Handler implements ExceptionHandlerContract
 
     /**
      * The callbacks that should be used to build exception context data.
+     *
+     * @var array<int, Closure(Throwable, array<array-key, mixed>): array<array-key, mixed>>
      */
     protected array $contextCallbacks = [];
 
@@ -324,6 +326,7 @@ class Handler implements ExceptionHandlerContract
      * The exception types persist on the shared handler and affect exception
      * reporting for every subsequent request and job in the worker.
      *
+     * @param array<int, class-string<Throwable>>|class-string<Throwable> $exceptions
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -359,6 +362,7 @@ class Handler implements ExceptionHandlerContract
      * The exception types persist on the shared handler and affect exception
      * reporting for every subsequent request and job in the worker.
      *
+     * @param array<int, class-string<Throwable>>|class-string<Throwable> $exceptions
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -377,6 +381,7 @@ class Handler implements ExceptionHandlerContract
      * The exception types persist on the shared handler and affect every
      * subsequently failed job in the worker.
      *
+     * @param array<int, class-string<Throwable>>|class-string<Throwable> $exceptions
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -475,6 +480,7 @@ class Handler implements ExceptionHandlerContract
      * The attributes persist on the shared handler and are omitted from every
      * subsequent validation redirect in the worker.
      *
+     * @param array<int, string>|string $attributes
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -772,6 +778,7 @@ class Handler implements ExceptionHandlerContract
      * The exception lists persist on the shared handler and affect exception
      * reporting for every subsequent request and job in the worker.
      *
+     * @param array<int, class-string<RequestExceptionInterface>|class-string<Throwable>>|class-string<RequestExceptionInterface>|class-string<Throwable> $exceptions
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -804,6 +811,7 @@ class Handler implements ExceptionHandlerContract
      * Create the context array for logging the given exception.
      *
      * @param array<array-key, mixed> $context
+     * @return array<array-key, mixed>
      */
     protected function buildExceptionContext(Throwable $e, array $context = []): array
     {
@@ -825,6 +833,8 @@ class Handler implements ExceptionHandlerContract
 
     /**
      * Get the default exception context variables for logging.
+     *
+     * @return array<array-key, mixed>
      */
     protected function exceptionContext(Throwable $e): array
     {
@@ -843,6 +853,8 @@ class Handler implements ExceptionHandlerContract
 
     /**
      * Get the default context variables for logging.
+     *
+     * @return array<array-key, mixed>
      */
     protected function context(): array
     {
@@ -865,7 +877,7 @@ class Handler implements ExceptionHandlerContract
      * The closure persists on the shared handler and runs for every
      * subsequently logged exception in the worker.
      *
-     * @param Closure(Throwable, array): array $contextCallback
+     * @param Closure(Throwable, array<array-key, mixed>): array<array-key, mixed> $contextCallback
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -969,6 +981,8 @@ class Handler implements ExceptionHandlerContract
 
     /**
      * Get the callbacks that should be called after an HTTP error response is rendered.
+     *
+     * @return array<int, callable(SymfonyResponse, Throwable, Request): mixed>
      */
     protected function afterResponseCallbacks(): array
     {
@@ -1322,6 +1336,8 @@ class Handler implements ExceptionHandlerContract
 
     /**
      * Convert the given exception to an array.
+     *
+     * @return array<string, mixed>
      */
     protected function convertExceptionToArray(Throwable $e): array
     {

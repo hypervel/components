@@ -89,7 +89,7 @@ class FormRequest extends Request implements SelfBuilding, ValidatesWhenResolved
     /**
      * The unfiltered validation rules for precognitive requests.
      *
-     * @var null|array<string, array<int, array|object|string>>
+     * @var null|array<array-key, array<int, array<array-key, mixed>|object|string>>
      */
     protected ?array $unfilteredValidationRules = null;
 
@@ -242,6 +242,8 @@ class FormRequest extends Request implements SelfBuilding, ValidatesWhenResolved
 
     /**
      * Get data to be validated from the request.
+     *
+     * @return array<array-key, mixed>
      */
     public function validationData(): array
     {
@@ -250,6 +252,8 @@ class FormRequest extends Request implements SelfBuilding, ValidatesWhenResolved
 
     /**
      * Get the validation rules for this form request.
+     *
+     * @return array<array-key, mixed>
      */
     protected function validationRules(): array
     {
@@ -357,6 +361,7 @@ class FormRequest extends Request implements SelfBuilding, ValidatesWhenResolved
     /**
      * Get the validated data from the request.
      *
+     * @param null|array<int, int|string>|int|string $key
      * @return ($key is null ? array<array-key, mixed> : mixed)
      */
     public function validated(array|int|string|null $key = null, mixed $default = null): mixed

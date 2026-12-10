@@ -452,6 +452,8 @@ class Kernel implements KernelContract
 
     /**
      * Gather the route middleware for the given request.
+     *
+     * @return array<int, mixed>
      */
     protected function gatherRouteMiddleware(Request $request): array
     {
@@ -464,6 +466,8 @@ class Kernel implements KernelContract
 
     /**
      * Parse a middleware string to get the name and parameters.
+     *
+     * @return array{string, list<string>}
      */
     protected function parseMiddleware(string $middleware): array
     {

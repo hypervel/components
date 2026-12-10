@@ -46,6 +46,8 @@ class ViewCacheCommand extends Command
 
     /**
      * Compile the given view files.
+     *
+     * @param Collection<array-key, SplFileInfo> $views
      */
     protected function compileViews(Collection $views): void
     {
@@ -67,6 +69,9 @@ class ViewCacheCommand extends Command
 
     /**
      * Get the Blade files in the given path.
+     *
+     * @param array<int, string> $paths
+     * @return Collection<string, SplFileInfo>
      */
     protected function bladeFilesIn(array $paths): Collection
     {
@@ -87,6 +92,8 @@ class ViewCacheCommand extends Command
 
     /**
      * Get all of the possible view paths.
+     *
+     * @return Collection<int, string>
      */
     protected function paths(): Collection
     {

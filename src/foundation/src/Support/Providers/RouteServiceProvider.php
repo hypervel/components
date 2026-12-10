@@ -197,6 +197,8 @@ class RouteServiceProvider extends ServiceProvider
 
     /**
      * Pass dynamic methods onto the router instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

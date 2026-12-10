@@ -88,6 +88,8 @@ class RouteListCommand extends Command
 
     /**
      * The verb colors for the command.
+     *
+     * @var array<string, string>
      */
     protected array $verbColors = [
         'ANY' => 'red',
@@ -140,6 +142,8 @@ class RouteListCommand extends Command
 
     /**
      * Compile the routes into a displayable format.
+     *
+     * @return array<int, array<string, mixed>>
      */
     protected function getRoutes(): array
     {
@@ -163,6 +167,8 @@ class RouteListCommand extends Command
 
     /**
      * Get the route information for a given route.
+     *
+     * @return null|array<string, mixed>
      */
     protected function getRouteInformation(Route $route): ?array
     {
@@ -180,6 +186,9 @@ class RouteListCommand extends Command
 
     /**
      * Sort the routes by a given element.
+     *
+     * @param array<int, array<string, mixed>> $routes
+     * @return array<int, array<string, mixed>>
      */
     protected function sortRoutes(string $sort, array $routes): array
     {
@@ -193,11 +202,14 @@ class RouteListCommand extends Command
 
         return (new Collection($routes))
             ->sortBy($sort)
-            ->toArray();
+            ->all();
     }
 
     /**
      * Remove unnecessary columns from the routes.
+     *
+     * @param array<int, array<string, mixed>> $routes
+     * @return array<int, array<string, mixed>>
      */
     protected function pluckColumns(array $routes): array
     {
@@ -208,6 +220,8 @@ class RouteListCommand extends Command
 
     /**
      * Display the route information on the console.
+     *
+     * @param array<int, array<string, mixed>> $routes
      */
     protected function displayRoutes(array $routes): void
     {
@@ -313,6 +327,9 @@ class RouteListCommand extends Command
 
     /**
      * Filter the route by URI and / or name.
+     *
+     * @param array<string, mixed> $route
+     * @return null|array<string, mixed>
      */
     protected function filterRoute(array $route): ?array
     {
@@ -340,6 +357,8 @@ class RouteListCommand extends Command
 
     /**
      * Get the table headers for the visible columns.
+     *
+     * @return array<int, string>
      */
     protected function getHeaders(): array
     {
@@ -348,6 +367,8 @@ class RouteListCommand extends Command
 
     /**
      * Get the column names to show (lowercase table headers).
+     *
+     * @return array<int, string>
      */
     protected function getColumns(): array
     {
@@ -356,6 +377,9 @@ class RouteListCommand extends Command
 
     /**
      * Parse the column list.
+     *
+     * @param array<int, string> $columns
+     * @return list<string>
      */
     protected function parseColumns(array $columns): array
     {
@@ -374,6 +398,8 @@ class RouteListCommand extends Command
 
     /**
      * Convert the given routes to JSON.
+     *
+     * @param Collection<int, array<string, mixed>> $routes
      */
     protected function asJson(Collection $routes): string
     {
@@ -389,6 +415,9 @@ class RouteListCommand extends Command
 
     /**
      * Convert the given routes to regular CLI output.
+     *
+     * @param Collection<int, array<string, mixed>> $routes
+     * @return array<int, string>
      */
     protected function forCli(Collection $routes): array
     {
@@ -453,11 +482,13 @@ class RouteListCommand extends Command
             ->filter()
             ->prepend('')
             ->push('')->push($routeCount)->push('')
-            ->toArray();
+            ->all();
     }
 
     /**
      * Get the formatted action for display on the CLI.
+     *
+     * @param array<string, mixed> $route
      */
     protected function formatActionForCli(array $route): ?string
     {
@@ -499,6 +530,8 @@ class RouteListCommand extends Command
 
     /**
      * Determine and return the output for displaying the number of routes in the CLI output.
+     *
+     * @param Collection<int, array<string, mixed>> $routes
      */
     protected function determineRouteCountOutput(Collection $routes, int $terminalWidth): string
     {

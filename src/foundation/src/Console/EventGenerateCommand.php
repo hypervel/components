@@ -39,7 +39,7 @@ class EventGenerateCommand extends Command
 
         foreach ($providers as $provider) {
             foreach ($provider->listens() as $event => $listeners) {
-                $this->makeEventAndListeners($event, $listeners);
+                $this->makeEventAndListeners((string) $event, $listeners);
             }
         }
 
@@ -48,6 +48,8 @@ class EventGenerateCommand extends Command
 
     /**
      * Make the event and listeners for the given event.
+     *
+     * @param array<int, string> $listeners
      */
     protected function makeEventAndListeners(string $event, array $listeners): void
     {
@@ -62,6 +64,8 @@ class EventGenerateCommand extends Command
 
     /**
      * Make the listeners for the given event.
+     *
+     * @param array<int, string> $listeners
      */
     protected function makeListeners(string $event, array $listeners): void
     {

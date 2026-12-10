@@ -175,7 +175,7 @@ interface Validator extends MessageProvider
      * Retention applies only to the current prepared graph. Calling setData()
      * rebuilds the complete original rule graph.
      *
-     * @param list<string> $attributes
+     * @param array<int, array-key> $attributes
      * @return $this
      */
     public function retainRules(array $attributes): static;

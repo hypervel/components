@@ -10,11 +10,15 @@ class PublishingStubs
 
     /**
      * The stubs being published.
+     *
+     * @var array<string, string>
      */
     public array $stubs = [];
 
     /**
      * Create a new event instance.
+     *
+     * @param array<string, string> $stubs
      */
     public function __construct(array $stubs)
     {

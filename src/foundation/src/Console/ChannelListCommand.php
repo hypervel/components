@@ -120,6 +120,8 @@ class ChannelListCommand extends Command
 
     /**
      * Determine and return the output for displaying the number of registered channels in the CLI output.
+     *
+     * @param Collection<array-key, callable|string> $channels
      */
     protected function determineChannelCountOutput(Collection $channels, int $terminalWidth): string
     {

@@ -21,6 +21,8 @@ trait ExcludesPaths
 
     /**
      * Get the URIs that should be excluded.
+     *
+     * @return array<int, string>
      */
     public function getExcludedPaths(): array
     {

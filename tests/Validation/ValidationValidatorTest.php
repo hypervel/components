@@ -10344,6 +10344,21 @@ class ValidationValidatorTest extends TestCase
         $this->assertSame(['foo.0' => ['Distinct' => []]], $validator->failed());
     }
 
+    public function testRetainRulesAcceptsNumericAttributeKeys(): void
+    {
+        $validator = new Validator(
+            $this->getArrayTranslator(),
+            ['0' => ''],
+            ['0' => 'required', 'name' => 'required'],
+        );
+
+        $validator->retainRules([0]);
+
+        $this->assertSame([0], array_keys($validator->getRulesWithoutPlaceholders()));
+        $this->assertFalse($validator->passes());
+        $this->assertSame([0 => ['Required' => []]], $validator->failed());
+    }
+
     public function testSetDataRebuildsOriginalRulesAfterRetention(): void
     {
         $validator = new Validator(

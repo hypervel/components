@@ -40,7 +40,7 @@ class OptimizeClearCommand extends Command
 
         $tasks = Collection::wrap($this->getOptimizeClearTasks())
             ->reject(fn ($command, $key) => $exceptions->hasAny([$command, $key]))
-            ->toArray();
+            ->all();
 
         foreach ($tasks as $description => $command) {
             $this->components->task($description, fn () => $this->callSilently($command) === 0);
@@ -51,6 +51,8 @@ class OptimizeClearCommand extends Command
 
     /**
      * Get the commands that should be run to clear the "optimization" files.
+     *
+     * @return array<string, string>
      */
     public function getOptimizeClearTasks(): array
     {

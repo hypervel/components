@@ -114,6 +114,8 @@ class DownCommand extends Command
 
     /**
      * Get the payload to be placed in the "down" file.
+     *
+     * @return array{except: array<int, string>, redirect: ?string, retry: null|int|string, refresh: mixed, secret: ?string, status: int, template: ?string}
      */
     protected function getDownFilePayload(): array
     {
@@ -130,6 +132,8 @@ class DownCommand extends Command
 
     /**
      * Get the paths that should be excluded from maintenance mode.
+     *
+     * @return array<int, string>
      */
     protected function excludedPaths(): array
     {

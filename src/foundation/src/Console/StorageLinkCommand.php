@@ -57,6 +57,8 @@ class StorageLinkCommand extends Command
 
     /**
      * Get the symbolic links that are configured for the application.
+     *
+     * @return array<string, string>
      */
     protected function links(): array
     {

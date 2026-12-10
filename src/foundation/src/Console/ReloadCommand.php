@@ -40,7 +40,7 @@ class ReloadCommand extends Command
 
         $tasks = Collection::wrap($this->getReloadTasks())
             ->reject(fn ($command, $key) => $exceptions->hasAny([$command, $key]))
-            ->toArray();
+            ->all();
 
         foreach ($tasks as $description => $command) {
             $this->components->task($description, fn () => $this->callSilently($command) === 0);
@@ -51,6 +51,8 @@ class ReloadCommand extends Command
 
     /**
      * Get the commands that should be reloaded.
+     *
+     * @return array<string, string>
      */
     public function getReloadTasks(): array
     {

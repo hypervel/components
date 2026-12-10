@@ -15,6 +15,8 @@ class EnvironmentDetector
 {
     /**
      * Detect the application's current environment.
+     *
+     * @param null|array<int, string> $consoleArgs
      */
     public function detect(Closure $callback, ?array $consoleArgs = null): string
     {
@@ -35,6 +37,8 @@ class EnvironmentDetector
 
     /**
      * Set the application environment from command-line arguments.
+     *
+     * @param array<int, string> $args
      */
     protected function detectConsoleEnvironment(Closure $callback, array $args): string
     {
@@ -50,6 +54,8 @@ class EnvironmentDetector
 
     /**
      * Get the environment argument from the console.
+     *
+     * @param array<int, string> $args
      */
     protected function getEnvironmentArgument(array $args): ?string
     {

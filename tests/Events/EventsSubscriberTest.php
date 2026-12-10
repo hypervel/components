@@ -34,6 +34,19 @@ class EventsSubscriberTest extends TestCase
         $d->dispatch('myEvent2');
         $this->assertSame('L1_L2_L3', DeclarativeSubscriber::$string);
     }
+
+    public function testEventSubscribeAcceptsNumericEventNames(): void
+    {
+        NumericEventSubscriber::$called = [];
+
+        $dispatcher = new Dispatcher;
+        $dispatcher->subscribe(NumericEventSubscriber::class);
+
+        $dispatcher->dispatch('123');
+        $dispatcher->dispatch('456');
+
+        $this->assertSame(['123', '456'], NumericEventSubscriber::$called);
+    }
 }
 
 class ExampleSubscriber
@@ -75,5 +88,29 @@ class DeclarativeSubscriber
     public function listener3()
     {
         self::$string .= 'L3';
+    }
+}
+
+class NumericEventSubscriber
+{
+    /** @var list<string> */
+    public static array $called = [];
+
+    /**
+     * @return array<array-key, callable|string>
+     */
+    public function subscribe(): array
+    {
+        return [
+            '123' => 'handleNumeric',
+            '456' => static function (): void {
+                self::$called[] = '456';
+            },
+        ];
+    }
+
+    public function handleNumeric(): void
+    {
+        self::$called[] = '123';
     }
 }

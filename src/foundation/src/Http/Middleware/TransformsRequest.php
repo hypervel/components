@@ -73,6 +73,9 @@ class TransformsRequest
 
     /**
      * Clean the data in the given array.
+     *
+     * @param array<array-key, mixed> $data
+     * @return array<array-key, mixed>
      */
     protected function cleanArray(array $data, string $keyPrefix = ''): array
     {

@@ -51,6 +51,8 @@ class PackageManifest
 
     /**
      * The loaded manifest array (filtered by runtime ignore list).
+     *
+     * @var null|array<string, array<string, mixed>>
      */
     public ?array $manifest = null;
 
@@ -60,6 +62,8 @@ class PackageManifest
      * Stored separately from $manifest so the runtime ignore list
      * can be applied on every getManifest() call without re-reading
      * the cache file or re-scanning installed.json.
+     *
+     * @var null|array<string, array<string, mixed>>
      */
     protected ?array $rawManifest = null;
 
@@ -86,6 +90,8 @@ class PackageManifest
 
     /**
      * Get all of the service provider class names for all packages.
+     *
+     * @return array<int, class-string>
      */
     public function providers(): array
     {
@@ -96,6 +102,8 @@ class PackageManifest
 
     /**
      * Get all of the values for all packages for the given configuration name.
+     *
+     * @return array<array-key, mixed>
      */
     public function config(string $key): array
     {
@@ -165,6 +173,8 @@ class PackageManifest
      * (from ignorePackageDiscoveriesFrom) is applied on every call, so
      * filtering works correctly even when the ignore list changes after
      * the manifest was first loaded (e.g., in test suites).
+     *
+     * @return array<string, array<string, mixed>>
      */
     protected function getManifest(): array
     {
@@ -205,6 +215,7 @@ class PackageManifest
      * Discover installed Hypervel package metadata.
      *
      * @param array<int, string> $baseIgnore
+     * @return array<string, array<string, mixed>>
      */
     public static function discoverInstalledPackages(Filesystem $files, string $vendorPath, array $baseIgnore): array
     {
@@ -324,6 +335,8 @@ class PackageManifest
 
     /**
      * Get the formatted package name from Composer metadata.
+     *
+     * @param array<array-key, mixed> $package
      */
     protected static function packageName(array $package, string $location, string $vendorPath): string
     {
@@ -346,6 +359,9 @@ class PackageManifest
 
     /**
      * Get the Hypervel configuration from Composer metadata.
+     *
+     * @param array<array-key, mixed> $package
+     * @return array<string, mixed>
      */
     protected static function hypervelExtra(array $package, string $location): array
     {
@@ -404,6 +420,8 @@ class PackageManifest
      * Only includes project-level dont-discover from composer.json.
      * Runtime ignores (from ignorePackageDiscoveriesFrom) are applied
      * at read time in getManifest(), not at build time.
+     *
+     * @return array<int, string>
      */
     protected function packagesToIgnore(): array
     {
@@ -429,6 +447,8 @@ class PackageManifest
 
     /**
      * Write the given manifest array to disk.
+     *
+     * @param array<string, array<string, mixed>> $manifest
      *
      * @throws Exception
      */

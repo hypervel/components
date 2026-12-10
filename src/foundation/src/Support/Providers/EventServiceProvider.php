@@ -13,7 +13,7 @@ use Hypervel\Support\Facades\Event;
 use Hypervel\Support\LazyCollection;
 use Hypervel\Support\ServiceProvider;
 
-use function array_merge_recursive;
+use function array_merge;
 use function array_unique;
 use function get_class;
 use function glob;
@@ -27,12 +27,14 @@ class EventServiceProvider extends ServiceProvider
     /**
      * The event handler mappings for the application.
      *
-     * @var array<string, array<int, string>>
+     * @var array<array-key, array<int, string>>
      */
     protected array $listen = [];
 
     /**
      * The subscribers to register.
+     *
+     * @var array<int, object|string>
      */
     protected array $subscribe = [];
 
@@ -65,7 +67,7 @@ class EventServiceProvider extends ServiceProvider
 
             foreach ($events as $event => $listeners) {
                 foreach (array_unique($listeners, SORT_REGULAR) as $listener) {
-                    Event::listen($event, $listener);
+                    Event::listen((string) $event, $listener);
                 }
             }
 
@@ -93,7 +95,7 @@ class EventServiceProvider extends ServiceProvider
     /**
      * Get the events and handlers.
      *
-     * @return array<string, array<int, string>>
+     * @return array<array-key, array<int, string>>
      */
     public function listens(): array
     {
@@ -102,6 +104,8 @@ class EventServiceProvider extends ServiceProvider
 
     /**
      * Get the discovered events and listeners for the application.
+     *
+     * @return array<array-key, array<int, string>>
      */
     public function getEvents(): array
     {
@@ -110,14 +114,20 @@ class EventServiceProvider extends ServiceProvider
 
             return $cache[get_class($this)] ?? [];
         }
-        return array_merge_recursive(
-            $this->discoveredEvents(),
-            $this->listens()
-        );
+        $events = $this->discoveredEvents();
+
+        // array_merge_recursive() renumbers numeric event names, so merge each event's listeners by key.
+        foreach ($this->listens() as $event => $listeners) {
+            $events[$event] = array_merge($events[$event] ?? [], $listeners);
+        }
+
+        return $events;
     }
 
     /**
      * Get the discovered events for the application.
+     *
+     * @return array<string, array<int, string>>
      */
     protected function discoveredEvents(): array
     {
@@ -136,6 +146,8 @@ class EventServiceProvider extends ServiceProvider
 
     /**
      * Discover the events and listeners for the application.
+     *
+     * @return array<string, array<int, string>>
      */
     public function discoverEvents(): array
     {
