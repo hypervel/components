@@ -103,6 +103,8 @@ Two rows are the smallest batch. Measured afterwards the same way: `hydrate-2` 1
 
 One row is built on its own and does not use this path, so `hydrate-1` is level: its ranges overlap. The serialization scenarios run none of the changed code and read within 3% either way, each with overlapping ranges.
 
+A later fix to two differences between a batch and rows built one by one (`32af83a51`, against `acd62e5e2`) is level: −1.2% to +1.5% on the six `hydrate-*` scenarios over seven processes, each with overlapping ranges.
+
 #### Request level
 
 | | Before | After | Change |
@@ -384,3 +386,76 @@ The first six rows are outside their spread. The other fourteen, from seven proc
 The public `relationsToArray()` now makes one more method call, which every model converted outside a collection's loop goes through. Per model on its own, over seven processes, a class the loop refuses measured 3,940 → 3,918 ns and a model with an empty child collection 4,438 → 4,394 ns, so the call does not show.
 
 Not kept: remembering the pass that started last in a static property, returned only to its own coroutine. One lookup went from 91 to 53 ns when the caller's pass was the newest one, and from 90 to 125 ns when another coroutine's was. That is every lookup of an older pass, and of a model converted on its own, while another coroutine's conversion waits on a query. Whole conversions gained 1% to 3%.
+
+## Hydration and construction without throwaway models
+
+A query no longer builds models that hold no row only to hand their settings on, and a new model of a plain class is assigned what its construction would produce. Hydrating one row is 67% faster, a one-row query 22%, `new Model` 92%, and the public chirps workload gains 8.6%.
+
+### What changed
+
+- `Eloquent\Builder::getModels()` hydrates on its own builder. It used to call `hydrate()` on the model, which went through `__call()` and built another Eloquent builder and base query only to hydrate.
+- `Eloquent\Builder::hydrate()` hydrates from the query's own model and passes the name of the connection the rows were read on. It used to build another model first, only to carry that name.
+- `Model::__construct()` records, once per class, the property values construction leaves and assigns them to later instances, in place of running the trait initializers and the other construction steps again. A class with its own constructor, initializer or `defaults()`, or one that overrides a method those steps call, runs every step for each instance as before.
+
+### Method
+
+- Two steps, each measured against its parent: the first two changes (before: components `8aa57eba4`), then the constructor (before: `9b4818180`).
+- The machine, the PHP build and the micro method are the ones above. Five processes per revision, and seven for the rows that came out under 5% or with overlapping ranges.
+- Request level: as in the section above, for `8aa57eba4` (before), `9b4818180` (the first two changes) and the code with all three. Each ran twice: before, all three, all three, before, then the first two changes twice. Figures are the median of the six trials, with the lowest and highest trial.
+
+### Results
+
+#### Micro: hydrating from the query's own model
+
+Microseconds per call.
+
+| Scenario | Before | After | Change | Range before / after | Bytes before → after |
+| --- | ---: | ---: | ---: | --- | --- |
+| `query-1` | 85.02 | 75.39 | −11.3% | 83.65–86.79 / 72.55–75.53 | 7,440 → 5,368 |
+| `query-15` | 103.45 | 90.75 | −12.3% | 99.88–104.52 / 88.96–96.86 | 26,000 → 24,120 |
+| `query-100` | 181.8 | 171.3 | −5.8% | 176.9–185.1 / 167.7–174.1 | 144,720 → 142,840 |
+| `query-200` | 274.9 | 262.2 | −4.6% | 263.8–277.1 / 257.9–266.9 | 289,592 → 287,712 |
+| `hydrate-1` | 10.37 | 6.34 | −38.9% | 10.19–10.61 / 6.13–6.46 | 3,096 → 1,312 |
+| `hydrate-2` | 12.40 | 8.91 | −28.1% | 12.26–12.58 / 8.56–8.99 | 4,152 → 3,384 |
+| `hydrate-15` | 15.54 | 12.24 | −21.3% | 15.31–15.84 / 11.94–12.39 | 13,432 → 12,664 |
+| `hydrate-100` | 36.60 | 33.00 | −9.8% | 36.14–37.36 / 32.93–34.84 | 80,952 → 80,184 |
+| `hydrate-1000` | 246.8 | 242.1 | −1.9% | 243.5–249.2 / 239.2–248.3 | 790,072 → 789,304 |
+| `hydrate-listener-100` | 171.3 | 167.6 | −2.1% | 169.1–173.6 / 165.7–171.4 | 81,496 → 80,728 |
+
+The saving is a fixed amount per call, about 4 µs for a hydrate and 10 µs for a query, so its share falls as the rows grow: the last two rows are inside their spread.
+
+#### Micro: recorded construction
+
+Microseconds per call. The peak heap is the same before and after on every row.
+
+| Scenario | Before | After | Change | Range before / after |
+| --- | ---: | ---: | ---: | --- |
+| `model-new` | 2.558 | 0.211 | −91.8% | 2.492–2.583 / 0.210–0.216 |
+| `model-new-defaults` | 2.531 | 2.571 | +1.6% | 2.506–2.595 / 2.550–2.635 |
+| `query-1` | 75.98 | 66.18 | −12.9% | 73.17–77.13 / 65.00–66.89 |
+| `query-15` | 92.78 | 82.39 | −11.2% | 90.54–94.56 / 80.31–83.62 |
+| `query-100` | 171.7 | 160.0 | −6.9% | 168.2–172.7 / 157.1–162.9 |
+| `query-200` | 265.6 | 256.4 | −3.5% | 259.8–268.5 / 244.4–259.5 |
+| `hydrate-1` | 6.22 | 3.45 | −44.6% | 6.09–6.59 / 3.35–3.55 |
+| `hydrate-2` | 8.77 | 5.84 | −33.3% | 8.63–9.11 / 5.68–5.98 |
+| `hydrate-15` | 12.04 | 9.18 | −23.8% | 11.86–12.35 / 9.05–9.24 |
+| `hydrate-100` | 33.13 | 29.98 | −9.5% | 32.83–33.77 / 29.08–30.44 |
+| `hydrate-1000` | 245.6 | 241.8 | −1.6% | 244.0–247.0 / 235.1–244.0 |
+| `hydrate-listener-100` | 169.5 | 163.6 | −3.5% | 164.8–174.3 / 159.3–167.5 |
+
+Again a fixed amount per call, whatever the row count: about 2.8 µs for a hydrate and 10 µs for a query.
+
+`model-new-defaults` is a class that runs every step for each instance. It pays for the lookup that finds that out, about 40 ns, which is inside its spread.
+
+Not kept: the loop that assigns the recorded values written into the constructor, in place of a method of its own. `model-new` measured 202 ns against 214, and every other row was level. Static analysis reads the constructor's body for the properties it writes, and a write to a name it cannot read counts as a write to every property.
+
+#### Request level
+
+| | Before | First two changes | All three | Change per step | In all |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Requests per second at capacity | 750.3 (745.2–751.7) | 775.1 (768.4–790.1) | 814.7 (795.3–817.5) | +3.3%, +5.1% | +8.6% |
+| Application CPU per request at capacity | 1.332 ms (1.329–1.341) | 1.289 ms (1.265–1.301) | 1.227 ms (1.222–1.256) | −3.2%, −4.8% | −7.9% |
+| Application CPU per request at 50 requests per second | 1.634 ms (1.614–1.680) | 1.615 ms (1.594–1.659) | 1.534 ms (1.516–1.553) | −1.2%, −5.0% | −6.1% |
+| p95 at 50 requests per second | 5.50 ms (4.91–5.54) | 5.06 ms (4.31–5.38) | 5.09 ms (4.96–5.15) | | −7.5% |
+
+At capacity, every trial of each step is better than every trial of the step before it, on requests per second and on CPU per request.

@@ -17,6 +17,7 @@ use Hypervel\Testbench\Foundation\Application;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Account;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Author;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Chirp;
+use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\DefaultedChirp;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\GeneralAccount;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\ObservedChirp;
 use Hypervel\Tests\Benchmarks\MicroBenchmark;
@@ -313,6 +314,16 @@ try {
 
             for ($index = 0; $index < $operations; ++$index) {
                 $chirp->toArray();
+            }
+        },
+        'model-new' => static function (int $operations): void {
+            for ($index = 0; $index < $operations; ++$index) {
+                new Chirp;
+            }
+        },
+        'model-new-defaults' => static function (int $operations): void {
+            for ($index = 0; $index < $operations; ++$index) {
+                new DefaultedChirp;
             }
         },
     ]);

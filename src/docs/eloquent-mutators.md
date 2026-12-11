@@ -292,7 +292,7 @@ if ($user->is_admin) {
 }
 ```
 
-If you need to add a new, temporary cast at runtime, you may use the `mergeCasts` method. These cast definitions will be added to any of the casts already defined on the model:
+Eloquent reads a model's `casts` method once for each model class, so the method should always return the same definitions. If you need to add a new, temporary cast at runtime, you may use the `mergeCasts` method. These cast definitions will be added to any of the casts already defined on the model:
 
 ```php
 $user->mergeCasts([

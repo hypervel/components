@@ -1,6 +1,6 @@
 # Eloquent benchmarks
 
-This developer-only harness times how Eloquent runs a query and builds models from its rows, how it gathers the keys of an eager load, and how it turns models into arrays and JSON: collections, their related models, resource collections and single models. It shows what a change to any of those costs or saves for each shape. It is not an application command or part of the PHPUnit suite.
+This developer-only harness times how Eloquent runs a query and builds models from its rows, how it gathers the keys of an eager load, how it turns models into arrays and JSON (collections, their related models, resource collections and single models), and how it builds a new model. It shows what a change to any of those costs or saves for each shape. It is not an application command or part of the PHPUnit suite.
 
 See [recorded measurements](results.md).
 
@@ -43,6 +43,8 @@ The script creates a temporary SQLite database with 10 authors and 200 chirps, t
 | `resource-collection-100` | `JsonResource::collection()` over resources that return their model's array |
 | `collection-json-15`, `collection-json-100` | `json_encode()` on the shared-author collections |
 | `model-to-array`, `model-to-array-plain` | One model on its own, with and without its author |
+| `model-new` | One new model with no attributes |
+| `model-new-defaults` | The same for a class with its own `defaults()`, which runs every construction step for each instance |
 
 ## Comparing revisions
 
