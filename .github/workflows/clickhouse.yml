@@ -1,0 +1,134 @@
+name: clickhouse
+
+on:
+  workflow_call:
+    inputs:
+      swoole:
+        type: string
+        required: true
+  push:
+    branches:
+      - 0.4
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  single:
+    name: ClickHouse Single-Node (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["8.4", "8.5"]
+
+    env:
+      COMPOSE_FILE: tests/Integration/ClickHouse/Fixtures/compose.yml
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Log trigger context
+        uses: ./.github/actions/log-trigger-context
+
+      - name: Start ClickHouse and extract its matching native client
+        run: |
+          docker compose --profile single up --detach --wait --wait-timeout 120
+          mkdir -p "$RUNNER_TEMP/clickhouse-bin"
+          docker compose --profile single cp clickhouse:/usr/bin/clickhouse "$RUNNER_TEMP/clickhouse-bin/clickhouse-client"
+          chmod +x "$RUNNER_TEMP/clickhouse-bin/clickhouse-client"
+
+      - name: Run ClickHouse single-node integration tests
+        run: |
+          docker run --rm --network host \
+            --env COMPOSER_ALLOW_SUPERUSER=1 \
+            --env COMPOSER_MEMORY_LIMIT=-1 \
+            --env CLICKHOUSE_HOSTS=127.0.0.1 \
+            --env CLICKHOUSE_PORT=18123 \
+            --env CLICKHOUSE_USERNAME=hypervel \
+            --env CLICKHOUSE_PASSWORD=password \
+            --env CLICKHOUSE_TEST_CLI_HOST=127.0.0.1 \
+            --env CLICKHOUSE_TEST_CLI_PORT=19000 \
+            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" \
+            -v "$GITHUB_WORKSPACE/vendor" \
+            -w "$GITHUB_WORKSPACE" \
+            -v "$RUNNER_TEMP/clickhouse-bin/clickhouse-client:/usr/local/bin/clickhouse-client:ro" \
+            --entrypoint bash \
+            "ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.0' }}" \
+            -ec '
+              composer install --prefer-dist --no-interaction --optimize-autoloader
+              vendor/bin/paratest --processes=4 --exclude-group clickhouse-cluster tests/Integration/ClickHouse
+              vendor/bin/phpunit --fail-on-skipped tests/Integration/ClickHouse/DatabaseCliTest.php
+            '
+
+      - name: Show ClickHouse logs on failure
+        if: failure()
+        run: docker compose --profile single logs --no-color --tail 200
+
+      - name: Remove ClickHouse test services
+        if: always()
+        run: docker compose --profile single down --volumes
+
+  cluster:
+    name: ClickHouse Cluster and Kafka (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["8.4", "8.5"]
+
+    env:
+      COMPOSE_FILE: tests/Integration/ClickHouse/Fixtures/compose.yml
+      COMPOSE_PROJECT_NAME: hypervel-clickhouse-tests
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Log trigger context
+        uses: ./.github/actions/log-trigger-context
+
+      - name: Run ClickHouse cluster and Kafka integration tests
+        run: |
+          docker run --rm --network host \
+            --env COMPOSER_ALLOW_SUPERUSER=1 \
+            --env COMPOSER_MEMORY_LIMIT=-1 \
+            --env COMPOSE_FILE="$COMPOSE_FILE" \
+            --env COMPOSE_PROJECT_NAME="$COMPOSE_PROJECT_NAME" \
+            --env CLICKHOUSE_HOSTS=127.0.0.1 \
+            --env CLICKHOUSE_PORT=18123 \
+            --env CLICKHOUSE_USERNAME=hypervel \
+            --env CLICKHOUSE_PASSWORD=password \
+            --env CLICKHOUSE_TEST_CLUSTER_SECONDARY_PORT=28123 \
+            --env CLICKHOUSE_TEST_COMPOSE_PROJECT="$COMPOSE_PROJECT_NAME" \
+            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" \
+            -v "$GITHUB_WORKSPACE/vendor" \
+            -w "$GITHUB_WORKSPACE" \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            --entrypoint bash \
+            "ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.0' }}" \
+            -ec '
+              apt-get update -qq
+              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends docker-cli docker-compose
+              composer install --prefer-dist --no-interaction --optimize-autoloader
+              docker compose --profile cluster up --detach --wait --wait-timeout 120
+              vendor/bin/paratest --group clickhouse-cluster --processes=1 --fail-on-skipped tests/Integration/ClickHouse
+            '
+
+      - name: Show topology logs on failure
+        if: failure()
+        run: docker compose --profile cluster logs --no-color --tail 200
+
+      - name: Remove topology test services
+        if: always()
+        run: docker compose --profile cluster down --volumes

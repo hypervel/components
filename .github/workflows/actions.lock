@@ -7,6 +7,8 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/delete-package-versions@v5.0.0'
         - 'docker/login-action@v4.8.0'
+    '.github/workflows/clickhouse.yml':
+        - 'actions/checkout@v7.0.1'
     '.github/workflows/databases-nightly.yml':
         - 'actions/checkout@v7.0.1'
     '.github/workflows/databases.yml':
