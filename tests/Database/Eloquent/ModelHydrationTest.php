@@ -8,6 +8,8 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Broadcasting\Factory as BroadcastFactory;
 use Hypervel\Contracts\Broadcasting\ShouldBroadcast;
 use Hypervel\Database\Eloquent\Attributes\Initialize;
+use Hypervel\Database\Eloquent\Attributes\UseEloquentBuilder;
+use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Casts\Attribute;
 use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
@@ -62,6 +64,48 @@ class ModelHydrationTest extends TestCase
         $this->assertTrue($first->isDirty('title'));
         $this->assertFalse($second->isDirty());
         $this->assertSame('second', $second->title);
+    }
+
+    /**
+     * @param class-string<Model> $model
+     */
+    #[TestWith([Post::class])]
+    #[TestWith([SoftDeletingUuidPost::class])]
+    #[TestWith([ConfiguredPost::class])]
+    #[TestWith([LabelledPost::class])]
+    #[TestWith([RawAttributesPost::class])]
+    public function testRowsCopiedFromOneInstanceMatchRowsBuiltOneByOne(string $model): void
+    {
+        $rows = [['id' => 1, 'title' => 'first'], (object) ['id' => 2, 'title' => 'second']];
+        $source = new $model;
+
+        foreach ([null, 'reports'] as $connection) {
+            $copied = $source->newManyFromBuilder($rows, connection: $connection);
+            $built = array_map(fn (array|object $row): Model => $source->newFromBuilder($row, $connection), $rows);
+
+            $this->assertNotNull($copied);
+            $this->assertSame(
+                array_map(fn (Model $model): array => (array) $model, $built),
+                array_map(fn (Model $model): array => (array) $model, $copied),
+            );
+        }
+    }
+
+    public function testRowsAreHydratedWithoutBuildingAModelThatHoldsNoRow(): void
+    {
+        $query = ConstructedPost::query();
+        ConstructedPost::$constructions = 0;
+
+        $query->hydrate($this->rows(2));
+
+        $this->assertSame(2, ConstructedPost::$constructions);
+    }
+
+    public function testABuildersOwnNewModelInstanceIsCalledToHydrate(): void
+    {
+        $posts = FactoryBuiltPost::hydrate($this->rows(2));
+
+        $this->assertSame(['factory', 'factory'], $posts->map->getConnectionName()->all());
     }
 
     public function testCustomInitializersRunOnEachHydratedInstance(): void
@@ -268,11 +312,16 @@ class ModelHydrationTest extends TestCase
         $this->assertTrue($second->preventsLazyLoading);
     }
 
-    public function testQueriesWithPendingAttributesHydrateGuardedModels(): void
+    /**
+     * @param class-string<Model> $model
+     */
+    #[TestWith([GuardedPost::class])]
+    #[TestWith([GuardedFactoryBuiltPost::class])]
+    public function testQueriesWithPendingAttributesHydrateGuardedModels(string $model): void
     {
         $this->createPosts();
 
-        $posts = GuardedPost::query()->withAttributes('title', 'first')->get();
+        $posts = $model::query()->withAttributes('title', 'first')->get();
 
         $this->assertSame([1, 2], $posts->modelKeys());
     }
@@ -404,6 +453,25 @@ class SyncingPost extends Post
         ++static::$steps;
 
         return parent::syncOriginal();
+    }
+}
+
+class ConfiguredPost extends Model
+{
+    protected UnitEnum|string|null $connection = 'archive';
+
+    protected ?string $table = 'articles';
+
+    protected array $attributes = ['status' => 'draft'];
+
+    protected array $hidden = ['secret'];
+
+    /**
+     * Get the attributes that should be cast.
+     */
+    protected function casts(): array
+    {
+        return ['published_at' => 'datetime', 'options' => 'array'];
     }
 }
 
@@ -603,6 +671,27 @@ class SelfHydratingPost extends Model
     {
         return $this->newCollection();
     }
+}
+
+class FactoryBuilder extends Builder
+{
+    /**
+     * Create a new instance of the model being queried, on the factory connection.
+     */
+    public function newModelInstance(array $attributes = []): Model
+    {
+        return parent::newModelInstance($attributes)->setConnection('factory');
+    }
+}
+
+#[UseEloquentBuilder(FactoryBuilder::class)]
+class FactoryBuiltPost extends Model
+{
+}
+
+#[UseEloquentBuilder(FactoryBuilder::class)]
+class GuardedFactoryBuiltPost extends GuardedPost
+{
 }
 
 class CloneAwarePost extends Model

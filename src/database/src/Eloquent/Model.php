@@ -2815,7 +2815,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * @param array<int, array<string, mixed>|object> $records
      * @return null|array<int, static>
      */
-    public function newManyFromBuilder(array $records, bool $preventsLazyLoading = false): ?array
+    public function newManyFromBuilder(array $records, bool $preventsLazyLoading = false, UnitEnum|string|null $connection = null): ?array
     {
         // Custom constructors and initializers run on each instance. For models we can copy,
         // construction-time calls such as setTable() and fill() run once per result.
@@ -2834,7 +2834,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             'setRawAttributes', 'syncOriginal', 'getAttributes', 'mergeAttributesFromCachedCasts',
             'mergeAttributesFromClassCasts', 'mergeAttributesFromAttributeCasts', 'setConnection',
         ]);
-        $connection = $assignsRows ? null : $this->getConnectionName();
+        $connection ??= $this->getConnectionName();
         // Whether the event can reach anything is the same for every row, so it is worked out once.
         // Known difference: an event mapping that the class's own hydration steps add to one row is not followed.
         $firesRetrieved = ! $prototype->ignoresModelEvent('retrieved');
@@ -2844,6 +2844,9 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             // every row, so with the rows assigned directly the copies have to start without them.
             $prototype->classCastCache = $prototype->classCastStoredValues = [];
             $prototype->attributeCastCache = $prototype->attributeCastStoredValues = [];
+
+            // setConnection() is the framework's own here, so once on the copy source is once for every row.
+            $prototype->setConnection($connection);
 
             // Nothing of the class's own runs for a row that is assigned and fires no event, so the flag is set once.
             if ($preventsLazyLoading && ! $firesRetrieved) {
@@ -2860,8 +2863,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             if ($assignsRows) {
                 // The copy already has the connection and empty cast caches, so this is all that
                 // setRawAttributes() and setConnection() would change.
-                // Known difference: a connection that the new instance's own setup sets, such as in a
-                // fill() override, is kept, where setConnection() replaced it.
                 $model->attributes = $model->original = (array) $record;
             } else {
                 $model->setRawAttributes((array) $record, true);
