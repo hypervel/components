@@ -2583,7 +2583,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
             // A model that gained or lost a relation while its attributes were converted is guarded, as in toArray().
             $converted[$key] = $model->relations === $relations
-                ? array_merge($attributes, $relations === [] ? [] : $model->relationsToArray())
+                ? array_merge($attributes, $relations === [] ? [] : $model->relationsToArrayWithin($pass))
                 : $model->toArrayWithoutRecursion($attributes);
         }
 

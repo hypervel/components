@@ -1,6 +1,6 @@
 # Eloquent measurements
 
-Six changes are measured here: one serialization pass per collection, a shorter per-row loop when the rows of a query are hydrated, relation keys gathered in one loop, `belongsTo` keys deduplicated as they are gathered, a serialization plan per model class, and collections that convert their models together.
+Seven changes are measured here: one serialization pass per collection, a shorter per-row loop when the rows of a query are hydrated, relation keys gathered in one loop, `belongsTo` keys deduplicated as they are gathered, a serialization plan per model class, collections that convert their models together, and the pass handed to the relation step.
 
 ## Serialization pass
 
@@ -336,3 +336,51 @@ Measured on their own, per model in a collection of 100 (median of five processe
 | p95 at 50 requests per second | 5.34 ms (4.98–5.67) | 5.34 ms (5.19–5.51) | level |
 
 Every trial after is better than every trial before on the first three figures.
+
+## Pass handed to the relation step
+
+Handing the pass to the relation step makes a collection of models that each hold a related model 5% to 11% faster to turn into an array. Everything else is level.
+
+### What changed
+
+- A collection that converts its models together has the pass in hand, but `relationsToArray()` keeps Laravel's signature, so each model with a related model still looked the pass up in the coroutine's context. The body of `relationsToArray()` is now in a private method that takes the pass. The public method calls it without one, and the collection's loop calls it with its own.
+
+### Method
+
+- Before: components `e26c6d916`.
+- After: the same code with the change above.
+- Micro: as in the section above, with five processes per revision, and seven for the fourteen rows that came out under 5% or with overlapping ranges.
+- No request-level run. The change is about 0.2 µs per model, so about 11 µs of the 1.3 ms a chirps request takes, which is below that benchmark's spread.
+
+### Results
+
+Microseconds per conversion. The peak heap is the same before and after on every row.
+
+| Scenario | Before | After | Change | Range before / after |
+| --- | ---: | ---: | ---: | --- |
+| `collection-to-array-15` | 46.90 | 43.89 | −6.4% | 46.56–49.35 / 43.26–44.44 |
+| `collection-to-array-100` | 197.0 | 174.9 | −11.2% | 190.8–199.0 / 173.8–180.9 |
+| `collection-to-array-unshared-100` | 317.6 | 298.9 | −5.9% | 315.9–323.1 / 291.5–300.7 |
+| `collection-to-array-pivot-100` | 264.7 | 247.3 | −6.6% | 260.9–271.4 / 245.0–253.6 |
+| `collection-json-15` | 56.16 | 53.16 | −5.3% | 54.58–59.02 / 51.67–54.10 |
+| `collection-json-100` | 249.0 | 228.8 | −8.1% | 242.5–262.4 / 223.7–233.6 |
+| `collection-to-array-2` | 12.23 | 11.81 | −3.5% | 11.86–12.59 / 11.43–12.39 |
+| `collection-to-array-plain-100` | 105.2 | 103.4 | −1.7% | 100.7–107.4 / 101.2–104.7 |
+| `collection-to-array-casts-100` | 151.7 | 149.7 | −1.4% | 149.0–155.3 / 146.6–152.9 |
+| `collection-to-array-general-100` | 331.3 | 328.0 | −1.0% | 324.1–342.8 / 325.5–333.2 |
+| `collection-to-array-merged-casts-100` | 175.5 | 172.0 | −2.0% | 171.5–184.5 / 169.8–175.8 |
+| `collection-to-array-made-hidden-100` | 159.0 | 157.5 | −1.0% | 157.4–162.0 / 154.4–161.5 |
+| `collection-to-array-zone-100` | 2,072.8 | 2,085.0 | +0.6% | 1,973.7–2,125.5 / 1,995.6–2,097.5 |
+| `collection-to-array-refused-100` | 397.6 | 408.6 | +2.8% | 383.2–421.0 / 401.9–420.5 |
+| `collection-to-array-hidden-pivot-100` | 159.8 | 159.3 | −0.3% | 155.5–165.6 / 157.7–162.0 |
+| `collection-to-array-nested` | 265.0 | 259.9 | −1.9% | 261.6–279.9 / 255.8–264.1 |
+| `collection-to-array-empty-children-100` | 372.0 | 371.4 | −0.2% | 359.5–387.9 / 359.5–379.7 |
+| `resource-collection-100` | 480.6 | 480.2 | −0.1% | 462.9–485.4 / 467.0–496.6 |
+| `model-to-array` | 8.40 | 8.32 | −1.0% | 8.13–8.55 / 8.12–8.55 |
+| `model-to-array-plain` | 2.68 | 2.72 | +1.3% | 2.63–2.75 / 2.60–2.74 |
+
+The first six rows are outside their spread. The other fourteen, from seven processes each, are inside it.
+
+The public `relationsToArray()` now makes one more method call, which every model converted outside a collection's loop goes through. Per model on its own, over seven processes, a class the loop refuses measured 3,940 → 3,918 ns and a model with an empty child collection 4,438 → 4,394 ns, so the call does not show.
+
+Not kept: remembering the pass that started last in a static property, returned only to its own coroutine. One lookup went from 91 to 53 ns when the caller's pass was the newest one, and from 90 to 125 ns when another coroutine's was. That is every lookup of an older pass, and of a model converted on its own, while another coroutine's conversion waits on a query. Whole conversions gained 1% to 3%.

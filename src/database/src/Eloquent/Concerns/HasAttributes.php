@@ -943,8 +943,20 @@ trait HasAttributes
      */
     public function relationsToArray(): array
     {
+        // Unlike Laravel, the body is in relationsToArrayWithin(), for speed: a collection that converts its
+        // models together hands it the pass, which saves each model with a related model a lookup.
+        return $this->relationsToArrayWithin(null);
+    }
+
+    /**
+     * Get the model's relationships in array form within the given serialization pass.
+     *
+     * @param null|SerializationPass $pass the pass the caller runs in, when it has it at hand
+     * @return array<string, mixed>
+     */
+    private function relationsToArrayWithin(?SerializationPass $pass): array
+    {
         $attributes = [];
-        $pass = null;
 
         foreach ($this->getArrayableRelations() as $key => $value) {
             // Unlike Laravel, a related model that the parents of a collection share is converted once per
