@@ -30,6 +30,7 @@ use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Relations\HasMany;
 use Hypervel\Database\Query\Processors\Processor;
+use Hypervel\Pagination\Cursor;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Str;
@@ -43,6 +44,8 @@ use RuntimeException;
 use UnitEnum;
 
 use function array_keys;
+use function date_default_timezone_get;
+use function date_default_timezone_set;
 use function iterator_to_array;
 
 class EloquentBuilderTest extends TestCase
@@ -470,6 +473,76 @@ class EloquentBuilderTest extends TestCase
 
         $this->assertInstanceOf(MutationResult::class, $result);
         $this->assertSame(1, $calls);
+    }
+
+    public function testCursorPaginationPreservesDateTimeOffsetMicrosecondsAndDateCastBindings(): void
+    {
+        $connection = $this->connection();
+        $iso = QueryOptions::make()->settings(['date_time_output_format' => 'iso']);
+        $previousTimezone = date_default_timezone_get();
+        date_default_timezone_set('Australia/Sydney');
+
+        try {
+            $connection->expects('selectResult')->with(
+                'select * from `events` order by `occurred_at` asc, `id` asc limit 2',
+                [],
+                true,
+                $iso,
+            )->returns(new Result(new Collection([
+                (object) ['id' => 'a', 'occurred_at' => '2026-09-08T16:02:03.123456Z'],
+                (object) ['id' => 'b', 'occurred_at' => '2026-09-08T16:02:03.654321Z'],
+            ]), [], 'datetime-page-1'));
+
+            $model = (new ClickHouseBuilderEvent)->mergeCasts([
+                'occurred_at' => 'immutable_datetime',
+                'day' => 'date',
+            ]);
+            $first = $model->newQuery()->orderBy('occurred_at')->orderBy('id')->cursorPaginate(1);
+            $nextCursor = $first->nextCursor();
+
+            $this->assertInstanceOf(Cursor::class, $nextCursor);
+            $this->assertSame('2026-09-09T02:02:03.123456+10:00', $nextCursor->parameter('occurred_at'));
+
+            $connection->expects('selectResult')->with(
+                'select * from `events` where (`occurred_at` > ? or (`occurred_at` = ? and (`id` > ?))) order by `occurred_at` asc, `id` asc limit 2',
+                ['2026-09-08T16:02:03.123456+00:00', '2026-09-08T16:02:03.123456+00:00', 'a'],
+                true,
+                $iso,
+            )->returns(new Result(new Collection([
+                (object) ['id' => 'b', 'occurred_at' => '2026-09-08T16:02:03.654321Z'],
+            ]), [], 'datetime-page-2'));
+
+            $second = $model->newQuery()->orderBy('occurred_at')->orderBy('id')->cursorPaginate(1, cursor: $nextCursor);
+            $this->assertSame(['b'], $second->getCollection()->modelKeys());
+
+            $connection->expects('selectResult')->with(
+                'select * from `events` order by `day` asc, `id` asc limit 2',
+                [],
+                true,
+                $iso,
+            )->returns(new Result(new Collection([
+                (object) ['id' => 'a', 'day' => '2026-09-09'],
+                (object) ['id' => 'b', 'day' => '2026-09-10'],
+            ]), [], 'date-page-1'));
+
+            $dayFirst = $model->newQuery()->orderBy('day')->orderBy('id')->cursorPaginate(1);
+            $dayCursor = $dayFirst->nextCursor();
+            $this->assertInstanceOf(Cursor::class, $dayCursor);
+
+            $connection->expects('selectResult')->with(
+                'select * from `events` where (`day` > ? or (`day` = ? and (`id` > ?))) order by `day` asc, `id` asc limit 2',
+                ['2026-09-09', '2026-09-09', 'a'],
+                true,
+                $iso,
+            )->returns(new Result(new Collection([
+                (object) ['id' => 'b', 'day' => '2026-09-10'],
+            ]), [], 'date-page-2'));
+
+            $daySecond = $model->newQuery()->orderBy('day')->orderBy('id')->cursorPaginate(1, cursor: $dayCursor);
+            $this->assertSame(['b'], $daySecond->getCollection()->modelKeys());
+        } finally {
+            date_default_timezone_set($previousTimezone);
+        }
     }
 
     protected function connection(): Connection

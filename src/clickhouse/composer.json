@@ -29,6 +29,7 @@
         "ext-curl": "*",
         "ext-swoole": "^6.3.0-stable",
         "ext-zlib": "*",
+        "hypervel/attributes": "^0.4",
         "hypervel/collections": "^0.4",
         "hypervel/config": "^0.4",
         "hypervel/container": "^0.4",

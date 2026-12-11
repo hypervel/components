@@ -327,6 +327,17 @@ class QueryGrammarTest extends TestCase
             . ' select * from `app_tree` inner join `app_events` on `app_events`.`node_id` = `app_tree`.`id`',
             $sql,
         );
+
+        $quotedSql = $this->builder()
+            ->withExpression('daily.events', fn (Builder $query) => $query->select('id')->from('events'))
+            ->withExpression('a as b', fn (Builder $query) => $query->select('id')->from('events'))
+            ->fromRaw('`daily.events`')
+            ->toSql();
+
+        $this->assertSame(
+            'with `daily.events` as (select `id` from `events`), `a as b` as (select `id` from `events`) select * from `daily.events`',
+            $quotedSql,
+        );
     }
 
     public function testWriteBindingsFollowTheTargetThenAssignmentsThenPredicates(): void

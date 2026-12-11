@@ -592,7 +592,7 @@ class Grammar extends BaseGrammar
         }
 
         return (array_any($expressions, static fn (array $expression): bool => $expression['recursive']) ? 'with recursive ' : 'with ')
-            . implode(', ', array_map(fn (array $expression): string => $this->wrapTable($expression['name'])
+            . implode(', ', array_map(fn (array $expression): string => $this->wrapValue($this->connection->getTablePrefix() . $expression['name'])
                 . ' as ' . ($expression['materialized'] ? 'materialized ' : '') . '(' . $expression['query'] . ')', $expressions));
     }
 

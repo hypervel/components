@@ -167,6 +167,70 @@ class EloquentPersistenceTest extends TestCase
             $connection->statement("DROP TABLE IF EXISTS {$identifier} SYNC");
         }
     }
+
+    public function testCursorPaginationPreservesDateTimeAndDateOrderUnderNonUtcAppTimezone(): void
+    {
+        $connection = ClickHouse::connection();
+        $table = 'eloquent_cursor_tz_' . strtolower(Str::random(16));
+        $identifier = $connection->getQueryGrammar()->wrapIdentifier($table);
+        $previousTimezone = date_default_timezone_get();
+
+        try {
+            $connection->statement("CREATE TABLE {$identifier} (id String, day Date, tokyo_moment DateTime64(6, 'Asia/Tokyo'), ny_whole DateTime('America/New_York')) ENGINE = MergeTree ORDER BY id");
+            date_default_timezone_set('Australia/Sydney');
+
+            $prototype = (new TimezoneClickHouseEvent)->setTable($table);
+            $prototype->newQuery()->fillAndInsert([
+                [
+                    'id' => 'a',
+                    'day' => '2026-09-09',
+                    'tokyo_moment' => new DateTimeImmutable('2026-09-08T16:02:03.100000+00:00'),
+                    'ny_whole' => new DateTimeImmutable('2026-09-08T16:02:03+00:00'),
+                ],
+                [
+                    'id' => 'b',
+                    'day' => '2026-09-10',
+                    'tokyo_moment' => new DateTimeImmutable('2026-09-08T16:02:03.900000+00:00'),
+                    'ny_whole' => new DateTimeImmutable('2026-09-08T16:02:04+00:00'),
+                ],
+                [
+                    'id' => 'c',
+                    'day' => '2026-09-11',
+                    'tokyo_moment' => new DateTimeImmutable('2026-09-08T16:02:04.500000+00:00'),
+                    'ny_whole' => new DateTimeImmutable('2026-09-08T16:02:05+00:00'),
+                ],
+            ]);
+
+            $byMoment = fn () => $prototype->newQuery()->orderBy('tokyo_moment')->orderBy('id');
+            $first = $byMoment()->cursorPaginate(1);
+            $second = $byMoment()->cursorPaginate(1, cursor: $first->nextCursor());
+            $third = $byMoment()->cursorPaginate(1, cursor: $second->nextCursor());
+            $backToFirst = $byMoment()->cursorPaginate(1, cursor: $second->previousCursor());
+
+            $this->assertSame(['a'], $first->getCollection()->modelKeys());
+            $this->assertSame(['b'], $second->getCollection()->modelKeys());
+            $this->assertSame(['c'], $third->getCollection()->modelKeys());
+            $this->assertSame(['a'], $backToFirst->getCollection()->modelKeys());
+
+            $byWhole = fn () => $prototype->newQuery()->orderBy('ny_whole')->orderBy('id');
+            $wholeFirst = $byWhole()->cursorPaginate(1);
+            $wholeSecond = $byWhole()->cursorPaginate(1, cursor: $wholeFirst->nextCursor());
+            $this->assertSame(['a'], $wholeFirst->getCollection()->modelKeys());
+            $this->assertSame(['b'], $wholeSecond->getCollection()->modelKeys());
+
+            $byDay = fn () => $prototype->newQuery()->orderBy('day')->orderBy('id');
+            $dayFirst = $byDay()->cursorPaginate(1);
+            $daySecond = $byDay()->cursorPaginate(1, cursor: $dayFirst->nextCursor());
+            $dayBack = $byDay()->cursorPaginate(1, cursor: $daySecond->previousCursor());
+
+            $this->assertSame(['a'], $dayFirst->getCollection()->modelKeys());
+            $this->assertSame(['b'], $daySecond->getCollection()->modelKeys());
+            $this->assertSame(['a'], $dayBack->getCollection()->modelKeys());
+        } finally {
+            date_default_timezone_set($previousTimezone);
+            $connection->statement("DROP TABLE IF EXISTS {$identifier} SYNC");
+        }
+    }
 }
 
 class TimezoneClickHouseEvent extends Model
@@ -176,6 +240,7 @@ class TimezoneClickHouseEvent extends Model
     protected array $guarded = [];
 
     protected array $casts = [
+        'day' => 'date',
         'tokyo_moment' => 'immutable_datetime',
         'ny_whole' => 'datetime',
     ];
