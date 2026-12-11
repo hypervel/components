@@ -79,6 +79,25 @@ abstract class Relation implements BuilderContract
     protected bool $eagerKeysWereEmpty = false;
 
     /**
+     * The parent models whose keys were read for the eager constraints, held until they are matched.
+     *
+     * @var null|array<array-key, TDeclaringModel>
+     */
+    protected ?array $eagerModels = null;
+
+    /**
+     * The name of the key that was read from the eager models.
+     */
+    protected ?string $eagerKeyName = null;
+
+    /**
+     * The key read from each eager model, under the model's own array key.
+     *
+     * @var array<array-key, mixed>
+     */
+    protected array $eagerKeys = [];
+
+    /**
      * The context key for storing whether constraints are enabled.
      */
     protected const string CONSTRAINTS_CONTEXT_KEY = '__database.relation.constraints';
@@ -405,13 +424,13 @@ abstract class Relation implements BuilderContract
      */
     protected function getKeys(array $models, ?string $key = null): array
     {
-        $keys = $integers = $strings = $others = [];
+        $keys = $integers = $strings = $others = $values = [];
         $position = 0;
 
         // Unlike Laravel, integer and string keys are deduplicated through array lookups, so the cost
         // does not grow with the square of the model count. Each key keeps the position of its first model.
-        foreach ($models as $model) {
-            $value = $key ? $model->getAttribute($key) : $model->getKey();
+        foreach ($models as $index => $model) {
+            $value = $values[$index] = $key ? $model->getAttribute($key) : $model->getKey();
 
             if (is_int($value)) {
                 if (! isset($integers[$value])) {
@@ -432,6 +451,39 @@ abstract class Relation implements BuilderContract
         }
 
         asort($keys, SORT_REGULAR);
+
+        $this->rememberEagerKeys($models, $key, $values);
+
+        return $keys;
+    }
+
+    /**
+     * Remember the key read from each of the given models for the eager constraints.
+     *
+     * @param array<array-key, TDeclaringModel> $models
+     * @param array<array-key, mixed> $keys
+     */
+    protected function rememberEagerKeys(array $models, ?string $name, array $keys): void
+    {
+        $this->eagerModels = $models;
+        $this->eagerKeyName = $name;
+        $this->eagerKeys = $keys;
+    }
+
+    /**
+     * Take the keys remembered for the given models, so matching does not read each one again.
+     *
+     * Unlike Laravel, a key changed between the eager constraints and the match is not read a second time.
+     *
+     * @param array<array-key, TDeclaringModel> $models
+     * @return null|array<array-key, mixed> null unless these models' keys were read under the given name
+     */
+    protected function takeEagerKeys(array $models, ?string $name): ?array
+    {
+        $keys = $name === $this->eagerKeyName && $models === $this->eagerModels ? $this->eagerKeys : null;
+
+        $this->eagerModels = $this->eagerKeyName = null;
+        $this->eagerKeys = [];
 
         return $keys;
     }

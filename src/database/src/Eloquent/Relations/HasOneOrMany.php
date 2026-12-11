@@ -153,11 +153,13 @@ abstract class HasOneOrMany extends Relation
     {
         $dictionary = $this->buildDictionary($results);
 
+        $localKeys = $this->takeEagerKeys($models, $this->localKey);
+
         // Once we have the dictionary we can simply spin through the parent models to
         // link them up with their children using the keyed dictionary to make the
         // matching very convenient and easy work. Then we'll just return them.
-        foreach ($models as $model) {
-            $key = $this->getDictionaryKey($model->getAttribute($this->localKey));
+        foreach ($models as $index => $model) {
+            $key = $this->getDictionaryKey($localKeys !== null ? $localKeys[$index] : $model->getAttribute($this->localKey));
 
             if ($key !== null && isset($dictionary[$key])) {
                 // Set the relation, applying the inverse relation if we have one...

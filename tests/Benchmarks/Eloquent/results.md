@@ -510,3 +510,73 @@ A class that overrides one of the methods the two calls run keeps both calls and
 | p95 at 50 requests per second | 5.02 ms (4.63–5.13) | 4.91 ms (4.48–5.16) | −2.2% |
 
 The trials overlap on every figure, and the third pair of runs read level, so this workload neither confirms nor rules out a gain of this size. The change is kept on its micro figures.
+
+## Parent keys read once per eager load
+
+An eager load reads each parent's key once where it read it twice, and a plain attribute read does two fewer comparisons. A `belongsTo` load onto a page of 50 models is 11% faster, the steps of a `hasMany` load around its query 10%, and a plain attribute read 15%.
+
+### What changed
+
+- Every relation read each parent's key twice: once for the `where in` of its query and once to match the results. The keys read for the query are now kept on the relation and used for the match when it gets the same models (`Relation::rememberEagerKeys()` and `takeEagerKeys()`). `BelongsTo`, `HasOne`, `HasMany`, `BelongsToMany`, the through relations and their morph forms all do this. A match for other models, or after keys read under another name, reads them itself as before.
+- `BelongsTo::getForeignKeyFrom()` calls `enum_value()` only for an enum.
+- `getAttribute()` no longer compares every stored name with the two timestamp column names: that answer is part of the per-class answer it already keeps for each name. Its test for an empty name moved below the direct read, which an empty name never takes.
+
+### Method
+
+- Before: components `9a940db7c`.
+- After: the same code with the changes above.
+- The machine, the PHP build and the micro method are the ones above. Five processes per revision, and seven for the rows that came out under 5% or with overlapping ranges.
+- The attribute reads are from a scratch script that reads one attribute of each of 50 chirps in a loop; its figures are per read and include 31 ns of the loop itself.
+- Whole requests: `tests/Benchmarks/Http/benchmark.php`, five processes per revision.
+
+### Results
+
+#### Micro
+
+Microseconds per call.
+
+| Scenario | Before | After | Change | Range before / after |
+| --- | ---: | ---: | ---: | --- |
+| `eager-load-belongs-to-50` | 165.6 | 147.7 | −10.9% | 160.3–169.2 / 145.9–149.0 |
+| `eager-steps-has-many-100` | 283.5 | 254.7 | −10.2% | 278.6–289.4 / 251.2–255.3 |
+| `belongs-to-match-50` | 23.97 | 20.99 | −12.4% | 23.49–24.42 / 20.72–21.28 |
+| `belongs-to-keys-50` | 14.20 | 12.25 | −13.8% | 14.06–14.52 / 12.20–12.69 |
+| `belongs-to-keys-1000` | 303.5 | 258.0 | −15.0% | 301.3–306.9 / 253.6–258.8 |
+| `belongs-to-keys-string-100` | 29.89 | 26.09 | −12.7% | 29.82–30.50 / 25.52–26.76 |
+| `relation-keys-100` | 26.24 | 23.36 | −11.0% | 25.99–26.71 / 23.19–23.74 |
+| `relation-keys-string-100` | 40.46 | 37.11 | −8.3% | 39.93–40.74 / 36.98–38.12 |
+
+Keeping the keys costs memory until the match: the peak heap of `belongs-to-keys-1000` goes from 1,048 to 21,232 bytes, about 20 bytes per parent, and `eager-load-belongs-to-50` from 5,928 to 7,328.
+
+The two parts measured one on top of the other:
+
+- The kept keys and the enum test alone: `eager-load-belongs-to-50` −8.0% (164.7 → 151.4) and `eager-steps-has-many-100` −6.1% (283.3 → 266.1). The key steps on their own were 3% to 8% slower, since they now store each key, and `belongs-to-match-50`, which reads the keys itself, was level (+2.2%, ranges overlapping).
+- The attribute read on top turns those rows into the gains above.
+
+Nanoseconds per attribute read:
+
+| Read | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| `getAttribute()` of a stored value | 178 | 151 | −15.0% |
+| The same through `$model->name` | 232 | 202 | −13.0% |
+| The key, with its integer cast | 191 | 161 | −16.0% |
+| A timestamp column | 4,826 | 4,771 | level |
+| A name that is not stored | 878 | 874 | level |
+| A loaded relation through `$model->relation` | 693 | 685 | level |
+
+The last three rows are level over seven processes with JIT on as well.
+
+#### Whole request
+
+Microseconds per request.
+
+| Scenario | Before | After | Change | Range before / after |
+| --- | ---: | ---: | ---: | --- |
+| `request-chirps-page` | 817.9 | 797.4 | −2.5% | 806.1–832.2 / 787.5–800.3 |
+| `request-chirp` | 409.3 | 411.1 | level | 405.7–421.0 / 402.1–412.8 |
+| `request-plain` | 66.66 | 66.11 | level | 65.94–67.33 / 65.33–66.70 |
+
+### Measured and dropped
+
+- A shortcut in `setRelation()` that skips the call that hands a relation autoload callback on, for a class that inherits it: 1.6% faster for such a class with ranges overlapping, and 31% slower for a class with its own method (5.19 → 6.78 µs for 50 calls). The per-class lookup costs what the two calls it saves cost.
+- The test for an empty name kept above the direct read: 3% to 5% slower per read than moving it.

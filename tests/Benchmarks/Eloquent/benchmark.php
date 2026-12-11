@@ -125,20 +125,36 @@ try {
     ObservedChirp::retrieved(static function (ObservedChirp $chirp): void {
     });
 
-    // Whole queries. Inside a coroutine Swoole runs each SQLite step on its thread pool, about 9 µs a row,
-    // which would bury what the framework itself costs, so that hook is off while these run.
-    $query = static fn (int $count): Closure => static function (int $operations) use ($count): void {
+    // Inside a coroutine Swoole runs each SQLite step on its thread pool, about 9 µs a row, which would
+    // bury what the framework itself costs, so that hook is off while a scenario that queries runs.
+    $withoutSqliteHook = static fn (Closure $scenario): Closure => static function (int $operations) use ($scenario): void {
         $flags = Runtime::getHookFlags();
         Runtime::setHookFlags($flags & ~SWOOLE_HOOK_PDO_SQLITE);
 
         try {
-            for ($index = 0; $index < $operations; ++$index) {
-                Chirp::query()->orderByDesc('id')->limit($count)->get();
-            }
+            $scenario($operations);
         } finally {
             Runtime::setHookFlags($flags);
         }
     };
+
+    $query = static fn (int $count): Closure => $withoutSqliteHook(static function (int $operations) use ($count): void {
+        for ($index = 0; $index < $operations; ++$index) {
+            Chirp::query()->orderByDesc('id')->limit($count)->get();
+        }
+    });
+
+    // One relation loaded onto models that are already in memory: the constraints, the query and the match.
+    $eagerLoad = static fn (string $model, string $relation, int $count): Closure => $withoutSqliteHook(static function (int $operations) use (&$fixtures, $model, $relation, $count): void {
+        [$builder, $models] = $fixtures["eager-load-{$model}-{$relation}-{$count}"] ??= [
+            $model::query()->with($relation),
+            $model::query()->orderByDesc('id')->limit($count)->get()->all(),
+        ];
+
+        for ($index = 0; $index < $operations; ++$index) {
+            $builder->eagerLoadRelations($models);
+        }
+    });
 
     // The keys a hasMany eager load asks for: one per parent, in the order a page sorted by newest first gives.
     $relationKeys = static fn (string $key, int $count): Closure => static function (int $operations) use (&$fixtures, $key, $count): void {
@@ -198,6 +214,35 @@ try {
         'belongs-to-keys-distinct-1000' => $foreignKeys(1000, 1000),
         'belongs-to-keys-string-100' => $foreignKeys(100, 10, 'author-'),
         'belongs-to-keys-string-distinct-1000' => $foreignKeys(1000, 1000, 'author-'),
+        'belongs-to-match-50' => static function (int $operations) use (&$fixtures): void {
+            [$relation, $chirps, $authors] = $fixtures['belongs-to-match'] ??= [
+                Chirp::query()->getRelation('author'),
+                Chirp::query()->orderByDesc('id')->limit(50)->get()->all(),
+                Author::query()->get(),
+            ];
+
+            for ($index = 0; $index < $operations; ++$index) {
+                $relation->match($chirps, $authors, 'author');
+            }
+        },
+        'eager-load-belongs-to-50' => $eagerLoad(Chirp::class, 'author', 50),
+        // The steps of a hasMany eager load around its query, for 100 parents with two children each.
+        'eager-steps-has-many-100' => static function (int $operations) use (&$fixtures): void {
+            [$builder, $authors, $chirps] = $fixtures['eager-steps-has-many'] ??= [
+                Author::query(),
+                array_map(static fn (int $id): Author => (new Author)->forceFill(['id' => $id]), range(100, 1)),
+                new Collection(array_map(
+                    static fn (int $id): Chirp => (new Chirp)->forceFill(['id' => $id, 'author_id' => ($id - 1) % 100 + 1]),
+                    range(1, 200),
+                )),
+            ];
+
+            for ($index = 0; $index < $operations; ++$index) {
+                $relation = $builder->getRelation('chirps');
+                $relation->addEagerConstraints($authors);
+                $relation->match($relation->initRelation($authors, 'chirps'), $chirps, 'chirps');
+            }
+        },
         'collection-to-array-2' => $toArray(2, true),
         'collection-to-array-15' => $toArray(15, true),
         'collection-to-array-100' => $toArray(100, true),

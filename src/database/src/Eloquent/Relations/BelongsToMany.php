@@ -268,11 +268,13 @@ class BelongsToMany extends Relation
     {
         $dictionary = $this->buildDictionary($results);
 
+        $parentKeys = $this->takeEagerKeys($models, $this->parentKey);
+
         // Once we have an array dictionary of child objects we can easily match the
         // children back to their parent using the dictionary and the keys on the
         // parent models. Then we should return these hydrated models back out.
-        foreach ($models as $model) {
-            $key = $this->getDictionaryKey($model->{$this->parentKey});
+        foreach ($models as $index => $model) {
+            $key = $this->getDictionaryKey($parentKeys !== null ? $parentKeys[$index] : $model->{$this->parentKey});
 
             if ($key !== null && isset($dictionary[$key])) {
                 $items = $dictionary[$key];

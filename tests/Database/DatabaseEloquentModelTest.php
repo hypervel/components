@@ -4781,6 +4781,19 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertNull($model->getAttribute(''));
     }
 
+    public function testAnEmptyAttributeNameIsNeverRead(): void
+    {
+        $model = new class extends Model {};
+        $model->setRawAttributes(['' => 'stored']);
+        $model->exists = true;
+
+        $this->assertNull($model->getAttribute(''));
+
+        Model::preventAccessingMissingAttributes();
+
+        $this->assertNull($model->getAttribute(''));
+    }
+
     public function testModelToJsonSucceedsWithPriorErrors(): void
     {
         $user = new ModelStub(['name' => 'Mateus']);

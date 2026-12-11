@@ -1060,16 +1060,10 @@ trait HasAttributes
      */
     public function getAttribute(string $key): mixed
     {
-        if ($key === '') {
-            return null;
-        }
-
         // Most reads are of a stored value that has no accessor, and at most a scalar cast,
         // so those return without walking the accessor, cast and date checks below.
         if (array_key_exists($key, $this->attributes)
             && (static::$directAttributes[static::class][$key] ?? $this->readsAttributeDirectly($key))
-            && $key !== static::CREATED_AT
-            && $key !== static::UPDATED_AT
             && ! isset($this->classCastCache[$key])) {
             $cast = $this->casts[$key] ?? ($key === $this->primaryKey && $this->incrementing ? $this->keyType : null);
 
@@ -1089,6 +1083,11 @@ trait HasAttributes
                 case 'string':
                     return $value === null ? null : (string) $value;
             }
+        }
+
+        // The empty name never takes the direct read above, even when stored: hasGetMutator('') finds getAttribute() itself.
+        if ($key === '') {
+            return null;
         }
 
         // If the attribute exists in the attribute array or has a "get" mutator we will
@@ -1112,6 +1111,8 @@ trait HasAttributes
 
     /**
      * Determine whether a stored attribute is read without an accessor or a customized conversion method.
+     *
+     * The timestamp columns never are: they are dates.
      */
     protected function readsAttributeDirectly(string $key): bool
     {
@@ -1120,7 +1121,9 @@ trait HasAttributes
             'hasAttributeMutator', 'hasAttributeGetMutator', 'hasCast', 'getCasts', 'getCastType', 'castAttribute',
             'isEncryptedCastable', 'getDates', 'getCreatedAtColumn', 'getUpdatedAtColumn', 'getKeyName', 'getKeyType',
             'getIncrementing', 'mergeAttributeFromCachedCasts', 'mergeAttributeFromClassCasts', 'mergeAttributeFromAttributeCasts',
-        ])) && ! $this->hasGetMutator($key) && ! $this->hasAttributeMutator($key);
+        ])) && ! $this->hasGetMutator($key) && ! $this->hasAttributeMutator($key)
+            // Tested after the accessor checks: only a name those have looked up is remembered below.
+            && $key !== static::CREATED_AT && $key !== static::UPDATED_AT;
 
         return $this->rememberAttributeMutator(static::$directAttributes, $key, $direct);
     }

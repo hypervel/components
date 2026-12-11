@@ -27,6 +27,9 @@ The script creates a temporary SQLite database with 10 authors and 200 chirps, t
 | `belongs-to-keys-15` to `belongs-to-keys-1000` | The foreign keys a `belongsTo` eager load gathers from that many children of ten parents, as a page of chirps gives |
 | `belongs-to-keys-distinct-100`, `belongs-to-keys-distinct-1000` | The same when every child has its own parent |
 | `belongs-to-keys-string-100`, `belongs-to-keys-string-distinct-1000` | String foreign keys, shared and one per child |
+| `belongs-to-match-50` | `match()` alone for a page of chirps and their ten authors: the relation has not read these chirps' keys, so it reads each one itself |
+| `eager-load-belongs-to-50` | A whole `belongsTo` eager load onto a page of 50 chirps: the constraints, the query for the ten authors and the match. The SQLite hook is off, as for the queries |
+| `eager-steps-has-many-100` | The steps of a `hasMany` eager load around its query, for 100 parents with two children each: building the relation, the constraints, `initRelation()` and `match()` |
 | `collection-to-array-2`, `collection-to-array-15`, `collection-to-array-100` | `toArray()` on chirps that share ten eager-loaded authors, as a page of results does |
 | `collection-to-array-plain-100` | The same without relations |
 | `collection-to-array-casts-100` | 100 accounts with a hidden attribute, a `bool` and a `datetime` cast, and an accessor for a value that is not stored |
