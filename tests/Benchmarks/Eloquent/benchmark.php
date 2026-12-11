@@ -3,13 +3,11 @@
 
 declare(strict_types=1);
 
-use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Pool\PoolManager;
-use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Json\JsonResource;
 use Hypervel\Testbench\Bootstrapper;
@@ -17,13 +15,12 @@ use Hypervel\Testbench\Foundation\Application;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Account;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Author;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Chirp;
+use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\ChirpsDatabase;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\DefaultedChirp;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\GeneralAccount;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\ObservedChirp;
 use Hypervel\Tests\Benchmarks\MicroBenchmark;
 use Swoole\Runtime;
-
-use function Hypervel\Coroutine\run;
 
 require dirname(__DIR__, 3) . '/tests/bootstrap.php';
 
@@ -38,47 +35,7 @@ $application = null;
 
 try {
     $application = Application::create(options: ['load_environment_variables' => false]);
-    $application->make('config')->set('database.connections.benchmark', [
-        'driver' => 'sqlite',
-        'database' => $databasePath,
-        'prefix' => '',
-        'foreign_key_constraints' => true,
-        'pool' => [
-            'testing_enabled' => true,
-            'min_retained_connections' => 0,
-            'max_connections' => 2,
-            'heartbeat_interval' => null,
-            'idle_check_interval' => null,
-        ],
-    ]);
-
-    // The same data as the public chirps workload: 10 authors and 200 chirps with stored UTC timestamps.
-    run(function () use ($application): void {
-        $schema = $application->make(DatabaseManager::class)->connection('benchmark')->getSchemaBuilder();
-
-        $schema->create('authors', function (Blueprint $table): void {
-            $table->id();
-            $table->string('username');
-            $table->timestamps();
-        });
-
-        $schema->create('chirps', function (Blueprint $table): void {
-            $table->id();
-            $table->string('text');
-            $table->foreignId('author_id')->constrained();
-            $table->timestamps();
-        });
-
-        $timestamp = '2026-01-01 00:00:00';
-
-        for ($id = 1; $id <= 10; ++$id) {
-            Author::query()->insert(['id' => $id, 'username' => "author{$id}", 'created_at' => $timestamp, 'updated_at' => $timestamp]);
-        }
-
-        for ($id = 1; $id <= 200; ++$id) {
-            Chirp::query()->insert(['id' => $id, 'text' => "Chirp {$id}", 'author_id' => ($id - 1) % 10 + 1, 'created_at' => $timestamp, 'updated_at' => $timestamp]);
-        }
-    });
+    ChirpsDatabase::create($application, $databasePath);
 
     // Fixtures are read on a scenario's first call, which the harness does not time.
     $fixtures = [];
