@@ -2515,6 +2515,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         // their parents, two classes take turns through the same code, which PHP runs slower than one at a time.
         // Known difference: a related model is converted before its parent and not inside it. An accessor on
         // it that converts that parent gets the parent with its relations, where the guard would cut them.
+        // And a parent's accessor that changes the related model, or hides the relation, comes too late.
         foreach ($first->relations as $name => $unused) {
             $relatedModels = [];
 
@@ -2837,8 +2838,16 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         // Whether the event can reach anything is the same for every row, so it is worked out once.
         $firesRetrieved = ! $prototype->ignoresModelEvent('retrieved');
 
-        if ($preventsLazyLoading && ! $firesRetrieved) {
-            $prototype->preventsLazyLoading = true;
+        if ($assignsRows) {
+            // The new instance's own setup can read a cached accessor. setRawAttributes() empties these for
+            // every row, so with the rows assigned directly the copies have to start without them.
+            $prototype->classCastCache = $prototype->classCastStoredValues = [];
+            $prototype->attributeCastCache = $prototype->attributeCastStoredValues = [];
+
+            // Nothing of the class's own runs for a row that is assigned and fires no event, so the flag is set once.
+            if ($preventsLazyLoading && ! $firesRetrieved) {
+                $prototype->preventsLazyLoading = true;
+            }
         }
 
         $models = [];
@@ -2855,6 +2864,11 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
                 $model->setRawAttributes((array) $record, true);
 
                 $model->setConnection($connection);
+
+                // The class's own steps above may lazy load, so the flag follows them.
+                if ($preventsLazyLoading && ! $firesRetrieved) {
+                    $model->preventsLazyLoading = true;
+                }
             }
 
             if ($firesRetrieved) {

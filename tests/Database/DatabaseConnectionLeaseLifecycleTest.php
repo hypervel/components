@@ -22,6 +22,7 @@ use WeakReference;
 use function array_key_exists;
 use function gc_disable;
 use function gc_enable;
+use function gc_enabled;
 use function str_ends_with;
 use function str_starts_with;
 
@@ -233,6 +234,7 @@ class DatabaseConnectionLeaseLifecycleTest extends TestCase
         };
 
         $reference = null;
+        $garbageCollectionEnabled = gc_enabled();
         gc_disable();
 
         try {
@@ -252,7 +254,10 @@ class DatabaseConnectionLeaseLifecycleTest extends TestCase
 
             $this->assertNull($reference->get());
         } finally {
-            gc_enable();
+            if ($garbageCollectionEnabled) {
+                gc_enable();
+            }
+
             $resolver->discardConnections();
             $pool->close();
         }

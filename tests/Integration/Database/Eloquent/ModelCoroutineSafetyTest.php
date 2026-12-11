@@ -472,8 +472,9 @@ class ModelCoroutineSafetyTest extends DatabaseTestCase
     #[TestWith([true])]
     public function testSerializingTheSameModelInOverlappingCoroutinesKeepsBothRelationTrees(bool $copyContext): void
     {
-        // The test's coroutine has a recursion guard of its own before the others start.
-        (new CoroutineTestUser)->toArray();
+        // The test's coroutine has a recursion guard of its own before the others start. A plain
+        // conversion would not give it one: a model without loaded relations is not guarded.
+        (new RecursionTestModel)->runRecursionGuard(static fn () => null);
 
         $model = new class extends Model {
             public ?Closure $onSerialize = null;

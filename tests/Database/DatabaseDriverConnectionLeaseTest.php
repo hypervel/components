@@ -28,6 +28,7 @@ use WeakReference;
 
 use function gc_disable;
 use function gc_enable;
+use function gc_enabled;
 use function Hypervel\Coroutine\parallel;
 use function str_replace;
 
@@ -239,6 +240,7 @@ class DatabaseDriverConnectionLeaseTest extends TestCase
 
     public function testAnEndedConnectionIsFreedWithoutTheCycleCollector(): void
     {
+        $garbageCollectionEnabled = gc_enabled();
         gc_disable();
 
         try {
@@ -251,7 +253,9 @@ class DatabaseDriverConnectionLeaseTest extends TestCase
 
             $this->assertNull($reference->get());
         } finally {
-            gc_enable();
+            if ($garbageCollectionEnabled) {
+                gc_enable();
+            }
         }
     }
 

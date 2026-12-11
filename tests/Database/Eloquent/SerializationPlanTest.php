@@ -428,9 +428,7 @@ class SerializationPlanTest extends TestCase
 
         $whileBooting = null;
         $events->listen('eloquent.booting: ' . BootingComment::class, function (BootingComment $comment) use (&$whileBooting) {
-            // Twice: the first conversion caches the class's accessors, which drops whatever was kept for the class.
-            $comment->setRawAttributes(['votes' => '12'])->toArray();
-            $whileBooting = $comment->toArray();
+            $whileBooting = $comment->setRawAttributes(['votes' => '12'])->toArray();
         });
 
         $comment = new BootingComment;
@@ -440,6 +438,20 @@ class SerializationPlanTest extends TestCase
         $this->assertInstanceOf(
             SerializationPlan::class,
             (new ReflectionProperty(Model::class, 'serializationPlans'))->getValue()[BootingComment::class],
+        );
+    }
+
+    public function testAModelThatConvertsItselfWhileItIsBuiltIsBuiltOnceForItsPlan(): void
+    {
+        SnapshotComment::$constructions = 0;
+
+        $comment = new SnapshotComment(['votes' => '3']);
+
+        $this->assertSame(['votes' => 3], $comment->snapshot);
+        $this->assertSame(2, SnapshotComment::$constructions);
+        $this->assertInstanceOf(
+            SerializationPlan::class,
+            (new ReflectionProperty(Model::class, 'serializationPlans'))->getValue()[SnapshotComment::class],
         );
     }
 
@@ -805,6 +817,36 @@ class GeneralFlaggedPost extends FlaggedPost
 class BootingComment extends Model
 {
     protected array $casts = ['votes' => 'int'];
+}
+
+class SnapshotComment extends Model
+{
+    public static int $constructions = 0;
+
+    /**
+     * The array the comment had when it was built.
+     *
+     * @var array<string, mixed>
+     */
+    public array $snapshot = [];
+
+    protected array $guarded = [];
+
+    protected array $casts = ['votes' => 'int'];
+
+    /**
+     * Create a new comment that keeps the array it starts with.
+     */
+    public function __construct(array $attributes = [])
+    {
+        parent::__construct($attributes);
+
+        ++static::$constructions;
+
+        // Twice: the first conversion caches the class's accessors, which must leave a compile in progress marked.
+        $this->toArray();
+        $this->snapshot = $this->toArray();
+    }
 }
 
 class Person extends Model

@@ -73,6 +73,7 @@ use WeakReference;
 use function error_reporting;
 use function gc_disable;
 use function gc_enable;
+use function gc_enabled;
 use function Hypervel\Coroutine\parallel;
 use function in_array;
 use function restore_error_handler;
@@ -890,6 +891,7 @@ class DatabaseConnectionLeaseTest extends TestCase
 
     public function testAnEndedReadWriteConnectionIsFreedWithoutTheCycleCollector(): void
     {
+        $garbageCollectionEnabled = gc_enabled();
         gc_disable();
 
         try {
@@ -903,7 +905,9 @@ class DatabaseConnectionLeaseTest extends TestCase
 
             $this->assertNull($reference->get());
         } finally {
-            gc_enable();
+            if ($garbageCollectionEnabled) {
+                gc_enable();
+            }
         }
     }
 

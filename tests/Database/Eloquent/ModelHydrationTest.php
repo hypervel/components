@@ -8,6 +8,7 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Broadcasting\Factory as BroadcastFactory;
 use Hypervel\Contracts\Broadcasting\ShouldBroadcast;
 use Hypervel\Database\Eloquent\Attributes\Initialize;
+use Hypervel\Database\Eloquent\Casts\Attribute;
 use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
@@ -218,6 +219,14 @@ class ModelHydrationTest extends TestCase
         $this->assertSame($forTwoRows + 3, $model::$steps);
     }
 
+    public function testRowsDoNotKeepAnAccessorValueCachedWhileTheirCopySourceWasBuilt(): void
+    {
+        [$first, $second] = LabelledPost::hydrate([['id' => 1, 'title' => 'first'], ['id' => 2, 'title' => 'second']])->all();
+
+        $this->assertSame('label of first', $first->label);
+        $this->assertSame('label of second', $second->label);
+    }
+
     public function testLazyLoadingIsPreventedOnEveryRowWhenNothingReceivesRetrieved(): void
     {
         Model::setEventDispatcher(new Dispatcher);
@@ -245,6 +254,18 @@ class ModelHydrationTest extends TestCase
 
         $this->assertSame([[false, null], [false, true]], $flags);
         $this->assertTrue($posts[1]->preventsLazyLoading);
+    }
+
+    public function testLazyLoadingIsPreventedOnEachRowAfterTheModelsOwnHydrationSteps(): void
+    {
+        Model::preventLazyLoading();
+        FlagObservingPost::$flags = [];
+
+        [$first, $second] = FlagObservingPost::hydrate($this->rows(2))->all();
+
+        $this->assertSame([false, false], FlagObservingPost::$flags);
+        $this->assertTrue($first->preventsLazyLoading);
+        $this->assertTrue($second->preventsLazyLoading);
     }
 
     public function testQueriesWithPendingAttributesHydrateGuardedModels(): void
@@ -383,6 +404,48 @@ class SyncingPost extends Post
         ++static::$steps;
 
         return parent::syncOriginal();
+    }
+}
+
+class LabelledPost extends Post
+{
+    protected array $attributes = ['title' => 'untitled'];
+
+    /**
+     * Fill the model with an array of attributes.
+     */
+    public function fill(array $attributes): static
+    {
+        parent::fill($attributes);
+
+        // Reads a cached accessor, which has no column of its own, on a model that holds no row yet.
+        $this->getAttribute('label');
+
+        return $this;
+    }
+
+    /**
+     * Get the post's label.
+     */
+    protected function label(): Attribute
+    {
+        return Attribute::make(get: fn (): string => 'label of ' . $this->attributes['title'])->shouldCache();
+    }
+}
+
+class FlagObservingPost extends Post
+{
+    /** @var list<bool> */
+    public static array $flags = [];
+
+    /**
+     * Set the array of model attributes. No checking is done.
+     */
+    public function setRawAttributes(array $attributes, bool $sync = false): static
+    {
+        static::$flags[] = $this->preventsLazyLoading;
+
+        return parent::setRawAttributes($attributes, $sync);
     }
 }
 

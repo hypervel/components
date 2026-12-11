@@ -475,6 +475,10 @@ trait HasAttributes
             return static::$serializationPlans[static::class] = false;
         }
 
+        // A constructor or initializer can convert the model it is building, which would start this compile
+        // again without end. Until its plan exists, the class converts through the general methods.
+        static::$serializationPlans[static::class] = false;
+
         $model = new static;
         $defaultDateSerialization = static::$defaultDateSerialization[static::class] ??= static::inheritsModelMethods(self::DATE_SERIALIZATION_METHODS);
         $timestamps = [];
@@ -533,6 +537,8 @@ trait HasAttributes
         }
 
         // The model's own hidden and visible names apply, as in getArrayableItems().
+        // Known difference: these and the casts above are read once, before any attribute code runs. An accessor
+        // that changes them on its own model while it is converted is not followed, here or for the appends below.
         $visible = $this->visible === $plan->visible ? $plan->visibleKeys : array_flip($this->visible);
         $hidden = $this->hidden === $plan->hidden ? $plan->hiddenKeys : array_flip($this->hidden);
 
@@ -3311,8 +3317,11 @@ trait HasAttributes
 
         $class = $reflection->getName();
 
-        // The class's serialization plan was compiled from the accessors found last time.
-        unset(static::$serializationPlans[$class]);
+        // The class's serialization plan was compiled from the accessors found last time. A refusal
+        // was not, and neither was the marker of a compile in progress, so both are left in place.
+        if ((static::$serializationPlans[$class] ?? false) !== false) {
+            unset(static::$serializationPlans[$class]);
+        }
 
         static::$getAttributeMutatorCache[$class] = (new Collection($attributeMutatorMethods = static::getAttributeMarkedMutatorMethods($classOrInstance)))
             ->mapWithKeys(fn ($match) => [lcfirst(static::$snakeAttributes ? StrCache::snake($match) : $match) => true])
