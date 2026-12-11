@@ -144,7 +144,7 @@ The following options may be set on your connection in `config/database.php`. A 
 | `tls.certificate`, `tls.private_key` | Optional client certificate/key paths, supplied together for mutual TLS. |
 | `tls.passphrase` | Optional private-key passphrase; requires the certificate/key pair. |
 | `timezone` | `UTC`; sets the server session timezone. Date objects still bind as exact instants. |
-| `connect_timeout` | `5.0` seconds for endpoint selection, including its initial version check; candidates share one deadline. |
+| `connect_timeout` | `5.0` seconds for endpoint selection, including its initial version check; candidates share one deadline set to the largest value among the role's endpoints. |
 | `timeout` | `null`, meaning no overall HTTP execution deadline. Otherwise a positive number of seconds. |
 | `read`, `write` | Optional role overrides; see below. With no separate read role, reads use the write endpoint. |
 | `sticky` | Enable to route reads on the same connection to its writer after a write. The example enables it explicitly. |
@@ -168,7 +168,7 @@ You may configure separate read and write servers. Both inherit the base connect
 'sticky' => true,
 ```
 
-For servers with different ports or credentials, provide a list of configuration arrays under `read` or `write` instead. Values in each array override the base configuration, and values in its `url` take precedence. The driver tries servers in a random order when opening a connection, then keeps using the selected server until the connection is lost or refreshed. It doesn't select a new server for every query or discover servers outside your configuration.
+For servers with different ports or credentials, provide a list of configuration arrays under `read` or `write` instead. Values in each array override the base configuration, and values in its `url` take precedence. Every endpoint on a connection must target the same database; use a separate connection for a different database. The driver tries servers in a random order when opening a connection, then keeps using the selected server until the connection is lost or refreshed. It doesn't select a new server for every query or discover servers outside your configuration.
 
 `useWritePdo()` retains its Laravel name even though this driver uses HTTP. Use it for a read that must reach the writer. An explicit `clickhouse::read` connection stays on the read side even for statements, sessions, and forced-write reads; it cannot fall back to configured writers. See [Updates and Deletes](#updates-and-deletes) for replica visibility.
 
@@ -444,7 +444,7 @@ An array passed to `where('tags', '=', $tags)` is one complete ClickHouse Array 
 
 You may use `toRawSql()` to inspect a query with its bindings rendered as SQL literals. It preserves precise integers, decimals, dates, composite values, and binary strings. For Dynamic and Variant values, ClickHouse can select different subtypes when using parameters rather than literals. Select `dynamicType()` or `variantType()` when your application needs to know the subtype.
 
-`unprepared($sql)` executes trusted SQL unchanged, without discovering or replacing placeholders. Ordinary views preserve native parameters for invocation time, even when values accompany their creation. To persist a fixed query-builder filter, render the SELECT with `toRawSql()` and execute the complete trusted CREATE VIEW through `unprepared()`. Intentionally parameterized views retain their placeholders. Materialized views instead bind values at creation.
+`unprepared($sql, $options)` executes trusted SQL unchanged, without discovering or replacing placeholders, and accepts optional `QueryOptions`. Ordinary views preserve native parameters for invocation time, even when values accompany their creation. To persist a fixed query-builder filter, render the SELECT with `toRawSql()` and execute the complete trusted CREATE VIEW through `unprepared()`. Intentionally parameterized views retain their placeholders. Materialized views instead bind values at creation.
 
 Raw expressions, engine definitions, and other structural SQL are trusted application code. Bind data values; don't build expressions by concatenating user input.
 
@@ -709,7 +709,7 @@ Models use the connection selected by `clickhouse.default` unless you set their 
 <a name="casts-and-persistence"></a>
 ### Casts and Persistence
 
-`create()`, saves, timestamps, touches, and soft deletes use the normal lifecycle. Date casts store `Y-m-d`; datetime casts retain UTC microseconds without changing public cast behavior. Native Map attributes already arrive as `MapValue`; `AsMap` is optional when you also want that behavior immediately on assignment. Ordinary `array` / `json` casts retain their JSON-string storage semantics and aren't Map casts.
+`create()`, saves, timestamps, touches, and soft deletes use the normal lifecycle. Date casts store `Y-m-d`; datetime casts retain UTC microseconds without changing public cast behavior. Model queries read `DateTime` values as ISO-8601 UTC, so cast attributes resolve to exact instants in the application timezone and uncast datetime attributes read as `2026-09-08T16:02:03Z`; query builder results are unchanged. Native Map attributes already arrive as `MapValue`; `AsMap` is optional when you also want that behavior immediately on assignment. Ordinary `array` / `json` casts retain their JSON-string storage semantics and aren't Map casts.
 
 `result()` hydrates models and eager-loads requested relationships while retaining aggregate metadata. `stream()` hydrates lazily without eager loading. Raw `insert()` / `insertRows()` don't apply model casts; use `fillAndInsert()` for cast-aware bulk insertion.
 
@@ -1074,7 +1074,7 @@ php artisan schema:dump --database=clickhouse
 php artisan schema:dump --database=clickhouse --without-migration-data
 ```
 
-Migrations can load the dump without `clickhouse-client`. It contains native definitions in dependency order and, unless omitted, the migration history. It isn't a backup of your application data. References to the dumped database are changed to the destination database when loaded, including supported dictionary-source queries. External databases and remote sources remain unchanged. Materialized views recreate their owned storage; named collections must already exist.
+Migrations can load the dump without `clickhouse-client`. Loading waits for each statement to finish across replicas, like other schema operations, bounded by the connection's `timeout`. It contains native definitions in dependency order and, unless omitted, the migration history. It isn't a backup of your application data. References to the dumped database are changed to the destination database when loaded, including supported dictionary-source queries. External databases and remote sources remain unchanged. Materialized views recreate their owned storage; named collections must already exist.
 
 Every dump requires the server setting `display_secrets_in_show_and_select=1` and the `displaySecretsInShowAndSelect` privilege, including schemas without credentials. Without them, the driver cannot verify that ClickHouse hasn't hidden a value needed to restore the schema. The setting defaults off and may not be available on a managed service. If these checks fail, an existing dump is left untouched.
 
