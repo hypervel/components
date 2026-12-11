@@ -1,0 +1,43 @@
+<clickhouse>
+    <zookeeper>
+        <node>
+            <host>keeper</host>
+            <port>9181</port>
+        </node>
+    </zookeeper>
+    <macros>
+        <shard>1</shard>
+        <replica from_env="CLICKHOUSE_TEST_REPLICA"/>
+    </macros>
+    <keeper_map_path_prefix>/keeper_map_tables</keeper_map_path_prefix>
+    <!-- The same two nodes exercise replication and independent shard routing. -->
+    <remote_servers>
+        <replicated>
+            <shard>
+                <internal_replication>true</internal_replication>
+                <replica>
+                    <host>clickhouse-1</host><port>9000</port>
+                    <user>hypervel</user><password>password</password>
+                </replica>
+                <replica>
+                    <host>clickhouse-2</host><port>9000</port>
+                    <user>hypervel</user><password>password</password>
+                </replica>
+            </shard>
+        </replicated>
+        <sharded>
+            <shard>
+                <replica>
+                    <host>clickhouse-1</host><port>9000</port>
+                    <user>hypervel</user><password>password</password>
+                </replica>
+            </shard>
+            <shard>
+                <replica>
+                    <host>clickhouse-2</host><port>9000</port>
+                    <user>hypervel</user><password>password</password>
+                </replica>
+            </shard>
+        </sharded>
+    </remote_servers>
+</clickhouse>
