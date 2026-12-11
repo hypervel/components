@@ -437,6 +437,7 @@ Hypervel automatically returns the current execution's idle database sessions to
 - Before requests from [Scout's](/docs/{{version}}/scout) default Algolia, Meilisearch and Typesense HTTP clients. This automatic release is not added to a custom Typesense `client` supplied in `client-settings`.
 - During `scout:import`, after each chunk finishes and before the command waits for the remaining chunks.
 - Before sleeping while waiting for a cache lock, a cache or Redis funnel, or a Redis throttle.
+- Before a Redis [`subscribe` or `psubscribe`](/docs/{{version}}/redis#pubsub) call connects, and each time it waits for its next message.
 - Before Saloon waits for a rate limit, a request delay or a retry delay.
 - Before the `retry` helper sleeps between attempts, including HTTP client retry delays.
 - Before the [Concurrency](/docs/{{version}}/concurrency) coroutine driver starts its tasks, and before a [Saloon pool](/docs/{{version}}/saloon#concurrent-requests) admits or waits for requests.
