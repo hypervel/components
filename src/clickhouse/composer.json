@@ -40,7 +40,8 @@
         "hypervel/events": "^0.4",
         "hypervel/filesystem": "^0.4",
         "hypervel/pagination": "^0.4",
-        "hypervel/support": "^0.4"
+        "hypervel/support": "^0.4",
+        "nesbot/carbon": "^3.15.3@dev"
     },
     "require-dev": {
         "hypervel/testbench": "^0.4",
