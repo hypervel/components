@@ -1,6 +1,6 @@
 # Eloquent measurements
 
-Four changes are measured here: one serialization pass per collection, a shorter per-row loop when the rows of a query are hydrated, relation keys gathered in one loop, and `belongsTo` keys deduplicated as they are gathered.
+Five changes are measured here: one serialization pass per collection, a shorter per-row loop when the rows of a query are hydrated, relation keys gathered in one loop, `belongsTo` keys deduplicated as they are gathered, and a serialization plan per model class.
 
 ## Serialization pass
 
@@ -184,3 +184,85 @@ A thousand distinct string keys are level: nothing is deduplicated, and the rang
 Most of what is left is reading the foreign key from each child, about 0.23 µs a child.
 
 Two other forms were measured on the bare lists, without the models: gathering every key and deduplicating integers afterwards with `array_flip()` was slower and raised the peak heap by up to 31%, and a version with one state per kind of key was at most 5% faster on the bare list, 0.05 µs for a page of 50 keys, with three times the code.
+
+## Serialization plan
+
+Converting models through a plan compiled once per class, and without the recursion guard when a model has no loaded relations, makes a collection 17% to 51% faster to turn into an array. The public chirps workload goes from 691 to 730 requests per second. A class neither change can serve is 2% to 4% slower, about 0.1 µs per model.
+
+### What changed
+
+- Each model class gets a `SerializationPlan` on first use: which keys hold dates, which have a scalar cast, and which need the general date, accessor and cast methods. `attributesToArray()` converts through it, where every model went through the chain of methods that work those answers out again.
+- The plan converts in place only what it reproduces exactly: plain values, `int`, `bool` and `string` casts, and dates. A stored date is serialized directly as before, and any other date goes through the model's `asDateTime()` and `serializeDate()`. Any other key goes through the same methods as before, called with those keys alone.
+- Hidden, visible and appended attributes, `$timestamps` and the date format are still read from each model. A model whose casts were changed gets a plan for those casts, kept for the next model with the same casts.
+- A class that overrides a method the plan does without keeps converting through those methods.
+- `toArray()` converts the attributes of a model with no loaded relations without the recursion guard, and returns them when converting them loaded none. This does not read the plan, so it serves a class the plan refuses too, unless the class overrides the relation step.
+
+### Method
+
+- Before: components `0581fcc29`.
+- After: `a15a18276`, which differs from it in tests only, with the changes above.
+- The machine, the PHP build and the micro method are the ones above, with five processes per revision, and seven for `collection-to-array-refused-100`.
+- Request level: as above, with one worker. Each side ran twice. Figures are the median of a run's three trials, with the lowest and highest trial.
+
+### Results
+
+#### Micro
+
+Microseconds per conversion. Bytes are the peak heap one conversion adds.
+
+| Scenario | Before | After | Change | Range before / after | Bytes before → after |
+| --- | ---: | ---: | ---: | --- | --- |
+| `collection-to-array-2` | 22.75 | 15.84 | −30.4% | 22.24–23.28 / 15.64–16.39 | 5,256 → 5,648 |
+| `collection-to-array-15` | 107.0 | 67.3 | −37.1% | 106.4–111.3 / 66.8–68.0 | 16,144 → 16,536 |
+| `collection-to-array-100` | 381.6 | 274.6 | −28.0% | 376.5–398.6 / 268.5–278.6 | 62,104 → 62,496 |
+| `collection-to-array-plain-100` | 271.2 | 132.5 | −51.1% | 266.3–274.6 / 130.9–133.3 | 56,208 → 55,896 |
+| `collection-to-array-casts-100` | 370.1 | 182.9 | −50.6% | 360.8–372.1 / 182.0–183.6 | 62,016 → 61,496 |
+| `collection-to-array-general-100` | 537.2 | 367.3 | −31.6% | 509.7–554.5 / 362.8–369.2 | 109,064 → 109,400 |
+| `collection-to-array-merged-casts-100` | 378.8 | 209.0 | −44.8% | 367.2–385.7 / 207.8–211.6 | 62,016 → 61,496 |
+| `collection-to-array-made-hidden-100` | 372.1 | 190.0 | −48.9% | 363.6–380.7 / 188.3–194.0 | 62,016 → 61,872 |
+| `collection-to-array-zone-100` | 2,671.9 | 1,962.3 | −26.6% | 2,652.2–2,714.7 / 1,939.7–2,007.7 | 455,488 → 193,656 |
+| `collection-to-array-refused-100` | 372.1 | 385.7 | +3.7% | 361.6–391.3 / 373.5–390.7 | 62,016 → 62,032 |
+| `collection-to-array-unshared-100` | 856.9 | 484.5 | −43.5% | 829.3–884.9 / 479.2–502.1 | 113,576 → 113,968 |
+| `collection-to-array-nested` | 653.0 | 331.4 | −49.3% | 633.0–660.1 / 327.3–345.0 | 114,296 → 113,984 |
+| `collection-to-array-empty-children-100` | 442.8 | 366.8 | −17.2% | 435.8–445.3 / 364.5–370.1 | 78,552 → 78,944 |
+| `resource-collection-100` | 603.9 | 474.6 | −21.4% | 595.8–619.9 / 464.3–478.6 | 96,512 → 96,512 |
+| `collection-json-15` | 114.0 | 74.3 | −34.8% | 112.1–116.3 / 71.9–75.4 | 16,712 → 16,712 |
+| `collection-json-100` | 434.2 | 318.5 | −26.7% | 427.7–446.9 / 314.0–324.7 | 85,008 → 85,008 |
+| `model-to-array` | 10.88 | 7.97 | −26.7% | 10.52–11.18 / 7.88–8.13 | 2,104 → 2,104 |
+| `model-to-array-plain` | 3.74 | 2.66 | −28.9% | 3.66–3.91 / 2.60–2.68 | 1,240 → 536 |
+
+Every row but `collection-to-array-refused-100` is outside its spread.
+
+The accounts of the six rows after `collection-to-array-plain-100` have a hidden `hashed` password, a `bool` and a `datetime` cast, and an accessor for a value that is not stored. In `collection-to-array-general-100` every account also stores a column with an `array` cast, which the plan leaves to the general cast method.
+
+A model with loaded relations keeps the guard, which is why the 100 chirps that share ten authors gain less than the 100 that have none.
+
+The two rows for changed models matter as much as the gain. A first form of the plan was only used by a model whose settings were still its class's own, and sent every other model through the general methods. Measured the same way, that made a model 5% to 11% slower than before after `makeHidden()`, `append()` or `mergeCasts()`. `withCasts()` and `withExists()` change the casts of every model of a query.
+
+In a zone other than UTC no stored date can be serialized directly, so each of an account's three dates goes through Carbon. That is 16.9 of the 19.6 µs left per model. A form of the plan that sent those dates through the general methods was 7.6% slower than before here.
+
+`collection-to-array-refused-100` is the worst case for a class neither change can serve. It overrides `getArrayableItems()`, which the plan and the relation step both call, so its models keep the guard and the general methods and pay for the two per-class checks that find that out. It measured +3.7% over seven processes and +0.5% over five, with overlapping ranges both times, and +2.4% and +4.0% per model measured on its own. One such check costs 22 ns in a loop and more inside a conversion.
+
+Measured on their own, per model in a collection of 100 accounts (median of five or seven processes each):
+
+- A class the plan refuses that leaves the relation step alone, as a pivot does, skips the guard: 3.90 → 3.17 µs. With a loaded relation it keeps the guard and pays one check: +1.3% to +4.5% over five comparisons (5.69 → 5.84 µs in the last).
+- A class with its own `serializeDate()` keeps its plan: 19.8 → 14.4 µs.
+- An accessor on a stored column: 5.06 → 3.09 µs. An appended accessor: 5.95 → 3.34 µs.
+- A UUID or ULID model compares the same properties as a model with an integer key, in place of calling `getCasts()`: 1.96 → 1.82 µs.
+- Reading the connection name from the model's property, for a class that inherits `getConnectionName()`: 5.08 → 4.91 µs for a chirp with its own author.
+- Reusing the plan's hidden and visible keys when a model's relations are filtered measured level (4.28 against 4.35 µs, overlapping ranges) and was not kept. Reading the per-class answers through `self::` measured level too, and so did one three-state value in place of the two `toArray()` checks (+2.1% against +2.4% on a refused class without relations, overlapping ranges).
+
+#### Request level
+
+| | Run | Before | After | Change |
+| --- | --- | ---: | ---: | ---: |
+| Requests per second at capacity | 1 | 670.9 (668.6–692.3) | 715.0 (674.7–715.9) | +6.6% |
+| | 2 | 691.1 (684.1–693.9) | 729.8 (725.0–730.4) | +5.6% |
+| Application CPU per request at capacity | 1 | 1.490 ms (1.444–1.494) | 1.397 ms (1.396–1.481) | −6.2% |
+| | 2 | 1.446 ms (1.440–1.460) | 1.369 ms (1.368–1.378) | −5.3% |
+| Application CPU per request at 50 requests per second | 1 | 1.777 ms (1.755–1.802) | 1.733 ms (1.707–1.832) | −2.5% |
+| | 2 | 1.771 ms (1.730–1.782) | 1.656 ms (1.653–1.666) | −6.5% |
+| p95 at 50 requests per second | 1 | 6.00 ms (5.92–6.11) | 5.75 ms (5.32–6.70) | level |
+| | 2 | 5.95 ms (5.88–6.03) | 5.54 ms (5.54–5.58) | −6.9% |
+
+In the first run the last trial of the after image came out low (674.7 requests per second against 715.0 and 715.9), so that run's ranges overlap. In the second run, which ran the after image first, every trial after is better than every trial before on all four figures.

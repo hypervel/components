@@ -167,6 +167,13 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     protected const string GUARDING_ATTRIBUTE_CONTEXT_KEY = '__database.model.guarding_attribute';
 
     /**
+     * The methods a class must inherit unchanged for toArray() to guard recursion without calling them.
+     */
+    protected const array RECURSION_GUARD_METHODS = [
+        'withoutRecursion', 'getRecursionCache', 'getRecursiveCallStack', 'setRecursiveCallValue', 'clearRecursiveCallValue',
+    ];
+
+    /**
      * The connection name for the model.
      */
     protected UnitEnum|string|null $connection = null;
@@ -393,6 +400,13 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * @var array<class-string, bool>
      */
     protected static array $defaultRecursionGuards = [];
+
+    /**
+     * Whether each class guards recursion and converts its relations with the framework's own methods.
+     *
+     * @var array<class-string, bool>
+     */
+    protected static array $defaultRelationSerialization = [];
 
     /**
      * Cache of whether class attributes override inherited properties.
@@ -683,6 +697,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$booted = [];
         static::$bootedCallbacks = [];
         static::$clonesNewInstances = [];
+        static::$serializationPlans = [];
         static::$classAttributes = [];
         static::$classAttributeOverrides = [];
         static::$classPropertyDeclarers = [];
@@ -2380,9 +2395,29 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function toArray(): array
     {
-        if (! (static::$defaultRecursionGuards[static::class] ??= static::inheritsModelMethods([
-            'withoutRecursion', 'getRecursionCache', 'getRecursiveCallStack', 'setRecursiveCallValue', 'clearRecursiveCallValue',
-        ]))) {
+        $attributes = null;
+
+        // Unlike Laravel, a model with no loaded relations converts its attributes without the recursion guard, since
+        // nothing leads back to it. When converting them loads no relation either, there is nothing else to convert.
+        // Known difference: when an accessor loads a relation and a later one converts a model that holds this one,
+        // that nested copy has the loaded relation too, where the guard would cut it to its attributes.
+        if ($this->relations === []
+            && (static::$defaultRelationSerialization[static::class] ??= static::inheritsModelMethods([
+                ...self::RECURSION_GUARD_METHODS, 'relationsToArray', 'getArrayableRelations', 'getArrayableItems',
+            ]))) {
+            $attributes = $this->attributesToArray();
+
+            if ($this->relations === []) {
+                // Numeric column names are renumbered here too, as merging in the relations does below.
+                return array_merge($attributes, []);
+            }
+
+            $guards = true;
+        } else {
+            $guards = static::$defaultRecursionGuards[static::class] ??= static::inheritsModelMethods(self::RECURSION_GUARD_METHODS);
+        }
+
+        if (! $guards) {
             return $this->withoutRecursion(
                 fn () => array_merge($this->attributesToArray(), $this->relationsToArray()),
                 fn () => $this->attributesToArray(),
@@ -2399,12 +2434,12 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             return $stack[__METHOD__] ?? static::setRecursiveCallValue($this, __METHOD__, $this->attributesToArray());
         }
 
-        // The entry stays null until a nested call needs the attributes.
-        $stack[__METHOD__] = null;
+        // Attributes converted above are kept for a nested call. Otherwise the entry stays null until one needs them.
+        $stack[__METHOD__] = $attributes;
         $cache[$this] = $stack;
 
         try {
-            return array_merge($this->attributesToArray(), $this->relationsToArray());
+            return array_merge($attributes ?? $this->attributesToArray(), $this->relationsToArray());
         } finally {
             // Another guard on this model may have stored its value meanwhile, so only this entry is removed.
             $stack = $cache[$this] ?? [];
@@ -2695,33 +2730,10 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     protected static function canCloneNewInstances(): bool
     {
-        if (method_exists(static::class, '__clone') || ! static::inheritsModelMethods([
-            '__construct', 'newInstance', 'newFromBuilder', 'initializeTraits', 'initializeModelAttributes',
-        ])) {
-            return false;
-        }
-
-        foreach (static::$traitInitializers[static::class] as $name) {
-            $method = new ReflectionMethod(static::class, $name);
-
-            if ($method->class === self::class) {
-                continue;
-            }
-
-            // These optional traits only configure the deleted-at cast or unique-ID flag.
-            // An imported trait method reports the model as its class, even when unchanged.
-            $trait = match ($name) {
-                'initializeSoftDeletes' => SoftDeletes::class,
-                'initializeHasUniqueStringIds' => HasUniqueStringIds::class,
-                default => null,
-            };
-
-            if ($trait === null || $method->getFileName() !== (new ReflectionClass($trait))->getFileName()) {
-                return false;
-            }
-        }
-
-        return true;
+        return ! method_exists(static::class, '__clone')
+            && static::inheritsModelMethods(['__construct', 'newInstance', 'newFromBuilder', 'initializeTraits', 'initializeModelAttributes'])
+            // The initializers of these optional traits only configure the deleted-at cast or unique-ID flag.
+            && static::inheritsModelMethods(static::$traitInitializers[static::class], [SoftDeletes::class, HasUniqueStringIds::class]);
     }
 
     /**
@@ -3323,6 +3335,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$defaultRowHydration = [];
         static::$defaultEventFiring = [];
         static::$defaultRecursionGuards = [];
+        static::$defaultRelationSerialization = [];
         static::$classAttributes = [];
         static::$classAttributeOverrides = [];
         static::$classPropertyDeclarers = [];
@@ -3355,6 +3368,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$defaultCastSerialization = [];
         static::$defaultDateSerialization = [];
         static::$defaultDateFormats = [];
+        static::$serializationPlans = [];
         static::$casterCache = [];
         static::$castTypeCache = [];
         static::$encrypter = null;

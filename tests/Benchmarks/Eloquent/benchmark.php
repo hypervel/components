@@ -13,8 +13,10 @@ use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Json\JsonResource;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application;
+use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Account;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Author;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Chirp;
+use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\GeneralAccount;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\ObservedChirp;
 use Hypervel\Tests\Benchmarks\MicroBenchmark;
 use Swoole\Runtime;
@@ -88,6 +90,36 @@ try {
 
     $toArray = static fn (int $count, bool $withAuthor): Closure => static function (int $operations) use ($chirps, $count, $withAuthor): void {
         $collection = $chirps($count, $withAuthor);
+
+        for ($index = 0; $index < $operations; ++$index) {
+            $collection->toArray();
+        }
+    };
+
+    // Accounts as a query returns them: a hidden password, a scalar and a date cast, and an accessor
+    // for a value that is not stored. The settings column has a cast that only the general methods apply.
+    $accounts = static fn (string $name, bool $withSettings = false, ?Closure $change = null, string $class = Account::class): Closure => static function (int $operations) use (&$fixtures, $name, $withSettings, $change, $class): void {
+        $collection = $fixtures["accounts-{$name}"] ?? null;
+
+        if ($collection === null) {
+            $collection = $fixtures["accounts-{$name}"] = $class::hydrate(array_map(
+                static fn (int $id): array => [
+                    'id' => $id,
+                    'name' => "Account {$id}",
+                    'email' => "account{$id}@example.com",
+                    'password' => 'secret',
+                    'is_admin' => $id % 2,
+                    'email_verified_at' => '2026-01-01 00:00:00',
+                    'created_at' => '2026-01-01 00:00:00',
+                    'updated_at' => '2026-01-01 00:00:00',
+                ] + ($withSettings ? ['settings' => '{"theme":"dark","digest":true}'] : []),
+                range(1, 100),
+            ));
+
+            if ($change !== null) {
+                $change($collection);
+            }
+        }
 
         for ($index = 0; $index < $operations; ++$index) {
             $collection->toArray();
@@ -196,6 +228,24 @@ try {
         'collection-to-array-15' => $toArray(15, true),
         'collection-to-array-100' => $toArray(100, true),
         'collection-to-array-plain-100' => $toArray(100, false),
+        'collection-to-array-casts-100' => $accounts('casts'),
+        'collection-to-array-general-100' => $accounts('general', withSettings: true),
+        // Every account has a cast its class does not, as withCasts() and withExists() give each model of a query.
+        'collection-to-array-merged-casts-100' => $accounts('merged-casts', change: static fn (Collection $accounts) => $accounts->each->mergeCasts(['name' => 'string'])),
+        'collection-to-array-made-hidden-100' => $accounts('made-hidden', change: static fn (Collection $accounts) => $accounts->makeHidden('email')),
+        // In a zone other than UTC no stored date serializes directly, so every date takes the date parser.
+        'collection-to-array-zone-100' => static function (int $operations) use ($accounts): void {
+            $timezone = date_default_timezone_get();
+            date_default_timezone_set('Asia/Tokyo');
+
+            try {
+                $accounts('zone')($operations);
+            } finally {
+                date_default_timezone_set($timezone);
+            }
+        },
+        // The class overrides a method the serialization shortcuts skip, so the general methods convert its models.
+        'collection-to-array-refused-100' => $accounts('refused', class: GeneralAccount::class),
         // Every chirp holds its own author instance, as a hasOne relation gives.
         'collection-to-array-unshared-100' => static function (int $operations) use (&$fixtures): void {
             $collection = $fixtures['unshared'] ??= Chirp::query()->orderByDesc('id')->limit(100)->get()

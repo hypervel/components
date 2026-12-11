@@ -274,6 +274,30 @@ class ModelSerializationTest extends TestCase
         $this->assertSame(['id' => 1, 'author_name' => 'Taylor', 'author' => ['name' => 'Taylor']], $post->toArray());
     }
 
+    public function testARelationLoadedWhileSerializingAttributesIsGuardedAgainstRecursion(): void
+    {
+        $post = (new LazyAuthorPost)->setRawAttributes(['id' => 1]);
+        $post->lazyAuthor = (new Post)->setRawAttributes(['name' => 'Taylor'])->setRelation('posts', new Collection([$post]));
+
+        $this->assertSame([
+            'id' => 1,
+            'author_name' => 'Taylor',
+            'author' => ['name' => 'Taylor', 'posts' => [['id' => 1, 'author_name' => 'Taylor']]],
+        ], $post->toArray());
+    }
+
+    public function testAModelWithLoadedRelationsIsGuardedWhileItsAttributesAreSerialized(): void
+    {
+        $author = (new Post)->setRawAttributes(['name' => 'Taylor']);
+        $post = (new SummarizingPost)->setRawAttributes(['id' => 1])->setRelation('author', $author);
+        $author->setRelation('posts', new Collection([$post]));
+
+        // The accessor converts the author, whose posts lead back to the post, which appears there by its attributes alone.
+        $summary = ['name' => 'Taylor', 'posts' => [['id' => 1, 'author_summary' => ['name' => 'Taylor']]]];
+
+        $this->assertSame(['id' => 1, 'author_summary' => $summary, 'author' => $summary], $post->toArray());
+    }
+
     public function testStoredAttributesAreReadThroughAccessorsCastsAndDates(): void
     {
         $post = (new Post)->setRawAttributes([
@@ -620,6 +644,8 @@ class UppercaseCastPost extends Model
 
 class LazyAuthorPost extends Model
 {
+    public ?Model $lazyAuthor = null;
+
     protected array $appends = ['author_name'];
 
     /**
@@ -628,10 +654,23 @@ class LazyAuthorPost extends Model
     public function getAuthorNameAttribute(): string
     {
         if (! $this->relationLoaded('author')) {
-            $this->setRelation('author', (new Post)->setRawAttributes(['name' => 'Taylor']));
+            $this->setRelation('author', $this->lazyAuthor ?? (new Post)->setRawAttributes(['name' => 'Taylor']));
         }
 
         return $this->author->name;
+    }
+}
+
+class SummarizingPost extends Model
+{
+    protected array $appends = ['author_summary'];
+
+    /**
+     * Get the author as an array.
+     */
+    public function getAuthorSummaryAttribute(): array
+    {
+        return $this->author->toArray();
     }
 }
 
