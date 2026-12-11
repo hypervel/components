@@ -107,7 +107,7 @@ class Handler implements ExceptionHandlerContract
     /**
      * A list of the exception types that are not reported.
      *
-     * @var array<int, class-string<Throwable>>
+     * @var array<int, class-string>
      */
     protected array $dontReport = [];
 
@@ -135,7 +135,7 @@ class Handler implements ExceptionHandlerContract
     /**
      * A list of the exception types that should stop job retries.
      *
-     * @var array<int, class-string<Throwable>>
+     * @var array<int, class-string>
      */
     protected array $dontRetry = [];
 
@@ -191,14 +191,14 @@ class Handler implements ExceptionHandlerContract
     /**
      * A map of exceptions with their corresponding custom log levels.
      *
-     * @var array<class-string<Throwable>, LogLevel::*>
+     * @var array<class-string, LogLevel::*>
      */
     protected array $levels = [];
 
     /**
      * A list of the internal exception types that should not be reported.
      *
-     * @var array<int, class-string<RequestExceptionInterface>|class-string<Throwable>>
+     * @var array<int, class-string>
      */
     protected array $internalDontReport = [
         AuthenticationException::class,
@@ -326,7 +326,7 @@ class Handler implements ExceptionHandlerContract
      * The exception types persist on the shared handler and affect exception
      * reporting for every subsequent request and job in the worker.
      *
-     * @param array<int, class-string<Throwable>>|class-string<Throwable> $exceptions
+     * @param array<int, class-string>|class-string $exceptions
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -362,7 +362,7 @@ class Handler implements ExceptionHandlerContract
      * The exception types persist on the shared handler and affect exception
      * reporting for every subsequent request and job in the worker.
      *
-     * @param array<int, class-string<Throwable>>|class-string<Throwable> $exceptions
+     * @param array<int, class-string>|class-string $exceptions
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -381,7 +381,7 @@ class Handler implements ExceptionHandlerContract
      * The exception types persist on the shared handler and affect every
      * subsequently failed job in the worker.
      *
-     * @param array<int, class-string<Throwable>>|class-string<Throwable> $exceptions
+     * @param array<int, class-string>|class-string $exceptions
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -499,7 +499,7 @@ class Handler implements ExceptionHandlerContract
      * The level persists on the shared handler and affects how later exceptions
      * of that type are logged in the worker.
      *
-     * @param class-string<Throwable> $type
+     * @param class-string $type
      * @param LogLevel::* $level
      * @return $this
      */
@@ -778,7 +778,7 @@ class Handler implements ExceptionHandlerContract
      * The exception lists persist on the shared handler and affect exception
      * reporting for every subsequent request and job in the worker.
      *
-     * @param array<int, class-string<RequestExceptionInterface>|class-string<Throwable>>|class-string<RequestExceptionInterface>|class-string<Throwable> $exceptions
+     * @param array<int, class-string>|class-string $exceptions
      * @return $this
      */
     #[BootOnly(whenShared: true)]

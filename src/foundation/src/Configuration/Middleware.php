@@ -123,7 +123,7 @@ class Middleware
     /**
      * The custom middleware aliases.
      *
-     * @var array<string, string>
+     * @var array<string, Closure|string>
      */
     protected array $customAliases = [];
 
@@ -417,7 +417,7 @@ class Middleware
     /**
      * Register additional middleware aliases.
      *
-     * @param array<string, string> $aliases
+     * @param array<string, Closure|string> $aliases
      * @return $this
      */
     public function alias(array $aliases): static
@@ -795,7 +795,7 @@ class Middleware
     /**
      * Get the middleware aliases.
      *
-     * @return array<string, string>
+     * @return array<string, Closure|string>
      */
     public function getMiddlewareAliases(): array
     {

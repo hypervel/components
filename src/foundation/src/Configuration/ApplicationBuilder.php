@@ -454,7 +454,7 @@ class ApplicationBuilder
      *
      * The bindings persist on the application for the worker lifetime.
      *
-     * @param array<array-key, Closure|string> $singletons
+     * @param array<array-key, null|Closure|string> $singletons
      * @return $this
      */
     #[BootOnly]
@@ -476,7 +476,7 @@ class ApplicationBuilder
      *
      * The bindings persist on the application for the worker lifetime.
      *
-     * @param array<array-key, Closure|string> $scopedSingletons
+     * @param array<array-key, null|Closure|string> $scopedSingletons
      * @return $this
      */
     #[BootOnly]

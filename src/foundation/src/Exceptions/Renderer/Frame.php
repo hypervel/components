@@ -38,7 +38,7 @@ class Frame
      *
      * @param FlattenException $exception The "flattened" exception instance
      * @param array<string, string> $classMap The application's class map
-     * @param array{file?: string, line?: int, class?: string, type?: string, function?: string, args?: array<array-key, array{string, mixed}>, ...} $frame The frame's raw data from the flattened exception
+     * @param array{file?: string, line?: int, class?: string, type?: string, function?: string, args?: array<array-key, array{string, mixed}>|array{'array', string}, ...} $frame The frame's raw data from the flattened exception
      */
     public function __construct(
         protected FlattenException $exception,
@@ -138,6 +138,11 @@ class Frame
     {
         if (! isset($this->frame['args']) || ! is_array($this->frame['args']) || $this->frame['args'] === []) {
             return [];
+        }
+
+        // @TODO: Remove once symfony/error-handler fixes FlattenException::flattenArgs() returning this marker at level 0 when flattened arguments exceed 10,000 entries.
+        if (($this->frame['args'][0] ?? null) === 'array' && is_string($this->frame['args'][1] ?? null)) {
+            return [$this->frame['args'][1]];
         }
 
         return array_map(function ($argument) {
