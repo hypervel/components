@@ -305,8 +305,49 @@ class QueryBuilderClausesTest extends TestCase
 
     public function testInListsKeepNativeNestedArrayRejection(): void
     {
-        $this->expectException(InvalidArgumentException::class);
-        $this->builder()->whereGlobalIn('tags', [['api', 'worker']]);
+        foreach ([[['api', 'worker']], [[[1, 2]]]] as $values) {
+            $builder = $this->builder();
+
+            try {
+                $builder->whereGlobalIn('tags', $values);
+                $this->fail('Nested multi-value arrays must be rejected.');
+            } catch (InvalidArgumentException $exception) {
+                $this->assertStringContainsString('Nested arrays', $exception->getMessage());
+                $this->assertSame([], $builder->wheres);
+            }
+        }
+    }
+
+    public function testBetweenBoundsKeepFirstTwoValuesWhilePreservingCompositeEndpoints(): void
+    {
+        $builder = $this->builder()->from('events')
+            ->whereBetween('id', [new Expression('1'), 2, 3])
+            ->whereBetween('coordinates', [[1, 2], [3, 4], [5, 6]])
+            ->havingBetween('total', [10, 20, 30]);
+
+        $this->assertSame(
+            'select * from "events" where "id" between 1 and ? and "coordinates" between ? and ? having "total" between ? and ?',
+            $builder->toSql(),
+        );
+        $this->assertSame([2, [1, 2], [3, 4], 10, 20], $builder->getBindings());
+    }
+
+    public function testNestedWherePrewhereAndQualifyClosuresRejectInnerPrewhereOrQualifyCalls(): void
+    {
+        foreach ([
+            fn (Builder $query) => $query->where(fn (Builder $nested) => $nested->prewhere('id', 1)),
+            fn (Builder $query) => $query->prewhere(fn (Builder $nested) => $nested->prewhere('id', 1)),
+            fn (Builder $query) => $query->qualify(fn (Builder $nested) => $nested->qualify('rank', 1)),
+        ] as $case) {
+            $builder = $this->builder()->from('events');
+
+            try {
+                $case($builder);
+                $this->fail('Nested closures calling prewhere() or qualify() must throw.');
+            } catch (InvalidArgumentException $exception) {
+                $this->assertStringContainsString('instead of prewhere() or qualify()', $exception->getMessage());
+            }
+        }
     }
 
     public function testJoinOptionsPreserveNativeJoinFactoriesAndBindingOrder(): void

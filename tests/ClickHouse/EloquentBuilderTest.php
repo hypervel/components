@@ -12,6 +12,8 @@ use Hypervel\ClickHouse\Connection;
 use Hypervel\ClickHouse\Eloquent\Builder;
 use Hypervel\ClickHouse\Eloquent\Casts\AsMap;
 use Hypervel\ClickHouse\Eloquent\Model;
+use Hypervel\ClickHouse\Mutations\MutationResult;
+use Hypervel\ClickHouse\Mutations\MutationSync;
 use Hypervel\ClickHouse\Query\Builder as QueryBuilder;
 use Hypervel\ClickHouse\Query\Grammar;
 use Hypervel\ClickHouse\Query\InsertOptions;
@@ -55,7 +57,7 @@ class EloquentBuilderTest extends TestCase
             'select * from `events` where ((`tenant` = ?)) and (`active` = ?)',
             ['one', true],
             true,
-            QueryOptions::make()->settings(['max_threads' => 2]),
+            QueryOptions::make()->settings(['max_threads' => 2, 'date_time_output_format' => 'iso']),
         )->returns($native);
         $connection->expects('selectResult')->with(
             'select * from `details` where `details`.`event_id` in (?)',
@@ -122,7 +124,7 @@ class EloquentBuilderTest extends TestCase
             'select `id` from `events` where (`tenant` = ?)',
             ['one'],
             true,
-            QueryOptions::make()->queryId('stream'),
+            QueryOptions::make()->queryId('stream')->settings(['date_time_output_format' => 'iso']),
         )->returns($native);
         $builder = (new ClickHouseBuilderEvent)->newQuery()->forTenant('one')->with('details')->queryId('stream');
         $builder->afterQuery(function (Collection $rows): Collection {
@@ -360,6 +362,116 @@ class EloquentBuilderTest extends TestCase
         $this->assertSame('one', $model->tenant);
     }
 
+    public function testModelReadsRequestIsoDateTimesWithoutBreakingEmbeddedSubqueriesOrCallerOverrides(): void
+    {
+        $connection = $this->connection();
+        $iso = QueryOptions::make()->settings(['date_time_output_format' => 'iso']);
+
+        $connection->expects('selectResult')->with(
+            'select * from `events` where exists (select * from `details` where `events`.`id` = `details`.`event_id`) and `id` in (select `event_id` from `details`)',
+            [],
+            true,
+            $iso,
+        )->returns(new Result(new Collection, [], 'embedded'));
+        (new ClickHouseBuilderEvent)->newQuery()
+            ->whereHas('details')
+            ->whereIn('id', (new ClickHouseBuilderDetail)->newQuery()->select('event_id'))
+            ->get();
+
+        $connection->expects('selectResult')->with(
+            'select `occurred_at` from `events`',
+            [],
+            true,
+            $iso,
+        )->returns(new Result(new Collection([(object) ['occurred_at' => '2026-09-08T16:02:03.123456Z']]), [], 'pluck'));
+        $plucked = (new ClickHouseBuilderEvent)->mergeCasts(['occurred_at' => 'immutable_datetime'])->newQuery()->pluck('occurred_at');
+        $this->assertSame('2026-09-08T16:02:03.123456+00:00', $plucked->first()->format('Y-m-d\TH:i:s.uP'));
+
+        $connection->expects('selectResult')->with(
+            'select * from `events` where `id` = ?',
+            ['event'],
+            true,
+            $iso,
+        )->returns(new Result(new Collection([(object) ['id' => 'event']]), [], 'raw'));
+        $models = (new ClickHouseBuilderEvent)->newQuery()->fromQuery('select * from `events` where `id` = ?', ['event']);
+        $this->assertSame(['event'], $models->pluck('id')->all());
+
+        $connection->expects('selectResult')->with(
+            'select max(`occurred_at`) as `aggregate` from (select * from `events` limit 1 by `tenant`) as `aggregate_table`',
+            [],
+            true,
+            $iso,
+        )->returns(new Result(new Collection([(object) ['aggregate' => '2026-09-08T16:02:03.123456Z']]), [], 'aggregate'));
+        $this->assertSame('2026-09-08T16:02:03.123456Z', (new ClickHouseBuilderEvent)->newQuery()->limitBy(1, 'tenant')->max('occurred_at'));
+
+        $connection->expects('selectResult')->with(
+            'select * from `events`',
+            [],
+            true,
+            QueryOptions::make()->settings(['date_time_output_format' => 'basic']),
+        )->returns(new Result(new Collection, [], 'override'));
+        (new ClickHouseBuilderEvent)->newQuery()->settings(['date_time_output_format' => 'basic'])->get();
+    }
+
+    public function testScopesIsolatePrewhereAndQualifyOrConditionsWithinNestedGroups(): void
+    {
+        $this->connection();
+        $builder = (new ClickHouseBuilderEvent)->newQuery()
+            ->prewhere('tenant', 'one')
+            ->withGlobalScope('tenant_prewhere', static fn (Builder $query) => $query->prewhere('status', 'open')->orPrewhere('status', 'pending'))
+            ->withGlobalScope('rank_qualify', static fn (Builder $query) => $query->qualify('rank', 1)->orQualify('rank', 2))
+            ->qualify('bucket', 'primary')
+            ->forAlternatePrewhereAndQualify();
+
+        $sql = $builder->toBase()->toSql();
+        $this->assertSame(
+            'select * from `events` prewhere ((`tenant` = ?) and (`kind` = ? or `kind` = ?)) and (`status` = ? or `status` = ?)'
+            . ' qualify ((`bucket` = ?) and (`score` = ? or `score` = ?)) and (`rank` = ? or `rank` = ?)',
+            $sql,
+        );
+        $this->assertSame(['one', 'a', 'b', 'open', 'pending', 'primary', 10, 20, 1, 2], $builder->toBase()->getBindings());
+    }
+
+    public function testStreamAppliesGlobalPreventLazyLoadingWithoutClearingModelOptIn(): void
+    {
+        $connection = $this->connection();
+        $connection->expects('selectStream')->returns(new ResultStream(
+            new StreamContext(new Response('lazy')),
+            static function (): Generator {
+                yield (object) ['id' => 'event'];
+            },
+        ));
+        Model::preventLazyLoading();
+
+        try {
+            $models = iterator_to_array((new ClickHouseBuilderEvent)->newQuery()->stream());
+            $this->assertTrue($models[0]->preventsLazyLoading);
+        } finally {
+            Model::preventLazyLoading(false);
+        }
+    }
+
+    public function testUpdateMutationAppliesGlobalScopesOnce(): void
+    {
+        $connection = $this->connection();
+        $connection->allows('pretending')->returns(false);
+        $calls = 0;
+        $connection->expects('statementResult')->with(
+            'alter table `events` update `status` = ? where (`tenant` = ?)',
+            ['closed', 'one'],
+            Argument::any(),
+        )->returns(new Result(new Collection, [], 'mutation'));
+        $builder = (new ClickHouseBuilderEvent)->newQuery()->withGlobalScope('tenant', static function (Builder $query) use (&$calls): void {
+            ++$calls;
+            $query->where('tenant', 'one');
+        });
+
+        $result = $builder->updateMutation(['status' => 'closed'], MutationSync::Async);
+
+        $this->assertInstanceOf(MutationResult::class, $result);
+        $this->assertSame(1, $calls);
+    }
+
     protected function connection(): Connection
     {
         $connection = Double::for(Connection::class)->strict();
@@ -392,6 +504,13 @@ class ClickHouseBuilderEvent extends Model
     protected function forTenant(Builder $query, string $tenant): void
     {
         $query->where('tenant', $tenant);
+    }
+
+    #[Scope]
+    protected function forAlternatePrewhereAndQualify(Builder $query): void
+    {
+        $query->prewhere('kind', 'a')->orPrewhere('kind', 'b')
+            ->qualify('score', 10)->orQualify('score', 20);
     }
 
     public function details(): HasMany

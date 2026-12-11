@@ -27,7 +27,7 @@ class MutationTest extends TestCase
             $connection->statement("CREATE TABLE {$identifier} (id UInt64, period UInt64, tenant String, tags Array(String), score UInt64) ENGINE = MergeTree PARTITION BY (period, tenant) ORDER BY id");
             $connection->table($table)->insertRows([
                 ['id' => 1, 'period' => 0, 'tenant' => 'web', 'tags' => ['old'], 'score' => 0],
-                ['id' => 2, 'period' => 1, 'tenant' => 'web', 'tags' => ['old'], 'score' => 0],
+                ['id' => 1, 'period' => 1, 'tenant' => 'web', 'tags' => ['old'], 'score' => 0],
             ], options: InsertOptions::make()->synchronous());
 
             foreach ([MutationSync::CurrentReplica, MutationSync::AllReplicas, MutationSync::ActiveReplicas] as $sync) {
@@ -38,14 +38,14 @@ class MutationTest extends TestCase
                 $this->assertSame($sync, $result->synchronization());
                 $this->assertTrue($result->waited());
                 $this->assertTrue($result->acknowledged());
-                $this->assertSame([$sync->name], $connection->table($table)->where('id', 1)->value('tags'));
-                $this->assertSame(['old'], $connection->table($table)->where('id', 2)->value('tags'));
+                $this->assertSame([$sync->name], $connection->table($table)->where('period', 0)->value('tags'));
+                $this->assertSame(['old'], $connection->table($table)->where('period', 1)->value('tags'));
             }
 
-            $this->assertSame('3', $connection->table($table)->where('id', 1)->value('score'));
+            $this->assertSame('3', $connection->table($table)->where('period', 0)->value('score'));
             $result = $connection->table($table)->where('tags', ['old'])->deleteMutation();
             $this->assertTrue($result->waited());
-            $this->assertSame(['1'], $connection->table($table)->pluck('id')->all());
+            $this->assertSame(['0'], $connection->table($table)->pluck('period')->all());
         } finally {
             $connection->statement("DROP TABLE IF EXISTS {$identifier} SYNC");
         }

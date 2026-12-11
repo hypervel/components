@@ -134,6 +134,43 @@ class EloquentQueryTest extends TestCase
             $connection->statement("DROP TABLE IF EXISTS {$read} SYNC");
         }
     }
+
+    public function testScopesIsolatePrewhereAndQualifyOrConditions(): void
+    {
+        $connection = ClickHouse::connection();
+        $table = 'eloquent_scopes_' . strtolower(Str::random(16));
+        $identifier = $connection->getQueryGrammar()->wrapIdentifier($table);
+
+        try {
+            $connection->statement("CREATE TABLE {$identifier} (id String, tenant String, value Int64, active Bool) ENGINE = MergeTree ORDER BY (tenant, id)");
+            $model = (new QueryableClickHouseEvent)->setTable($table);
+            $model->newQuery()->insert([
+                ['id' => 'a', 'tenant' => 'one', 'value' => 1, 'active' => true],
+                ['id' => 'b', 'tenant' => 'one', 'value' => 2, 'active' => true],
+                ['id' => 'c', 'tenant' => 'one', 'value' => 3, 'active' => true],
+                ['id' => 'd', 'tenant' => 'two', 'value' => 2, 'active' => true],
+            ]);
+
+            $ids = $model->newQuery()
+                ->prewhere('tenant', 'one')
+                ->forValues(1, 2)
+                ->orderBy('id')
+                ->pluck('id')
+                ->all();
+            $this->assertSame(['a', 'b'], $ids);
+
+            $qualified = $model->newQuery()
+                ->selectRaw('*, row_number() OVER (PARTITION BY tenant ORDER BY id) AS position')
+                ->qualify('tenant', 'one')
+                ->forPositions(1, 2)
+                ->orderBy('id')
+                ->pluck('id')
+                ->all();
+            $this->assertSame(['a', 'b'], $qualified);
+        } finally {
+            $connection->statement("DROP TABLE IF EXISTS {$identifier} SYNC");
+        }
+    }
 }
 
 class QueryableClickHouseEvent extends Model
@@ -151,5 +188,17 @@ class QueryableClickHouseEvent extends Model
     protected function forTenant(Builder $query, string $tenant): void
     {
         $query->where('tenant', $tenant);
+    }
+
+    #[Scope]
+    protected function forValues(Builder $query, int $first, int $second): void
+    {
+        $query->prewhere('value', $first)->orPrewhere('value', $second);
+    }
+
+    #[Scope]
+    protected function forPositions(Builder $query, int $first, int $second): void
+    {
+        $query->qualify('position', $first)->orQualify('position', $second);
     }
 }

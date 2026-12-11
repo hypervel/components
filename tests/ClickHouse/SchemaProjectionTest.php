@@ -127,11 +127,11 @@ class SchemaProjectionTest extends TestCase
      */
     public static function unsupportedOrdering(): iterable
     {
-        yield 'descending' => [fn (Builder $q) => $q->orderByDesc('id')];
-        yield 'fill' => [fn (Builder $q) => $q->orderByWithFill('id', from: 0, to: 10)];
-        yield 'empty fill' => [fn (Builder $q) => $q->orderByWithFill('id')];
-        yield 'interpolation' => [fn (Builder $q) => $q->interpolate()];
-        yield 'callback descending' => [fn (Builder $q) => $q->beforeQuery(fn (Builder $q) => $q->orderByDesc('id'))];
+        yield 'descending' => [fn (Builder $query) => $query->orderByDesc('id')];
+        yield 'fill' => [fn (Builder $query) => $query->orderByWithFill('id', from: 0, to: 10)];
+        yield 'empty fill' => [fn (Builder $query) => $query->orderByWithFill('id')];
+        yield 'interpolation' => [fn (Builder $query) => $query->interpolate()];
+        yield 'callback descending' => [fn (Builder $query) => $query->beforeQuery(fn (Builder $inner) => $inner->orderByDesc('id'))];
     }
 
     #[DataProvider('requestOverrides')]
@@ -159,13 +159,14 @@ class SchemaProjectionTest extends TestCase
      */
     public static function requestOverrides(): iterable
     {
-        yield 'settings' => [fn (Builder $q) => $q->settings(['max_threads' => 0])];
-        yield 'identity' => [fn (Builder $q) => $q->queryId('0')];
-        yield 'timeout' => [fn (Builder $q) => $q->timeout(1)];
-        yield 'progress' => [fn (Builder $q) => $q->onProgress(static function (): void {})];
-        yield 'retry' => [fn (Builder $q) => $q->retryOnConnectionLoss(false)];
-        yield 'external table' => [fn (Builder $q) => $q->externalTable(ExternalTable::fromRows('targets', ['id' => 'UInt64'], []))];
-        yield 'stream engine' => [fn (Builder $q) => $q->allowStreamLikeDirectSelect()];
+        yield 'settings' => [fn (Builder $query) => $query->settings(['max_threads' => 0])];
+        yield 'identity' => [fn (Builder $query) => $query->queryId('0')];
+        yield 'timeout' => [fn (Builder $query) => $query->timeout(1)];
+        yield 'progress' => [fn (Builder $query) => $query->onProgress(static function (): void {})];
+        yield 'retry' => [fn (Builder $query) => $query->retryOnConnectionLoss(false)];
+        yield 'external table' => [fn (Builder $query) => $query->externalTable(ExternalTable::fromRows('targets', ['id' => 'UInt64'], []))];
+        yield 'stream engine' => [fn (Builder $query) => $query->allowStreamLikeDirectSelect()];
+        yield 'upload compression' => [fn (Builder $query) => $query->compressUploads(false)];
     }
 
     public function testResetOptionsAreAllowedAndServerOwnedClausesAreNotDiscarded(): void
@@ -174,7 +175,8 @@ class SchemaProjectionTest extends TestCase
         $query = $connection->query()->select('id')->from('events')->limit(1)
             ->queryId('temporary')->queryId(null)->timeout(1)->timeout(null)
             ->retryOnConnectionLoss(false)->retryOnConnectionLoss()
-            ->allowStreamLikeDirectSelect()->allowStreamLikeDirectSelect(false);
+            ->allowStreamLikeDirectSelect()->allowStreamLikeDirectSelect(false)
+            ->compressUploads(false)->compressUploads();
         $command = (new Blueprint($connection, 'events'))->projection('lookup', $query);
 
         $this->assertSame('select `id` from `events` limit 1', $command['query']);

@@ -11,6 +11,8 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_replace;
+use function is_array;
+use function is_string;
 
 class EndpointTest extends TestCase
 {
@@ -161,10 +163,21 @@ class EndpointTest extends TestCase
     #[DataProvider('invalidConfigurationProvider')]
     public function testInvalidConfigurationFailsWithoutPrintingValues(array $overrides, string $key): void
     {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage($key);
+        try {
+            new Endpoint($this->configuration($overrides));
+            $this->fail('Invalid endpoint configuration must throw.');
+        } catch (InvalidArgumentException $exception) {
+            $message = $exception->getMessage();
+            $this->assertStringContainsString($key, $message);
 
-        new Endpoint($this->configuration($overrides));
+            foreach ($overrides as $value) {
+                foreach (is_array($value) ? $value : [$value] as $item) {
+                    if (is_string($item) && $item !== '') {
+                        $this->assertStringNotContainsString($item, $message);
+                    }
+                }
+            }
+        }
     }
 
     /**

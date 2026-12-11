@@ -113,7 +113,7 @@ class ConnectionLifecycleTest extends TestCase
             $this->assertSame(1, $connection->getErrorCount());
             $this->assertCount(1, $failed);
             $this->assertSame([], $completed);
-        }, ['read' => [['database' => 'first'], ['database' => 'second']]]);
+        }, ['read' => [['username' => 'first'], ['username' => 'second']]]);
     }
 
     /**
@@ -471,7 +471,6 @@ class ConnectionLifecycleTest extends TestCase
     {
         $server = new Server('127.0.0.1', 0);
         $server->handle('/', $handler);
-        $serverId = Coroutine::create(static fn (): bool => $server->start());
         $config = array_replace([
             'name' => 'analytics',
             'driver' => 'clickhouse',
@@ -490,6 +489,7 @@ class ConnectionLifecycleTest extends TestCase
             new BinaryJsonDecoder,
             new ValueDecoder,
         );
+        $serverId = Coroutine::create(static fn (): bool => $server->start());
 
         try {
             $test($connection);

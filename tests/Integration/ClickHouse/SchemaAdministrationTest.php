@@ -31,19 +31,22 @@ class SchemaAdministrationTest extends TestCase
                 $table->orderBy('id');
             });
             $connection->table($table)->insert([
-                ['id' => 1, 'period' => 0, 'value' => 'same'],
-                ['id' => 1, 'period' => 0, 'value' => 'same'],
-                ['id' => 2, 'period' => 1, 'value' => 'same'],
-                ['id' => 2, 'period' => 1, 'value' => 'same'],
+                ['id' => 1, 'period' => 0, 'value' => 'first'],
+                ['id' => 1, 'period' => 0, 'value' => 'first'],
+                ['id' => 1, 'period' => 0, 'value' => 'second'],
+                ['id' => 2, 'period' => 1, 'value' => 'first'],
+                ['id' => 2, 'period' => 1, 'value' => 'first'],
+                ['id' => 2, 'period' => 1, 'value' => 'second'],
             ]);
-            $this->assertSame(4, $connection->table($table)->count());
+            $expected = $deduplicate === true ? 2 : 1;
+            $this->assertSame(6, $connection->table($table)->count());
             $schema->optimize($table, partition: 0, final: true, deduplicate: $deduplicate);
-            $this->assertSame(1, $connection->table($table)->where('period', 0)->count());
-            $this->assertSame(2, $connection->table($table)->where('period', 1)->count());
+            $this->assertSame($expected, $connection->table($table)->where('period', 0)->count());
+            $this->assertSame(3, $connection->table($table)->where('period', 1)->count());
             $schema->optimize($table, partition: Partition::id('1'), final: true, deduplicate: $deduplicate);
-            $this->assertSame(2, $connection->table($table)->count());
+            $this->assertSame($expected * 2, $connection->table($table)->count());
             $schema->optimize($table, final: true, deduplicate: $deduplicate);
-            $this->assertSame(2, $connection->table($table)->count());
+            $this->assertSame($expected * 2, $connection->table($table)->count());
         } finally {
             $schema->dropIfExists($table);
         }

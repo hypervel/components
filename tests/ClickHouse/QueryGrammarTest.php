@@ -295,6 +295,40 @@ class QueryGrammarTest extends TestCase
         $builder->insert([['id' => new Expression('generateUUIDv4()')]]);
     }
 
+    public function testExpressionInsertsRejectMismatchedRowKeysBeforeExecution(): void
+    {
+        $builder = $this->builder()->from('events');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Every insert row must contain exactly the same column keys.');
+
+        $builder->insert([
+            ['id' => 1, 'created_at' => new Expression('now()')],
+            ['id' => 2, 'other' => 'value'],
+        ]);
+    }
+
+    public function testCommonTableExpressionsUseTablePrefixConsistently(): void
+    {
+        $connection = Double::for(Connection::class)->strict();
+        $connection->allows('getTablePrefix')->returns('app_');
+        $connection->allows('getDatabaseName')->returns('analytics');
+        $builder = new Builder($connection, new Grammar($connection), new Processor);
+
+        $sql = $builder
+            ->withRecursiveExpression('tree', fn (Builder $query) => $query->select('id')->from('nodes')
+                ->unionAll(fn (Builder $step) => $step->select('tree.id')->from('tree')))
+            ->from('tree')
+            ->join('events', 'events.node_id', '=', 'tree.id')
+            ->toSql();
+
+        $this->assertSame(
+            'with recursive `app_tree` as ((select `id` from `app_nodes`) union all (select `app_tree`.`id` from `app_tree`))'
+            . ' select * from `app_tree` inner join `app_events` on `app_events`.`node_id` = `app_tree`.`id`',
+            $sql,
+        );
+    }
+
     public function testWriteBindingsFollowTheTargetThenAssignmentsThenPredicates(): void
     {
         $table = Parameter::identifier('events');

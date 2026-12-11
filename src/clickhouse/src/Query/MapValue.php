@@ -9,6 +9,7 @@ use Countable;
 use Generator;
 use Hypervel\ClickHouse\Types\Type;
 use Hypervel\Contracts\Support\Arrayable;
+use Hypervel\Support\Attributes\Unsupported;
 use InvalidArgumentException;
 use IteratorAggregate;
 use JsonSerializable;
@@ -214,6 +215,7 @@ class MapValue implements ArrayAccess, Arrayable, Countable, IteratorAggregate, 
     /**
      * Reject mutation of the stored Map entries.
      */
+    #[Unsupported('MapValue is immutable; create a new MapValue instead.')]
     public function offsetSet(mixed $offset, mixed $value): never
     {
         throw new LogicException('Map entries are read-only. Create a new MapValue to change them.');
@@ -222,6 +224,7 @@ class MapValue implements ArrayAccess, Arrayable, Countable, IteratorAggregate, 
     /**
      * Reject removal of a stored Map entry.
      */
+    #[Unsupported('MapValue is immutable; create a new MapValue instead.')]
     public function offsetUnset(mixed $offset): never
     {
         throw new LogicException('Map entries are read-only. Create a new MapValue to change them.');

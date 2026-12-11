@@ -36,6 +36,7 @@ use function is_scalar;
 use function is_string;
 use function iterator_to_array;
 use function json_encode;
+use function preg_match;
 use function str_pad;
 use function strtr;
 use function substr;
@@ -551,9 +552,15 @@ class RequestCompiler
         };
 
         if ($quoted) {
-            return in_array($type->name, ['String', 'FixedString', 'JSON', 'Date', 'Date32', 'DateTime', 'DateTime64', 'Time', 'Time64', 'UUID', 'IPv4', 'IPv6', 'Enum8', 'Enum16', 'AggregateFunction'], true)
-                ? "'" . strtr($text, ['\\' => '\\\\', "'" => "\\'"]) . "'"
-                : $text;
+            if (in_array($type->name, ['String', 'FixedString', 'JSON', 'Date', 'Date32', 'DateTime', 'DateTime64', 'Time', 'Time64', 'UUID', 'IPv4', 'IPv6', 'Enum', 'Enum8', 'Enum16', 'AggregateFunction'], true)) {
+                return "'" . strtr($text, ['\\' => '\\\\', "'" => "\\'"]) . "'";
+            }
+
+            if (is_string($value) && preg_match('/\A[A-Za-z0-9_.+-]+\z/', $value) !== 1) {
+                throw new InvalidArgumentException("A nested ClickHouse [{$type}] parameter value contains characters that are not valid for its type.");
+            }
+
+            return $text;
         }
 
         return $this->escape($text);

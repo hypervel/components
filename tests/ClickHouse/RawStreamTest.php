@@ -72,7 +72,9 @@ class RawStreamTest extends TestCase
         $resource = new stdClass;
         $reference = WeakReference::create($resource);
         $cleaned = false;
-        [$stream, $connection] = $this->stream($context, static function () use (&$cleaned): Generator {
+        [$stream, $connection] = $this->stream($context, static function () use ($resource, &$cleaned): Generator {
+            $resource->started = true;
+
             try {
                 yield 'first';
                 yield 'last';
@@ -81,6 +83,7 @@ class RawStreamTest extends TestCase
             }
         });
         unset($resource);
+        $this->assertNotNull($reference->get());
 
         foreach ($stream as $chunk) {
             $this->assertSame('first', $chunk);
@@ -100,7 +103,9 @@ class RawStreamTest extends TestCase
         $resource = new stdClass;
         $reference = WeakReference::create($resource);
         $cleaned = false;
-        [$stream, $connection] = $this->stream($context, static function () use (&$cleaned): Generator {
+        [$stream, $connection] = $this->stream($context, static function () use ($resource, &$cleaned): Generator {
+            $resource->started = true;
+
             try {
                 yield 'first';
                 yield 'last';
@@ -109,8 +114,10 @@ class RawStreamTest extends TestCase
             }
         });
         unset($resource);
+        $this->assertNotNull($reference->get());
         $iterator = $stream->getIterator();
         $iterator->rewind();
+        $this->assertNotNull($reference->get());
         $stream->close();
         $stream->close();
         $this->assertTrue($cleaned);
@@ -126,11 +133,14 @@ class RawStreamTest extends TestCase
         $context = new StreamContext(new Response('raw-query'));
         $resource = new stdClass;
         $reference = WeakReference::create($resource);
-        [$stream, $connection] = $this->stream($context, static function (): Generator {
+        [$stream, $connection] = $this->stream($context, static function () use ($resource): Generator {
+            $resource->started = true;
+
             throw new RuntimeException('Unstarted execution must remain lazy.');
             yield;
         });
         unset($resource);
+        $this->assertNotNull($reference->get());
         $iterator = $stream->getIterator();
         $stream->close();
         $this->assertNull($reference->get());

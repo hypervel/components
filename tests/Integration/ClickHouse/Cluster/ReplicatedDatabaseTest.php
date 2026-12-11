@@ -15,8 +15,10 @@ use Hypervel\ClickHouse\Schema\Blueprint;
 use Hypervel\ClickHouse\Schema\MaterializedViewDefinition;
 use Hypervel\ClickHouse\Schema\SqlSecurity;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Str;
+use Hypervel\Testing\ParallelTesting;
 use PHPUnit\Framework\Attributes\Group;
 
 use function strtolower;
@@ -132,6 +134,37 @@ class ReplicatedDatabaseTest extends TestCase
             foreach ([$primary, $secondary] as $replica) {
                 $this->assertSame(['1'], $replica->table('local_view')->pluck('id')->all());
                 $this->assertSame(['1'], $replica->table('target')->pluck('id')->all());
+            }
+        });
+    }
+
+    public function testSchemaStateLoadAppliesDdlCompletionSettingsAcrossReplicas(): void
+    {
+        $this->withDatabase(function (Connection $primary, Connection $secondary): void {
+            $files = new Filesystem;
+            $directory = ParallelTesting::tempDir('ClickHouseClusterSchemaState');
+            $files->deleteDirectory($directory);
+            $files->makeDirectory($directory, 0755, true);
+            $path = $directory . '/schema.sql';
+
+            try {
+                $schema = $primary->getSchemaBuilder()->timeout(30);
+                $schema->create('events', function (Blueprint $table): void {
+                    $table->uint64('id');
+                    $table->string('label');
+                    $table->engine('ReplicatedMergeTree');
+                    $table->orderBy('id');
+                });
+
+                $primary->getSchemaState($files)->dump($primary, $path);
+                $schema->drop('events');
+                $this->assertFalse($secondary->getSchemaBuilder()->hasTable('events'));
+
+                $primary->getSchemaState($files)->load($path);
+                $this->assertTrue($primary->getSchemaBuilder()->hasTable('events'));
+                $this->assertTrue($secondary->getSchemaBuilder()->hasTable('events'));
+            } finally {
+                $files->deleteDirectory($directory);
             }
         });
     }

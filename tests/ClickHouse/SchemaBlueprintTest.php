@@ -111,6 +111,7 @@ class SchemaBlueprintTest extends TestCase
             $define($blueprint);
             $this->fail('The unsupported column contract must be rejected.');
         } catch (LogicException $exception) {
+            $this->assertSame(LogicException::class, $exception::class);
             $this->assertStringContainsString('ClickHouse', $exception->getMessage());
         }
 
@@ -140,8 +141,8 @@ class SchemaBlueprintTest extends TestCase
         yield [fn (Blueprint $table) => $table->geography('shape')];
         yield [fn (Blueprint $table) => $table->vector('embedding', 128)];
         yield [fn (Blueprint $table) => $table->tsvector('search')];
-        yield [fn (Blueprint $table) => $table->computed('value', 'other + 1')];
         yield [fn (Blueprint $table) => $table->timeTz('clock', 3)];
+        yield 'partitionByRange' => [fn (Blueprint $table) => $table->partitionByRange('created_at')];
     }
 
     /**

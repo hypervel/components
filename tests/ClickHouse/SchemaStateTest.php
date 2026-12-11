@@ -238,8 +238,9 @@ class SchemaStateTest extends TestCase
         $string = substr($connection->escape($database, true), 1, -1);
         $expected = self::SIGNATURE . 'SELECT ' . $identifier . ", '" . $string . "', "
             . $connection->escape($identifier, true) . ', ' . $connection->escape($string, true);
-        $connection->expects('unprepared')->ordered()->with($expected)->returns(true);
-        $connection->expects('unprepared')->ordered()->with('CREATE VIEW parameters AS SELECT {value:UInt64}')->returns(true);
+        $options = QueryOptions::make()->settings(['alter_sync' => 2, ...Connection::DDL_COMPLETION_SETTINGS]);
+        $connection->expects('unprepared')->ordered()->with($expected, $options)->returns(true);
+        $connection->expects('unprepared')->ordered()->with('CREATE VIEW parameters AS SELECT {value:UInt64}', $options)->returns(true);
         $connection->getSchemaState($files)->load('/schema.sql');
     }
 
@@ -249,8 +250,9 @@ class SchemaStateTest extends TestCase
         $files = Double::for(Filesystem::class)->strict();
         $sql = "SELECT '__hypervel_schema_database_string__;?'; /* comment ; */ SELECT {x:UInt64};";
         $files->expects('get')->with('/manual.sql')->returns($sql);
-        $connection->expects('unprepared')->ordered()->with("SELECT '__hypervel_schema_database_string__;?'")->returns(true);
-        $connection->expects('unprepared')->ordered()->with('/* comment ; */ SELECT {x:UInt64}')->returns(true);
+        $options = QueryOptions::make()->settings(['alter_sync' => 2, ...Connection::DDL_COMPLETION_SETTINGS]);
+        $connection->expects('unprepared')->ordered()->with("SELECT '__hypervel_schema_database_string__;?'", $options)->returns(true);
+        $connection->expects('unprepared')->ordered()->with('/* comment ; */ SELECT {x:UInt64}', $options)->returns(true);
         $connection->getSchemaState($files)->load('/manual.sql');
     }
 
@@ -259,9 +261,10 @@ class SchemaStateTest extends TestCase
         $connection = $this->connection();
         $files = Double::for(Filesystem::class)->strict();
         $files->expects('get')->with('/schema.sql')->returns('SELECT 1; SELECT 2; SELECT 3;');
-        $connection->expects('unprepared')->ordered()->with('SELECT 1')->returns(true);
+        $options = QueryOptions::make()->settings(['alter_sync' => 2, ...Connection::DDL_COMPLETION_SETTINGS]);
+        $connection->expects('unprepared')->ordered()->with('SELECT 1', $options)->returns(true);
         $failure = new RuntimeException('statement failed');
-        $connection->expects('unprepared')->ordered()->with('SELECT 2')->throws($failure);
+        $connection->expects('unprepared')->ordered()->with('SELECT 2', $options)->throws($failure);
         $this->expectExceptionObject($failure);
         $connection->getSchemaState($files)->load('/schema.sql');
     }

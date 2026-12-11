@@ -24,6 +24,7 @@ use Throwable;
 use function array_keys;
 use function array_map;
 use function array_replace;
+use function usleep;
 
 class EndpointConnectionTest extends TestCase
 {
@@ -81,6 +82,7 @@ class EndpointConnectionTest extends TestCase
         yield 'unsupported version' => [200, "26.10.28.11\n", InvalidArgumentException::class, 0];
         yield 'unrelated HTTP service' => [200, 'not a version', ConnectionException::class, 0];
         yield 'authentication' => [401, 'Code: 516. DB::Exception: Authentication failed.', ClickHouseException::class, 516];
+        yield 'redirect' => [302, '', ClickHouseException::class, 0];
         yield 'server error' => [500, 'Code: 115. DB::Exception: Unknown setting.', ClickHouseException::class, 115];
     }
 
@@ -179,6 +181,45 @@ class EndpointConnectionTest extends TestCase
     {
         yield 'return mode' => [false];
         yield 'exception mode' => [true];
+    }
+
+    public function testMixedConnectTimeoutsUseTheMaximumCandidateBudget(): void
+    {
+        $received = [];
+        $slowPort = null;
+        $this->withServers(static function (int $port, HttpRequest $request, HttpResponse $response) use (&$received, &$slowPort): void {
+            $received[] = $port;
+
+            if ($port === $slowPort) {
+                usleep(80_000);
+                $response->close();
+
+                return;
+            }
+
+            $response->end("26.11.17.11\n");
+        }, function (array $servers) use (&$received, &$slowPort): void {
+            $ports = array_keys($servers);
+            $slowPort = $ports[0];
+
+            do {
+                $selector = $this->selector($servers, [
+                    'write' => [
+                        ['port' => $ports[0], 'connect_timeout' => 0.05],
+                        ['port' => $ports[1], 'connect_timeout' => 1.0],
+                    ],
+                ]);
+            } while ($selector->write[0]->port !== $slowPort);
+
+            $transport = $selector->connect();
+
+            try {
+                $this->assertSame('26.11.17.11', $transport->getServerVersion());
+                $this->assertSame([$ports[0], $ports[1]], $received);
+            } finally {
+                $transport->close();
+            }
+        });
     }
 
     public function testOpeningAReadEndpointDoesNotContactTheWriter(): void

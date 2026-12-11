@@ -80,26 +80,27 @@ class EndpointSelectorTest extends TestCase
     public function testRoleUrlsOverrideMergedValuesAndRetainOmittedBaseFields(): void
     {
         $selector = new EndpointSelector($this->configuration([
-            'url' => 'clickhouse://base-url-user:base-url-password@base-url.test:8124/base_url_database?connect_timeout=2.5',
+            'url' => 'clickhouse://base-url-user:base-url-password@base-url.test:8124/url_database?connect_timeout=2.5',
             'read' => [
                 'host' => 'read-option.test',
                 'database' => 'read_option_database',
-                'url' => 'clickhouse://0:@read-url.test:8444/read_url_database?secure=true&host[]=first-read.test&host[]=second-read.test',
+                'url' => 'clickhouse://0:@read-url.test:8444/url_database?secure=true&host[]=first-read.test&host[]=second-read.test',
             ],
             'write' => [
-                ['url' => 'clickhouse://null/write_url_database?timeout=4'],
+                ['url' => 'clickhouse://null/url_database?timeout=4'],
                 ['host' => 'second-write.test', 'username' => 'second-writer'],
             ],
         ]), new ConfigurationUrlParser);
         $read = $this->byHost($selector->read);
         $write = $this->byHost($selector->write);
 
+        $this->assertSame('url_database', $selector->database);
         $this->assertSame(['first-read.test', 'second-read.test'], array_keys($read));
 
         foreach ($read as $endpoint) {
             $this->assertSame('0', $endpoint->username);
             $this->assertSame('', $endpoint->password);
-            $this->assertSame('read_url_database', $endpoint->database);
+            $this->assertSame('url_database', $endpoint->database);
             $this->assertSame(8444, $endpoint->port);
             $this->assertTrue($endpoint->secure);
             $this->assertSame(2.5, $endpoint->connectTimeout);
@@ -108,12 +109,12 @@ class EndpointSelectorTest extends TestCase
         $this->assertSame(['base-url.test', 'second-write.test'], array_keys($write));
         $this->assertSame('base-url-user', $write['base-url.test']->username);
         $this->assertSame('base-url-password', $write['base-url.test']->password);
-        $this->assertSame('write_url_database', $write['base-url.test']->database);
+        $this->assertSame('url_database', $write['base-url.test']->database);
         $this->assertSame(8124, $write['base-url.test']->port);
         $this->assertSame(4.0, $write['base-url.test']->timeout);
         $this->assertSame('second-writer', $write['second-write.test']->username);
         $this->assertSame('base-url-password', $write['second-write.test']->password);
-        $this->assertSame('base_url_database', $write['second-write.test']->database);
+        $this->assertSame('url_database', $write['second-write.test']->database);
     }
 
     public function testRoleRecordsMayComeEntirelyFromTheBaseUrl(): void
@@ -205,6 +206,8 @@ class EndpointSelectorTest extends TestCase
             [['settings' => ['query_id' => 'private-query-id']], 'QueryOptions::queryId()'],
             [['read' => ['settings' => ['session_id' => 'private-session']]], 'Connection::session()'],
             [['write' => [['host' => 'one.test'], ['settings' => ['param_id' => 42]]]], 'query bindings'],
+            [['read' => ['host' => 'read.test', 'database' => 'other']], 'same database'],
+            [['write' => [['host' => 'one.test', 'database' => 'analytics'], ['host' => 'two.test', 'database' => 'other']]], 'same database'],
         ];
     }
 

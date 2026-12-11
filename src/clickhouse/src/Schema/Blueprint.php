@@ -15,6 +15,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint as BaseBlueprint;
 use Hypervel\Database\Schema\Grammars\Grammar as BaseGrammar;
 use Hypervel\Database\Schema\IndexDefinition;
+use Hypervel\Support\Attributes\Unsupported;
 use Hypervel\Support\Fluent;
 use InvalidArgumentException;
 use LogicException;
@@ -210,6 +211,15 @@ class Blueprint extends BaseBlueprint implements Transient
     }
 
     /**
+     * Reject PostgreSQL range-partition syntax on ClickHouse blueprints.
+     */
+    #[Unsupported('Use partitionBy() with a native ClickHouse partition expression.')]
+    public function partitionByRange(array|string $columns): never
+    {
+        throw new LogicException('ClickHouse does not support PostgreSQL range partitioning. Use partitionBy() with a native partition expression.');
+    }
+
+    /**
      * Set the native sampling expression.
      */
     public function sampleBy(Expression|string $expression): Fluent
@@ -365,6 +375,7 @@ class Blueprint extends BaseBlueprint implements Transient
     /**
      * Reject foreign-key constraints before adding a command.
      */
+    #[Unsupported]
     public function foreign(array|string $columns, ?string $name = null): never
     {
         throw new LogicException('ClickHouse does not enforce foreign-key constraints.');
@@ -373,6 +384,7 @@ class Blueprint extends BaseBlueprint implements Transient
     /**
      * Reject relational index renaming without a close-looking substitute.
      */
+    #[Unsupported('Drop and recreate the data-skipping index instead.')]
     public function renameIndex(string $from, string $to): never
     {
         throw new LogicException('ClickHouse does not rename data-skipping indexes. Drop and recreate the skip index instead.');
@@ -805,7 +817,7 @@ class Blueprint extends BaseBlueprint implements Transient
             throw new LogicException('ClickHouse does not support auto-incrementing columns. Supply application-generated keys.');
         }
 
-        if (in_array($attributes['type'], ['set', 'geometry', 'geography', 'vector', 'tsvector', 'computed', 'timeTz'], true)) {
+        if (in_array($attributes['type'], ['set', 'geometry', 'geography', 'vector', 'tsvector', 'timeTz'], true)) {
             throw new LogicException(
                 "ClickHouse does not support the Laravel [{$attributes['type']}] column contract. Use column() with an explicit native Type.",
             );
@@ -817,6 +829,7 @@ class Blueprint extends BaseBlueprint implements Transient
     /**
      * Reject foreign-key columns before constructing a partial definition.
      */
+    #[Unsupported('Declare the native key column explicitly.')]
     public function foreignId(string $column): never
     {
         throw new LogicException('ClickHouse does not enforce foreign keys. Declare the native key column explicitly.');
@@ -825,6 +838,7 @@ class Blueprint extends BaseBlueprint implements Transient
     /**
      * Reject foreign-key columns before constructing a partial definition.
      */
+    #[Unsupported('Declare the native key column explicitly.')]
     public function foreignIdFor(Model|string $model, ?string $column = null): never
     {
         throw new LogicException('ClickHouse does not enforce foreign keys. Declare the native key column explicitly.');
@@ -833,6 +847,7 @@ class Blueprint extends BaseBlueprint implements Transient
     /**
      * Reject foreign-key columns before constructing a partial definition.
      */
+    #[Unsupported('Declare the native key column explicitly.')]
     public function foreignUuidFor(Model|string $model, ?string $column = null): never
     {
         throw new LogicException('ClickHouse does not enforce foreign keys. Declare the native key column explicitly.');
@@ -841,6 +856,7 @@ class Blueprint extends BaseBlueprint implements Transient
     /**
      * Reject foreign-key columns before constructing a partial definition.
      */
+    #[Unsupported('Declare the native key column explicitly.')]
     public function foreignUlidFor(Model|string $model, ?string $column = null): never
     {
         throw new LogicException('ClickHouse does not enforce foreign keys. Declare the native key column explicitly.');
@@ -849,6 +865,7 @@ class Blueprint extends BaseBlueprint implements Transient
     /**
      * Reject foreign-key columns before constructing a partial definition.
      */
+    #[Unsupported('Declare the native key column explicitly.')]
     public function foreignUuid(string $column): never
     {
         throw new LogicException('ClickHouse does not enforce foreign keys. Declare the native key column explicitly.');
@@ -857,6 +874,7 @@ class Blueprint extends BaseBlueprint implements Transient
     /**
      * Reject foreign-key columns before constructing a partial definition.
      */
+    #[Unsupported('Declare the native key column explicitly.')]
     public function foreignUlid(string $column, ?int $length = 26): never
     {
         throw new LogicException('ClickHouse does not enforce foreign keys. Declare the native key column explicitly.');
@@ -865,6 +883,7 @@ class Blueprint extends BaseBlueprint implements Transient
     /**
      * Reject indexed morph columns before adding either column.
      */
+    #[Unsupported('Declare the type and key columns explicitly.')]
     public function morphs(string $name, ?string $indexName = null, ?string $after = null): never
     {
         throw new LogicException('ClickHouse does not support relational morph indexes. Declare the type and key columns explicitly.');
@@ -873,6 +892,7 @@ class Blueprint extends BaseBlueprint implements Transient
     /**
      * Reject indexed morph columns before adding either column.
      */
+    #[Unsupported('Declare the type and key columns explicitly.')]
     public function nullableMorphs(string $name, ?string $indexName = null, ?string $after = null): never
     {
         throw new LogicException('ClickHouse does not support relational morph indexes. Declare the type and key columns explicitly.');
@@ -881,6 +901,7 @@ class Blueprint extends BaseBlueprint implements Transient
     /**
      * Reject indexed morph columns before adding either column.
      */
+    #[Unsupported('Declare the type and key columns explicitly.')]
     public function numericMorphs(string $name, ?string $indexName = null, ?string $after = null): never
     {
         throw new LogicException('ClickHouse does not support relational morph indexes. Declare the type and key columns explicitly.');
@@ -889,6 +910,7 @@ class Blueprint extends BaseBlueprint implements Transient
     /**
      * Reject indexed morph columns before adding either column.
      */
+    #[Unsupported('Declare the type and key columns explicitly.')]
     public function nullableNumericMorphs(string $name, ?string $indexName = null, ?string $after = null): never
     {
         throw new LogicException('ClickHouse does not support relational morph indexes. Declare the type and key columns explicitly.');
@@ -897,6 +919,7 @@ class Blueprint extends BaseBlueprint implements Transient
     /**
      * Reject indexed morph columns before adding either column.
      */
+    #[Unsupported('Declare the type and key columns explicitly.')]
     public function uuidMorphs(string $name, ?string $indexName = null, ?string $after = null): never
     {
         throw new LogicException('ClickHouse does not support relational morph indexes. Declare the type and key columns explicitly.');
@@ -905,6 +928,7 @@ class Blueprint extends BaseBlueprint implements Transient
     /**
      * Reject indexed morph columns before adding either column.
      */
+    #[Unsupported('Declare the type and key columns explicitly.')]
     public function nullableUuidMorphs(string $name, ?string $indexName = null, ?string $after = null): never
     {
         throw new LogicException('ClickHouse does not support relational morph indexes. Declare the type and key columns explicitly.');
@@ -913,6 +937,7 @@ class Blueprint extends BaseBlueprint implements Transient
     /**
      * Reject indexed morph columns before adding either column.
      */
+    #[Unsupported('Declare the type and key columns explicitly.')]
     public function ulidMorphs(string $name, ?string $indexName = null, ?string $after = null): never
     {
         throw new LogicException('ClickHouse does not support relational morph indexes. Declare the type and key columns explicitly.');
@@ -921,6 +946,7 @@ class Blueprint extends BaseBlueprint implements Transient
     /**
      * Reject indexed morph columns before adding either column.
      */
+    #[Unsupported('Declare the type and key columns explicitly.')]
     public function nullableUlidMorphs(string $name, ?string $indexName = null, ?string $after = null): never
     {
         throw new LogicException('ClickHouse does not support relational morph indexes. Declare the type and key columns explicitly.');

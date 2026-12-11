@@ -4,16 +4,23 @@ declare(strict_types=1);
 
 namespace Hypervel\ClickHouse\Eloquent;
 
+use Carbon\CarbonInterface;
+use Hypervel\ClickHouse\Query\Builder as QueryBuilder;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Database\Query\Expression;
 use Hypervel\Database\Eloquent\Builder as BaseBuilder;
 use Hypervel\Database\Eloquent\HasBuilder;
 use Hypervel\Database\Eloquent\Model as BaseModel;
+use Hypervel\Support\Facades\Date;
 use LogicException;
 
+use function date_default_timezone_get;
 use function explode;
 use function in_array;
+use function is_string;
+use function str_ends_with;
+use function substr;
 
 class Model extends BaseModel
 {
@@ -79,7 +86,7 @@ class Model extends BaseModel
         $dates = $this->getDates();
 
         foreach ($attributes as $key => $value) {
-            if ($value === null || $value instanceof Expression) {
+            if ($value === null || $value === '' || $value instanceof Expression) {
                 continue;
             }
 
@@ -93,6 +100,32 @@ class Model extends BaseModel
         }
 
         return $attributes;
+    }
+
+    /**
+     * Get a new query builder instance configured for ISO-8601 UTC datetimes.
+     */
+    protected function newBaseQueryBuilder(): QueryBuilder
+    {
+        /** @var QueryBuilder $query */
+        $query = parent::newBaseQueryBuilder();
+
+        return $query->useIsoDateTimes();
+    }
+
+    /**
+     * Parse ClickHouse ISO-8601 UTC datetimes into the application's timezone.
+     */
+    protected function asDateTime(mixed $value): CarbonInterface
+    {
+        if (is_string($value) && str_ends_with($value, 'Z')) {
+            $date = Date::parse(substr($value, 0, -1), 'UTC');
+            $timezone = date_default_timezone_get();
+
+            return $timezone === 'UTC' ? $date : $date->setTimezone($timezone);
+        }
+
+        return parent::asDateTime($value);
     }
 
     /**

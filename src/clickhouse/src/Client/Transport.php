@@ -292,7 +292,7 @@ class Transport implements Transient
             throw $failure;
         }
 
-        if ($response->exception !== null || $response->status >= 400 || $response->exceptionCode > 0) {
+        if ($response->exception !== null || ($response->status !== 0 && ($response->status < 200 || $response->status >= 300)) || $response->exceptionCode > 0) {
             $message = $response->exception === null
                 ? 'ClickHouse request failed with HTTP status [' . $response->status . '].'
                 : substr($response->exception, 0, self::ERROR_TAIL_BYTES);

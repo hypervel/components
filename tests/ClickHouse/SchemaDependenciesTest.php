@@ -88,15 +88,15 @@ class SchemaDependenciesTest extends TestCase
 
     public function testNativeLoadingAndReverseSubscriptionEdgesJoinTheAstReferences(): void
     {
-        $dictionary = $this->object('a_dictionary');
+        $dictionary = $this->object('b_dictionary');
         $dictionary['loading_dependencies_database'] = ['analytics', 'external'];
         $dictionary['loading_dependencies_table'] = ['z_source', 'missing'];
         $source = $this->object('z_source');
         $source['dependencies_database'] = ['analytics', 'external'];
-        $source['dependencies_table'] = ['b_materialized', 'a_dictionary'];
+        $source['dependencies_table'] = ['a_materialized', 'b_dictionary'];
 
-        $this->assertSame(['z_source', 'a_dictionary', 'b_materialized'], array_column(
-            $this->orderObjects([$dictionary, $this->object('b_materialized'), $source]),
+        $this->assertSame(['z_source', 'a_materialized', 'b_dictionary'], array_column(
+            $this->orderObjects([$this->object('a_materialized'), $dictionary, $source]),
             'name'
         ));
     }

@@ -12,11 +12,13 @@ use InvalidArgumentException;
 use SensitiveParameter;
 
 use function array_is_list;
+use function array_map;
 use function array_merge;
 use function array_replace;
 use function hrtime;
 use function is_array;
 use function is_string;
+use function max;
 use function shuffle;
 
 readonly class EndpointSelector
@@ -32,6 +34,8 @@ readonly class EndpointSelector
     public array $write;
 
     public bool $hasSeparateReadEndpoints;
+
+    public string $database;
 
     /**
      * Prepare each role's complete endpoint records without opening transports.
@@ -57,6 +61,16 @@ readonly class EndpointSelector
             $this->read = $read === [] ? $this->write : $this->endpoints($config, $read, $urlParser);
             $this->hasSeparateReadEndpoints = $read !== [];
         }
+
+        $database = $this->write[0]->database;
+
+        foreach ([...$this->write, ...$this->read] as $endpoint) {
+            if ($endpoint->database !== $database) {
+                throw new InvalidArgumentException('All ClickHouse endpoints on a connection must target the same database.');
+            }
+        }
+
+        $this->database = $database;
     }
 
     /**
@@ -65,7 +79,10 @@ readonly class EndpointSelector
     public function connect(bool $read = false): Transport
     {
         $endpoints = $read ? $this->read : $this->write;
-        $deadline = hrtime(true) / 1_000_000_000 + $endpoints[0]->connectTimeout;
+        $deadline = hrtime(true) / 1_000_000_000 + max(array_map(
+            static fn (Endpoint $endpoint): float => $endpoint->connectTimeout,
+            $endpoints,
+        ));
 
         foreach ($endpoints as $endpoint) {
             $transport = new Transport($endpoint);

@@ -19,6 +19,7 @@ use Hypervel\Database\Query\Expression;
 use Hypervel\Database\Query\Grammars\Grammar as BaseGrammar;
 use Hypervel\Database\Query\Processors\Processor as BaseProcessor;
 use Hypervel\Support\Arr;
+use Hypervel\Support\Attributes\Unsupported;
 use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
 use InvalidArgumentException;
@@ -31,6 +32,7 @@ use UnitEnum;
 use function array_any;
 use function array_filter;
 use function array_first;
+use function array_key_exists;
 use function array_key_last;
 use function array_keys;
 use function array_map;
@@ -105,6 +107,11 @@ class Builder extends BaseBuilder implements Transient
      * The request options for this statement.
      */
     protected QueryOptions $options;
+
+    /**
+     * Whether decoded selects should request ISO-8601 UTC datetimes by default.
+     */
+    protected bool $isoDateTimes = false;
 
     /**
      * The pre-where clauses for the query (PREWHERE).
@@ -238,7 +245,7 @@ class Builder extends BaseBuilder implements Transient
 
         $connection = $query->getConnection();
 
-        return $connection->selectResult($sql, $query->getBindings(), ! $query->useWritePdo, $query->getQueryOptions());
+        return $connection->selectResult($sql, $query->getBindings(), ! $query->useWritePdo, $query->selectQueryOptions());
     }
 
     /**
@@ -283,7 +290,7 @@ class Builder extends BaseBuilder implements Transient
 
             $connection = $query->getConnection();
 
-            return $connection->selectStream($sql, $query->getBindings(), ! $query->useWritePdo, $query->getQueryOptions());
+            return $connection->selectStream($sql, $query->getBindings(), ! $query->useWritePdo, $query->selectQueryOptions());
         });
 
         if ($this->afterQueryCallbacks === []) {
@@ -336,7 +343,7 @@ class Builder extends BaseBuilder implements Transient
 
             $connection = $query->getConnection();
 
-            foreach ($connection->selectStream($sql, $query->getBindings(), ! $query->useWritePdo, $query->getQueryOptions()) as $key => $item) {
+            foreach ($connection->selectStream($sql, $query->getBindings(), ! $query->useWritePdo, $query->selectQueryOptions()) as $key => $item) {
                 $items = $this->applyAfterQueryCallbacks(new Collection([$item]));
 
                 if ($items->isNotEmpty()) {
@@ -709,6 +716,14 @@ class Builder extends BaseBuilder implements Transient
         foreach ($values as $row) {
             foreach ($row as $value) {
                 if ($value instanceof ExpressionContract) {
+                    $expectedColumns = array_keys(array_first($values));
+
+                    foreach ($values as $candidate) {
+                        if (array_keys($candidate) !== $expectedColumns) {
+                            throw new InvalidArgumentException('Every insert row must contain exactly the same column keys.');
+                        }
+                    }
+
                     $connection->insertResult(
                         $this->grammar->compileInsert($this, $values),
                         $this->cleanBindings(Arr::flatten($values, 1)),
@@ -733,6 +748,7 @@ class Builder extends BaseBuilder implements Transient
     /**
      * Reject server-generated IDs, which ClickHouse does not provide.
      */
+    #[Unsupported('Assign the key before inserting and call insert().')]
     public function insertGetId(array $values, ?string $sequence = null): int|string
     {
         throw new LogicException('ClickHouse does not generate insert IDs. Assign the key before inserting.');
@@ -865,6 +881,7 @@ class Builder extends BaseBuilder implements Transient
     /**
      * Reject conditional persistence that cannot enforce a unique match.
      */
+    #[Unsupported('Use explicit insert() or update() operations instead.')]
     public function updateOrInsert(array $attributes, array|callable $values = []): bool
     {
         throw new LogicException('ClickHouse cannot enforce a unique match or limit an update to one row. Use explicit insert or update operations.');
@@ -873,6 +890,7 @@ class Builder extends BaseBuilder implements Transient
     /**
      * Reject upserts because ClickHouse does not enforce unique constraints.
      */
+    #[Unsupported('Use explicit inserts with a suitable table engine instead.')]
     public function upsert(array $values, array|string $uniqueBy, ?array $update = null): int
     {
         throw new LogicException('ClickHouse does not enforce unique constraints. Use an explicit insert and a suitable table engine instead of upsert.');
@@ -936,6 +954,7 @@ class Builder extends BaseBuilder implements Transient
     /**
      * Reject row locks, which ClickHouse does not provide.
      */
+    #[Unsupported]
     public function lock(string|bool $value = true): static
     {
         throw new LogicException('ClickHouse does not support row locks.');
@@ -944,6 +963,7 @@ class Builder extends BaseBuilder implements Transient
     /**
      * Reject relational index hints.
      */
+    #[Unsupported]
     public function useIndex(string $index): static
     {
         throw new LogicException('ClickHouse does not support relational index hints.');
@@ -952,6 +972,7 @@ class Builder extends BaseBuilder implements Transient
     /**
      * Reject forced relational indexes.
      */
+    #[Unsupported]
     public function forceIndex(string $index): static
     {
         throw new LogicException('ClickHouse does not support relational index hints.');
@@ -960,6 +981,7 @@ class Builder extends BaseBuilder implements Transient
     /**
      * Reject ignored relational indexes.
      */
+    #[Unsupported]
     public function ignoreIndex(string $index): static
     {
         throw new LogicException('ClickHouse does not support relational index hints.');
@@ -1079,6 +1101,18 @@ class Builder extends BaseBuilder implements Transient
     public function orPrewhereNotNull(ExpressionContract|string|array $columns): static
     {
         return $this->prewhereNull($columns, 'or', true);
+    }
+
+    /**
+     * Reject nested closures that place clauses into separate prewhere or qualify buckets.
+     */
+    public function addNestedWhereQuery(BaseBuilder $query, string $boolean = 'and'): static
+    {
+        if ($query instanceof self && ($query->prewheres !== [] || $query->qualifies !== [])) {
+            throw new InvalidArgumentException('Nested ClickHouse where, prewhere, and qualify closures must use where() or orWhere() instead of prewhere() or qualify().');
+        }
+
+        return parent::addNestedWhereQuery($query, $boolean);
     }
 
     /**
@@ -1516,6 +1550,7 @@ class Builder extends BaseBuilder implements Transient
         $inner = clone $this;
         $outer = $this->newQuery();
         $outer->options = $inner->options;
+        $outer->isoDateTimes = $inner->isoDateTimes;
         $outer->timeout = $inner->timeout;
         $outer->useWritePdo = $inner->useWritePdo;
         $outer->afterQueryCallbacks = $inner->afterQueryCallbacks;
@@ -2054,6 +2089,20 @@ class Builder extends BaseBuilder implements Transient
     }
 
     /**
+     * Request ISO-8601 UTC datetimes on decoded selects.
+     *
+     * Stored outside QueryOptions so model queries can still be embedded as subqueries.
+     *
+     * @internal
+     */
+    public function useIsoDateTimes(bool $enabled = true): static
+    {
+        $this->isoDateTimes = $enabled;
+
+        return $this;
+    }
+
+    /**
      * Capture request options with the framework's current timeout.
      */
     public function getQueryOptions(): QueryOptions
@@ -2061,6 +2110,20 @@ class Builder extends BaseBuilder implements Transient
         return $this->options->timeout === $this->timeout
             ? $this->options
             : $this->options->timeout($this->timeout);
+    }
+
+    /**
+     * Capture request options for decoded row selects, applying default ISO datetime formatting when enabled.
+     */
+    protected function selectQueryOptions(): QueryOptions
+    {
+        $options = $this->getQueryOptions();
+
+        if (! $this->isoDateTimes || array_key_exists('date_time_output_format', $options->settings)) {
+            return $options;
+        }
+
+        return $options->settings(['date_time_output_format' => 'iso']);
     }
 
     /**

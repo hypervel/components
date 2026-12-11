@@ -26,6 +26,8 @@ use JMac\Testing\Matching\Argument;
 use LogicException;
 
 use function array_keys;
+use function date_default_timezone_get;
+use function date_default_timezone_set;
 
 class EloquentModelTest extends TestCase
 {
@@ -80,6 +82,8 @@ class EloquentModelTest extends TestCase
             'display_day' => 'date:Y/m/d',
             'display_moment' => 'immutable_datetime:Y/m/d H:i',
             'absent' => 'datetime',
+            'blank_day' => 'date',
+            'blank_moment' => 'datetime',
         ])->fill([
             'day' => $instant,
             'immutable_day' => $instant,
@@ -91,7 +95,11 @@ class EloquentModelTest extends TestCase
             'labels' => ['region' => 'eu'],
         ]);
         $attributes = $model->getAttributes();
-        $stored = $model->prepareAttributesForDatabase($attributes + ['computed' => $expression]);
+        $stored = $model->prepareAttributesForDatabase($attributes + [
+            'computed' => $expression,
+            'blank_day' => '',
+            'blank_moment' => '',
+        ]);
 
         foreach (['day', 'immutable_day', 'display_day'] as $key) {
             $this->assertSame('2026-09-09', $stored[$key]);
@@ -100,6 +108,8 @@ class EloquentModelTest extends TestCase
             $this->assertSame('2026-09-08T16:02:03.123456+00:00', $stored[$key]);
         }
         $this->assertNull($stored['absent']);
+        $this->assertSame('', $stored['blank_day']);
+        $this->assertSame('', $stored['blank_moment']);
         $this->assertSame(['region' => 'eu'], $stored['labels']);
         $this->assertSame($expression, $stored['computed']);
         $this->assertSame($attributes, $model->getAttributes());
@@ -107,6 +117,33 @@ class EloquentModelTest extends TestCase
         $this->assertSame('123456', $model->moment->format('u'));
         $this->assertSame('2026/09/09', $model->toArray()['display_day']);
         $this->assertSame('2026-09-09T01:02:03.123456+09:00', $instant->format('Y-m-d\TH:i:s.uP'));
+    }
+
+    public function testIsoUtcDatetimesPreserveUtcZoneNameAndConvertToNonUtcApplicationTimezones(): void
+    {
+        $this->connection();
+        $previous = date_default_timezone_get();
+
+        try {
+            date_default_timezone_set('UTC');
+            $utcModel = (new ClickHouseModelStub)->mergeCasts(['moment' => 'immutable_datetime', 'whole' => 'datetime'])
+                ->newFromBuilder([
+                    'moment' => '2026-09-08T16:02:03.123456Z',
+                    'whole' => '2026-09-08T16:02:03Z',
+                ]);
+            $this->assertSame('UTC', $utcModel->moment->format('e'));
+            $this->assertSame('2026-09-08 16:02:03.123456', $utcModel->moment->format('Y-m-d H:i:s.u'));
+            $this->assertSame('UTC', $utcModel->whole->format('e'));
+            $this->assertSame('2026-09-08 16:02:03', $utcModel->whole->format('Y-m-d H:i:s'));
+
+            date_default_timezone_set('Australia/Sydney');
+            $sydneyModel = (new ClickHouseModelStub)->mergeCasts(['moment' => 'immutable_datetime'])
+                ->newFromBuilder(['moment' => '2026-09-08T16:02:03.123456Z']);
+            $this->assertSame('Australia/Sydney', $sydneyModel->moment->format('e'));
+            $this->assertSame('2026-09-09 02:02:03.123456', $sydneyModel->moment->format('Y-m-d H:i:s.u'));
+        } finally {
+            date_default_timezone_set($previous);
+        }
     }
 
     public function testCreateUsesTheInsertTableAndKeepsCompositeAndDateAttributes(): void

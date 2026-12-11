@@ -128,6 +128,10 @@ class Connection extends BaseConnection implements LeasableConnection
         protected readonly BinaryJsonDecoder $json,
         protected readonly ValueDecoder $values,
     ) {
+        if ($selector !== null) {
+            $config['database'] = $selector->database;
+        }
+
         parent::__construct($config['database'], $config['prefix'] ?? '', $config);
     }
 
@@ -595,9 +599,9 @@ class Connection extends BaseConnection implements LeasableConnection
     /**
      * Execute trusted SQL without discovering or resolving placeholders.
      */
-    public function unprepared(string $query): bool
+    public function unprepared(string $query, ?QueryOptions $options = null): bool
     {
-        $this->runStatement($query, [], QueryOptions::make(), unprepared: true);
+        $this->runStatement($query, [], $options ?? QueryOptions::make(), unprepared: true);
 
         return true;
     }

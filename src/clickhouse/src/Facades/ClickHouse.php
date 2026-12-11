@@ -110,7 +110,7 @@ use Hypervel\Support\Facades\Facade;
  * @method static float totalQueryDuration()
  * @method static TReturn transaction<TReturn>((\Closure(\Hypervel\ClickHouse\Connection): TReturn) $callback, int $attempts = 1)
  * @method static int transactionLevel()
- * @method static bool unprepared(string $query)
+ * @method static bool unprepared(string $query, \Hypervel\ClickHouse\Query\QueryOptions|null $options = null)
  * @method static void unsetEventDispatcher()
  * @method static void unsetTransactionManager()
  * @method static int update(string $query, array<array-key, mixed> $bindings = [])

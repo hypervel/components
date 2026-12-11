@@ -10,17 +10,21 @@ use Hypervel\ClickHouse\Mutations\MutationSync;
 use Hypervel\ClickHouse\Query\Builder as QueryBuilder;
 use Hypervel\ClickHouse\Query\InsertOptions;
 use Hypervel\ClickHouse\Query\InsertResult;
+use Hypervel\ClickHouse\Query\QueryOptions;
 use Hypervel\ClickHouse\Query\RawStream;
 use Hypervel\ClickHouse\Query\Result;
 use Hypervel\ClickHouse\Query\ResultStream;
 use Hypervel\Contracts\Database\Query\Expression;
 use Hypervel\Database\Eloquent\Builder as BaseBuilder;
+use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model as BaseModel;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Query\Builder as BaseQueryBuilder;
 use Hypervel\Support\Collection;
 use LogicException;
 use stdClass;
+
+use function count;
 
 /**
  * @template TModel of Model
@@ -65,7 +69,16 @@ class Builder extends BaseBuilder
         $builder = $this->applyScopes();
         $source = $builder->getQuery()->stream($columns);
         $instance = $builder->newModelInstance();
-        $stream = $source->mapRows(static fn (stdClass $row) => $instance->newFromBuilder($row));
+        $preventsLazyLoading = BaseModel::preventsLazyLoading();
+        $stream = $source->mapRows(static function (stdClass $row) use ($instance, $preventsLazyLoading) {
+            $model = $instance->newFromBuilder($row);
+
+            if ($preventsLazyLoading) {
+                $model->preventsLazyLoading = true;
+            }
+
+            return $model;
+        });
 
         if ($this->afterQueryCallbacks === []) {
             return $stream;
@@ -77,6 +90,23 @@ class Builder extends BaseBuilder
         return $stream->afterQueryRows(static fn (Collection $rows): Collection => $callbacks
             ->applyAfterQueryCallbacks($instance->newCollection($rows->all()))
             ->filter(static fn ($model): bool => $model !== null));
+    }
+
+    /**
+     * Create a collection of models from a raw query using ISO-8601 UTC datetimes.
+     *
+     * @param array<array-key, mixed> $bindings
+     * @return EloquentCollection<int, TModel>
+     */
+    public function fromQuery(string $query, array $bindings = []): EloquentCollection
+    {
+        return $this->hydrate(
+            $this->query->getConnection()->selectResult(
+                $query,
+                $bindings,
+                options: QueryOptions::make()->settings(['date_time_output_format' => 'iso']),
+            )->rows()->all()
+        );
     }
 
     /**
@@ -157,7 +187,9 @@ class Builder extends BaseBuilder
      */
     public function updateMutation(array $values, MutationSync $sync = MutationSync::AllReplicas): MutationResult
     {
-        return $this->toBase()->updateMutation($this->addUpdatedAtColumn($values), $sync);
+        $builder = $this->applyScopes()->withoutGlobalScopes();
+
+        return $builder->toBase()->updateMutation($builder->addUpdatedAtColumn($values), $sync);
     }
 
     /**
@@ -200,6 +232,33 @@ class Builder extends BaseBuilder
         $this->insertTable = $model instanceof Model ? $model->getInsertTable() : null;
 
         return parent::setModel($model);
+    }
+
+    /**
+     * Apply the given scope on the current builder instance, grouping prewhere and qualify clauses.
+     *
+     * @param array<array-key, mixed> $parameters
+     */
+    protected function callScope(callable $scope, array $parameters = []): mixed
+    {
+        $query = $this->getQuery();
+        $originalCounts = [
+            'prewheres' => count($query->prewheres),
+            'qualifies' => count($query->qualifies),
+        ];
+
+        $result = parent::callScope($scope, $parameters);
+
+        // addNewWheresWithinGroup() only groups wheres, so each bucket takes its place while it is grouped.
+        foreach ($originalCounts as $bucket => $originalCount) {
+            if (count($query->{$bucket}) > $originalCount) {
+                [$query->wheres, $query->{$bucket}] = [$query->{$bucket}, $query->wheres];
+                $this->addNewWheresWithinGroup($query, $originalCount);
+                [$query->wheres, $query->{$bucket}] = [$query->{$bucket}, $query->wheres];
+            }
+        }
+
+        return $result;
     }
 
     /**

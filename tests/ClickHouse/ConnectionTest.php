@@ -1477,6 +1477,45 @@ class ConnectionTest extends TestCase
         $connection->select('SELECT 1', fetchUsing: [1]);
     }
 
+    public function testUrlDerivedDatabasePropagatesToConnectionAndLeasedConnections(): void
+    {
+        $config = [
+            'name' => 'analytics',
+            'driver' => 'clickhouse',
+            'url' => 'clickhouse://default:@not-opened.invalid:8123/url_analytics',
+        ];
+        $connection = new Connection(
+            $config,
+            new EndpointSelector($config, new ConfigurationUrlParser),
+            new RequestCompiler(new SqlLexer, new BinaryJsonEncoder),
+            new BinaryJsonDecoder,
+            new ValueDecoder
+        );
+
+        $this->assertSame('url_analytics', $connection->getDatabaseName());
+        $this->assertSame('url_analytics', $connection->getConfig('database'));
+        $leased = $connection->newLeasedConnection(static fn (): Connection => $connection);
+        $this->assertSame('url_analytics', $leased->getDatabaseName());
+    }
+
+    public function testUnpreparedForwardsQueryOptionsSettings(): void
+    {
+        $received = [];
+        $this->withServer(static function (Request $request, Response $response) use (&$received): void {
+            $received[] = $request->get;
+            $response->end('');
+        }, function (Connection $connection) use (&$received): void {
+            $this->assertTrue($connection->unprepared(
+                'CREATE TABLE events (id UInt64) ENGINE = Memory',
+                QueryOptions::make()->settings(['alter_sync' => 2, ...Connection::DDL_COMPLETION_SETTINGS]),
+            ));
+            $this->assertSame('2', $received[0]['alter_sync'] ?? null);
+            $this->assertSame('none', $received[0]['distributed_ddl_output_mode'] ?? null);
+            $this->assertSame('-1', $received[0]['distributed_ddl_task_timeout'] ?? null);
+            $this->assertSame('1', $received[0]['database_replicated_enforce_synchronous_settings'] ?? null);
+        });
+    }
+
     /**
      * Create the real connection without opening its endpoint.
      */

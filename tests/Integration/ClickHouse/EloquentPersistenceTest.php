@@ -13,6 +13,9 @@ use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Str;
 
+use function date_default_timezone_get;
+use function date_default_timezone_set;
+use function iterator_to_array;
 use function strtolower;
 
 class EloquentPersistenceTest extends TestCase
@@ -120,6 +123,62 @@ class EloquentPersistenceTest extends TestCase
             $connection->statement("DROP TABLE IF EXISTS {$identifier} SYNC");
         }
     }
+
+    public function testDateTimeRoundTripPreservesExactInstantsAcrossNonUtcAppAndColumnTimezones(): void
+    {
+        $connection = ClickHouse::connection();
+        $table = 'eloquent_tz_' . strtolower(Str::random(16));
+        $identifier = $connection->getQueryGrammar()->wrapIdentifier($table);
+        $previousTimezone = date_default_timezone_get();
+
+        try {
+            $connection->statement("CREATE TABLE {$identifier} (id String, tokyo_moment DateTime64(6, 'Asia/Tokyo'), ny_whole DateTime('America/New_York')) ENGINE = MergeTree ORDER BY id");
+            date_default_timezone_set('Australia/Sydney');
+
+            $prototype = (new TimezoneClickHouseEvent)->setTable($table);
+            $instant = new DateTimeImmutable('2026-09-08T16:02:03.123456+00:00');
+            $prototype->newQuery()->create([
+                'id' => 'event',
+                'tokyo_moment' => $instant,
+                'ny_whole' => $instant,
+            ]);
+
+            $expectedMoment = '2026-09-09T02:02:03.123456+10:00';
+            $expectedWhole = '2026-09-09T02:02:03+10:00';
+
+            $loaded = $prototype->newQuery()->findOrFail('event');
+            $this->assertSame('Australia/Sydney', $loaded->tokyo_moment->format('e'));
+            $this->assertSame($expectedMoment, $loaded->tokyo_moment->format('Y-m-d\TH:i:s.uP'));
+            $this->assertSame($expectedWhole, $loaded->ny_whole->format('Y-m-d\TH:i:sP'));
+
+            $plucked = $prototype->newQuery()->whereKey('event')->pluck('tokyo_moment')->first();
+            $this->assertSame($expectedMoment, $plucked->format('Y-m-d\TH:i:s.uP'));
+
+            $streamed = iterator_to_array($prototype->newQuery()->stream())[0];
+            $this->assertSame($expectedMoment, $streamed->tokyo_moment->format('Y-m-d\TH:i:s.uP'));
+
+            $cursored = $prototype->newQuery()->cursor()->first();
+            $this->assertSame($expectedMoment, $cursored->tokyo_moment->format('Y-m-d\TH:i:s.uP'));
+
+            $raw = $prototype->newQuery()->fromQuery("SELECT * FROM {$identifier} WHERE id = ?", ['event'])->first();
+            $this->assertSame($expectedMoment, $raw->tokyo_moment->format('Y-m-d\TH:i:s.uP'));
+        } finally {
+            date_default_timezone_set($previousTimezone);
+            $connection->statement("DROP TABLE IF EXISTS {$identifier} SYNC");
+        }
+    }
+}
+
+class TimezoneClickHouseEvent extends Model
+{
+    public bool $timestamps = false;
+
+    protected array $guarded = [];
+
+    protected array $casts = [
+        'tokyo_moment' => 'immutable_datetime',
+        'ny_whole' => 'datetime',
+    ];
 }
 
 class PersistentClickHouseEvent extends Model

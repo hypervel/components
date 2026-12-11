@@ -146,8 +146,10 @@ class SchemaState extends BaseSchemaState implements Transient
             ]);
         }
 
+        $options = QueryOptions::make()->settings(['alter_sync' => 2, ...Connection::DDL_COMPLETION_SETTINGS]);
+
         foreach ((new SqlLexer)->statements($sql) as $statement) {
-            $connection->unprepared($statement);
+            $connection->unprepared($statement, $options);
         }
     }
 

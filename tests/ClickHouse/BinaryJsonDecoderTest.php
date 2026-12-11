@@ -17,6 +17,7 @@ use function json_decode;
 use function json_encode;
 use function ord;
 use function range;
+use function serialize;
 use function str_repeat;
 use function str_split;
 use function substr;
@@ -26,9 +27,9 @@ class BinaryJsonDecoderTest extends TestCase
     #[DataProvider('ordinaryJson')]
     public function testOrdinaryJsonUsesNativeShapesAndNumericPrecision(string $json): void
     {
-        $this->assertEquals(
-            json_decode($json, flags: JSON_BIGINT_AS_STRING | JSON_THROW_ON_ERROR),
-            (new BinaryJsonDecoder)->decode($json),
+        $this->assertSame(
+            serialize(json_decode($json, flags: JSON_BIGINT_AS_STRING | JSON_THROW_ON_ERROR)),
+            serialize((new BinaryJsonDecoder)->decode($json)),
         );
     }
 
@@ -73,11 +74,11 @@ class BinaryJsonDecoderTest extends TestCase
     {
         $json = "{\"binary\":\"\xff\",\"rows\":[true,false,null,-1.25e2,18446744073709551615,{},[]],\"duplicate\":1,\"duplicate\":2}";
 
-        $this->assertEquals((object) [
+        $this->assertSame(serialize((object) [
             'binary' => "\xff",
             'rows' => [true, false, null, -125.0, '18446744073709551615', (object) [], []],
             'duplicate' => 2,
-        ], (new BinaryJsonDecoder)->decode($json));
+        ]), serialize((new BinaryJsonDecoder)->decode($json)));
     }
 
     public function testFallbackPreservesBinaryObjectKeysAndEmptyKeys(): void

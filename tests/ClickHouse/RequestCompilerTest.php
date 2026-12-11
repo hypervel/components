@@ -300,6 +300,22 @@ class RequestCompilerTest extends TestCase
         $this->assertSame("['a\n\t\\\\b',NULL]", $request->parameters['p2']);
     }
 
+    public function testCompositeEncodingQuotesEnumsAndRejectsDelimiterInjectionInUnquotedValues(): void
+    {
+        $request = $this->compiler()->compile(
+            "select {enums:Array(Enum('a' = 1, 'b' = 2))}, {numbers:Array(Decimal(10, 2))}",
+            ['enums' => ['a', "b'"], 'numbers' => ['-12.50', '1e-3']],
+        );
+
+        $this->assertSame("['a','b\\'']", $request->parameters['enums']);
+        $this->assertSame('[-12.50,1e-3]', $request->parameters['numbers']);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('not valid for its type');
+
+        $this->compiler()->compile('select {ids:Array(Int64)}', ['ids' => ['1,2']]);
+    }
+
     public function testJsonParametersCaptureOneBinarySafeDocument(): void
     {
         $value = new class implements JsonSerializable {

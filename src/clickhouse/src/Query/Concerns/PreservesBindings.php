@@ -17,6 +17,8 @@ use InvalidArgumentException;
 
 use function array_first;
 use function array_last;
+use function array_slice;
+use function array_values;
 use function compact;
 use function count;
 use function is_array;
@@ -67,11 +69,11 @@ trait PreservesBindings
             $values = $values->toArray();
         }
 
-        $this->wheres[] = compact('type', 'column', 'values', 'boolean');
-
-        if (count($values) !== count(Arr::flatten($values, 1))) {
+        if (count($values) !== count(Arr::flatten($values))) {
             throw new InvalidArgumentException('Nested arrays may not be passed to whereIn method.');
         }
+
+        $this->wheres[] = compact('type', 'column', 'values', 'boolean');
 
         // Flatten only this IN list; subquery bindings may contain actual Array values.
         $this->addBinding(Arr::flatten($this->cleanBindings($values)), 'where');
@@ -98,6 +100,7 @@ trait PreservesBindings
             $values = iterator_to_array($values, false);
         }
 
+        $values = array_slice(array_values($values), 0, 2);
         $type = 'between';
         $this->wheres[] = compact('type', 'column', 'values', 'boolean', 'not');
         $this->addBinding($this->cleanBindings([array_first($values), array_last($values)]), 'where');
@@ -116,6 +119,7 @@ trait PreservesBindings
             $values = iterator_to_array($values, false);
         }
 
+        $values = array_slice(array_values($values), 0, 2);
         $type = 'between';
         $this->havings[] = compact('type', 'column', 'values', 'boolean', 'not');
         $this->addBinding($this->cleanBindings([array_first($values), array_last($values)]), 'having');
