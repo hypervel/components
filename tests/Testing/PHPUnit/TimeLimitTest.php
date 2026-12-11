@@ -78,6 +78,23 @@ class TimeLimitTest extends TestCase
         $this->assertContains('alarm delivered', $this->fixtureEvents());
     }
 
+    public function testNativeAlarmDuringTimeoutExceptionAutoloadIsReportedAsTimeout(): void
+    {
+        $process = $this->runFixture(
+            'testAlarmDuringTimeoutExceptionAutoloadIsReportedAsTimeout',
+            1,
+            'TimeLimitAlarmFixture.php',
+            runner: 'paratest',
+        );
+        $output = $process->getOutput() . $process->getErrorOutput();
+
+        $this->assertFalse($process->isSuccessful());
+        $this->assertStringContainsString('TimeLimitAlarmFixture::testAlarmDuringTimeoutExceptionAutoloadIsReportedAsTimeout', $output);
+        $this->assertStringContainsString('This test was aborted after 1 second', $output);
+        $this->assertStringNotContainsString('TimeoutException" not found', $output);
+        $this->assertStringNotContainsString('WorkerCrashedException', $output);
+    }
+
     #[DataProvider('failedTests')]
     public function testFailuresKeepTheirCauseWhenChildrenReachTheTimeLimit(string $method, array $messages): void
     {
@@ -148,20 +165,28 @@ class TimeLimitTest extends TestCase
     /**
      * Run a fixture with its own PHPUnit time limit.
      */
-    protected function runFixture(string $method, int $limit, string $fixture = 'TimeLimitFixture.php'): Process
+    protected function runFixture(string $method, int $limit, string $fixture = 'TimeLimitFixture.php', string $runner = 'phpunit'): Process
     {
+        $command = $runner === 'paratest'
+            ? [PHP_BINARY, 'vendor/bin/paratest', '--processes=1']
+            : [PHP_BINARY, 'vendor/bin/phpunit'];
+
         // Leave headroom for the native timeout report, but do not wait for the fixture's 30-second sleep.
         $process = new Process(
             command: [
-                PHP_BINARY,
-                'vendor/bin/phpunit',
+                ...$command,
                 '--no-progress',
                 '--default-time-limit=' . $limit,
                 '--filter=' . $method,
                 'tests/Testing/PHPUnit/Fixtures/' . $fixture,
             ],
             cwd: dirname(__DIR__, 3),
-            env: ['TIME_LIMIT_FIXTURE_LOG' => $this->tempDirectory . '/events.log'],
+            env: [
+                'TIME_LIMIT_FIXTURE_LOG' => $this->tempDirectory . '/events.log',
+                'PARATEST' => false,
+                'TEST_TOKEN' => false,
+                'UNIQUE_TEST_TOKEN' => false,
+            ],
             timeout: 15,
         );
         $process->run();
