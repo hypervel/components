@@ -3559,6 +3559,11 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function offsetExists($offset): bool
     {
+        // getAttribute() takes a string. An integer offset names the attribute its string form does, as an array key would.
+        if (is_int($offset)) {
+            $offset = (string) $offset;
+        }
+
         if (! static::preventsAccessingMissingAttributes()) {
             return ! is_null($this->getAttribute($offset));
         }
@@ -3581,7 +3586,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function offsetGet($offset): mixed
     {
-        return $this->getAttribute($offset);
+        return $this->getAttribute(is_int($offset) ? (string) $offset : $offset);
     }
 
     /**

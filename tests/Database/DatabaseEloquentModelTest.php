@@ -542,6 +542,25 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertFalse(isset($model['with']));
     }
 
+    public function testArrayAccessToIntegerOffsets(): void
+    {
+        $model = new ModelStub;
+
+        $this->assertFalse(isset($model[0]));
+        $this->assertNull($model[0]);
+
+        $model[0] = 'zero';
+        $model[1] = 'one';
+
+        $this->assertTrue(isset($model[0]));
+        $this->assertSame('zero', $model[0]);
+        $this->assertSame(['one' => 'zero'], (new Collection([$model]))->pluck([0], [1])->all());
+
+        Model::preventAccessingMissingAttributes();
+
+        $this->assertFalse(isset($model[2]));
+    }
+
     public function testOnly(): void
     {
         $model = new ModelStub;
