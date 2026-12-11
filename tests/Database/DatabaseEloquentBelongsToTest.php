@@ -17,6 +17,9 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PDO;
+use PHPUnit\Framework\Attributes\TestWith;
+
+use function array_map;
 
 class DatabaseEloquentBelongsToTest extends TestCase
 {
@@ -278,6 +281,19 @@ class DatabaseEloquentBelongsToTest extends TestCase
 
         $this->assertSame('select * from "relation" where "relation"."id" = ? and "relation"."id" in (?, ?)', $relation->toSql());
         $this->assertSame(['foreign.value', '1abc', 'abc'], $relation->getBindings());
+    }
+
+    #[TestWith([['b', 'a', 'b'], ['a', 'b']])]
+    #[TestWith([['01', '1', '01', '1'], ['01', '1']])]
+    #[TestWith([[1, '1'], [1]])]
+    #[TestWith([[2, '1', 1], ['1', 2]])]
+    #[TestWith([['1', 1, 2], ['1', 2]])]
+    public function testEagerConstraintsUseEachNonIntegerKeyOnceInSortedOrder(array $keys, array $expected): void
+    {
+        $relation = $this->getRelationWithRealQuery('string');
+        $relation->addEagerConstraints(array_map($this->newModelWithKey(...), $keys));
+
+        $this->assertSame(['foreign.value', ...$expected], $relation->getBindings());
     }
 
     /**

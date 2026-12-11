@@ -595,7 +595,7 @@ The `getPdo` and `getReadPdo` methods configure the PDO before returning it. The
 
 Hypervel provides separate extension points for PDO drivers and drivers that use another transport.
 
-If your driver uses PDO, register a connection resolver during application boot. The resolver receives the lazy PDO connection, database name, table prefix, and normalized configuration. It should return a `PdoConnection` instance:
+If your driver uses PDO, register a connection resolver during application boot. The resolver receives the PDO connection or a closure that opens it, the database name, table prefix, and normalized configuration. It should return a `PdoConnection` instance:
 
 ```php
 use App\Database\TenantAwareMySqlConnection;

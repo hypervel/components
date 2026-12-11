@@ -119,8 +119,10 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * The query grammar implementation.
+     *
+     * Null only once the connection's lease has ended. Read it through getQueryGrammar().
      */
-    protected QueryGrammar $queryGrammar;
+    protected ?QueryGrammar $queryGrammar = null;
 
     /**
      * The schema grammar implementation.
@@ -304,7 +306,12 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
         $this->configuredTablePrefix = $tablePrefix;
 
         $this->config = $config;
-        $this->config['mask_bindings_in_exception_messages'] = (bool) ($config['mask_bindings_in_exception_messages'] ?? false);
+
+        // A leased connection is built from its holder's config, where the flag is
+        // already a boolean. Writing it again would copy the whole array.
+        if (! is_bool($config['mask_bindings_in_exception_messages'] ?? null)) {
+            $this->config['mask_bindings_in_exception_messages'] = (bool) ($config['mask_bindings_in_exception_messages'] ?? false);
+        }
 
         $this->readWriteType = $config[self::READ_WRITE_TYPE_CONFIG_KEY] ?? null;
 
@@ -361,7 +368,11 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      */
     protected function getDefaultPostProcessor(): Processor
     {
-        return new Processor;
+        // Unlike Laravel, every connection shares one processor. Processors hold no
+        // state, and a pooled worker builds a logical connection for each borrower.
+        static $processor = new Processor;
+
+        return $processor;
     }
 
     /**
@@ -611,14 +622,13 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      */
     public function prepareBindings(array $bindings): array
     {
-        $grammar = $this->getQueryGrammar();
-
         foreach ($bindings as $key => $value) {
             // We need to transform all instances of DateTimeInterface into the actual
             // date string. Each query grammar maintains its own date string format
             // so we'll just ask the grammar for the format to get from the date.
+            // Unlike Laravel, the grammar is only asked when a date is bound.
             if ($value instanceof DateTimeInterface) {
-                $bindings[$key] = $value->format($grammar->getDateFormat());
+                $bindings[$key] = $value->format($format ??= $this->getQueryGrammar()->getDateFormat());
             } elseif (is_bool($value)) {
                 $bindings[$key] = (int) $value;
             }
@@ -917,7 +927,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
         }
 
         $query = $this->pretending === true
-            ? $this->queryGrammar->substituteBindingsIntoRawSql($query, $this->prepareBindings($bindings))
+            ? $this->getQueryGrammar()->substituteBindingsIntoRawSql($query, $this->prepareBindings($bindings))
             : $query;
 
         if ($this->loggingQueries) {
@@ -1824,6 +1834,26 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     }
 
     /**
+     * Drop what holds the connection in a reference cycle once its lease has ended.
+     *
+     * A grammar points back at its connection, and the reconnector at the lease. Left in
+     * place, they keep an ended connection alive until PHP's cycle collector runs.
+     *
+     * Known difference: a grammar set with setQueryGrammar() goes with the lease. A connection class
+     * that needs its own grammar everywhere overrides getDefaultQueryGrammar(), which is built again on demand.
+     *
+     * @param Closure(): never $unavailable
+     *
+     * @internal
+     */
+    public function endLease(Closure $unavailable): void
+    {
+        $this->reconnector = $unavailable;
+        $this->queryGrammar = null;
+        $this->schemaGrammar = null;
+    }
+
+    /**
      * Get the database connection name.
      */
     public function getName(): ?string
@@ -1909,7 +1939,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      */
     public function getQueryGrammar(): QueryGrammar
     {
-        return $this->queryGrammar;
+        return $this->queryGrammar ??= $this->getDefaultQueryGrammar();
     }
 
     /**
@@ -2128,7 +2158,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     public function getRawQueryLog(): array
     {
         return array_map(fn (array $log) => [
-            'raw_query' => $this->queryGrammar->substituteBindingsIntoRawSql(
+            'raw_query' => $this->getQueryGrammar()->substituteBindingsIntoRawSql(
                 $log['query'],
                 $this->prepareBindings($log['bindings'])
             ),

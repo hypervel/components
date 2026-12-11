@@ -35,6 +35,8 @@ use Hypervel\Database\Eloquent\InvalidCastException;
 use Hypervel\Database\Eloquent\JsonEncodingException;
 use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Relations\Relation;
+use Hypervel\Database\Eloquent\SerializationPass;
+use Hypervel\Database\Eloquent\SerializationPlan;
 use Hypervel\Database\LazyLoadingViolationException;
 use Hypervel\Engine\Coroutine;
 use Hypervel\Support\Arr;
@@ -289,6 +291,19 @@ trait HasAttributes
     protected const int MAX_ATTRIBUTE_LOOKUPS = 1024;
 
     /**
+     * The methods a class must inherit unchanged for its scalar and date casts to be converted in place.
+     */
+    protected const array CAST_SERIALIZATION_METHODS = [
+        'castAttribute', 'getCastType', 'isEncryptedCastable', 'isEnumCastable', 'isClassCastable', 'isClassSerializable',
+        'isCustomDateTimeCast', 'isImmutableCustomDateTimeCast',
+    ];
+
+    /**
+     * The methods a class must inherit unchanged for its stored dates to be serialized without date instances.
+     */
+    protected const array DATE_SERIALIZATION_METHODS = ['asDateTime', 'serializeDate', 'isStandardDateFormat'];
+
+    /**
      * The studly and camel method spellings of each class's attribute names.
      *
      * Attribute names can come from query results and input, so each class caches a
@@ -341,6 +356,20 @@ trait HasAttributes
     protected static array $defaultDateSerialization = [];
 
     /**
+     * Whether each class gets its date format from its own property or its connection's name with the framework's own methods.
+     *
+     * @var array<class-string, bool>
+     */
+    protected static array $defaultDateFormats = [];
+
+    /**
+     * The serialization plan of each class, or false for a class that converts through the general methods.
+     *
+     * @var array<class-string, false|SerializationPlan>
+     */
+    protected static array $serializationPlans = [];
+
+    /**
      * The encrypter instance that is used to encrypt attributes.
      */
     public static ?EncrypterContract $encrypter = null;
@@ -376,9 +405,20 @@ trait HasAttributes
      * Convert the model's attributes to an array.
      *
      * @return array<string, mixed>
+     *
+     * @phpstan-impure Accessors and casts can change the model, such as by loading a relation.
      */
     public function attributesToArray(): array
     {
+        // Unlike Laravel, a class that inherits the methods these steps call converts through its serialization
+        // plan, for speed: the plan holds what the steps below work out again for every model.
+        // Known cost: a class the plan refuses pays for this lookup on every model before it takes those steps.
+        $plan = static::$serializationPlans[static::class] ?? $this->compileSerializationPlan();
+
+        if ($plan !== false) {
+            return $this->plannedAttributesToArray($plan);
+        }
+
         // If an attribute is a date, we will cast it to a string after converting it
         // to a DateTime / Carbon instance. This is so we will get some consistent
         // formatting while accessing attributes vs. arraying / JSONing a model.
@@ -404,6 +444,210 @@ trait HasAttributes
         // when we need to array or JSON the model for convenience to the coder.
         foreach ($this->getArrayableAppends() as $key) {
             $attributes[$key] = $this->mutateAttributeForArray($key, $this->getAttributeFromArray($key));
+        }
+
+        return $attributes;
+    }
+
+    /**
+     * Compile the serialization plan for the class, or return false when it converts through the general methods.
+     */
+    protected function compileSerializationPlan(): SerializationPlan|false
+    {
+        // A model can be converted from its class's boot hooks, where another instance cannot be built yet.
+        if (isset(static::$booting[static::class])) {
+            return false;
+        }
+
+        // The plan does without every method named here.
+        if (! static::inheritsModelMethods([
+            'getArrayableAttributes', 'getArrayableItems', 'getAttributes', 'mergeAttributesFromCachedCasts', 'mergeAttributesFromClassCasts',
+            'mergeAttributesFromAttributeCasts', 'getHidden', 'getVisible', 'getDates', 'usesTimestamps', 'getCreatedAtColumn', 'getUpdatedAtColumn',
+            'getMutatedAttributes', 'addDateAttributesToArray', 'addMutatedAttributesToArray', 'addCastAttributesToArray', 'getArrayableAppends',
+        ]) || ! (static::$defaultCastSerialization[static::class] ??= static::inheritsModelMethods(self::CAST_SERIALIZATION_METHODS))) {
+            return static::$serializationPlans[static::class] = false;
+        }
+
+        $constructor = new ReflectionMethod(static::class, '__construct');
+
+        // The class's own settings are read from a new instance, which the model has to be able to build.
+        if ($constructor->isPrivate() || $constructor->getNumberOfRequiredParameters() > 0) {
+            return static::$serializationPlans[static::class] = false;
+        }
+
+        // A constructor or initializer can convert the model it is building, which would start this compile
+        // again without end. Until its plan exists, the class converts through the general methods.
+        static::$serializationPlans[static::class] = false;
+
+        $model = new static;
+        $defaultDateSerialization = static::$defaultDateSerialization[static::class] ??= static::inheritsModelMethods(self::DATE_SERIALIZATION_METHODS);
+        $timestamps = [];
+
+        foreach ([$model->getCreatedAtColumn(), $model->getUpdatedAtColumn()] as $column) {
+            if ($column !== null) {
+                $timestamps[$column] = true;
+            }
+        }
+
+        return static::$serializationPlans[static::class] = new SerializationPlan(
+            casts: $model->getCasts(),
+            // A class with its own way of merging casts has its merged casts compared, which calls that way.
+            comparesCastProperties: static::inheritsModelMethods(
+                ['getCasts', 'getIncrementing', 'getKeyName', 'getKeyType', 'uniqueIds', 'usesUniqueIds'],
+                [HasUniqueStringIds::class],
+            ),
+            declaredCasts: $model->casts,
+            incrementing: $model->incrementing,
+            primaryKey: $model->primaryKey,
+            keyType: $model->keyType,
+            usesUniqueIds: $model->usesUniqueIds,
+            hidden: $model->hidden,
+            visible: $model->visible,
+            timestamps: $timestamps,
+            // The accessors are found on the model being converted, as the general methods find them: finding
+            // them calls each method that builds one, and such a method can read its model.
+            mutated: $this->getMutatedAttributes(),
+            defaultDateSerialization: $defaultDateSerialization,
+            sharesDateFormats: $defaultDateSerialization
+                && static::inheritsModelMethods(['serializesStoredDatesDirectly'])
+                && $model->usesDefaultDateFormatResolution(),
+            inheritsConnectionName: static::inheritsModelMethods(['getConnectionName']),
+            inheritsAttributesToArray: static::inheritsModelMethods(['attributesToArray']),
+        );
+    }
+
+    /**
+     * Convert the model's attributes to an array with its class's serialization plan.
+     *
+     * @param null|SerializationPass $pass the pass the caller runs in, when it has it at hand
+     * @return array<string, mixed>
+     */
+    protected function plannedAttributesToArray(SerializationPlan $plan, ?SerializationPass $pass = null): array
+    {
+        // The plan's keys follow from the casts, so a model whose casts were changed gets the plan for those.
+        // Every other setting a model can change is read from the model below.
+        if ($plan->comparesCastProperties
+            ? $this->casts !== $plan->declaredCasts || $this->incrementing !== $plan->incrementing || $this->primaryKey !== $plan->primaryKey
+                || $this->keyType !== $plan->keyType || $this->usesUniqueIds !== $plan->usesUniqueIds
+            : ($casts = $this->getCasts()) !== $plan->casts) {
+            $plan = $plan->forCasts($casts ?? $this->getCasts());
+        }
+
+        // A cached cast can write to other columns, so it is merged first, as getAttributes() does.
+        if ($this->classCastCache !== [] || $this->attributeCastCache !== []) {
+            $this->mergeAttributesFromCachedCasts();
+        }
+
+        // The model's own hidden and visible names apply, as in getArrayableItems().
+        // Known difference: these and the casts above are read once, before any attribute code runs. An accessor
+        // that changes them on its own model while it is converted is not followed, here or for the appends below.
+        $visible = $this->visible === $plan->visible ? $plan->visibleKeys : array_flip($this->visible);
+        $hidden = $this->hidden === $plan->hidden ? $plan->hiddenKeys : array_flip($this->hidden);
+
+        $attributes = $this->attributes;
+
+        if ($visible !== []) {
+            $attributes = array_intersect_key($attributes, $visible);
+        }
+
+        if ($hidden !== []) {
+            $attributes = array_diff_key($attributes, $hidden);
+        }
+
+        if ($plan->dates !== []) {
+            $pass ??= SerializationPass::current();
+            $ignoresTimestamps = null;
+            // serializesStoredDatesDirectly() decides this. For a class that leaves the decision to the
+            // answers a pass holds, they are read here by that method's rule, so keep the two in step.
+            $shares = $plan->sharesDateFormats && ! $this->dateFormat;
+            $direct = $shares && $pass?->createsDefaultDates === false ? false : null;
+
+            foreach ($plan->dates as $key => $cast) {
+                if (! isset($attributes[$key])) {
+                    continue;
+                }
+
+                // A timestamp column without a cast is only a date while the model uses its timestamps.
+                if ($cast === null
+                    && ($ignoresTimestamps ??= ! $this->timestamps || ($pass === null
+                        ? static::isIgnoringTimestamps(static::class)
+                        : $pass->ignoresTimestamps[static::class] ??= static::isIgnoringTimestamps(static::class)))) {
+                    continue;
+                }
+
+                $value = $attributes[$key];
+
+                // The value's shape is checked first, as in addDateAttributesToArray(): a model
+                // that holds no stored date must not need its connection's format.
+                if ($direct !== false
+                    && is_string($value)
+                    && ($serialized = static::serializeStoredDate($value)) !== null
+                    && ($direct ??= ($shares && $pass?->createsDefaultDates
+                        // The property can hold an enum, and a class can name its connection in the getter.
+                        ? $pass->standardDateFormats[
+                            $plan->inheritsConnectionName && is_string($this->connection) ? $this->connection : $this->getConnectionName() ?? ''
+                        ] ?? null
+                        : null) ?? $this->serializesStoredDatesDirectly())) {
+                    $attributes[$key] = $serialized;
+
+                    continue;
+                }
+
+                // Any other date takes the date parser, as the general date and cast steps send it.
+                $date = $this->asDateTime($value);
+                $attributes[$key] = $this->serializeDate($cast === 'immutable_datetime' ? $date->toImmutable() : $date);
+            }
+        }
+
+        foreach ($plan->scalars as $key => $cast) {
+            if (! isset($attributes[$key])) {
+                continue;
+            }
+
+            $value = $attributes[$key];
+
+            if ($cast === SerializationPlan::INTEGER) {
+                $attributes[$key] = (int) $value;
+            } elseif ($cast === SerializationPlan::BOOLEAN) {
+                $attributes[$key] = (bool) $value;
+            } else {
+                $attributes[$key] = (string) $value;
+            }
+        }
+
+        $general = [];
+        $generalSteps = 0;
+
+        foreach ($plan->general as $key => $steps) {
+            if (array_key_exists($key, $attributes)) {
+                $general[$key] = $attributes[$key];
+                $generalSteps |= $steps;
+            }
+        }
+
+        if ($general !== []) {
+            // The general methods treat each key on its own, so these keys get the values they would get within the whole array.
+            if ($generalSteps & SerializationPlan::DATES) {
+                $general = $this->addDateAttributesToArray($general);
+            }
+
+            if ($generalSteps & SerializationPlan::MUTATORS) {
+                $general = $this->addMutatedAttributesToArray($general, $plan->mutated);
+            }
+
+            if ($generalSteps & SerializationPlan::CASTS) {
+                $general = $this->addCastAttributesToArray($general, $plan->mutated);
+            }
+
+            $attributes = array_replace($attributes, $general);
+        }
+
+        // The appended accessors that are not left out, as getArrayableAppends() gives them.
+        // Known difference: a name listed twice runs its accessor twice, where that method lists it once.
+        foreach ($this->appends as $key) {
+            if (! isset($hidden[$key]) && ($visible === [] || isset($visible[$key]))) {
+                $attributes[$key] = $this->mutateAttributeForArray($key, $this->getAttributeFromArray($key));
+            }
         }
 
         return $attributes;
@@ -452,13 +696,30 @@ trait HasAttributes
      * one of them keeps the full path. Each list names every method its shortcut skips.
      *
      * @param list<string> $methods
+     * @param list<trait-string> $traits framework traits whose own methods count as unchanged too
      */
-    protected static function inheritsModelMethods(array $methods): bool
+    protected static function inheritsModelMethods(array $methods, array $traits = []): bool
     {
+        // A class that uses this trait itself has no base model, and its own methods cannot be told from the trait's.
+        if (static::class === self::class) {
+            return false;
+        }
+
         foreach ($methods as $method) {
-            if ((new ReflectionMethod(static::class, $method))->class !== self::class) {
-                return false;
+            $reflection = new ReflectionMethod(static::class, $method);
+
+            if ($reflection->class === self::class) {
+                continue;
             }
+
+            // An imported trait method reports the model as its class, so it is told by its file.
+            foreach ($traits as $trait) {
+                if ($reflection->getFileName() === (new ReflectionClass($trait))->getFileName()) {
+                    continue 2;
+                }
+            }
+
+            return false;
         }
 
         return true;
@@ -469,13 +730,51 @@ trait HasAttributes
      */
     protected function serializesStoredDatesDirectly(): bool
     {
-        return (static::$defaultDateSerialization[static::class] ??= static::inheritsModelMethods(['asDateTime', 'serializeDate', 'isStandardDateFormat']))
-            && Date::getFacadeRoot()::class === DateFactory::class
-            && DateFactory::usesDefault()
-            && date_default_timezone_get() === 'UTC'
-            // Carbon consults a test clock on every parse, and a clock given as a closure can count on that.
-            && ! CarbonImmutable::hasTestNow()
-            && $this->getDateFormat() === 'Y-m-d H:i:s';
+        if (! (static::$defaultDateSerialization[static::class] ??= static::inheritsModelMethods(self::DATE_SERIALIZATION_METHODS))) {
+            return false;
+        }
+
+        // The models of a collection share these answers, so a pass works each one out once.
+        $pass = SerializationPass::current();
+        $createsDefaultDates = $pass?->createsDefaultDates;
+
+        if ($createsDefaultDates === null) {
+            $createsDefaultDates = Date::getFacadeRoot()::class === DateFactory::class
+                && DateFactory::usesDefault()
+                && date_default_timezone_get() === 'UTC'
+                // Carbon consults a test clock on every parse, and a clock given as a closure can count on that.
+                && ! CarbonImmutable::hasTestNow();
+
+            if ($pass !== null) {
+                $pass->createsDefaultDates = $createsDefaultDates;
+            }
+        }
+
+        if (! $createsDefaultDates) {
+            return false;
+        }
+
+        // A connection's format is shared by name. A model without a connection name follows the default
+        // connection, which can change within a pass, and a model with its own format does not use the connection's.
+        // plannedAttributesToArray() reads the two answers a pass holds by the same rule, so keep them in step.
+        if ($pass === null
+            || $this->dateFormat
+            || ($connection = $this->getConnectionName()) === null
+            || $connection === ''
+            || ! (static::$defaultDateFormats[static::class] ?? $this->usesDefaultDateFormatResolution())) {
+            return $this->getDateFormat() === 'Y-m-d H:i:s';
+        }
+
+        return $pass->standardDateFormats[$connection] ??= $this->getConnectionDateFormat() === 'Y-m-d H:i:s';
+    }
+
+    /**
+     * Determine whether the class gets its date format from its own property or its connection's name with the framework's own methods.
+     */
+    protected function usesDefaultDateFormatResolution(): bool
+    {
+        return static::$defaultDateFormats[static::class] ??= static::inheritsModelMethods(['getDateFormat', 'getConnectionDateFormat'])
+            && $this->usesDefaultConnectionResolution();
     }
 
     /**
@@ -537,10 +836,7 @@ trait HasAttributes
      */
     protected function addCastAttributesToArray(array $attributes, array $mutatedAttributes): array
     {
-        $shortcuts = static::$defaultCastSerialization[static::class] ??= static::inheritsModelMethods([
-            'castAttribute', 'getCastType', 'isEncryptedCastable', 'isEnumCastable', 'isClassCastable', 'isClassSerializable',
-            'isCustomDateTimeCast', 'isImmutableCustomDateTimeCast',
-        ]);
+        $shortcuts = static::$defaultCastSerialization[static::class] ??= static::inheritsModelMethods(self::CAST_SERIALIZATION_METHODS);
         $direct = null;
 
         foreach ($this->getCasts() as $key => $value) {
@@ -656,13 +952,36 @@ trait HasAttributes
      */
     public function relationsToArray(): array
     {
+        // Unlike Laravel, the body is in relationsToArrayWithin(), for speed: a collection that converts its
+        // models together hands it the pass, which saves each model with a related model a lookup.
+        return $this->relationsToArrayWithin(null);
+    }
+
+    /**
+     * Get the model's relationships in array form within the given serialization pass.
+     *
+     * @param null|SerializationPass $pass the pass the caller runs in, when it has it at hand
+     * @return array<string, mixed>
+     */
+    private function relationsToArrayWithin(?SerializationPass $pass): array
+    {
         $attributes = [];
 
         foreach ($this->getArrayableRelations() as $key => $value) {
+            // Unlike Laravel, a related model that the parents of a collection share is converted once per
+            // pass, so its accessors, casts and toArray() run once and not once per parent. That is intended:
+            // code that gives another array for an unchanged model, or changes a shared model during the
+            // conversion, is not supported. Only a model without loaded relations is reused: with relations,
+            // its array depends on which models are being converted around it. A model that loads a relation
+            // while it is converted has it when the next parent reaches it, so it is converted again there.
+            if ($value instanceof self && $value->relations === [] && ($pass ??= SerializationPass::current() ?? false)) {
+                $relation = $pass->related[$value] ??= $value->toArray();
+            }
+
             // If the values implement the Arrayable interface we can just call this
             // toArray method on the instances which will convert both models and
             // collections to their proper array form and we'll set the values.
-            if ($value instanceof Arrayable) {
+            elseif ($value instanceof Arrayable) {
                 $relation = $value->toArray();
             }
 
@@ -3000,6 +3319,12 @@ trait HasAttributes
         $reflection = new ReflectionClass($classOrInstance);
 
         $class = $reflection->getName();
+
+        // The class's serialization plan was compiled from the accessors found last time. A refusal
+        // was not, and neither was the marker of a compile in progress, so both are left in place.
+        if ((static::$serializationPlans[$class] ?? false) !== false) {
+            unset(static::$serializationPlans[$class]);
+        }
 
         static::$getAttributeMutatorCache[$class] = (new Collection($attributeMutatorMethods = static::getAttributeMarkedMutatorMethods($classOrInstance)))
             ->mapWithKeys(fn ($match) => [lcfirst(static::$snakeAttributes ? StrCache::snake($match) : $match) => true])

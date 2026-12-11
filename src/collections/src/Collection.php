@@ -17,6 +17,7 @@ use Hypervel\Support\Traits\TransformsToResourceCollection;
 use IntlException;
 use InvalidArgumentException;
 use Override;
+use ReflectionMethod;
 use SortDirection;
 use stdClass;
 use Stringable as BaseStringable;
@@ -70,7 +71,9 @@ use function intdiv;
 use function is_array;
 use function is_callable;
 use function is_float;
+use function is_int;
 use function is_null;
+use function is_numeric;
 use function is_object;
 use function is_string;
 use function key;
@@ -101,7 +104,9 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * @use EnumeratesValues<TKey, TValue>
      */
-    use EnumeratesValues;
+    use EnumeratesValues {
+        unique as private uniqueFromTrait;
+    }
 
     use Macroable;
     use TransformsToResourceCollection;
@@ -112,6 +117,27 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @var array<TKey, TValue>
      */
     protected array $items = [];
+
+    /**
+     * Whether each collection class inherits the methods unique() does without.
+     *
+     * @var array<class-string<self>, bool>
+     */
+    protected static array $defaultFiltering = [];
+
+    /**
+     * Whether each collection class inherits the methods duplicates() does without when it is given no key.
+     *
+     * @var array<class-string<self>, bool>
+     */
+    protected static array $defaultMapping = [];
+
+    /**
+     * Whether each collection class inherits the methods duplicates() does without when it walks the unique items.
+     *
+     * @var array<class-string<self>, bool>
+     */
+    protected static array $defaultShifting = [];
 
     /**
      * Create a new collection.
@@ -174,9 +200,9 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Get the median of a given key.
      *
-     * @param null|array<array-key, string>|string $key
+     * @param null|array<array-key, int|string>|int|string $key
      */
-    public function median(string|array|null $key = null): float|int|null
+    public function median(string|int|array|null $key = null): float|int|null
     {
         $values = (isset($key) ? $this->pluck($key) : $this)
             ->reject(fn ($item) => is_null($item))
@@ -202,10 +228,10 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Get the mode of a given key.
      *
-     * @param null|array<array-key, string>|string $key
+     * @param null|array<array-key, int|string>|int|string $key
      * @return null|array<int, float|int>
      */
-    public function mode(string|array|null $key = null): ?array
+    public function mode(string|int|array|null $key = null): ?array
     {
         $collection = (isset($key) ? $this->pluck($key) : $this)
             ->reject(fn ($item) => is_null($item));
@@ -283,7 +309,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Determine if an item exists in the collection.
      *
-     * @param (callable(TValue, TKey): bool)|string|TValue $key
+     * @param (callable(TValue, TKey): bool)|int|string|TValue $key
      */
     public function contains(mixed $key, mixed $operator = null, mixed $value = null): bool
     {
@@ -434,12 +460,18 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      *
      * @template TMapValue
      *
-     * @param null|(callable(TValue): TMapValue)|string $callback
-     * @return static<TKey, ($callback is null ? TValue : ($callback is string ? mixed : TMapValue))>
+     * @param null|(callable(TValue): TMapValue)|int|string $callback
+     * @return static<TKey, ($callback is null ? TValue : ($callback is (int|string) ? mixed : TMapValue))>
      */
-    public function duplicates(callable|string|null $callback = null, bool $strict = false): Collection
+    public function duplicates(callable|int|string|null $callback = null, bool $strict = false): Collection
     {
-        $items = $this->map($this->valueRetriever($callback));
+        // Unlike Laravel, a call without a key uses the collection itself in place of an identical mapped
+        // copy, for a collection class that inherits the methods that would have built the copy.
+        // Known difference: an overridden unique() that changes its receiver now changes this collection.
+        $items = is_null($callback) && (static::$defaultMapping[static::class] ??= static::inheritsCollectionMethods(
+            static::class,
+            ['__construct', 'getArrayableItems', 'map', 'newInstance', 'useAsCallable', 'valueRetriever'],
+        )) ? $this : $this->map($this->valueRetriever($callback));
 
         $uniqueItems = $items->unique(null, $strict);
 
@@ -447,9 +479,32 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
 
         $duplicates = $this->newInstance();
 
+        // A collection class that customizes a method the walk below does without keeps Laravel's loop.
+        if (! (static::$defaultShifting[$uniqueItems::class] ??= static::inheritsCollectionMethods(
+            $uniqueItems::class,
+            ['first', 'isEmpty', 'isNotEmpty', 'shift'],
+        ))) {
+            foreach ($items as $key => $value) {
+                if ($uniqueItems->isNotEmpty() && $compare($value, $uniqueItems->first())) {
+                    $uniqueItems->shift();
+                } else {
+                    // @phpstan-ignore offsetAssign.dimType (PHPStan rejects template keys on ArrayAccess)
+                    $duplicates[$key] = $value;
+                }
+            }
+
+            return $duplicates;
+        }
+
+        // Unlike Laravel, the unique items are walked by position. Shifting each one off the front
+        // renumbers the rest every time, so the cost grew with the square of the item count.
+        $unique = array_values($uniqueItems->items);
+        $count = count($unique);
+        $position = 0;
+
         foreach ($items as $key => $value) {
-            if ($uniqueItems->isNotEmpty() && $compare($value, $uniqueItems->first())) {
-                $uniqueItems->shift();
+            if ($position < $count && $compare($value, $unique[$position])) {
+                ++$position;
             } else {
                 // @phpstan-ignore offsetAssign.dimType (PHPStan rejects template keys on ArrayAccess)
                 $duplicates[$key] = $value;
@@ -464,10 +519,10 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      *
      * @template TMapValue
      *
-     * @param null|(callable(TValue): TMapValue)|string $callback
-     * @return static<TKey, ($callback is null ? TValue : ($callback is string ? mixed : TMapValue))>
+     * @param null|(callable(TValue): TMapValue)|int|string $callback
+     * @return static<TKey, ($callback is null ? TValue : ($callback is (int|string) ? mixed : TMapValue))>
      */
-    public function duplicatesStrict(callable|string|null $callback = null): Collection
+    public function duplicatesStrict(callable|int|string|null $callback = null): Collection
     {
         return $this->duplicates($callback, true);
     }
@@ -484,6 +539,23 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
         }
 
         return fn ($a, $b) => $a == $b;
+    }
+
+    /**
+     * Determine whether the collection class inherits each given method from the base collection unchanged.
+     *
+     * A shortcut that does without overridable methods checks this first, so a class that customizes
+     * one of them keeps Laravel's path. Each list names every method its shortcut does without.
+     *
+     * @param class-string<self> $class
+     * @param list<string> $methods
+     */
+    protected static function inheritsCollectionMethods(string $class, array $methods): bool
+    {
+        return array_all(
+            $methods,
+            static fn (string $method): bool => (new ReflectionMethod($class, $method))->class === self::class,
+        );
     }
 
     /**
@@ -620,18 +692,18 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      *
      * @template TGroupKey of array-key|bool|null|UnitEnum|BaseStringable
      *
-     * @param array<array-key, (callable(TValue, TKey): (array<array-key, TGroupKey>|TGroupKey))|string>|(callable(TValue, TKey): (array<array-key, TGroupKey>|TGroupKey))|string $groupBy
+     * @param array<array-key, (callable(TValue, TKey): (array<array-key, TGroupKey>|TGroupKey))|int|string>|(callable(TValue, TKey): (array<array-key, TGroupKey>|TGroupKey))|int|string $groupBy
      * @return ($groupBy is array
      *  ? Collection<array-key, Collection<array-key, mixed>>|static<array-key, Collection<array-key, mixed>>
      *  : static<
-     *      ($groupBy is string
+     *      ($groupBy is (int|string)
      *          ? array-key
      *          : (TGroupKey is array-key ? TGroupKey : (TGroupKey is bool ? int : (TGroupKey is (BaseStringable|null) ? string : array-key)))),
      *      static<($preserveKeys is true ? TKey : int), TValue>
      *  >)
      */
     #[Override]
-    public function groupBy(callable|array|string $groupBy, bool $preserveKeys = false): Collection|static
+    public function groupBy(callable|array|int|string $groupBy, bool $preserveKeys = false): Collection|static
     {
         return $this->groupItems($this->items, $groupBy, $preserveKeys, $this->newInstance(...));
     }
@@ -642,11 +714,11 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @TODO Remove repeated generic tags once PHPStan correctly inherits method templates.
      * @template TNewKey of array-key|null|UnitEnum|BaseStringable
      *
-     * @param array<array-key, int|string>|(callable(TValue, TKey): TNewKey)|string $keyBy
-     * @return static<($keyBy is (array|string) ? array-key : (TNewKey is array-key ? TNewKey : (TNewKey is (null|BaseStringable) ? string : array-key))), TValue>
+     * @param array<array-key, int|string>|(callable(TValue, TKey): TNewKey)|int|string $keyBy
+     * @return static<($keyBy is (array|int|string) ? array-key : (TNewKey is array-key ? TNewKey : (TNewKey is (null|BaseStringable) ? string : array-key))), TValue>
      */
     #[Override]
-    public function keyBy(callable|array|string $keyBy): static
+    public function keyBy(callable|array|int|string $keyBy): static
     {
         $keyBy = $this->valueRetriever($keyBy);
 
@@ -702,22 +774,22 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Concatenate values of a given key as a string.
      *
-     * @param null|(callable(TValue, TKey): mixed)|string $value
+     * @param null|(callable(TValue, TKey): mixed)|int|string $value
      */
-    public function implode(callable|string|null $value, ?string $glue = null): string
+    public function implode(callable|int|string|null $value, ?string $glue = null): string
     {
         if ($this->useAsCallable($value)) {
             return implode($glue ?? '', $this->map($value)->all());
         }
 
-        /** @var null|string $value */
+        /** @var null|int|string $value */
         $first = $this->first();
 
         if (is_array($first) || (is_object($first) && ! $first instanceof Stringable)) {
             return implode($glue ?? '', $this->pluck($value)->all());
         }
 
-        return implode($value ?? '', $this->items);
+        return implode((string) $value, $this->items);
     }
 
     /**
@@ -853,8 +925,8 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @template TPluckValue
      * @template TPluckKey of array-key|BaseStringable
      *
-     * @param null|array<array-key, string>|(Closure(TValue): TPluckValue)|int|string $value
-     * @param null|array<array-key, string>|(Closure(TValue): TPluckKey)|int|string $key
+     * @param null|array<array-key, int|string>|(Closure(TValue): TPluckValue)|int|string $value
+     * @param null|array<array-key, int|string>|(Closure(TValue): TPluckKey)|int|string $key
      * @return static<($key is Closure ? (TPluckKey is int ? int : string) : array-key), ($value is Closure ? TPluckValue : mixed)>
      */
     public function pluck(Closure|string|int|array|null $value, Closure|string|int|array|null $key = null): Collection
@@ -1326,15 +1398,10 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             return $this->newInstance();
         }
 
-        $results = [];
-
-        $collectionCount = $this->count();
-
-        foreach (range(1, min($count, $collectionCount)) as $item) {
-            $results[] = array_shift($this->items);
-        }
-
-        return $this->newInstance($results);
+        // Unlike Laravel, the items are removed with one splice. A shift per item renumbers the
+        // items that remain every time, so the cost grew with the square of the count.
+        // Known difference: an item held by PHP reference stays a reference in the collection returned.
+        return $this->newInstance(array_values(array_splice($this->items, 0, min($count, $this->count()))));
     }
 
     /**
@@ -1468,13 +1535,13 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Get the first item in the collection, but only if exactly one item exists. Otherwise, throw an exception.
      *
-     * @param null|(callable(TValue, TKey): bool)|string $key
+     * @param null|(callable(TValue, TKey): bool)|int|string $key
      * @return TValue
      *
      * @throws ItemNotFoundException
      * @throws MultipleItemsFoundException
      */
-    public function sole(callable|string|null $key = null, mixed $operator = null, mixed $value = null): mixed
+    public function sole(callable|int|string|null $key = null, mixed $operator = null, mixed $value = null): mixed
     {
         $filter = func_num_args() > 1
             ? $this->operatorForWhere(...func_get_args())
@@ -1498,9 +1565,9 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Determine if the collection contains a single item, optionally matching the given criteria.
      *
-     * @param null|(callable(TValue, TKey): bool)|string $key
+     * @param null|(callable(TValue, TKey): bool)|int|string $key
      */
-    public function hasSole(callable|string|null $key = null, mixed $operator = null, mixed $value = null): bool
+    public function hasSole(callable|int|string|null $key = null, mixed $operator = null, mixed $value = null): bool
     {
         $filter = func_num_args() > 1
             ? $this->operatorForWhere(...func_get_args())
@@ -1515,12 +1582,12 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Get the first item in the collection but throw an exception if no matching items exist.
      *
-     * @param null|(callable(TValue, TKey): bool)|string $key
+     * @param null|(callable(TValue, TKey): bool)|int|string $key
      * @return TValue
      *
      * @throws ItemNotFoundException
      */
-    public function firstOrFail(callable|string|null $key = null, mixed $operator = null, mixed $value = null): mixed
+    public function firstOrFail(callable|int|string|null $key = null, mixed $operator = null, mixed $value = null): mixed
     {
         $filter = func_num_args() > 1
             ? $this->operatorForWhere(...func_get_args())
@@ -1877,7 +1944,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Return only unique items from the collection array.
      *
-     * @param null|(callable(TValue, TKey): mixed)|string $key
+     * @param null|(callable(TValue, TKey): mixed)|int|string $key
      */
     public function unique(callable|int|string|null $key = null, bool $strict = false): static
     {
@@ -1885,17 +1952,75 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             return $this->newInstance(array_unique($this->items, SORT_REGULAR));
         }
 
-        $callback = $this->valueRetriever($key);
+        // A collection class that customizes a method the loop below does without keeps Laravel's path.
+        if (! (static::$defaultFiltering[static::class] ??= static::inheritsCollectionMethods(
+            static::class,
+            ['filter', 'reject', 'useAsCallable', 'valueRetriever'],
+        ))) {
+            return $this->uniqueFromTrait($key, $strict);
+        }
 
-        $exists = [];
+        $callback = is_null($key) ? null : $this->valueRetriever($key);
+        $unique = $integers = $strings = $seen = $others = [];
+        $exact = true;
 
-        return $this->reject(function ($item, $key) use ($callback, $strict, &$exists) {
-            if (in_array($id = $callback($item, $key), $exists, $strict)) {
-                return true;
+        // Unlike Laravel, ids are looked up as array keys wherever PHP compares them exactly, so the cost does
+        // not grow with the square of the item count. LazyCollection::unique() holds the same loop.
+        // Known difference: an item held by PHP reference is copied into the result, where filter() kept the reference.
+        foreach ($this->items as $itemKey => $item) {
+            $id = $callback === null ? $item : $callback($item, $itemKey);
+
+            if ($strict) {
+                // Integers and strings have a lookup each, so that 1 and '1' stay distinct.
+                if (is_int($id)) {
+                    if (isset($integers[$id])) {
+                        continue;
+                    }
+
+                    $integers[$id] = true;
+                } elseif (is_string($id)) {
+                    if (isset($strings[$id])) {
+                        continue;
+                    }
+
+                    $strings[$id] = true;
+                } elseif (in_array($id, $others, true)) {
+                    continue;
+                } else {
+                    $others[] = $id;
+                }
+            } elseif ($exact && (
+                is_int($id)
+                || (is_string($id) && (! is_numeric($id) || (is_int($number = $id + 0) && (string) $number === $id)))
+            )) {
+                // An integer, an integer string or a string that is not numeric equals only itself, except
+                // that 1 equals '1', and those two are one array key.
+                if (isset($seen[$id])) {
+                    continue;
+                }
+
+                $seen[$id] = $id;
+            } else {
+                // Any other id, such as null, a float or a decimal string, can equal several different ids,
+                // so no lookup is exact for it. From here on every id is compared with each id kept so far,
+                // as Laravel does. The lookup held those in their original form: '0' is not equal to null.
+                if ($exact) {
+                    $others = array_values($seen);
+                    $seen = [];
+                    $exact = false;
+                }
+
+                if (in_array($id, $others)) {
+                    continue;
+                }
+
+                $others[] = $id;
             }
 
-            $exists[] = $id;
-        });
+            $unique[$itemKey] = $item;
+        }
+
+        return $this->newInstance($unique);
     }
 
     /**
@@ -1967,7 +2092,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @return static<array-key, int>
      */
     #[Override]
-    public function countBy(callable|string|null $countBy = null): Collection
+    public function countBy(callable|int|string|null $countBy = null): Collection
     {
         return $this->newInstance($this->lazy()->countBy($countBy)->all());
     }
@@ -2050,5 +2175,8 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     {
         static::flushMacros();
         static::flushProxies();
+        static::$defaultFiltering = [];
+        static::$defaultMapping = [];
+        static::$defaultShifting = [];
     }
 }

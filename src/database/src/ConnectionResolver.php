@@ -97,7 +97,7 @@ class ConnectionResolver implements ConnectionResolverInterface
             }
         }
 
-        if (! Coroutine::inCoroutine() && isset($this->nonCoroutineConnections[$connectionOwnerName])) {
+        if (isset($this->nonCoroutineConnections[$connectionOwnerName]) && ! Coroutine::inCoroutine()) {
             // A purge can remove the context entry before the task ends.
             $previous = $this->nonCoroutineConnections[$connectionOwnerName];
             unset($this->nonCoroutineConnections[$connectionOwnerName]);
@@ -139,7 +139,7 @@ class ConnectionResolver implements ConnectionResolverInterface
             $pooledConnection->recordDateFormat();
 
             if (Coroutine::inCoroutine()) {
-                Coroutine::defer(function () use ($owner, $contextKey, $leaseContextKey): void {
+                Coroutine::defer(static function () use ($owner, $contextKey, $leaseContextKey): void {
                     try {
                         $owner->release();
                     } finally {

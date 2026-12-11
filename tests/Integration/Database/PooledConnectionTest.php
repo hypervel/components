@@ -1272,6 +1272,7 @@ class PooledConnectionTest extends DatabaseTestCase
 
     #[TestWith(['listener'])]
     #[TestWith(['reset'])]
+    #[TestWith(['replacement'])]
     #[TestWith(['warning'])]
     public function testReleaseAttemptsEveryResetWhenOtherCleanupFails(string $canceledStep): void
     {
@@ -1303,6 +1304,7 @@ class PooledConnectionTest extends DatabaseTestCase
             ConnectionReleasing::class,
             static function (ConnectionReleasing $event) use (&$replacement, $failure): never {
                 $replacement = $event->connection->getConnection();
+                $replacement->resetFailure = $failure('replacement');
 
                 throw $failure('listener');
             }

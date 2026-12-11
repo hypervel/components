@@ -64,11 +64,12 @@ function percentiles(array $values): array
     ];
 }
 
-$options = getopt('', ['requests:', 'concurrency:', 'queries:', 'samples:', 'wait-us:', 'http-url:', 'http-ca:', 'pool-size:', 'pool-metrics', 'release', 'transaction', 'help']);
+$options = getopt('', ['requests:', 'concurrency:', 'queries:', 'samples:', 'wait-us:', 'held-objects:', 'http-url:', 'http-ca:', 'pool-size:', 'pool-metrics', 'release', 'transaction', 'help']);
 
 if (isset($options['help'])) {
     echo "Usage: php tests/Benchmarks/Database/benchmark.php [options]\n"
         . "  --requests=10000 --concurrency=32 --queries=10 --samples=7 --wait-us=0\n"
+        . "  --held-objects=N  Keep N long-lived objects in the container, as a worker cache would\n"
         . "  --pool-size=N  Default: concurrency; use a smaller pool to measure contention\n"
         . "  --pool-metrics Record checkout, hold and request latency percentiles\n"
         . "  --http-url=URL Replace the simulated wait with a real HTTP request\n"
@@ -79,11 +80,11 @@ if (isset($options['help'])) {
     exit(0);
 }
 
-$settings = ['requests' => 10000, 'concurrency' => 32, 'queries' => 10, 'samples' => 7, 'wait-us' => 0];
+$settings = ['requests' => 10000, 'concurrency' => 32, 'queries' => 10, 'samples' => 7, 'wait-us' => 0, 'held-objects' => 0];
 
 foreach ($settings as $name => $default) {
     $value = filter_var($options[$name] ?? $default, FILTER_VALIDATE_INT);
-    $minimum = in_array($name, ['queries', 'wait-us'], true) ? 0 : 1;
+    $minimum = in_array($name, ['queries', 'wait-us', 'held-objects'], true) ? 0 : 1;
 
     if ($value === false || $value < $minimum) {
         throw new InvalidArgumentException("--{$name} must be an integer of at least {$minimum}.");
@@ -135,6 +136,18 @@ try {
 
     if ($poolMetrics) {
         $application->bind(DatabasePool::class, MeasuredDatabasePool::class);
+    }
+
+    if ($settings['held-objects'] > 0) {
+        // A cycle collector run walks everything its garbage can reach, which includes the container.
+        $held = [];
+
+        for ($index = 0; $index < $settings['held-objects']; ++$index) {
+            $held[] = (object) ['values' => ['index' => $index, 'name' => 'entry ' . $index]];
+        }
+
+        $application->instance('benchmark.held', $held);
+        unset($held);
     }
 
     $database = $application->make(DatabaseManager::class);

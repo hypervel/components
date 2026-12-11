@@ -31,11 +31,13 @@ use ReflectionAttribute;
 use ReflectionClass;
 use ReflectionException;
 use ReflectionFunction;
+use ReflectionMethod;
 use ReflectionParameter;
 use Swoole\Coroutine as SwooleCoroutine;
 use Throwable;
 use TypeError;
 
+use function array_all;
 use function array_key_exists;
 use function array_last;
 use function array_map;
@@ -125,6 +127,25 @@ class Container implements ContainerContract
      * @var object[]
      */
     protected array $autoSingletons = [];
+
+    /**
+     * Resolved worker-shared instances, keyed by the name they were requested under.
+     *
+     * Unlike Laravel, make() and get() return these without entering resolve(), for speed. An entry
+     * is recorded only where resolve() returns an existing instance, and anything that can change what
+     * a name resolves to clears them all. A null entry is a name that has to go through resolve() every time.
+     * Known cost: a lookup this map cannot serve, such as a scoped or bound service, pays for one failed check.
+     *
+     * @var array<string, mixed>
+     */
+    protected array $sharedInstances = [];
+
+    /**
+     * Whether each container class inherits the methods a remembered instance skips.
+     *
+     * @var array<class-string<self>, bool>
+     */
+    protected static array $defaultResolution = [];
 
     /**
      * Cacheable first resolutions currently owned by a coroutine.
@@ -672,6 +693,8 @@ class Container implements ContainerContract
     #[BootOnly(whenShared: true)]
     public function addContextualBinding(string $concrete, string $abstract, mixed $implementation): void
     {
+        $this->sharedInstances = [];
+
         $this->contextual[$concrete][$this->getAlias($abstract)] = $implementation;
     }
 
@@ -807,10 +830,13 @@ class Container implements ContainerContract
 
         if (isset($this->instances[$abstract]) || array_key_exists($abstract, $this->instances)) {
             $this->instances[$abstract] = $closure($this->instances[$abstract], $this);
+            // Cleared once the extender has run: it may have looked the service up.
+            $this->sharedInstances = [];
 
             $this->rebound($abstract);
         } elseif (isset($this->autoSingletons[$abstract])) {
             $this->autoSingletons[$abstract] = $closure($this->autoSingletons[$abstract], $this);
+            $this->sharedInstances = [];
 
             $this->rebound($abstract);
         } elseif ($this->isScoped($abstract)
@@ -947,6 +973,7 @@ class Container implements ContainerContract
 
         $this->removeAbstractAlias($alias);
 
+        $this->sharedInstances = [];
         $this->aliases[$alias] = $abstract;
 
         $this->abstractAliases[$abstract][] = $alias;
@@ -1140,6 +1167,10 @@ class Container implements ContainerContract
      */
     public function make(string $abstract, array $parameters = []): mixed
     {
+        if (isset($this->sharedInstances[$abstract]) && $parameters === []) {
+            return $this->sharedInstances[$abstract];
+        }
+
         return $this->resolve($abstract, $parameters);
     }
 
@@ -1163,6 +1194,10 @@ class Container implements ContainerContract
      */
     public function get(string $id): mixed
     {
+        if (isset($this->sharedInstances[$id])) {
+            return $this->sharedInstances[$id];
+        }
+
         try {
             return $this->resolve($id);
         } catch (Exception $e) {
@@ -1196,6 +1231,7 @@ class Container implements ContainerContract
         bool $raiseEvents = true,
         bool $transient = false,
     ): mixed {
+        $requested = $abstract;
         $abstract = $this->getAlias($abstract);
 
         // First we'll fire any event handlers which handle the "before" resolving of
@@ -1243,6 +1279,10 @@ class Container implements ContainerContract
             && ! $needsContextualBuild
             && ! $transient
         ) {
+            if (! array_key_exists($requested, $this->sharedInstances)) {
+                $this->rememberSharedInstance($requested, $abstract, $this->autoSingletons[$abstract]);
+            }
+
             return $this->autoSingletons[$abstract];
         }
 
@@ -1271,6 +1311,10 @@ class Container implements ContainerContract
         if ((isset($this->instances[$abstract]) || array_key_exists($abstract, $this->instances))
             && ! $needsContextualBuild
         ) {
+            if (! array_key_exists($requested, $this->sharedInstances)) {
+                $this->rememberSharedInstance($requested, $abstract, $this->instances[$abstract]);
+            }
+
             return $this->instances[$abstract];
         }
 
@@ -1426,6 +1470,12 @@ class Container implements ContainerContract
                 }
             }
 
+            // Outside a coroutine nothing marks a build as in flight, so a resolving callback
+            // that resolved this service again may have recorded the instance taken back above.
+            if ($publishedCache === 'instance' || $publishedCache === 'auto-singleton') {
+                $this->sharedInstances = [];
+            }
+
             if ($sharedResolution !== null) {
                 unset($this->sharedResolutions[$abstract]);
                 $sharedResolution->fail($e);
@@ -1481,6 +1531,39 @@ class Container implements ContainerContract
     protected function awaitSharedResolution(string $abstract, SharedResolution $resolution): mixed
     {
         return $resolution->await($abstract);
+    }
+
+    /**
+     * Remember a resolved worker-shared instance under the name it was requested by.
+     *
+     * A name that could resolve differently on another lookup is remembered as null: make() and
+     * get() keep sending it through resolve(), and resolve() does not ask about it again.
+     */
+    protected function rememberSharedInstance(string $requested, string $abstract, mixed $instance): void
+    {
+        // Another coroutine has to wait for a build that is still in flight. Ask again once it is done.
+        if (isset($this->sharedResolutions[$abstract])) {
+            return;
+        }
+
+        // A coroutine may still hold its own instance of a scoped binding an instance was set over.
+        if (isset($this->scopedInstances[$abstract])
+            // A container class that customizes a method a remembered instance skips keeps calling it.
+            || ! (static::$defaultResolution[static::class] ??= array_all(
+                [
+                    'resolve', 'getAlias', 'fireBeforeResolvingCallbacks', 'fireBeforeCallbackArray',
+                    'getContextualConcrete', 'findInContextualBindings', 'currentBuildStack',
+                    'getResolutionState', 'contextKey',
+                ],
+                static fn (string $method): bool => (new ReflectionMethod(static::class, $method))->class === self::class,
+            ))
+            || $this->hasBeforeResolvingCallbacks($abstract)
+            || $this->isContextualTarget($abstract)
+        ) {
+            $instance = null;
+        }
+
+        $this->sharedInstances[$requested] = $instance;
     }
 
     /**
@@ -1666,6 +1749,28 @@ class Container implements ContainerContract
         $buildStack = $this->currentBuildStack();
 
         return $this->contextual[end($buildStack)][$abstract] ?? null;
+    }
+
+    /**
+     * Determine if a contextual binding gives some class its own implementation of the abstract.
+     *
+     * Which one applies depends on what is being built at the time, as getContextualConcrete() decides.
+     */
+    protected function isContextualTarget(string $abstract): bool
+    {
+        foreach ($this->contextual as $needs) {
+            if (isset($needs[$abstract])) {
+                return true;
+            }
+
+            foreach ($this->abstractAliases[$abstract] ?? [] as $alias) {
+                if (isset($needs[$alias])) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -2160,6 +2265,8 @@ class Container implements ContainerContract
             $abstract = $this->getAlias($abstract);
         }
 
+        $this->sharedInstances = [];
+
         if ($abstract instanceof Closure && is_null($callback)) {
             $this->globalBeforeResolvingCallbacks[] = $abstract;
         } else {
@@ -2237,6 +2344,24 @@ class Container implements ContainerContract
                 $this->fireBeforeCallbackArray($abstract, $parameters, $callbacks);
             }
         }
+    }
+
+    /**
+     * Determine if fireBeforeResolvingCallbacks() has a callback to run for the abstract.
+     */
+    protected function hasBeforeResolvingCallbacks(string $abstract): bool
+    {
+        if ($this->globalBeforeResolvingCallbacks !== []) {
+            return true;
+        }
+
+        foreach ($this->beforeResolvingCallbacks as $type => $callbacks) {
+            if ($type === $abstract || is_subclass_of($abstract, $type)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -2408,6 +2533,8 @@ class Container implements ContainerContract
      */
     protected function forgetCachedInstances(string $abstract): void
     {
+        $this->sharedInstances = [];
+
         unset($this->instances[$abstract], $this->autoSingletons[$abstract]);
 
         CoroutineContext::forget($this->contextKey('scoped.' . $abstract));
@@ -2438,6 +2565,7 @@ class Container implements ContainerContract
     {
         $this->instances = [];
         $this->autoSingletons = [];
+        $this->sharedInstances = [];
         $this->forgetScopedInstances();
     }
 
@@ -2499,6 +2627,7 @@ class Container implements ContainerContract
         $this->bindings = [];
         $this->instances = [];
         $this->autoSingletons = [];
+        $this->sharedInstances = [];
         $this->sharedResolutions = [];
         $this->abstractAliases = [];
         $this->scopedInstances = [];
@@ -2564,6 +2693,7 @@ class Container implements ContainerContract
     public static function flushState(): void
     {
         static::$buildRecipes = [];
+        static::$defaultResolution = [];
     }
 
     // Hypervel intentionally omits container array and dynamic property access.

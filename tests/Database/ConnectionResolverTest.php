@@ -177,6 +177,42 @@ class ConnectionResolverTest extends TestCase
         $resolver->releaseConnections();
     }
 
+    public function testACoroutineLeavesANonCoroutineConnectionInPlace(): void
+    {
+        $poolManager = Double::for(PoolManager::class)->strict();
+        $pool = Double::for(DatabasePool::class)->strict();
+        $taskWrapper = Double::for(PooledConnection::class)->strict();
+        $taskWrapper->allows('recordDateFormat');
+        $taskWrapper->allows('usesSessionLeases')->returns(false);
+        $coroutineWrapper = Double::for(PooledConnection::class)->strict();
+        $coroutineWrapper->allows('recordDateFormat');
+        $coroutineWrapper->allows('usesSessionLeases')->returns(false);
+        $taskConnection = Double::for(Connection::class)->strict();
+        $coroutineConnection = Double::for(Connection::class)->strict();
+
+        $poolManager->expects('pool')->times(2)->with('mysql')->returns($pool);
+        $pool->allows('getSharedInMemorySqlitePdo')->returns(null);
+        $pool->expects('borrow')->times(2)->returns($taskWrapper, $coroutineWrapper);
+        $taskWrapper->expects('getConnection')->returns($taskConnection);
+        $taskWrapper->expects('dispatchConnectionEstablishedEvent');
+        $taskWrapper->expects('release');
+        $coroutineWrapper->expects('getConnection')->returns($coroutineConnection);
+        $coroutineWrapper->expects('dispatchConnectionEstablishedEvent');
+        $coroutineWrapper->expects('release');
+
+        $resolver = $this->makeResolver('mysql', $poolManager);
+
+        $this->assertSame($taskConnection, $resolver->connection());
+
+        run(function () use ($resolver, $coroutineConnection): void {
+            $this->assertSame($coroutineConnection, $resolver->connection());
+        });
+
+        $this->assertSame($taskConnection, $resolver->connection());
+
+        $resolver->releaseConnections();
+    }
+
     public function testTerminalReleaseOwnsEveryRequestedConnectionRole(): void
     {
         $poolManager = Double::for(PoolManager::class)->strict();

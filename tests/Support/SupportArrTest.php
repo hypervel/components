@@ -2156,6 +2156,8 @@ class SupportArrTest extends TestCase
             '123' => ['meta' => ['id' => '123'], 'data' => 'abc'],
             '345' => ['meta' => ['id' => '345'], 'data' => 'def'],
         ], Arr::keyBy($nested, ['meta', 'id']));
+
+        $this->assertSame(['a' => ['a', 1], 'b' => ['b', 2]], Arr::keyBy([['a', 1], ['b', 2]], 0));
     }
 
     public function testPrependKeysWith(): void

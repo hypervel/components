@@ -59,7 +59,7 @@
         "hypervel/validation": "^0.4",
         "hypervel/yaml": "^0.4",
         "laravel/serializable-closure": "^2.0.11",
-        "nesbot/carbon": "^3.13.1",
+        "nesbot/carbon": "^3.15.3@dev",
         "psr/http-message": "^2.0",
         "symfony/console": "^8.1.10",
         "symfony/finder": "^8.1",

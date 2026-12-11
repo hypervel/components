@@ -407,6 +407,9 @@ class MySqlConnection extends PdoConnection
      */
     protected function getDefaultPostProcessor(): MySqlProcessor
     {
-        return new MySqlProcessor;
+        // Shared by every connection, as in Connection::getDefaultPostProcessor().
+        static $processor = new MySqlProcessor;
+
+        return $processor;
     }
 }

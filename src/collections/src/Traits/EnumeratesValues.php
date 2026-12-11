@@ -247,7 +247,7 @@ trait EnumeratesValues
     /**
      * Get the average value of a given key.
      *
-     * @param null|(callable(TValue): (float|int))|string $callback
+     * @param null|(callable(TValue): (float|int))|int|string $callback
      */
     public function avg(callable|int|string|null $callback = null): float|int|null
     {
@@ -268,9 +268,9 @@ trait EnumeratesValues
     /**
      * Alias for the "avg" method.
      *
-     * @param null|(callable(TValue): (float|int))|string $callback
+     * @param null|(callable(TValue): (float|int))|int|string $callback
      */
-    public function average(callable|string|null $callback = null): float|int|null
+    public function average(callable|int|string|null $callback = null): float|int|null
     {
         return $this->avg($callback);
     }
@@ -278,7 +278,7 @@ trait EnumeratesValues
     /**
      * Alias for the "contains" method.
      *
-     * @param (callable(TValue, TKey): bool)|string|TValue $key
+     * @param (callable(TValue, TKey): bool)|int|string|TValue $key
      */
     public function some(mixed $key, mixed $operator = null, mixed $value = null): bool
     {
@@ -335,7 +335,7 @@ trait EnumeratesValues
     /**
      * Determine if all items pass the given truth test.
      *
-     * @param (callable(TValue, TKey): bool)|string|TValue $key
+     * @param (callable(TValue, TKey): bool)|int|string|TValue $key
      */
     public function every(mixed $key, mixed $operator = null, mixed $value = null): bool
     {
@@ -359,7 +359,7 @@ trait EnumeratesValues
      *
      * @return null|TValue
      */
-    public function firstWhere(callable|string $key, mixed $operator = null, mixed $value = null): mixed
+    public function firstWhere(callable|int|string $key, mixed $operator = null, mixed $value = null): mixed
     {
         return $this->first($this->operatorForWhere(...func_get_args()));
     }
@@ -367,9 +367,9 @@ trait EnumeratesValues
     /**
      * Determine if the collection contains multiple items, optionally matching the given criteria.
      *
-     * @param null|(callable(TValue, TKey): bool)|string $key
+     * @param null|(callable(TValue, TKey): bool)|int|string $key
      */
-    public function hasMany(callable|string|null $key = null, mixed $operator = null, mixed $value = null): bool
+    public function hasMany(callable|int|string|null $key = null, mixed $operator = null, mixed $value = null): bool
     {
         $filter = func_num_args() > 1
             ? $this->operatorForWhere(...func_get_args())
@@ -388,7 +388,7 @@ trait EnumeratesValues
      * Differs from Laravel's `@return TValue|TValueDefault`: `data_get()` returns the
      * nested key value rather than the collection item itself, so the type is mixed.
      */
-    public function value(string $key, mixed $default = null): mixed
+    public function value(int|string $key, mixed $default = null): mixed
     {
         $value = $this->first(function ($target) use ($key) {
             return data_has($target, $key);
@@ -521,7 +521,7 @@ trait EnumeratesValues
      *
      * @template TMinResult = mixed
      *
-     * @param null|(callable(TValue): TMinResult)|string $callback
+     * @param null|(callable(TValue): TMinResult)|int|string $callback
      * @return ($callback is callable ? ?TMinResult : ($callback is null ? ?TValue : mixed))
      */
     public function min(callable|int|string|null $callback = null): mixed
@@ -538,7 +538,7 @@ trait EnumeratesValues
      *
      * @template TMaxResult = mixed
      *
-     * @param null|(callable(TValue): TMaxResult)|string $callback
+     * @param null|(callable(TValue): TMaxResult)|int|string $callback
      * @return ($callback is callable ? ?TMaxResult : ($callback is null ? ?TValue : mixed))
      */
     public function max(callable|int|string|null $callback = null): mixed
@@ -565,7 +565,7 @@ trait EnumeratesValues
     /**
      * Partition the collection into two arrays using the given callback or key.
      *
-     * @param (callable(TValue, TKey): bool)|string|TValue $key
+     * @param (callable(TValue, TKey): bool)|int|string|TValue $key
      * @return static<int<0, 1>, static<TKey, TValue>>
      */
     public function partition(mixed $key, mixed $operator = null, mixed $value = null): Collection|static
@@ -602,8 +602,8 @@ trait EnumeratesValues
      *
      * @template TReturnType
      *
-     * @param null|(callable(TValue, TKey): TReturnType)|string $callback
-     * @return ($callback is string ? mixed : ($callback is callable ? float|int|TReturnType : mixed))
+     * @param null|(callable(TValue, TKey): TReturnType)|int|string $callback
+     * @return ($callback is (int|string) ? mixed : ($callback is callable ? float|int|TReturnType : mixed))
      */
     public function sum(callable|int|string|null $callback = null): mixed
     {
@@ -673,7 +673,7 @@ trait EnumeratesValues
     /**
      * Filter items by the given key value pair.
      */
-    public function where(callable|string|null $key, mixed $operator = null, mixed $value = null): static
+    public function where(callable|int|string|null $key, mixed $operator = null, mixed $value = null): static
     {
         return $this->filter($this->operatorForWhere(...func_get_args()));
     }
@@ -681,7 +681,7 @@ trait EnumeratesValues
     /**
      * Filter items where the value for the given key is null.
      */
-    public function whereNull(?string $key = null): static
+    public function whereNull(int|string|null $key = null): static
     {
         return $this->whereStrict($key, null);
     }
@@ -689,7 +689,7 @@ trait EnumeratesValues
     /**
      * Filter items where the value for the given key is not null.
      */
-    public function whereNotNull(?string $key = null): static
+    public function whereNotNull(int|string|null $key = null): static
     {
         return $this->where($key, '!==', null);
     }
@@ -697,7 +697,7 @@ trait EnumeratesValues
     /**
      * Filter items by the given key value pair using strict comparison.
      */
-    public function whereStrict(callable|string|null $key, mixed $value): static
+    public function whereStrict(callable|int|string|null $key, mixed $value): static
     {
         return $this->where($key, '===', $value);
     }
@@ -705,7 +705,7 @@ trait EnumeratesValues
     /**
      * Filter items by the given key value pair.
      */
-    public function whereIn(string $key, Arrayable|iterable $values, bool $strict = false): static
+    public function whereIn(int|string $key, Arrayable|iterable $values, bool $strict = false): static
     {
         $values = $this->getArrayableValues($values);
 
@@ -715,7 +715,7 @@ trait EnumeratesValues
     /**
      * Filter items by the given key value pair using strict comparison.
      */
-    public function whereInStrict(string $key, Arrayable|iterable $values): static
+    public function whereInStrict(int|string $key, Arrayable|iterable $values): static
     {
         return $this->whereIn($key, $values, true);
     }
@@ -723,7 +723,7 @@ trait EnumeratesValues
     /**
      * Filter items such that the value of the given key is between the given values.
      */
-    public function whereBetween(string $key, Arrayable|iterable $values): static
+    public function whereBetween(int|string $key, Arrayable|iterable $values): static
     {
         $values = $this->getArrayableValues($values);
 
@@ -733,7 +733,7 @@ trait EnumeratesValues
     /**
      * Filter items such that the value of the given key is not between the given values.
      */
-    public function whereNotBetween(string $key, Arrayable|iterable $values): static
+    public function whereNotBetween(int|string $key, Arrayable|iterable $values): static
     {
         $values = $this->getArrayableValues($values);
         $minimum = reset($values);
@@ -749,7 +749,7 @@ trait EnumeratesValues
     /**
      * Filter items by the given key value pair.
      */
-    public function whereNotIn(string $key, Arrayable|iterable $values, bool $strict = false): static
+    public function whereNotIn(int|string $key, Arrayable|iterable $values, bool $strict = false): static
     {
         $values = $this->getArrayableValues($values);
 
@@ -759,7 +759,7 @@ trait EnumeratesValues
     /**
      * Filter items by the given key value pair using strict comparison.
      */
-    public function whereNotInStrict(string $key, Arrayable|iterable $values): static
+    public function whereNotInStrict(int|string $key, Arrayable|iterable $values): static
     {
         return $this->whereNotIn($key, $values, true);
     }
@@ -927,10 +927,10 @@ trait EnumeratesValues
     /**
      * Chunk the collection into chunks by comparing adjacent values using the given key or callback.
      *
-     * @param (callable(TValue, TKey): mixed)|string $key
+     * @param (callable(TValue, TKey): mixed)|int|string $key
      * @return static<int, static<TKey, TValue>>
      */
-    public function chunkBy(callable|string $key): static
+    public function chunkBy(callable|int|string $key): static
     {
         $callback = $this->valueRetriever($key);
 
@@ -956,7 +956,7 @@ trait EnumeratesValues
     /**
      * Return only unique items from the collection array.
      *
-     * @param null|(callable(TValue, TKey): mixed)|string $key
+     * @param null|(callable(TValue, TKey): mixed)|int|string $key
      */
     public function unique(callable|int|string|null $key = null, bool $strict = false): static
     {
@@ -976,9 +976,9 @@ trait EnumeratesValues
     /**
      * Return only unique items from the collection array using strict comparison.
      *
-     * @param null|(callable(TValue, TKey): mixed)|string $key
+     * @param null|(callable(TValue, TKey): mixed)|int|string $key
      */
-    public function uniqueStrict(callable|string|null $key = null): static
+    public function uniqueStrict(callable|int|string|null $key = null): static
     {
         return $this->unique($key, true);
     }
@@ -1367,7 +1367,7 @@ trait EnumeratesValues
     /**
      * Get an operator checker callback.
      */
-    protected function operatorForWhere(callable|string|null $key, mixed $operator = null, mixed $value = null): callable
+    protected function operatorForWhere(callable|int|string|null $key, mixed $operator = null, mixed $value = null): callable
     {
         if ($this->useAsCallable($key)) {
             return $key;
@@ -1444,12 +1444,12 @@ trait EnumeratesValues
      * Group items from an array or a lazy source using the caller's collection factory.
      *
      * @param iterable<TKey, TValue> $items
-     * @param array<array-key, callable|string>|callable|string $groupBy
+     * @param array<array-key, callable|int|string>|callable|int|string $groupBy
      * @param Closure(array<array-key, mixed>=): Collection<array-key, mixed> $newCollection
      * @param null|list<array-key> $originalKeys
      * @return Collection<array-key, mixed>
      */
-    protected function groupItems(iterable $items, callable|array|string $groupBy, bool $preserveKeys, Closure $newCollection, ?array $originalKeys = null): Collection
+    protected function groupItems(iterable $items, callable|array|int|string $groupBy, bool $preserveKeys, Closure $newCollection, ?array $originalKeys = null): Collection
     {
         if (! $this->useAsCallable($groupBy) && is_array($groupBy)) {
             $nextGroups = $groupBy;

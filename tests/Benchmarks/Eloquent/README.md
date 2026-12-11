@@ -1,0 +1,49 @@
+# Eloquent benchmarks
+
+This developer-only harness times how Eloquent runs a query and builds models from its rows, how it gathers the keys of an eager load, and how it turns models into arrays and JSON: collections, their related models, resource collections and single models. It shows what a change to any of those costs or saves for each shape. It is not an application command or part of the PHPUnit suite.
+
+See [recorded measurements](results.md).
+
+Run from the components root on an idle machine:
+
+```shell
+php -d opcache.enable_cli=1 -d opcache.jit=disable tests/Benchmarks/Eloquent/benchmark.php
+php -d opcache.enable_cli=1 -d opcache.jit=disable tests/Benchmarks/Eloquent/benchmark.php --scenarios=collection-to-array-100,model-to-array --json
+```
+
+The script creates a temporary SQLite database with 10 authors and 200 chirps, the data of the public chirps workload, and removes it when it finishes. Models and rows are prepared once per scenario, before timing starts, so only the hydration, the key gathering or the conversion is timed. The `query-*` scenarios time whole queries.
+
+`--scenarios` accepts comma-separated names. `--samples` sets the number of timed samples (default 7) and `--sample-ms` their length (default 200); `--operations` fixes the loop count instead. The table shows nanoseconds per call (median, minimum and maximum of the samples) and the peak heap one call adds. `--json` prints the same figures as JSON.
+
+## Coverage
+
+| Scenarios | Purpose |
+|---|---|
+| `query-1`, `query-15`, `query-100`, `query-200` | A whole `get()` of that many chirps. Swoole's SQLite hook is off while they run: inside a coroutine it sends every row step to a thread pool, which would bury the framework's own cost |
+| `hydrate-1`, `hydrate-2`, `hydrate-15`, `hydrate-100`, `hydrate-1000` | `hydrate()` on one query builder for that many rows; one row is built on its own, as `find()` does |
+| `hydrate-listener-100` | The same for a model with a `retrieved` listener |
+| `relation-keys-15` to `relation-keys-10000` | The keys a `hasMany` eager load gathers from that many parents, each with its own integer key |
+| `relation-keys-string-15` to `relation-keys-string-10000` | The same with string keys |
+| `belongs-to-keys-15` to `belongs-to-keys-1000` | The foreign keys a `belongsTo` eager load gathers from that many children of ten parents, as a page of chirps gives |
+| `belongs-to-keys-distinct-100`, `belongs-to-keys-distinct-1000` | The same when every child has its own parent |
+| `belongs-to-keys-string-100`, `belongs-to-keys-string-distinct-1000` | String foreign keys, shared and one per child |
+| `collection-to-array-2`, `collection-to-array-15`, `collection-to-array-100` | `toArray()` on chirps that share ten eager-loaded authors, as a page of results does |
+| `collection-to-array-plain-100` | The same without relations |
+| `collection-to-array-casts-100` | 100 accounts with a hidden attribute, a `bool` and a `datetime` cast, and an accessor for a value that is not stored |
+| `collection-to-array-general-100` | The same accounts with a column that has an `array` cast |
+| `collection-to-array-merged-casts-100` | The same accounts, each with one cast its class does not have, as `withCasts()` and `withExists()` give every model of a query |
+| `collection-to-array-made-hidden-100` | The same accounts after `makeHidden()` on the collection |
+| `collection-to-array-zone-100` | The same accounts in a zone other than UTC, where every date takes the date parser |
+| `collection-to-array-refused-100` | The same accounts of a class that overrides a method the serialization shortcuts skip |
+| `collection-to-array-unshared-100` | Every chirp holds its own author instance, so nothing can be reused |
+| `collection-to-array-pivot-100` | 100 authors that each hold a pivot model, as a `belongsToMany` relation returns them |
+| `collection-to-array-hidden-pivot-100` | The same authors with the pivot hidden |
+| `collection-to-array-nested` | Ten authors, each with a collection of twenty chirps |
+| `collection-to-array-empty-children-100` | Every chirp holds an empty child collection |
+| `resource-collection-100` | `JsonResource::collection()` over resources that return their model's array |
+| `collection-json-15`, `collection-json-100` | `json_encode()` on the shared-author collections |
+| `model-to-array`, `model-to-array-plain` | One model on its own, with and without its author |
+
+## Comparing revisions
+
+Run the same script in independently installed baseline and modified worktrees with the same PHP build and settings. Start a new process for each run, alternate which worktree goes first, and compare the medians of at least five runs each. Check the single-model and single-row scenarios as well as the collection ones: work shared across a collection or a batch must not make a lone model slower.

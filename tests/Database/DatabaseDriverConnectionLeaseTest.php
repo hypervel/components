@@ -24,7 +24,11 @@ use LogicException;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Throwable;
+use WeakReference;
 
+use function gc_disable;
+use function gc_enable;
+use function gc_enabled;
 use function Hypervel\Coroutine\parallel;
 use function str_replace;
 
@@ -232,6 +236,27 @@ class DatabaseDriverConnectionLeaseTest extends TestCase
         $this->expectException(LogicException::class);
 
         $retained->physical();
+    }
+
+    public function testAnEndedConnectionIsFreedWithoutTheCycleCollector(): void
+    {
+        $garbageCollectionEnabled = gc_enabled();
+        gc_disable();
+
+        try {
+            [$reference] = parallel([static function (): WeakReference {
+                $connection = DB::connection('leased');
+                $connection->physical();
+
+                return WeakReference::create($connection);
+            }]);
+
+            $this->assertNull($reference->get());
+        } finally {
+            if ($garbageCollectionEnabled) {
+                gc_enable();
+            }
+        }
     }
 
     public function testReacquisitionListenerFailureDiscardsTheSlotAndKeepsTheOwnerUsable(): void

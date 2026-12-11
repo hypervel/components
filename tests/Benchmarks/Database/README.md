@@ -2,6 +2,8 @@
 
 This developer-only harness measures ordinary coroutine-owned database lifecycles: initial connection resolution, queries, transactions, and deferred pool cleanup. File-backed SQLite isolates framework CPU and allocation costs without network latency; it does not predict a database server's throughput. It uses the real pool and resolver with Testbench pooling enabled.
 
+See [recorded measurements](results.md).
+
 Run measurements on an idle machine. Run the same harness in independently installed baseline and modified worktrees, using the same dependency versions, PHP configuration and machine. Record each revision and any uncommitted changes with the reports. Alternate the order of baseline and modified runs to reduce ordering bias.
 
 ```shell
@@ -31,6 +33,14 @@ php -d opcache.enable_cli=1 -d opcache.jit=disable tests/Benchmarks/Database/ben
 ```
 
 `--http-url` replaces `--wait-us`. Compare the unchanged baseline with the current default and with `--transaction`; do not use `--release` when measuring the automatic boundary. The origin delays its response by 50 ms while the caller either retains or releases its database session. TLS and HTTP processing add cost, so keep these results separate from simulated-wait measurements.
+
+A cycle collector run walks everything its garbage can reach, so its cost depends on how much the worker holds. `--held-objects` keeps that many objects in the container for the whole run, as a `worker-array` cache or a large set of resolved services would:
+
+```shell
+php -d opcache.enable_cli=1 -d opcache.jit=disable tests/Benchmarks/Database/benchmark.php --samples=1 --concurrency=1 --queries=0 --held-objects=100000
+```
+
+Compare `gc_runs`, `gc_collected` and `gc_collector_seconds` between revisions.
 
 Each scenario warms the pool, then reports repeated samples. Collection runs only between samples, never within the measured request loop. Reports include CPU time, resolution/query/deferred-cleanup timing, peak heap and ending heap growth, GC runs/collected objects/roots/collector time, and pool ownership after completion. GC roots are sampled after each bounded batch; peak heap captures growth between collections. Memory figures describe the worker, not independent per-request peaks. Harness scheduling and measurement overhead are present in both versions.
 

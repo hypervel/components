@@ -286,7 +286,8 @@ class StartSession
     protected function saveSession(Request $request): void
     {
         if (! $request->isPrecognitive()) {
-            $this->manager->driver()->save();
+            // Unlike Laravel, the session the request holds is saved without asking the manager for it again.
+            ($request->hasSession() ? $request->session() : $this->manager->driver())->save();
         }
     }
 

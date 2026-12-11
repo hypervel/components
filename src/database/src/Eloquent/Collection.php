@@ -14,8 +14,10 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Collection as BaseCollection;
 use LogicException;
 use Override;
+use ReflectionMethod;
 use Stringable;
 
+use function array_all;
 use function array_diff;
 use function array_intersect;
 use function array_keys;
@@ -33,6 +35,7 @@ use function is_array;
 use function is_callable;
 use function is_null;
 use function is_string;
+use function is_subclass_of;
 use function key;
 use function method_exists;
 use function reset;
@@ -48,6 +51,13 @@ use function str_contains;
 class Collection extends BaseCollection implements QueueableCollection
 {
     use InteractsWithDictionary;
+
+    /**
+     * Whether each collection class inherits the methods its conversions do without when they convert the models together.
+     *
+     * @var array<class-string<self>, bool>
+     */
+    protected static array $defaultSerialization = [];
 
     /**
      * Find a model in the collection by key.
@@ -672,7 +682,7 @@ class Collection extends BaseCollection implements QueueableCollection
     /**
      * Return only unique items from the collection.
      *
-     * @param null|(callable(TModel, TKey): mixed)|string $key
+     * @param null|(callable(TModel, TKey): mixed)|int|string $key
      */
     #[Override]
     public function unique(mixed $key = null, bool $strict = false): static
@@ -831,6 +841,55 @@ class Collection extends BaseCollection implements QueueableCollection
     }
 
     /**
+     * Get the collection of items as a plain array.
+     *
+     * @return array<TKey, mixed>
+     */
+    #[Override]
+    public function toArray(): array
+    {
+        // Unlike Laravel, the models are converted within one serialization pass, so they share its work,
+        // and together where serializeModels() can, which saves each model its own toArray() call.
+        // One model has nothing to share a pass with. Its child collections start their own.
+        return count($this->items) < 2
+            ? parent::toArray()
+            : SerializationPass::run(fn (SerializationPass $pass): array => $this->serializeModels($pass) ?? parent::toArray());
+    }
+
+    /**
+     * Convert the object into something JSON serializable.
+     *
+     * @return array<TKey, mixed>
+     */
+    #[Override]
+    public function jsonSerialize(): array
+    {
+        // Unlike Laravel, this runs within a serialization pass, as toArray() does.
+        return count($this->items) < 2
+            ? parent::jsonSerialize()
+            : SerializationPass::run(fn (SerializationPass $pass): array => $this->serializeModels($pass) ?? parent::jsonSerialize());
+    }
+
+    /**
+     * Convert the models together, or return null when each has to convert itself.
+     *
+     * @return null|array<TKey, array<string, mixed>>
+     */
+    protected function serializeModels(SerializationPass $pass): ?array
+    {
+        // A collection converted while related models are converted ahead of their parents keeps Laravel's path,
+        // and so does a collection class that customizes a method that path runs the models through.
+        if ($pass->convertsRelatedModels || ! (static::$defaultSerialization[static::class] ??= array_all(
+            ['__construct', 'all', 'contains', 'getArrayableItems', 'map', 'newInstance', 'toBase', 'useAsCallable'],
+            static fn (string $method): bool => ! is_subclass_of((new ReflectionMethod(static::class, $method))->class, self::class),
+        ))) {
+            return null;
+        }
+
+        return Model::serializeModels($this->items, $pass);
+    }
+
+    /**
      * Get a dictionary keyed by primary keys.
      *
      * @param null|iterable<array-key, TModel> $items
@@ -866,7 +925,7 @@ class Collection extends BaseCollection implements QueueableCollection
      * @return BaseCollection<array-key, int>
      */
     #[Override]
-    public function countBy(callable|string|null $countBy = null): BaseCollection
+    public function countBy(callable|int|string|null $countBy = null): BaseCollection
     {
         return $this->toBase()->countBy($countBy);
     }
@@ -945,8 +1004,8 @@ class Collection extends BaseCollection implements QueueableCollection
      * @template TPluckValue
      * @template TPluckKey of array-key|Stringable
      *
-     * @param null|array<array-key, string>|(Closure(TModel): TPluckValue)|int|string $value
-     * @param null|array<array-key, string>|(Closure(TModel): TPluckKey)|int|string $key
+     * @param null|array<array-key, int|string>|(Closure(TModel): TPluckValue)|int|string $value
+     * @param null|array<array-key, int|string>|(Closure(TModel): TPluckKey)|int|string $key
      * @return BaseCollection<($key is Closure ? (TPluckKey is int ? int : string) : array-key), ($value is Closure ? TPluckValue : mixed)>
      */
     #[Override]
@@ -971,11 +1030,11 @@ class Collection extends BaseCollection implements QueueableCollection
     /**
      * Retrieve duplicate items from the collection.
      *
-     * @param null|(callable(TModel): mixed)|string $callback
+     * @param null|(callable(TModel): mixed)|int|string $callback
      * @return ($callback is null ? static : BaseCollection<array-key, mixed>)
      */
     #[Override]
-    public function duplicates(callable|string|null $callback = null, bool $strict = false): BaseCollection
+    public function duplicates(callable|int|string|null $callback = null, bool $strict = false): BaseCollection
     {
         if (! is_null($callback)) {
             return $this->toBase()->duplicates($callback, $strict);
@@ -987,11 +1046,11 @@ class Collection extends BaseCollection implements QueueableCollection
     /**
      * Retrieve duplicate items from the collection using strict comparison.
      *
-     * @param null|(callable(TModel): mixed)|string $callback
+     * @param null|(callable(TModel): mixed)|int|string $callback
      * @return ($callback is null ? static : BaseCollection<array-key, mixed>)
      */
     #[Override]
-    public function duplicatesStrict(callable|string|null $callback = null): BaseCollection
+    public function duplicatesStrict(callable|int|string|null $callback = null): BaseCollection
     {
         if (! is_null($callback)) {
             return $this->toBase()->duplicatesStrict($callback);
@@ -1173,5 +1232,14 @@ class Collection extends BaseCollection implements QueueableCollection
         }
 
         return $model->newModelQuery()->whereKey($modelKeys);
+    }
+
+    /**
+     * Flush all static state.
+     */
+    public static function flushState(): void
+    {
+        parent::flushState();
+        static::$defaultSerialization = [];
     }
 }

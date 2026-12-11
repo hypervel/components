@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Http\Resources\Json;
 
 use Countable;
+use Hypervel\Database\Eloquent\SerializationPass;
 use Hypervel\Http\JsonResponse;
 use Hypervel\Http\Request;
 use Hypervel\Http\Resources\CollectsResources;
@@ -100,11 +101,19 @@ class ResourceCollection extends JsonResource implements Countable, IteratorAggr
     #[Override]
     public function toArray(Request $request): array
     {
-        if ($this->collection->first() instanceof JsonResource) {
-            return $this->collection->map(fn ($resource) => $resource->resolve($request))->all();
-        }
+        $resolve = function () use ($request): array {
+            if ($this->collection->first() instanceof JsonResource) {
+                return $this->collection->map(fn ($resource) => $resource->resolve($request))->all();
+            }
 
-        return $this->collection->map(fn ($resource) => $resource->toArray($request))->all();
+            return $this->collection->map(fn ($resource) => $resource->toArray($request))->all();
+        };
+
+        // Unlike Laravel, the resources are resolved within one serialization pass, so the ones that
+        // return their model's own array share its work as a collection of those models would.
+        // Known difference: a related model that several of them share is converted once, so a resource
+        // that changes it for some items only, such as with makeHidden(), is not followed.
+        return $this->collection->count() < 2 ? $resolve() : SerializationPass::run($resolve);
     }
 
     /**

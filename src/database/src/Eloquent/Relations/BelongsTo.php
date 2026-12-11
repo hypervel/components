@@ -14,7 +14,9 @@ use Hypervel\Database\Eloquent\Relations\Concerns\SupportsDefaultModels;
 use function array_unique;
 use function array_values;
 use function Hypervel\Support\enum_value;
+use function is_int;
 use function is_null;
+use function is_string;
 use function sort;
 
 /**
@@ -116,19 +118,39 @@ class BelongsTo extends Relation
     protected function getEagerModelKeys(array $models): array
     {
         $keys = [];
+        $integers = $strings = true;
 
         // First we need to gather all of the keys from the parent models so we know what
         // to query for via the eager loading query. We will add them to an array then
         // execute a "where in" statement to gather up all of those related records.
         foreach ($models as $model) {
-            if (! is_null($value = $this->getForeignKeyFrom($model))) {
+            if (is_null($value = $this->getForeignKeyFrom($model))) {
+                continue;
+            }
+
+            // Unlike Laravel, keys that are all integers or all strings are deduplicated as they are
+            // gathered, so only the distinct keys are sorted. Any other mix takes Laravel's steps.
+            // The keys are the same; their order can differ only for strings PHP cannot order
+            // consistently, such as '9', '10' and '5a', where Laravel's order follows the models.
+            if ($integers && is_int($value)) {
+                $strings = false;
+                $keys[$value] = $value;
+            } elseif ($strings && is_string($value)) {
+                $integers = false;
+                $keys[$value] = $value;
+            } else {
+                if ($integers || $strings) {
+                    $keys = array_values($keys);
+                    $integers = $strings = false;
+                }
+
                 $keys[] = $value;
             }
         }
 
         sort($keys);
 
-        return array_values(array_unique($keys));
+        return $integers || $strings ? $keys : array_values(array_unique($keys));
     }
 
     public function initRelation(array $models, string $relation): array

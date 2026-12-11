@@ -6,11 +6,14 @@ namespace Hypervel\Tests\Integration\Database\Eloquent;
 
 use Closure;
 use Hypervel\Coroutine\WaitGroup;
+use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\SerializationPass;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Engine\Channel;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tests\Integration\Database\DatabaseTestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
 use function Hypervel\Coroutine\go;
@@ -465,8 +468,14 @@ class ModelCoroutineSafetyTest extends DatabaseTestCase
         }
     }
 
-    public function testSerializingTheSameModelInOverlappingCoroutinesKeepsBothRelationTrees(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testSerializingTheSameModelInOverlappingCoroutinesKeepsBothRelationTrees(bool $copyContext): void
     {
+        // The test's coroutine has a recursion guard of its own before the others start. A plain
+        // conversion would not give it one: a model without loaded relations is not guarded.
+        (new RecursionTestModel)->runRecursionGuard(static fn () => null);
+
         $model = new class extends Model {
             public ?Closure $onSerialize = null;
 
@@ -499,10 +508,58 @@ class ModelCoroutineSafetyTest extends DatabaseTestCase
                     $resume->push(true);
                 }
             },
-        ]);
+        ], copyContext: $copyContext);
 
         $expected = ['id' => 5, 'self' => ['id' => 5]];
         $this->assertSame([$expected, $expected], $results);
+    }
+
+    public function testSerializationPassesStayInTheirCoroutine(): void
+    {
+        $convert = static function (): array {
+            $passes = [];
+            $children = [];
+            $model = static function () use (&$passes, &$children): PassObservingModel {
+                $model = new PassObservingModel;
+                $model->whenSerialized = static function () use (&$passes, &$children): void {
+                    $passes[] = SerializationPass::current();
+                    $children[] = parallel([static fn () => SerializationPass::current()], copyContext: true)[0];
+                    usleep(10000);
+                };
+
+                return $model;
+            };
+
+            (new Collection([$model(), $model()]))->toArray();
+
+            return [$passes, $children];
+        };
+
+        [[$first, $firstChildren], [$second, $secondChildren], $outside] = parallel([
+            $convert,
+            $convert,
+            static function (): ?SerializationPass {
+                // The other two coroutines are in the middle of their conversions now.
+                usleep(5000);
+                $pass = null;
+                $model = new PassObservingModel;
+                $model->whenSerialized = static function () use (&$pass): void {
+                    $pass = SerializationPass::current();
+                };
+                $model->toArray();
+
+                return $pass;
+            },
+        ]);
+
+        $this->assertInstanceOf(SerializationPass::class, $first[0]);
+        $this->assertSame($first[0], $first[1]);
+        $this->assertInstanceOf(SerializationPass::class, $second[0]);
+        $this->assertSame($second[0], $second[1]);
+        $this->assertNotSame($first[0], $second[0]);
+        $this->assertSame([null, null], $firstChildren);
+        $this->assertSame([null, null], $secondChildren);
+        $this->assertNull($outside);
     }
 
     public function testWithoutRecursionIsCoroutineIsolated(): void
@@ -623,6 +680,18 @@ class CoroutineTestUser extends Model
     protected array $fillable = ['name', 'email'];
 
     public static array $eventLog = [];
+}
+
+class PassObservingModel extends Model
+{
+    public ?Closure $whenSerialized = null;
+
+    public function attributesToArray(): array
+    {
+        $this->whenSerialized?->__invoke();
+
+        return parent::attributesToArray();
+    }
 }
 
 class RecursionTestModel extends Model

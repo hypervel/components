@@ -28,3 +28,14 @@ assertType(CarbonImmutable::class, $date->subMinutes());
 assertType(CarbonImmutable::class, $date->subMinutes(1.5));
 assertType(CarbonImmutable::class, $date->subSeconds());
 assertType(CarbonImmutable::class, $date->subSeconds(1.5));
+
+final class ApplicationDate extends CarbonImmutable
+{
+}
+
+$applicationDate = ApplicationDate::parse('2026-08-24 12:34:56.123456');
+
+assertType(ApplicationDate::class, $applicationDate->addDay());
+assertType(ApplicationDate::class, $applicationDate->addMonths(2, anchorDay: 31));
+assertType(ApplicationDate::class, $applicationDate->ceilSecond());
+assertType(ApplicationDate::class, $applicationDate->subSeconds(1.5));
