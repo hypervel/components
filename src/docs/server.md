@@ -126,6 +126,7 @@ The default `config/server.php` file reads the following environment variables:
 | `SERVER_MAX_REQUESTS`                 | `100000`           | Maximum requests a worker handles before recycling (`0` disables it).     |
 | `SERVER_MAX_WAIT_TIME`                | `3`                | Seconds a stopping or recycled worker has to finish (`max_wait_time`).    |
 | `SERVER_HTTP_COMPRESSION`             | `false`            | Enables Swoole's built-in HTTP response compression.                      |
+| `SERVER_HTTP_COMPRESSION_LEVEL`       | `1`                | Compression level from `1` to `9` (`http_compression_level`).             |
 
 </div>
 
@@ -180,6 +181,8 @@ If clients connect directly to your Hypervel server without a reverse proxy, you
 ```ini
 SERVER_HTTP_COMPRESSION=true
 ```
+
+Compression uses CPU in the worker for every response. The `SERVER_HTTP_COMPRESSION_LEVEL` environment variable sets the level from `1` to `9`. Higher levels make responses slightly smaller but take more CPU, so the default of `1` is usually the best choice.
 
 <a name="multiple-servers"></a>
 ### Multiple Servers
