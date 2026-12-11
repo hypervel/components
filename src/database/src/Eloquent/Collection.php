@@ -14,8 +14,10 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Collection as BaseCollection;
 use LogicException;
 use Override;
+use ReflectionMethod;
 use Stringable;
 
+use function array_all;
 use function array_diff;
 use function array_intersect;
 use function array_keys;
@@ -33,6 +35,7 @@ use function is_array;
 use function is_callable;
 use function is_null;
 use function is_string;
+use function is_subclass_of;
 use function key;
 use function method_exists;
 use function reset;
@@ -48,6 +51,13 @@ use function str_contains;
 class Collection extends BaseCollection implements QueueableCollection
 {
     use InteractsWithDictionary;
+
+    /**
+     * Whether each collection class inherits the methods its conversions do without when they convert the models together.
+     *
+     * @var array<class-string<self>, bool>
+     */
+    protected static array $defaultSerialization = [];
 
     /**
      * Find a model in the collection by key.
@@ -838,11 +848,12 @@ class Collection extends BaseCollection implements QueueableCollection
     #[Override]
     public function toArray(): array
     {
-        // Unlike Laravel, the models are converted within one serialization pass, so they share its work.
+        // Unlike Laravel, the models are converted within one serialization pass, so they share its work,
+        // and together where serializeModels() can, which saves each model its own toArray() call.
         // One model has nothing to share a pass with. Its child collections start their own.
         return count($this->items) < 2
             ? parent::toArray()
-            : SerializationPass::run(fn () => parent::toArray());
+            : SerializationPass::run(fn (SerializationPass $pass): array => $this->serializeModels($pass) ?? parent::toArray());
     }
 
     /**
@@ -856,7 +867,26 @@ class Collection extends BaseCollection implements QueueableCollection
         // Unlike Laravel, this runs within a serialization pass, as toArray() does.
         return count($this->items) < 2
             ? parent::jsonSerialize()
-            : SerializationPass::run(fn () => parent::jsonSerialize());
+            : SerializationPass::run(fn (SerializationPass $pass): array => $this->serializeModels($pass) ?? parent::jsonSerialize());
+    }
+
+    /**
+     * Convert the models together, or return null when each has to convert itself.
+     *
+     * @return null|array<TKey, array<string, mixed>>
+     */
+    protected function serializeModels(SerializationPass $pass): ?array
+    {
+        // A collection converted while related models are converted ahead of their parents keeps Laravel's path,
+        // and so does a collection class that customizes a method that path runs the models through.
+        if ($pass->convertsRelatedModels || ! (static::$defaultSerialization[static::class] ??= array_all(
+            ['__construct', 'all', 'contains', 'getArrayableItems', 'map', 'newInstance', 'toBase', 'useAsCallable'],
+            static fn (string $method): bool => ! is_subclass_of((new ReflectionMethod(static::class, $method))->class, self::class),
+        ))) {
+            return null;
+        }
+
+        return Model::serializeModels($this->items, $pass);
     }
 
     /**
@@ -1202,5 +1232,14 @@ class Collection extends BaseCollection implements QueueableCollection
         }
 
         return $model->newModelQuery()->whereKey($modelKeys);
+    }
+
+    /**
+     * Flush all static state.
+     */
+    public static function flushState(): void
+    {
+        parent::flushState();
+        static::$defaultSerialization = [];
     }
 }

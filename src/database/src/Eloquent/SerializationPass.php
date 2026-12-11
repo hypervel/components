@@ -55,6 +55,14 @@ class SerializationPass implements NonCopyableContext
     public WeakMap $related;
 
     /**
+     * Whether related models are being converted ahead of their parents.
+     *
+     * A collection converted from inside that leaves each model to convert itself. The parents are not
+     * guarded yet, so a related model that converts them would otherwise be converted again without end.
+     */
+    public bool $convertsRelatedModels = false;
+
+    /**
      * The number of passes running in this worker.
      *
      * This is only a hint that lets a model converted outside any pass skip the context lookup;
@@ -80,24 +88,24 @@ class SerializationPass implements NonCopyableContext
     }
 
     /**
-     * Run the callback within the current coroutine's pass, starting one when none is running.
+     * Run the callback with the current coroutine's pass, starting one when none is running.
      *
      * @template TReturn
      *
-     * @param callable(): TReturn $callback
+     * @param callable(self): TReturn $callback
      * @return TReturn
      */
     public static function run(callable $callback): mixed
     {
-        if (self::current() !== null) {
-            return $callback();
+        if (($pass = self::current()) !== null) {
+            return $callback($pass);
         }
 
-        CoroutineContext::set(self::CONTEXT_KEY, new self);
+        CoroutineContext::set(self::CONTEXT_KEY, $pass = new self);
         ++self::$running;
 
         try {
-            return $callback();
+            return $callback($pass);
         } finally {
             --self::$running;
             CoroutineContext::forget(self::CONTEXT_KEY);

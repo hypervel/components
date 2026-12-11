@@ -506,15 +506,17 @@ trait HasAttributes
                 && static::inheritsModelMethods(['serializesStoredDatesDirectly'])
                 && $model->usesDefaultDateFormatResolution(),
             inheritsConnectionName: static::inheritsModelMethods(['getConnectionName']),
+            inheritsAttributesToArray: static::inheritsModelMethods(['attributesToArray']),
         );
     }
 
     /**
      * Convert the model's attributes to an array with its class's serialization plan.
      *
+     * @param null|SerializationPass $pass the pass the caller runs in, when it has it at hand
      * @return array<string, mixed>
      */
-    protected function plannedAttributesToArray(SerializationPlan $plan): array
+    protected function plannedAttributesToArray(SerializationPlan $plan, ?SerializationPass $pass = null): array
     {
         // The plan's keys follow from the casts, so a model whose casts were changed gets the plan for those.
         // Every other setting a model can change is read from the model below.
@@ -545,7 +547,7 @@ trait HasAttributes
         }
 
         if ($plan->dates !== []) {
-            $pass = SerializationPass::current();
+            $pass ??= SerializationPass::current();
             $ignoresTimestamps = null;
             // serializesStoredDatesDirectly() decides this. For a class that leaves the decision to the
             // answers a pass holds, they are read here by that method's rule, so keep the two in step.

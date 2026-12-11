@@ -114,6 +114,7 @@ class SerializationPlan
      * @param bool $defaultDateSerialization whether the class inherits the methods that parse and serialize a date
      * @param bool $sharesDateFormats whether the answers a pass holds decide if the class serializes stored dates directly
      * @param bool $inheritsConnectionName whether a connection name held as a string can be read without getConnectionName()
+     * @param bool $inheritsAttributesToArray whether the plan can convert a model without calling attributesToArray()
      */
     public function __construct(
         array $casts,
@@ -130,6 +131,7 @@ class SerializationPlan
         public readonly bool $defaultDateSerialization,
         public readonly bool $sharesDateFormats,
         public readonly bool $inheritsConnectionName,
+        public readonly bool $inheritsAttributesToArray,
     ) {
         $this->hiddenKeys = array_flip($hidden);
         $this->visibleKeys = array_flip($visible);

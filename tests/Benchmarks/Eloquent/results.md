@@ -1,6 +1,6 @@
 # Eloquent measurements
 
-Five changes are measured here: one serialization pass per collection, a shorter per-row loop when the rows of a query are hydrated, relation keys gathered in one loop, `belongsTo` keys deduplicated as they are gathered, and a serialization plan per model class.
+Six changes are measured here: one serialization pass per collection, a shorter per-row loop when the rows of a query are hydrated, relation keys gathered in one loop, `belongsTo` keys deduplicated as they are gathered, a serialization plan per model class, and collections that convert their models together.
 
 ## Serialization pass
 
@@ -266,3 +266,73 @@ Measured on their own, per model in a collection of 100 accounts (median of five
 | | 2 | 5.95 ms (5.88–6.03) | 5.54 ms (5.54–5.58) | −6.9% |
 
 In the first run the last trial of the after image came out low (674.7 requests per second against 715.0 and 715.9), so that run's ranges overlap. In the second run, which ran the after image first, every trial after is better than every trial before on all four figures.
+
+## Collection conversion
+
+A collection that converts its models together, related models first, turns into an array 10% to 36% faster than through the plan alone. The public chirps workload goes from 724 to 756 requests per second. Models a collection leaves to convert themselves are no slower.
+
+### What changed
+
+- `Eloquent\Collection::toArray()` and `jsonSerialize()` hand their models to `Model::serializeModels()`, which converts them in one loop when they are all of one class that inherits the methods the loop does without. A model then needs no `toArray()` call, no recursion guard, and no lookup of its class's plan or of the pass.
+- Related models are converted first, one relation at a time and by the same loop, so two classes no longer take turns through the same code. Only related models without loaded relations of their own are converted ahead. One look at the first model sends any other collection, such as the parents of child collections, back to converting each model on its own.
+- A model is converted without the guard only when each of its loaded relations is null, already converted, or left out of its array. Any other model converts itself as before.
+- A collection converted from inside the first step converts each model on its own, where every parent is guarded. Without that, a related model whose attribute code converts a collection of its parents was converted again without end.
+- A collection class that overrides a method the inherited conversions run the models through keeps those conversions.
+
+### Method
+
+- Before: components `3c0ea5130`.
+- After: the same code with the changes above.
+- Micro: the method above, on PHP 8.5.13, which replaced 8.4.28 as the machine's `php` between the section above and this one. Both revisions ran on it, with five processes per revision, and seven for the six rows that came out under 5% or with overlapping ranges.
+- Request level: as above, with one worker and one run per side. Figures are the median of the run's three trials, with the lowest and highest trial.
+
+### Results
+
+#### Micro
+
+Microseconds per conversion. Bytes are the peak heap one conversion adds.
+
+| Scenario | Before | After | Change | Range before / after | Bytes before → after |
+| --- | ---: | ---: | ---: | --- | --- |
+| `collection-to-array-2` | 16.17 | 12.13 | −25.0% | 15.82–16.84 / 12.03–12.62 | 5,648 → 5,384 |
+| `collection-to-array-15` | 68.7 | 47.8 | −30.5% | 67.8–70.2 / 46.7–49.3 | 16,536 → 16,752 |
+| `collection-to-array-100` | 277.1 | 201.1 | −27.4% | 269.5–285.3 / 193.5–202.5 | 62,496 → 60,472 |
+| `collection-to-array-plain-100` | 132.6 | 102.9 | −22.3% | 130.9–134.0 / 102.0–106.7 | 55,896 → 52,856 |
+| `collection-to-array-casts-100` | 182.9 | 147.5 | −19.4% | 182.0–192.0 / 144.9–153.9 | 61,496 → 58,456 |
+| `collection-to-array-general-100` | 360.9 | 323.9 | −10.3% | 357.7–364.3 / 318.4–343.6 | 109,400 → 106,360 |
+| `collection-to-array-merged-casts-100` | 207.5 | 176.6 | −14.9% | 203.8–212.5 / 170.2–177.6 | 61,496 → 58,456 |
+| `collection-to-array-made-hidden-100` | 192.3 | 157.5 | −18.1% | 188.2–195.7 / 156.8–159.2 | 61,872 → 58,832 |
+| `collection-to-array-unshared-100` | 503.4 | 324.6 | −35.5% | 491.8–520.6 / 318.8–326.3 | 113,968 → 127,048 |
+| `collection-to-array-pivot-100` | 394.5 | 265.4 | −32.7% | 390.8–397.5 / 261.4–271.1 | 65,168 → 78,248 |
+| `collection-to-array-hidden-pivot-100` | 213.8 | 159.5 | −25.4% | 212.8–219.0 / 157.1–163.7 | 56,656 → 53,240 |
+| `collection-to-array-nested` | 325.4 | 264.4 | −18.7% | 318.6–332.9 / 255.9–269.3 | 113,984 → 113,168 |
+| `collection-json-15` | 73.4 | 56.6 | −22.9% | 71.8–75.7 / 55.4–57.1 | 16,672 → 16,752 |
+| `collection-json-100` | 322.9 | 250.3 | −22.5% | 320.8–331.6 / 244.2–259.6 | 84,968 → 84,968 |
+| `collection-to-array-zone-100` | 2,130.3 | 2,051.3 | −3.7% | 2,087.8–2,168.1 / 1,992.6–2,133.0 | 193,656 → 190,616 |
+| `collection-to-array-refused-100` | 417.2 | 405.5 | −2.8% | 391.3–443.9 / 386.8–425.2 | 62,032 → 62,064 |
+| `collection-to-array-empty-children-100` | 372.2 | 377.7 | +1.5% | 365.8–390.2 / 367.7–389.5 | 78,944 → 78,976 |
+| `resource-collection-100` | 483.4 | 481.2 | −0.5% | 463.7–552.3 / 467.7–512.0 | 96,512 → 96,512 |
+| `model-to-array` | 8.48 | 8.38 | −1.2% | 8.28–9.04 / 8.10–8.48 | 2,104 → 2,104 |
+| `model-to-array-plain` | 2.76 | 2.73 | −1.1% | 2.69–2.95 / 2.71–2.82 | 536 → 536 |
+
+The first fourteen rows are outside their spread. The last six, from seven processes each, are inside it, and they are the cases the change does not serve: dates that all take the parser, a class that overrides a method the loop does without, parents of child collections, resources (each converts its own model), and a model on its own. Over five processes the same six rows ranged from −1.4% to +4.1%, with overlapping ranges.
+
+`collection-to-array-unshared-100` and `collection-to-array-pivot-100` add 13 KB to the peak: the related models gathered for a relation and their arrays are held in two short lists until the arrays are in the pass.
+
+Measured on their own, per model in a collection of 100 (median of five processes each):
+
+- Converting the related models by the same loop, in place of each one's own `toArray()`: 3.40 → 3.06 µs for a chirp with its own author, and 5.57 → 4.99 µs with an author and an account. Level elsewhere.
+- The guard as one method that `toArray()` and the loop share costs nothing against the guard written out in `toArray()`: 4.34 against 4.43 µs for a model with a child collection, 8.06 against 8.26 µs for a model converted on its own.
+- A model that hides a loaded relation, as `$hidden = ['pivot']` does, has to count as converted for that relation. Before it did, each such model failed the loop's check after the loop had skipped its pivot, and ran 6% slower than before the change (2.14 → 2.27 µs). With it: 1.53 µs.
+- Not kept: deciding per model, inside `Model::toArray()`, whether the guard can be skipped. Every model with relations pays for that check, and a parent of a child collection can never pass it: +3% to +5% in four runs of five.
+
+#### Request level
+
+| | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Requests per second at capacity | 724.0 (720.0–734.2) | 756.0 (748.8–756.7) | +4.4% |
+| Application CPU per request at capacity | 1.381 ms (1.361–1.388) | 1.322 ms (1.321–1.334) | −4.3% |
+| Application CPU per request at 50 requests per second | 1.718 ms (1.701–1.755) | 1.629 ms (1.626–1.680) | −5.2% |
+| p95 at 50 requests per second | 5.34 ms (4.98–5.67) | 5.34 ms (5.19–5.51) | level |
+
+Every trial after is better than every trial before on the first three figures.

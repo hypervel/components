@@ -6,6 +6,7 @@ declare(strict_types=1);
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
+use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Database\Schema\Blueprint;
@@ -120,6 +121,21 @@ try {
                 $change($collection);
             }
         }
+
+        for ($index = 0; $index < $operations; ++$index) {
+            $collection->toArray();
+        }
+    };
+
+    // Authors as a belongsToMany relation returns them: each holds a pivot model of its own.
+    $pivots = static fn (bool $hidden): Closure => static function (int $operations) use (&$fixtures, $hidden): void {
+        $collection = $fixtures['pivots' . ($hidden ? '-hidden' : '')] ??= Author::hydrate(array_map(
+            static fn (int $id): array => ['id' => $id, 'username' => "author{$id}", 'created_at' => '2026-01-01 00:00:00', 'updated_at' => '2026-01-01 00:00:00'],
+            range(1, 100),
+        ))->each(static function (Author $author) use ($hidden): void {
+            $author->setRelation('pivot', Pivot::fromRawAttributes(new Chirp, ['chirp_id' => 1, 'author_id' => $author->id], 'author_chirp', true));
+            $author->setHidden($hidden ? ['pivot'] : []);
+        });
 
         for ($index = 0; $index < $operations; ++$index) {
             $collection->toArray();
@@ -255,6 +271,9 @@ try {
                 $collection->toArray();
             }
         },
+        'collection-to-array-pivot-100' => $pivots(hidden: false),
+        // The pivot is left out of the array, as `$hidden = ['pivot']` on the model leaves it.
+        'collection-to-array-hidden-pivot-100' => $pivots(hidden: true),
         // Ten authors, each with a collection of twenty chirps.
         'collection-to-array-nested' => static function (int $operations) use (&$fixtures): void {
             $collection = $fixtures['nested'] ??= Author::query()->with('chirps')->get();

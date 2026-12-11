@@ -36,6 +36,8 @@ The script creates a temporary SQLite database with 10 authors and 200 chirps, t
 | `collection-to-array-zone-100` | The same accounts in a zone other than UTC, where every date takes the date parser |
 | `collection-to-array-refused-100` | The same accounts of a class that overrides a method the serialization shortcuts skip |
 | `collection-to-array-unshared-100` | Every chirp holds its own author instance, so nothing can be reused |
+| `collection-to-array-pivot-100` | 100 authors that each hold a pivot model, as a `belongsToMany` relation returns them |
+| `collection-to-array-hidden-pivot-100` | The same authors with the pivot hidden |
 | `collection-to-array-nested` | Ten authors, each with a collection of twenty chirps |
 | `collection-to-array-empty-children-100` | Every chirp holds an empty child collection |
 | `resource-collection-100` | `JsonResource::collection()` over resources that return their model's array |

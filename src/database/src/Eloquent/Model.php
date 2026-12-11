@@ -69,6 +69,7 @@ use function array_filter;
 use function array_flip;
 use function array_intersect_key;
 use function array_key_exists;
+use function array_key_first;
 use function array_keys;
 use function array_map;
 use function array_merge;
@@ -96,6 +97,7 @@ use function json_encode;
 use function method_exists;
 use function preg_match;
 use function preg_replace;
+use function spl_object_id;
 use function sprintf;
 use function str_contains;
 use function str_replace;
@@ -407,6 +409,13 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * @var array<class-string, bool>
      */
     protected static array $defaultRelationSerialization = [];
+
+    /**
+     * Whether each class inherits the methods a collection of its models does without when it converts them together.
+     *
+     * @var array<class-string, bool>
+     */
+    protected static array $defaultCollectionSerialization = [];
 
     /**
      * Cache of whether class attributes override inherited properties.
@@ -2395,8 +2404,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function toArray(): array
     {
-        $attributes = null;
-
         // Unlike Laravel, a model with no loaded relations converts its attributes without the recursion guard, for
         // speed: the guard is a large part of converting a plain model, and nothing leads back to such a model.
         // When converting the attributes loads no relation either, there is nothing else to convert.
@@ -2409,17 +2416,24 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             ]))) {
             $attributes = $this->attributesToArray();
 
-            if ($this->relations === []) {
-                // Numeric column names are renumbered here too, as merging in the relations does below.
-                return array_merge($attributes, []);
-            }
-
-            $guards = true;
-        } else {
-            $guards = static::$defaultRecursionGuards[static::class] ??= static::inheritsModelMethods(self::RECURSION_GUARD_METHODS);
+            // Numeric column names are renumbered here too, as merging in the relations does.
+            return $this->relations === [] ? array_merge($attributes, []) : $this->toArrayWithoutRecursion($attributes);
         }
 
-        if (! $guards) {
+        return $this->toArrayWithoutRecursion();
+    }
+
+    /**
+     * Convert the model instance to an array under the recursion guard.
+     *
+     * @param null|array<string, mixed> $attributes the model's attributes, when the caller has converted them
+     * @return array<string, mixed>
+     */
+    private function toArrayWithoutRecursion(?array $attributes = null): array
+    {
+        // A caller that hands in the attributes has checked the guard's methods with its own.
+        if ($attributes === null
+            && ! (static::$defaultRecursionGuards[static::class] ??= static::inheritsModelMethods(self::RECURSION_GUARD_METHODS))) {
             return $this->withoutRecursion(
                 fn () => array_merge($this->attributesToArray(), $this->relationsToArray()),
                 fn () => $this->attributesToArray(),
@@ -2436,7 +2450,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             return $stack[__METHOD__] ?? static::setRecursiveCallValue($this, __METHOD__, $this->attributesToArray());
         }
 
-        // Attributes converted above are kept for a nested call. Otherwise the entry stays null until one needs them.
+        // Attributes handed in are kept for a nested call. Otherwise the entry stays null until one needs them.
         $stack[__METHOD__] = $attributes;
         $cache[$this] = $stack;
 
@@ -2453,6 +2467,137 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
                 $cache[$this] = $stack;
             }
         }
+    }
+
+    /**
+     * Convert the models of one collection together, or return null when each has to convert itself.
+     *
+     * @internal
+     *
+     * @param non-empty-array<array-key, mixed> $models
+     * @return null|array<array-key, array<string, mixed>>
+     */
+    public static function serializeModels(array $models, SerializationPass $pass): ?array
+    {
+        $first = $models[array_key_first($models)];
+
+        if (! $first instanceof self) {
+            return null;
+        }
+
+        $class = $first::class;
+
+        // Unlike Laravel, a collection converts its models in the loops below, for speed: a model then needs no
+        // toArray() call, no recursion guard and no lookup of its own for what the collection knows. A class
+        // that customizes a method this does without keeps converting each model on its own.
+        if (! (static::$defaultCollectionSerialization[$class] ??= $first::inheritsModelMethods([
+            ...self::RECURSION_GUARD_METHODS, 'toArray', 'jsonSerialize', 'relationsToArray', 'getArrayableRelations',
+            'getArrayableItems', 'getHidden', 'getVisible',
+        ]))) {
+            return null;
+        }
+
+        // Only related models without relations of their own are converted ahead of their parents. One look
+        // at the first model sends every other shape, such as the parents of child collections, back.
+        foreach ($first->relations as $related) {
+            if ($related !== null && ! ($related instanceof self && $related->relations === [])) {
+                return null;
+            }
+        }
+
+        foreach ($models as $model) {
+            if (! $model instanceof self || $model::class !== $class) {
+                return null;
+            }
+        }
+
+        // Related models are converted first, one relation at a time and by these same loops. Converted inside
+        // their parents, two classes take turns through the same code, which PHP runs slower than one at a time.
+        // Known difference: a related model is converted before its parent and not inside it. An accessor on
+        // it that converts that parent gets the parent with its relations, where the guard would cut them.
+        foreach ($first->relations as $name => $unused) {
+            $relatedModels = [];
+
+            foreach ($models as $model) {
+                $related = $model->relations[$name] ?? null;
+
+                if ($related === null) {
+                    continue;
+                }
+
+                // A relation the model leaves out of its array is not converted. Most models hide nothing,
+                // which is checked here to save them the call.
+                if (($model->hidden !== [] || $model->visible !== []) && $model->hidesRelation($name)) {
+                    continue;
+                }
+
+                // The walk stops at the first model that holds anything else or shares its related model:
+                // walking every parent of a few shared models costs more than it saves. The models gathered
+                // stay alive below, so their object ids tell them apart.
+                if (! $related instanceof self || $related->relations !== [] || isset($pass->related[$related])
+                    || isset($relatedModels[$id = spl_object_id($related)])) {
+                    break;
+                }
+
+                $relatedModels[$id] = $related;
+            }
+
+            if ($relatedModels === []) {
+                continue;
+            }
+
+            $pass->convertsRelatedModels = true;
+
+            try {
+                $arrays = static::serializeModels($relatedModels, $pass);
+
+                foreach ($relatedModels as $id => $related) {
+                    $pass->related[$related] = $arrays === null ? $related->toArray() : $arrays[$id];
+                }
+            } finally {
+                $pass->convertsRelatedModels = false;
+            }
+        }
+
+        $plan = static::$serializationPlans[$class] ?? $first::compileSerializationPlan();
+        $planned = $plan !== false && $plan->inheritsAttributesToArray;
+        $converted = [];
+
+        foreach ($models as $key => $model) {
+            // A model whose loaded relations are all converted already, or left out of its array, has nothing
+            // left that leads back to it, so it needs no guard. Any other model converts itself.
+            // Known difference: an accessor that converts, through something other than a loaded relation, a model
+            // that holds this one gets this one with its relations, where the guard would cut them.
+            foreach ($model->relations as $name => $related) {
+                if ($related !== null
+                    && ! ($related instanceof self && $related->relations === [] && isset($pass->related[$related]))
+                    && ! $model->hidesRelation($name)) {
+                    $converted[$key] = $model->toArray();
+
+                    continue 2;
+                }
+            }
+
+            $relations = $model->relations;
+            $attributes = $planned ? $model->plannedAttributesToArray($plan, $pass) : $model->attributesToArray();
+
+            // A model that gained or lost a relation while its attributes were converted is guarded, as in toArray().
+            $converted[$key] = $model->relations === $relations
+                ? array_merge($attributes, $relations === [] ? [] : $model->relationsToArray())
+                : $model->toArrayWithoutRecursion($attributes);
+        }
+
+        return $converted;
+    }
+
+    /**
+     * Determine whether the model leaves the given relation out of its array, by the rule of getArrayableItems().
+     */
+    private function hidesRelation(int|string $name): bool
+    {
+        // PHP keeps a numeric relation name as an integer key.
+        return in_array((string) $name, $this->hidden, true)
+            || ($this->visible !== [] && ! in_array((string) $name, $this->visible, true));
     }
 
     /**
@@ -3338,6 +3483,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$defaultEventFiring = [];
         static::$defaultRecursionGuards = [];
         static::$defaultRelationSerialization = [];
+        static::$defaultCollectionSerialization = [];
         static::$classAttributes = [];
         static::$classAttributeOverrides = [];
         static::$classPropertyDeclarers = [];
