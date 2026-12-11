@@ -29,7 +29,6 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function array_replace;
-use function curl_getinfo;
 use function curl_multi_add_handle;
 use function curl_multi_exec;
 use function curl_multi_info_read;
@@ -120,11 +119,10 @@ class CurlStreamingBody implements StreamInterface
                 $this->advance();
                 $response = $this->easy?->response;
 
-                $status = $response?->getStatusCode();
-                if ($status >= 200 || $status === 101) {
+                if ($response !== null) {
                     // libcurl may discard a 417 body, in which case Guzzle removes its content headers at completion.
                     $waitForBody = $negotiatesAuth
-                        || ($status === 417 && stripos($this->request->getHeaderLine('Expect'), '100-continue') !== false);
+                        || ($response->getStatusCode() === 417 && stripos($this->request->getHeaderLine('Expect'), '100-continue') !== false);
                     if (! $waitForBody || ! $this->buffer->eof()) {
                         break;
                     }
@@ -269,7 +267,14 @@ class CurlStreamingBody implements StreamInterface
      */
     protected function advance(): void
     {
-        $result = curl_multi_exec($this->connection->handle, $running);
+        try {
+            $result = curl_multi_exec($this->connection->handle, $running);
+        } catch (Throwable $exception) {
+            // A raw cURL callback threw; release() must discard the handle because PHP skipped its callbacks.
+            $this->easy->interrupted = true;
+
+            throw $exception;
+        }
 
         if ($result !== CURLM_OK) {
             throw new RuntimeException('Unable to read the streaming response: ' . curl_multi_strerror($result));
@@ -424,8 +429,7 @@ class CurlStreamingBody implements StreamInterface
             $handlerStats = $stats?->getHandlerStats() ?? [];
 
             if ($this->easy !== null) {
-                $handlerStats = curl_getinfo($this->easy->handle);
-                $handlerStats['appconnect_time'] = curl_getinfo($this->easy->handle, CURLINFO_APPCONNECT_TIME);
+                $handlerStats = CurlFactory::handlerStats($this->easy);
             }
 
             $handlerError = $stats?->getHandlerErrorData() ?? 0;

@@ -60,7 +60,7 @@
         "google/protobuf": "^5.35",
         "guzzlehttp/psr7": "^3.1",
         "guzzlehttp/uri-template": "^1.0 || ^2.0",
-        "hypervel/guzzle": "^8.6.2.2",
+        "hypervel/guzzle": "^8.7.0.2",
         "hypervel/guzzle-promises": "^3.2.0.2",
         "jeremykendall/php-domain-parser": "^6.4.1",
         "laravel/agent-detector": "^2.0.5",

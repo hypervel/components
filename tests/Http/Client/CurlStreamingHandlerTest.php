@@ -8,6 +8,8 @@ use CurlHandle;
 use GuzzleHttp\Handler\CurlFactory;
 use GuzzleHttp\Handler\CurlFactoryInterface;
 use GuzzleHttp\Handler\EasyHandle;
+use GuzzleHttp\Psr7\FnStream;
+use GuzzleHttp\Psr7\Utils;
 use GuzzleHttp\TransferStats;
 use Hypervel\Engine\Coroutine;
 use Hypervel\Events\Dispatcher;
@@ -18,8 +20,6 @@ use Hypervel\Http\Client\Factory;
 use Hypervel\Http\Client\RequestException;
 use Hypervel\Tests\Http\Fixtures\LoopbackHttpServer;
 use Hypervel\Tests\TestCase;
-use JMac\Testing\Double;
-use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -37,7 +37,6 @@ use function curl_multi_exec;
 use function curl_multi_init;
 use function curl_multi_remove_handle;
 use function curl_multi_select;
-use function curl_setopt;
 use function curl_setopt_array;
 use function gc_disable;
 use function gc_enable;
@@ -53,8 +52,6 @@ use function usleep;
 
 class CurlStreamingHandlerTest extends TestCase
 {
-    use VerifiesDoubles;
-
     #[DataProvider('ambiguousHosts')]
     public function testAmbiguousHostsAreRejectedBeforeConnecting(string $url, array $headers, string $message): void
     {
@@ -249,28 +246,47 @@ class CurlStreamingHandlerTest extends TestCase
 
     public function testPreHeaderRetryDoesNotRecheckTheDeadlineAfterTheReplacementCallback(): void
     {
-        $server = LoopbackHttpServer::start([['body' => ''], ['body' => 'retried']]);
-        $nativeFactory = new CurlFactory(0);
-        $first = true;
-        $factory = Double::for(CurlFactoryInterface::class)->strict();
-        $factory->allows('create')->resolves(static function (RequestInterface $request, array $options) use ($nativeFactory, &$first): EasyHandle {
-            $easy = $nativeFactory->create($request, $options);
+        $dropped = new Channel(1);
+        $server = LoopbackHttpServer::start([
+            static function (Socket $client) use ($dropped): void {
+                $client->sendAll("HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: keep-alive\r\n\r\nwarm");
 
-            if ($first) {
-                $first = false;
-                // Guzzle retries native success without a parsed response; reproduce that outcome.
-                curl_setopt($easy->handle, CURLOPT_HEADERFUNCTION, static fn (CurlHandle $handle, string $header): int => strlen($header));
-            }
+                $attempt = '';
+                while (! str_contains($attempt, 'payload')) {
+                    $chunk = $client->recv(timeout: 2);
 
-            return $easy;
-        });
-        $factory->allows('release')->resolves($nativeFactory->release(...));
-        $handler = new CurlStreamingHandler;
-        (new ReflectionProperty($handler, 'factory'))->setValue($handler, $factory);
+                    if ($chunk === false || $chunk === '') {
+                        break;
+                    }
+
+                    $attempt .= $chunk;
+                }
+
+                $dropped->push($attempt);
+            },
+            ['body' => 'retried'],
+        ]);
+        $handler = new CurlStreamingHandler(maxIdleConnections: 1);
+        $client = (new Factory)->setHandler($handler);
+        $warm = $client->withOptions(['stream' => true])->get('http://127.0.0.1:' . $server->port);
+
+        try {
+            $this->assertSame('warm', $warm->body());
+        } finally {
+            $warm->close();
+        }
+
+        // Report unseekable so libcurl returns CURLE_SEND_FAIL_REWIND on PHP 8.6+ too, while rewind() still works for Guzzle's retry.
+        $body = FnStream::decorate(Utils::streamFor('payload'), [
+            'getSize' => static fn (): ?int => null,
+            'isSeekable' => static fn (): bool => false,
+        ]);
         $callbacks = 0;
         $trailers = 0;
-        $response = (new Factory)->setHandler($handler)->timeout(0.5)->withOptions([
+        $response = $client->timeout(0.5)->withOptions([
             'stream' => true,
+            'expect' => false,
+            'body' => $body,
             'on_headers' => static function () use (&$callbacks): void {
                 ++$callbacks;
                 usleep(600000);
@@ -278,17 +294,111 @@ class CurlStreamingHandlerTest extends TestCase
             'on_trailers' => static function () use (&$trailers): void {
                 ++$trailers;
             },
-        ])->get('http://127.0.0.1:' . $server->port);
+        ])->send('PUT', 'http://127.0.0.1:' . $server->port);
 
         try {
             $this->assertSame('retried', $response->body());
             $this->assertSame(1, $callbacks);
             $this->assertSame(1, $trailers);
-            $this->assertNotNull($server->request());
-            $this->assertNotNull($server->request());
+            $this->assertStringStartsWith('GET / HTTP/1.1', (string) $server->request());
+            $firstAttempt = $dropped->pop(2);
+            $this->assertIsString($firstAttempt);
+            $this->assertStringStartsWith('PUT / HTTP/1.1', $firstAttempt);
+            $this->assertStringContainsString('payload', $firstAttempt);
+            $retried = $server->request();
+            $this->assertIsString($retried);
+            $this->assertStringStartsWith('PUT / HTTP/1.1', $retried);
+            $this->assertStringContainsString('payload', $retried);
         } finally {
             $response->close();
+            $dropped->close();
         }
+    }
+
+    public function testOpenStreamingHandlerStatsRedactUrlCredentials(): void
+    {
+        $release = new Channel(1);
+        $server = LoopbackHttpServer::start([
+            static function (Socket $client) use ($release): void {
+                $client->sendAll(
+                    "HTTP/1.1 200 OK\r\n"
+                    . "Content-Length: 4\r\n"
+                    . "Connection: close\r\n\r\n"
+                    . 'pa'
+                );
+                $release->pop(2);
+                $client->sendAll('rt');
+            },
+        ]);
+        $response = (new Factory)->withOptions([
+            'stream' => true,
+        ])->get('http://user:secret@127.0.0.1:' . $server->port . '/stream');
+
+        try {
+            $stats = $response->handlerStats();
+            $this->assertSame(200, $response->status());
+            $this->assertArrayHasKey('appconnect_time', $stats);
+            $this->assertStringContainsString('/stream', (string) ($stats['url'] ?? ''));
+            $this->assertStringNotContainsString('secret', (string) ($stats['url'] ?? ''));
+
+            $release->push(true);
+            $this->assertSame('part', $response->body());
+        } finally {
+            $release->close();
+            $response->close();
+        }
+    }
+
+    public function testRawCallbackThrowableMarksInterruptedHandleForDiscard(): void
+    {
+        $server = LoopbackHttpServer::start([['body' => 'unused']]);
+        $factory = new class(new CurlFactory(1)) implements CurlFactoryInterface {
+            public ?bool $interrupted = null;
+
+            /**
+             * Wrap the native handle factory.
+             */
+            public function __construct(private CurlFactory $factory)
+            {
+            }
+
+            /**
+             * Create a handle through the real factory.
+             */
+            public function create(RequestInterface $request, array $options): EasyHandle
+            {
+                return $this->factory->create($request, $options);
+            }
+
+            /**
+             * Record whether the handle was marked interrupted before releasing it.
+             */
+            public function release(EasyHandle $easy): void
+            {
+                $this->interrupted = $easy->interrupted;
+                $this->factory->release($easy);
+            }
+        };
+        $handler = new CurlStreamingHandler;
+        (new ReflectionProperty($handler, 'factory'))->setValue($handler, $factory);
+        $failure = new RuntimeException('raw callback failed');
+
+        try {
+            (new Factory)->setHandler($handler)->withOptions([
+                'stream' => true,
+                'curl' => [
+                    CURLOPT_PREREQFUNCTION => static function () use ($failure): int {
+                        throw $failure;
+                    },
+                ],
+            ])->get('http://127.0.0.1:' . $server->port);
+
+            $this->fail('Expected the raw cURL callback failure.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $this->assertTrue($factory->interrupted);
     }
 
     #[DataProvider('requestExecutionModes')]
