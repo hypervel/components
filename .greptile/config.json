@@ -1,3 +1,3 @@
 {
-  "ignorePatterns": "_archive/**"
+  "ignorePatterns": "_archive/**\ndocs/plans/**\ndocs/todo.md\ntests/Benchmarks/**\ntests/Yaml/Fixtures/Conformance/**\ntests/Yaml/Fixtures/Json/**\ntests/Yaml/Fixtures/Workflows/**\nsrc/grpc/src/Health/V1/**\ntypes/SdkGenerator/AnalysedSdk/generated/**\nsrc/horizon/dist/**\nsrc/telescope/dist/**\nsrc/foundation/resources/exceptions/renderer/dist/**\nsrc/workbench/public/build/**\nsrc/mcp/resources/js/mcp-sdk.min.js\npnpm-lock.yaml\n*.lock\nbin/doctum\nbin/splitsh-lite"
 }

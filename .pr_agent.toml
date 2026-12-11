@@ -1,0 +1,23 @@
+[ignore]
+glob = [
+    "vendor/**",
+    "node_modules/**",
+    "_archive/**",
+    "docs/plans/**",
+    "docs/todo.md",
+    "tests/Benchmarks/**",
+    "tests/Yaml/Fixtures/Conformance/**",
+    "tests/Yaml/Fixtures/Json/**",
+    "tests/Yaml/Fixtures/Workflows/**",
+    "src/grpc/src/Health/V1/**",
+    "types/SdkGenerator/AnalysedSdk/generated/**",
+    "src/horizon/dist/**",
+    "src/telescope/dist/**",
+    "src/foundation/resources/exceptions/renderer/dist/**",
+    "src/workbench/public/build/**",
+    "src/mcp/resources/js/mcp-sdk.min.js",
+    "pnpm-lock.yaml",
+    "**/*.lock",
+    "bin/doctum",
+    "bin/splitsh-lite",
+]
