@@ -63,7 +63,7 @@ class RequestBridge
         // As in Request::createFromBase() and Laravel's capture(), a JSON payload fills the
         // request bag, which then doubles as the JSON cache, so post() reads it too.
         // A JSON request always carries a content type, so most bodiless requests skip reading and searching it.
-        if ($headers->has('CONTENT_TYPE') && $request->isJson()) {
+        if (isset($headers->all()['content-type']) && $request->isJson()) {
             $request->request->replace($request->json()->all());
             $request->setJson($request->request);
         }
@@ -115,15 +115,19 @@ class RequestBridge
             }
         }
 
-        if ($headerBag->has('AUTHORIZATION')) {
+        // The bag keeps every header under its lowercase name with a list of values,
+        // so the names are read directly, without normalizing each one being looked up.
+        $names = $headerBag->all();
+
+        if (isset($names['authorization'])) {
             return $headerBag;
         }
 
-        if ($headerBag->has('PHP_AUTH_USER')) {
+        if (isset($names['php-auth-user'])) {
             $headerBag->set('AUTHORIZATION', 'Basic ' . base64_encode(
                 $headerBag->get('PHP_AUTH_USER') . ':' . $headerBag->get('PHP_AUTH_PW')
             ));
-        } elseif ($headerBag->has('PHP_AUTH_DIGEST')) {
+        } elseif (isset($names['php-auth-digest'])) {
             $headerBag->set('AUTHORIZATION', $headerBag->get('PHP_AUTH_DIGEST'));
         }
 
@@ -144,9 +148,24 @@ class RequestBridge
     {
         $result = [];
 
-        // Swoole server params → uppercase
+        // Swoole server params → uppercase. The names Swoole's HTTP server sets
+        // are mapped without an uppercase allocation; retain the generic path.
         foreach ($server as $key => $value) {
-            $result[strtoupper($key)] = $value;
+            $result[match ($key) {
+                'master_time' => 'MASTER_TIME',
+                'path_info' => 'PATH_INFO',
+                'query_string' => 'QUERY_STRING',
+                'remote_addr' => 'REMOTE_ADDR',
+                'remote_port' => 'REMOTE_PORT',
+                'request_method' => 'REQUEST_METHOD',
+                'request_time' => 'REQUEST_TIME',
+                'request_time_float' => 'REQUEST_TIME_FLOAT',
+                'request_uri' => 'REQUEST_URI',
+                'server_addr' => 'SERVER_ADDR',
+                'server_port' => 'SERVER_PORT',
+                'server_protocol' => 'SERVER_PROTOCOL',
+                default => strtoupper($key),
+            }] = $value;
         }
 
         // Swoole headers → HTTP_* format

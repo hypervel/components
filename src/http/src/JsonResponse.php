@@ -77,10 +77,13 @@ class JsonResponse extends BaseJsonResponse implements Transient
         // array of headers, while Response's also accepts a prepared bag.
         // HTTP dates have one-second precision, so all responses created in the
         // same second can clone one value. Caller headers are applied afterward.
+        // The prototype also carries the JSON content type, so update() finds
+        // it there and does not set it again for every response.
         $timestamp = time();
 
         if (static::$headerPrototype === null) {
             static::$headerPrototype = new ResponseHeaderBag;
+            static::$headerPrototype->set('Content-Type', 'application/json');
             static::$headerPrototypeTimestamp = $timestamp;
         } elseif (static::$headerPrototypeTimestamp !== $timestamp) {
             static::$headerPrototype->set('Date', gmdate('D, d M Y H:i:s', $timestamp) . ' GMT');

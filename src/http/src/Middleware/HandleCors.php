@@ -12,7 +12,6 @@ use Hypervel\Http\Request;
 use Hypervel\Support\Attributes\BootOnly;
 use Symfony\Component\HttpFoundation\Response;
 
-use function array_filter;
 use function is_string;
 
 class HandleCors
@@ -23,6 +22,18 @@ class HandleCors
      * The container instance.
      */
     protected Container $container;
+
+    /**
+     * The CORS configuration the worker had when the middleware was created.
+     *
+     * @var null|array<array-key, mixed>
+     */
+    protected readonly ?array $defaultConfig;
+
+    /**
+     * The CORS service for that configuration.
+     */
+    protected readonly ?CorsService $defaultCors;
 
     /**
      * The closure used to resolve CORS configuration for the current request.
@@ -44,6 +55,10 @@ class HandleCors
     public function __construct(Container $container)
     {
         $this->container = $container;
+
+        // An application that resolves its configuration with resolveConfigUsing() may have none here.
+        $this->defaultConfig = $container->make('config')->nullableArray('cors', null);
+        $this->defaultCors = $this->defaultConfig === null ? null : new CorsService($this->defaultConfig);
     }
 
     /**
@@ -65,8 +80,12 @@ class HandleCors
             return $next($request);
         }
 
-        // Middleware instances are shared by a worker, so mutable CORS state stays request-local.
-        $cors = new CorsService($config);
+        // Building a service normalizes every option and nothing a request does changes one, so the
+        // worker's own is reused while a request resolves that same configuration. Middleware instances
+        // are shared by a worker, so any other configuration gets a service of its own.
+        $cors = $this->defaultCors !== null && $config === $this->defaultConfig
+            ? $this->defaultCors
+            : new CorsService($config);
 
         $response = $cors->isPreflightRequest($request)
             ? $cors->handlePreflightRequest($request)
@@ -101,9 +120,19 @@ class HandleCors
      */
     protected function getPathsByHost(string $host, array $paths): array
     {
-        return $paths[$host] ?? array_filter($paths, function ($path) {
-            return is_string($path);
-        });
+        if (isset($paths[$host])) {
+            return $paths[$host];
+        }
+
+        $hostless = [];
+
+        foreach ($paths as $key => $path) {
+            if (is_string($path)) {
+                $hostless[$key] = $path;
+            }
+        }
+
+        return $hostless;
     }
 
     /**
