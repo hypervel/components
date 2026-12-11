@@ -14,6 +14,15 @@
 
 - Align PHPDoc type ordering with native PHP types: keep the declared order and put `null` last. Apply the formatter change across the framework, regenerate affected facade docblocks, and verify that both the formatter and facade checks pass. [PHP CS Fixer #9895](https://github.com/PHP-CS-Fixer/PHP-CS-Fixer/pull/9895) fixes formatting of static methods with nullable intersection return types. Remove the Tenancy facade’s formatter exception once the installed release includes that fix.
 
+## Swoole
+
+- Once a Swoole release includes [swoole-src #6549](https://github.com/swoole/swoole-src/pull/6549), require that release and turn on `enable_error_handler_isolation` before the coroutine scheduler starts: in `ServerStartCommand` next to `hook_flags`, and in `Hypervel\Coroutine\run()`, which console commands and coroutine tests go through. PHP's error handler is shared by every coroutine in a worker, so today:
+  - While one coroutine waits on a Symfony `Process`, the temporary handler in `UnixPipes::readAndWrite()` silently swallows warnings and deprecations raised in every other coroutine. This affects `hypervel/process` and every direct user of Symfony `Process`.
+  - While `HandleExceptions` writes a deprecation to the log, PHP has removed the handler, so errors in other coroutines go to PHP's built-in handler instead of becoming `ErrorException`.
+  - If another coroutine sets and restores a handler during that write, PHP releases the application's handler and the worker has none until it restarts.
+
+  With the option on, each coroutine has its own handler and starts with the one registered outside coroutines. A handler registered inside a coroutine then applies to that coroutine only, so keep bootstrapping `HandleExceptions` outside coroutines, and check any test helper that registers a handler inside a coroutine test and then creates child coroutines. Add regression coverage for the three cases.
+
 ## Testing
 
 - Once PHPStan ships the [abstract property hook reflection fix](https://github.com/Roave/BetterReflection/issues/1599), add migration connection tests for a plain property that satisfies an abstract get hook. Check the literal on the declaring migration and on a migration that inherits it. [PHPStan report](https://github.com/phpstan/phpstan/issues/15792).
