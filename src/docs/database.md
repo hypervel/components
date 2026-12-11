@@ -446,6 +446,7 @@ Hypervel automatically returns the current execution's idle database sessions to
 - Before borrowing a pooled SQS or Beanstalkd queue connection.
 - Before each command from the S3, SQS and SES clients Hypervel creates, including commands sent inside a pooled disk's or queue's borrow callback. This happens before credentials are fetched.
 - Before starting a [gRPC](/docs/{{version}}/grpc) call or retry attempt, and before waiting for a retry delay.
+- Before a [streamed response](/docs/{{version}}/responses#streamed-responses) starts sending its content, including event streams, streamed downloads and files sent in chunks.
 
 The next database operation borrows a session automatically. Existing connection objects, builders, query logs and sticky reads remain valid. No database connection is opened merely to release it.
 
@@ -474,6 +475,8 @@ Faked HTTP requests do not release connections. If you provide your own Guzzle c
 Process waits release idle sessions when the wait begins. If an output callback performs database work, it may call `DB::releaseIdleConnections()` before returning to wait for more output.
 
 The same applies to filesystem and gRPC streams: opening a stream releases idle sessions, but reading each chunk or message does not. Consumers and raw-access callbacks that query the database may release their sessions before further external work. Commands from an S3 disk's client already release before each command, including inside raw-access callbacks.
+
+A streamed response releases idle sessions once, before its callback or generator runs. If the callback queries the database and then waits, such as between the events of an event stream, it may call `DB::releaseIdleConnections()` before each wait.
 
 Socialite clients configured with a custom Guzzle `handler` or supplied through `setHttpClient()`, injected SQS clients, and unpooled custom filesystem drivers control their own transports. Call `DB::releaseIdleConnections()` before their external waits when needed. AWS SDK clients you create yourself can release before each command the same way Hypervel's clients do:
 

@@ -6,6 +6,7 @@ namespace Hypervel\HttpServer;
 
 use Hypervel\Contracts\Http\HasTrailers;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Database\ConnectionResolver;
 use Hypervel\Http\IterableStreamedResponse;
 use Hypervel\Server\ResponseCancellation;
 use Hypervel\Support\FailureReporter;
@@ -309,6 +310,9 @@ class ResponseBridge
         SwooleResponse $swooleResponse,
         array $state,
     ): void {
+        // Return idle database sessions before waiting on the client for each chunk.
+        ConnectionResolver::releaseIdleConnections();
+
         $file = $state['tempFileObject'];
         $stream = null;
         $exception = null;
@@ -596,6 +600,9 @@ class ResponseBridge
      */
     protected static function sendStreamedContent(StreamedResponse $response, SwooleResponse $swooleResponse): bool
     {
+        // Return idle database sessions before waiting on the producer and on the client for each chunk.
+        ConnectionResolver::releaseIdleConnections();
+
         $exception = null;
         $writeFailed = false;
         $handled = false;
