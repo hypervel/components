@@ -183,6 +183,8 @@ class SerializationPlan
             } elseif (($cast === 'datetime' || $cast === 'immutable_datetime')
                 // The date step and then the cast step convert a timestamp column that has a date cast.
                 // Converting it once gives the same string only with the framework's own date methods.
+                // Known difference: a Date::use() handler then runs once for the column and not twice,
+                // which shows only for a handler that moves the time on every call.
                 && ($this->defaultDateSerialization || ! isset($this->timestamps[$key]))) {
                 $dates[$key] = $cast;
             } elseif (isset($this->timestamps[$key])) {

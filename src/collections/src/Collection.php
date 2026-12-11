@@ -467,6 +467,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     {
         // Unlike Laravel, a call without a key uses the collection itself in place of an identical mapped
         // copy, for a collection class that inherits the methods that would have built the copy.
+        // Known difference: an overridden unique() that changes its receiver now changes this collection.
         $items = is_null($callback) && (static::$defaultMapping[static::class] ??= static::inheritsCollectionMethods(
             static::class,
             ['__construct', 'getArrayableItems', 'map', 'newInstance', 'useAsCallable', 'valueRetriever'],
@@ -1399,6 +1400,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
 
         // Unlike Laravel, the items are removed with one splice. A shift per item renumbers the
         // items that remain every time, so the cost grew with the square of the count.
+        // Known difference: an item held by PHP reference stays a reference in the collection returned.
         return $this->newInstance(array_values(array_splice($this->items, 0, min($count, $this->count()))));
     }
 
@@ -1964,6 +1966,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
 
         // Unlike Laravel, ids are looked up as array keys wherever PHP compares them exactly, so the cost does
         // not grow with the square of the item count. LazyCollection::unique() holds the same loop.
+        // Known difference: an item held by PHP reference is copied into the result, where filter() kept the reference.
         foreach ($this->items as $itemKey => $item) {
             $id = $callback === null ? $item : $callback($item, $itemKey);
 

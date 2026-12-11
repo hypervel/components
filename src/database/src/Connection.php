@@ -1839,6 +1839,9 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      * A grammar points back at its connection, and the reconnector at the lease. Left in
      * place, they keep an ended connection alive until PHP's cycle collector runs.
      *
+     * Known difference: a grammar set with setQueryGrammar() goes with the lease. A connection class
+     * that needs its own grammar everywhere overrides getDefaultQueryGrammar(), which is built again on demand.
+     *
      * @param Closure(): never $unavailable
      *
      * @internal

@@ -14,8 +14,8 @@ use WeakMap;
  * A pass lives in the coroutine's context for the length of the outermost conversion. The methods
  * that convert a model keep Laravel's signatures, so a pass cannot be handed to them as an argument.
  *
- * What a pass holds is not refreshed while it runs. Only code called from inside a conversion,
- * such as an accessor, could change it there, and that is not supported.
+ * What a pass holds is not refreshed while it runs. Only code that runs inside the pass, such as
+ * an accessor or a resource's toArray(), could change it there, and that is not supported.
  *
  * @internal
  */
