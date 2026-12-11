@@ -410,8 +410,9 @@ trait HasAttributes
      */
     public function attributesToArray(): array
     {
-        // Unlike Laravel, a class that inherits the methods these steps call converts through its
-        // serialization plan, which holds what the steps below work out again for every model.
+        // Unlike Laravel, a class that inherits the methods these steps call converts through its serialization
+        // plan, for speed: the plan holds what the steps below work out again for every model.
+        // Known cost: a class the plan refuses pays for this lookup on every model before it takes those steps.
         $plan = static::$serializationPlans[static::class] ?? static::compileSerializationPlan();
 
         if ($plan !== false) {

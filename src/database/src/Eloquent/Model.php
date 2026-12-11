@@ -2397,10 +2397,12 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     {
         $attributes = null;
 
-        // Unlike Laravel, a model with no loaded relations converts its attributes without the recursion guard, since
-        // nothing leads back to it. When converting them loads no relation either, there is nothing else to convert.
+        // Unlike Laravel, a model with no loaded relations converts its attributes without the recursion guard, for
+        // speed: the guard is a large part of converting a plain model, and nothing leads back to such a model.
+        // When converting the attributes loads no relation either, there is nothing else to convert.
         // Known difference: when an accessor loads a relation and a later one converts a model that holds this one,
         // that nested copy has the loaded relation too, where the guard would cut it to its attributes.
+        // Known cost: a class that overrides one of the methods below fails this check on every model, then guards.
         if ($this->relations === []
             && (static::$defaultRelationSerialization[static::class] ??= static::inheritsModelMethods([
                 ...self::RECURSION_GUARD_METHODS, 'relationsToArray', 'getArrayableRelations', 'getArrayableItems',
