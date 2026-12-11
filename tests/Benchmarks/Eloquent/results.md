@@ -459,3 +459,54 @@ Not kept: the loop that assigns the recorded values written into the constructor
 | p95 at 50 requests per second | 5.50 ms (4.91–5.54) | 5.06 ms (4.31–5.38) | 5.09 ms (4.96–5.15) | | −7.5% |
 
 At capacity, every trial of each step is better than every trial of the step before it, on requests per second and on CPU per request.
+
+## The steps a new instance repeats
+
+`newInstance()` no longer repeats work that changes nothing on a new model. It is 63% faster, hydrating one row 28%, a one-row query 5%, and models with casts turn into arrays 4% to 9% faster.
+
+### What changed
+
+- `Model::getTable()` keeps the table name a class's own name gives, per class. It used to work the name out from the class name on every call for a model without `$table`.
+- `mergeCasts()` leaves a model's casts alone when the merge would not change them. A model made by `newInstance()` used to get its own equal copy of its class's casts, so the serialization plan's check that a model still has those casts compared them entry by entry for every model. It now compares one array with itself.
+- `newInstance()` does not merge casts the new model already has, and does not fill an empty array, for a class that inherits the methods those two calls run. Any other class keeps both calls.
+
+### Method
+
+- Before: components `4e4b088e3`.
+- After: the same code with the changes above.
+- The machine, the PHP build and the micro method are the ones above. Five processes per revision, and seven for the rows that came out under 5% or with overlapping ranges.
+- Request level: as in the section above. Each side ran three times, in the order before, after, after, before, before, after. Figures are the median of the nine trials, with the lowest and highest trial.
+
+### Results
+
+#### Micro
+
+Microseconds per call. The peak heap is the same before and after except for `model-new-instance` (1,912 → 1,536 bytes) and `collection-to-array-zone-100` (190,616 → 190,240).
+
+| Scenario | Before | After | Change | Range before / after |
+| --- | ---: | ---: | ---: | --- |
+| `model-new-instance` | 1.288 | 0.481 | −62.7% | 1.263–1.308 / 0.469–0.483 |
+| `hydrate-1` | 3.47 | 2.50 | −27.9% | 3.35–3.71 / 2.50–2.56 |
+| `hydrate-2` | 5.85 | 4.91 | −16.1% | 5.80–5.94 / 4.84–4.94 |
+| `hydrate-15` | 9.17 | 7.97 | −13.1% | 9.11–9.30 / 7.92–8.03 |
+| `hydrate-100` | 29.94 | 27.96 | −6.6% | 29.04–30.76 / 27.54–28.41 |
+| `query-1` | 66.06 | 62.51 | −5.4% | 64.58–66.34 / 61.73–63.77 |
+| `query-15` | 82.85 | 79.35 | −4.2% | 81.84–85.53 / 77.84–80.79 |
+| `collection-to-array-casts-100` | 155.8 | 142.5 | −8.6% | 153.2–159.8 / 140.3–143.0 |
+| `collection-to-array-made-hidden-100` | 157.6 | 145.5 | −7.7% | 157.1–159.1 / 142.0–146.8 |
+| `collection-to-array-general-100` | 326.4 | 314.4 | −3.7% | 320.9–338.1 / 306.3–319.1 |
+
+These ten rows are outside their spread. Inside it, from seven processes each: `query-100` −2.9%, `query-200` −0.9%, `hydrate-1000` −2.3%, `hydrate-listener-100` −0.5%, `model-new` −1.2%, `model-new-defaults` +0.3%, and the other seventeen serialization scenarios between −3.1% and +3.0%.
+
+A class that overrides one of the methods the two calls run keeps both calls and pays for the lookup that finds that out. Measured with a class that has its own `fill()`, over seven processes: `newInstance()` 3,356 → 3,397 ns (+1.2%, ranges overlapping) with `$table` set, and 3,805 → 3,371 ns (−11.4%) with the table name taken from the class.
+
+#### Request level
+
+| | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Requests per second at capacity | 812.4 (800.8–825.1) | 826.9 (805.3–838.3) | +1.8% |
+| Application CPU per request at capacity | 1.230 ms (1.211–1.248) | 1.208 ms (1.192–1.241) | −1.8% |
+| Application CPU per request at 50 requests per second | 1.535 ms (1.513–1.563) | 1.537 ms (1.523–1.596) | level |
+| p95 at 50 requests per second | 5.02 ms (4.63–5.13) | 4.91 ms (4.48–5.16) | −2.2% |
+
+The trials overlap on every figure, and the third pair of runs read level, so this workload neither confirms nor rules out a gain of this size. The change is kept on its micro figures.

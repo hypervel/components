@@ -1397,17 +1397,21 @@ trait HasAttributes
     {
         $casts = $this->ensureCastsAreStringValues($casts);
 
-        // Unlike Laravel, a value object already read through a cast that is being replaced is
-        // written back through that cast now. The replacement could not store it later.
-        foreach ($this->classCastCache as $key => $value) {
-            if (isset($casts[$key]) && $casts[$key] !== ($this->casts[$key] ?? null)) {
-                $this->mergeAttributeFromClassCasts($key);
+        // Unlike Laravel, casts the model already has are not merged again. The merge would give the model
+        // its own copy of an array it shares with the other models of its class.
+        if ($casts !== $this->casts) {
+            // Unlike Laravel, a value object already read through a cast that is being replaced is
+            // written back through that cast now. The replacement could not store it later.
+            foreach ($this->classCastCache as $key => $value) {
+                if (isset($casts[$key]) && $casts[$key] !== ($this->casts[$key] ?? null)) {
+                    $this->mergeAttributeFromClassCasts($key);
 
-                unset($this->classCastCache[$key], $this->classCastStoredValues[$key]);
+                    unset($this->classCastCache[$key], $this->classCastStoredValues[$key]);
+                }
             }
-        }
 
-        $this->casts = array_merge($this->casts, $casts);
+            $this->casts = array_merge($this->casts, $casts);
+        }
 
         $this->flushCastCaches();
 

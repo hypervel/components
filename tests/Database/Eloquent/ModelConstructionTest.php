@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Database\Eloquent\ModelConstructionTest;
 
+use Closure;
 use Hypervel\Database\Eloquent\Attributes\Appends;
 use Hypervel\Database\Eloquent\Attributes\Connection;
 use Hypervel\Database\Eloquent\Attributes\Fillable;
@@ -18,8 +19,12 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Events\Dispatcher;
 use Hypervel\Tests\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionProperty;
+
+use function array_flip;
+use function array_intersect_key;
 
 class ModelConstructionTest extends TestCase
 {
@@ -47,7 +52,128 @@ class ModelConstructionTest extends TestCase
 
     public function testAClassThatCustomizesAConstructionStepRunsItForEveryInstance(): void
     {
-        $models = [
+        foreach ($this->customizedModels() as $step => $model) {
+            // The instance above booted the class. This one is the one a record would be taken from.
+            new ($model::class);
+            $model::$calls = 0;
+
+            new ($model::class);
+
+            $this->assertGreaterThan(0, $model::$calls, $step);
+        }
+    }
+
+    public function testAClassWithItsOwnConstructorRunsTheStepsForEveryInstance(): void
+    {
+        NumberedPost::$created = 0;
+
+        new NumberedPost;
+        new NumberedPost;
+        $third = new NumberedPost;
+
+        $this->assertSame(['position' => 3], $third->getOriginal());
+    }
+
+    public function testTheInstanceThatBootsAClassIsNotTheOneRecorded(): void
+    {
+        Model::setEventDispatcher($events = new Dispatcher);
+        $events->listen('eloquent.booted: ' . Post::class, fn (Post $post) => $post->setAttribute('booted', true));
+
+        $booting = new Post;
+        new Post;
+
+        $this->assertSame(['booted' => true], $booting->getAttributes());
+        $this->assertSame([], (new Post)->getAttributes());
+    }
+
+    public function testClearingTheBootedModelsDropsWhatWasRecorded(): void
+    {
+        BootCountingPost::$boots = 0;
+
+        new BootCountingPost;
+        new BootCountingPost;
+
+        $this->assertNotEmpty($this->initialState(BootCountingPost::class));
+
+        Model::clearBootedModels();
+        new BootCountingPost;
+
+        $this->assertSame(2, BootCountingPost::$boots);
+    }
+
+    /**
+     * @param Closure(Model): Model $prepare
+     * @param array<string, mixed> $attributes
+     */
+    #[DataProvider('newInstanceSources')]
+    public function testANewInstanceMatchesOneWhoseClassRunsEveryStep(Closure $prepare, array $attributes): void
+    {
+        // The twin overrides a method the shortcuts skip, so its constructor and its newInstance() run every step.
+        $newInstance = fn (string $model): array => (array) $prepare((new $model)->setTable('posts'))->newInstance($attributes, true);
+
+        new CastPost;
+        new CastPost;
+
+        $this->assertSame($newInstance(FillingCastPost::class), $newInstance(CastPost::class));
+    }
+
+    /**
+     * @return array<string, array{Closure(Model): Model, array<string, mixed>}>
+     */
+    public static function newInstanceSources(): array
+    {
+        return [
+            'the settings of its class' => [static fn (Model $source): Model => $source, []],
+            'merged casts' => [static fn (Model $source): Model => $source->mergeCasts(['votes' => 'int']), []],
+            'another connection' => [static fn (Model $source): Model => $source->setConnection('archive'), []],
+            'attributes' => [static fn (Model $source): Model => $source, ['title' => 'first']],
+        ];
+    }
+
+    public function testAClassThatCustomizesAStepOfANewInstanceHasItCalled(): void
+    {
+        $models = array_intersect_key($this->customizedModels(), array_flip([
+            'ensureCastsAreStringValues', 'flushCastCaches', 'fill', 'totallyGuarded', 'getFillable', 'getGuarded',
+            'isUnguarded', 'fillableFromArray',
+        ])) + ['mergeCasts' => new class extends Post {
+            public static int $calls = 0;
+
+            public function mergeCasts(array $casts): static
+            {
+                ++self::$calls;
+
+                return parent::mergeCasts($casts);
+            }
+        }];
+
+        foreach ($models as $step => $model) {
+            $model::$calls = 0;
+            new ($model::class);
+            $constructing = $model::$calls;
+
+            $model::$calls = 0;
+            $model->newInstance();
+
+            // The new instance's constructor makes these calls too, so the step has to add its own.
+            $this->assertGreaterThan($constructing, $model::$calls, $step);
+        }
+    }
+
+    public function testTheTableNameAClassGivesIsKeptForThatClassOnly(): void
+    {
+        $this->assertSame('posts', (new Post)->getTable());
+        $this->assertSame('cast_posts', (new CastPost)->getTable());
+        $this->assertSame('posts', (new Post)->getTable());
+    }
+
+    /**
+     * Get a model for each construction step, of a class that counts the calls to its own version of that step.
+     *
+     * @return array<string, Model>
+     */
+    protected function customizedModels(): array
+    {
+        return [
             'bootIfNotBooted' => new class extends Post {
                 public static int $calls = 0;
 
@@ -330,54 +456,6 @@ class ModelConstructionTest extends TestCase
                 }
             },
         ];
-
-        foreach ($models as $step => $model) {
-            // The instance above booted the class. This one is the one a record would be taken from.
-            new ($model::class);
-            $model::$calls = 0;
-
-            new ($model::class);
-
-            $this->assertGreaterThan(0, $model::$calls, $step);
-        }
-    }
-
-    public function testAClassWithItsOwnConstructorRunsTheStepsForEveryInstance(): void
-    {
-        NumberedPost::$created = 0;
-
-        new NumberedPost;
-        new NumberedPost;
-        $third = new NumberedPost;
-
-        $this->assertSame(['position' => 3], $third->getOriginal());
-    }
-
-    public function testTheInstanceThatBootsAClassIsNotTheOneRecorded(): void
-    {
-        Model::setEventDispatcher($events = new Dispatcher);
-        $events->listen('eloquent.booted: ' . Post::class, fn (Post $post) => $post->setAttribute('booted', true));
-
-        $booting = new Post;
-        new Post;
-
-        $this->assertSame(['booted' => true], $booting->getAttributes());
-        $this->assertSame([], (new Post)->getAttributes());
-    }
-
-    public function testClearingTheBootedModelsDropsWhatWasRecorded(): void
-    {
-        BootCountingPost::$boots = 0;
-
-        new BootCountingPost;
-        new BootCountingPost;
-
-        $this->assertNotEmpty($this->initialState(BootCountingPost::class));
-
-        Model::clearBootedModels();
-        new BootCountingPost;
-
-        $this->assertSame(2, BootCountingPost::$boots);
     }
 
     /**
@@ -429,6 +507,17 @@ class CastPost extends Post
 #[Refreshes('total')]
 class AttributedPost extends Model
 {
+}
+
+class FillingCastPost extends CastPost
+{
+    /**
+     * Fill the model with an array of attributes.
+     */
+    public function fill(array $attributes): static
+    {
+        return parent::fill($attributes);
+    }
 }
 
 class SoftDeletingUuidPost extends Post

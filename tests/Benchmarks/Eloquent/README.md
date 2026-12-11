@@ -45,6 +45,7 @@ The script creates a temporary SQLite database with 10 authors and 200 chirps, t
 | `model-to-array`, `model-to-array-plain` | One model on its own, with and without its author |
 | `model-new` | One new model with no attributes |
 | `model-new-defaults` | The same for a class with its own `defaults()`, which runs every construction step for each instance |
+| `model-new-instance` | `newInstance()` on a model with casts, as a query calls it for the models it builds |
 
 ## Comparing revisions
 

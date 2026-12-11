@@ -326,6 +326,13 @@ try {
                 new DefaultedChirp;
             }
         },
+        'model-new-instance' => static function (int $operations): void {
+            $account = new Account;
+
+            for ($index = 0; $index < $operations; ++$index) {
+                $account->newInstance([], true);
+            }
+        },
     ]);
 } finally {
     try {

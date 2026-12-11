@@ -421,6 +421,20 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     protected static array $defaultEventFiring = [];
 
     /**
+     * Whether each class merges casts into a new instance and fills it with the framework's own methods.
+     *
+     * @var array<class-string, bool>
+     */
+    protected static array $defaultInstanceSetup = [];
+
+    /**
+     * The table name each class's own name gives.
+     *
+     * @var array<class-string, string>
+     */
+    protected static array $derivedTables = [];
+
+    /**
      * Whether each class guards recursion with the framework's own methods.
      *
      * @var array<class-string, bool>
@@ -1133,9 +1147,20 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $model->setTable($this->getTable());
 
-        $model->mergeCasts($this->casts);
+        // Unlike Laravel, casts the new model already has are not merged into it and an empty array is not
+        // filled, for a class that inherits the methods those calls run: neither would change the model.
+        $defaultSetup = static::$defaultInstanceSetup[static::class] ??= static::inheritsModelMethods([
+            'mergeCasts', 'ensureCastsAreStringValues', 'flushCastCaches', 'fill', 'totallyGuarded',
+            'getFillable', 'getGuarded', 'isUnguarded', 'fillableFromArray',
+        ]);
 
-        $model->fill((array) $attributes);
+        if (! $defaultSetup || $this->casts !== $model->casts) {
+            $model->mergeCasts($this->casts);
+        }
+
+        if (! $defaultSetup || $attributes !== []) {
+            $model->fill($attributes);
+        }
 
         return $model;
     }
@@ -3200,7 +3225,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function getTable(): string
     {
-        return $this->table ?? StrCache::snake(StrCache::pluralStudly(class_basename($this)));
+        return $this->table ?? (static::$derivedTables[static::class] ??= StrCache::snake(StrCache::pluralStudly(class_basename($this))));
     }
 
     /**
@@ -3601,6 +3626,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$clonesNewInstances = [];
         static::$defaultRowHydration = [];
         static::$defaultEventFiring = [];
+        static::$defaultInstanceSetup = [];
+        static::$derivedTables = [];
         static::$defaultRecursionGuards = [];
         static::$defaultRelationSerialization = [];
         static::$defaultCollectionSerialization = [];
