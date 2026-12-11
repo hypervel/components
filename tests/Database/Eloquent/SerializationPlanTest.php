@@ -455,6 +455,17 @@ class SerializationPlanTest extends TestCase
         );
     }
 
+    public function testAccessorsAreFoundOnTheModelBeingConverted(): void
+    {
+        $comment = (new TitledComment)->setRawAttributes(['title' => 'first'], true);
+
+        $this->assertSame(['title' => 'first', 'heading' => 'FIRST'], $comment->toArray());
+        $this->assertInstanceOf(
+            SerializationPlan::class,
+            (new ReflectionProperty(Model::class, 'serializationPlans'))->getValue()[TitledComment::class],
+        );
+    }
+
     public function testRecachingTheAccessorsOfAClassDropsItsPlan(): void
     {
         $attributes = ['first_name' => 'taylor', 'firstName' => 'otwell'];
@@ -846,6 +857,21 @@ class SnapshotComment extends Model
         // Twice: the first conversion caches the class's accessors, which must leave a compile in progress marked.
         $this->toArray();
         $this->snapshot = $this->toArray();
+    }
+}
+
+class TitledComment extends Model
+{
+    protected array $appends = ['heading'];
+
+    /**
+     * Get the title in upper case, read while the accessor is built and not when it is called.
+     */
+    protected function heading(): Attribute
+    {
+        $title = strtoupper($this->getRawOriginal('title'));
+
+        return Attribute::get(fn (): string => $title);
     }
 }
 

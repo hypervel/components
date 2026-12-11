@@ -2560,7 +2560,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             }
         }
 
-        $plan = static::$serializationPlans[$class] ?? $first::compileSerializationPlan();
+        $plan = static::$serializationPlans[$class] ?? $first->compileSerializationPlan();
         $planned = $plan !== false && $plan->inheritsAttributesToArray;
         $converted = [];
 
@@ -2836,6 +2836,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         ]);
         $connection = $assignsRows ? null : $this->getConnectionName();
         // Whether the event can reach anything is the same for every row, so it is worked out once.
+        // Known difference: an event mapping that the class's own hydration steps add to one row is not followed.
         $firesRetrieved = ! $prototype->ignoresModelEvent('retrieved');
 
         if ($assignsRows) {
@@ -2859,6 +2860,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             if ($assignsRows) {
                 // The copy already has the connection and empty cast caches, so this is all that
                 // setRawAttributes() and setConnection() would change.
+                // Known difference: a connection that the new instance's own setup sets, such as in a
+                // fill() override, is kept, where setConnection() replaced it.
                 $model->attributes = $model->original = (array) $record;
             } else {
                 $model->setRawAttributes((array) $record, true);

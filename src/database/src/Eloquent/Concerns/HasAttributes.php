@@ -413,7 +413,7 @@ trait HasAttributes
         // Unlike Laravel, a class that inherits the methods these steps call converts through its serialization
         // plan, for speed: the plan holds what the steps below work out again for every model.
         // Known cost: a class the plan refuses pays for this lookup on every model before it takes those steps.
-        $plan = static::$serializationPlans[static::class] ?? static::compileSerializationPlan();
+        $plan = static::$serializationPlans[static::class] ?? $this->compileSerializationPlan();
 
         if ($plan !== false) {
             return $this->plannedAttributesToArray($plan);
@@ -452,7 +452,7 @@ trait HasAttributes
     /**
      * Compile the serialization plan for the class, or return false when it converts through the general methods.
      */
-    protected static function compileSerializationPlan(): SerializationPlan|false
+    protected function compileSerializationPlan(): SerializationPlan|false
     {
         // A model can be converted from its class's boot hooks, where another instance cannot be built yet.
         if (isset(static::$booting[static::class])) {
@@ -504,7 +504,9 @@ trait HasAttributes
             hidden: $model->hidden,
             visible: $model->visible,
             timestamps: $timestamps,
-            mutated: $model->getMutatedAttributes(),
+            // The accessors are found on the model being converted, as the general methods find them: finding
+            // them calls each method that builds one, and such a method can read its model.
+            mutated: $this->getMutatedAttributes(),
             defaultDateSerialization: $defaultDateSerialization,
             sharesDateFormats: $defaultDateSerialization
                 && static::inheritsModelMethods(['serializesStoredDatesDirectly'])
@@ -641,6 +643,7 @@ trait HasAttributes
         }
 
         // The appended accessors that are not left out, as getArrayableAppends() gives them.
+        // Known difference: a name listed twice runs its accessor twice, where that method lists it once.
         foreach ($this->appends as $key) {
             if (! isset($hidden[$key]) && ($visible === [] || isset($visible[$key]))) {
                 $attributes[$key] = $this->mutateAttributeForArray($key, $this->getAttributeFromArray($key));
