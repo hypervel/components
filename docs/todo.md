@@ -53,3 +53,7 @@
 ## Tenancy
 
 - Investigate what the framework development application would need to register `TenancyServiceProvider` in the root `composer.json` alongside Sanctum, Passport and the other providers. Decide whether sharing that setup across framework tooling would justify the changes, compared with maintaining the Tenancy models and provider registration used only for source analysis.
+
+## Database
+
+- Investigate Eloquent strictness defaults across `Model` and the application skeletons (`Model::shouldBeStrict()`, `preventLazyLoading()`, `preventSilentlyDiscardingAttributes()`, `preventAccessingMissingAttributes()`, and `automaticallyEagerLoadRelationships()`). Decide what Hypervel's defaults should be—for example, enabling strict mode in non-production (or logging violations in production) in the skeletons/starter kits versus changing defaults on `Model`—and whether any of the three checks should be hardcoded rather than configurable, weighing Laravel API parity, ported packages, `$fillable`-as-whitelist usage, optional `withCount()`/`selectRaw()` attributes, conflicts with automatic eager loading, and production failure modes.
