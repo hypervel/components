@@ -1,0 +1,15 @@
+<clickhouse>
+    <!-- Schema dump and named-collection tests verify exact stored values. -->
+    <display_secrets_in_show_and_select>1</display_secrets_in_show_and_select>
+    <!-- Exercise native consumer expiry within bounded restart and cleanup waits. -->
+    <kafka>
+        <consumer>
+            <session_timeout_ms>6000</session_timeout_ms>
+            <heartbeat_interval_ms>1000</heartbeat_interval_ms>
+        </consumer>
+    </kafka>
+    <logger replace="replace">
+        <level>warning</level>
+        <console>1</console>
+    </logger>
+</clickhouse>

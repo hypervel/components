@@ -5,6 +5,7 @@
          beStrictAboutTestsThatDoNotTestAnything="false"
          colors="true"
          defaultTimeLimit="60"
+         timeoutForLargeTests="180"
          enforceTimeLimit="true"
          failOnRisky="true"
          failOnWarning="true"
@@ -56,7 +57,7 @@
         <!-- Keep isolated-child startup errors on stderr so PHPUnit reports their cause. -->
         <ini name="display_errors" value="stderr"/>
         <ini name="display_startup_errors" value="on"/>
-        <ini name="memory_limit" value="1024M"/>
+        <ini name="memory_limit" value="2G"/>
         <server name="HYPERVEL_PARALLEL_TESTING" value="1"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <!--
