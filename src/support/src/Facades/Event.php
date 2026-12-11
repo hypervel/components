@@ -22,7 +22,7 @@ use function in_array;
  * @method static void forgetPushed()
  * @method static array<int, Closure> getListeners(string $eventName)
  * @method static array<int, Closure> getObservers(string $eventName)
- * @method static array<array-key, array<int, null|array{class-string|object, string}|object|string>> getRawListeners()
+ * @method static array<string, array<int, null|array{class-string|object, string}|object|string>> getRawListeners()
  * @method static bool hasListeners(string $eventName)
  * @method static bool hasMacro(string $name)
  * @method static bool hasWildcardListeners(string $eventName)

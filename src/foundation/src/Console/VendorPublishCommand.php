@@ -80,7 +80,7 @@ class VendorPublishCommand extends Command
      *
      * @param Filesystem $files the filesystem instance
      * @param null|string $provider the provider to publish
-     * @param array $tags the tags to publish
+     * @param array<int, string> $tags the tags to publish
      * @param null|CarbonInterface $publishedAt the time the command started
      */
     public function __construct(
@@ -150,6 +150,8 @@ class VendorPublishCommand extends Command
 
     /**
      * Get the choices available via the prompt.
+     *
+     * @return array<int, string>
      */
     protected function publishableChoices(): array
     {
@@ -208,6 +210,8 @@ class VendorPublishCommand extends Command
 
     /**
      * Get all of the paths to publish.
+     *
+     * @return array<string, string>
      */
     protected function pathsToPublish(?string $tag): array
     {

@@ -85,21 +85,29 @@ class Vite implements Htmlable
 
     /**
      * The script tag attributes resolvers.
+     *
+     * @var array<int, callable(?string, string, ?array<string, mixed>, ?array<string, array<string, mixed>>): array<array-key, mixed>>
      */
     protected array $scriptTagAttributesResolvers = [];
 
     /**
      * The style tag attributes resolvers.
+     *
+     * @var array<int, callable(?string, string, ?array<string, mixed>, ?array<string, array<string, mixed>>): array<array-key, mixed>>
      */
     protected array $styleTagAttributesResolvers = [];
 
     /**
      * The preload tag attributes resolvers.
+     *
+     * @var array<int, callable(?string, string, ?array<string, mixed>, ?array<string, array<string, mixed>>): (array<array-key, mixed>|false)>
      */
     protected array $preloadTagAttributesResolvers = [];
 
     /**
      * The cached manifest files.
+     *
+     * @var array<string, array<string, array<string, mixed>>>
      */
     protected static array $manifests = [];
 
@@ -130,12 +138,19 @@ class Vite implements Htmlable
 
     /**
      * Get the preloaded assets.
+     *
+     * @return array<string, list<string>>
      */
     public function preloadedAssets(): array
     {
         return CoroutineContext::get(static::PRELOADED_ASSETS_CONTEXT_KEY, []);
     }
 
+    /**
+     * Set the preloaded assets.
+     *
+     * @param array<string, list<string>> $preloadedAssets
+     */
     protected function setPreloadedAssets(array $preloadedAssets): void
     {
         CoroutineContext::set($this::PRELOADED_ASSETS_CONTEXT_KEY, $preloadedAssets);
@@ -179,6 +194,7 @@ class Vite implements Htmlable
     /**
      * Set the Vite entry points.
      *
+     * @param array<int, string> $entryPoints
      * @return $this
      */
     public function withEntryPoints(array $entryPoints): static
@@ -191,6 +207,7 @@ class Vite implements Htmlable
     /**
      * Merge additional Vite entry points with the current set.
      *
+     * @param array<int, string> $entryPoints
      * @return $this
      */
     public function mergeEntryPoints(array $entryPoints): static
@@ -282,7 +299,7 @@ class Vite implements Htmlable
      * The resolver persists on the shared Vite instance and affects every
      * subsequent asset render by this worker.
      *
-     * @param array|(callable(?string, string, ?array, ?array): array) $attributes
+     * @param array<array-key, mixed>|(callable(?string, string, ?array<string, mixed>, ?array<string, array<string, mixed>>): array<array-key, mixed>) $attributes
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -303,7 +320,7 @@ class Vite implements Htmlable
      * The resolver persists on the shared Vite instance and affects every
      * subsequent asset render by this worker.
      *
-     * @param array|(callable(?string, string, ?array, ?array): array) $attributes
+     * @param array<array-key, mixed>|(callable(?string, string, ?array<string, mixed>, ?array<string, array<string, mixed>>): array<array-key, mixed>) $attributes
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -324,7 +341,7 @@ class Vite implements Htmlable
      * The resolver persists on the shared Vite instance and affects every
      * subsequent asset render by this worker.
      *
-     * @param array|(callable(?string, string, ?array, ?array): (array|false))|false $attributes
+     * @param array<array-key, mixed>|(callable(?string, string, ?array<string, mixed>, ?array<string, array<string, mixed>>): (array<array-key, mixed>|false))|false $attributes
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -393,6 +410,7 @@ class Vite implements Htmlable
      * The strategy is stored on the shared Vite instance and affects every
      * subsequent asset render by this worker.
      *
+     * @param array<string, mixed> $config
      * @return $this
      *
      * @throws Exception
@@ -411,6 +429,8 @@ class Vite implements Htmlable
 
     /**
      * Generate Vite tags for an entrypoint.
+     *
+     * @param array<int, string>|string $entrypoints
      */
     public function __invoke(string|array $entrypoints, ?string $buildDirectory = null): HtmlString
     {
@@ -633,6 +653,9 @@ class Vite implements Htmlable
 
     /**
      * Make tag for the given chunk.
+     *
+     * @param null|array<string, mixed> $chunk
+     * @param null|array<string, array<string, mixed>> $manifest
      */
     protected function makeTagForChunk(?string $src, string $url, ?array $chunk, ?array $manifest): string
     {
@@ -662,6 +685,9 @@ class Vite implements Htmlable
 
     /**
      * Make a preload tag for the given chunk.
+     *
+     * @param null|array<string, mixed> $chunk
+     * @param array<string, array<string, mixed>> $manifest
      */
     protected function makePreloadTagForChunk(?string $src, string $url, ?array $chunk, array $manifest): string
     {
@@ -682,6 +708,10 @@ class Vite implements Htmlable
 
     /**
      * Resolve the attributes for the chunks generated script tag.
+     *
+     * @param null|array<string, mixed> $chunk
+     * @param null|array<string, array<string, mixed>> $manifest
+     * @return array<array-key, mixed>
      */
     protected function resolveScriptTagAttributes(?string $src, string $url, ?array $chunk, ?array $manifest): array
     {
@@ -698,6 +728,10 @@ class Vite implements Htmlable
 
     /**
      * Resolve the attributes for the chunks generated stylesheet tag.
+     *
+     * @param null|array<string, mixed> $chunk
+     * @param null|array<string, array<string, mixed>> $manifest
+     * @return array<array-key, mixed>
      */
     protected function resolveStylesheetTagAttributes(?string $src, string $url, ?array $chunk, ?array $manifest): array
     {
@@ -714,6 +748,10 @@ class Vite implements Htmlable
 
     /**
      * Resolve the attributes for the chunks generated preload tag.
+     *
+     * @param null|array<string, mixed> $chunk
+     * @param array<string, array<string, mixed>> $manifest
+     * @return array<array-key, mixed>|false
      */
     protected function resolvePreloadTagAttributes(?string $src, string $url, ?array $chunk, array $manifest): array|false
     {
@@ -750,6 +788,8 @@ class Vite implements Htmlable
 
     /**
      * Generate a script tag with attributes for the given URL.
+     *
+     * @param array<array-key, mixed> $attributes
      */
     protected function makeScriptTagWithAttributes(string $url, array $attributes): string
     {
@@ -764,6 +804,8 @@ class Vite implements Htmlable
 
     /**
      * Generate a link tag with attributes for the given URL.
+     *
+     * @param array<array-key, mixed> $attributes
      */
     protected function makeStylesheetTagWithAttributes(string $url, array $attributes): string
     {
@@ -786,6 +828,9 @@ class Vite implements Htmlable
 
     /**
      * Parse the attributes into key="value" strings.
+     *
+     * @param array<array-key, mixed> $attributes
+     * @return list<string>
      */
     protected function parseAttributes(array $attributes): array
     {
@@ -918,6 +963,8 @@ class Vite implements Htmlable
     /**
      * Get the manifest file for the given build directory.
      *
+     * @return array<string, array<string, mixed>>
+     *
      * @throws ViteException
      */
     protected function manifest(string $buildDirectory): array
@@ -979,6 +1026,11 @@ class Vite implements Htmlable
 
     /**
      * Recursively resolve all imports for the given chunk.
+     *
+     * @param array<string, array<string, mixed>> $manifest
+     * @param array<string, mixed> $chunk
+     * @param array<array-key, bool> $seen
+     * @return list<string>
      */
     protected function resolveImports(array $manifest, array $chunk, array $seen = []): array
     {
@@ -987,6 +1039,11 @@ class Vite implements Htmlable
 
     /**
      * Recursively collect the imports for the given chunk, visiting each chunk only once.
+     *
+     * @param array<string, array<string, mixed>> $manifest
+     * @param array<string, mixed> $chunk
+     * @param array<array-key, bool> $seen
+     * @return list<string>
      */
     protected function collectImports(array $manifest, array $chunk, array &$seen): array
     {
@@ -1011,6 +1068,9 @@ class Vite implements Htmlable
 
     /**
      * Get the chunk for the given entry point / asset.
+     *
+     * @param array<string, array<string, mixed>> $manifest
+     * @return array<string, mixed>
      *
      * @throws ViteException
      */
@@ -1118,7 +1178,7 @@ class Vite implements Htmlable
      * Resolve the attributes for a font preload tag.
      *
      * @param array<string, string> $preload
-     * @return array<string, false|string>|false
+     * @return array<array-key, mixed>|false
      */
     protected function resolveFontPreloadAttributes(string $url, array $preload): array|false
     {

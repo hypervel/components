@@ -72,6 +72,8 @@ class EventListCommand extends Command
 
     /**
      * Display events and their listeners in JSON.
+     *
+     * @param Collection<covariant string, list<string>> $events
      */
     protected function displayJson(Collection $events): void
     {
@@ -87,6 +89,8 @@ class EventListCommand extends Command
 
     /**
      * Display the events and their listeners for the CLI.
+     *
+     * @param Collection<covariant string, list<string>> $events
      */
     protected function displayForCli(Collection $events): void
     {
@@ -102,6 +106,8 @@ class EventListCommand extends Command
 
     /**
      * Get all of the events and listeners configured for the application.
+     *
+     * @return Collection<covariant string, list<string>>
      */
     protected function getEvents(): Collection
     {
@@ -116,6 +122,8 @@ class EventListCommand extends Command
 
     /**
      * Get the event / listeners from the dispatcher object.
+     *
+     * @return array<string, list<string>>
      */
     protected function getListenersOnDispatcher(): array
     {
@@ -200,6 +208,9 @@ class EventListCommand extends Command
 
     /**
      * Filter the given events using the provided event name filter.
+     *
+     * @param Collection<covariant string, list<string>> $events
+     * @return Collection<covariant string, list<string>>
      */
     protected function filterEvents(Collection $events): Collection
     {
@@ -222,6 +233,8 @@ class EventListCommand extends Command
 
     /**
      * Get the raw version of event listeners from the event dispatcher.
+     *
+     * @return array<string, array<int, null|array{class-string|object, string}|object|string>>
      *
      * @throws BindingResolutionException
      */

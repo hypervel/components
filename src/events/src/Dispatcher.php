@@ -117,7 +117,7 @@ class Dispatcher implements DispatcherContract
     /**
      * The registered event listeners.
      *
-     * @var array<array-key, array<int, null|array{class-string|object, string}|object|string>>
+     * @var array<string, array<int, null|array{class-string|object, string}|object|string>>
      */
     protected array $listeners = [];
 
@@ -1321,7 +1321,7 @@ class Dispatcher implements DispatcherContract
     /**
      * Get the raw, unprepared listeners.
      *
-     * @return array<array-key, array<int, null|array{class-string|object, string}|object|string>>
+     * @return array<string, array<int, null|array{class-string|object, string}|object|string>>
      */
     public function getRawListeners(): array
     {

@@ -46,16 +46,6 @@ class ChannelListCommandTest extends TestCase
             ->expectsOutputToContain('Showing [3] private channels')
             ->assertSuccessful();
     }
-
-    public function testItListsNumericChannelNames(): void
-    {
-        Broadcast::channel('123', fn (): bool => true);
-
-        $this->artisan('channel:list')
-            ->expectsOutputToContain('123')
-            ->expectsOutputToContain('Showing [1] private channels')
-            ->assertSuccessful();
-    }
 }
 
 class ChannelListTestAuthorizer

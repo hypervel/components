@@ -1915,7 +1915,7 @@ class Validator implements ValidatorContract
         $retained = [];
 
         foreach ($attributes as $attribute) {
-            $retained[static::encodeAttributeWithPlaceholder($attribute)] = true;
+            $retained[static::encodeAttributeWithPlaceholder((string) $attribute)] = true;
         }
 
         $this->rules = array_intersect_key($this->rules, $retained);

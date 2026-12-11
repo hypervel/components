@@ -67,6 +67,7 @@ if (! function_exists('abort')) {
      * Throw an HttpException with the given data.
      *
      * @param int|Responsable|Response $code
+     * @param array<string, mixed> $headers
      *
      * @throws HttpException
      * @throws NotFoundHttpException
@@ -90,6 +91,7 @@ if (! function_exists('abort_if')) {
      * Throw an HttpException with the given data if the given condition is true.
      *
      * @param int|Responsable|Response $code
+     * @param array<string, mixed> $headers
      *
      * @throws HttpException
      * @throws NotFoundHttpException
@@ -109,6 +111,7 @@ if (! function_exists('abort_unless')) {
      * Throw an HttpException with the given data unless the given condition is true.
      *
      * @param int|Responsable|Response $code
+     * @param array<string, mixed> $headers
      *
      * @throws HttpException
      * @throws NotFoundHttpException
@@ -126,6 +129,8 @@ if (! function_exists('abort_unless')) {
 if (! function_exists('action')) {
     /**
      * Generate the URL to a controller action.
+     *
+     * @param array<int, string>|string $name
      */
     function action(array|string $name, mixed $parameters = [], bool $absolute = true): string
     {
@@ -140,6 +145,7 @@ if (! function_exists('app')) {
      * @template TClass of object
      *
      * @param null|class-string<TClass>|string $abstract
+     * @param array<array-key, mixed> $parameters
      *
      * @return ($abstract is class-string<TClass> ? TClass : ($abstract is null ? Application : mixed))
      */
@@ -230,6 +236,8 @@ if (! function_exists('auth')) {
 if (! function_exists('back')) {
     /**
      * Create a new redirect response to the previous location.
+     *
+     * @param array<string, mixed> $headers
      */
     function back(int $status = 302, array $headers = [], mixed $fallback = false): RedirectResponse
     {
@@ -258,6 +266,8 @@ if (! function_exists('base_path')) {
 if (! function_exists('bcrypt')) {
     /**
      * Hash the given value against the bcrypt algorithm.
+     *
+     * @param array<string, mixed> $options
      */
     function bcrypt(#[\SensitiveParameter] string $value, array $options = []): string
     {
@@ -383,6 +393,7 @@ if (! function_exists('context')) {
     /**
      * Get / set the specified context value.
      *
+     * @param null|array<array-key, mixed>|string $key
      * @return ($key is string ? mixed : ContextRepository)
      */
     function context(array|string|null $key = null, mixed $default = null): mixed
@@ -548,6 +559,8 @@ if (! function_exists('info')) {
     /**
      * Write some information to the log.
      *
+     * @param array<array-key, mixed>|Arrayable|Jsonable|string|Stringable $message
+     * @param array<array-key, mixed> $context
      * @param bool $callerLocation Whether to add the calling file and line to the context as "caller_location"
      */
     function info(Arrayable|Jsonable|Stringable|array|string $message, array $context = [], bool $callerLocation = false): void
@@ -583,6 +596,8 @@ if (! function_exists('logger')) {
     /**
      * Log a debug message to the logs.
      *
+     * @param null|array<array-key, mixed>|Arrayable|Jsonable|string|Stringable $message
+     * @param array<array-key, mixed> $context
      * @return ($message is null ? LoggerInterface : null)
      */
     function logger(Arrayable|Jsonable|Stringable|array|string|null $message = null, array $context = []): ?LoggerInterface
@@ -699,6 +714,7 @@ if (! function_exists('redirect')) {
     /**
      * Get an instance of the redirector or create a redirect response.
      *
+     * @param array<string, mixed> $headers
      * @return ($to is null ? Redirector : RedirectResponse)
      */
     function redirect(?string $to = null, int $status = 302, array $headers = [], ?bool $secure = null): Redirector|RedirectResponse
@@ -825,6 +841,7 @@ if (! function_exists('resolve')) {
      * @template TClass of object
      *
      * @param class-string<TClass>|string $name
+     * @param array<array-key, mixed> $parameters
      *
      * @return ($name is class-string<TClass> ? TClass : mixed)
      */
@@ -858,6 +875,7 @@ if (! function_exists('response')) {
      *
      * With no arguments, return the factory. Any argument, including null, creates a response.
      *
+     * @param array<string, mixed> $headers
      * @return ($content is null ? HypervelResponse|ResponseFactory : HypervelResponse)
      */
     function response(mixed $content = null, int $status = 200, array $headers = []): ResponseFactory|HypervelResponse
@@ -911,6 +929,7 @@ if (! function_exists('session')) {
      *
      * If an array is passed as the key, we will assume you want to set an array of values.
      *
+     * @param null|array<array-key, mixed>|string|UnitEnum $key
      * @return ($key is null ? SessionManager : ($key is array ? null : mixed))
      */
     function session(array|UnitEnum|string|null $key = null, mixed $default = null): mixed
@@ -952,6 +971,9 @@ if (! function_exists('storage_path')) {
 if (! function_exists('to_action')) {
     /**
      * Create a new redirect response to a controller action.
+     *
+     * @param array<int, string>|string $action
+     * @param array<string, mixed> $headers
      */
     function to_action(array|string $action, mixed $parameters = [], int $status = 302, array $headers = []): RedirectResponse
     {
@@ -962,6 +984,8 @@ if (! function_exists('to_action')) {
 if (! function_exists('to_route')) {
     /**
      * Create a new redirect response to a named route.
+     *
+     * @param array<string, mixed> $headers
      */
     function to_route(string $route, mixed $parameters = [], int $status = 302, array $headers = []): RedirectResponse
     {
@@ -983,7 +1007,8 @@ if (! function_exists('trans')) {
     /**
      * Translate the given message.
      *
-     * @return ($key is null ? Translator : array|string)
+     * @param array<array-key, mixed> $replace
+     * @return ($key is null ? Translator : array<array-key, mixed>|string)
      */
     function trans(?string $key = null, array $replace = [], ?string $locale = null): array|string|Translator
     {
@@ -1001,6 +1026,9 @@ if (! function_exists('trans')) {
 if (! function_exists('trans_choice')) {
     /**
      * Translates the given message based on a count.
+     *
+     * @param array<array-key, mixed>|Countable|float|int $number
+     * @param array<array-key, mixed> $replace
      */
     function trans_choice(string $key, Countable|array|float|int $number, array $replace = [], ?string $locale = null): string
     {
@@ -1014,7 +1042,8 @@ if (! function_exists('__')) {
     /**
      * Translate the given message.
      *
-     * @return ($key is null ? null : array|string)
+     * @param array<array-key, mixed> $replace
+     * @return ($key is null ? null : array<array-key, mixed>|string)
      */
     function __(?string $key = null, array $replace = [], ?string $locale = null): array|string|null
     {
@@ -1029,6 +1058,8 @@ if (! function_exists('__')) {
 if (! function_exists('uri')) {
     /**
      * Generate a URI for the application.
+     *
+     * @param array<int, string>|string|Stringable|UriInterface $uri
      */
     function uri(UriInterface|Stringable|array|string $uri, mixed $parameters = [], bool $absolute = true): Uri
     {
@@ -1066,6 +1097,10 @@ if (! function_exists('validator')) {
      *
      * With no arguments, return the factory. Any argument, including null, creates a validator.
      *
+     * @param null|array<array-key, mixed> $data
+     * @param array<array-key, mixed> $rules
+     * @param array<array-key, array<string, array<string, string>|string>|string> $messages
+     * @param array<array-key, string> $attributes
      * @return ($data is null ? ValidatorContract|ValidatorFactoryContract : ValidatorContract)
      */
     function validator(?array $data = null, array $rules = [], array $messages = [], array $attributes = []): ValidatorContract|ValidatorFactoryContract
@@ -1087,6 +1122,8 @@ if (! function_exists('view')) {
      * With no arguments, return the factory. Any argument makes a view, so an explicit
      * null view name fails in make() rather than returning the factory.
      *
+     * @param array<string, mixed>|Arrayable<array<array-key, mixed>> $data
+     * @param array<string, mixed> $mergeData
      * @return ($view is null ? ViewFactory : ViewContract)
      */
     function view(?string $view = null, array|Arrayable $data = [], array $mergeData = []): ViewFactory|ViewContract

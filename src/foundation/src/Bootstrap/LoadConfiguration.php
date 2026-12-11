@@ -120,6 +120,9 @@ class LoadConfiguration
 
     /**
      * Load the given configuration file.
+     *
+     * @param array<string, array<string, mixed>> $base
+     * @return array<string, array<string, mixed>>
      */
     protected function loadConfigurationFile(RepositoryContract $repository, string $name, string $path, array $base): array
     {

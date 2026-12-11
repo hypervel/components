@@ -146,7 +146,7 @@ class Exceptions
      * On the application's worker-shared handler, the level affects how later
      * exceptions of that type are logged in the worker.
      *
-     * @param class-string<Throwable> $type
+     * @param class-string $type
      * @param LogLevel::* $level
      * @return $this
      */
@@ -163,6 +163,7 @@ class Exceptions
      * On the application's worker-shared handler, the closure runs for every
      * subsequently logged exception in the worker.
      *
+     * @param Closure(Throwable, array<array-key, mixed>): array<array-key, mixed> $contextCallback
      * @return $this
      */
     public function context(Closure $contextCallback): static
@@ -178,6 +179,7 @@ class Exceptions
      * On the application's worker-shared handler, the exception types affect
      * exception reporting for every subsequent request and job in the worker.
      *
+     * @param array<int, class-string>|class-string $class
      * @return $this
      */
     public function dontReport(array|string $class): static
@@ -195,6 +197,7 @@ class Exceptions
      * On the application's worker-shared handler, the exception types affect
      * every subsequently failed job in the worker.
      *
+     * @param array<int, class-string>|class-string $class
      * @return $this
      */
     public function dontRetry(array|string $class): static
@@ -261,6 +264,7 @@ class Exceptions
      * On the application's worker-shared handler, the attributes are omitted from
      * every subsequent validation redirect in the worker.
      *
+     * @param array<int, string>|string $attributes
      * @return $this
      */
     public function dontFlash(array|string $attributes): static
@@ -291,7 +295,7 @@ class Exceptions
      * On the application's worker-shared handler, the exception lists affect
      * exception reporting for every subsequent request and job in the worker.
      *
-     * @param array<int, class-string<Throwable>>|class-string<Throwable> $class
+     * @param array<int, class-string>|class-string $class
      * @return $this
      */
     public function stopIgnoring(array|string $class): static

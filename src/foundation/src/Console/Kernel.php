@@ -73,16 +73,22 @@ class Kernel implements KernelContract
 
     /**
      * The Artisan commands provided by the application.
+     *
+     * @var array<int, string|SymfonyCommand>
      */
     protected array $commands = [];
 
     /**
      * The paths where Artisan commands should be automatically discovered.
+     *
+     * @var array<int, string>
      */
     protected array $commandPaths = [];
 
     /**
      * The paths where Artisan "routes" should be automatically discovered.
+     *
+     * @var array<int, string>
      */
     protected array $commandRoutePaths = [];
 
@@ -102,6 +108,8 @@ class Kernel implements KernelContract
 
     /**
      * The commands paths that have been "loaded".
+     *
+     * @var list<string>
      */
     protected array $loadedPaths = [];
 
@@ -114,6 +122,8 @@ class Kernel implements KernelContract
 
     /**
      * All of the registered command duration handlers.
+     *
+     * @var array<int, array{threshold: float|int, handler: callable}>
      */
     protected array $commandLifecycleDurationHandlers = [];
 
@@ -124,6 +134,8 @@ class Kernel implements KernelContract
 
     /**
      * The console application bootstrappers.
+     *
+     * @var array<int, class-string>
      */
     protected array $bootstrappers = [
         \Hypervel\Foundation\Bootstrap\LoadEnvironmentVariables::class,
@@ -400,6 +412,8 @@ class Kernel implements KernelContract
 
     /**
      * Register all of the commands in the given directory.
+     *
+     * @param array<int, string>|string $paths
      */
     protected function load(array|string $paths): void
     {
@@ -440,6 +454,8 @@ class Kernel implements KernelContract
 
     /**
      * Get the Finder instance for discovering command files.
+     *
+     * @param array<int, string> $paths
      */
     protected function findCommands(array $paths): Finder
     {
@@ -691,6 +707,8 @@ class Kernel implements KernelContract
 
     /**
      * Get the bootstrap classes for the application.
+     *
+     * @return array<int, class-string>
      */
     protected function bootstrappers(): array
     {

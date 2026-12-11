@@ -36,6 +36,7 @@ class DiscoverEvents
     /**
      * Get all of the events and listeners by searching the given listener directory.
      *
+     * @param array<int, string>|string $listenerPath
      * @return array<class-string, array<int, string>>
      */
     public static function within(array|string $listenerPath, string $basePath): array

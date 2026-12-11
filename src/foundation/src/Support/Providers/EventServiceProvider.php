@@ -33,6 +33,8 @@ class EventServiceProvider extends ServiceProvider
 
     /**
      * The subscribers to register.
+     *
+     * @var array<int, object|string>
      */
     protected array $subscribe = [];
 
@@ -102,6 +104,8 @@ class EventServiceProvider extends ServiceProvider
 
     /**
      * Get the discovered events and listeners for the application.
+     *
+     * @return array<string, array<int, string>>
      */
     public function getEvents(): array
     {
@@ -110,6 +114,7 @@ class EventServiceProvider extends ServiceProvider
 
             return $cache[get_class($this)] ?? [];
         }
+
         return array_merge_recursive(
             $this->discoveredEvents(),
             $this->listens()
@@ -118,6 +123,8 @@ class EventServiceProvider extends ServiceProvider
 
     /**
      * Get the discovered events for the application.
+     *
+     * @return array<string, array<int, string>>
      */
     protected function discoveredEvents(): array
     {
@@ -136,6 +143,8 @@ class EventServiceProvider extends ServiceProvider
 
     /**
      * Discover the events and listeners for the application.
+     *
+     * @return array<string, array<int, string>>
      */
     public function discoverEvents(): array
     {

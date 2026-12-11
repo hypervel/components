@@ -15,6 +15,8 @@ class ArrayMaintenanceMode implements MaintenanceMode
 
     /**
      * The payload provided when maintenance mode was activated.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $payload = [];
 

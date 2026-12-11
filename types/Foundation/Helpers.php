@@ -72,7 +72,7 @@ assertType('mixed', session('foo'));
 assertType('null', session(['foo' => 'bar']));
 
 assertType('Hypervel\Translation\Translator', trans());
-assertType('(array|string)', trans('foo'));
+assertType('(array<mixed>|string)', trans('foo'));
 
 assertType('Hypervel\Validation\Factory', validator());
 assertType('Hypervel\Contracts\Validation\Validator', validator([]));

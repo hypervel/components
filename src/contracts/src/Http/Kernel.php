@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Contracts\Http;
 
 use Carbon\CarbonInterval;
+use Closure;
 use DateTimeInterface;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Http\Request;
@@ -188,7 +189,7 @@ interface Kernel
     /**
      * Get the application's route middleware aliases.
      *
-     * @return array<string, class-string|string>
+     * @return array<string, Closure|string>
      */
     public function getMiddlewareAliases(): array;
 
@@ -198,7 +199,7 @@ interface Kernel
      * Middleware aliases persist in the kernel for the worker lifetime and affect
      * every subsequent request that uses them.
      *
-     * @param array<string, class-string|string> $aliases
+     * @param array<string, Closure|string> $aliases
      * @return $this
      */
     #[BootOnly]

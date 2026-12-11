@@ -48,6 +48,8 @@ trait AuthorizesRequests
 
     /**
      * Guesses the ability's name if it wasn't provided.
+     *
+     * @return array{string, mixed}
      */
     protected function parseAbilityAndArguments(mixed $ability, mixed $arguments = []): array
     {
@@ -76,6 +78,10 @@ trait AuthorizesRequests
 
     /**
      * Authorize a resource action based on the incoming request.
+     *
+     * @param array<int, string>|string $model
+     * @param null|array<int, string>|string $parameter
+     * @param array<string, mixed> $options
      */
     public function authorizeResource(string|array $model, string|array|null $parameter = null, array $options = [], ?Request $request = null): void
     {
@@ -100,6 +106,8 @@ trait AuthorizesRequests
 
     /**
      * Get the map of resource methods to ability names.
+     *
+     * @return array<string, string>
      */
     protected function resourceAbilityMap(): array
     {

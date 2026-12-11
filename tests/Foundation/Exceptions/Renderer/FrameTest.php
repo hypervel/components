@@ -144,4 +144,16 @@ class FrameTest extends TestCase
             $this->assertSame(basename($proxyFile), $frame->file());
         });
     }
+
+    public function testArgsHandlesSymfonySkippedEntriesMarker(): void
+    {
+        $frame = new Frame(
+            new FlattenException,
+            [],
+            ['args' => ['array', '*SKIPPED over 10000 entries*']],
+            $this->directory,
+        );
+
+        $this->assertSame(['*SKIPPED over 10000 entries*'], $frame->args());
+    }
 }
