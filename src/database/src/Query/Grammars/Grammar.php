@@ -18,7 +18,6 @@ use Hypervel\Support\Collection;
 use InvalidArgumentException;
 use RuntimeException;
 
-use function array_filter;
 use function array_first;
 use function array_keys;
 use function array_last;
@@ -39,6 +38,7 @@ use function ltrim;
 use function preg_replace;
 use function str_contains;
 use function str_replace;
+use function str_starts_with;
 use function strlen;
 use function substr;
 use function trim;
@@ -186,9 +186,22 @@ class Grammar extends BaseGrammar
 
         foreach ($this->selectComponents as $component) {
             if (isset($query->{$component})) {
-                $method = 'compile' . ucfirst($component);
-
-                $sql[$component] = $this->{$method}($query, $query->{$component});
+                // This grammar's own compilers are called by name, which costs less than building
+                // each name. A component that only a subclass compiles is found by its name.
+                $sql[$component] = match ($component) {
+                    'aggregate' => $this->compileAggregate($query, $query->aggregate),
+                    'columns' => $this->compileColumns($query, $query->columns),
+                    'from' => $this->compileFrom($query, $query->from),
+                    'joins' => $this->compileJoins($query, $query->joins),
+                    'wheres' => $this->compileWheres($query),
+                    'groups' => $this->compileGroups($query, $query->groups),
+                    'havings' => $this->compileHavings($query),
+                    'orders' => $this->compileOrders($query, $query->orders),
+                    'limit' => $this->compileLimit($query, $query->limit),
+                    'offset' => $this->compileOffset($query, $query->offset),
+                    'lock' => $this->compileLock($query, $query->lock),
+                    default => $this->{'compile' . ucfirst($component)}($query, $query->{$component}),
+                };
             }
         }
 
@@ -316,9 +329,13 @@ class Grammar extends BaseGrammar
      */
     protected function compileWheresToArray(Builder $query): array
     {
-        return (new Collection($query->wheres))
-            ->map(fn ($where) => $where['boolean'] . ' ' . $this->{"where{$where['type']}"}($query, $where))
-            ->all();
+        $sql = [];
+
+        foreach ($query->wheres as $key => $where) {
+            $sql[$key] = $where['boolean'] . ' ' . $this->{"where{$where['type']}"}($query, $where);
+        }
+
+        return $sql;
     }
 
     /**
@@ -1061,17 +1078,19 @@ class Grammar extends BaseGrammar
      */
     protected function compileOrdersToArray(Builder $query, array $orders): array
     {
-        return array_map(function ($order) use ($query) {
+        $sql = [];
+
+        foreach ($orders as $key => $order) {
             if (isset($order['sql']) && $order['sql'] instanceof Expression) {
-                return $order['sql']->getValue($query->getGrammar());
+                $sql[$key] = $order['sql']->getValue($query->getGrammar());
+            } elseif (isset($order['type']) && $order['type'] === 'InOrderOf') {
+                $sql[$key] = $this->compileInOrderOf($order);
+            } else {
+                $sql[$key] = $order['sql'] ?? $this->wrap($order['column']) . ' ' . $order['direction'];
             }
+        }
 
-            if (isset($order['type']) && $order['type'] === 'InOrderOf') {
-                return $this->compileInOrderOf($order);
-            }
-
-            return $order['sql'] ?? $this->wrap($order['column']) . ' ' . $order['direction'];
-        }, $orders);
+        return $sql;
     }
 
     /**
@@ -1279,11 +1298,13 @@ class Grammar extends BaseGrammar
         // We need to build a list of parameter place-holders of values that are bound
         // to the query. Each insert should have the exact same number of parameter
         // bindings so we will loop through the record and parameterize them all.
-        $parameters = (new Collection($values))
-            ->map(fn ($record) => '(' . $this->parameterize($record) . ')')
-            ->implode(', ');
+        $parameters = [];
 
-        return "insert into {$table} ({$columns}) values {$parameters}";
+        foreach ($values as $record) {
+            $parameters[] = '(' . $this->parameterize($record) . ')';
+        }
+
+        return "insert into {$table} ({$columns}) values " . implode(', ', $parameters);
     }
 
     /**
@@ -1656,9 +1677,15 @@ class Grammar extends BaseGrammar
      */
     protected function concatenate(array $segments): string
     {
-        return implode(' ', array_filter($segments, function ($value) {
-            return (string) $value !== '';
-        }));
+        $sql = '';
+
+        foreach ($segments as $segment) {
+            if ((string) $segment !== '') {
+                $sql .= $sql === '' ? $segment : ' ' . $segment;
+            }
+        }
+
+        return $sql;
     }
 
     /**
@@ -1666,6 +1693,14 @@ class Grammar extends BaseGrammar
      */
     protected function removeLeadingBoolean(string $value): string
     {
+        if (str_starts_with($value, 'and ')) {
+            return substr($value, 4);
+        }
+
+        if (str_starts_with($value, 'or ')) {
+            return substr($value, 3);
+        }
+
         return preg_replace('/and |or /i', '', $value, 1);
     }
 

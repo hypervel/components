@@ -1923,6 +1923,29 @@ class DatabaseQueryBuilderTest extends TestCase
         $this->assertSame('select * from "users" where "id" in (1)', $builder->toSql());
     }
 
+    public function testWhereIntegerInRawKeepsEachValueAtItsPositionAmongAllValues(): void
+    {
+        $builder = $this->getBuilder();
+        $builder->from('users')->whereIntegerInRaw('id', [1, null, '3', Bar::Foo]);
+        $this->assertSame([0 => 1, 2 => 3, 3 => 5], $builder->wheres[0]['values']);
+
+        $builder = $this->getBuilder();
+        $builder->from('users')->whereIntegerInRaw('id', [1, [], [[null], ['3']], new Collection([Bar::Foo])]);
+        $this->assertSame([0 => 1, 2 => 3, 3 => 5], $builder->wheres[0]['values']);
+    }
+
+    public function testWhereInRejectsNestedValues(): void
+    {
+        foreach ([[[1, 2], [3]], [new Collection([1, 2])]] as $values) {
+            try {
+                $this->getBuilder()->from('users')->whereIn('id', $values);
+                $this->fail('Nested values were accepted.');
+            } catch (InvalidArgumentException $exception) {
+                $this->assertSame('Nested arrays may not be passed to whereIn method.', $exception->getMessage());
+            }
+        }
+    }
+
     public function testOrWhereIntegerInRaw(): void
     {
         $builder = $this->getBuilder();
@@ -6902,6 +6925,13 @@ SQL, ['"John"'])->returns(1);
         $this->assertEquals(['foo', 'bar'], $builder->getBindings());
     }
 
+    public function testMergeWheresCastsEnums(): void
+    {
+        $builder = $this->getBuilder();
+        $builder->mergeWheres([], [IntegerStatus::Done]);
+        $this->assertSame([2], $builder->getBindings());
+    }
+
     public function testPrepareValueAndOperator(): void
     {
         $builder = $this->getBuilder();
@@ -7193,6 +7223,25 @@ SQL, ['"John"'])->returns(1);
         $builder->addBinding(IntegerStatus::Done);
         $builder->addBinding([NonBackedStatus::done]);
         $this->assertEquals([2, 'done'], $builder->getBindings());
+    }
+
+    public function testSetBindingsCastsEnums(): void
+    {
+        $builder = $this->getBuilder();
+        $builder->setBindings([IntegerStatus::Done, NonBackedStatus::done]);
+        $this->assertSame([2, 'done'], $builder->getBindings());
+
+        $builder->addBinding('scalar');
+        $builder->addBinding(['array']);
+        $this->assertSame([2, 'done', 'scalar', 'array'], $builder->getBindings());
+    }
+
+    public function testAddBindingWithArrayReindexesExistingBindings(): void
+    {
+        $builder = $this->getBuilder();
+        $builder->setBindings([3 => 'foo', 7 => 'bar']);
+        $builder->addBinding(['baz']);
+        $this->assertSame(['foo', 'bar', 'baz'], $builder->getRawBindings()['where']);
     }
 
     public function testMergeBuilders(): void

@@ -6,6 +6,7 @@ namespace Hypervel\Database;
 
 use Hypervel\Contracts\Database\Query\Expression;
 use Hypervel\Support\Traits\Macroable;
+use ReflectionMethod;
 use RuntimeException;
 
 use function array_map;
@@ -13,8 +14,10 @@ use function count;
 use function explode;
 use function implode;
 use function is_array;
+use function is_scalar;
 use function preg_split;
 use function str_contains;
+use function str_repeat;
 use function str_replace;
 use function stripos;
 use function strrpos;
@@ -28,6 +31,13 @@ abstract class Grammar
      * The connection used for escaping values.
      */
     protected Connection $connection;
+
+    /**
+     * Whether each grammar class inherits the methods parameterize() does without.
+     *
+     * @var array<class-string<self>, bool>
+     */
+    protected static array $defaultParameters = [];
 
     /**
      * Create a new grammar instance.
@@ -143,6 +153,10 @@ abstract class Grammar
     {
         // Unlike Laravel, the table is the segment before the column, so a schema-qualified column
         // prefixes its table and not its schema. A plain loop, as this runs for every identifier.
+        if (count($segments) === 1) {
+            return $this->wrapValue($segments[0]);
+        }
+
         $table = count($segments) - 2;
 
         foreach ($segments as $key => $segment) {
@@ -191,7 +205,14 @@ abstract class Grammar
      */
     public function columnize(array $columns): string
     {
-        return implode(', ', array_map($this->wrap(...), $columns));
+        $wrapped = [];
+
+        foreach ($columns as $column) {
+            // Laravel wraps the columns through array_map(), which turns a number into a string.
+            $wrapped[] = $this->wrap(is_scalar($column) ? (string) $column : $column);
+        }
+
+        return implode(', ', $wrapped);
     }
 
     /**
@@ -201,7 +222,30 @@ abstract class Grammar
      */
     public function parameterize(array $values): string
     {
-        return implode(', ', array_map($this->parameter(...), $values));
+        $parameters = [];
+
+        // A grammar with its own parameter() or isExpression() is asked about each value.
+        if (! (static::$defaultParameters[static::class] ??= (new ReflectionMethod(static::class, 'parameter'))->class === self::class
+            && (new ReflectionMethod(static::class, 'isExpression'))->class === self::class)) {
+            foreach ($values as $value) {
+                $parameters[] = $this->parameter($value);
+            }
+
+            return implode(', ', $parameters);
+        }
+
+        foreach ($values as $value) {
+            if ($value instanceof Expression) {
+                foreach ($values as $item) {
+                    $parameters[] = $item instanceof Expression ? $this->getValue($item) : '?';
+                }
+
+                return implode(', ', $parameters);
+            }
+        }
+
+        // Bound values all become the same placeholder.
+        return $values === [] ? '' : '?' . str_repeat(', ?', count($values) - 1);
     }
 
     /**
@@ -270,6 +314,7 @@ abstract class Grammar
      */
     public static function flushState(): void
     {
+        static::$defaultParameters = [];
         static::flushMacros();
     }
 }

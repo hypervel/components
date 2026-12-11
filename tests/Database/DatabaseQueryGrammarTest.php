@@ -11,6 +11,7 @@ use Hypervel\Database\Query\Builder;
 use Hypervel\Database\Query\Expression;
 use Hypervel\Database\Query\Grammars\Grammar;
 use Hypervel\Database\Query\Grammars\MySqlGrammar;
+use Hypervel\Database\Query\Processors\Processor;
 use Hypervel\Database\SQLiteConnection;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
@@ -219,5 +220,60 @@ class DatabaseQueryGrammarTest extends TestCase
         );
 
         $this->assertSame(implode(', ', $bindings), $sql);
+    }
+
+    public function testParameterizeUsesOnePlaceholderPerBoundValue(): void
+    {
+        $grammar = new Grammar(Double::for(Connection::class)->strict());
+
+        $this->assertSame('', $grammar->parameterize([]));
+        $this->assertSame('?', $grammar->parameterize([1]));
+        $this->assertSame('?, ?, ?', $grammar->parameterize([1, 'two', null]));
+        $this->assertSame('?, now(), ?', $grammar->parameterize([1, new Expression('now()'), 3]));
+    }
+
+    public function testParameterizeAsksAGrammarThatCustomizesItsParameters(): void
+    {
+        $connection = Double::for(Connection::class)->strict();
+
+        $named = new class($connection) extends Grammar {
+            /**
+             * Get the appropriate query parameter place-holder for a value.
+             */
+            public function parameter(mixed $value): string|int|float
+            {
+                return ':value';
+            }
+        };
+
+        $counting = new class($connection) extends Grammar {
+            public int $asked = 0;
+
+            /**
+             * Determine if the given value is a raw expression.
+             */
+            public function isExpression(mixed $value): bool
+            {
+                ++$this->asked;
+
+                return parent::isExpression($value);
+            }
+        };
+
+        $this->assertSame(':value, :value', $named->parameterize([1, 2]));
+        $this->assertSame('?, ?, ?', $counting->parameterize([1, 2, 3]));
+        $this->assertSame(3, $counting->asked);
+    }
+
+    public function testLeadingBooleanIsRemovedInAnyCase(): void
+    {
+        $connection = Double::for(Connection::class)->strict();
+        $connection->allows('getTablePrefix')->returns('');
+        $grammar = new Grammar($connection);
+        $builder = new Builder($connection, $grammar, Double::for(Processor::class)->strict());
+
+        $builder->from('users')->where('id', '=', 1, 'AND')->where('name', '=', 'a', 'OR');
+
+        $this->assertSame('select * from "users" where "id" = ? OR "name" = ?', $builder->toSql());
     }
 }

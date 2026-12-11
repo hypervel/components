@@ -77,9 +77,13 @@ class MySqlGrammar extends Grammar
     #[Override]
     protected function comparisonParameter(mixed $value, Expression|string ...$columns): string|int|float
     {
-        return array_any($columns, $this->needsJsonValueCollation(...))
-            ? $this->jsonComparisonParameter($value)
-            : parent::comparisonParameter($value, ...$columns);
+        foreach ($columns as $column) {
+            if ($this->needsJsonValueCollation($column)) {
+                return $this->jsonComparisonParameter($value);
+            }
+        }
+
+        return parent::comparisonParameter($value, ...$columns);
     }
 
     /**

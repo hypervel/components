@@ -31,6 +31,7 @@ use Hypervel\Pagination\LengthAwarePaginator;
 use Hypervel\Pagination\Paginator;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Enumerable;
 use Hypervel\Support\LazyCollection;
 use Hypervel\Support\Number;
 use Hypervel\Support\Str;
@@ -55,6 +56,7 @@ use function array_column;
 use function array_diff_key;
 use function array_filter;
 use function array_first;
+use function array_is_list;
 use function array_key_exists;
 use function array_key_first;
 use function array_key_last;
@@ -970,11 +972,8 @@ class Builder implements BuilderContract
     {
         $this->wheres = array_merge($this->wheres, $wheres);
 
-        $this->bindings['where'] = array_values(
-            array_merge($this->bindings['where'], $bindings)
-        );
-
-        return $this;
+        // Unlike Laravel, the bindings are added through addBinding(), which casts enums.
+        return $this->addBinding($bindings, 'where');
     }
 
     /**
@@ -1495,7 +1494,18 @@ class Builder implements BuilderContract
             $values = $values->toArray();
         }
 
-        if (count($values) !== count(Arr::flatten($values, 1))) {
+        // The count one level of flattening would give, without building the flattened copy.
+        $flattened = 0;
+
+        foreach ($values as $value) {
+            if ($value instanceof Enumerable) {
+                $value = $value->all();
+            }
+
+            $flattened += is_array($value) ? count($value) : 1;
+        }
+
+        if (count($values) !== $flattened) {
             throw new InvalidArgumentException('Nested arrays may not be passed to whereIn method.');
         }
 
@@ -1571,13 +1581,32 @@ class Builder implements BuilderContract
             $values = $values->toArray();
         }
 
-        $values = Arr::whereNotNull(Arr::flatten($values));
+        $integers = [];
+        $index = 0;
 
-        foreach ($values as &$value) {
-            $value = (int) enum_value($value);
+        // Each value keeps the position it has among all values, nulls included, as flattening
+        // and then dropping the nulls leaves it.
+        foreach ($values as $value) {
+            if (is_array($value) || $value instanceof Enumerable) {
+                foreach (Arr::flatten($value instanceof Enumerable ? $value->all() : $value) as $nested) {
+                    if ($nested !== null) {
+                        $integers[$index] = is_int($nested) ? $nested : (int) enum_value($nested);
+                    }
+
+                    ++$index;
+                }
+
+                continue;
+            }
+
+            if ($value !== null) {
+                $integers[$index] = is_int($value) ? $value : (int) enum_value($value);
+            }
+
+            ++$index;
         }
 
-        $this->wheres[] = ['type' => $type, 'column' => $column, 'values' => $values, 'boolean' => $boolean];
+        $this->wheres[] = ['type' => $type, 'column' => $column, 'values' => $integers, 'boolean' => $boolean];
 
         return $this;
     }
@@ -5581,6 +5610,10 @@ class Builder implements BuilderContract
             throw new InvalidArgumentException("Invalid binding type: {$type}.");
         }
 
+        foreach ($bindings as $key => $binding) {
+            $bindings[$key] = $this->castBinding($binding);
+        }
+
         $this->bindings[$type] = $bindings;
 
         return $this;
@@ -5601,10 +5634,16 @@ class Builder implements BuilderContract
         }
 
         if (is_array($value)) {
-            $this->bindings[$type] = array_values(array_map(
-                $this->castBinding(...),
-                array_merge($this->bindings[$type], $value),
-            ));
+            if (! array_is_list($this->bindings[$type])) {
+                $this->bindings[$type] = array_values($this->bindings[$type]);
+            }
+
+            // Unlike Laravel, only the new values are cast: setBindings() casts what it stores.
+            $bindings = &$this->bindings[$type];
+
+            foreach ($value as $binding) {
+                $bindings[] = $this->castBinding($binding);
+            }
         } else {
             $this->bindings[$type][] = $this->castBinding($value);
         }
@@ -5645,13 +5684,15 @@ class Builder implements BuilderContract
      */
     public function cleanBindings(array $bindings): array
     {
-        return (new Collection($bindings))
-            ->reject(function ($binding) {
-                return $binding instanceof ExpressionContract;
-            })
-            ->map($this->castBinding(...))
-            ->values()
-            ->all();
+        $cleaned = [];
+
+        foreach ($bindings as $binding) {
+            if (! $binding instanceof ExpressionContract) {
+                $cleaned[] = $this->castBinding($binding);
+            }
+        }
+
+        return $cleaned;
     }
 
     /**
