@@ -131,9 +131,10 @@ class Container implements ContainerContract
     /**
      * Resolved worker-shared instances, keyed by the name they were requested under.
      *
-     * make() and get() return these without entering resolve(). An entry is recorded only where
-     * resolve() returns an existing instance, and anything that can change what a name resolves
-     * to clears them all. A null entry is a name that has to go through resolve() every time.
+     * Unlike Laravel, make() and get() return these without entering resolve(), for speed. An entry
+     * is recorded only where resolve() returns an existing instance, and anything that can change what
+     * a name resolves to clears them all. A null entry is a name that has to go through resolve() every time.
+     * Known cost: a lookup this map cannot serve, such as a scoped or bound service, pays for one failed check.
      *
      * @var array<string, mixed>
      */
