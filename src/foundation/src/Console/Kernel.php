@@ -26,6 +26,7 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Hypervel\Support\InteractsWithTime;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\Str;
 use ReflectionClass;
 use SplFileInfo;
@@ -467,11 +468,12 @@ class Kernel implements KernelContract
      */
     protected function commandClassFromFile(SplFileInfo $file, string $namespace): string
     {
-        return $namespace . str_replace(
-            ['/', '.php'],
-            ['\\', ''],
-            Str::after($file->getRealPath(), realpath($this->app->path()) . DIRECTORY_SEPARATOR)
-        );
+        return $this->app->make(ModuleRegistry::class)->classFromFile($file->getRealPath())
+            ?? $namespace . str_replace(
+                ['/', '.php'],
+                ['\\', ''],
+                Str::after($file->getRealPath(), realpath($this->app->path()) . DIRECTORY_SEPARATOR)
+            );
     }
 
     /**

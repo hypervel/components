@@ -11,10 +11,12 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\LazyCollection;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\ServiceProvider;
 
 use function array_merge_recursive;
 use function array_unique;
+use function array_values;
 use function get_class;
 use function glob;
 use function Hypervel\Filesystem\glob_quote_prefix;
@@ -56,6 +58,13 @@ class EventServiceProvider extends ServiceProvider
      * @var null|iterable<int, string>
      */
     protected static ?iterable $eventDiscoveryPaths = null;
+
+    /**
+     * The event discovery paths added to the configured or default paths.
+     *
+     * @var array<int, string>
+     */
+    protected static array $addedEventDiscoveryPaths = [];
 
     /**
      * Register the application's event listeners.
@@ -164,17 +173,33 @@ class EventServiceProvider extends ServiceProvider
     /**
      * Get the listener directories that should be used to discover events.
      *
+     * These are the configured paths, or the application's Listeners directory when
+     * none are configured, followed by the added paths and the Listeners directory
+     * of every enabled module.
+     *
      * @return iterable<int, string>
      */
     protected function discoverEventsWithin(): iterable
     {
-        return static::$eventDiscoveryPaths ?: [
-            $this->app->path('Listeners'),
+        $paths = [
+            ...(static::$eventDiscoveryPaths ?: [$this->app->path('Listeners')]),
+            ...static::$addedEventDiscoveryPaths,
         ];
+
+        foreach ($this->app->make(ModuleRegistry::class)->enabled() as $module) {
+            if (is_dir($path = $module->sourcePath('Listeners'))) {
+                $paths[] = $path;
+            }
+        }
+
+        return array_values(array_unique($paths));
     }
 
     /**
      * Add the given event discovery paths to the application's event discovery paths.
+     *
+     * Unlike Laravel, the first call does not replace the application's default
+     * Listeners directory.
      *
      * The path list persists in a static property used during provider boot;
      * runtime use has no effect on already-discovered events.
@@ -184,10 +209,10 @@ class EventServiceProvider extends ServiceProvider
     #[BootOnly]
     public static function addEventDiscoveryPaths(iterable|string $paths): void
     {
-        static::$eventDiscoveryPaths = (new LazyCollection(static::$eventDiscoveryPaths))
-            ->merge(is_string($paths) ? [$paths] : $paths)
-            ->unique()
-            ->values();
+        static::$addedEventDiscoveryPaths = [
+            ...static::$addedEventDiscoveryPaths,
+            ...(is_string($paths) ? [$paths] : $paths),
+        ];
     }
 
     /**
@@ -202,6 +227,7 @@ class EventServiceProvider extends ServiceProvider
     public static function setEventDiscoveryPaths(iterable $paths): void
     {
         static::$eventDiscoveryPaths = $paths;
+        static::$addedEventDiscoveryPaths = [];
     }
 
     /**
@@ -242,5 +268,6 @@ class EventServiceProvider extends ServiceProvider
     {
         static::$shouldDiscoverEvents = true;
         static::$eventDiscoveryPaths = null;
+        static::$addedEventDiscoveryPaths = [];
     }
 }
