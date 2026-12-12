@@ -9,6 +9,7 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\Contracts\Nested\SubService;
 use Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\Contracts\PublicAttribute;
 use Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\Contracts\PublicService;
+use Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\Database\Seeders\DatabaseSeeder;
 use Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\Events\InternalEvent;
 use Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\Support\InternalAttribute;
 use Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\Support\InternalService;
@@ -22,20 +23,20 @@ class ModuleInternalsExtensionTest extends ModuleBoundaryTestCase
 {
     public function testPrivateAndInternalClassesAreReportedAcrossAllUsageForms(): void
     {
-        $defaultNamespaces = 'Contracts, Data, Enums, Events, Exceptions, Facades';
+        $defaultNamespaces = 'Contracts, Data, Database\Seeders, Enums, Events, Exceptions, Facades';
         $attributeTip = 'Mark ' . InternalAttribute::class . " with @api, move it into a public namespace ({$defaultNamespaces}), or depend on a contract or event from module [beta] instead.";
         $serviceTip = 'Mark ' . InternalService::class . " with @api, move it into a public namespace ({$defaultNamespaces}), or depend on a contract or event from module [beta] instead.";
         $internalTip = 'Use a public class from module [beta], or remove @internal from ' . InternalEvent::class . '.';
 
         $this->assertBoundaryErrors($this->fixturesPath() . '/alpha/src/InternalsUsage.php', 'hypervel.module.internalAccess', [
-            [18, 'Module [alpha] accesses internal class ' . InternalAttribute::class . ' of module [beta].', $attributeTip],
-            [19, 'Module [alpha] accesses internal class ' . InternalService::class . ' of module [beta].', $serviceTip],
-            [32, 'Module [alpha] accesses internal class ' . InternalEvent::class . ' of module [beta].', $internalTip],
-            [32, 'Module [alpha] accesses internal class ' . InternalService::class . ' of module [beta].', $serviceTip],
-            [32, 'Module [alpha] accesses internal class ' . InternalService::class . ' of module [beta].', $serviceTip],
+            [19, 'Module [alpha] accesses internal class ' . InternalAttribute::class . ' of module [beta].', $attributeTip],
+            [20, 'Module [alpha] accesses internal class ' . InternalService::class . ' of module [beta].', $serviceTip],
+            [34, 'Module [alpha] accesses internal class ' . InternalEvent::class . ' of module [beta].', $internalTip],
             [34, 'Module [alpha] accesses internal class ' . InternalService::class . ' of module [beta].', $serviceTip],
-            [35, 'Module [alpha] accesses internal class ' . InternalEvent::class . ' of module [beta].', $internalTip],
-            [37, 'Module [alpha] accesses internal class ' . InternalService::class . ' of module [beta].', $serviceTip],
+            [34, 'Module [alpha] accesses internal class ' . InternalService::class . ' of module [beta].', $serviceTip],
+            [36, 'Module [alpha] accesses internal class ' . InternalService::class . ' of module [beta].', $serviceTip],
+            [37, 'Module [alpha] accesses internal class ' . InternalEvent::class . ' of module [beta].', $internalTip],
+            [39, 'Module [alpha] accesses internal class ' . InternalService::class . ' of module [beta].', $serviceTip],
         ]);
     }
 
@@ -48,14 +49,14 @@ class ModuleInternalsExtensionTest extends ModuleBoundaryTestCase
 
     public function testApplicationCodeAccessingModuleInternalsIsReported(): void
     {
-        $defaultNamespaces = 'Contracts, Data, Enums, Events, Exceptions, Facades';
+        $defaultNamespaces = 'Contracts, Data, Database\Seeders, Enums, Events, Exceptions, Facades';
         $serviceTip = 'Mark ' . InternalService::class . " with @api, move it into a public namespace ({$defaultNamespaces}), or depend on a contract or event from module [beta] instead.";
         $internalTip = 'Use a public class from module [beta], or remove @internal from ' . InternalEvent::class . '.';
 
         $this->assertBoundaryErrors($this->fixturesPath() . '/app/AppInternalsUsage.php', 'hypervel.module.internalAccess', [
-            [23, 'Code outside module [beta] accesses its internal class ' . InternalService::class . '.', $serviceTip],
-            [25, 'Code outside module [beta] accesses its internal class ' . InternalEvent::class . '.', $internalTip],
-            [27, 'Code outside module [beta] accesses its internal class ' . InternalService::class . '.', $serviceTip],
+            [25, 'Code outside module [beta] accesses its internal class ' . InternalService::class . '.', $serviceTip],
+            [27, 'Code outside module [beta] accesses its internal class ' . InternalEvent::class . '.', $internalTip],
+            [29, 'Code outside module [beta] accesses its internal class ' . InternalService::class . '.', $serviceTip],
         ]);
     }
 
@@ -107,12 +108,13 @@ class ModuleInternalsExtensionTest extends ModuleBoundaryTestCase
             $this->fixturesPath() . '/alpha/src/InternalsUsage.php',
             'hypervel.module.internalAccess',
             [
-                [16, 'Module [alpha] accesses internal class ' . PublicAttribute::class . ' of module [beta].', $tipFor(PublicAttribute::class)],
-                [21, 'Module [alpha] accesses internal class ' . SubService::class . ' of module [beta].', $tipFor(SubService::class)],
-                [21, 'Module [alpha] accesses internal class ' . PublicService::class . ' of module [beta].', $tipFor(PublicService::class)],
-                [23, 'Module [alpha] accesses internal class ' . PublicService::class . ' of module [beta].', $tipFor(PublicService::class)],
-                [32, 'Module [alpha] accesses internal class ' . InternalEvent::class . ' of module [beta].', $internalTip],
-                [35, 'Module [alpha] accesses internal class ' . InternalEvent::class . ' of module [beta].', $internalTip],
+                [17, 'Module [alpha] accesses internal class ' . PublicAttribute::class . ' of module [beta].', $tipFor(PublicAttribute::class)],
+                [22, 'Module [alpha] accesses internal class ' . SubService::class . ' of module [beta].', $tipFor(SubService::class)],
+                [22, 'Module [alpha] accesses internal class ' . PublicService::class . ' of module [beta].', $tipFor(PublicService::class)],
+                [24, 'Module [alpha] accesses internal class ' . PublicService::class . ' of module [beta].', $tipFor(PublicService::class)],
+                [25, 'Module [alpha] accesses internal class ' . DatabaseSeeder::class . ' of module [beta].', $tipFor(DatabaseSeeder::class)],
+                [34, 'Module [alpha] accesses internal class ' . InternalEvent::class . ' of module [beta].', $internalTip],
+                [37, 'Module [alpha] accesses internal class ' . InternalEvent::class . ' of module [beta].', $internalTip],
             ],
             "parameters:\n    modulePublicNamespaces!:\n        - Support\n",
         );

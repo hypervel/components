@@ -7,6 +7,7 @@ namespace Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Alpha;
 use Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\Contracts\Nested\SubService;
 use Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\Contracts\PublicAttribute;
 use Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\Contracts\PublicService;
+use Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\Database\Seeders\DatabaseSeeder;
 use Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\Events\InternalEvent;
 use Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\PublicApiAttribute;
 use Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\PublicValue;
@@ -21,6 +22,7 @@ class InternalsUsage extends InternalService
     public function allowed(PublicService $service, SubService $sub, PublicValue $value): PublicValue
     {
         PublicService::create();
+        DatabaseSeeder::run();
 
         return PublicValue::make();
     }

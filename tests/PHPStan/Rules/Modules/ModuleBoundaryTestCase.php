@@ -45,6 +45,7 @@ abstract class ModuleBoundaryTestCase extends PHPStanTestCase
         $this->classLoader->addPsr4('Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Alpha\\', $root . '/alpha/src');
         $this->classLoader->addPsr4('Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Alpha\Tests\\', $root . '/alpha/tests');
         $this->classLoader->addPsr4('Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\\', $root . '/beta/src');
+        $this->classLoader->addPsr4('Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\Database\Seeders\\', $root . '/beta/database/seeders');
         $this->classLoader->addPsr4('Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Gamma\\', $root . '/gamma/src');
         $this->classLoader->addPsr4('Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Delta\\', $root . '/delta/src');
         $this->classLoader->addPsr4('App\Modules\Orders\\', $root . '/app-namespaced/src');
@@ -187,7 +188,10 @@ abstract class ModuleBoundaryTestCase extends PHPStanTestCase
             'modules/beta' => $record(
                 'beta',
                 'beta',
-                ['Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\\' => 'src/'],
+                [
+                    'Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\\' => 'src/',
+                    'Hypervel\Tests\PHPStan\Fixtures\Rules\Modules\Beta\Database\Seeders\\' => 'database/seeders/',
+                ],
                 requires: ['modules/delta'],
             ),
             'modules/gamma' => $record(

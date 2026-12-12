@@ -81,6 +81,7 @@ parameters:
     modulePublicNamespaces:
         - Contracts
         - Data
+        - Database\Seeders
         - Enums
         - Events
         - Exceptions
