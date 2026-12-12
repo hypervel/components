@@ -7,7 +7,10 @@ namespace Hypervel\Tests\Database;
 use Hypervel\Database\Console\Migrations\MigrateMakeCommand;
 use Hypervel\Database\Migrations\MigrationCreator;
 use Hypervel\Foundation\Application;
+use Hypervel\Support\Modules\ModuleRegistry;
+use Hypervel\Tests\Foundation\Fixtures\ModuleFixtures;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -87,6 +90,34 @@ class DatabaseMigrationMakeCommandTest extends TestCase
             ->with('create_foo', '/home/hypervel/vendor/hypervel-package/migrations', 'users', true)
             ->returns('/home/hypervel/vendor/hypervel-package/migrations/2021_04_23_110457_create_foo.php');
         $this->runCommand($command, ['name' => 'create_foo', '--path' => 'vendor/hypervel-package/migrations', '--create' => 'users']);
+    }
+
+    public function testMigrationIsCreatedInTheSelectedModule(): void
+    {
+        $app = new ApplicationDatabaseMigrationMakeStub;
+        $app->useDatabasePath(__DIR__);
+        $app->instance(ModuleRegistry::class, ModuleFixtures::registry());
+        $creator = Double::for(MigrationCreator::class)->strict();
+        $command = new MigrateMakeCommand($creator);
+        $command->setHypervel($app);
+        $creator->expects('create')
+            ->with('create_foo', ModuleFixtures::path('blog', 'database/migrations'), 'foo', true)
+            ->returns(ModuleFixtures::path('blog', 'database/migrations/2021_04_23_110457_create_foo.php'));
+
+        $this->runCommand($command, ['name' => 'create_foo', '--module' => 'blog']);
+    }
+
+    public function testMigrationIsNotCreatedInAVendorInstalledModule(): void
+    {
+        $app = new ApplicationDatabaseMigrationMakeStub;
+        $app->instance(ModuleRegistry::class, ModuleFixtures::registry(vendor: ['reports']));
+        $command = new MigrateMakeCommand(Double::for(MigrationCreator::class)->strict());
+        $command->setHypervel($app);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Module [reports] is installed as a vendor package and cannot be modified.');
+
+        $this->runCommand($command, ['name' => 'create_foo', '--module' => 'reports']);
     }
 
     /**
