@@ -403,6 +403,11 @@
     "autoload-dev": {
         "psr-4": {
             "Hypervel\\Tests\\": "tests/",
+            "Hypervel\\Tests\\Foundation\\Fixtures\\Modules\\Billing\\": "tests/Foundation/Fixtures/modules/billing/src/",
+            "Hypervel\\Tests\\Foundation\\Fixtures\\Modules\\Blog\\": "tests/Foundation/Fixtures/modules/blog/src/",
+            "Hypervel\\Tests\\Foundation\\Fixtures\\Modules\\Blog\\Database\\Factories\\": "tests/Foundation/Fixtures/modules/blog/database/factories/",
+            "Hypervel\\Tests\\Foundation\\Fixtures\\Modules\\Blog\\Database\\Seeders\\": "tests/Foundation/Fixtures/modules/blog/database/seeders/",
+            "Hypervel\\Tests\\Foundation\\Fixtures\\Modules\\Reports\\": "tests/Foundation/Fixtures/modules/reports/src/",
             "Hypervel\\Tests\\SdkGenerator\\Fixtures\\AnalysedSdk\\": [
                 "types/SdkGenerator/AnalysedSdk/src/",
                 "types/SdkGenerator/AnalysedSdk/generated/"
