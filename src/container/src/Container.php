@@ -1654,7 +1654,7 @@ class Container implements ContainerContract
             [
                 'resolve', 'getAlias', 'fireBeforeResolvingCallbacks', 'fireBeforeCallbackArray',
                 'getContextualConcrete', 'findInContextualBindings', 'currentBuildStack', 'getResolutionState',
-                'contextKey', 'getScopedType', 'isExplicitlyShared', 'isScoped', 'isShared', 'getConcrete',
+                'getScopedType', 'isExplicitlyShared', 'isScoped', 'isShared', 'getConcrete',
                 'shouldCoordinateSharedResolution', 'isBuildable', 'build', 'getExtenders',
                 'fireCallbackArray', 'fireCallbacksForType', 'fireAfterResolvingCallbacks',
             ],
@@ -1821,7 +1821,7 @@ class Container implements ContainerContract
     /**
      * Get this container's coroutine context key for the given entry.
      */
-    protected function contextKey(string $name): string
+    private function contextKey(string $name): string
     {
         return ($this->contextKeyPrefix ??= '__container.' . ++self::$contextKeyPrefixCount . '.') . $name;
     }

@@ -1000,7 +1000,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
     /**
      * Get a per-request state value from Context.
      */
-    protected function getContextState(string $key, mixed $default = null): mixed
+    final protected function getContextState(string $key, mixed $default = null): mixed
     {
         return CoroutineContext::get($this->contextKey($key), $default);
     }
@@ -1008,7 +1008,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
     /**
      * Set a per-request state value in Context.
      */
-    protected function setContextState(string $key, mixed $value): void
+    final protected function setContextState(string $key, mixed $value): void
     {
         CoroutineContext::set($this->contextKey($key), $value);
     }

@@ -390,7 +390,7 @@ class Dispatcher implements DispatcherContract
     /**
      * Determine if the event class implements an interface with listeners.
      */
-    protected function hasInterfaceListeners(string $eventName): bool
+    private function hasInterfaceListeners(string $eventName): bool
     {
         if (! $this->shouldResolveInterfaceListeners($eventName)) {
             return false;

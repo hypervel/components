@@ -590,7 +590,7 @@ class PdoConnection extends Connection
     /**
      * Resolve the current write PDO without synchronizing session state.
      */
-    protected function resolvePdo(): PDO
+    final protected function resolvePdo(): PDO
     {
         if ($this->pdo instanceof Closure) {
             return $this->pdo = call_user_func($this->pdo);
@@ -602,7 +602,7 @@ class PdoConnection extends Connection
     /**
      * Resolve the current read PDO without synchronizing session state.
      */
-    protected function resolveReadPdo(): PDO
+    final protected function resolveReadPdo(): PDO
     {
         if ($this->readPdo instanceof Closure) {
             return $this->readPdo = call_user_func($this->readPdo);
