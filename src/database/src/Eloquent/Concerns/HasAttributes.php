@@ -304,6 +304,15 @@ trait HasAttributes
     protected const array DATE_SERIALIZATION_METHODS = ['asDateTime', 'serializeDate', 'isStandardDateFormat'];
 
     /**
+     * The methods a class must inherit unchanged for its stored values to be compared without the cast and date checks.
+     */
+    protected const array CHANGE_DETECTION_METHODS = [
+        'originalIsEquivalent', 'isDateAttribute', 'isDateCastable', 'isDateCastableWithCustomFormat', 'fromDateTime',
+        'hasCast', 'getCasts', 'isEncryptedCastable', 'isEnumCastable', 'isClassCastable', 'isClassComparable',
+        'getDates', 'getCreatedAtColumn', 'getUpdatedAtColumn', 'getKeyName', 'getKeyType', 'getIncrementing',
+    ];
+
+    /**
      * The studly and camel method spellings of each class's attribute names.
      *
      * Attribute names can come from query results and input, so each class caches a
@@ -340,6 +349,27 @@ trait HasAttributes
      * @var array<class-string, array<string, bool>>
      */
     protected static array $directAttributes = [];
+
+    /**
+     * Whether each class finds a loaded relation with the framework's own attribute and relation methods.
+     *
+     * @var array<class-string, bool>
+     */
+    protected static array $defaultRelationReads = [];
+
+    /**
+     * The names of each class that are read as a loaded relation without an accessor.
+     *
+     * @var array<class-string, array<string, bool>>
+     */
+    protected static array $directRelations = [];
+
+    /**
+     * Whether each class compares stored values with the framework's own cast and date methods.
+     *
+     * @var array<class-string, bool>
+     */
+    protected static array $defaultChangeDetection = [];
 
     /**
      * Whether each class serializes cast attributes with the framework's own cast methods.
@@ -1064,31 +1094,72 @@ trait HasAttributes
             return null;
         }
 
-        // Most reads are of a stored value that has no accessor, and at most a scalar cast,
-        // so those return without walking the accessor, cast and date checks below.
-        if (array_key_exists($key, $this->attributes)
-            && (static::$directAttributes[static::class][$key] ?? $this->readsAttributeDirectly($key))
-            && $key !== static::CREATED_AT
-            && $key !== static::UPDATED_AT
-            && ! isset($this->classCastCache[$key])) {
-            $cast = $this->casts[$key] ?? ($key === $this->primaryKey && $this->incrementing ? $this->keyType : null);
+        if (array_key_exists($key, $this->attributes)) {
+            // Most reads are of a stored value that has no accessor, so those go to the conversion
+            // their cast names without walking the accessor, cast and date checks below.
+            if (static::$directAttributes[static::class][$key] ?? $this->readsAttributeDirectly($key)) {
+                // A condition of its own: joined to the lookup above with &&, it compiles to one more operation in every read.
+                if (! isset($this->classCastCache[$key])) {
+                    $cast = $this->casts[$key] ?? ($key === $this->primaryKey && $this->incrementing ? $this->keyType : null);
+                    if ($cast === null && $key !== static::CREATED_AT && $key !== static::UPDATED_AT) {
+                        return $this->attributes[$key];
+                    }
 
-            if ($cast === null) {
-                return $this->attributes[$key];
+                    $value = $this->attributes[$key];
+
+                    if ($cast === null) {
+                        // Without a cast, only the model's timestamp columns are converted.
+                        return $value !== null && in_array($key, $this->getDates(), false) ? $this->asDateTime($value) : $value;
+                    }
+
+                    switch ($cast) {
+                        case 'int':
+                        case 'integer':
+                            return $value === null ? null : (int) $value;
+                        case 'bool':
+                        case 'boolean':
+                            return $value === null ? null : (bool) $value;
+                        case 'string':
+                            return $value === null ? null : (string) $value;
+                        case 'real':
+                        case 'float':
+                        case 'double':
+                            return $value === null ? null : $this->fromFloat($value);
+                        case 'array':
+                        case 'json':
+                        case 'json:unicode':
+                            return $value === null ? null : $this->fromJson($value);
+                        case 'datetime':
+                            return $value === null ? null : $this->asDateTime($value);
+                        case 'date':
+                            return $value === null ? null : $this->asDate($value);
+                        case 'immutable_datetime':
+                            return $value === null ? null : $this->asDateTime($value)->toImmutable();
+                        case 'immutable_date':
+                            return $value === null ? null : $this->asDate($value)->toImmutable();
+                        case 'object':
+                        case 'collection':
+                        case 'timestamp':
+                        case 'hashed':
+                        case 'encrypted':
+                            // These keep the full path. They are named so that they skip the enum check, which they would only fail.
+                            break;
+                        default:
+                            // Class casts keep the full path too. A cast with arguments is never an enum, and
+                            // isEnumCastable() answers from this same cache once it has seen the name.
+                            if (! str_contains($cast, ':') && ($this->castMetadataCache['enumCastable'][$key] ?? $this->isEnumCastable($key))) {
+                                return $this->getEnumCastableAttributeValue($key, $value);
+                            }
+                    }
+                }
             }
-
-            $value = $this->attributes[$key];
-
-            switch ($cast) {
-                case 'int':
-                case 'integer':
-                    return $value === null ? null : (int) $value;
-                case 'bool':
-                case 'boolean':
-                    return $value === null ? null : (bool) $value;
-                case 'string':
-                    return $value === null ? null : (string) $value;
-            }
+        } elseif (array_key_exists($key, $this->relations)
+            && (static::$directRelations[static::class][$key] ?? $this->readsRelationDirectly($key))
+            && ! array_key_exists($key, $this->casts)
+            && $key !== $this->primaryKey) {
+            // Unlike Laravel, a loaded relation is returned here when its name is not an attribute, a cast,
+            // an accessor or one of the model's own methods, which is where the checks below arrive for it.
+            return $this->relations[$key];
         }
 
         // If the attribute exists in the attribute array or has a "get" mutator we will
@@ -1118,11 +1189,24 @@ trait HasAttributes
         $direct = (static::$defaultAttributeReads[static::class] ??= static::inheritsModelMethods([
             'getAttributeValue', 'getAttributeFromArray', 'transformModelValue', 'hasAttribute', 'hasGetMutator',
             'hasAttributeMutator', 'hasAttributeGetMutator', 'hasCast', 'getCasts', 'getCastType', 'castAttribute',
-            'isEncryptedCastable', 'getDates', 'getCreatedAtColumn', 'getUpdatedAtColumn', 'getKeyName', 'getKeyType',
+            'isEncryptedCastable', 'isEnumCastable', 'getDates', 'getCreatedAtColumn', 'getUpdatedAtColumn', 'getKeyName', 'getKeyType',
             'getIncrementing', 'mergeAttributeFromCachedCasts', 'mergeAttributeFromClassCasts', 'mergeAttributeFromAttributeCasts',
         ])) && ! $this->hasGetMutator($key) && ! $this->hasAttributeMutator($key);
 
         return $this->rememberAttributeMutator(static::$directAttributes, $key, $direct);
+    }
+
+    /**
+     * Determine whether a loaded relation of this name is read without an accessor or a customized lookup method.
+     */
+    protected function readsRelationDirectly(string $key): bool
+    {
+        $direct = (static::$defaultRelationReads[static::class] ??= static::inheritsModelMethods([
+            'hasAttribute', 'hasGetMutator', 'hasAttributeMutator', 'isClassCastable', 'getCasts',
+            'isRelation', 'relationLoaded', 'getRelationValue',
+        ])) && ! method_exists(self::class, $key) && ! $this->hasGetMutator($key) && ! $this->hasAttributeMutator($key);
+
+        return $this->rememberAttributeMutator(static::$directRelations, $key, $direct);
     }
 
     /**
@@ -3085,8 +3169,9 @@ trait HasAttributes
             return false;
         }
 
-        $attribute = Arr::get($this->attributes, $key);
-        $original = Arr::get($this->original, $key);
+        // A stored name is read as given. Only a name that is not stored can be a dotted path into an array value.
+        $attribute = array_key_exists($key, $this->attributes) ? $this->attributes[$key] : Arr::get($this->attributes, $key);
+        $original = $this->original[$key];
 
         if ($attribute === $original) {
             return true;
@@ -3094,7 +3179,31 @@ trait HasAttributes
         if (is_null($attribute)) {
             return false;
         }
+
+        $comparesStoredValues = static::$defaultChangeDetection[static::class] ??= static::inheritsModelMethods(self::CHANGE_DETECTION_METHODS);
+
+        // Unlike Laravel, a name that is neither a date nor cast goes to the comparison every check below would pass it on to.
+        if ($comparesStoredValues
+            && $key !== static::CREATED_AT
+            && $key !== static::UPDATED_AT
+            && ! array_key_exists($key, $this->casts)
+            && ! ($key === $this->primaryKey && $this->incrementing)) {
+            return is_numeric($attribute) && is_numeric($original)
+                && strcmp((string) $attribute, (string) $original) === 0;
+        }
+
         if ($this->isDateAttribute($key) || $this->isDateCastableWithCustomFormat($key)) {
+            // Two stored UTC timestamps in the model's own format are what parsing and formatting them
+            // again would return, and they are already known to differ.
+            if ($comparesStoredValues
+                && is_string($attribute)
+                && is_string($original)
+                && static::serializeStoredDate($attribute) !== null
+                && static::serializeStoredDate($original) !== null
+                && $this->serializesStoredDatesDirectly()) {
+                return false;
+            }
+
             return $this->fromDateTime($attribute)
                 === $this->fromDateTime($original);
         }
@@ -3404,6 +3513,7 @@ trait HasAttributes
             static::$getAttributeMutatorCache[$class] = array_intersect_key(static::$getAttributeMutatorCache[$class] ?? [], $remaining);
             static::$setAttributeMutatorCache[$class] = array_intersect_key(static::$setAttributeMutatorCache[$class] ?? [], $remaining);
             static::$directAttributes[$class] = array_intersect_key(static::$directAttributes[$class] ?? [], $remaining);
+            static::$directRelations[$class] = array_intersect_key(static::$directRelations[$class] ?? [], $remaining);
         }
 
         return static::$attributeMethodNames[$class][$key] = $names;
