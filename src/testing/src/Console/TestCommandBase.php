@@ -270,9 +270,9 @@ abstract class TestCommandBase extends Command
 
         $filteredOptions = $this->filterForwardedArguments(
             arguments: $options,
-            exact: ['-q', '--quiet', '--without-tty', '--coverage', '--profile', '--ansi', '--no-ansi'],
+            exact: ['-q', '--quiet', '--without-tty', '--coverage', '--profile', '--ansi', '--no-ansi', '--without-unrelated-modules'],
             prefixes: ['-p', '--parallel', '--recreate-databases', '--drop-databases', '--without-databases', '--without-cache'],
-            valueOptions: ['--env', '--min', '--configuration'],
+            valueOptions: ['--env', '--min', '--configuration', '--module', '-M'],
         );
 
         return array_merge($this->commonArguments(), ["--configuration={$file}"], $filteredOptions);
@@ -290,9 +290,9 @@ abstract class TestCommandBase extends Command
 
         $filteredOptions = $this->filterForwardedArguments(
             arguments: $options,
-            exact: ['--coverage', '--profile', '-q', '--quiet', '--without-tty', '--ansi', '--no-ansi'],
+            exact: ['--coverage', '--profile', '-q', '--quiet', '--without-tty', '--ansi', '--no-ansi', '--without-unrelated-modules'],
             prefixes: ['-p', '--parallel', '--recreate-databases', '--drop-databases', '--without-databases', '--without-cache'],
-            valueOptions: ['--env', '--min', '--configuration', '--runner'],
+            valueOptions: ['--env', '--min', '--configuration', '--runner', '--module', '-M'],
         );
 
         $arguments = array_merge(
@@ -359,8 +359,10 @@ abstract class TestCommandBase extends Command
                     continue 2;
                 }
 
+                $isShortcut = str_starts_with($option, '-') && ! str_starts_with($option, '--');
+
                 if (Str::startsWith($argument, "{$option}=")
-                    || ($option === $configurationShortcut && Str::startsWith($argument, $option))) {
+                    || ($isShortcut && Str::startsWith($argument, $option))) {
                     continue 2;
                 }
             }

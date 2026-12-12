@@ -2728,6 +2728,62 @@ return [
             ],
         ],
     ],
+    \Hypervel\Foundation\Console\ModuleListCommand::class => [
+        'name' => 'module:list',
+        'options' => [
+            [
+                'name' => 'json',
+                'shortcut' => null,
+                'negatable' => false,
+                'valueRequired' => false,
+                'valueOptional' => false,
+                'isArray' => false,
+                'acceptValue' => false,
+                'default' => false,
+                'description' => 'Output the module list as JSON',
+            ],
+        ],
+    ],
+    \Hypervel\Foundation\Console\ModuleMakeCommand::class => [
+        'name' => 'make:module',
+        'arguments' => [
+            [
+                'name' => 'name',
+                'mode' => 'required',
+                'isArray' => false,
+                'default' => null,
+                'description' => 'The name of the module',
+            ],
+        ],
+    ],
+    \Hypervel\Foundation\Console\ModuleRemoveCommand::class => [
+        'name' => 'module:remove',
+        'arguments' => [
+            [
+                'name' => 'name',
+                'mode' => 'required',
+                'isArray' => false,
+                'default' => null,
+                'description' => 'The name of the module',
+            ],
+        ],
+        'options' => [
+            [
+                'name' => 'force',
+                'shortcut' => null,
+                'negatable' => false,
+                'valueRequired' => false,
+                'valueOptional' => false,
+                'isArray' => false,
+                'acceptValue' => false,
+                'default' => false,
+                'description' => 'Remove the module without confirmation',
+            ],
+        ],
+    ],
+    \Hypervel\Foundation\Console\ModuleSyncCommand::class => [
+        'name' => 'module:sync',
+    ],
     \Hypervel\Foundation\Console\NotificationMakeCommand::class => [
         'name' => 'make:notification',
         'arguments' => [
@@ -3148,6 +3204,17 @@ return [
                 'acceptValue' => false,
                 'default' => false,
                 'description' => 'Only display routes defined by vendor packages',
+            ],
+            [
+                'name' => 'module',
+                'shortcut' => 'M',
+                'negatable' => false,
+                'valueRequired' => false,
+                'valueOptional' => true,
+                'isArray' => false,
+                'acceptValue' => true,
+                'default' => null,
+                'description' => 'Only show routes belonging to the given module',
             ],
         ],
     ],

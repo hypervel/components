@@ -4,11 +4,24 @@ declare(strict_types=1);
 
 namespace Hypervel\Testing\Console;
 
+use Hypervel\Console\Concerns\InteractsWithModules;
+use Hypervel\Support\Collection;
+use Hypervel\Support\Modules\ModuleRegistry;
+use Override;
 use Symfony\Component\Console\Attribute\AsCommand;
+
+use function array_fill_keys;
+use function array_filter;
+use function array_keys;
+use function array_values;
+use function implode;
+use function is_file;
 
 #[AsCommand(name: 'test', description: 'Run the application tests')]
 class TestCommand extends TestCommandBase
 {
+    use InteractsWithModules;
+
     /**
      * The name and signature of the console command.
      */
@@ -23,10 +36,112 @@ class TestCommand extends TestCommandBase
         {--drop-databases : Indicates if the test databases should be dropped}
         {--without-databases : Indicates if database configuration should be performed}
         {--without-cache : Do not isolate cache and rate limiter prefixes}
+        {--M|module= : Run the tests for a specific module}
+        {--without-unrelated-modules : Disable all modules not required by the selected module}
     ';
 
     /**
      * The console command description.
      */
     protected string $description = 'Run the application tests';
+
+    /**
+     * Execute the console command.
+     */
+    #[Override]
+    public function handle(): int
+    {
+        $module = $this->localModule();
+
+        if ($this->option('without-unrelated-modules')) {
+            if ($module === null) {
+                $this->components->error('The [--without-unrelated-modules] option requires the [--module] option.');
+
+                return self::FAILURE;
+            }
+
+            if (is_file($this->hypervel->getCachedConfigPath())) {
+                $this->components->error(
+                    'The [--without-unrelated-modules] option cannot be used when the configuration is cached. Run [php artisan config:clear] first.'
+                );
+
+                return self::FAILURE;
+            }
+        }
+
+        return parent::handle();
+    }
+
+    /**
+     * Get the array of arguments for running PHPUnit.
+     *
+     * @param array<int, string> $options
+     * @return array<int, string>
+     */
+    #[Override]
+    protected function phpunitArguments(array $options): array
+    {
+        $arguments = parent::phpunitArguments($options);
+
+        if ($module = $this->localModule()) {
+            $arguments[] = $module->path('tests');
+        }
+
+        return $arguments;
+    }
+
+    /**
+     * Get the array of arguments for running ParaTest.
+     *
+     * @param array<int, string> $options
+     * @return array<int, string>
+     */
+    #[Override]
+    protected function paratestArguments(array $options): array
+    {
+        $arguments = parent::paratestArguments($options);
+
+        if ($module = $this->localModule()) {
+            $arguments[] = $module->path('tests');
+        }
+
+        return $arguments;
+    }
+
+    /**
+     * Get the base environment variables.
+     *
+     * @return Collection<string, null|bool|int|string>
+     */
+    #[Override]
+    protected function baseEnvironmentVariables(): Collection
+    {
+        $variables = parent::baseEnvironmentVariables();
+
+        if (! $this->option('without-unrelated-modules') || ($module = $this->localModule()) === null) {
+            return $variables;
+        }
+
+        $registry = $this->hypervel->make(ModuleRegistry::class);
+
+        $keep = [
+            $module->name => true,
+            ...array_fill_keys($registry->dependenciesOf($module->name), true),
+        ];
+
+        foreach ($module->devRequires as $devRequirement) {
+            $keep[$devRequirement] = true;
+
+            foreach ($registry->dependenciesOf($devRequirement) as $dependency) {
+                $keep[$dependency] = true;
+            }
+        }
+
+        $disabled = array_values(array_filter(
+            array_keys($registry->all()),
+            fn (string $name): bool => ! isset($keep[$name]),
+        ));
+
+        return $variables->put('MODULES_DISABLED', implode(',', $disabled));
+    }
 }
