@@ -52,6 +52,8 @@ class StubPublishCommand extends Command
             __DIR__ . '/stubs/markdown-notification.stub' => 'markdown-notification.stub',
             __DIR__ . '/stubs/model.pivot.stub' => 'model.pivot.stub',
             __DIR__ . '/stubs/model.stub' => 'model.stub',
+            __DIR__ . '/stubs/module.composer.stub' => 'module.composer.stub',
+            __DIR__ . '/stubs/module.routes.stub' => 'module.routes.stub',
             __DIR__ . '/stubs/notification.stub' => 'notification.stub',
             __DIR__ . '/stubs/observer.plain.stub' => 'observer.plain.stub',
             __DIR__ . '/stubs/observer.stub' => 'observer.stub',
