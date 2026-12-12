@@ -486,13 +486,22 @@ class PostgresGrammar extends Grammar
         // Joined sources can share the JSON column name; its source must name the updated table.
         $alias = $query->joins ? $query->getFromAlias() : null;
 
-        return (new Collection($this->groupJsonColumnsForUpdate($values)))->map(function (array $group, string $column) use ($alias): string {
+        $columns = [];
+
+        foreach ($this->groupJsonColumnsForUpdate($values) as $column => $group) {
+            // PHP turns a numeric column name into an integer key.
+            $column = (string) $column;
+
             if ($this->isJsonSelector(array_key_first($group))) {
-                return $this->compileJsonUpdateColumn($alias === null ? $column : $alias . '.' . $column, $group);
+                $columns[] = $this->compileJsonUpdateColumn($alias === null ? $column : $alias . '.' . $column, $group);
+
+                continue;
             }
 
-            return $this->wrap($column) . ' = ' . $this->parameter(reset($group));
-        })->implode(', ');
+            $columns[] = $this->wrap($column) . ' = ' . $this->parameter(reset($group));
+        }
+
+        return implode(', ', $columns);
     }
 
     /**

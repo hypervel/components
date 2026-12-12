@@ -5213,27 +5213,30 @@ class Builder implements BuilderContract
     {
         $this->applyBeforeQueryCallbacks();
 
-        $values = (new Collection($values))->map(function ($value) {
+        $bindings = [];
+
+        // Unlike Laravel, one loop prepares the values and their bindings instead of a collection mapped
+        // three times, as every model save comes through here.
+        foreach ($values as $key => $value) {
             if ($value instanceof Collection) {
-                $value = $value->all();
+                $value = $values[$key] = $value->all();
             }
 
-            if (! $value instanceof self
-                && ! $value instanceof EloquentBuilder
-                && ! $value instanceof Relation) {
-                return ['value' => $value, 'bindings' => match (true) {
-                    $value instanceof UnitEnum => enum_value($value),
-                    default => $value,
-                }];
+            if ($value instanceof self
+                || $value instanceof EloquentBuilder
+                || $value instanceof Relation) {
+                [$query, $subqueryBindings] = $this->parseSub($value);
+
+                $values[$key] = new Expression("({$query})");
+                $bindings[$key] = fn () => $subqueryBindings;
+
+                continue;
             }
 
-            [$query, $bindings] = $this->parseSub($value);
+            $bindings[$key] = $value instanceof UnitEnum ? enum_value($value) : $value;
+        }
 
-            return ['value' => new Expression("({$query})"), 'bindings' => fn () => $bindings];
-        });
-
-        $sql = $this->grammar->compileUpdate($this, $values->map(fn ($value) => $value['value'])->all());
-        $bindings = $values->map(fn ($value) => $value['bindings'])->all();
+        $sql = $this->grammar->compileUpdate($this, $values);
 
         return $this->connection->update($sql, $this->cleanBindings(
             isset($this->joins)

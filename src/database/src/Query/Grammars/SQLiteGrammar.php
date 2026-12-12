@@ -335,15 +335,18 @@ class SQLiteGrammar extends Grammar
      */
     protected function compileUpdateColumns(Builder $query, array $values): string
     {
-        return (new Collection($this->groupJsonColumnsForUpdate($values)))
-            ->map(function (array $group, string $column): string {
-                if ($this->isJsonSelector(array_key_first($group))) {
-                    return $this->compileJsonUpdateColumn($column, $group);
-                }
+        $columns = [];
 
-                return $this->wrap($column) . ' = ' . $this->parameter(reset($group));
-            })
-            ->implode(', ');
+        foreach ($this->groupJsonColumnsForUpdate($values) as $column => $group) {
+            // PHP turns a numeric column name into an integer key.
+            $column = (string) $column;
+
+            $columns[] = $this->isJsonSelector(array_key_first($group))
+                ? $this->compileJsonUpdateColumn($column, $group)
+                : $this->wrap($column) . ' = ' . $this->parameter(reset($group));
+        }
+
+        return implode(', ', $columns);
     }
 
     /**

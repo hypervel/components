@@ -1388,9 +1388,13 @@ class Grammar extends BaseGrammar
      */
     protected function compileUpdateColumns(Builder $query, array $values): string
     {
-        return (new Collection($values))
-            ->map(fn ($value, $key) => $this->wrap($key) . ' = ' . $this->parameter($value))
-            ->implode(', ');
+        $columns = [];
+
+        foreach ($values as $key => $value) {
+            $columns[] = $this->wrap($key) . ' = ' . $this->parameter($value);
+        }
+
+        return implode(', ', $columns);
     }
 
     /**

@@ -525,23 +525,29 @@ class MySqlGrammar extends Grammar
      */
     protected function compileUpdateColumns(Builder $query, array $values): string
     {
+        $columns = [];
+
         if (isset($query->joins)) {
             // Joined updates cannot rely on earlier assignments to the same column.
-            return (new Collection($this->groupJsonColumnsForUpdate($values)))
-                ->map(function (array $group, string $column): string {
-                    return $this->isJsonSelector(array_key_first($group))
-                        ? $this->compileJsonUpdateColumn($column, $group)
-                        : $this->wrap($column) . ' = ' . $this->parameter(reset($group));
-                })->implode(', ');
-        }
+            foreach ($this->groupJsonColumnsForUpdate($values) as $column => $group) {
+                // PHP turns a numeric column name into an integer key.
+                $column = (string) $column;
 
-        return (new Collection($values))->map(function ($value, $key) {
-            if ($this->isJsonSelector($key)) {
-                return $this->compileJsonUpdateColumn(explode('->', $key, 2)[0], [$key => $value]);
+                $columns[] = $this->isJsonSelector(array_key_first($group))
+                    ? $this->compileJsonUpdateColumn($column, $group)
+                    : $this->wrap($column) . ' = ' . $this->parameter(reset($group));
             }
 
-            return $this->wrap($key) . ' = ' . $this->parameter($value);
-        })->implode(', ');
+            return implode(', ', $columns);
+        }
+
+        foreach ($values as $key => $value) {
+            $columns[] = $this->isJsonSelector($key)
+                ? $this->compileJsonUpdateColumn(explode('->', $key, 2)[0], [$key => $value])
+                : $this->wrap($key) . ' = ' . $this->parameter($value);
+        }
+
+        return implode(', ', $columns);
     }
 
     /**
@@ -686,12 +692,17 @@ class MySqlGrammar extends Grammar
     #[Override]
     public function prepareBindingsForUpdate(array $bindings, array $values): array
     {
-        $values = (new Collection($values))
-            ->reject(fn ($value, $column) => $this->isJsonSelector($column) && is_bool($value))
-            ->map(fn ($value) => is_array($value) ? json_encode($value, JSON_THROW_ON_ERROR) : $value)
-            ->all();
+        $prepared = [];
 
-        return parent::prepareBindingsForUpdate($bindings, $values);
+        foreach ($values as $column => $value) {
+            if ($this->isJsonSelector($column) && is_bool($value)) {
+                continue;
+            }
+
+            $prepared[$column] = is_array($value) ? json_encode($value, JSON_THROW_ON_ERROR) : $value;
+        }
+
+        return parent::prepareBindingsForUpdate($bindings, $prepared);
     }
 
     /**
