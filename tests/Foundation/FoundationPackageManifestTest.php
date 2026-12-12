@@ -9,11 +9,15 @@ use Hypervel\Foundation\PackageManifest;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use JsonException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use UnexpectedValueException;
 
+use function array_keys;
+use function basename;
 use function class_exists;
 use function json_encode;
+use function ucfirst;
 
 class FoundationPackageManifestTest extends TestCase
 {
@@ -60,6 +64,41 @@ class FoundationPackageManifestTest extends TestCase
         $this->filesystem->ensureDirectoryExists($path . '/vendor/composer');
 
         return $path;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $packages
+     */
+    private function putInstalledPackages(string $basePath, array $packages): void
+    {
+        $this->filesystem->put(
+            $basePath . '/vendor/composer/installed.json',
+            json_encode(['packages' => $packages], JSON_THROW_ON_ERROR)
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $package
+     */
+    private function putComposerJson(string $directory, array $package): void
+    {
+        $this->filesystem->ensureDirectoryExists($directory);
+        $this->filesystem->put($directory . '/composer.json', json_encode($package, JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * @param array<string, mixed> $metadata
+     * @return array<string, mixed>
+     */
+    private function modulePackage(string $name, array $metadata = []): array
+    {
+        return [
+            'name' => $name,
+            'type' => 'hypervel-module',
+            'require' => ['php' => '^8.4'],
+            'autoload' => ['psr-4' => ['Modules\\' . ucfirst(basename($name)) . '\\' => 'src/']],
+            ...$metadata,
+        ];
     }
 
     public function testProvidersReturnsDiscoveredProviders(): void
@@ -395,6 +434,223 @@ class FoundationPackageManifestTest extends TestCase
             ],
             PackageManifest::discoverInstalledPackages($this->filesystem, $basePath . '/vendor', [])
         );
+    }
+
+    public function testDiscoverInstalledPackagesRecordsModules(): void
+    {
+        $basePath = $this->makeTempComposerRoot('modules');
+        $this->putInstalledPackages($basePath, [
+            $this->modulePackage('modules/blog', [
+                'version' => '1.0.0',
+                'install-path' => '../modules/blog',
+                'dist' => ['type' => 'path', 'url' => 'modules/blog'],
+                'require' => ['modules/shared' => '*', 'php' => '^8.4'],
+                'require-dev' => ['modules/billing' => '*'],
+                'autoload' => ['psr-4' => [
+                    'Modules\Blog\\' => 'src/',
+                    'Modules\Blog\Tests\\' => ['tests/', 'tests-support/'],
+                ]],
+                'extra' => ['hypervel' => [
+                    'providers' => ['Modules\Blog\Providers\BlogServiceProvider'],
+                    'module' => ['name' => 'supplied'],
+                ]],
+            ]),
+            $this->modulePackage('acme/shared', ['install-path' => '../acme/shared']),
+            [
+                'name' => 'vendor/package',
+                'extra' => ['hypervel' => ['module' => ['name' => 'supplied']]],
+            ],
+        ]);
+
+        $packages = PackageManifest::discoverInstalledPackages($this->filesystem, $basePath . '/vendor', []);
+
+        $this->assertSame('blog', $packages['modules/blog']['module']['name']);
+        $this->assertSame('../modules/blog', $packages['modules/blog']['module']['install_path']);
+        $this->assertSame(
+            ['Modules\Blog\\' => ['src/'], 'Modules\Blog\Tests\\' => ['tests/', 'tests-support/']],
+            $packages['modules/blog']['module']['namespaces']
+        );
+        $this->assertSame(['modules/shared', 'php'], $packages['modules/blog']['module']['requires']);
+        $this->assertSame(['modules/billing'], $packages['modules/blog']['module']['dev_requires']);
+        $this->assertTrue($packages['modules/blog']['module']['local']);
+
+        $this->assertSame('shared', $packages['acme/shared']['module']['name']);
+        $this->assertFalse($packages['acme/shared']['module']['local']);
+
+        $this->assertSame(['version' => null], $packages['vendor/package']);
+    }
+
+    public function testModulesReturnsModuleRecordsAndProvidersStillListsTheirProviders(): void
+    {
+        $basePath = $this->makeTempComposerRoot('module-records');
+        $this->filesystem->put($basePath . '/composer.json', '{}');
+        $this->putInstalledPackages($basePath, [
+            $this->modulePackage('modules/blog', [
+                'extra' => ['hypervel' => ['providers' => ['Modules\Blog\Providers\BlogServiceProvider']]],
+            ]),
+            ['name' => 'vendor/package', 'extra' => ['hypervel' => ['providers' => ['Vendor\Package\Provider']]]],
+        ]);
+
+        $manifest = new PackageManifest($this->filesystem, $basePath, $this->manifestPath);
+
+        $this->assertSame(['modules/blog'], array_keys($manifest->modules()));
+        $this->assertSame(
+            ['Modules\Blog\Providers\BlogServiceProvider', 'Vendor\Package\Provider'],
+            $manifest->providers()
+        );
+    }
+
+    public function testModulesHonorsDontDiscover(): void
+    {
+        $basePath = $this->makeTempComposerRoot('module-dont-discover');
+        $this->filesystem->put($basePath . '/composer.json', json_encode([
+            'extra' => ['hypervel' => ['dont-discover' => ['modules/blog']]],
+        ], JSON_THROW_ON_ERROR));
+        $this->putInstalledPackages($basePath, [
+            $this->modulePackage('modules/blog'),
+            $this->modulePackage('modules/billing'),
+        ]);
+
+        $manifest = new PackageManifest($this->filesystem, $basePath, $this->manifestPath);
+
+        $this->assertSame(['modules/billing'], array_keys($manifest->modules()));
+    }
+
+    public function testDiscoverInstalledPackagesFailsForDuplicateModuleNames(): void
+    {
+        $basePath = $this->makeTempComposerRoot('duplicate-module-names');
+        $this->putInstalledPackages($basePath, [
+            $this->modulePackage('modules/blog'),
+            $this->modulePackage('acme/blog'),
+        ]);
+
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessage('Packages [modules/blog] and [acme/blog] both define the module [blog].');
+
+        PackageManifest::discoverInstalledPackages($this->filesystem, $basePath . '/vendor', []);
+    }
+
+    public function testDuplicateModuleNameIsAllowedWhenOneOfThePackagesIsNotDiscovered(): void
+    {
+        $basePath = $this->makeTempComposerRoot('undiscovered-duplicate-module-name');
+        $this->putInstalledPackages($basePath, [
+            $this->modulePackage('modules/blog', ['extra' => ['hypervel' => ['dont-discover' => ['acme/blog']]]]),
+            $this->modulePackage('acme/blog'),
+        ]);
+
+        $this->assertSame(
+            ['modules/blog'],
+            array_keys(PackageManifest::discoverInstalledPackages($this->filesystem, $basePath . '/vendor', []))
+        );
+    }
+
+    public function testDiscoverInstalledPackagesFailsForModuleWithoutPsr4Namespace(): void
+    {
+        $basePath = $this->makeTempComposerRoot('module-without-namespace');
+        $this->putInstalledPackages($basePath, [
+            ['name' => 'modules/blog', 'type' => 'hypervel-module', 'autoload' => ['classmap' => ['src/']]],
+        ]);
+
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessage('Module package [modules/blog] must map a PSR-4 namespace');
+
+        PackageManifest::discoverInstalledPackages($this->filesystem, $basePath . '/vendor', []);
+    }
+
+    public function testModuleChecksumIgnoresHowRequirementNamesAreWritten(): void
+    {
+        $written = $this->modulePackage('modules/blog', [
+            'require' => ['php' => '^8.4', 'Modules/Shared' => '*'],
+            'require-dev' => ['modules/zeta' => '*', 'modules/alpha' => '*'],
+        ]);
+        $installed = $this->modulePackage('modules/blog', [
+            'version' => '1.0.0',
+            'description' => 'Not part of the checksum.',
+            'require' => ['modules/shared' => '*', 'php' => '^8.4'],
+            'require-dev' => ['modules/alpha' => '*', 'modules/zeta' => '*'],
+        ]);
+
+        $this->assertSame(
+            PackageManifest::moduleMetadata($installed)['checksum'],
+            PackageManifest::moduleMetadata($written)['checksum']
+        );
+        $this->assertSame(['modules/shared', 'php'], PackageManifest::moduleMetadata($written)['requires']);
+    }
+
+    #[DataProvider('moduleChecksumChanges')]
+    public function testModuleChecksumChangesWithInstalledMetadata(array $changes): void
+    {
+        $this->assertNotSame(
+            PackageManifest::moduleMetadata($this->modulePackage('modules/blog'))['checksum'],
+            PackageManifest::moduleMetadata($this->modulePackage('modules/blog', $changes))['checksum']
+        );
+    }
+
+    public static function moduleChecksumChanges(): array
+    {
+        return [
+            'namespace' => [['autoload' => ['psr-4' => ['Modules\Blog\\' => 'app/']]]],
+            'autoloaded file' => [['autoload' => ['psr-4' => ['Modules\Blog\\' => 'src/'], 'files' => ['src/helpers.php']]]],
+            'requirement' => [['require' => ['modules/shared' => '*']]],
+            'requirement constraint' => [['require' => ['php' => '^8.5']]],
+            'development requirement' => [['require-dev' => ['modules/shared' => '*']]],
+            'provider' => [['extra' => ['hypervel' => ['providers' => ['Modules\Blog\Providers\BlogServiceProvider']]]]],
+        ];
+    }
+
+    public function testOutdatedModulesReturnsLocalModulesWhoseComposerFileChanged(): void
+    {
+        $basePath = $this->makeTempComposerRoot('outdated-modules');
+        $this->filesystem->put($basePath . '/composer.json', '{}');
+
+        $blog = $this->modulePackage('modules/blog');
+        $reports = $this->modulePackage('acme/reports');
+
+        $this->putComposerJson($basePath . '/modules/blog', $blog);
+        $this->putComposerJson($basePath . '/vendor/acme/reports', $reports);
+        $this->putInstalledPackages($basePath, [
+            [...$blog, 'install-path' => '../../modules/blog', 'dist' => ['type' => 'path']],
+            [...$reports, 'install-path' => '../acme/reports', 'dist' => ['type' => 'zip']],
+        ]);
+
+        $manifest = new PackageManifest($this->filesystem, $basePath, $this->manifestPath);
+
+        $this->assertSame([], $manifest->outdatedModules());
+
+        $this->putComposerJson($basePath . '/modules/blog', [...$blog, 'require' => ['modules/shop' => '*']]);
+        $this->putComposerJson($basePath . '/vendor/acme/reports', [...$reports, 'require' => ['modules/shop' => '*']]);
+
+        // A module installed from a registry has no composer.json a developer edits.
+        $this->assertSame(['modules/blog'], $manifest->outdatedModules());
+    }
+
+    public function testUninstalledModulesReturnsModuleDirectoriesThatAreNotInstalled(): void
+    {
+        $basePath = $this->makeTempComposerRoot('uninstalled-modules');
+        $this->filesystem->put($basePath . '/composer.json', json_encode([
+            'extra' => ['hypervel' => ['dont-discover' => ['modules/hidden']]],
+        ], JSON_THROW_ON_ERROR));
+
+        $modulesPath = $basePath . '/modules';
+
+        foreach (['blog', 'shop', 'hidden', 'quiet'] as $name) {
+            $this->putComposerJson("{$modulesPath}/{$name}", $this->modulePackage("modules/{$name}"));
+        }
+
+        $this->putComposerJson($modulesPath . '/library', ['name' => 'modules/library', 'type' => 'library']);
+        $this->filesystem->ensureDirectoryExists($modulesPath . '/empty');
+        $this->putInstalledPackages($basePath, [
+            $this->modulePackage('modules/blog', ['extra' => ['hypervel' => ['dont-discover' => ['modules/quiet']]]]),
+            $this->modulePackage('modules/hidden'),
+            $this->modulePackage('modules/quiet'),
+        ]);
+
+        $manifest = new PackageManifest($this->filesystem, $basePath, $this->manifestPath);
+
+        // The two modules that are installed but not discovered are missing from the manifest.
+        $this->assertSame(['modules/blog'], array_keys($manifest->modules()));
+        $this->assertSame(['modules/shop' => $modulesPath . '/shop'], $manifest->uninstalledModules($modulesPath));
+        $this->assertSame([], $manifest->uninstalledModules($basePath . '/missing'));
     }
 
     public function testRootHypervelExtraReturnsNullForMissingComposerJson(): void
