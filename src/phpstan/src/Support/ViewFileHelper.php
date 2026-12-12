@@ -6,6 +6,7 @@ namespace Hypervel\PHPStan\Support;
 
 use Generator;
 use Hypervel\PHPStan\Concerns\HasContainer;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\View\Factory as ViewFactory;
 use Hypervel\View\ViewFinderInterface;
 use PHPStan\Analyser\DependencyTracker;
@@ -19,6 +20,7 @@ use SplFileInfo;
 
 use function array_map;
 use function array_merge;
+use function array_unique;
 use function array_values;
 use function is_dir;
 use function iterator_to_array;
@@ -43,9 +45,9 @@ class ViewFileHelper
     private array $viewDirectories;
 
     /**
-     * The directories whose views can be reported as unused, named relative to the directory.
+     * The directories whose views can be reported as unused, with their optional view namespace.
      *
-     * @var list<string>
+     * @var list<array{directory: string, namespace: null|string}>
      */
     private array $namedViewDirectories;
 
@@ -53,11 +55,10 @@ class ViewFileHelper
      * Create a new view file helper instance.
      *
      * Configured directories replace the booted finder's paths and namespace hints for
-     * the unused-view rule; the missing-translation rule always scans the finder's paths,
-     * as upstream does. Upstream also names the views in namespace hint directories as
-     * though they were root views. Those views are only scanned for usages here: framework
-     * and package views, such as pagination::tailwind, are rendered by names that no
-     * literal call shows.
+     * the unused-view rule; the missing-translation rule always scans the finder's paths
+     * and local module view directories. Upstream also names the views in namespace hint
+     * directories as though they were root views. Package view namespaces stay scan-only
+     * here, while local module views are named with their module namespace (<module>::<view>).
      *
      * @param list<non-empty-string> $viewDirectories
      */
@@ -68,21 +69,42 @@ class ViewFileHelper
         private RuntimeInputs $runtimeInputs,
     ) {
         $hintDirectories = [];
+        $namedDirectories = [];
 
         if ($viewDirectories === []) {
             $finder = $this->finder();
-            $viewDirectories = $finder->getPaths();
+
+            foreach ($finder->getPaths() as $path) {
+                $namedDirectories[] = [
+                    'directory' => $this->fileHelper->absolutizePath($path),
+                    'namespace' => null,
+                ];
+            }
+
+            foreach ($this->localModuleViewDirectories() as $namespace => $path) {
+                $namedDirectories[] = [
+                    'directory' => $path,
+                    'namespace' => $namespace,
+                ];
+            }
 
             $hintDirectories = array_merge(...array_values($finder->getHints()));
+        } else {
+            foreach ($viewDirectories as $path) {
+                $namedDirectories[] = [
+                    'directory' => $this->fileHelper->absolutizePath($path),
+                    'namespace' => null,
+                ];
+            }
         }
 
         // View names are derived from these directories, so a relative directory is
         // resolved once to match the paths of the files found beneath it.
-        $this->namedViewDirectories = array_map($this->fileHelper->absolutizePath(...), $viewDirectories);
-        $this->viewDirectories = [
-            ...$this->namedViewDirectories,
+        $this->namedViewDirectories = $namedDirectories;
+        $this->viewDirectories = array_values(array_unique([
+            ...array_map(static fn (array $entry): string => $entry['directory'], $namedDirectories),
             ...array_map($this->fileHelper->absolutizePath(...), $hintDirectories),
-        ];
+        ]));
     }
 
     /**
@@ -95,7 +117,7 @@ class ViewFileHelper
     public function trackRootViewDirectories(Scope $scope): void
     {
         $this->runtimeInputs->track($scope);
-        $this->runtimeInputs->trackLinkedDirectories($scope, array_map($this->fileHelper->absolutizePath(...), $this->finder()->getPaths()), '*.blade.php');
+        $this->runtimeInputs->trackLinkedDirectories($scope, $this->rootViewDirectories(), '*.blade.php');
     }
 
     /**
@@ -118,7 +140,7 @@ class ViewFileHelper
      */
     public function getRootViewFilePaths(): Generator
     {
-        foreach ($this->finder()->getPaths() as $path) {
+        foreach ($this->rootViewDirectories() as $path) {
             foreach ($this->getViews($path) as $view) {
                 yield $view->getPathname();
             }
@@ -146,7 +168,7 @@ class ViewFileHelper
      */
     public function getAllViewNames(): Generator
     {
-        foreach ($this->namedViewDirectories as $viewDirectory) {
+        foreach ($this->namedViewDirectories as ['directory' => $viewDirectory, 'namespace' => $namespace]) {
             $prefix = rtrim($viewDirectory, '/') . DIRECTORY_SEPARATOR;
 
             foreach ($this->getViews($viewDirectory) as $view) {
@@ -154,13 +176,48 @@ class ViewFileHelper
 
                 // Vendor overrides and error pages are rendered through their view namespaces.
                 // Upstream matches these directory names anywhere in the absolute path.
-                if (str_starts_with($relativePath, 'vendor' . DIRECTORY_SEPARATOR) || str_starts_with($relativePath, 'errors' . DIRECTORY_SEPARATOR)) {
+                if ($namespace === null
+                    && (str_starts_with($relativePath, 'vendor' . DIRECTORY_SEPARATOR) || str_starts_with($relativePath, 'errors' . DIRECTORY_SEPARATOR))) {
                     continue;
                 }
 
-                yield str_replace([DIRECTORY_SEPARATOR, '.blade.php'], ['.', ''], $relativePath);
+                $name = str_replace([DIRECTORY_SEPARATOR, '.blade.php'], ['.', ''], $relativePath);
+
+                yield $namespace === null ? $name : "{$namespace}::{$name}";
             }
         }
+    }
+
+    /**
+     * Get the application and local module view directories scanned as root view directories.
+     *
+     * @return list<string>
+     */
+    protected function rootViewDirectories(): array
+    {
+        return array_values(array_unique([
+            ...array_map($this->fileHelper->absolutizePath(...), $this->finder()->getPaths()),
+            ...array_values($this->localModuleViewDirectories()),
+        ]));
+    }
+
+    /**
+     * Get existing view directories of installed local modules, keyed by module name.
+     *
+     * @return array<string, string>
+     */
+    protected function localModuleViewDirectories(): array
+    {
+        $hints = $this->finder()->getHints();
+        $directories = [];
+
+        foreach ($this->getContainer()->make(ModuleRegistry::class)->all() as $module) {
+            if ($module->local && isset($hints[$module->name]) && is_dir($viewsPath = $module->path('resources/views'))) {
+                $directories[$module->name] = $this->fileHelper->absolutizePath($viewsPath);
+            }
+        }
+
+        return $directories;
     }
 
     /**

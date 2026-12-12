@@ -6,6 +6,7 @@ namespace Hypervel\PHPStan\Rules;
 
 use Composer\InstalledVersions;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\PHPStan\Support\ModuleMap;
 use Hypervel\PHPStan\Support\RuntimeInputs;
 use Hypervel\Support\ServiceProvider;
 use PhpParser\Node;
@@ -57,6 +58,7 @@ class ObserverAttributeRule implements Rule
     public function __construct(
         private ReflectionProvider $reflectionProvider,
         private RuntimeInputs $runtimeInputs,
+        private ModuleMap $moduleMap,
     ) {
     }
 
@@ -116,7 +118,7 @@ class ObserverAttributeRule implements Rule
             // Composer's installed packages decide which models are dependencies.
             $this->runtimeInputs->track($scope);
 
-            if ($this->isDependency($model)) {
+            if ($this->isDependency($model, $scope)) {
                 continue;
             }
 
@@ -155,8 +157,15 @@ class ObserverAttributeRule implements Rule
      *
      * Packages are compared by their real directories: a path repository's package can be outside the vendor directory.
      */
-    private function isDependency(ClassReflection $class): bool
+    private function isDependency(ClassReflection $class, Scope $scope): bool
     {
+        if (($modelModule = $this->moduleMap->forClass($class->getName())) !== null) {
+            // A local module's provider owns the module's models and can add #[ObservedBy];
+            // providers outside that module cannot without inverting module dependencies.
+            return ! $modelModule->local
+                || $this->moduleMap->forFile($this->moduleMap->fileForScope($scope))?->name !== $modelModule->name;
+        }
+
         $file = $class->getFileName();
 
         if ($file === null) {
