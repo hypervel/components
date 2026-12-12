@@ -600,7 +600,9 @@
             "composer --working-dir=dogfood/testbench-package install --prefer-dist -n -o",
             "composer --working-dir=dogfood/testbench-package test",
             "composer --working-dir=dogfood/ai install --prefer-dist -n -o",
-            "composer --working-dir=dogfood/ai test"
+            "composer --working-dir=dogfood/ai test",
+            "composer --working-dir=dogfood/modules install --prefer-dist -n -o",
+            "composer --working-dir=dogfood/modules test"
         ],
         "test:parallel": [
             "Composer\\Config::disableProcessTimeout",

@@ -1,0 +1,21 @@
+{
+    "name": "modules/billing",
+    "type": "hypervel-module",
+    "version": "1.0.0",
+    "require": {
+        "modules/blog": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "Modules\\Billing\\": "src/",
+            "Modules\\Billing\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "hypervel": {
+            "providers": [
+                "Modules\\Billing\\Providers\\BillingServiceProvider"
+            ]
+        }
+    }
+}
