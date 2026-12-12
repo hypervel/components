@@ -81,7 +81,10 @@ class ModuleRegistry
         foreach ($manifest as $package => $record) {
             $module = $record['module'];
             $name = $module['name'];
-            $path = $vendorPath . '/composer/' . $module['install_path'];
+            $installPath = $module['install_path'];
+            $path = str_starts_with($installPath, '/')
+                ? $installPath
+                : $vendorPath . '/composer/' . $installPath;
 
             if (($realPath = realpath($path)) === false) {
                 throw new RuntimeException(

@@ -37,6 +37,7 @@ use function is_writable;
 use function ksort;
 use function serialize;
 use function str_replace;
+use function str_starts_with;
 use function var_export;
 
 class PackageManifest
@@ -139,8 +140,13 @@ class PackageManifest
                 return false;
             }
 
+            $installPath = $module['install_path'];
+            $modulePath = str_starts_with($installPath, '/')
+                ? $installPath
+                : "{$this->vendorPath}/composer/{$installPath}";
+
             $current = static::moduleMetadata(Json::decode(
-                $this->files->get("{$this->vendorPath}/composer/{$module['install_path']}/composer.json")
+                $this->files->get("{$modulePath}/composer.json")
             ));
 
             return $current['checksum'] !== $module['checksum'];
@@ -382,6 +388,18 @@ class PackageManifest
             ARRAY_FILTER_USE_KEY
         );
 
+        static::ensureUniqueModuleNames($packages);
+
+        return $packages;
+    }
+
+    /**
+     * Ensure no two discovered packages define the same module name.
+     *
+     * @param array<string, array<string, mixed>> $packages
+     */
+    protected static function ensureUniqueModuleNames(array $packages): void
+    {
         $modules = [];
 
         foreach ($packages as $packageName => $configuration) {
@@ -399,8 +417,6 @@ class PackageManifest
 
             $modules[$module] = $packageName;
         }
-
-        return $packages;
     }
 
     /**
