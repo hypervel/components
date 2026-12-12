@@ -1,6 +1,6 @@
 # Query builder benchmarks
 
-This developer-only harness times building a query and compiling it to SQL, without running it. Every query an application sends pays this cost before the database sees it. It is not an application command or part of the PHPUnit suite.
+This developer-only harness times building a query, compiling it to SQL and the builder's own work around running it, without the database. Every query an application sends pays this cost on top of the database's. It is not an application command or part of the PHPUnit suite.
 
 See [recorded measurements](results.md).
 
@@ -13,7 +13,7 @@ php -d opcache.enable_cli=1 -d opcache.jit=disable tests/Benchmarks/QueryBuilder
 
 Each scenario is a tight loop over one query. `--scenarios` accepts comma-separated names. `--samples` sets the number of timed samples (default 7) and `--sample-ms` their length (default 200); `--operations` fixes the loop count instead. The table shows nanoseconds per query (median, minimum and maximum of the samples) and the peak heap one query adds.
 
-The queries are built on a MySQL connection that is never opened: compiling SQL needs the grammar, not the database.
+The queries are built on a MySQL connection that is never opened: compiling SQL needs the grammar, not the database. The `read-*` scenarios run their statements on a connection whose `select()` and `cursor()` return prepared rows at once, so the builder's read methods are timed and the database is not.
 
 ## Coverage
 
@@ -37,6 +37,15 @@ The queries are built on a MySQL connection that is never opened: compiling SQL 
 | `insert-100-rows` | Compiling an insert of 100 rows with eight columns each |
 | `insert-100-rows-expression` | The same with a raw expression as each row's last value |
 | `insert-100-rows-own-parameter` | The same on a grammar with its own `parameter()`, which is asked about every value |
+| `read-get`, `read-first`, `read-find`, `read-value`, `read-exists` | One row read with each method, from a query with a `where` and an `orderBy` (`find()` has neither) |
+| `read-pluck`, `read-pluck-keyed`, `read-pluck-aliased` | `pluck()` of a column, of a column keyed by another, and of a qualified column with an alias |
+| `read-count`, `read-max` | An aggregate, which runs on a copy of the query |
+| `read-paginate`, `read-simple-paginate`, `read-cursor-paginate` | One page of 50 with each paginator, built through the container as an application's are |
+| `read-chunk`, `read-chunk-by-id` | One chunk of each kind |
+| `read-cursor`, `read-cursor-100` | A cursor over one row and over 100 |
+| `read-cursor-100-after-query` | The same 100 rows with an after-query callback, which every row is passed through |
+| `read-get-own-builder`, `read-count-own-builder` | `get()` and `count()` on a builder subclass, which keeps every overridable step |
+| `clone-without-own-clause` | `cloneWithout()` of a property only a builder subclass has |
 
 ## Comparing revisions
 

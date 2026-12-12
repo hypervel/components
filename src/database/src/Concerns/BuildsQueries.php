@@ -27,6 +27,7 @@ use InvalidArgumentException;
 use RuntimeException;
 use SortDirection;
 
+use function array_column;
 use function array_key_exists;
 use function is_null;
 use function is_string;
@@ -566,7 +567,7 @@ trait BuildsQueries
         return $this->cursorPaginator($builder->get($columns), $perPage, $cursor, [
             'path' => Paginator::resolveCurrentPath(),
             'cursorName' => $cursorName,
-            'parameters' => $orders->pluck('column')->toArray(),
+            'parameters' => array_column($orders->all(), 'column'),
         ]);
     }
 

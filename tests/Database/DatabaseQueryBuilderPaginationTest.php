@@ -194,6 +194,17 @@ class DatabaseQueryBuilderPaginationTest extends TestCase
         $this->assertSame([1, 2, 3, 4, 5], $query->getBindings());
     }
 
+    public function testRestoredIdPagingOrderSortsByThePageAlone(): void
+    {
+        $connection = new SQLiteConnection(new PDO('sqlite::memory:'));
+        $source = $connection->table('entries')->orderBy('score')->forPageAfterId(2, 1)->prioritizeKeysetOrders();
+        $query = $connection->table('entries');
+
+        // The query takes the page's orders and holds none of its conditions.
+        $this->assertTrue($query->restoreKeysetOrdersFrom($source));
+        $this->assertSame('select * from "entries" order by "id" asc', $query->toSql());
+    }
+
     #[DataProvider('keysetIterators')]
     public function testKeysetIterationUsesTheSourceColumnWhenAnAliasShadowsIt(string $method, bool $lazy, bool $descending): void
     {

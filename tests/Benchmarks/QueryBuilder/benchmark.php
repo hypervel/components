@@ -8,6 +8,7 @@ use Hypervel\Database\Query\Builder;
 use Hypervel\Database\Query\Expression;
 use Hypervel\Database\Query\Grammars\MySqlGrammar;
 use Hypervel\Database\Query\JoinClause;
+use Hypervel\Support\Collection;
 use Hypervel\Tests\Benchmarks\MicroBenchmark;
 
 require dirname(__DIR__, 3) . '/tests/bootstrap.php';
@@ -58,7 +59,56 @@ $insert = static fn (MySqlGrammar $grammar, Expression|string $updatedAt): Closu
     }
 };
 
+// The read methods run on a connection whose select() returns at once, so the builder's
+// own work around a statement is timed and the database is not.
+$reader = new class(static fn () => throw new LogicException('Reading must not open a database connection.'), 'benchmark') extends MySqlConnection {
+    /**
+     * The rows every select returns.
+     *
+     * @var array<int, mixed>
+     */
+    public array $rows = [];
+
+    /**
+     * Run a select statement against the database.
+     */
+    public function select(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): array
+    {
+        return $this->rows;
+    }
+
+    /**
+     * Run a select statement against the database and return a generator.
+     */
+    public function cursor(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): Generator
+    {
+        yield from $this->rows;
+    }
+};
+
+$chirp = (object) ['id' => 1, 'author_id' => 5, 'text' => 'Chirp', 'likes' => 3, 'aggregate' => 5, 'exists' => 1];
+
+$read = static fn (Closure $statement, ?Closure $build = null, ?array $rows = null, string $builder = Builder::class): Closure => static function (int $operations) use ($reader, $chirp, $statement, $build, $rows, $builder): void {
+    $reader->rows = $rows ?? [$chirp];
+    $query = (new $builder($reader))->from('chirps');
+    $query = $build === null ? $query->where('author_id', 5)->orderByDesc('id') : $build($query);
+
+    // A read method changes its builder, so each one gets its own copy.
+    for ($index = 0; $index < $operations; ++$index) {
+        $statement(clone $query);
+    }
+};
+
 $builderSubclass = (new class($connection) extends Builder {})::class;
+
+$builderWithOwnClause = new class($connection) extends Builder {
+    /**
+     * A clause only this builder has.
+     *
+     * @var null|array<int, string>
+     */
+    public ?array $samples = null;
+};
 
 $grammarWithOwnParameter = new class($connection) extends MySqlGrammar {
     /**
@@ -161,4 +211,35 @@ MicroBenchmark::run([
     'insert-100-rows' => $insert($connection->getQueryGrammar(), '2026-01-01 00:00:00'),
     'insert-100-rows-expression' => $insert($connection->getQueryGrammar(), new Expression('now()')),
     'insert-100-rows-own-parameter' => $insert($grammarWithOwnParameter, '2026-01-01 00:00:00'),
+    'read-get' => $read(static fn (Builder $query) => $query->get()),
+    'read-first' => $read(static fn (Builder $query) => $query->first()),
+    'read-find' => $read(static fn (Builder $query) => $query->find(1), static fn (Builder $query): Builder => $query),
+    'read-value' => $read(static fn (Builder $query) => $query->value('text')),
+    'read-pluck' => $read(static fn (Builder $query) => $query->pluck('text'), rows: ['Chirp']),
+    'read-pluck-keyed' => $read(static fn (Builder $query) => $query->pluck('text', 'id')),
+    'read-exists' => $read(static fn (Builder $query) => $query->exists()),
+    'read-count' => $read(static fn (Builder $query) => $query->count()),
+    'read-max' => $read(static fn (Builder $query) => $query->max('likes')),
+    'read-paginate' => $read(static fn (Builder $query) => $query->paginate(50)),
+    'read-simple-paginate' => $read(static fn (Builder $query) => $query->simplePaginate(50)),
+    'read-cursor-paginate' => $read(static fn (Builder $query) => $query->cursorPaginate(50)),
+    'read-chunk' => $read(static fn (Builder $query) => $query->chunk(100, static fn () => null)),
+    'read-chunk-by-id' => $read(static fn (Builder $query) => $query->chunkById(100, static fn () => null)),
+    'read-cursor' => $read(static function (Builder $query): void {
+        foreach ($query->cursor() as $row);
+    }),
+    'read-cursor-100' => $read(static function (Builder $query): void {
+        foreach ($query->cursor() as $row);
+    }, rows: array_fill(0, 100, $chirp)),
+    'read-cursor-100-after-query' => $read(static function (Builder $query): void {
+        foreach ($query->afterQuery(static fn (Collection $rows): Collection => $rows)->cursor() as $row);
+    }, rows: array_fill(0, 100, $chirp)),
+    'read-get-own-builder' => $read(static fn (Builder $query) => $query->get(), builder: $builderSubclass),
+    'read-count-own-builder' => $read(static fn (Builder $query) => $query->count(), builder: $builderSubclass),
+    'read-pluck-aliased' => $read(static fn (Builder $query) => $query->pluck('chirps.text as body'), rows: [(object) ['body' => 'Chirp']]),
+    'clone-without-own-clause' => static function (int $operations) use ($builderWithOwnClause): void {
+        for ($index = 0; $index < $operations; ++$index) {
+            $builderWithOwnClause->cloneWithout(['samples']);
+        }
+    },
 ]);

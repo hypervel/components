@@ -98,6 +98,7 @@ use function str_replace;
 use function str_starts_with;
 use function stripos;
 use function strripos;
+use function strrpos;
 use function strtolower;
 use function substr;
 use function usort;
@@ -3684,11 +3685,16 @@ class Builder implements BuilderContract
      */
     public function value(ExpressionContract|string $column): mixed
     {
-        return $this->withoutFetchUsing(function () use ($column) {
-            $result = (array) $this->first([$column]);
+        $previousOverride = $this->fetchUsingOverride;
+        $this->fetchUsingOverride = [];
 
-            return $result !== [] ? array_first($result) : null;
-        });
+        try {
+            $result = (array) $this->first([$column]);
+        } finally {
+            $this->fetchUsingOverride = $previousOverride;
+        }
+
+        return $result !== [] ? array_first($result) : null;
     }
 
     /**
@@ -3698,11 +3704,16 @@ class Builder implements BuilderContract
      */
     public function rawValue(string $expression, array $bindings = []): mixed
     {
-        return $this->withoutFetchUsing(function () use ($expression, $bindings) {
-            $result = (array) $this->selectRaw($expression, $bindings)->first();
+        $previousOverride = $this->fetchUsingOverride;
+        $this->fetchUsingOverride = [];
 
-            return $result !== [] ? array_first($result) : null;
-        });
+        try {
+            $result = (array) $this->selectRaw($expression, $bindings)->first();
+        } finally {
+            $this->fetchUsingOverride = $previousOverride;
+        }
+
+        return $result !== [] ? array_first($result) : null;
     }
 
     /**
@@ -3713,11 +3724,16 @@ class Builder implements BuilderContract
      */
     public function soleValue(ExpressionContract|string $column): mixed
     {
-        return $this->withoutFetchUsing(function () use ($column) {
-            $result = (array) $this->sole([$column]);
+        $previousOverride = $this->fetchUsingOverride;
+        $this->fetchUsingOverride = [];
 
-            return array_first($result);
-        });
+        try {
+            $result = (array) $this->sole([$column]);
+        } finally {
+            $this->fetchUsingOverride = $previousOverride;
+        }
+
+        return array_first($result);
     }
 
     /**
@@ -3728,12 +3744,28 @@ class Builder implements BuilderContract
      */
     public function get(ExpressionContract|array|string $columns = ['*']): Collection
     {
-        $items = new Collection($this->onceWithColumns(Arr::wrap($columns), function () {
-            $this->applyBeforeQueryCallbacks();
-            $query = $this->prepareForSelect();
+        // onceWithColumns(), runSelect() and toSql() are overridable. Between them they build a closure
+        // and repeat the two calls below twice, so only this class runs their steps itself.
+        if (static::class === self::class) {
+            $original = $this->columns;
+            $this->columns ??= is_array($columns) ? $columns : [$columns];
 
-            return $this->processor->processSelect($query, $query->runSelect());
-        }));
+            try {
+                $this->applyBeforeQueryCallbacks();
+                $query = $this->prepareForSelect();
+
+                $items = new Collection($this->processor->processSelect($query, $query->runPreparedSelect()));
+            } finally {
+                $this->columns = $original;
+            }
+        } else {
+            $items = new Collection($this->onceWithColumns(Arr::wrap($columns), function () {
+                $this->applyBeforeQueryCallbacks();
+                $query = $this->prepareForSelect();
+
+                return $this->processor->processSelect($query, $query->runSelect());
+            }));
+        }
 
         return $this->applyAfterQueryCallbacks(
             isset($this->groupLimit) ? $this->withoutGroupLimitKeys($items) : $items
@@ -3755,6 +3787,21 @@ class Builder implements BuilderContract
             $query->getBindings(),
             ! $query->useWritePdo,
             $query->fetchUsingOverride ?? $query->fetchUsing
+        );
+    }
+
+    /**
+     * Run the query as a "select" statement once its callbacks are applied and it is prepared.
+     *
+     * @return array<TKey, TValue>
+     */
+    private function runPreparedSelect(): array
+    {
+        return $this->connection->select(
+            $this->grammar->compileSelect($this),
+            $this->getBindings(),
+            ! $this->useWritePdo,
+            $this->fetchUsingOverride ?? $this->fetchUsing
         );
     }
 
@@ -3893,30 +3940,26 @@ class Builder implements BuilderContract
 
         $this->prepareCursorOrdering();
 
-        $reverseDirection = function ($order) {
-            if (! isset($order['direction'])) {
-                return $order;
-            }
-
-            $order['direction'] = $order['direction'] === 'asc' ? 'desc' : 'asc';
-
-            return $order;
-        };
-
         if ($shouldReverse) {
-            if (! empty($this->unionOrders)) {
-                // Reversing the page must not change a bounded first SELECT's rows.
-                $this->unionOrders = (new Collection($this->unionOrders))->map($reverseDirection)->toArray();
-            } else {
-                $this->orders = (new Collection($this->orders))->map($reverseDirection)->toArray();
+            // Reversing the page must not change a bounded first SELECT's rows.
+            $property = ! empty($this->unionOrders) ? 'unionOrders' : 'orders';
+
+            foreach ($this->{$property} ?? [] as $index => $order) {
+                if (isset($order['direction'])) {
+                    $this->{$property}[$index]['direction'] = $order['direction'] === 'asc' ? 'desc' : 'asc';
+                }
             }
         }
 
-        $orders = $this->unions ? $this->unionOrders : $this->orders;
+        $directed = [];
 
-        return (new Collection($orders))
-            ->filter(fn ($order) => Arr::has($order, 'direction'))
-            ->values();
+        foreach (($this->unions ? $this->unionOrders : $this->orders) ?? [] as $order) {
+            if (array_key_exists('direction', $order)) {
+                $directed[] = $order;
+            }
+        }
+
+        return new Collection($directed);
     }
 
     /**
@@ -4133,6 +4176,11 @@ class Builder implements BuilderContract
      */
     protected function prepareForSelect(): static
     {
+        // Only keyset conditions and a keyset sort are prepared below, and most selects have neither.
+        if (! $this->hasSelectKeysetConditions && ! $this->hasUnionKeysetConditions && ! isset($this->orders[0]['keyset'])) {
+            return $this;
+        }
+
         $isolateSelect = $this->hasSelectKeysetConditions && $this->requiresKeysetIsolation(false);
         $orders = $this->orders;
         // The unique paging key settles the sort; later keys make MySQL sort every remaining row.
@@ -4557,8 +4605,10 @@ class Builder implements BuilderContract
     protected function isolateKeysetSelect(bool $limitSelectsRows): void
     {
         $aggregate = $this->aggregate;
-        $inner = $this->cloneWithout(['aggregate', 'unions', 'unionOrders', 'unionLimit', 'unionOffset', 'timeout'])
-            ->cloneWithoutBindings(['union', 'unionOrder']);
+        $inner = $this->cloneWithoutClauses(
+            ['aggregate', 'unions', 'unionOrders', 'unionLimit', 'unionOffset', 'timeout'],
+            ['union', 'unionOrder'],
+        );
         $inner->columns ??= ['*'];
         $limit = $this->limit;
         $offset = $this->offset;
@@ -4592,7 +4642,10 @@ class Builder implements BuilderContract
      */
     public function getCountForPagination(array $columns = ['*']): int
     {
-        $results = $this->withoutFetchUsing(function () use ($columns) {
+        $previousOverride = $this->fetchUsingOverride;
+        $this->fetchUsingOverride = [];
+
+        try {
             $query = $this;
 
             // Count preparation needs the completed clauses without consuming the page's callbacks.
@@ -4601,8 +4654,10 @@ class Builder implements BuilderContract
                 $query->applyBeforeQueryCallbacks();
             }
 
-            return $query->prepareForSelect()->runPaginationCountQuery($columns);
-        });
+            $results = $query->prepareForSelect()->runPaginationCountQuery($columns);
+        } finally {
+            $this->fetchUsingOverride = $previousOverride;
+        }
 
         // Once we have run the pagination count query, we will get the resulting count and
         // take into account what type of query it was. When there is a group by we will
@@ -4649,8 +4704,7 @@ class Builder implements BuilderContract
 
         $without = $this->unions ? ['unionOrders', 'unionLimit', 'unionOffset'] : ['columns', 'orders', 'limit', 'offset'];
 
-        return $this->cloneWithout($without)
-            ->cloneWithoutBindings($this->unions ? ['unionOrder'] : ['select', 'order'])
+        return $this->cloneWithoutClauses($without, $this->unions ? ['unionOrder'] : ['select', 'order'])
             ->setAggregate('count', $this->withoutSelectAliases($columns))
             ->get()->all();
     }
@@ -4662,10 +4716,10 @@ class Builder implements BuilderContract
     {
         // A union's page bounds belong to the union, not its first SELECT.
         // Retain that SELECT's limits and ordering so the count sees the same rows.
-        return $this->cloneWithout($this->unions
-            ? ['unionOrders', 'unionLimit', 'unionOffset']
-            : ['orders', 'limit', 'offset'])
-            ->cloneWithoutBindings([$this->unions ? 'unionOrder' : 'order']);
+        return $this->cloneWithoutClauses(
+            $this->unions ? ['unionOrders', 'unionLimit', 'unionOffset'] : ['orders', 'limit', 'offset'],
+            [$this->unions ? 'unionOrder' : 'order'],
+        );
     }
 
     /**
@@ -4676,11 +4730,13 @@ class Builder implements BuilderContract
      */
     protected function withoutSelectAliases(array $columns): array
     {
-        return array_map(function ($column) {
-            return is_string($column) && ($aliasPosition = stripos($column, ' as ')) !== false
-                ? substr($column, 0, $aliasPosition)
-                : $column;
-        }, $columns);
+        foreach ($columns as $key => $column) {
+            if (is_string($column) && ($aliasPosition = stripos($column, ' as ')) !== false) {
+                $columns[$key] = substr($column, 0, $aliasPosition);
+            }
+        }
+
+        return $columns;
     }
 
     /**
@@ -4697,13 +4753,22 @@ class Builder implements BuilderContract
         return new LazyCollection(function () {
             $this->applyBeforeQueryCallbacks();
             $query = $this->prepareForSelect();
+            // toSql() and applyAfterQueryCallbacks() are overridable, so only this class skips them.
+            $isBaseBuilder = static::class === self::class;
             // Deferred execution must read the public query mode, not a scoped terminal override.
             foreach ($query->connection->cursor(
-                $query->toSql(),
+                $isBaseBuilder ? $query->grammar->compileSelect($query) : $query->toSql(),
                 $query->getBindings(),
                 ! $query->useWritePdo,
                 $query->fetchUsing
             ) as $key => $item) {
+                // With no callback registered, a row comes back as it is.
+                if ($isBaseBuilder && $this->afterQueryCallbacks === []) {
+                    yield $key => $item;
+
+                    continue;
+                }
+
                 $items = $this->applyAfterQueryCallbacks(new Collection([$item]));
 
                 if ($items->isNotEmpty()) {
@@ -4745,30 +4810,31 @@ class Builder implements BuilderContract
      */
     public function pluckWithColumn(ExpressionContract|string $column, ?string $key = null): array
     {
-        return $this->withoutFetchUsing(function () use ($column, $key) {
+        $previousOverride = $this->fetchUsingOverride;
+        $this->fetchUsingOverride = [];
+
+        try {
             $fetchColumn = false;
+            $columns = is_null($key) || $key === $column ? [$column] : [$column, $key];
 
             // First, we will need to select the results of the query accounting for the
             // given columns / key. Once we have the results, we will be able to take
             // the results and get the exact data that was requested for the query.
-            $queryResult = $this->onceWithColumns(
-                is_null($key) || $key === $column ? [$column] : [$column, $key],
-                function () use ($column, $key, &$fetchColumn) {
-                    // PDO-only fetch modes require the projection finalized by callbacks.
-                    $this->applyBeforeQueryCallbacks();
-                    $fetchColumn = $this->connection instanceof PdoConnection
-                        && is_string($column) && $key === null && $this->columns === [$column];
+            if (static::class === self::class) {
+                // onceWithColumns() is overridable and needs a closure, so only this class sets the columns itself.
+                $original = $this->columns;
+                $this->columns ??= $columns;
 
-                    if ($fetchColumn) {
-                        $this->fetchUsingOverride = [PDO::FETCH_COLUMN];
-                    }
-
-                    $results = $this->runSelect();
-                    $this->fetchUsingOverride = [];
-
-                    return $this->processor->processSelect($this, $results);
+                try {
+                    $queryResult = $this->selectForPluck($column, $key, $fetchColumn);
+                } finally {
+                    $this->columns = $original;
                 }
-            );
+            } else {
+                $queryResult = $this->onceWithColumns($columns, function () use ($column, $key, &$fetchColumn) {
+                    return $this->selectForPluck($column, $key, $fetchColumn);
+                });
+            }
 
             if (empty($queryResult)) {
                 return [new Collection, null];
@@ -4794,7 +4860,34 @@ class Builder implements BuilderContract
                     ? $this->pluckFromArrayColumn($queryResult, $column, $key)
                     : $this->pluckFromObjectColumn($queryResult, $column, $key)
             ), $column];
-        });
+        } finally {
+            $this->fetchUsingOverride = $previousOverride;
+        }
+    }
+
+    /**
+     * Run the select for a pluck and report whether its rows are the column's bare values.
+     *
+     * @return array<array-key, mixed>
+     */
+    private function selectForPluck(ExpressionContract|string $column, ?string $key, bool &$fetchColumn): array
+    {
+        // PDO-only fetch modes require the projection finalized by callbacks.
+        $this->applyBeforeQueryCallbacks();
+        $fetchColumn = $this->connection instanceof PdoConnection
+            && is_string($column) && $key === null && $this->columns === [$column];
+
+        if ($fetchColumn) {
+            $this->fetchUsingOverride = [PDO::FETCH_COLUMN];
+        }
+
+        // runSelect() and toSql() are overridable and prepare the query again, so only this class skips them.
+        $results = static::class === self::class
+            ? $this->prepareForSelect()->runPreparedSelect()
+            : $this->runSelect();
+        $this->fetchUsingOverride = [];
+
+        return $this->processor->processSelect($this, $results);
     }
 
     /**
@@ -4810,9 +4903,13 @@ class Builder implements BuilderContract
             ? $this->grammar->getValue($column)
             : $column;
 
-        $separator = str_contains(strtolower($columnString), ' as ') ? ' as ' : '\.';
+        if (($position = strripos($columnString, ' as ')) !== false) {
+            return substr($columnString, $position + 4);
+        }
 
-        return last(preg_split('~' . $separator . '~i', $columnString));
+        $position = strrpos($columnString, '.');
+
+        return $position === false ? $columnString : substr($columnString, $position + 1);
     }
 
     /**
@@ -4984,7 +5081,10 @@ class Builder implements BuilderContract
      */
     public function aggregate(string $function, array $columns = ['*']): mixed
     {
-        return $this->withoutFetchUsing(function () use ($function, $columns) {
+        $previousOverride = $this->fetchUsingOverride;
+        $this->fetchUsingOverride = [];
+
+        try {
             $query = $this;
             // Callbacks may add projections, unions or HAVING. Decide what to retain
             // after those clauses exist, without consuming the original query's callbacks.
@@ -4994,17 +5094,19 @@ class Builder implements BuilderContract
             }
 
             $query = $query->prepareForSelect();
-            $results = $query->cloneWithout($query->unions || $query->havings ? [] : ['columns'])
-                ->cloneWithoutBindings($query->unions || $query->havings ? [] : ['select'])
+            $keepsColumns = $query->unions || $query->havings;
+            $results = $query->cloneWithoutClauses($keepsColumns ? [] : ['columns'], $keepsColumns ? [] : ['select'])
                 ->setAggregate($function, $columns)
                 ->get($columns);
+        } finally {
+            $this->fetchUsingOverride = $previousOverride;
+        }
 
-            if (! $results->isEmpty()) {
-                return array_change_key_case((array) $results[0])['aggregate'];
-            }
+        if (! $results->isEmpty()) {
+            return array_change_key_case((array) $results[0])['aggregate'];
+        }
 
-            return null;
-        });
+        return null;
     }
 
     /**
@@ -5888,7 +5990,10 @@ class Builder implements BuilderContract
      */
     public function cloneWithout(array $properties): static
     {
-        return tap($this->clone(), static fn (self $clone) => $clone->resetProperties($properties));
+        $clone = $this->clone();
+        $clone->resetProperties($properties);
+
+        return $clone;
     }
 
     /**
@@ -5899,10 +6004,16 @@ class Builder implements BuilderContract
     protected function resetProperties(array $properties): void
     {
         foreach ($properties as $property) {
-            $reflection = new ReflectionProperty($this, $property);
-            $this->{$property} = ($reflection->getType()?->allowsNull() ?? true)
-                ? null
-                : $reflection->getDefaultValue();
+            // This class's clauses are reset by name. Reflection finds the default of any other property.
+            $this->{$property} = match ($property) {
+                'aggregate', 'columns', 'from', 'indexHint', 'joins', 'groups', 'havings', 'orders', 'limit',
+                'groupLimit', 'offset', 'unions', 'unionLimit', 'unionOffset', 'unionOrders', 'lock', 'timeout' => null,
+                'wheres' => [],
+                'distinct' => false,
+                default => (new ReflectionProperty($this, $property))->getType()?->allowsNull() === false
+                    ? (new ReflectionProperty($this, $property))->getDefaultValue()
+                    : null,
+            };
         }
     }
 
@@ -5913,11 +6024,37 @@ class Builder implements BuilderContract
      */
     public function cloneWithoutBindings(array $except): static
     {
-        return tap($this->clone(), function ($clone) use ($except) {
-            foreach ($except as $type) {
-                $clone->bindings[$type] = [];
-            }
-        });
+        $clone = $this->clone();
+
+        foreach ($except as $type) {
+            $clone->bindings[$type] = [];
+        }
+
+        return $clone;
+    }
+
+    /**
+     * Clone the query without the given properties and bindings.
+     *
+     * @param array<int, string> $properties
+     * @param list<TBindingType> $bindings
+     */
+    private function cloneWithoutClauses(array $properties, array $bindings): static
+    {
+        // cloneWithout() and cloneWithoutBindings() are overridable and each make a clone,
+        // so only this class makes one clone for both.
+        if (static::class !== self::class) {
+            return $this->cloneWithout($properties)->cloneWithoutBindings($bindings);
+        }
+
+        $clone = clone $this;
+        $clone->resetProperties($properties);
+
+        foreach ($bindings as $type) {
+            $clone->bindings[$type] = [];
+        }
+
+        return $clone;
     }
 
     /**

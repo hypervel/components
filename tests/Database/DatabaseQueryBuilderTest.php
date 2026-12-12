@@ -10,6 +10,7 @@ use DateInterval;
 use DatePeriod;
 use DateTime;
 use ErrorException;
+use Generator;
 use Hypervel\Contracts\Database\Query\ConditionExpression;
 use Hypervel\Contracts\Database\Query\Expression as ExpressionContract;
 use Hypervel\Database\Connection;
@@ -54,6 +55,7 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
+use ReflectionClass;
 use ReflectionMethod;
 use RuntimeException;
 use SortDirection;
@@ -61,6 +63,7 @@ use stdClass;
 use Stringable as BaseStringable;
 use TypeError;
 
+use function array_column;
 use function count;
 use function error_reporting;
 use function json_encode;
@@ -5138,6 +5141,193 @@ class DatabaseQueryBuilderTest extends TestCase
         $this->assertEquals(['bar' => 'bar'], $results->all());
     }
 
+    public function testReadMethodsMatchThoseOfABuilderSubclass(): void
+    {
+        $failure = new RuntimeException('The select failed.');
+
+        $failSelect = function (Builder $query, Closure $read) use ($failure): void {
+            $query->getConnection()->failure = $failure;
+
+            try {
+                $read($query);
+                $this->fail('The select did not fail.');
+            } catch (RuntimeException $caught) {
+                $this->assertSame($failure, $caught);
+            }
+
+            $query->getConnection()->failure = null;
+        };
+
+        $reads = [
+            'get' => fn (Builder $query) => $query->get()->all(),
+            'get with columns' => fn (Builder $query) => [$query->get(['id', 'name'])->all(), $query->columns],
+            'get with one column' => fn (Builder $query) => $query->get('id')->all(),
+            'get with selected columns' => fn (Builder $query) => $query->select('name')->get(['id'])->all(),
+            'get with a before query callback' => fn (Builder $query) => $query
+                ->beforeQuery(fn (Builder $query) => $query->where('active', 1))->get()->all(),
+            'get with an after query callback' => fn (Builder $query) => $query
+                ->afterQuery(fn (Collection $rows) => $rows->reverse()->values())->get()->all(),
+            'get with fetch arguments on the write connection' => fn (Builder $query) => $query
+                ->fetchUsing(PDO::FETCH_NUM)->useWritePdo()->get()->all(),
+            'get of an ID page' => fn (Builder $query) => $query
+                ->orderBy('name')->forPageAfterId(2, 1)->prioritizeKeysetOrders()->get()->all(),
+            'get after a failed select' => function (Builder $query) use ($failSelect): array {
+                $failSelect($query, fn (Builder $query) => $query->get(['id']));
+
+                return [$query->columns, $query->get()->all()];
+            },
+            'pluck' => fn (Builder $query) => $query->pluck('name')->all(),
+            'pluck with a key' => fn (Builder $query) => $query->pluck('name', 'id')->all(),
+            'pluck of an expression' => fn (Builder $query) => $query->pluck(new Raw('upper(name)'))->all(),
+            'pluck of an ID page' => fn (Builder $query) => $query
+                ->orderBy('name')->forPageAfterId(2, 1)->prioritizeKeysetOrders()->pluck('name')->all(),
+            'pluck with a callback that adds a column' => fn (Builder $query) => $query
+                ->beforeQuery(fn (Builder $query) => $query->addSelect('id'))->pluck('name')->all(),
+            'pluck after a failed select' => function (Builder $query) use ($failSelect): array {
+                $failSelect($query, fn (Builder $query) => $query->pluck('name'));
+
+                return [$query->columns, $query->get()->all()];
+            },
+            'count' => fn (Builder $query) => [
+                $query->selectRaw('? as flag', [1])->orderBy('name')->count(),
+                $query->get()->all(),
+            ],
+            'max with a union' => fn (Builder $query) => $query->union($query->newQuery()->from('admins'))->max('id'),
+            'count with a having' => fn (Builder $query) => $query->groupBy('role')->having('role', '>', 1)->count(),
+            'pagination count' => fn (Builder $query) => [
+                $query->select('name as label')->orderBy('name')->limit(5)->getCountForPagination(['name as label']),
+                $query->get()->all(),
+            ],
+            'grouped pagination count' => fn (Builder $query) => $query->groupBy('role')->orderBy('role')->getCountForPagination(),
+            'union pagination count' => fn (Builder $query) => $query
+                ->union($query->newQuery()->from('admins'))->orderBy('id')->getCountForPagination(),
+            'cursor' => fn (Builder $query) => $query->cursor()->all(),
+            'cursor with an after query callback' => fn (Builder $query) => $query
+                ->afterQuery(fn (Collection $rows) => $rows->where('id', 2))->cursor()->all(),
+            'cursor with a callback added while reading' => function (Builder $query): array {
+                $names = [];
+
+                foreach ($query->cursor() as $row) {
+                    $names[] = $row['name'];
+                    $query->afterQuery(fn (Collection $rows) => $rows->map(fn (array $row) => ['name' => Str::upper($row['name'])]));
+                }
+
+                return $names;
+            },
+        ];
+
+        $subclass = (new class($this->getRecordingConnection()) extends Builder {})::class;
+
+        foreach ($reads as $name => $read) {
+            $outcomes = [];
+
+            // The base builder runs these steps itself; a subclass goes through every overridable method.
+            foreach ([Builder::class, $subclass] as $class) {
+                $query = (new $class($connection = $this->getRecordingConnection()))->from('users');
+
+                $outcomes[] = [$read($query), $connection->statements, $query->columns];
+            }
+
+            $this->assertEquals($outcomes[1], $outcomes[0], $name);
+        }
+    }
+
+    public function testFetchArgumentsApplyAgainAfterAReadThatIgnoresThem(): void
+    {
+        $reads = [
+            'value' => fn (Builder $query) => $query->value('name'),
+            'rawValue' => fn (Builder $query) => $query->rawValue('upper(name)'),
+            'soleValue' => function (Builder $query): void {
+                $query->getConnection()->rows = [['name' => 'taylor']];
+                $query->soleValue('name');
+            },
+            'pluck' => fn (Builder $query) => $query->pluck('name', 'id'),
+            'aggregate' => fn (Builder $query) => $query->count(),
+            'getCountForPagination' => fn (Builder $query) => $query->getCountForPagination(),
+        ];
+
+        foreach ($reads as $name => $read) {
+            $query = (new Builder($connection = $this->getRecordingConnection()))->from('users')->fetchUsing(PDO::FETCH_NUM);
+
+            $read($query);
+            $query->get();
+
+            $this->assertSame([[], [PDO::FETCH_NUM]], array_column($connection->statements, 4), $name);
+        }
+    }
+
+    public function testReadMethodsCallTheMethodsABuilderSubclassOverrides(): void
+    {
+        $query = new class($this->getRecordingConnection()) extends Builder {
+            /**
+             * The overridden methods called, in order. Static, as clones of the query make some of the calls.
+             *
+             * @var list<string>
+             */
+            public static array $called = [];
+
+            protected function onceWithColumns(array $columns, callable $callback): mixed
+            {
+                self::$called[] = __FUNCTION__;
+
+                return parent::onceWithColumns($columns, $callback);
+            }
+
+            protected function runSelect(): array
+            {
+                self::$called[] = __FUNCTION__;
+
+                return parent::runSelect();
+            }
+
+            public function toSql(): string
+            {
+                self::$called[] = __FUNCTION__;
+
+                return parent::toSql();
+            }
+
+            public function cloneWithout(array $properties): static
+            {
+                self::$called[] = __FUNCTION__;
+
+                return parent::cloneWithout($properties);
+            }
+
+            public function cloneWithoutBindings(array $except): static
+            {
+                self::$called[] = __FUNCTION__;
+
+                return parent::cloneWithoutBindings($except);
+            }
+
+            public function applyAfterQueryCallbacks(Collection $result): Collection
+            {
+                self::$called[] = __FUNCTION__;
+
+                return parent::applyAfterQueryCallbacks($result);
+            }
+        };
+
+        $query->from('users');
+        $select = ['onceWithColumns', 'runSelect', 'toSql', 'applyAfterQueryCallbacks'];
+
+        $reads = [
+            [fn () => $query->get(), $select],
+            [fn () => $query->pluck('name'), $select],
+            [fn () => $query->count(), ['cloneWithout', 'cloneWithoutBindings', ...$select]],
+            [fn () => $query->getCountForPagination(), ['cloneWithout', 'cloneWithoutBindings', ...$select]],
+            [fn () => $query->cursor()->all(), ['toSql', 'applyAfterQueryCallbacks', 'applyAfterQueryCallbacks']],
+        ];
+
+        foreach ($reads as [$read, $expected]) {
+            $query::$called = [];
+            $read();
+
+            $this->assertSame($expected, $query::$called);
+        }
+    }
+
     public function testImplode(): void
     {
         // Test without glue.
@@ -9369,6 +9559,25 @@ SQL, ['"John"'])->returns(1);
         $this->assertSame(10, $builder->limit);
     }
 
+    public function testCloneWithoutResetsEachPropertyToNullOrItsDeclaredDefault(): void
+    {
+        $builder = $this->getBuilder();
+
+        foreach ((new ReflectionClass(Builder::class))->getProperties() as $property) {
+            $nullable = $property->getType()?->allowsNull() ?? true;
+
+            if ($property->isStatic() || ! ($nullable || $property->hasDefaultValue())) {
+                continue;
+            }
+
+            $this->assertSame(
+                $nullable ? null : $property->getDefaultValue(),
+                $property->getValue($builder->cloneWithout([$property->getName()])),
+                $property->getName()
+            );
+        }
+    }
+
     public function testCloneWithoutBindings(): void
     {
         $builder = $this->getBuilder();
@@ -9727,6 +9936,54 @@ SQL, ['"John"'])->returns(1);
             new Grammar($connection),
             new Processor,
         );
+    }
+
+    /**
+     * Create a connection that records its select and cursor statements and returns the same rows for each.
+     */
+    protected function getRecordingConnection(): PdoConnection
+    {
+        return new class(static fn () => throw new RuntimeException('This connection has no PDO.'), 'database') extends PdoConnection {
+            /**
+             * The rows every statement returns.
+             *
+             * @var list<array<string, mixed>>
+             */
+            public array $rows = [
+                ['id' => 1, 'name' => 'taylor', 'aggregate' => 2],
+                ['id' => 2, 'name' => 'dayle', 'aggregate' => 2],
+            ];
+
+            /**
+             * The statements run, each with its bindings, read flag and fetch arguments.
+             *
+             * @var list<array{string, string, array<mixed>, bool, array<mixed>}>
+             */
+            public array $statements = [];
+
+            /**
+             * The exception a select throws in place of returning rows.
+             */
+            public ?RuntimeException $failure = null;
+
+            public function select(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): array
+            {
+                $this->statements[] = ['select', $query, $bindings, $useReadPdo, $fetchUsing];
+
+                if ($this->failure !== null) {
+                    throw $this->failure;
+                }
+
+                return $this->rows;
+            }
+
+            public function cursor(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): Generator
+            {
+                $this->statements[] = ['cursor', $query, $bindings, $useReadPdo, $fetchUsing];
+
+                yield from $this->rows;
+            }
+        };
     }
 
     /**
