@@ -316,9 +316,15 @@ class Grammar extends BaseGrammar
      */
     protected function compileWheresToArray(Builder $query): array
     {
-        return (new Collection($query->wheres))
-            ->map(fn ($where) => $where['boolean'] . ' ' . $this->{"where{$where['type']}"}($query, $where))
-            ->all();
+        $sql = [];
+
+        // Unlike Laravel, the clauses are compiled in a loop: a collection and a closure per statement,
+        // and per nested group, cost more than the clauses of a short query.
+        foreach ($query->wheres as $key => $where) {
+            $sql[$key] = $where['boolean'] . ' ' . $this->{"where{$where['type']}"}($query, $where);
+        }
+
+        return $sql;
     }
 
     /**

@@ -5645,13 +5645,15 @@ class Builder implements BuilderContract
      */
     public function cleanBindings(array $bindings): array
     {
-        return (new Collection($bindings))
-            ->reject(function ($binding) {
-                return $binding instanceof ExpressionContract;
-            })
-            ->map($this->castBinding(...))
-            ->values()
-            ->all();
+        $cleaned = [];
+
+        foreach ($bindings as $binding) {
+            if (! $binding instanceof ExpressionContract) {
+                $cleaned[] = $this->castBinding($binding);
+            }
+        }
+
+        return $cleaned;
     }
 
     /**
