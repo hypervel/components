@@ -31,8 +31,10 @@ use InvalidArgumentException;
 use SortDirection;
 
 use function array_filter;
+use function array_keys;
 use function array_map;
 use function array_merge;
+use function array_replace;
 use function array_unique;
 use function class_exists;
 use function count;
@@ -1353,13 +1355,57 @@ class BelongsToMany extends Relation
         // To hydrate the pivot relationship, we will just gather the pivot attributes
         // and create a new Pivot model, which is basically a dynamic model that we
         // will set the attributes, table, and connections on it so it will work.
+        $prototype = $prototypeAttributes = $prototypeKeys = null;
+        $examinesFirstPivot = count($models) > 1 && $this->createsDefaultPivots();
+
         foreach ($models as $model) {
-            $pivot = $this->newExistingPivot($this->migratePivotAttributes($model));
+            $attributes = $this->migratePivotAttributes($model);
+
+            // Unlike Laravel, the rows of one result that name the same columns share the first row's pivot:
+            // a copy of it with the row's own values is what building another one would produce.
+            if ($prototype !== null && array_keys($attributes) === $prototypeKeys) {
+                $pivot = (clone $prototype)->setRawAttributes(array_replace($prototypeAttributes, $attributes), true);
+            } else {
+                $pivot = $this->newExistingPivot($attributes);
+            }
+
+            if ($examinesFirstPivot) {
+                $examinesFirstPivot = false;
+
+                if ($this->storesPivotAttributesUnchanged($pivot, $attributes)) {
+                    $prototype = clone $pivot;
+                    $prototypeAttributes = $pivot->getAttributes();
+                    $prototypeKeys = array_keys($attributes);
+                }
+            }
 
             $this->applyChaperonesToPivot($pivot, $this->parent, $model);
 
             $model->setRelation($this->accessor, $pivot);
         }
+    }
+
+    /**
+     * Determine whether a pivot of the framework's own class stored the given attributes as they were given.
+     *
+     * Such a pivot differs from the pivot of another row with the same attribute names only in their values.
+     *
+     * @param array<array-key, mixed> $attributes
+     */
+    protected function storesPivotAttributesUnchanged(Model $pivot, array $attributes): bool
+    {
+        // A timestamp is parsed when it is stored.
+        if ($pivot->usesTimestamps()) {
+            return false;
+        }
+
+        foreach ($attributes as $key => $value) {
+            if (! is_string($key) || str_contains($key, '->') || $pivot->hasSetMutator($key) || $pivot->hasAttributeSetMutator($key)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
