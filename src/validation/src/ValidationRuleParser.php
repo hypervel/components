@@ -11,7 +11,6 @@ use Hypervel\Contracts\Validation\ParameterizedRule;
 use Hypervel\Contracts\Validation\Rule as RuleContract;
 use Hypervel\Contracts\Validation\ValidationRule;
 use Hypervel\Support\Arr;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use Hypervel\Support\StrCache;
 use Hypervel\Validation\Rules\ArrayRule;
@@ -598,27 +597,39 @@ class ValidationRuleParser
      */
     public static function filterConditionalRules(array $rules, array $data = []): array
     {
-        return (new Collection($rules))->mapWithKeys(function ($attributeRules, $attribute) use ($data) {
-            if (! is_array($attributeRules)
-                && ! $attributeRules instanceof ConditionalRules
-            ) {
-                return [$attribute => $attributeRules];
-            }
-
+        // Every validator passes its whole rule set through here, so plain loops
+        // replace upstream's collection pipeline. The result is the same.
+        foreach ($rules as $attribute => $attributeRules) {
             if ($attributeRules instanceof ConditionalRules) {
-                return [$attribute => $attributeRules->passes($data)
+                $rules[$attribute] = $attributeRules->passes($data)
                     ? array_filter($attributeRules->rules($data))
-                    : array_filter($attributeRules->defaultRules($data)), ];
+                    : array_filter($attributeRules->defaultRules($data));
+
+                continue;
             }
 
-            return [$attribute => (new Collection($attributeRules))->map(function ($rule) use ($data) {
+            if (! is_array($attributeRules)) {
+                continue;
+            }
+
+            $filtered = [];
+
+            foreach ($attributeRules as $rule) {
                 if (! $rule instanceof ConditionalRules) {
-                    return [$rule];
+                    $filtered[] = $rule;
+
+                    continue;
                 }
 
-                return $rule->passes($data) ? $rule->rules($data) : $rule->defaultRules($data);
-            })->filter()->flatten(1)->values()->all()];
-        })->all();
+                foreach ($rule->passes($data) ? $rule->rules($data) : $rule->defaultRules($data) as $conditionalRule) {
+                    $filtered[] = $conditionalRule;
+                }
+            }
+
+            $rules[$attribute] = $filtered;
+        }
+
+        return $rules;
     }
 
     /**

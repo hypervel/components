@@ -7,6 +7,7 @@ namespace Hypervel\Validation;
 use BadMethodCallException;
 use Closure;
 use Hypervel\Contracts\Container\Container;
+use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\Translation\Translator;
 use Hypervel\Contracts\Validation\DataAwareRule;
 use Hypervel\Contracts\Validation\ImplicitRule;
@@ -1885,11 +1886,16 @@ class Validator implements ValidatorContract
      */
     public function setRules(array $rules): static
     {
-        $rules = (new Collection($rules))
-            ->mapWithKeys(function ($value, $key) {
-                return [static::encodeAttributeWithPlaceholder((string) $key) => $value];
-            })
-            ->toArray();
+        $encodedRules = [];
+
+        // A loop replaces upstream's collection pipeline, which every validator ran when it was built.
+        foreach ($rules as $key => $value) {
+            $encodedRules[static::encodeAttributeWithPlaceholder((string) $key)] = $value instanceof Arrayable
+                ? $value->toArray()
+                : $value;
+        }
+
+        $rules = $encodedRules;
 
         $this->initialRules = $rules;
 
