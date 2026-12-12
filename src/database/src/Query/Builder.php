@@ -42,6 +42,7 @@ use InvalidArgumentException;
 use JsonException;
 use LogicException;
 use PDO;
+use ReflectionMethod;
 use ReflectionProperty;
 use RuntimeException;
 use SortDirection;
@@ -4627,6 +4628,7 @@ class Builder implements BuilderContract
         return new LazyCollection(function () {
             $this->applyBeforeQueryCallbacks();
             $query = $this->prepareForSelect();
+            $inheritsCallbacks = (new ReflectionMethod($this, 'applyAfterQueryCallbacks'))->class === self::class;
             // Deferred execution must read the public query mode, not a scoped terminal override.
             foreach ($query->connection->cursor(
                 $query->toSql(),
@@ -4634,6 +4636,13 @@ class Builder implements BuilderContract
                 ! $query->useWritePdo,
                 $query->fetchUsing
             ) as $key => $item) {
+                // Unlike Laravel, a row no callback can change is passed on without a single-item collection.
+                if ($inheritsCallbacks && $this->afterQueryCallbacks === []) {
+                    yield $key => $item;
+
+                    continue;
+                }
+
                 $items = $this->applyAfterQueryCallbacks(new Collection([$item]));
 
                 if ($items->isNotEmpty()) {
