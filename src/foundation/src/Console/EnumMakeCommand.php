@@ -66,8 +66,8 @@ class EnumMakeCommand extends GeneratorCommand
     protected function getDefaultNamespace(string $rootNamespace): string
     {
         return match (true) {
-            is_dir(app_path('Enums')) => $rootNamespace . '\Enums',
-            is_dir(app_path('Enumerations')) => $rootNamespace . '\Enumerations',
+            is_dir($this->sourcePath('Enums')) => $rootNamespace . '\Enums',
+            is_dir($this->sourcePath('Enumerations')) => $rootNamespace . '\Enumerations',
             default => $rootNamespace,
         };
     }
