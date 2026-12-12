@@ -1447,7 +1447,7 @@ class Grammar extends BaseGrammar
      * Returns null when no key is a JSON path, which leaves nothing to group.
      *
      * @param array<string, mixed> $values
-     * @return null|array<string, array<string, mixed>>
+     * @return null|array<array-key, array<string, mixed>>
      */
     protected function groupJsonColumnsForUpdate(array $values): ?array
     {

@@ -889,7 +889,7 @@ class Builder extends BaseBuilder implements Transient
                 [$query, $subBindings] = $this->parseSub($value);
 
                 $columns[$key] = new Expression("({$query})");
-                $bindings[$key] = fn () => $subBindings;
+                $bindings[$key] = fn (): array => $subBindings;
             } else {
                 $columns[$key] = $value;
                 $bindings[$key] = match (true) {

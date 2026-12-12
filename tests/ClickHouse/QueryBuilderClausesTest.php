@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\ClickHouse;
 
+use Generator;
 use Hypervel\ClickHouse\Connection;
 use Hypervel\ClickHouse\Query\Builder;
 use Hypervel\ClickHouse\Query\JoinClause;
@@ -15,6 +16,7 @@ use Hypervel\Database\Query\Expression;
 use Hypervel\Database\Query\Grammars\Grammar;
 use Hypervel\Database\Query\Processors\Processor;
 use Hypervel\Support\Collection;
+use Hypervel\Support\LazyCollection;
 use Hypervel\Support\Stringable;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
@@ -306,7 +308,15 @@ class QueryBuilderClausesTest extends TestCase
 
     public function testInListsKeepNativeNestedArrayRejection(): void
     {
-        foreach ([[['api', 'worker']], [[[1, 2]]]] as $values) {
+        $invalid = [
+            [['api', 'worker']],
+            [[[1, 2]]],
+            [[[1, 2]], []],
+            [[], [[1, new Expression('2')]]],
+            [[]],
+        ];
+
+        foreach ($invalid as $values) {
             $builder = $this->builder();
 
             try {
@@ -317,6 +327,25 @@ class QueryBuilderClausesTest extends TestCase
                 $this->assertSame([], $builder->wheres);
             }
         }
+    }
+
+    public function testInListsUnwrapSingletonNestedExpressionAndLazyCollectionOnce(): void
+    {
+        $builder = $this->builder()->from('events')->whereIn('id', [[new Expression('1')], 2]);
+        $this->assertSame('select * from "events" where "id" in (1, ?)', $builder->toSql());
+        $this->assertSame([2], $builder->getBindings());
+
+        $traversals = 0;
+        $lazy = LazyCollection::make(static function () use (&$traversals): Generator {
+            if (++$traversals === 1) {
+                yield 7;
+            }
+        });
+
+        $builder = $this->builder()->from('events')->whereIn('id', [[$lazy]]);
+        $this->assertSame('select * from "events" where "id" in (?)', $builder->toSql());
+        $this->assertSame([7], $builder->getBindings());
+        $this->assertSame(1, $traversals);
     }
 
     public function testInListsCountTheValuesOfANestedCollection(): void

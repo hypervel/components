@@ -8,6 +8,7 @@ use Hypervel\Contracts\Database\Query\Expression;
 use Hypervel\Support\Traits\Macroable;
 use ReflectionMethod;
 use RuntimeException;
+use Stringable;
 
 use function array_map;
 use function count;
@@ -208,8 +209,10 @@ abstract class Grammar
         $wrapped = [];
 
         foreach ($columns as $column) {
-            // Laravel wraps the columns through array_map(), which turns a number into a string.
-            $wrapped[] = $this->wrap(is_scalar($column) ? (string) $column : $column);
+            // Laravel wraps the columns through array_map(), which turns numbers and Stringable values into strings.
+            $wrapped[] = $this->wrap(
+                is_scalar($column) || ($column instanceof Stringable && ! $this->isExpression($column)) ? (string) $column : $column
+            );
         }
 
         return implode(', ', $wrapped);

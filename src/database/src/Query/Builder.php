@@ -1544,12 +1544,20 @@ class Builder implements BuilderContract
             $values = $values->toArray();
         }
 
-        // Unlike Laravel, check full flattening depth so deeply nested multi-value lists
-        // cannot slip past and produce more bindings than placeholders.
+        // Unlike Laravel, check each nested entry at full depth and unwrap accepted singletons once so
+        // empty wrappers cannot mask multi-value lists and wrapped expressions or lazy collections stay intact.
         foreach ($values as $value) {
             if (is_array($value) || $value instanceof Enumerable) {
-                if (count($values) !== count(Arr::flatten($values))) {
-                    throw new InvalidArgumentException('Nested arrays may not be passed to whereIn method.');
+                foreach ($values as $key => $nested) {
+                    if (is_array($nested) || $nested instanceof Enumerable) {
+                        $flattened = Arr::flatten([$nested]);
+
+                        if (count($flattened) !== 1) {
+                            throw new InvalidArgumentException('Nested arrays may not be passed to whereIn method.');
+                        }
+
+                        $values[$key] = $flattened[0];
+                    }
                 }
 
                 break;
@@ -3764,7 +3772,7 @@ class Builder implements BuilderContract
                 $this->columns = $original;
             }
         } else {
-            $items = new Collection($this->onceWithColumns(Arr::wrap($columns), function () {
+            $items = new Collection($this->onceWithColumns(Arr::wrap($columns), function (): array {
                 $this->applyBeforeQueryCallbacks();
                 $query = $this->prepareForSelect();
 
@@ -4816,7 +4824,7 @@ class Builder implements BuilderContract
                     $this->columns = $original;
                 }
             } else {
-                $queryResult = $this->onceWithColumns($columns, function () use ($column, $key, &$fetchColumn) {
+                $queryResult = $this->onceWithColumns($columns, function () use ($column, $key, &$fetchColumn): array {
                     return $this->selectForPluck($column, $key, $fetchColumn);
                 });
             }
@@ -5377,7 +5385,7 @@ class Builder implements BuilderContract
                 [$query, $subBindings] = $this->parseSub($value);
 
                 $columns[$key] = new Expression("({$query})");
-                $bindings[$key] = fn () => $subBindings;
+                $bindings[$key] = fn (): array => $subBindings;
             } else {
                 $columns[$key] = $value;
                 $bindings[$key] = $value instanceof UnitEnum ? enum_value($value) : $value;

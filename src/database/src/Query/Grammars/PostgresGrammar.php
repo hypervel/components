@@ -496,8 +496,8 @@ class PostgresGrammar extends Grammar
 
         foreach ($groups as $column => $group) {
             $columns[] = $this->isJsonSelector(array_key_first($group))
-                ? $this->compileJsonUpdateColumn($alias === null ? $column : $alias . '.' . $column, $group)
-                : $this->wrap($column) . ' = ' . $this->parameter(reset($group));
+                ? $this->compileJsonUpdateColumn($alias === null ? (string) $column : $alias . '.' . $column, $group)
+                : $this->wrap((string) $column) . ' = ' . $this->parameter(reset($group));
         }
 
         return implode(', ', $columns);

@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Database;
 
 use Hypervel\Database\BinaryParameter;
 use Hypervel\Database\Connection;
+use Hypervel\Database\MySqlConnection;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Database\Query\Expression;
@@ -15,12 +16,15 @@ use Hypervel\Database\Query\Grammars\PostgresGrammar;
 use Hypervel\Database\Query\Grammars\SQLiteGrammar;
 use Hypervel\Database\Query\Processors\Processor;
 use Hypervel\Database\SQLiteConnection;
+use Hypervel\Support\Str;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JsonException;
 use PDO;
 use ReflectionClass;
+use Stringable;
+use TypeError;
 
 use function array_fill;
 use function count;
@@ -283,6 +287,69 @@ class DatabaseQueryGrammarTest extends TestCase
                 $stock::class
             );
             $this->assertSame(2, $grouping->grouped, $stock::class);
+        }
+    }
+
+    public function testColumnizeWrapsStringableColumnsPreservesStringableExpressionsAndRejectsNull(): void
+    {
+        $connection = Double::for(Connection::class)->strict();
+        $connection->allows('getTablePrefix')->returns('');
+        $grammar = new Grammar($connection);
+
+        $stringableExpression = new class('count(*)') extends Expression implements Stringable {
+            /**
+             * Return a string representation that would differ if coerced instead of treated as an expression.
+             */
+            public function __toString(): string
+            {
+                return 'coerced_name';
+            }
+        };
+
+        $this->assertSame('"name", "2024", count(*)', $grammar->columnize([Str::of('name'), 2024, $stringableExpression]));
+
+        $this->expectException(TypeError::class);
+        $grammar->columnize([null]);
+    }
+
+    public function testGroupedJsonUpdateWithNumericColumnNameCompilesAcrossGrammars(): void
+    {
+        $connection = Double::for(Connection::class)->strict();
+        $connection->allows('getTablePrefix')->returns('');
+
+        $mysqlConnection = Double::for(MySqlConnection::class)->strict();
+        $mysqlConnection->allows('getTablePrefix')->returns('');
+        $mysqlConnection->allows('usesBackslashEscapes')->returns(true);
+
+        $cases = [
+            [
+                $connection,
+                new SQLiteGrammar($connection),
+                false,
+                'update "users" set "123" = json_set(ifnull("123", json(\'{}\')), \'$."a"\', json(?))',
+            ],
+            [
+                $connection,
+                new PostgresGrammar($connection),
+                false,
+                'update "users" set "123" = jsonb_set("123"::jsonb, \'{"a"}\', ?)',
+            ],
+            [
+                $mysqlConnection,
+                new MySqlGrammar($mysqlConnection),
+                true,
+                'update `users` inner join `contacts` on `users`.`id` = `contacts`.`user_id` set `123` = json_set(`123`, \'$."a"\', ?)',
+            ],
+        ];
+
+        foreach ($cases as [$caseConnection, $grammar, $joined, $expected]) {
+            $query = (new Builder($caseConnection, $grammar, Double::for(Processor::class)->strict()))->from('users');
+
+            if ($joined) {
+                $query->join('contacts', 'users.id', '=', 'contacts.user_id');
+            }
+
+            $this->assertSame($expected, $grammar->compileUpdate($query, ['123->a' => 1]), $grammar::class);
         }
     }
 

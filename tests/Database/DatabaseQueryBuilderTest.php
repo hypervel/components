@@ -2052,7 +2052,16 @@ class DatabaseQueryBuilderTest extends TestCase
 
     public function testWhereInRejectsNestedValues(): void
     {
-        foreach ([[[1, 2], [3]], [[[1, 2]]], [new Collection([1, 2])]] as $values) {
+        $invalid = [
+            [[1, 2], [3]],
+            [[[1, 2]]],
+            [new Collection([1, 2])],
+            [[[1, 2]], []],
+            [[], [[1, new Raw('2')]]],
+            [[]],
+        ];
+
+        foreach ($invalid as $values) {
             try {
                 $this->getBuilder()->from('users')->whereIn('id', $values);
                 $this->fail('Nested values were accepted.');
@@ -2060,6 +2069,25 @@ class DatabaseQueryBuilderTest extends TestCase
                 $this->assertSame('Nested arrays may not be passed to whereIn method.', $exception->getMessage());
             }
         }
+    }
+
+    public function testWhereInUnwrapsSingletonNestedExpressionAndLazyCollectionOnce(): void
+    {
+        $builder = $this->getBuilder()->select('*')->from('users')->whereIn('id', [[new Raw('1')], 2]);
+        $this->assertSame('select * from "users" where "id" in (1, ?)', $builder->toSql());
+        $this->assertSame([2], $builder->getBindings());
+
+        $traversals = 0;
+        $lazy = LazyCollection::make(static function () use (&$traversals): Generator {
+            if (++$traversals === 1) {
+                yield 7;
+            }
+        });
+
+        $builder = $this->getBuilder()->select('*')->from('users')->whereIn('id', [[$lazy]]);
+        $this->assertSame('select * from "users" where "id" in (?)', $builder->toSql());
+        $this->assertSame([7], $builder->getBindings());
+        $this->assertSame(1, $traversals);
     }
 
     public function testOrWhereIntegerInRaw(): void

@@ -78,26 +78,27 @@ trait PreservesBindings
             $values = $values->toArray();
         }
 
-        $nested = false;
-
         foreach ($values as $value) {
             if (is_array($value) || $value instanceof Enumerable) {
-                $nested = true;
+                foreach ($values as $key => $nested) {
+                    if (is_array($nested) || $nested instanceof Enumerable) {
+                        $flattened = Arr::flatten([$nested]);
+
+                        if (count($flattened) !== 1) {
+                            throw new InvalidArgumentException('Nested arrays may not be passed to whereIn method.');
+                        }
+
+                        $values[$key] = $flattened[0];
+                    }
+                }
 
                 break;
             }
         }
 
-        if ($nested && count($values) !== count(Arr::flatten($values))) {
-            throw new InvalidArgumentException('Nested arrays may not be passed to whereIn method.');
-        }
-
         $this->wheres[] = compact('type', 'column', 'values', 'boolean');
 
-        $bindings = $this->cleanBindings($values);
-
-        // Flatten only this IN list; subquery bindings may contain actual Array values.
-        $this->addBinding($nested ? Arr::flatten($bindings) : $bindings, 'where');
+        $this->addBinding($this->cleanBindings($values), 'where');
 
         return $this;
     }

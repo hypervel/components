@@ -342,8 +342,8 @@ class SQLiteGrammar extends Grammar
 
         foreach ($groups as $column => $group) {
             $columns[] = $this->isJsonSelector(array_key_first($group))
-                ? $this->compileJsonUpdateColumn($column, $group)
-                : $this->wrap($column) . ' = ' . $this->parameter(reset($group));
+                ? $this->compileJsonUpdateColumn((string) $column, $group)
+                : $this->wrap((string) $column) . ' = ' . $this->parameter(reset($group));
         }
 
         return implode(', ', $columns);
