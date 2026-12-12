@@ -74,6 +74,18 @@ parameters:
     noLegacyQueueProperties: true
     noPipeSeparatedValidationRules: true
     checkRedisConnectionBoundMethods: true
+    checkModuleDependencies: true
+    checkModuleInternals: true
+    noAppDependenciesInModules: true
+    checkModuleTables: true
+    modulePublicNamespaces:
+        - Contracts
+        - Data
+        - Enums
+        - Events
+        - Exceptions
+        - Facades
+    moduleAllowedAppClasses: []
     # Builder macros added by model traits' global scopes: trait => interface declaring the macros.
     eloquentBuilderMacros:
         Hypervel\Database\Eloquent\SoftDeletes: Hypervel\PHPStan\Methods\Macros\SoftDeletingMacros
@@ -140,6 +152,12 @@ parametersSchema:
     noLegacyQueueProperties: bool()
     noPipeSeparatedValidationRules: bool()
     checkRedisConnectionBoundMethods: bool()
+    checkModuleDependencies: bool()
+    checkModuleInternals: bool()
+    noAppDependenciesInModules: bool()
+    checkModuleTables: bool()
+    modulePublicNamespaces: listOf(string())
+    moduleAllowedAppClasses: listOf(string())
     eloquentBuilderMacros: arrayOf(string(), string())
 
 services:
