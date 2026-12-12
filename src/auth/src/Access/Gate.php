@@ -21,6 +21,7 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 use LogicException;
@@ -758,6 +759,12 @@ class Gate implements GateContract
 
         $classDirnameSegments = explode('\\', $classDirname);
 
+        $registry = $this->container->bound(ModuleRegistry::class)
+            ? $this->container->make(ModuleRegistry::class)
+            : null;
+
+        $module = $registry?->forClass($class);
+
         return Arr::wrap(Collection::times(count($classDirnameSegments), function ($index) use ($class, $classDirnameSegments) {
             $classDirname = implode('\\', array_slice($classDirnameSegments, 0, $index));
 
@@ -765,6 +772,11 @@ class Gate implements GateContract
         })->when(str_contains($classDirname, '\Models\\'), function ($collection) use ($class, $classDirname) {
             return $collection->concat([str_replace('\Models\\', '\Policies\\', $classDirname) . '\\' . class_basename($class) . 'Policy'])
                 ->concat([str_replace('\Models\\', '\Models\Policies\\', $classDirname) . '\\' . class_basename($class) . 'Policy']);
+        })->when($module !== null, function ($collection) use ($registry, $module) {
+            // Unlike Laravel, a module class is only given a policy from its own module. The
+            // candidates reach above the module's namespace, where a class with the same
+            // name belongs to another module or to the application.
+            return $collection->filter(fn ($policy) => $registry->forClass($policy) === $module);
         })->reverse()->values()->first(function ($class) {
             return class_exists($class);
         }) ?: [$classDirname . '\Policies\\' . class_basename($class) . 'Policy']);
