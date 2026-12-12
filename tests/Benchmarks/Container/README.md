@@ -1,6 +1,6 @@
 # Container benchmarks
 
-This developer-only harness times looking a service up in the container: `make()` and `get()` for services that are already resolved, and for scoped and bound services, which are resolved on every call. It shows what a change to the resolution path costs or saves for each kind. It is not an application command or part of the PHPUnit suite.
+This developer-only harness times looking a service up in the container: `make()` and `get()` for services that are already resolved, for scoped and bound services, which are resolved on every call, and for classes built with parameters. It shows what a change to the resolution path costs or saves for each kind. It is not an application command or part of the PHPUnit suite.
 
 See [recorded measurements](results.md).
 
@@ -11,7 +11,7 @@ php -d opcache.enable_cli=1 -d opcache.jit=disable tests/Benchmarks/Container/be
 php -d opcache.enable_cli=1 -d opcache.jit=disable tests/Benchmarks/Container/benchmark.php --scenarios=make-singleton,make-scoped --json
 ```
 
-Each scenario is a tight loop over one call on a prepared container. The scenarios that need a contextual binding or a before-resolving callback use containers of their own, so the others are measured without them. `--scenarios` accepts comma-separated names. `--samples` sets the number of timed samples (default 7) and `--sample-ms` their length (default 200); `--operations` fixes the loop count instead. The table shows nanoseconds per call (median, minimum and maximum of the samples) and the peak heap one call adds. `--json` prints the same figures as JSON.
+Each scenario is a tight loop over one call on a prepared container. The scenarios that need a contextual binding, a callback, an extender or a container class of their own use containers of their own, so the others are measured without them. `--scenarios` accepts comma-separated names. `--samples` sets the number of timed samples (default 7) and `--sample-ms` their length (default 200); `--operations` fixes the loop count instead. The table shows nanoseconds per call (median, minimum and maximum of the samples) and the peak heap one call adds. `--json` prints the same figures as JSON.
 
 ## Coverage
 
@@ -24,7 +24,15 @@ Each scenario is a tight loop over one call on a prepared container. The scenari
 | `make-bound` | A `bind()` binding, which is built on every call |
 | `make-singleton-with-contextual` | A resolved singleton in a container that has a contextual binding for another service, as an application with such bindings looks every service up |
 | `make-contextual-target`, `make-before-resolving` | Resolved singletons that still go through the whole lookup on every call: one that a contextual binding replaces for some class, and one in a container with a before-resolving callback |
+| `make-bound-alias` | The `bind()` binding looked up by an alias, as a controller's `Request` parameter asks for the request |
+| `make-bound-after-resolving` | A `bind()` binding in a container that holds after-resolving callbacks for seven other types, as a booted application does: two loaded classes, three that are not loaded and two names that are no class |
+| `make-bound-resolving-match` | The same with one more callback, which applies to the service and runs |
+| `make-bound-extended`, `make-bound-custom-container` | `bind()` bindings that take every step on every call: one with an extender, and one in a container class that overrides a step of the resolution |
+| `make-transient` | `makeTransient()` of a class with no binding, which is built on every call and never remembered |
+| `make-with-parameters`, `make-with-dependency` | A class with no binding built with parameters, as the query builder makes a paginator: every constructor argument given, and one given with one resolved from the container |
+| `make-with-parameters-bound` | The same for a class the application has bound its own class for |
+| `build-with-parameters` | `buildWith()`, which Blade components and data objects are built through |
 
 ## Comparing revisions
 
-Run the same script in independently installed baseline and modified worktrees with the same PHP build and settings. Start a new process for each run, alternate which worktree goes first, and compare the medians of at least five runs each. Read the scoped, bound, contextual and before-resolving scenarios as well as the shared ones: they show what a shortcut for resolved services costs the lookups that cannot use it.
+Run the same script in independently installed baseline and modified worktrees with the same PHP build and settings. Start a new process for each run, alternate which worktree goes first, and compare the medians of at least five runs each. Read the scoped, contextual, before-resolving, extended and custom-container scenarios as well as the ones a change serves: they show what a shortcut costs the lookups that cannot use it.

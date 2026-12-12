@@ -4,6 +4,10 @@
 declare(strict_types=1);
 
 use Hypervel\Container\Container;
+use Hypervel\Tests\Benchmarks\Container\Fixtures\CustomContainer;
+use Hypervel\Tests\Benchmarks\Container\Fixtures\CustomPage;
+use Hypervel\Tests\Benchmarks\Container\Fixtures\Page;
+use Hypervel\Tests\Benchmarks\Container\Fixtures\PageWithService;
 use Hypervel\Tests\Benchmarks\Container\Fixtures\Service;
 use Hypervel\Tests\Benchmarks\Container\Fixtures\ServiceContract;
 use Hypervel\Tests\Benchmarks\MicroBenchmark;
@@ -15,6 +19,7 @@ $container->singleton('service', static fn (): Service => new Service);
 $container->alias('service', ServiceContract::class);
 $container->scoped('scoped', static fn (): Service => new Service);
 $container->bind('fresh', static fn (): Service => new Service);
+$container->alias('fresh', 'fresh-alias');
 
 // Two resolved singletons that still go through the whole lookup on every call, each in a container
 // of its own so the scenarios above stay free of them: a contextual binding replaces the first for
@@ -30,9 +35,54 @@ $watched->singleton('service', static fn (): Service => new Service);
 $watched->beforeResolving(static function (): void {
 });
 
+// After-resolving callbacks for seven other types, as an application holds once its providers have
+// booted: two loaded classes, three that are not loaded, and two names that are no class.
+$otherTypes = [Page::class, CustomPage::class, 'Missing\First', 'Missing\Second', 'Missing\Third', 'view', 'url'];
+
+$observed = new Container;
+$observed->bind('fresh', static fn (): Service => new Service);
+
+foreach ($otherTypes as $type) {
+    $observed->afterResolving($type, static function (): void {
+    });
+}
+
+class_exists(CustomPage::class);
+
+// The same container with one more callback, which does apply to the service.
+$matched = new Container;
+$matched->bind('fresh', static fn (): Service => new Service);
+
+foreach ([...$otherTypes, Service::class] as $type) {
+    $matched->afterResolving($type, static function (): void {
+    });
+}
+
+// Bound services the container has to take through every step on every call: one with an extender,
+// and one in a container class that customizes a step of the resolution.
+$extended = new Container;
+$extended->bind('fresh', static fn (): Service => new Service);
+$extended->extend('fresh', static fn (Service $service): Service => $service);
+
+$custom = new CustomContainer;
+$custom->bind('fresh', static fn (): Service => new Service);
+
+// An application that binds its own class for one the framework builds with parameters, as a
+// custom paginator is bound.
+$customized = new Container;
+$customized->bind(Page::class, CustomPage::class);
+
+$page = ['items' => [1, 2, 3], 'total' => 3, 'perPage' => 50, 'currentPage' => 1, 'options' => ['path' => '/']];
+
 $make = static fn (Container $container, string $abstract): Closure => static function (int $operations) use ($container, $abstract): void {
     for ($index = 0; $index < $operations; ++$index) {
         $container->make($abstract);
+    }
+};
+
+$makeWith = static fn (Container $container, string $abstract, array $parameters): Closure => static function (int $operations) use ($container, $abstract, $parameters): void {
+    for ($index = 0; $index < $operations; ++$index) {
+        $container->make($abstract, $parameters);
     }
 };
 
@@ -50,4 +100,22 @@ MicroBenchmark::run([
     'make-singleton-with-contextual' => $make($contextual, 'untouched'),
     'make-contextual-target' => $make($contextual, 'service'),
     'make-before-resolving' => $make($watched, 'service'),
+    'make-bound-alias' => $make($container, 'fresh-alias'),
+    'make-bound-after-resolving' => $make($observed, 'fresh'),
+    'make-bound-resolving-match' => $make($matched, 'fresh'),
+    'make-bound-extended' => $make($extended, 'fresh'),
+    'make-bound-custom-container' => $make($custom, 'fresh'),
+    'make-transient' => static function (int $operations) use ($container): void {
+        for ($index = 0; $index < $operations; ++$index) {
+            $container->makeTransient(Service::class);
+        }
+    },
+    'make-with-parameters' => $makeWith($container, Page::class, $page),
+    'make-with-parameters-bound' => $makeWith($customized, Page::class, $page),
+    'make-with-dependency' => $makeWith($container, PageWithService::class, ['perPage' => 50]),
+    'build-with-parameters' => static function (int $operations) use ($container, $page): void {
+        for ($index = 0; $index < $operations; ++$index) {
+            $container->buildWith(Page::class, $page);
+        }
+    },
 ]);
