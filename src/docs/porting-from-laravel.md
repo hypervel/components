@@ -22,6 +22,7 @@
     - [Coroutine-Aware Dependencies](#coroutine-aware-dependencies)
 - [Configuration](#configuration)
 - [Other API Differences](#other-api-differences)
+    - [Modules](#modules)
     - [Development Processes](#development-processes)
     - [Doctor](#doctor)
     - [Static Analysis](#static-analysis)
@@ -514,6 +515,11 @@ Application code should keep request-specific values in the request, session, co
 ## Other API Differences
 
 Many Laravel APIs have direct Hypervel equivalents under the `Hypervel` namespace. The following differences commonly require more than a namespace replacement.
+
+<a name="modules"></a>
+### Modules
+
+Replace `nwidart/laravel-modules` or `internachi/modular` with Hypervel's built-in module support rather than porting those packages. Move local modules into `modules/<name>` with `"type": "hypervel-module"` in each `composer.json` (removing `module.json`, `modules_statuses.json`, `wikimedia/composer-merge-plugin`, and boilerplate route/view/migration wiring), switch disabled modules to `MODULES_DISABLED`, and run `php artisan module:sync`. See [Modules](/docs/{{version}}/modules).
 
 <a name="development-processes"></a>
 ### Development Processes
