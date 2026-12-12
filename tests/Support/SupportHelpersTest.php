@@ -39,6 +39,7 @@ use function implode;
 use function is_object;
 use function mb_convert_encoding;
 use function next;
+use function strtolower;
 
 class SupportHelpersTest extends TestCase
 {
@@ -951,6 +952,30 @@ class SupportHelpersTest extends TestCase
             ],
             class_uses_recursive(SupportTestClassThree::class)
         );
+    }
+
+    public function testClassUsesRecursiveGivesTheSameAnswerOnLaterCallsAndForOtherSpellings(): void
+    {
+        $expected = [
+            SupportTestTraitTwo::class => SupportTestTraitTwo::class,
+            SupportTestTraitOne::class => SupportTestTraitOne::class,
+            SupportTestTraitThree::class => SupportTestTraitThree::class,
+        ];
+
+        $this->assertSame($expected, class_uses_recursive(new SupportTestClassThree));
+        $this->assertSame($expected, class_uses_recursive(SupportTestClassThree::class));
+        $this->assertSame($expected, class_uses_recursive(strtolower(SupportTestClassThree::class)));
+        $this->assertSame($expected, class_uses_recursive(strtolower(SupportTestClassThree::class)));
+        $this->assertSame(
+            [SupportTestTraitOne::class => SupportTestTraitOne::class],
+            class_uses_recursive(SupportTestTraitTwo::class)
+        );
+        $this->assertSame(
+            [SupportTestTraitOne::class => SupportTestTraitOne::class],
+            class_uses_recursive(SupportTestTraitTwo::class)
+        );
+        $this->assertSame([], class_uses_recursive(SupportTestTraitOne::class));
+        $this->assertSame([], class_uses_recursive(SupportTestTraitOne::class));
     }
 
     public function testTraitUsesRecursive(): void

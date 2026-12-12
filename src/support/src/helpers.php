@@ -102,17 +102,33 @@ if (! function_exists('class_uses_recursive')) {
      */
     function class_uses_recursive(object|string $class): array
     {
+        // A class never changes its traits, so a worker works them out once per class.
+        static $resolved = [];
+
         if (is_object($class)) {
             $class = get_class($class);
         }
 
+        if (isset($resolved[$class])) {
+            return $resolved[$class];
+        }
+
+        $name = $class;
         $results = [];
 
         foreach (array_reverse(class_parents($class) ?: []) + [$class => $class] as $class) {
             $results += trait_uses_recursive($class);
         }
 
-        return array_unique($results);
+        $results = array_unique($results);
+
+        // Stored under the declared name only, so the table is bounded by the loaded classes
+        // however a caller spells the name.
+        if (class_exists($name, false) || trait_exists($name, false)) {
+            $resolved[(new ReflectionClass($name))->name] = $results;
+        }
+
+        return $results;
     }
 }
 
