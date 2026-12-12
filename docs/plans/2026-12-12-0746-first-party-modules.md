@@ -2,7 +2,7 @@
 
 Worktree: `/home/binaryfire/workspace/contrib/hypervel/components-modules` (branch `feature/modules`). All paths below are relative to the repository root unless they start with `modules/` (an application path) or name the monorepo (`/home/binaryfire/workspace/monorepo`).
 
-Status: steps 1–12 are done. Everything under [Owner approvals](#owner-approvals) is approved. Next step: step 13.
+Status: steps 1–16 are done. Everything under [Owner approvals](#owner-approvals) is approved. Next step: step 17 (consumer check).
 
 ## Goal
 
@@ -127,7 +127,7 @@ Enable/disable:
 Modules are only worth having if they stay separate, so `hypervel/phpstan` checks four things (step 12):
 
 - **Dependencies are declared.** A module may use another module's classes only if its `composer.json` requires that module.
-- **Internals are private by default.** From outside a module, only its public classes may be used: classes in its `Contracts`, `Data`, `Enums`, `Events`, `Exceptions` and `Facades` namespaces, plus any class marked `@api`. `@internal` makes a class private even in a public namespace. The application follows the same rule as other modules.
+- **Internals are private by default.** From outside a module, only its public classes may be used: classes in its `Contracts`, `Data`, `Database\Seeders`, `Enums`, `Events`, `Exceptions` and `Facades` namespaces, plus any class marked `@api`. `@internal` makes a class private even in a public namespace. The application follows the same rule as other modules.
 - **Tables are reached through public models.** Query-builder calls that name a table created by another module's migrations are reported.
 - **Modules do not depend on the application.** Code in a module may not use classes in the application namespace, apart from an allow-list (`App\Models\User` is the usual entry).
 
@@ -236,7 +236,7 @@ How, in `src/foundation/src/PackageManifest.php`:
 
 - In `discoverInstalledPackages()`, when a package's `type` is `hypervel-module`, add a `module` entry to its manifest record, set after the `extra.hypervel` spread so a package cannot supply its own:
   - `name`: last segment of the package name
-  - `install_path`: Composer's `install-path` as-is (keeps the manifest free of absolute paths)
+  - `install_path`: Composer's `install-path` as-is (relative in installed manifests; Testbench passes an absolute root path in step 14)
   - `namespaces`: `autoload.psr-4`, each value normalized to a list of directories
   - `requires`: the keys of `require`
   - `dev_requires`: the keys of `require-dev`
@@ -262,7 +262,7 @@ How:
   - `sourcePath(string $path = '')`: the first directory mapped to the root namespace (`src/`)
   - `classFromFile(string $file): ?string`: class name from the PSR-4 entry whose directory contains the file
 - `src/support/src/Modules/ModuleRegistry.php`, constructed from `PackageManifest::modules()`, the vendor path and the disabled names. The constructor:
-  - resolves each module root once with `realpath($vendorPath . '/composer/' . $installPath)`, and throws `RuntimeException` when the directory does not exist. The message names the module, the path and the two fixes: `composer install` (the lock file changed, for example after switching branches) or `composer remove <package>` (the directory was deleted by hand). Without it the first failure is a type error or a missing provider class that says nothing about the cause;
+  - resolves each module root once with `realpath()` (using `$installPath` directly when absolute, otherwise `$vendorPath . '/composer/' . $installPath`), and throws `RuntimeException` when the directory does not exist. The message names the module, the path and the two fixes: `composer install` (the lock file changed, for example after switching branches) or `composer remove <package>` (the directory was deleted by hand). Without it the first failure is a type error or a missing provider class that says nothing about the cause;
   - orders the modules: a module after the modules in its `requires`; among modules that are ready at the same time, the one whose providers have the highest `$priority` first (read from each class's default property, as `Application::sortByPriority()` does; a module with no providers counts as `0`, the property's default, and a negative value is kept as it is; a disabled module also counts as `0`, so its provider classes are never loaded), then by name;
   - throws `LogicException` naming the modules when the requirements form a cycle;
   - throws `LogicException` naming both modules when an enabled module requires a disabled one.
@@ -421,7 +421,7 @@ How, in `src/foundation/src/Console`:
   3. Ask for confirmation unless `--force` is given, saying that the directory is deleted and the module's database tables are left alone.
   4. Run `Composer::removePackages()`, and stop when it fails. Composer goes first because it cannot uninstall a package cleanly once its directory is gone. Its output is collected and printed only on failure: the `package:discover` run inside it still sees the directory and would warn that the module is not installed, a moment before step 5 deletes it.
   5. Delete the module directory.
-- `module:list` (`--json`), in load order: name, package, version, path, requires, status (`enabled`, `disabled`, or `not installed` for each entry of `PackageManifest::uninstalledModules()`), and whether the module is outdated (`PackageManifest::outdatedModules()` — shown next to status in the table, e.g. `enabled, outdated`, and as a separate `outdated` boolean in JSON so CI filters on `status == "enabled"` do not drop outdated modules). When any module is outdated or not installed, a closing line says to run `php artisan module:sync`. When `ModuleRegistry::unknownDisabled()` is not empty, a closing warning names those entries. The JSON output stays the list of modules, so a CI matrix built from it is unaffected.
+- `module:list` (`--json`), in load order: name, package, version, path, requires, status (`enabled`, `disabled`, or `not installed` for each entry of `PackageManifest::uninstalledModules()`), whether the module is local (in JSON as a `local` boolean, `true` for uninstalled directories, so a CI matrix can select local modules without inspecting `path`), and whether the module is outdated (`PackageManifest::outdatedModules()` — shown next to status in the table, e.g. `enabled, outdated`, and as a separate `outdated` boolean in JSON so CI filters on `status == "enabled"` do not drop outdated modules). When any module is outdated or not installed, a closing line says to run `php artisan module:sync`. When `ModuleRegistry::unknownDisabled()` is not empty, a closing warning names those entries. The JSON output stays the list of modules, so a CI matrix built from it is unaffected.
 - `package:discover`: after building the manifest, print a warning for each module in its `outdatedModules()` and `uninstalledModules()`, pointing at `php artisan module:sync`. A stale or uninstalled module would otherwise fail silently (a provider added to `extra` that never loads, a copied module directory that does nothing). Then create a `ModuleRegistry` from the rebuilt manifest (the container's registry was built from the previous one) and print a warning naming its `unknownDisabled()` entries. This command always runs in a process whose class loader matches the installed packages, so the registry can be built here.
 - `route:list --module=blog`: keep only routes whose controller or closure file belongs to the module. `isVendorRoute()` already finds that file; share the lookup between the two.
 
@@ -457,7 +457,7 @@ How, in `src/phpstan`. All four checks are on by default, each with its own para
 | Parameter | Identifier | Reports |
 |---|---|---|
 | `checkModuleDependencies` | `hypervel.module.undeclaredDependency` | Code in module A uses a class of module B, and A does not list B in `require`. Files under A's `tests/` may also use modules from `require-dev`. Only direct requirements count. |
-| `checkModuleInternals` | `hypervel.module.internalAccess` | Code outside module B (another module or the application) uses a class of B that is not public. A class is public when it is marked `@api`, or sits in one of the `modulePublicNamespaces` directly under the module's root namespace (default `Contracts`, `Data`, `Enums`, `Events`, `Exceptions`, `Facades`). `@internal` on the class makes it private regardless. Test files are not checked. |
+| `checkModuleInternals` | `hypervel.module.internalAccess` | Code outside module B (another module or the application) uses a class of B that is not public. A class is public when it is marked `@api`, or sits in one of the `modulePublicNamespaces` directly under the module's root namespace (default `Contracts`, `Data`, `Database\Seeders`, `Enums`, `Events`, `Exceptions`, `Facades`). `@internal` on the class makes it private regardless. Test files are not checked. |
 | `noAppDependenciesInModules` | `hypervel.module.appDependency` | Module code uses a class in the application namespace that is not listed in `moduleAllowedAppClasses` (default empty; the skeleton lists `App\Models\User`, step 13). Modules that depend on the application cannot be extracted and create cycles; shared code belongs in a module. Test files are not checked. |
 | `checkModuleTables` | `hypervel.module.tableAccess` | A query-builder call names, as a literal, a table created by the migrations of a module other than the one the code is in. Test files are not checked. |
 
@@ -509,9 +509,9 @@ Why: a new application should be module-ready with no setup.
 
 Why: after extraction a module is the root package of its own test suite, so it is not in `installed.json` and none of its conventions would load in its own tests.
 
-How: when Testbench adds the package under test to the manifest (`rootManifest`) and the root `composer.json` has type `hypervel-module`, build its `module` entry with the static method from step 1, with the install path pointing at the package root.
+How: when Testbench adds the package under test to the manifest (`rootManifest`) and the root `composer.json` has type `hypervel-module`, build its `module` entry with the static method from step 1, passing the package root as an absolute `install_path` (which `ModuleRegistry` and `PackageManifest::outdatedModules()` both accept). In `CreatesApplication::resolveDefaultApplication()`, register `EventServiceProvider` in a `booting` callback when at least one module is enabled, so module listeners are discovered without changing upstream Testbench behavior for non-module packages.
 
-With that, the extracted module's config, views, migrations, commands and listeners load in its own tests, its routes load because Testbench registers a route provider (step 5), and `hypervel/phpstan` in package mode sees it as a module, so the boundary rules keep checking it.
+With that (and package discovery enabled via `$enablesPackageDiscoveries = true` or `WithWorkbench`, matching standard Testbench usage), the extracted module's config, views, migrations, commands and listeners load in its own tests, its routes load because Testbench registers a route provider (step 5), and `hypervel/phpstan` in package mode sees it as a module, so the boundary rules keep checking it.
 
 ### 15. Testing plan
 
