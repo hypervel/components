@@ -22,6 +22,11 @@ class RouteServiceProvider extends ServiceProvider
     use ForwardsCalls;
 
     /**
+     * The default URI prefix of the application's API routes.
+     */
+    public const string DEFAULT_API_PREFIX = 'api';
+
+    /**
      * The controller namespace for the application.
      */
     protected ?string $namespace = null;
@@ -47,6 +52,11 @@ class RouteServiceProvider extends ServiceProvider
      * @var list<Closure>
      */
     protected static array $beforeLoadingRoutes = [];
+
+    /**
+     * The URI prefix of the application's API routes.
+     */
+    protected static string $apiPrefix = self::DEFAULT_API_PREFIX;
 
     /**
      * Register any application services.
@@ -132,6 +142,26 @@ class RouteServiceProvider extends ServiceProvider
     }
 
     /**
+     * Set the URI prefix of the application's API routes.
+     *
+     * The prefix persists in a static property for the worker lifetime and is
+     * read by routes that are loaded alongside the application's API routes.
+     */
+    #[BootOnly]
+    public static function setApiPrefix(string $prefix): void
+    {
+        self::$apiPrefix = $prefix;
+    }
+
+    /**
+     * Get the URI prefix of the application's API routes.
+     */
+    public static function apiPrefix(): string
+    {
+        return self::$apiPrefix;
+    }
+
+    /**
      * Set the root controller namespace for the application.
      */
     protected function setRootControllerNamespace(): void
@@ -193,6 +223,7 @@ class RouteServiceProvider extends ServiceProvider
         self::$alwaysLoadRoutesUsing = null;
         self::$alwaysLoadCachedRoutesUsing = null;
         self::$beforeLoadingRoutes = [];
+        self::$apiPrefix = self::DEFAULT_API_PREFIX;
     }
 
     /**
