@@ -63,6 +63,7 @@ use Stringable;
 use Throwable;
 use UnitEnum;
 
+use function array_any;
 use function array_diff;
 use function array_diff_key;
 use function array_filter;
@@ -554,10 +555,17 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         }
 
         // The instance that boots its class is handed to the boot events, which can change it, so the
-        // record is taken from a later one.
-        $before = $state === null && isset(static::$booted[$class]) && ! isset(static::$booting[$class])
-            ? get_object_vars($this)
-            : null;
+        // record is taken from a later one. Settle eligibility before the snapshot because
+        // get_object_vars() would run property hooks.
+        $before = null;
+
+        if ($state === null && isset(static::$booted[$class]) && ! isset(static::$booting[$class])) {
+            if (static::canRecordInitialState()) {
+                $before = get_object_vars($this);
+            } else {
+                static::$initialStates[$class] = false;
+            }
+        }
 
         $this->bootIfNotBooted();
 
@@ -602,10 +610,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     private function initialStateSince(array $before): array|false
     {
-        if (! static::canRecordInitialState()) {
-            return false;
-        }
-
         $state = get_object_vars($this);
 
         foreach ($state as $property => $value) {
@@ -3046,7 +3050,9 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         return static::inheritsModelMethods(self::CONSTRUCTION_METHODS)
             // As for copying, the initializers of these optional traits only configure the deleted-at cast or unique-ID flag.
             && static::inheritsModelMethods($initializers, [SoftDeletes::class, HasUniqueStringIds::class])
-            && (! in_array('initializeSoftDeletes', $initializers, true) || static::inheritsModelMethods(['getDeletedAtColumn'], [SoftDeletes::class]));
+            && (! in_array('initializeSoftDeletes', $initializers, true) || static::inheritsModelMethods(['getDeletedAtColumn'], [SoftDeletes::class]))
+            // Reading the state with get_object_vars() runs get hooks, and assigning a record would run set hooks.
+            && ! array_any((new ReflectionClass(static::class))->getProperties(), static fn (ReflectionProperty $property): bool => $property->hasHooks());
     }
 
     /**

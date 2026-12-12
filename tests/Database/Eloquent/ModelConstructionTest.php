@@ -22,6 +22,7 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionProperty;
+use RuntimeException;
 
 use function array_flip;
 use function array_intersect_key;
@@ -163,6 +164,22 @@ class ModelConstructionTest extends TestCase
         $this->assertSame('posts', (new Post)->getTable());
         $this->assertSame('cast_posts', (new CastPost)->getTable());
         $this->assertSame('posts', (new Post)->getTable());
+    }
+
+    /**
+     * @param class-string<Model> $model
+     */
+    #[TestWith([BackedHookedPost::class])]
+    #[TestWith([VirtualHookedPost::class])]
+    public function testAClassWithHookedPropertiesConstructsRepeatedlyWithoutInvokingHooks(string $model): void
+    {
+        new $model;
+        new $model;
+        $third = new $model(['title' => 'third']);
+
+        $this->assertFalse($this->initialState($model));
+        $this->assertSame(['status' => 'draft', 'title' => 'third'], $third->getAttributes());
+        $this->assertSame(['status' => 'draft'], $third->getOriginal());
     }
 
     /**
@@ -550,5 +567,27 @@ class BootCountingPost extends Model
     protected static function booted(): void
     {
         ++static::$boots;
+    }
+}
+
+class BackedHookedPost extends Post
+{
+    protected array $attributes = ['status' => 'draft'];
+
+    public string $label = 'initial' {
+        get {
+            throw new RuntimeException('Backed get hook must not run during construction: ' . $this->label);
+        }
+    }
+}
+
+class VirtualHookedPost extends Post
+{
+    protected array $attributes = ['status' => 'draft'];
+
+    public string $label {
+        get {
+            throw new RuntimeException('Virtual get hook must not run during construction.');
+        }
     }
 }
