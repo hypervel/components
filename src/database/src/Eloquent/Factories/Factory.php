@@ -15,6 +15,8 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Enumerable;
+use Hypervel\Support\Modules\Module;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\Str;
 use Hypervel\Support\StrCache;
 use Hypervel\Support\Traits\Conditionable;
@@ -987,19 +989,22 @@ abstract class Factory
         }
 
         $resolver = static::$modelNameResolvers[static::class] ?? static::$modelNameResolvers[self::class] ?? function (self $factory) {
+            // A factory in a module generates a model of that module.
+            $module = static::moduleFor($factory::class);
+
+            $rootNamespace = $module?->namespace() ?? static::appNamespace();
+
             $namespacedFactoryBasename = Str::replaceLast(
                 'Factory',
                 '',
-                Str::replaceFirst(static::$namespace, '', $factory::class)
+                Str::replaceFirst($module ? $rootNamespace . 'Database\Factories\\' : static::$namespace, '', $factory::class)
             );
 
             $factoryBasename = Str::replaceLast('Factory', '', class_basename($factory));
 
-            $appNamespace = static::appNamespace();
-
-            return class_exists($appNamespace . 'Models\\' . $namespacedFactoryBasename)
-                ? $appNamespace . 'Models\\' . $namespacedFactoryBasename
-                : $appNamespace . $factoryBasename;
+            return class_exists($rootNamespace . 'Models\\' . $namespacedFactoryBasename)
+                ? $rootNamespace . 'Models\\' . $namespacedFactoryBasename
+                : $rootNamespace . $factoryBasename;
         };
 
         return $resolver($this);
@@ -1107,16 +1112,31 @@ abstract class Factory
     public static function resolveFactoryName(string $modelName): string
     {
         $resolver = static::$factoryNameResolver ?? function (string $modelName) {
-            $appNamespace = static::appNamespace();
+            // A model in a module has its factory in that module.
+            $module = static::moduleFor($modelName);
 
-            $modelName = Str::startsWith($modelName, $appNamespace . 'Models\\')
-                ? Str::after($modelName, $appNamespace . 'Models\\')
-                : Str::after($modelName, $appNamespace);
+            $rootNamespace = $module?->namespace() ?? static::appNamespace();
 
-            return static::$namespace . $modelName . 'Factory';
+            $modelName = Str::startsWith($modelName, $rootNamespace . 'Models\\')
+                ? Str::after($modelName, $rootNamespace . 'Models\\')
+                : Str::after($modelName, $rootNamespace);
+
+            return ($module ? $rootNamespace . 'Database\Factories\\' : static::$namespace) . $modelName . 'Factory';
         };
 
         return $resolver($modelName);
+    }
+
+    /**
+     * Get the module that the given model or factory class belongs to.
+     */
+    protected static function moduleFor(string $class): ?Module
+    {
+        $container = Container::getInstance();
+
+        return $container->bound(ModuleRegistry::class)
+            ? $container->make(ModuleRegistry::class)->forClass($class)
+            : null;
     }
 
     /**
