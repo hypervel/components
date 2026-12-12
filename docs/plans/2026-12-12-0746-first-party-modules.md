@@ -2,7 +2,7 @@
 
 Worktree: `/home/binaryfire/workspace/contrib/hypervel/components-modules` (branch `feature/modules`). All paths below are relative to the repository root unless they start with `modules/` (an application path) or name the monorepo (`/home/binaryfire/workspace/monorepo`).
 
-Status: not started. Next step: owner decision on the items under [Owner approvals](#owner-approvals).
+Status: not started. Everything under [Owner approvals](#owner-approvals) is approved. Next step: step 1.
 
 ## Goal
 
@@ -102,22 +102,23 @@ Extracting a module to a standalone package is: move the directory, delete `vers
 
 The framework wires the layout above itself. A module's own service provider is an ordinary `ServiceProvider` for bindings and anything custom; it extends no module base class and has no parent calls to forget. This follows the application skeleton, where `routes/`, `config/` and `resources/views` work without provider code.
 
-### Load order and enable/disable use the existing provider features
+### Load order and enable/disable
 
 Load order:
 
 - Provider tiers become: framework → discovered packages → **modules** → application. Modules are application code, so they see everything packages registered, and application providers can still override them. Today a module's providers would sort in among vendor packages by package name.
-- Inside the modules tier, a module registers after the modules it requires. Modules with no requirement between them are ordered by the `$priority` of their first provider (higher first), then by name. A module's own providers register in the order its `composer.json` lists them.
-- Why dependency order: `boot()` methods run in registration order, so a module can rely on what the modules it requires did while booting, and a module's enabled state is settled before any module that requires it is looked at.
+- Inside the modules tier, a module registers after the modules it requires. Modules with no requirement between them are ordered by the highest `$priority` among their providers (higher first), then by name. A module's own providers are sorted by `$priority`, keeping the listed order for equal values, as discovered package providers are.
+- Why dependency order: `boot()` methods run in registration order, so a module can rely on what the modules it requires did while booting.
 - Two modules that require each other, directly or through other modules, fail the boot with a message naming the modules in the cycle. Composer itself allows circular requirements.
 
 Enable/disable:
 
 - Installed and enabled are different things. Every module directory is installed; uninstalling is for deleting a module (`module:remove`), not for switching it off.
-- A module is disabled when it is listed in the `modules.disabled` config list (`MODULES_DISABLED=blog,shop`), or when the first provider in its `extra.hypervel.providers` returns false from `isEnabled()`. The first provider is the module's switch, so the existing `isEnabled()` feature turns the whole module off, not one provider. A development-only module returns `$this->app->isLocal()` there.
-- A disabled module registers no providers and gets none of its conventions wired. Its classes stay autoloadable. A module disabled through the config list contributes no config either. A module that switches itself off in its first provider has its config merged, because that provider usually reads it (`config('blog.enabled')`).
+- A module is disabled when it is listed in the `modules.disabled` config list (`MODULES_DISABLED=blog,shop`). That list is the only switch. A development-only module is listed there in the environments that must not load it.
+- A provider's `isEnabled()` keeps its normal meaning inside a module: it skips that provider and nothing else. The module's routes, views, migrations and commands still load, so it is not a way to turn a module off.
+- A disabled module registers no providers, gets none of its conventions wired and contributes no config. Its classes stay autoloadable.
 - If an enabled module requires a disabled one, boot fails with a message naming both. A module that can work without another module must not require it.
-- A module's state is final once providers are registered. Code that reads it (`Modules::enabled()`) belongs in `boot()` or later.
+- The set of enabled modules is fixed when the registry is built, before any provider registers, so `Modules::enabled()` gives the same answer everywhere.
 - Enable/disable is boot-time only. Workers are long-lived, so there is no status file and no runtime toggle.
 
 ### Boundaries
@@ -151,17 +152,19 @@ Module metadata is stored in the existing package manifest (`bootstrap/cache/pac
 | Base `ModuleServiceProvider` class every module extends | Boilerplate per module plus the forgotten-`parent::boot()` bug nwidart documents. |
 | Reading module `composer.json` files live at boot | The registry could then disagree with Composer's autoloader. Installed metadata stays the single source; drift is reported instead (step 2). |
 | A second cache file (`bootstrap/cache/modules.php`) with `module:cache` / `module:clear` | The package manifest is already built on every autoload dump and holds everything needed. A second cache adds commands, `optimize` ordering and a second thing to go stale. |
-| `extra.hypervel.module.*` keys, `module:enable`, `module:disable` | A third and fourth place to switch a module off. The config list and the first provider's `isEnabled()` cover the operator and the module author. |
+| `extra.hypervel.module.*` keys, `module:enable`, `module:disable` | More places to switch a module off. The config list is the one switch. |
+| A provider's `isEnabled()` switching off its whole module (the first provider listed, a marked main provider, or any provider) | The first-listed rule breaks when the list is reordered, and a marker adds a class plus rules for none or several. Every variant gives `isEnabled()` a different meaning in a module than in a package and changes the set of enabled modules while providers register. Local modules are application code, so the config list covers the need. |
 | Per-convention switches (`auto_discover.routes` and so on) | A missing file or directory already skips a convention. A module that wants different wiring uses other paths and its own provider. |
 | A hook API for packages (`Modules::extend()`) | Packages read `Modules::enabled()` in `boot()`. Inertia does exactly that (step 11). |
 | `module:install`, `module:migrate`, `module:make-*`, `module:show`, `module:check`, `module:graph` commands | `module:sync`, `--module` on the standard commands, `module:list`, boot-time checks and the pre-wired skeleton already do these jobs. |
 | Booting without a module whose directory is missing | A deploy that lost a module would serve 404s instead of failing. The boot stops with a message that names the fix (step 2). |
 | `--module` on `migrate`, `migrate:rollback`, `model:show`, `event:list` | Module migrations are part of the normal migration set and `--path` already limits a run. `model:show` takes a full class name, and `event:list` already filters with `--event` and `--listener`, which match a module's namespace. |
 | `test --module` together with a test path | The command forwards the raw command line and cannot tell a path from an option's value. `--filter` narrows a module run to one test. |
+| Naming the option `test --isolated` or `--without-other-modules` | `--isolated` already means "do not run while another instance is running" on `Isolatable` commands. "Other" reads as also switching off the modules the selected one requires, which stay on. |
 | Supporting mirrored (copied) path repositories | Generators would write into the vendor copy, and every path check would need a second form. The repository entry pins `symlink: true`, which Composer cannot turn into a copy. |
-| Per-test module attributes (`#[OnlyModules]`, `#[WithoutModules]`) | A test process caches the migrated database, in-memory database snapshots, config and routes for one application shape. Changing the module set per test would need every one of those keyed by module set. One module set per test process (`test --isolated`) needs none of it. |
+| Per-test module attributes (`#[OnlyModules]`, `#[WithoutModules]`) | A test process caches the migrated database, in-memory database snapshots, config and routes for one application shape. Changing the module set per test would need every one of those keyed by module set. One module set per test process (`test --without-unrelated-modules`) needs none of it. |
 | Public by default, private with `@internal` | Nothing gets marked, so the rule reports nothing. |
-| New `#[PublicApi]` / `#[Internal]` attributes | `@api` and `@internal` already mean this, and PHPStan and IDEs read them. |
+| New `#[PublicApi]` / `#[Internal]` attributes | `@api` and `@internal` are the existing PHPDoc tags with these meanings, and PHPStan marks its own extension API the same way. PhpStorm and PHPStan already act on `@internal` and would not see a new attribute, so both forms would have to be supported. PHP has no native attribute for either. |
 | A PHPStan rule for circular module requirements | The boot already fails on a cycle, including the `package:discover` run after every Composer change. |
 | Watching `modules/*/routes` in the watcher | The application's `routes` directory is not watched by default either; it is an opt-in path. |
 | Tenancy integration | `hypervel/tenancy` scans no application paths. Which tenant may use a module's features is application logic (Pennant), not module loading. |
@@ -252,15 +255,15 @@ How:
   - `namespace()`: the root namespace, which is the shortest PSR-4 prefix (the first declared when two are equally short)
   - `sourcePath(string $path = '')`: the first directory mapped to the root namespace (`src/`)
   - `classFromFile(string $file): ?string`: class name from the PSR-4 entry whose directory contains the file
-- `src/support/src/Modules/ModuleRegistry.php`, constructed from `PackageManifest::modules()`, the vendor path and the config-disabled names. The constructor:
+- `src/support/src/Modules/ModuleRegistry.php`, constructed from `PackageManifest::modules()`, the vendor path and the disabled names. The constructor:
   - resolves each module root once with `realpath($vendorPath . '/composer/' . $installPath)`, and throws `RuntimeException` when the directory does not exist. The message names the module, the path and the two fixes: `composer install` (the lock file changed, for example after switching branches) or `composer remove <package>` (the directory was deleted by hand). Without it the first failure is a type error or a missing provider class that says nothing about the cause;
-  - orders the modules: a module after the modules in its `requires`; among modules that are ready at the same time, higher `$priority` of the first provider first (read from the class's default property, as `Application::sortByPriority()` does), then by name;
-  - throws `LogicException` naming the modules when the requirements form a cycle.
+  - orders the modules: a module after the modules in its `requires`; among modules that are ready at the same time, the one whose providers have the highest `$priority` first (read from each class's default property, as `Application::sortByPriority()` does), then by name;
+  - throws `LogicException` naming the modules when the requirements form a cycle;
+  - throws `LogicException` naming both modules when an enabled module requires a disabled one.
 - Registry methods:
   - `all()` (in load order), `enabled()`, `find(string $name): ?Module`, `findOrFail()`, `has()`, `isEnabled(string $name): bool`
   - `forClass(string $class): ?Module` (match against every PSR-4 prefix of every module, longest first, so a second prefix outside the root namespace still resolves), `forPath(string $path): ?Module`, `classFromFile(string $path): ?string`
   - `dependenciesOf(string $name): array`: the modules it requires, directly and through other modules
-  - `disable(string $name): void`, marked `#[BootOnly]`: called by the application while it registers the modules tier (step 3)
   - `outdated(): array`: local modules whose current `composer.json` differs from the installed metadata in `autoload.psr-4`, `require` / `require-dev` keys or `extra.hypervel`. Read on demand, used only by the commands in step 9.
   - `uninstalled(string $path): array`: directories under the modules path whose `composer.json` has the type `hypervel-module` and whose package is not installed. Used only by the commands in step 9.
 - Bind it in `Application::registerBaseBindings()` next to `PackageManifest`, as a class-name singleton whose closure reads `modules.disabled`. Provider registration itself needs it, so it cannot come from a provider. It is first resolved after configuration is loaded.
@@ -268,20 +271,17 @@ How:
 - `src/foundation/config/modules.php` (framework base config), with Laravel-style section comments. Run `composer sync:skeleton-config` and `composer check:skeleton-config` afterwards, adding a rule in `bin/sync-skeleton-config/rules.php` if the generator needs one. Keys:
   - `path` => `'modules'`, `namespace` => `'Modules'`, `vendor` => `'modules'`: where and how `make:module` creates modules. A team that plans to publish modules sets `vendor`/`namespace` to its own (`acme`, `Acme`).
   - `disabled` => `env_array('MODULES_DISABLED')`, the existing helper for comma-separated values (it trims entries and drops empty ones).
-- Worker-lifetime state: the registry is one container singleton. Its only mutation is `disable()` during provider registration. It holds no static state, so it needs no `flushState()`.
+- Worker-lifetime state: the registry is one container singleton and does not change after construction. It holds no static state, so it needs no `flushState()`.
 
 ### 3. Provider tiers
 
 Why: see "Load order" above.
 
-How, in `Application::registerConfiguredProviders()`: register the framework providers and the discovered package providers as today, then the modules tier, then the application providers. The modules tier goes through `ModuleRegistry::all()` in order. For each module:
+How, in `Application::registerConfiguredProviders()`: register the framework providers and the discovered package providers as today, then the modules tier, then the application providers. The modules tier goes through `ModuleRegistry::enabled()` in order and passes each module's providers, sorted with `sortByPriority()`, to `register()`.
 
-1. Skip it when the registry already has it disabled (config list).
-2. Resolve its first provider with `resolveProvider()`. When it returns false from `isEnabled()`, call `ModuleRegistry::disable()` and skip the module, so its other providers are never constructed.
-3. Throw `LogicException` naming both modules when one of its `requires` is disabled. Requirements come earlier in the order, so their state is final.
-4. Pass the first provider's instance and then the other provider classes to `register()`. The other providers' own `isEnabled()` keeps working there.
+`register()` skips a provider whose `isEnabled()` is false, as it does for every provider. That skips the provider only; its module stays enabled. Add to the `ServiceProvider::isEnabled()` docblock that this is so for a module's provider too, and that a module is turned off through `modules.disabled`.
 
-`Application::discoverProviders()` leaves out the providers of every installed module, enabled or not (`ModuleRegistry::all()`), so they cannot also load in the packages tier. A module with no providers is enabled unless the config list disables it.
+`Application::discoverProviders()` leaves out the providers of every installed module, enabled or not (`ModuleRegistry::all()`), so they cannot also load in the packages tier. A module needs no provider.
 
 ### 4. `ModulesServiceProvider`
 
@@ -289,12 +289,12 @@ Why: one framework provider wires every module, so modules need no wiring code a
 
 How: `src/foundation/src/Providers/ModulesServiceProvider.php`, added to `Support\DefaultProviders`. It uses the existing `ServiceProvider` helpers, so config caching, route caching and lazy resolution behave exactly as they do for packages.
 
-`register()`, for every module the config list has not disabled, and only when the configuration is not cached (the cache already holds the result, so no directory is scanned):
+`register()`, for every enabled module, and only when the configuration is not cached (the cache already holds the result, so no directory is scanned):
 
-- `mergeConfigFrom()` for every `config/*.php`, keyed by file name. Running in the framework tier means the values exist before any package, module or application provider registers, and before a module's first provider answers `isEnabled()`. The application overrides values by defining the same key in its own `config/<name>.php`.
+- `mergeConfigFrom()` for every `config/*.php`, keyed by file name. Running in the framework tier means the values exist before any package, module or application provider registers. The application overrides values by defining the same key in its own `config/<name>.php`.
 - Throw `LogicException` naming both modules when two of these modules ship a config file with the same name. Without it the two files merge silently and the winner depends on load order.
 
-Why config-disabled modules are left out: nothing reads their config, and an isolated test run (step 10) must fail when a module reads the config of a module it does not require.
+Why disabled modules are left out: nothing reads their config, and a test run without unrelated modules (step 10) must fail when a module reads the config of a module it does not require.
 
 `boot()`, for each enabled module, each only when the path exists:
 
@@ -413,7 +413,7 @@ How, in `src/foundation/src/Console`:
   3. Ask for confirmation unless `--force` is given, saying that the directory is deleted and the module's database tables are left alone.
   4. Run `Composer::removePackages()`, and stop when it fails. Composer goes first because it cannot uninstall a package cleanly once its directory is gone. Its output is collected and printed only on failure: the `package:discover` run inside it still sees the directory and would warn that the module is not installed, a moment before step 5 deletes it.
   5. Delete the module directory.
-- `module:list` (`--json`), in load order: name, package, version, path, requires, and status: `enabled`, `disabled` with the reason (config or provider), `outdated`, or `not installed` for each entry of `ModuleRegistry::uninstalled()`. When any module is outdated or not installed, a closing line says to run `php artisan module:sync`.
+- `module:list` (`--json`), in load order: name, package, version, path, requires, and status: `enabled`, `disabled`, `outdated`, or `not installed` for each entry of `ModuleRegistry::uninstalled()`. When any module is outdated or not installed, a closing line says to run `php artisan module:sync`.
 - `package:discover`: after building the manifest, create a `ModuleRegistry` from the rebuilt manifest (the container's registry was built from the previous one) and print a warning for each module in its `outdated()` and `uninstalled()`, pointing at `php artisan module:sync`. A stale or uninstalled module would otherwise fail silently (a provider added to `extra` that never loads, a copied module directory that does nothing).
 - `route:list --module=blog`: keep only routes whose controller or closure file belongs to the module. `isVendorRoute()` already finds that file; share the lookup between the two.
 
@@ -424,10 +424,10 @@ Why: running one module's tests is the most common module-scoped task. Running t
 How, in `src/testing/src/Console`:
 
 - `test --module=blog` (`-M blog`) appends the module's `tests` directory as the path argument. It takes one module, because ParaTest accepts one path. `--filter` narrows the run to one test.
-- `--isolated` (only valid with `--module`) sets `MODULES_DISABLED` in the test process environment to every module except the selected one, the modules in its `requires` and `devRequires`, and everything those require (`ModuleRegistry::dependenciesOf()`). The whole run uses one module set, so the per-process test caches stay valid.
-- `--isolated` fails when the configuration is cached. The test process would read `modules.disabled` from the cache, ignore the environment value and run with every module enabled while reporting an isolated pass.
-- `TestCommand` (application) defines the two options and adds the path and the environment value. `TestCommandBase` adds `--module` and `-M` to the value options and `--isolated` to the exact options that `filterForwardedArguments()` strips for both PHPUnit and ParaTest, and extends its attached-shortcut handling (`-cfile`) to `-M`. Testbench's `package:test` does not get the options.
-- CI runs one isolated job per module; the docs show the matrix built from `module:list --json`.
+- `--without-unrelated-modules` (only valid with `--module`) sets `MODULES_DISABLED` in the test process environment to every module except the selected one, the modules in its `requires` and `devRequires`, and everything those require (`ModuleRegistry::dependenciesOf()`). The whole run uses one module set, so the per-process test caches stay valid.
+- `--without-unrelated-modules` fails when the configuration is cached. The test process would read `modules.disabled` from the cache, ignore the environment value and run with every module enabled while reporting a pass.
+- `TestCommand` (application) defines the two options and adds the path and the environment value. `TestCommandBase` adds `--module` and `-M` to the value options and `--without-unrelated-modules` to the exact options that `filterForwardedArguments()` strips for both PHPUnit and ParaTest, and extends its attached-shortcut handling (`-cfile`) to `-M`. Testbench's `package:test` does not get the options.
+- CI runs one such job per module; the docs show the matrix built from `module:list --json`.
 
 ### 11. Tinker, watcher, Inertia, Wayfinder
 
@@ -474,7 +474,7 @@ Table check (`ModuleTableAccessRule`):
 
 Existing services:
 
-- `ConfigSourceResolver`: skip `ModulesServiceProvider` in `discoverProvider()`. Its `mergeConfigFrom()` calls sit in a loop with no constant arguments, so parsing it would set `unknownWrites` and turn off config typing in every application. Add each installed module's `config/*.php` as a definite merge instead (key from the file name, no mergeable options), and each module `config` directory as a package config directory, so `config('blog.…')` is typed and `env()` is allowed in module config files. This covers config-disabled modules too, whose config the runtime does not merge.
+- `ConfigSourceResolver`: skip `ModulesServiceProvider` in `discoverProvider()`. Its `mergeConfigFrom()` calls sit in a loop with no constant arguments, so parsing it would set `unknownWrites` and turn off config typing in every application. Add each installed module's `config/*.php` as a definite merge instead (key from the file name, no mergeable options), and each module `config` directory as a package config directory, so `config('blog.…')` is typed and `env()` is allowed in module config files. This covers disabled modules too, whose config the runtime does not merge.
 - `RuntimeInputs`: add each module's `config` directory to the tracked config directories, and each module's convention files and directories (step 4 and step 5) to the paths whose presence is tracked, because the booted application depends on whether they exist.
 - `ViewFileHelper`: when no `viewDirectories` are configured, treat each local module's `resources/views` directory as a named directory whose views are named `<module>::<view>`, and include it in the root view files. Then the unused-view rule reports unused module views and the missing-translation rule scans module views. Package view namespaces stay scan-only.
 - Audit `src/phpstan` for checks that decide "vendor vs application" from a path. PHPStan can see a module class through its `vendor/…` symlink path; normalize with `realpath` wherever that changes a result.
@@ -510,7 +510,7 @@ Rules for all of it: run each test file as soon as it is written or changed (`./
 - Three fixture modules in `tests/Foundation/Fixtures/modules/`, shared by the tests of every package, with their namespaces (`Hypervel\Tests\Foundation\Fixtures\Modules\<Name>\`) mapped in the root `composer.json` `autoload-dev` the way `Hypervel\Tests\SdkGenerator\Fixtures\ExternalSdk\` is. `tests/` is never shipped and is excluded from the main analysis:
   - `blog`: the full layout (provider, config, all four route files, views with an anonymous and a class component, PHP and JSON translations, a migration, model, factory, seeder, event, listener, command, form request, policy, Inertia page).
   - `billing`: requires `blog`; two providers; one class in `Contracts`, one marked `@api`, one `@internal` class inside `Events`, one plain internal class; a migration creating its own table.
-  - `reports`: its first provider's `isEnabled()` reads `config('reports.enabled')`.
+  - `reports`: requires nothing and nothing requires it, so a test can disable it on its own; a config file, a model with a migration, a view and a translation.
 - A shared test concern (new, `tests/Foundation/Modules/Concerns/UsesFixtureModules.php`) makes a Testbench application use them: it overrides `resolveApplication()` and replaces the `ModuleRegistry` singleton before bootstrapping, with records built from each fixture's `composer.json` by the step 1 extraction method. A property selects which fixtures a test class loads.
 - Tests that write files (generators, `make:module`, `outdated()`) use a module in a `ParallelTesting::tempDir()` directory, never the committed fixtures.
 - Registry unit tests use plain arrays and temp directories and extend `Hypervel\Tests\TestCase`.
@@ -521,14 +521,14 @@ Rules for all of it: run each test file as soon as it is written or changed (`./
 |---|---|
 | `tests/Foundation/FoundationPackageManifestTest.php` | module record fields (name, install path, namespaces, `requires`, `dev_requires`, `local`); `modules()`; `providers()` still lists module providers; duplicate module names throw naming both packages; a module without a PSR-4 namespace throws naming the package; `dont-discover` applies; `extra.hypervel.module` supplied by a package is overwritten |
 | `tests/Support/Modules/ModuleTest.php` (new) | paths through a symlinked install path; root namespace is the shortest prefix, the first declared on a tie; `sourcePath()` is the first directory of a prefix with several; `classFromFile()` for each PSR-4 entry and for a file outside the module |
-| `tests/Support/Modules/ModuleRegistryTest.php` (new) | load order (requirement first, `$priority` tie-break, name tie-break); two-module and three-module cycles throw naming the modules; packages that are not modules are dropped from `requires`; config-disabled names; `disable()`; `dependenciesOf()` through several levels; `forClass()` longest prefix, including a second prefix outside the root namespace; `forPath()`; `outdated()` for each compared field; `uninstalled()`, which ignores a directory of another package type; a missing module directory throws naming the module, the path and both fixes |
+| `tests/Support/Modules/ModuleRegistryTest.php` (new) | load order (requirement first, then the highest provider `$priority` whatever the order of the provider list, then name); two-module and three-module cycles throw naming the modules; packages that are not modules are dropped from `requires`; disabled names; an enabled module requiring a disabled one throws naming both; `dependenciesOf()` through several levels; `forClass()` longest prefix, including a second prefix outside the root namespace; `forPath()`; `outdated()` for each compared field; `uninstalled()`, which ignores a directory of another package type; a missing module directory throws naming the module, the path and both fixes |
 
 **Loading**
 
 | File | Covers |
 |---|---|
-| `tests/Foundation/Modules/ModuleProviderRegistrationTest.php` (new) | tier order framework → package → module → application, with module providers absent from the packages tier; register and boot order follow requirements; config-disabled module registers nothing; first provider disabled turns off all wiring and the second provider is never constructed; a later provider's own `isEnabled()` only skips that provider; enabled module requiring a config-disabled or provider-disabled module throws naming both; a module provider also listed in `app.providers` registers once; module without providers |
-| `tests/Foundation/Modules/ModulesServiceProviderTest.php` (new) | config merged and overridable by the application; merged for a module that switches itself off; not merged for a config-disabled module, whose config file name another module may then use; available inside a package provider's `register()`; duplicate config file names throw; nothing merged when config is cached; view, vendor override, anonymous component and class component render; PHP and JSON translations; migrations run by `migrate`; class command and `routes/console.php` command registered; schedule entry present; channels file loaded; none of it for a disabled module |
+| `tests/Foundation/Modules/ModuleProviderRegistrationTest.php` (new) | tier order framework → package → module → application, with module providers absent from the packages tier; register and boot order follow requirements; a module's providers register by `$priority`; a disabled module registers nothing; a provider whose `isEnabled()` is false is skipped while its module stays enabled and wired; a module provider also listed in `app.providers` registers once; module without providers |
+| `tests/Foundation/Modules/ModulesServiceProviderTest.php` (new) | config merged and overridable by the application; not merged for a disabled module, whose config file name another module may then use; available inside a package provider's `register()`; duplicate config file names throw; nothing merged when config is cached; view, vendor override, anonymous component and class component render; PHP and JSON translations; migrations run by `migrate`; class command and `routes/console.php` command registered; schedule entry present; channels file loaded; none of it for a disabled module |
 | `tests/Foundation/Modules/ModuleRoutesTest.php` (new) | `web` and `api` groups; default and custom API prefix; a module route wins over an application catch-all; a route pattern registered by a provider applies; disabled module has no routes; no callback registered when no module has route files |
 | `tests/Foundation/FoundationApplicationBuilderTest.php` | `withRouting(apiPrefix:)` sets the static prefix |
 | `tests/Foundation/Support/Providers/RouteServiceProviderTest.php` | prefix getter, setter and `flushState()` reset; the default matches `DEFAULT_API_PREFIX` |
@@ -562,7 +562,7 @@ Rules for all of it: run each test file as soon as it is written or changed (`./
 | `package:discover` test | outdated and uninstalled warnings, read from the rebuilt manifest and not from the one the command booted with; silent when there is nothing to report |
 | `tests/Integration/Foundation/Console/StubPublishCommandTest.php` | the two module stubs published |
 | `tests/Foundation/Console/RouteListCommandTest.php` | `--module` for controller and closure routes |
-| `tests/Testing/Console/TestCommandTest.php` | module path appended for PHPUnit and ParaTest; `--module=blog`, `-M blog` and `-Mblog` stripped from forwarded arguments; `--isolated` environment value covers `requires`, `devRequires` and their requirements; `--isolated` without `--module` fails; `--isolated` with cached configuration fails; a vendor-installed module fails |
+| `tests/Testing/Console/TestCommandTest.php` | module path appended for PHPUnit and ParaTest; `--module=blog`, `-M blog` and `-Mblog` stripped from forwarded arguments; `--without-unrelated-modules` environment value covers `requires`, `devRequires` and their requirements; `--without-unrelated-modules` without `--module` fails; `--without-unrelated-modules` with cached configuration fails; a vendor-installed module fails |
 
 **Other packages**
 
@@ -584,14 +584,14 @@ No watcher test: the change is two default config entries, and a test would only
 | `ModuleTableAccessRule` test | each method; alias stripped; qualified names, expressions and dump-only tables skipped; own table allowed; application table allowed; a table on a connection with a prefix is matched; parameter false |
 | disabled-module analysis test | with one fixture module disabled in the analysed application: its model columns, its namespaced views and its namespaced translations resolve; boundary diagnostics involving it are still reported; its providers, routes and commands are not loaded |
 | schema aggregator test | creating migration recorded, kept through a rename |
-| `ConfigCompositionTest.php` | module config key typed, also for a config-disabled module; application override typed; `unknownWrites` stays false with `ModulesServiceProvider` loaded; `env()` allowed in a module config file and still reported in module source |
+| `ConfigCompositionTest.php` | module config key typed, also for a disabled module; application override typed; `unknownWrites` stays false with `ModulesServiceProvider` loaded; `env()` allowed in a module config file and still reported in module source |
 | `tests/PHPStan/Rules/UnusedViewsRuleTest.php`, `NoMissingTranslationsRuleTest.php` | unused module view reported as `blog::…`; used one not reported; missing translation in a module view reported |
 | `RuntimeInputsDependencyTest.php` | a file with a boundary result is analysed again after installed metadata changes; a config read is analysed again after a module config file is added; adding a module route file changes the key |
 | model property test | columns from a module migration are known |
 
 **End to end**
 
-- New `dogfood/modules`: a small application with two local modules (one requiring the other) installed through the `modules/*` path repository, plus a `phpunit.xml` and `phpstan.neon` copied from the updated skeleton. Its tests assert, against a real Composer install, that the modules boot in order, their routes, config, views and migrations work, `test --module=<name> --isolated` passes, `module:sync` installs a module directory copied in and picks up a requirement added to a module's `composer.json`, `module:remove` uninstalls and deletes a module, and PHPStan reports a planted violation of each of the four diagnostics and nothing else. Add it to `composer test:dogfood`. This is the only place the Composer symlink, the manifest build, the PHPUnit globs and PHPStan's view of symlinked paths are exercised for real.
+- New `dogfood/modules`: a small application with two local modules (one requiring the other) installed through the `modules/*` path repository, plus a `phpunit.xml` and `phpstan.neon` copied from the updated skeleton. Its tests assert, against a real Composer install, that the modules boot in order, their routes, config, views and migrations work, `test --module=<name> --without-unrelated-modules` passes, `module:sync` installs a module directory copied in and picks up a requirement added to a module's `composer.json`, `module:remove` uninstalls and deletes a module, and PHPStan reports a planted violation of each of the four diagnostics and nothing else. Add it to `composer test:dogfood`. This is the only place the Composer symlink, the manifest build, the PHPUnit globs and PHPStan's view of symlinked paths are exercised for real.
 - Testbench package mode: a `hypervel-module` root package fixture under `tests/Testbench`, run by `composer test:testbench`, asserting its conventions and routes load.
 - Skeleton: in a throwaway copy with an empty `modules` directory, `composer test`, `composer analyse` and a parallel test run exit 0 with no warnings; then the same after `make:module`.
 
@@ -599,7 +599,7 @@ No watcher test: the change is two default config entries, and a test would only
 
 ### 16. Documentation
 
-- New `src/docs/modules.md` in Laravel-docs prose: creating a module, the layout and what each path does, providers, dependencies between modules and load order, disabling (config list and the first provider), generators and `--module`, testing (including isolated runs and the CI matrix), frontend pages (with the Inertia resolver example), boundaries and static analysis, running `module:sync` after editing a module's `composer.json` or copying a module in, removing a module (its tables stay; roll them back or drop them first), deployment (the `modules` directory must exist before `composer install` runs, which matters for Dockerfiles that install dependencies before copying the application), extracting to a package.
+- New `src/docs/modules.md` in Laravel-docs prose: creating a module, the layout and what each path does, providers, dependencies between modules and load order, disabling (the config list, and that a provider's `isEnabled()` skips only that provider), generators and `--module`, testing (including runs without unrelated modules and the CI matrix), frontend pages (with the Inertia resolver example), boundaries and static analysis, running `module:sync` after editing a module's `composer.json` or copying a module in, removing a module (its tables stay; roll them back or drop them first), deployment (the `modules` directory must exist before `composer install` runs, which matters for Dockerfiles that install dependencies before copying the application), extracting to a package.
 - `documentation.md` (navigation), `structure.md` (the `modules` directory), `artisan.md` or the relevant generator pages (`--module`), `testing.md` (module suite, `test --module`), `static-analysis.md` (the four diagnostics with their fixes, limits and valid reasons to ignore, the two list parameters, and that analysis covers every installed module whether or not it is enabled where it runs), `watcher.md` (default paths), `packages.md` (the `hypervel-module` type and the modules provider tier), `routing.md` or `packages.md` where `beforeLoadingRoutes()` is described (the API prefix getter).
 - `porting-from-laravel.md`: one entry for applications using `nwidart/laravel-modules` or `internachi/modular`, pointing at `modules.md`.
 - Package READMEs, `Differences From Laravel`: `foundation` (modules provider tier; module listener discovery alongside custom discovery paths; `addEventDiscoveryPaths()` keeps the default path), `database` (factory and model name guessing inside modules), `auth` (policy guessing for a module class stays inside its module), `console` (`--module` on every generator).
@@ -610,22 +610,19 @@ After the framework change, search `packages/hypervel/`, `packages/hypervel-dev/
 
 ## Owner approvals
 
-1. **Four new PHPStan diagnostics** (step 12), all on by default, each with its own off switch. The three worth a decision:
-   - `checkModuleInternals` is private by default. Using another module's model reports an error until the model is marked `@api`. Recommended, because a rule that only reports what someone remembered to mark `@internal` reports nothing.
-   - `noAppDependenciesInModules` reports a module using an application class that is not in `moduleAllowedAppClasses`. Recommended, because it is the rule that keeps modules extractable. `make:policy --module` imports `App\Models\User`, so the skeleton's `phpstan.neon` lists that class; applications created earlier add the entry once.
-   - `checkModuleTables` is the least exact: it only sees literal table names in query-builder calls. Recommended anyway, because direct table access is the one coupling the class rules cannot see, and it needs a change to `SchemaAggregator`, `SchemaTable` and the migration cache format.
-2. **`ModulesServiceProvider` in `DefaultProviders` and the `ModuleRegistry` base binding.** Needed at startup by every application that has modules; a no-op loop otherwise.
-3. **Behavior that differs from Laravel:**
+All approved:
+
+- **The four PHPStan diagnostics** in step 12, all on by default, each with its own off switch.
+- **Git workflow.** After the peer code review of a checkpoint passes, commit on `feature/modules` and push it to `origin` (a normal push, never forced). Checkpoints: steps 1–7 (core loading), steps 8–11 (commands and generators), step 12 (PHPStan), steps 13–16 (skeleton, Testbench, end-to-end tests, documentation).
+- **Modules are built in and always on:** `ModulesServiceProvider` in `DefaultProviders`, the `ModuleRegistry` base binding, and the skeleton changes in step 13.
+- **Names:** `make:module`, `module:sync`, `module:remove`, `module:list`, `--module` / `-M` (generators, `db:seed`, `route:list`, `test`), `test --without-unrelated-modules`, the `modules` config file with `MODULES_DISABLED`, the `Modules` facade, and the `hypervel-module` Composer type.
+- **Module behavior:**
    - A modules provider tier between packages and the application, ordered by module requirements.
-   - The first provider's `isEnabled()` switches off its whole module.
+   - `modules.disabled` is the only module switch. A provider's `isEnabled()` skips that provider only.
    - Default factory and model name guessing for classes inside a module. Laravel maps these to names that cannot exist, so no working code changes.
    - Policy guessing for a module class only considers policies in the same module. Laravel's guessing would also try one namespace above the module.
    - Every generator gains `--module` / `-M`.
    - Module listener directories are discovered even when the application passes custom paths to `withEvents(discover: …)`.
+- **Changes to existing behavior:**
    - `EventServiceProvider::addEventDiscoveryPaths()` adds to the default path instead of replacing it. This is a bug fix for behavior Hypervel shares with Laravel; nothing in the framework calls the method.
    - `make:controller` builds the form request namespace from the root namespace instead of the literal `App\Http\Requests`.
-4. **Worker-lifetime state:**
-   - `ModuleRegistry` is one container singleton, changed only by `disable()` while providers are registered.
-   - `RouteServiceProvider::$apiPrefix` and the added event discovery paths are boot-only statics, reset in `flushState()`.
-5. **New public surface:** `Hypervel\Support\Modules\Module`, `ModuleRegistry`, the `Modules` facade, the `InteractsWithModules` console trait, `PackageManifest::modules()`, `ModulesServiceProvider::registerResources()`, `RouteServiceProvider::setApiPrefix()` / `apiPrefix()`, the `modules` config file, `make:module`, `module:sync`, `module:remove`, `module:list`, `--module` on generators, `db:seed`, `route:list` and `test`, `test --isolated`, the PHPStan parameters in step 12, module-relative `Skill` paths, and the `hypervel-module` Composer type.
-6. **New `dogfood/modules` project** in `composer test:dogfood` (step 15).
