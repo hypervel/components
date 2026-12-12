@@ -2,7 +2,7 @@
 
 Worktree: `/home/binaryfire/workspace/contrib/hypervel/components-modules` (branch `feature/modules`). All paths below are relative to the repository root unless they start with `modules/` (an application path) or name the monorepo (`/home/binaryfire/workspace/monorepo`).
 
-Status: steps 1–16 are done. Everything under [Owner approvals](#owner-approvals) is approved. Next step: step 17 (consumer check).
+Status: complete (steps 1–17 done; consumer check across components and the monorepo required no changes).
 
 ## Goal
 
