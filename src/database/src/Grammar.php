@@ -6,6 +6,7 @@ namespace Hypervel\Database;
 
 use Hypervel\Contracts\Database\Query\Expression;
 use Hypervel\Support\Traits\Macroable;
+use ReflectionMethod;
 use RuntimeException;
 
 use function array_map;
@@ -28,6 +29,11 @@ abstract class Grammar
      * The connection used for escaping values.
      */
     protected Connection $connection;
+
+    /**
+     * Whether parameterize() may choose place-holders without calling parameter() for each value.
+     */
+    protected ?bool $inlinesParameter = null;
 
     /**
      * Create a new grammar instance.
@@ -201,7 +207,29 @@ abstract class Grammar
      */
     public function parameterize(array $values): string
     {
+        // Unlike Laravel, the place-holders are chosen here: parameter() and isExpression() are two calls
+        // per value, which a bulk insert makes for every value of every row. A grammar that overrides
+        // either method still has parameter() called for each value.
+        if ($this->inlinesParameter ??= $this->usesBaseParameter()) {
+            $parameters = [];
+
+            foreach ($values as $value) {
+                $parameters[] = $value instanceof Expression ? $this->getValue($value) : '?';
+            }
+
+            return implode(', ', $parameters);
+        }
+
         return implode(', ', array_map($this->parameter(...), $values));
+    }
+
+    /**
+     * Determine whether parameter() and isExpression() are the ones this class defines.
+     */
+    protected function usesBaseParameter(): bool
+    {
+        return (new ReflectionMethod($this, 'parameter'))->class === self::class
+            && (new ReflectionMethod($this, 'isExpression'))->class === self::class;
     }
 
     /**
