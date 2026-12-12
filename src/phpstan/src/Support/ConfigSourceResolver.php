@@ -8,6 +8,7 @@ use Hypervel\Contracts\Config\Repository as RepositoryContract;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Foundation\Bootstrap\LoadConfiguration;
 use Hypervel\Foundation\Configuration\ConfigMutationTracker;
+use Hypervel\Foundation\Providers\ModulesServiceProvider;
 use Hypervel\PHPStan\Concerns\HasContainer;
 use Hypervel\PHPStan\Internal\RecursionGuard;
 use Hypervel\Support\Facades\Config;
@@ -476,6 +477,12 @@ class ConfigSourceResolver
      */
     private function discoverProvider(ServiceProvider $provider, array &$merges, array &$writtenKeys, array &$mergedFiles): bool
     {
+        // The modules provider merges each module's config files in a loop, whose
+        // arguments cannot be read here, and it writes no other keys.
+        if ($provider::class === ModulesServiceProvider::class) {
+            return false;
+        }
+
         // An anonymous provider cannot be reflected by name. Neither can any provider when PHPStan
         // validates stub files that are not in the vendor directory, against the stubs alone.
         if (! $this->reflectionProvider->hasClass($provider::class)) {
