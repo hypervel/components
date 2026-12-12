@@ -45,19 +45,14 @@ class ModuleListCommand extends Command
         $rows = [];
 
         foreach ($registry->all() as $module) {
-            $status = match (true) {
-                isset($outdated[$module->package]) => 'outdated',
-                $registry->isEnabled($module->name) => 'enabled',
-                default => 'disabled',
-            };
-
             $rows[] = [
                 'name' => $module->name,
                 'package' => $module->package,
                 'version' => $module->version,
                 'path' => Str::replaceStart($basePrefix, '', $module->path()),
                 'requires' => $module->requires,
-                'status' => $status,
+                'status' => $registry->isEnabled($module->name) ? 'enabled' : 'disabled',
+                'outdated' => isset($outdated[$module->package]),
             ];
         }
 
@@ -69,6 +64,7 @@ class ModuleListCommand extends Command
                 'path' => Str::replaceStart($basePrefix, '', $directory),
                 'requires' => [],
                 'status' => 'not installed',
+                'outdated' => false,
             ];
         }
 
@@ -89,7 +85,7 @@ class ModuleListCommand extends Command
                     $row['version'] ?? '-',
                     $row['path'],
                     $row['requires'] === [] ? '-' : implode(', ', $row['requires']),
-                    $this->formatStatus($row['status']),
+                    $this->formatStatus($row['status'], $row['outdated']),
                 ], $rows),
             );
         }
@@ -108,12 +104,15 @@ class ModuleListCommand extends Command
     /**
      * Format the module status for console table output.
      */
-    protected function formatStatus(string $status): string
+    protected function formatStatus(string $status, bool $outdated): string
     {
+        if ($outdated) {
+            return "<fg=yellow>{$status}, outdated</>";
+        }
+
         return match ($status) {
             'enabled' => '<fg=green>enabled</>',
             'disabled' => '<fg=gray>disabled</>',
-            'outdated' => '<fg=yellow>outdated</>',
             default => '<fg=red>not installed</>',
         };
     }

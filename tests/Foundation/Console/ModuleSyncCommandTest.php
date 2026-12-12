@@ -4,28 +4,22 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Foundation\Console;
 
-use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\PackageManifest;
 use Hypervel\Support\Composer;
 use Hypervel\Support\Modules\Module;
 use Hypervel\Testbench\TestCase;
-use Hypervel\Testing\ParallelTesting;
+use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryManifest;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
-use Symfony\Component\Filesystem\Path;
 
-use function dirname;
 use function json_decode;
 use function json_encode;
 
 class ModuleSyncCommandTest extends TestCase
 {
+    use CreatesTemporaryManifest;
     use VerifiesDoubles;
-
-    protected Filesystem $files;
-
-    protected string $basePath;
 
     protected ?string $originalComposer = null;
 
@@ -33,11 +27,7 @@ class ModuleSyncCommandTest extends TestCase
     {
         parent::setUp();
 
-        $this->files = new Filesystem;
-        $this->basePath = ParallelTesting::tempDir('ModuleSyncCommandTest');
-        $this->files->deleteDirectory($this->basePath);
-        $this->files->ensureDirectoryExists("{$this->basePath}/vendor/composer");
-        $this->files->ensureDirectoryExists("{$this->basePath}/bootstrap/cache");
+        $this->setUpTemporaryManifest();
 
         $composerPath = $this->app->basePath('composer.json');
 
@@ -48,9 +38,6 @@ class ModuleSyncCommandTest extends TestCase
 
     protected function tearDown(): void
     {
-        $this->files->deleteDirectory($this->basePath);
-        $this->files->deleteDirectory($this->app->basePath('modules'));
-
         $composerPath = $this->app->basePath('composer.json');
 
         if ($this->originalComposer !== null) {
@@ -64,7 +51,7 @@ class ModuleSyncCommandTest extends TestCase
 
     public function testReportsNothingToDoWhenAllModulesAreInSync(): void
     {
-        $manifest = $this->createManifest([]);
+        $manifest = $this->createTemporaryManifest([]);
         $this->app->instance(PackageManifest::class, $manifest);
 
         $composer = Double::for(Composer::class)->strict();
@@ -110,7 +97,7 @@ class ModuleSyncCommandTest extends TestCase
             ],
         ];
 
-        $manifest = $this->createManifest($installedBefore);
+        $manifest = $this->createTemporaryManifest($installedBefore);
         $this->app->instance(PackageManifest::class, $manifest);
 
         $composer = Double::for(new Composer($this->files, $this->app->basePath()))->passthru();
@@ -179,7 +166,7 @@ class ModuleSyncCommandTest extends TestCase
             ],
         ]);
 
-        $manifest = $this->createManifest([]);
+        $manifest = $this->createTemporaryManifest([]);
         $this->app->instance(PackageManifest::class, $manifest);
 
         $composer = Double::for(new Composer($this->files, $this->app->basePath()))->passthru();
@@ -224,7 +211,7 @@ class ModuleSyncCommandTest extends TestCase
             'autoload' => ['psr-4' => ['Modules\Cart\\' => 'src/']],
         ]);
 
-        $manifest = $this->createManifest([]);
+        $manifest = $this->createTemporaryManifest([]);
         $this->app->instance(PackageManifest::class, $manifest);
 
         $composer = Double::for(new Composer($this->files, $this->app->basePath()))->passthru();
@@ -264,60 +251,5 @@ class ModuleSyncCommandTest extends TestCase
             $this->app->basePath('composer.json'),
             json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
         );
-    }
-
-    /**
-     * Write a module composer.json file.
-     *
-     * @param array<string, mixed> $data
-     */
-    protected function writeModuleComposer(string $path, array $data): void
-    {
-        $this->files->ensureDirectoryExists(dirname($path));
-        $this->files->put(
-            $path,
-            json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
-        );
-    }
-
-    /**
-     * Create a PackageManifest backed by this test's temporary vendor directory.
-     *
-     * @param list<array<string, mixed>> $installedPackages
-     */
-    protected function createManifest(array $installedPackages): PackageManifest
-    {
-        $this->writeInstalledJson($installedPackages);
-
-        $manifest = new PackageManifest(
-            $this->files,
-            $this->app->basePath(),
-            "{$this->basePath}/bootstrap/cache/packages.php",
-        );
-        $manifest->vendorPath = "{$this->basePath}/vendor";
-        $manifest->build();
-
-        return $manifest;
-    }
-
-    /**
-     * Write Composer's installed.json in the temporary vendor directory.
-     *
-     * @param list<array<string, mixed>> $packages
-     */
-    protected function writeInstalledJson(array $packages): void
-    {
-        $this->files->put(
-            "{$this->basePath}/vendor/composer/installed.json",
-            json_encode(['packages' => $packages], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
-        );
-    }
-
-    /**
-     * Compute a relative path from the temp vendor/composer directory to a target path.
-     */
-    protected function relativeInstallPath(string $target): string
-    {
-        return Path::makeRelative($target, "{$this->basePath}/vendor/composer");
     }
 }

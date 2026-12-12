@@ -7,42 +7,21 @@ namespace Hypervel\Tests\Doctor\Feature\Diagnostics;
 use Hypervel\Console\Command;
 use Hypervel\Doctor\Diagnostics\ModulesAreInSync;
 use Hypervel\Doctor\EnvironmentMode;
-use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\PackageManifest;
 use Hypervel\Support\Facades\Artisan;
 use Hypervel\Support\Modules\Module;
-use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Doctor\TestCase;
-use Symfony\Component\Filesystem\Path;
-
-use function dirname;
-use function json_encode;
+use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryManifest;
 
 class ModulesAreInSyncTest extends TestCase
 {
-    private Filesystem $files;
-
-    private string $tempPath;
+    use CreatesTemporaryManifest;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->files = new Filesystem;
-        $this->tempPath = ParallelTesting::tempDir('DoctorModulesAreInSync');
-        $this->files->deleteDirectory($this->tempPath);
-        $this->files->ensureDirectoryExists("{$this->tempPath}/vendor/composer");
-        $this->files->ensureDirectoryExists("{$this->tempPath}/bootstrap/cache");
-    }
-
-    protected function tearDown(): void
-    {
-        try {
-            $this->files->deleteDirectory($this->tempPath);
-            $this->files->deleteDirectory($this->app->basePath('modules'));
-        } finally {
-            parent::tearDown();
-        }
+        $this->setUpTemporaryManifest();
     }
 
     public function testSkipsWhenNoModulesExist(): void
@@ -166,41 +145,6 @@ class ModulesAreInSyncTest extends TestCase
      */
     private function bindManifest(array $packages): void
     {
-        $this->files->put(
-            "{$this->tempPath}/vendor/composer/installed.json",
-            json_encode(['packages' => $packages], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
-        );
-
-        $manifest = new PackageManifest(
-            $this->files,
-            $this->app->basePath(),
-            "{$this->tempPath}/bootstrap/cache/packages.php",
-        );
-        $manifest->vendorPath = "{$this->tempPath}/vendor";
-        $manifest->build();
-
-        $this->app->instance(PackageManifest::class, $manifest);
-    }
-
-    /**
-     * Write a module composer.json file.
-     *
-     * @param array<string, mixed> $data
-     */
-    private function writeModuleComposer(string $path, array $data): void
-    {
-        $this->files->ensureDirectoryExists(dirname($path));
-        $this->files->put(
-            $path,
-            json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
-        );
-    }
-
-    /**
-     * Compute a relative path from the temp vendor/composer directory to a target path.
-     */
-    private function relativeInstallPath(string $target): string
-    {
-        return Path::makeRelative($target, "{$this->tempPath}/vendor/composer");
+        $this->app->instance(PackageManifest::class, $this->createTemporaryManifest($packages));
     }
 }

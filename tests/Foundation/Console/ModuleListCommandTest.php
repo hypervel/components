@@ -4,43 +4,25 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Foundation\Console;
 
-use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\PackageManifest;
 use Hypervel\Support\Facades\Artisan;
 use Hypervel\Support\Modules\Module;
 use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Testbench\TestCase;
-use Hypervel\Testing\ParallelTesting;
-use Symfony\Component\Filesystem\Path;
+use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryManifest;
 
 use function array_column;
-use function dirname;
 use function json_decode;
-use function json_encode;
 
 class ModuleListCommandTest extends TestCase
 {
-    protected Filesystem $files;
-
-    protected string $basePath;
+    use CreatesTemporaryManifest;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->files = new Filesystem;
-        $this->basePath = ParallelTesting::tempDir('ModuleListCommandTest');
-        $this->files->deleteDirectory($this->basePath);
-        $this->files->ensureDirectoryExists("{$this->basePath}/vendor/composer");
-        $this->files->ensureDirectoryExists("{$this->basePath}/bootstrap/cache");
-    }
-
-    protected function tearDown(): void
-    {
-        $this->files->deleteDirectory($this->basePath);
-        $this->files->deleteDirectory($this->app->basePath('modules'));
-
-        parent::tearDown();
+        $this->setUpTemporaryManifest();
     }
 
     public function testDisplaysTableAndJsonWithAllStatusesAndWarnings(): void
@@ -103,18 +85,7 @@ class ModuleListCommandTest extends TestCase
             ],
         ];
 
-        $this->files->put(
-            "{$this->basePath}/vendor/composer/installed.json",
-            json_encode(['packages' => $installed], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
-        );
-
-        $manifest = new PackageManifest(
-            $this->files,
-            $this->app->basePath(),
-            "{$this->basePath}/bootstrap/cache/packages.php",
-        );
-        $manifest->vendorPath = "{$this->basePath}/vendor";
-        $manifest->build();
+        $manifest = $this->createTemporaryManifest($installed);
 
         $registry = new ModuleRegistry($manifest->modules(), $manifest->vendorPath, ['reports', 'ghost']);
 
@@ -126,7 +97,7 @@ class ModuleListCommandTest extends TestCase
             ->expectsOutputToContain('blog')
             ->expectsOutputToContain('enabled')
             ->expectsOutputToContain('billing')
-            ->expectsOutputToContain('outdated')
+            ->expectsOutputToContain('enabled, outdated')
             ->expectsOutputToContain('reports')
             ->expectsOutputToContain('disabled')
             ->expectsOutputToContain('analytics')
@@ -145,7 +116,8 @@ class ModuleListCommandTest extends TestCase
 
         $decoded = json_decode($jsonOutput, true, 512, JSON_THROW_ON_ERROR);
         $this->assertSame(['blog', 'billing', 'reports', 'analytics'], array_column($decoded, 'name'));
-        $this->assertSame(['enabled', 'outdated', 'disabled', 'not installed'], array_column($decoded, 'status'));
+        $this->assertSame(['enabled', 'enabled', 'disabled', 'not installed'], array_column($decoded, 'status'));
+        $this->assertSame([false, true, false, false], array_column($decoded, 'outdated'));
         $this->assertSame(['blog'], $decoded[1]['requires']);
         $this->assertSame('modules/blog', $decoded[0]['path']);
         $this->assertSame('modules/analytics', $decoded[3]['path']);
@@ -153,18 +125,7 @@ class ModuleListCommandTest extends TestCase
 
     public function testEmptyModuleListOutputsEmptyJsonAndTableNotice(): void
     {
-        $this->files->put(
-            "{$this->basePath}/vendor/composer/installed.json",
-            json_encode(['packages' => []], JSON_THROW_ON_ERROR),
-        );
-
-        $manifest = new PackageManifest(
-            $this->files,
-            $this->app->basePath(),
-            "{$this->basePath}/bootstrap/cache/packages.php",
-        );
-        $manifest->vendorPath = "{$this->basePath}/vendor";
-        $manifest->build();
+        $manifest = $this->createTemporaryManifest([]);
 
         $this->app->instance(PackageManifest::class, $manifest);
         $this->app->instance(ModuleRegistry::class, new ModuleRegistry([], $manifest->vendorPath, ['typo']));
@@ -176,27 +137,5 @@ class ModuleListCommandTest extends TestCase
 
         Artisan::call('module:list', ['--json' => true]);
         $this->assertSame([], json_decode(Artisan::output(), true, 512, JSON_THROW_ON_ERROR));
-    }
-
-    /**
-     * Write a module composer.json file.
-     *
-     * @param array<string, mixed> $data
-     */
-    protected function writeModuleComposer(string $path, array $data): void
-    {
-        $this->files->ensureDirectoryExists(dirname($path));
-        $this->files->put(
-            $path,
-            json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
-        );
-    }
-
-    /**
-     * Compute a relative path from the temp vendor/composer directory to a target path.
-     */
-    protected function relativeInstallPath(string $target): string
-    {
-        return Path::makeRelative($target, "{$this->basePath}/vendor/composer");
     }
 }

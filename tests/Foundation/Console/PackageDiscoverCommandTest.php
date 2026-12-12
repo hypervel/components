@@ -4,40 +4,21 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Foundation\Console;
 
-use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\PackageManifest;
 use Hypervel\Support\Modules\Module;
 use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Testbench\TestCase;
-use Hypervel\Testing\ParallelTesting;
-use Symfony\Component\Filesystem\Path;
-
-use function dirname;
-use function json_encode;
+use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryManifest;
 
 class PackageDiscoverCommandTest extends TestCase
 {
-    protected Filesystem $files;
-
-    protected string $basePath;
+    use CreatesTemporaryManifest;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->files = new Filesystem;
-        $this->basePath = ParallelTesting::tempDir('PackageDiscoverCommandTest');
-        $this->files->deleteDirectory($this->basePath);
-        $this->files->ensureDirectoryExists("{$this->basePath}/vendor/composer");
-        $this->files->ensureDirectoryExists("{$this->basePath}/bootstrap/cache");
-    }
-
-    protected function tearDown(): void
-    {
-        $this->files->deleteDirectory($this->basePath);
-        $this->files->deleteDirectory($this->app->basePath('modules'));
-
-        parent::tearDown();
+        $this->setUpTemporaryManifest();
     }
 
     public function testReportsOutdatedUninstalledAndUnknownDisabledModulesFromRebuiltManifest(): void
@@ -65,26 +46,14 @@ class PackageDiscoverCommandTest extends TestCase
         ]);
 
         // Start with an empty cached manifest and an empty container ModuleRegistry.
-        $this->files->put("{$this->basePath}/bootstrap/cache/packages.php", '<?php return [];');
-        $this->files->put(
-            "{$this->basePath}/vendor/composer/installed.json",
-            json_encode([
-                'packages' => [
-                    [
-                        ...$blogInstalled,
-                        'install-path' => $this->relativeInstallPath($this->app->basePath('modules/blog')),
-                        'dist' => ['type' => 'path'],
-                    ],
-                ],
-            ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
-        );
-
-        $manifest = new PackageManifest(
-            $this->files,
-            $this->app->basePath(),
-            "{$this->basePath}/bootstrap/cache/packages.php",
-        );
-        $manifest->vendorPath = "{$this->basePath}/vendor";
+        $this->files->put("{$this->manifestTempPath}/bootstrap/cache/packages.php", '<?php return [];');
+        $manifest = $this->createTemporaryManifest([
+            [
+                ...$blogInstalled,
+                'install-path' => $this->relativeInstallPath($this->app->basePath('modules/blog')),
+                'dist' => ['type' => 'path'],
+            ],
+        ], build: false);
 
         // Both "blog" (now installed in rebuilt manifest) and "ghost" (still unknown) are configured as disabled.
         config()->set('modules.disabled', ['blog', 'ghost']);
@@ -110,25 +79,13 @@ class PackageDiscoverCommandTest extends TestCase
         ];
         $this->writeModuleComposer($this->app->basePath('modules/blog/composer.json'), $blog);
 
-        $this->files->put(
-            "{$this->basePath}/vendor/composer/installed.json",
-            json_encode([
-                'packages' => [
-                    [
-                        ...$blog,
-                        'install-path' => $this->relativeInstallPath($this->app->basePath('modules/blog')),
-                        'dist' => ['type' => 'path'],
-                    ],
-                ],
-            ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
-        );
-
-        $manifest = new PackageManifest(
-            $this->files,
-            $this->app->basePath(),
-            "{$this->basePath}/bootstrap/cache/packages.php",
-        );
-        $manifest->vendorPath = "{$this->basePath}/vendor";
+        $manifest = $this->createTemporaryManifest([
+            [
+                ...$blog,
+                'install-path' => $this->relativeInstallPath($this->app->basePath('modules/blog')),
+                'dist' => ['type' => 'path'],
+            ],
+        ], build: false);
 
         config()->set('modules.disabled', ['blog']);
         $this->app->instance(PackageManifest::class, $manifest);
@@ -137,27 +94,5 @@ class PackageDiscoverCommandTest extends TestCase
             ->doesntExpectOutputToContain('module:sync')
             ->doesntExpectOutputToContain('Disabled modules not installed')
             ->assertExitCode(0);
-    }
-
-    /**
-     * Write a module composer.json file.
-     *
-     * @param array<string, mixed> $data
-     */
-    protected function writeModuleComposer(string $path, array $data): void
-    {
-        $this->files->ensureDirectoryExists(dirname($path));
-        $this->files->put(
-            $path,
-            json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
-        );
-    }
-
-    /**
-     * Compute a relative path from the temp vendor/composer directory to a target path.
-     */
-    protected function relativeInstallPath(string $target): string
-    {
-        return Path::makeRelative($target, "{$this->basePath}/vendor/composer");
     }
 }
