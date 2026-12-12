@@ -524,10 +524,15 @@ class FoundationPackageManifestTest extends TestCase
             $this->modulePackage('acme/blog'),
         ]);
 
-        $this->expectException(UnexpectedValueException::class);
-        $this->expectExceptionMessage('Packages [modules/blog] and [acme/blog] both define the module [blog].');
+        try {
+            PackageManifest::discoverInstalledPackages($this->filesystem, $basePath . '/vendor', []);
 
-        PackageManifest::discoverInstalledPackages($this->filesystem, $basePath . '/vendor', []);
+            $this->fail('Expected duplicate module names to throw.');
+        } catch (UnexpectedValueException $exception) {
+            $this->assertStringContainsString('Packages [modules/blog] and [acme/blog] both define the module [blog].', $exception->getMessage());
+            $this->assertStringContainsString('composer remove', $exception->getMessage());
+            $this->assertStringContainsString('composer dump-autoload', $exception->getMessage());
+        }
     }
 
     public function testDuplicateModuleNameIsAllowedWhenOneOfThePackagesIsNotDiscovered(): void
@@ -551,10 +556,14 @@ class FoundationPackageManifestTest extends TestCase
             ['name' => 'modules/blog', 'type' => 'hypervel-module', 'autoload' => ['classmap' => ['src/']]],
         ]);
 
-        $this->expectException(UnexpectedValueException::class);
-        $this->expectExceptionMessage('Module package [modules/blog] must map a PSR-4 namespace');
+        try {
+            PackageManifest::discoverInstalledPackages($this->filesystem, $basePath . '/vendor', []);
 
-        PackageManifest::discoverInstalledPackages($this->filesystem, $basePath . '/vendor', []);
+            $this->fail('Expected a module without a PSR-4 namespace to throw.');
+        } catch (UnexpectedValueException $exception) {
+            $this->assertStringContainsString('Module package [modules/blog] must map a PSR-4 namespace', $exception->getMessage());
+            $this->assertStringContainsString('[composer require modules/blog:*]', $exception->getMessage());
+        }
     }
 
     public function testModuleChecksumIgnoresHowRequirementNamesAreWritten(): void

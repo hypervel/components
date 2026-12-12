@@ -299,8 +299,14 @@ class ModuleRegistry
             ));
 
             if ($name === null) {
+                $cycle = $this->cycle($modules);
+                $packages = implode(' ', array_map(
+                    fn (string $cycleName): string => "{$modules[$cycleName]->package}:*",
+                    array_slice($cycle, 0, -1)
+                ));
+
                 throw new LogicException(
-                    'Modules must not require each other, but these do: [' . implode(' -> ', $this->cycle($modules)) . '].'
+                    'Modules must not require each other, but these do: [' . implode(' -> ', $cycle) . "]. Remove the circular requirement from the module's composer.json and run [composer require {$packages}], since Artisan cannot start until Composer has the updated metadata."
                 );
             }
 

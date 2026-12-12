@@ -147,10 +147,14 @@ class ModuleRegistryTest extends TestCase
         $this->module('blog', ['require' => ['modules/billing' => '*']]);
         $this->module('billing', ['require' => ['modules/blog' => '*']]);
 
-        $this->expectException(LogicException::class);
-        $this->expectExceptionMessage('[billing -> blog -> billing]');
+        try {
+            $this->registry();
 
-        $this->registry();
+            $this->fail('Expected circular module requirements to throw.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('[billing -> blog -> billing]', $exception->getMessage());
+            $this->assertStringContainsString('[composer require modules/billing:* modules/blog:*]', $exception->getMessage());
+        }
     }
 
     public function testLongerRequirementCycleNamesOnlyTheModulesInTheCycle(): void

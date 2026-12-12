@@ -393,7 +393,7 @@ class PackageManifest
 
             if (isset($modules[$module])) {
                 throw new UnexpectedValueException(
-                    "Packages [{$modules[$module]}] and [{$packageName}] both define the module [{$module}]. Module names must be unique."
+                    "Packages [{$modules[$module]}] and [{$packageName}] both define the module [{$module}]. Module names must be unique. Remove one with [composer remove <package>] or exclude it via [extra.hypervel.dont-discover] and run [composer dump-autoload], since Artisan cannot start until the metadata is fixed."
                 );
             }
 
@@ -423,7 +423,7 @@ class PackageManifest
 
         if ($namespaces === []) {
             throw new UnexpectedValueException(
-                "Module package [{$package['name']}] must map a PSR-4 namespace in its composer.json [autoload] section."
+                "Module package [{$package['name']}] must map a PSR-4 namespace in its composer.json [autoload] section. Update its composer.json and run [composer require {$package['name']}:*], since Artisan cannot start until Composer has the updated metadata."
             );
         }
 
