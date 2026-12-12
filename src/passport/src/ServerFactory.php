@@ -83,7 +83,6 @@ class ServerFactory
     public function __construct(
         protected Container $app,
         protected Repository $config,
-        protected Encrypter $encrypter,
         protected BearerRequestFactory $bearerRequests,
     ) {
         $this->hashSeed = random_int(1, PHP_INT_MAX);
@@ -200,7 +199,7 @@ class ServerFactory
             return;
         }
 
-        $material = Passport::tokenEncryptionKey($this->encrypter);
+        $material = Passport::tokenEncryptionKey($this->app->make(Encrypter::class));
         // A Key avoids League's per-operation PBKDF2 password stretching; this material is already random.
         $this->encryptionKey = Key::loadFromAsciiSafeString(Encoding::saveBytesToChecksummedAsciiSafeString(
             Key::KEY_CURRENT_VERSION,
