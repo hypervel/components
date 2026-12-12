@@ -4,8 +4,10 @@
 declare(strict_types=1);
 
 use Hypervel\Database\MySqlConnection;
+use Hypervel\Database\Query\Builder;
 use Hypervel\Database\Query\Expression;
 use Hypervel\Database\Query\Grammars\MySqlGrammar;
+use Hypervel\Database\Query\JoinClause;
 use Hypervel\Tests\Benchmarks\MicroBenchmark;
 
 require dirname(__DIR__, 3) . '/tests/bootstrap.php';
@@ -32,6 +34,12 @@ $whereIntegerInRaw = static fn (int $count): Closure => static function (int $op
     }
 };
 
+$select = static fn (Closure $build): Closure => static function (int $operations) use ($connection, $build): void {
+    for ($index = 0; $index < $operations; ++$index) {
+        $build($connection->query())->toSql();
+    }
+};
+
 $insert = static fn (MySqlGrammar $grammar, Expression|string $updatedAt): Closure => static function (int $operations) use ($connection, $grammar, $updatedAt): void {
     $records = array_fill(0, 100, [
         'author_id' => 5,
@@ -49,6 +57,8 @@ $insert = static fn (MySqlGrammar $grammar, Expression|string $updatedAt): Closu
         $grammar->compileInsert($query, $records);
     }
 };
+
+$builderSubclass = (new class($connection) extends Builder {})::class;
 
 $grammarWithOwnParameter = new class($connection) extends MySqlGrammar {
     /**
@@ -78,6 +88,63 @@ MicroBenchmark::run([
                 ->toSql();
         }
     },
+    'select-three-wheres-own-builder' => static function (int $operations) use ($connection, $builderSubclass): void {
+        for ($index = 0; $index < $operations; ++$index) {
+            (new $builderSubclass($connection))
+                ->from('chirps')
+                ->where('author_id', 5)
+                ->where('status', 'published')
+                ->where('likes', '>', 3)
+                ->toSql();
+        }
+    },
+    'select-where-checked' => $select(static fn (Builder $query): Builder => $query
+        ->from('chirps')
+        ->where('active', true)
+        ->where('deleted_at', null)),
+    'select-with-bindings' => static function (int $operations) use ($connection): void {
+        for ($index = 0; $index < $operations; ++$index) {
+            $query = $connection->query()->from('chirps')->where('id', 1);
+            $query->toSql();
+            $query->getBindings();
+        }
+    },
+    'select-where-array' => $select(static fn (Builder $query): Builder => $query
+        ->from('chirps')
+        ->where(['author_id' => 5, 'status' => 'published'])),
+    'select-where-nested' => $select(static fn (Builder $query): Builder => $query
+        ->from('chirps')
+        ->where('author_id', 5)
+        ->where(static fn (Builder $nested): Builder => $nested->where('status', 'draft')->orWhere('likes', '>', 10))),
+    'select-where-sub' => $select(static fn (Builder $query): Builder => $query
+        ->from('chirps')
+        ->whereIn('author_id', static fn (Builder $sub): Builder => $sub->select('id')->from('authors')->where('active', true))),
+    'select-where-json' => $select(static fn (Builder $query): Builder => $query
+        ->from('chirps')
+        ->where('meta->settings->language', 'en')),
+    'select-aliases' => $select(static fn (Builder $query): Builder => $query
+        ->from('chirps as c')
+        ->select('c.id as chirp_id', 'c.text as body')),
+    'select-join' => $select(static fn (Builder $query): Builder => $query
+        ->from('chirps')
+        ->join('authors', 'authors.id', '=', 'chirps.author_id')
+        ->select('chirps.*', 'authors.name')),
+    'select-join-closure' => $select(static fn (Builder $query): Builder => $query
+        ->from('chirps')
+        ->leftJoin('authors', static fn (JoinClause $join): JoinClause => $join
+            ->on('authors.id', '=', 'chirps.author_id')
+            ->where('authors.status', 'active'))),
+    'select-group-having' => $select(static fn (Builder $query): Builder => $query
+        ->from('chirps')
+        ->select('author_id', new Expression('count(*) as total'))
+        ->groupBy('author_id')
+        ->having('total', '>', 5)),
+    'select-union' => $select(static fn (Builder $query): Builder => $query
+        ->from('chirps')
+        ->where('status', 'draft')
+        ->union($query->newQuery()->from('chirps')->where('status', 'published'))
+        ->orderBy('id')
+        ->limit(10)),
     'where-in-15' => $whereIn(15),
     'where-in-100' => $whereIn(100),
     'where-in-1000' => $whereIn(1000),

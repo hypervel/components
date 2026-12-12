@@ -18,7 +18,6 @@ use InvalidArgumentException;
 use Override;
 use Stringable;
 
-use function array_any;
 use function array_key_first;
 use function array_map;
 use function array_unshift;
@@ -215,13 +214,15 @@ class MySqlGrammar extends Grammar
     #[Override]
     protected function whereRowValues(Builder $query, array $where): string
     {
-        if (! array_any($where['columns'], $this->needsJsonValueCollation(...))) {
-            return parent::whereRowValues($query, $where);
+        foreach ($where['columns'] as $column) {
+            if ($this->needsJsonValueCollation($column)) {
+                $values = array_map($this->comparisonParameter(...), array_values($where['values']), array_values($where['columns']));
+
+                return '(' . $this->columnize($where['columns']) . ') ' . $where['operator'] . ' (' . implode(', ', $values) . ')';
+            }
         }
 
-        $values = array_map($this->comparisonParameter(...), array_values($where['values']), array_values($where['columns']));
-
-        return '(' . $this->columnize($where['columns']) . ') ' . $where['operator'] . ' (' . implode(', ', $values) . ')';
+        return parent::whereRowValues($query, $where);
     }
 
     /**

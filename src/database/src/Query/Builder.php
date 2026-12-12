@@ -115,6 +115,18 @@ class Builder implements BuilderContract
     }
 
     /**
+     * The comparison operators where() can add without its checks, besides "=".
+     *
+     * Each is in the operator list and is neither bitwise nor null-safe.
+     *
+     * @var array<string, true>
+     */
+    private const array PLAIN_OPERATORS = [
+        '<' => true, '>' => true, '<=' => true, '>=' => true, '<>' => true, '!=' => true,
+        'like' => true, 'not like' => true, 'ilike' => true, 'not ilike' => true,
+    ];
+
+    /**
      * The database connection instance.
      */
     public ConnectionInterface $connection;
@@ -984,6 +996,28 @@ class Builder implements BuilderContract
      */
     public function where(Closure|self|EloquentBuilder|Relation|ExpressionContract|array|string $column, mixed $operator = null, mixed $value = null, string $boolean = 'and'): static
     {
+        // A column name compared with an integer, a float or a string by a plain operator passes
+        // every check below unchanged, so it is added directly. The checks are overridable, so
+        // only this class and JoinClause, which inherit them all, do this.
+        // @phpstan-ignore identical.alwaysFalse (PHPStan does not see that static can be JoinClause, which extends this generic class)
+        if ((static::class === self::class || static::class === JoinClause::class) && is_string($column)) {
+            $shorthand = func_num_args() === 2;
+            $plainOperator = $shorthand ? '=' : $operator;
+            $plainValue = $shorthand ? $operator : $value;
+
+            if ((is_int($plainValue) || is_string($plainValue) || is_float($plainValue))
+                && ($plainOperator === '=' || (is_string($plainOperator) && isset(self::PLAIN_OPERATORS[$plainOperator])))
+            ) {
+                $this->wheres[] = [
+                    'type' => 'Basic', 'column' => $column, 'operator' => $plainOperator, 'value' => $plainValue, 'boolean' => $boolean,
+                ];
+
+                $this->bindings['where'][] = $plainValue;
+
+                return $this;
+            }
+        }
+
         if ($column instanceof ConditionExpression) {
             $type = 'Expression';
 
@@ -1048,14 +1082,13 @@ class Builder implements BuilderContract
 
         $type = 'Basic';
 
-        $columnString = ($column instanceof ExpressionContract)
-            ? (string) $this->grammar->getValue($column)
-            : $column;
-
         // If the column is making a JSON reference we'll check to see if the value
         // is a boolean. If it is, we'll add the raw boolean string as an actual
         // value to the query to ensure this is properly handled by the query.
-        if (str_contains($columnString, '->') && is_bool($value)) {
+        if (is_bool($value) && str_contains(
+            $column instanceof ExpressionContract ? (string) $this->grammar->getValue($column) : $column,
+            '->'
+        )) {
             $value = new Expression($value ? 'true' : 'false');
 
             if (is_string($column)) {
@@ -1140,8 +1173,14 @@ class Builder implements BuilderContract
      */
     protected function invalidOperator(mixed $operator): bool
     {
-        return ! is_string($operator) || (! in_array(strtolower($operator), $this->operators, true)
-               && ! in_array(strtolower($operator), $this->grammar->getOperators(), true));
+        if (! is_string($operator)) {
+            return true;
+        }
+
+        $operator = strtolower($operator);
+
+        return ! in_array($operator, $this->operators, true)
+            && ! in_array($operator, $this->grammar->getOperators(), true);
     }
 
     /**
@@ -1149,8 +1188,10 @@ class Builder implements BuilderContract
      */
     protected function isBitwiseOperator(string $operator): bool
     {
-        return in_array(strtolower($operator), $this->bitwiseOperators, true)
-               || in_array(strtolower($operator), $this->grammar->getBitwiseOperators(), true);
+        $operator = strtolower($operator);
+
+        return in_array($operator, $this->bitwiseOperators, true)
+            || in_array($operator, $this->grammar->getBitwiseOperators(), true);
     }
 
     /**
@@ -5572,7 +5613,20 @@ class Builder implements BuilderContract
      */
     public function getBindings(): array
     {
-        return Arr::flatten($this->getBindingsForSelect());
+        $bindings = [];
+
+        foreach ($this->getBindingsForSelect() as $group) {
+            foreach ($group as $binding) {
+                if (is_array($binding) || $binding instanceof Enumerable) {
+                    // Laravel flattens the groups with Arr::flatten(), which flattens a nested value too.
+                    array_push($bindings, ...Arr::flatten([$binding]));
+                } else {
+                    $bindings[] = $binding;
+                }
+            }
+        }
+
+        return $bindings;
     }
 
     /**

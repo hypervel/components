@@ -466,6 +466,61 @@ class DatabaseQueryBuilderTest extends TestCase
         $this->assertEquals(['foo', 'bar'], $builder->getBindings());
     }
 
+    public function testPlainWheresMatchWheresThatTakeEveryCheck(): void
+    {
+        $calls = [
+            ['id', 1], ['id', '=', 1], ['name', 'taylor'], ['price', 1.5], ['id', '=', 1, 'or'],
+            ['likes', '>', 3], ['likes', '<=', 3.5], ['likes', '<', 3], ['likes', '>=', 3],
+            ['name', '!=', 'a'], ['name', '<>', 'a'], ['name', 'like', '%a%'], ['name', 'not like', 'a'],
+            ['name', 'ilike', 'a'], ['name', 'not ilike', 'a'], ['meta->lang', 'en'],
+            // A value that reads as an operator is still a value when no operator is given.
+            ['name', '='], ['name', 'like'],
+            // None of these is a plain comparison.
+            ['id', null], ['id', '=', null], ['id', '!=', null], ['flag', true], ['meta->flag', true],
+            ['name', 'LIKE', 'a'], ['id', '&', 1], ['id', '<=>', 1], ['status', IntegerStatus::Done],
+            ['id', [1, 2]], ['id', 'a', 'b'],
+        ];
+
+        foreach ($calls as $arguments) {
+            $builder = $this->getBuilder();
+
+            // Builder and JoinClause add a plain comparison directly; a subclass of either takes every check.
+            $pairs = [
+                [$builder, new class($builder->connection, $builder->grammar, $builder->processor) extends Builder {}],
+                [new JoinClause($builder, 'inner', 'contacts'), new class($builder, 'inner', 'contacts') extends JoinClause {}],
+            ];
+
+            foreach ($pairs as [$plain, $checked]) {
+                $plain->where(...$arguments);
+                $checked->where(...$arguments);
+
+                // The bindings are compared by type; a JSON boolean's expression is a new object per builder.
+                $this->assertEquals($checked->wheres, $plain->wheres, json_encode($arguments));
+                $this->assertSame($checked->getRawBindings(), $plain->getRawBindings(), json_encode($arguments));
+            }
+        }
+    }
+
+    public function testWhereKeepsItsChecksForABuilderSubclass(): void
+    {
+        $base = $this->getBuilder();
+        $builder = new class($base->connection, $base->grammar, $base->processor) extends Builder {
+            public int $flattened = 0;
+
+            protected function flattenValue(mixed $value): mixed
+            {
+                ++$this->flattened;
+
+                return parent::flattenValue($value);
+            }
+        };
+
+        $builder->where('id', '=', 1);
+
+        $this->assertSame(1, $builder->flattened);
+        $this->assertSame([1], $builder->getBindings());
+    }
+
     public function testWheresWithArrayValue(): void
     {
         $builder = $this->getBuilder();
@@ -6923,6 +6978,15 @@ SQL, ['"John"'])->returns(1);
         $builder->mergeWheres(['wheres'], [12 => 'foo', 13 => 'bar']);
         $this->assertEquals(['foo', 'wheres'], $builder->wheres);
         $this->assertEquals(['foo', 'bar'], $builder->getBindings());
+    }
+
+    public function testGetBindingsFlattensNestedValues(): void
+    {
+        $builder = $this->getBuilder();
+        $builder->bindings['where'] = [1, [2, [3]], new Collection([4])];
+        $builder->bindings['having'] = [5];
+
+        $this->assertSame([1, 2, 3, 4, 5], $builder->getBindings());
     }
 
     public function testMergeWheresCastsEnums(): void

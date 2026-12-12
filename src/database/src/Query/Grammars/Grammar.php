@@ -267,7 +267,9 @@ class Grammar extends BaseGrammar
      */
     protected function compileJoins(Builder $query, array $joins): string
     {
-        return (new Collection($joins))->map(function ($join) use ($query) {
+        $sql = [];
+
+        foreach ($joins as $join) {
             $table = $this->wrapTable($join->table);
 
             $nestedJoins = is_null($join->joins) ? '' : ' ' . $this->compileJoins($query, $join->joins);
@@ -275,13 +277,17 @@ class Grammar extends BaseGrammar
             $tableAndNestedJoins = is_null($join->joins) ? $table : '(' . $table . $nestedJoins . ')';
 
             if ($join instanceof JoinLateralClause) {
-                return $this->compileJoinLateral($join, $tableAndNestedJoins);
+                $sql[] = $this->compileJoinLateral($join, $tableAndNestedJoins);
+
+                continue;
             }
 
             $joinWord = ($join->type === 'straight_join' && $this->supportsStraightJoins()) ? '' : ' join';
 
-            return trim("{$join->type}{$joinWord} {$tableAndNestedJoins} {$this->compileWheres($join)}");
-        })->implode(' ');
+            $sql[] = trim("{$join->type}{$joinWord} {$tableAndNestedJoins} {$this->compileWheres($join)}");
+        }
+
+        return implode(' ', $sql);
     }
 
     /**
@@ -939,9 +945,13 @@ class Grammar extends BaseGrammar
      */
     protected function compileHavings(Builder $query): string
     {
-        return 'having ' . $this->removeLeadingBoolean((new Collection($query->havings))->map(function ($having) {
-            return $having['boolean'] . ' ' . $this->compileHaving($having);
-        })->implode(' '));
+        $sql = [];
+
+        foreach ($query->havings as $having) {
+            $sql[] = $having['boolean'] . ' ' . $this->compileHaving($having);
+        }
+
+        return 'having ' . $this->removeLeadingBoolean(implode(' ', $sql));
     }
 
     /**

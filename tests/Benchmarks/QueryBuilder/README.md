@@ -21,6 +21,16 @@ The queries are built on a MySQL connection that is never opened: compiling SQL 
 |---|---|
 | `select-where-id` | A new builder, `from()`, one `where()` and `toSql()`: the smallest query an application sends |
 | `select-three-wheres` | Three `where` clauses, an `orderBy` and a `limit` |
+| `select-three-wheres-own-builder` | Three `where` clauses on a builder subclass, which keeps every check in `where()` |
+| `select-where-checked` | Two `where` clauses on a boolean and a null, which `where()` cannot add directly |
+| `select-with-bindings` | The smallest select with its `getBindings()`, which every executed select reads |
+| `select-where-array`, `select-where-nested` | `where([...])` with two pairs, and a `where()` closure with two conditions; each builds a nested builder |
+| `select-where-sub` | `whereIn()` with a sub-select |
+| `select-where-json` | A `where` on a JSON path |
+| `select-aliases` | An aliased table and two aliased columns |
+| `select-join`, `select-join-closure` | One join, and a join whose closure adds a condition |
+| `select-group-having` | `groupBy()` with `having()` |
+| `select-union` | A union with an `orderBy` and a `limit` |
 | `where-in-15`, `where-in-100`, `where-in-1000` | `whereIn()` with that many integers, which binds each value |
 | `where-integer-in-raw-15`, `where-integer-in-raw-100`, `where-integer-in-raw-1000` | `whereIntegerInRaw()`, which eager loads on integer keys use |
 | `where-integer-in-raw-nested-100` | The same with each key in an array of its own, as a list of rows gives them |

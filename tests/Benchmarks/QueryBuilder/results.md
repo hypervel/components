@@ -69,3 +69,76 @@ The two requests run three and two queries, so they change by a few microseconds
 - `wrap()` passing a name without a dot straight to `wrapSegments()` in place of `explode()`: 248 ns either way.
 - A list with an expression left to `parameter()` after the check for one: `insert-100-rows-expression` gained 12% in place of 39%.
 - A nested list in `whereIntegerInRaw()` sent back through `Arr::flatten()` and `Arr::whereNotNull()` as a whole: `where-integer-in-raw-nested-100` gained 9% in place of 49%.
+
+## Joins, havings, JSON paths, bindings and `where()`
+
+A second pass over building and compiling selects, on top of the changes above. Joins, `having` clauses, unions and a select read with its bindings take 18% to 35% less time, a `where` on a JSON path 37% less, and a plain `where()` 0.4 to 0.6 µs less.
+
+### What changed
+
+The SQL and the bindings are the same.
+
+- `Builder::getBindings()` gathers the bindings in two loops. A nested value is still flattened. Every executed select, every join and every sub-select reads them.
+- `compileJoins()` and `compileHavings()` use plain loops.
+- `wrapJsonPath()` wraps its segments in a loop and runs its regular expression only for a path with a quote. `wrapJsonPathSegment()` runs its own only for a segment that ends in `]`.
+- `MySqlGrammar::whereRowValues()` builds no closure per call.
+- `Builder::where()` adds a column name compared with an integer, a float or a string by `=`, `<`, `>`, `<=`, `>=`, `<>`, `!=`, `like`, `not like`, `ilike` or `not ilike` directly. Such a call passes every check in `where()` unchanged. The checks are overridable methods, so only `Builder` itself and `JoinClause`, which inherit them all, do this. Any other builder class keeps every check.
+- `invalidOperator()` and `isBitwiseOperator()` lower-case the operator once, and `where()` looks for a JSON path only when the value is a boolean.
+
+### Method
+
+Measured December 12, 2026, on the same machine and PHP settings as above.
+
+- Before: components `cfdc6a79e`.
+- After: the same code with the changes of this section.
+
+Each figure is the median of five processes per revision, seven for the two inputs the shortcut does not serve.
+
+### Results
+
+Microseconds per query.
+
+| Scenario | Before | After | Change |
+|---|---:|---:|---:|
+| `select-where-id` | 4.19 (4.17–4.26) | 3.61 (3.60–3.69) | −13.9% |
+| `select-three-wheres` | 8.17 (7.96–8.34) | 7.02 (6.80–7.15) | −14.1% |
+| `select-with-bindings` | 5.41 (5.39–5.53) | 4.17 (4.10–4.26) | −22.9% |
+| `select-where-array` | 8.23 (8.17–8.45) | 6.97 (6.92–6.99) | −15.3% |
+| `select-where-nested` | 10.30 (10.19–10.67) | 8.58 (8.49–8.70) | −16.7% |
+| `select-where-sub` | 13.08 (12.91–13.24) | 12.58 (12.42–12.71) | −3.8% |
+| `select-where-json` | 9.11 (9.09–9.24) | 5.72 (5.63–5.75) | −37.2% |
+| `select-join` | 11.30 (11.02–11.45) | 8.36 (8.09–8.66) | −26.1% |
+| `select-join-closure` | 14.63 (14.53–15.14) | 9.45 (9.09–9.56) | −35.4% |
+| `select-group-having` | 7.01 (6.98–7.27) | 5.60 (5.50–5.62) | −20.1% |
+| `select-union` | 12.52 (12.32–12.70) | 10.25 (10.16–10.40) | −18.2% |
+| `select-aliases` | 4.55 (4.51–4.66) | 4.57 (4.55–4.72) | +0.4% |
+
+Nothing was changed for aliased names, so `select-aliases` is level.
+
+The inputs the `where()` shortcut does not serve:
+
+| Scenario | Before | After | Change |
+|---|---:|---:|---:|
+| `select-three-wheres-own-builder` | 7.27 (7.08–7.53) | 7.37 (7.28–7.44) | +1.4% |
+| `select-where-checked` | 5.64 (5.46–5.78) | 5.75 (5.65–5.93) | +2.1% |
+
+Both are inside the spread of their runs.
+
+With the JIT in function mode the eleven changed scenarios move by −10% to −41% (three processes per revision), `select-three-wheres-own-builder` by −5.2% and `select-where-checked` by −3.7%.
+
+Whole queries and requests, with the Eloquent and Http suites:
+
+| Scenario | Before | After | Change |
+|---|---:|---:|---:|
+| `query-1` (Eloquent) | 60.15 (59.50–64.05) | 58.84 (58.41–65.61) | −2.2% |
+| `eager-load-belongs-to-50` (Eloquent) | 139.27 (136.32–153.40) | 138.88 (136.16–140.71) | −0.3% |
+| `request-chirps-page` (Http) | 790.92 (783.51–809.37) | 786.03 (783.58–813.19) | −0.6% |
+| `request-chirp` (Http) | 395.18 (389.69–399.10) | 391.45 (386.79–404.60) | −0.9% |
+
+All four are inside their spread.
+
+### Checked and dropped
+
+- A per-class answer in place of the two class names, so that any builder class that inherits the checks is served: a class with its own check then paid for the lookup that refused it, 4.7% on `select-three-wheres-own-builder`, about 0.1 µs per `where()`.
+- The shortcut for the base class only, without `JoinClause`: `select-join-closure` gained 26% in place of 35%.
+- A split of an aliased name without the regular expression: the expression accepts any whitespace and letter case around `as`, so a cheaper split would need it as a fallback.

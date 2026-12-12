@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Concerns;
 
-use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 
 use function count;
 use function explode;
+use function implode;
 use function preg_match;
 use function preg_replace;
+use function str_contains;
+use function str_ends_with;
 use function str_replace;
 use function str_starts_with;
 
@@ -37,12 +39,17 @@ trait CompilesJsonPaths
      */
     protected function wrapJsonPath(string $value, string $delimiter = '->'): string
     {
-        $value = preg_replace("/([\\\\]+)?\\'/", "'", $value);
+        if (str_contains($value, "'")) {
+            $value = preg_replace("/([\\\\]+)?\\'/", "'", $value);
+        }
 
-        // Keep this explode() to avoid an extra Stringable allocation per call.
-        $jsonPath = (new Collection(explode($delimiter, $value)))
-            ->map(fn ($segment) => $this->wrapJsonPathSegment($segment))
-            ->join('.');
+        $segments = explode($delimiter, $value);
+
+        foreach ($segments as $key => $segment) {
+            $segments[$key] = $this->wrapJsonPathSegment($segment);
+        }
+
+        $jsonPath = implode('.', $segments);
 
         return $this->quoteString('$' . (str_starts_with($jsonPath, '[') ? '' : '.') . $jsonPath);
     }
@@ -52,7 +59,7 @@ trait CompilesJsonPaths
      */
     protected function wrapJsonPathSegment(string $segment): string
     {
-        if (preg_match('/(\[[^\]]+\])+$/', $segment, $parts)) {
+        if (str_ends_with($segment, ']') && preg_match('/(\[[^\]]+\])+$/', $segment, $parts)) {
             $key = Str::beforeLast($segment, $parts[0]);
 
             if ($key !== '') {
