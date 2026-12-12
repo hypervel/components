@@ -2,7 +2,7 @@
 
 Worktree: `/home/binaryfire/workspace/contrib/hypervel/components-modules` (branch `feature/modules`). All paths below are relative to the repository root unless they start with `modules/` (an application path) or name the monorepo (`/home/binaryfire/workspace/monorepo`).
 
-Status: steps 1–11 are done. Step 12's `ModulesServiceProvider` skip in `ConfigSourceResolver::discoverProvider()` is in place. Everything under [Owner approvals](#owner-approvals) is approved. Next step: step 12.
+Status: steps 1–12 are done. Everything under [Owner approvals](#owner-approvals) is approved. Next step: step 13.
 
 ## Goal
 
@@ -478,7 +478,7 @@ Class-name checks (the first three rows):
 Table check (`ModuleTableAccessRule`):
 
 - Table ownership: `SchemaTable` gets the path of the migration file whose `Schema::create()` created it. `MigrationHelper::aggregate()` hands each file's path to `SchemaAggregator::addStatements()`; renames keep it, and tables that come from a schema dump have none. Bump `MigrationCache::CACHE_FORMAT_VERSION`.
-- The rule looks at `table()`, `from()`, `join()`, `joinWhere()`, `leftJoin()`, `leftJoinWhere()`, `rightJoin()`, `rightJoinWhere()` and `crossJoin()` on a query builder, Eloquent builder, relation, connection or the `DB` facade, with a literal first argument. An `as` alias is stripped; names with a schema or database qualifier, expressions and subqueries are skipped.
+- The rule looks at `table()`, `from()`, `join()`, `joinWhere()`, `leftJoin()`, `leftJoinWhere()`, `rightJoin()`, `rightJoinWhere()`, `crossJoin()`, `straightJoin()` and `straightJoinWhere()` on a query builder, Eloquent builder, relation, connection or the `DB` facade, with a literal first argument. An `as` alias is stripped; names with a schema or database qualifier, expressions and subqueries are skipped.
 - The name is looked up the way a model's table is: on each configured connection, `ConnectionConfig::physicalTable()` then `SchemaConnection::findTableKey()`, so prefixes, schemas and case rules apply. `ModelPropertyHelper` owns the loaded schema and gets one public method for this lookup.
 - It reports when every table found that way was created by a migration of one module, and the analysed file is outside that module. The fix is to go through the owning module's public models or API.
 - `ModelPropertyHelper::trackSchemaDependency()` accepts a scope as well as a class, as `RuntimeInputs::track()` does, and the rule calls it, so the file is analysed again when migrations change.
