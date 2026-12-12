@@ -42,8 +42,10 @@ abstract class ServiceProvider
     /**
      * The registration priority for this provider.
      *
-     * Higher values are registered first among discovered/merged providers.
-     * Core framework providers (DefaultProviders) always load first regardless
+     * Higher values are registered first among discovered package providers,
+     * and among the providers of one module. Modules that do not require each
+     * other load in the order of their highest provider priority. Framework
+     * providers always load first and application providers last, regardless
      * of priority. Use gaps between values (10, 20, 30) to allow future
      * insertion without renumbering.
      */
@@ -121,6 +123,10 @@ abstract class ServiceProvider
      * returns false the provider is instantiated but neither register() nor
      * boot() is called, its bindings/singletons properties are not processed,
      * and it is not tracked in the application's provider list.
+     *
+     * A module's provider is no different: returning false skips that provider
+     * only, and the module stays enabled. To turn a whole module off, list it
+     * in the "modules.disabled" configuration option.
      */
     public function isEnabled(): bool
     {

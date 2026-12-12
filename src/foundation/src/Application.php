@@ -28,6 +28,7 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Env;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Support\Str;
 use Hypervel\Support\Traits\Macroable;
@@ -43,6 +44,7 @@ use Throwable;
 use UnitEnum;
 
 use function array_column;
+use function array_diff;
 use function array_filter;
 use function array_key_first;
 use function array_keys;
@@ -316,6 +318,18 @@ class Application extends Container implements ApplicationContract
             $this->basePath(),
             $this->getCachedPackagesPath()
         ));
+
+        // Bound here because registering the configured providers needs it. It is
+        // first resolved at that point, after the configuration has loaded.
+        $this->singleton(ModuleRegistry::class, function () {
+            $manifest = $this->make(PackageManifest::class);
+
+            return new ModuleRegistry(
+                $manifest->modules(),
+                $manifest->vendorPath,
+                $this->make('config')->array('modules.disabled')
+            );
+        });
 
         // Console application must be bound before service providers because
         // resolving it triggers Kernel::getArtisan() which calls bootstrap().
@@ -1037,10 +1051,12 @@ class Application extends Container implements ApplicationContract
     /**
      * Register all of the configured providers.
      *
-     * Providers are loaded in three tiers:
+     * Providers are loaded in four tiers:
      * 1. Framework providers (Hypervel\* from app.providers) — always first
      * 2. Discovered providers (from composer packages) — sorted by priority
-     * 3. Application providers (non-Hypervel\* from app.providers) — always last
+     * 3. Module providers — each enabled module in load order, a module's own
+     *    providers sorted by priority
+     * 4. Application providers (non-Hypervel\* from app.providers) — always last
      *
      * The providers' bindings persist on the application for every subsequent
      * request in the worker.
@@ -1053,7 +1069,12 @@ class Application extends Container implements ApplicationContract
 
         $discovered = static::sortByPriority($this->discoverProviders());
 
-        $providers->splice(1, 0, [$discovered]);
+        $modules = array_map(
+            static::sortByPriority(...),
+            array_column($this->make(ModuleRegistry::class)->enabled(), 'providers')
+        );
+
+        $providers->splice(1, 0, [$discovered, ...$modules]);
 
         foreach ($providers->collapse()->unique() as $provider) {
             $this->register($provider);
@@ -1065,11 +1086,17 @@ class Application extends Container implements ApplicationContract
     /**
      * Discover service providers from installed composer packages.
      *
+     * The providers of modules are left out, whether or not the module is enabled.
+     * They are registered in the modules tier.
+     *
      * @return array<int, class-string>
      */
     protected function discoverProviders(): array
     {
-        return $this->make(PackageManifest::class)->providers();
+        return array_values(array_diff(
+            $this->make(PackageManifest::class)->providers(),
+            ...array_column($this->make(ModuleRegistry::class)->all(), 'providers')
+        ));
     }
 
     /**
