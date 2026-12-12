@@ -22,6 +22,7 @@ use Hypervel\Database\Events\ConnectionEstablished;
 use Hypervel\Database\Events\QueryExecuted;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Database\Pool\ConnectionLease;
+use Hypervel\Database\Pool\ConnectionLeaseState;
 use Hypervel\Database\Pool\DatabasePool;
 use Hypervel\Database\Pool\PooledConnection;
 use Hypervel\Database\Pool\PoolManager;
@@ -172,11 +173,15 @@ class DatabaseConnectionLeaseTest extends TestCase
         $firstFailure = new RuntimeException('First release failed.');
         $secondFailure = $cancel ? new CanceledException('Second release canceled.') : new RuntimeException('Second release failed.');
 
+        $leaseState = new ConnectionLeaseState;
+
         foreach (['first' => $firstFailure, 'second' => $secondFailure] as $name => $failure) {
             $lease = Double::for(ConnectionLease::class)->strict();
             $lease->expects('releaseIfIdle')->throws($failure);
-            CoroutineContext::set($name, $lease);
+            $leaseState->leases[$name] = $lease;
         }
+
+        CoroutineContext::set(ConnectionLeaseState::CONTEXT_KEY, $leaseState);
 
         try {
             DB::releaseIdleConnections();

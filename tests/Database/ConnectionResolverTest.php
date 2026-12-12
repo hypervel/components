@@ -10,6 +10,8 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\PdoConnection;
+use Hypervel\Database\Pool\ConnectionLease;
+use Hypervel\Database\Pool\ConnectionLeaseState;
 use Hypervel\Database\Pool\DatabasePool;
 use Hypervel\Database\Pool\PooledConnection;
 use Hypervel\Database\Pool\PoolManager;
@@ -21,11 +23,13 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PDO;
 use PHPUnit\Framework\Attributes\TestWith;
+use ReflectionProperty;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function array_values;
+use function Hypervel\Coroutine\co;
 use function Hypervel\Coroutine\run;
 
 /**
@@ -767,6 +771,65 @@ class ConnectionResolverTest extends TestCase
             $this->assertSame('Y-m-d H:i:s', $resolver->connectionDateFormat('sqlite'));
             $this->assertTrue(CoroutineContext::has('__database.connection.sqlite'));
         });
+    }
+
+    public function testLeaseStateIsNotCopiedToChildCoroutines(): void
+    {
+        $lease = Double::for(ConnectionLease::class)->strict();
+        $lease->expects('releaseIfIdle')->times(1);
+
+        run(function () use ($lease): void {
+            $leaseState = new ConnectionLeaseState;
+            $leaseState->leases['sqlite'] = $lease;
+            CoroutineContext::set(ConnectionLeaseState::CONTEXT_KEY, $leaseState);
+
+            $childSawLeaseState = true;
+            $childId = co(function () use (&$childSawLeaseState): void {
+                $childSawLeaseState = CoroutineContext::has(ConnectionLeaseState::CONTEXT_KEY);
+                ConnectionResolver::releaseIdleConnections();
+            }, copyContext: true);
+
+            Coroutine::join([$childId]);
+            $this->assertFalse($childSawLeaseState);
+
+            ConnectionResolver::releaseIdleConnections();
+        });
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testSessionLeaseIsRegisteredForIdleReleaseInAndOutsideCoroutines(bool $inCoroutine): void
+    {
+        $poolManager = Double::for(PoolManager::class)->strict();
+        $pool = Double::for(DatabasePool::class)->strict();
+        $wrapper = Double::for(PooledConnection::class)->strict();
+        $connection = new PdoConnection(new PDO('sqlite::memory:'), config: ['name' => 'sqlite']);
+        $lease = Double::for(ConnectionLease::class)->strict();
+        (new ReflectionProperty(ConnectionLease::class, 'connection'))->setValue($lease, $connection);
+
+        $poolManager->expects('pool')->with('sqlite')->returns($pool);
+        $pool->allows('getSharedInMemorySqlitePdo')->returns(null);
+        $pool->expects('borrow')->returns($wrapper);
+        $wrapper->allows('usesSessionLeases')->returns(true);
+        $wrapper->expects('newLease')->times(1)->returns($lease);
+        $wrapper->expects('dispatchConnectionEstablishedEvent')->times(1);
+        $wrapper->expects('recordDateFormat')->times(1);
+        $lease->expects('releaseIfIdle')->times(1);
+        $lease->expects('release')->times(1);
+
+        $resolver = $this->makeResolver('sqlite', $poolManager);
+
+        $exercise = function () use ($resolver, $connection, $inCoroutine): void {
+            $this->assertSame($connection, $resolver->connection('sqlite'));
+            ConnectionResolver::releaseIdleConnections();
+
+            if (! $inCoroutine) {
+                $resolver->releaseConnections();
+                ConnectionResolver::releaseIdleConnections();
+            }
+        };
+
+        $inCoroutine ? run($exercise) : $exercise();
     }
 
     protected function makeResolver(

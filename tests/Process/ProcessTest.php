@@ -10,6 +10,7 @@ use Hypervel\Contracts\Process\InvokedProcess as InvokedProcessContract;
 use Hypervel\Contracts\Process\ProcessResult;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Pool\ConnectionLease;
+use Hypervel\Database\Pool\ConnectionLeaseState;
 use Hypervel\Process\Exceptions\ProcessFailedException;
 use Hypervel\Process\Exceptions\ProcessIdleTimedOutException;
 use Hypervel\Process\Exceptions\ProcessTimedOutException;
@@ -675,7 +676,9 @@ class ProcessTest extends TestCase
         }
         $lease = Double::for(ConnectionLease::class)->strict();
         $lease->expects('releaseIfIdle')->throws($failure);
-        CoroutineContext::set('__process.test.lease', $lease);
+        $leaseState = new ConnectionLeaseState;
+        $leaseState->leases['process'] = $lease;
+        CoroutineContext::set(ConnectionLeaseState::CONTEXT_KEY, $leaseState);
         $process = Double::for(ProcessWithoutDestructor::class)->strict();
         $process->expects('isRunning')->returns(true);
         $process->expects('stop')->with(0.0, 15)->throws($cleanupFailure);
@@ -686,7 +689,7 @@ class ProcessTest extends TestCase
         } catch (Throwable $exception) {
             $caught = $exception;
         } finally {
-            CoroutineContext::forget('__process.test.lease');
+            CoroutineContext::forget(ConnectionLeaseState::CONTEXT_KEY);
         }
 
         $this->assertSame($releaseIsCanceled ? $failure : $cleanupFailure, $caught);

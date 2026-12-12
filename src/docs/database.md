@@ -447,7 +447,7 @@ Hypervel automatically returns the current execution's idle database sessions to
 - Before borrowing a pooled SQS or Beanstalkd queue connection.
 - Before each command from the S3, SQS and SES clients Hypervel creates, including commands sent inside a pooled disk's or queue's borrow callback. This happens before credentials are fetched.
 - Before starting a [gRPC](/docs/{{version}}/grpc) call or retry attempt, and before waiting for a retry delay.
-- Before a [streamed response](/docs/{{version}}/responses#streamed-responses) starts sending its content, including event streams, streamed downloads and files sent in chunks.
+- Before a [streamed response](/docs/{{version}}/responses#streamed-responses) starts sending its content and before each chunk it writes to the client, including event streams and streamed downloads. A file sent in chunks releases once, before its first chunk.
 
 The next database operation borrows a session automatically. Existing connection objects, builders, query logs and sticky reads remain valid. No database connection is opened merely to release it.
 
@@ -477,7 +477,7 @@ Process waits release idle sessions when the wait begins. If an output callback 
 
 The same applies to filesystem and gRPC streams: opening a stream releases idle sessions, but reading each chunk or message does not. Consumers and raw-access callbacks that query the database may release their sessions before further external work. Commands from an S3 disk's client already release before each command, including inside raw-access callbacks.
 
-A streamed response releases idle sessions once, before its callback or generator runs. If the callback queries the database and then waits, such as between the events of an event stream, it may call `DB::releaseIdleConnections()` before each wait.
+A streamed response releases idle sessions before its callback or generator runs and before each chunk is written to the client. If a callback queries the database and then waits on something else before writing a chunk, such as sleeping between the events of an event stream, it may call `DB::releaseIdleConnections()` before that wait.
 
 Socialite clients configured with a custom Guzzle `handler` or supplied through `setHttpClient()`, injected SQS clients, and unpooled custom filesystem drivers control their own transports. Call `DB::releaseIdleConnections()` before their external waits when needed. AWS SDK clients you create yourself can release before each command the same way Hypervel's clients do:
 
