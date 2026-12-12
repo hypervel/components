@@ -333,6 +333,13 @@ class ModelHydrationTest extends TestCase
         $this->assertCount(0, SelfHydratingPost::query()->get());
     }
 
+    public function testQueriesHydrateThroughTheModelsCallOverride(): void
+    {
+        $this->createPosts();
+
+        $this->assertCount(0, CallHydratingPost::query()->get());
+    }
+
     /**
      * Create the posts table with two rows.
      */
@@ -670,6 +677,23 @@ class SelfHydratingPost extends Model
     public function hydrate(array $items): Collection
     {
         return $this->newCollection();
+    }
+}
+
+class CallHydratingPost extends Model
+{
+    protected ?string $table = 'posts';
+
+    /**
+     * Handle dynamic method calls into the model.
+     */
+    public function __call(string $method, array $parameters): mixed
+    {
+        if ($method === 'hydrate') {
+            return $this->newCollection();
+        }
+
+        return parent::__call($method, $parameters);
     }
 }
 

@@ -99,6 +99,23 @@ class EagerKeyReadsTest extends TestCase
         $this->assertNull($reference->get());
     }
 
+    public function testZeroNamedLocalKeyReadsThatAttributeInsteadOfPrimaryKey(): void
+    {
+        $connection = Model::resolveConnection();
+        $connection->statement('create table "zero_parents" ("id" integer primary key, "0" integer)');
+        $connection->statement('insert into "zero_parents" ("id", "0") values (1, 2), (2, 1)');
+        $connection->table('posts')->delete();
+        $connection->table('posts')->insert([
+            ['id' => 10, 'user_id' => 2],
+            ['id' => 20, 'user_id' => 1],
+        ]);
+
+        $parents = ZeroKeyParent::with('posts')->orderBy('id')->get();
+
+        $this->assertSame([10], $this->relatedKeys($parents[0]->getRelation('posts')));
+        $this->assertSame([20], $this->relatedKeys($parents[1]->getRelation('posts')));
+    }
+
     /**
      * Get the keys of a loaded relation's models.
      *
@@ -194,5 +211,22 @@ class PostsReadingAnotherKey extends HasMany
         parent::addEagerConstraints($models);
 
         $this->getKeys($models, 'country_id');
+    }
+}
+
+class ZeroKeyParent extends Model
+{
+    protected ?string $table = 'zero_parents';
+
+    public bool $timestamps = false;
+
+    /**
+     * Get the posts matched by the "0" local key column.
+     *
+     * @return HasMany<Post, $this>
+     */
+    public function posts(): HasMany
+    {
+        return new HasMany((new Post)->newQuery(), $this, 'posts.user_id', '0');
     }
 }

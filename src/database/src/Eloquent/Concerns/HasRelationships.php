@@ -947,7 +947,7 @@ trait HasRelationships
             return;
         }
 
-        $this->withoutRecursion(function () use ($relations) {
+        $this->withoutRecursion(function () use ($relations): void {
             foreach ($relations as $relation) {
                 $this->{$relation}()->touch();
 

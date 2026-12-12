@@ -430,7 +430,7 @@ abstract class Relation implements BuilderContract
         // Unlike Laravel, integer and string keys are deduplicated through array lookups, so the cost
         // does not grow with the square of the model count. Each key keeps the position of its first model.
         foreach ($models as $index => $model) {
-            $value = $values[$index] = $key ? $model->getAttribute($key) : $model->getKey();
+            $value = $values[$index] = $key !== null ? $model->getAttribute($key) : $model->getKey();
 
             if (is_int($value)) {
                 if (! isset($integers[$value])) {

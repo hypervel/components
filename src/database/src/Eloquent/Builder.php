@@ -143,6 +143,13 @@ class Builder implements BuilderContract
     protected static array $defaultModelCreation = [];
 
     /**
+     * Whether each model class forwards hydrate calls through the framework's default dispatch.
+     *
+     * @var array<class-string, bool>
+     */
+    protected static array $defaultModelHydration = [];
+
+    /**
      * All of the locally registered builder macros.
      *
      * @var array<string, callable>
@@ -1064,10 +1071,11 @@ class Builder implements BuilderContract
         $items = $this->query->get($columns)->all();
 
         // Unlike Laravel, the rows are hydrated on this builder: the model would forward the call to a
-        // new builder and base query made only for that. A model that declares hydrate() is still asked.
-        // So is the model of a builder with its own newModelInstance() when the query has pending
-        // attributes: on this builder that method would fill them into a model, which a new builder never does.
-        return (method_exists($this->model, 'hydrate')
+        // new builder and base query made only for that. A model that declares hydrate() or overrides
+        // __call() is still asked. So is the model of a builder with its own newModelInstance() when
+        // the query has pending attributes: on this builder that method would fill them into a model,
+        // which a new builder never does.
+        return (! self::usesDefaultModelHydration($this->model::class)
             || ($this->pendingAttributes !== [] && ! self::usesDefaultModelCreation())
             ? $this->model->hydrate($items)
             : $this->hydrate($items))->all();
@@ -1079,6 +1087,17 @@ class Builder implements BuilderContract
     private static function usesDefaultModelCreation(): bool
     {
         return static::$defaultModelCreation[static::class] ??= (new ReflectionMethod(static::class, 'newModelInstance'))->class === self::class;
+    }
+
+    /**
+     * Determine whether the model class forwards hydrate calls through the framework's default dispatch.
+     *
+     * @param class-string<Model> $modelClass
+     */
+    private static function usesDefaultModelHydration(string $modelClass): bool
+    {
+        return static::$defaultModelHydration[$modelClass] ??= ! method_exists($modelClass, 'hydrate')
+            && (new ReflectionMethod($modelClass, '__call'))->class === Model::class;
     }
 
     /**
@@ -2475,6 +2494,7 @@ class Builder implements BuilderContract
     {
         static::$macros = [];
         static::$defaultModelCreation = [];
+        static::$defaultModelHydration = [];
     }
 
     /**
