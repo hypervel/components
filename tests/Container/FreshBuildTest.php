@@ -163,6 +163,22 @@ class FreshBuildTest extends TestCase
         ];
     }
 
+    public function testRememberedParameterizedBuildsUseCurrentParameters(): void
+    {
+        $container = new Container;
+        $container->singleton('page', fn (Container $container, array $parameters) => new Page($parameters['perPage']));
+
+        $first = $container->make(Page::class, ['perPage' => 15]);
+        $second = $container->make(Page::class, ['perPage' => 30]);
+        $this->assertSame(15, $first->perPage);
+        $this->assertSame(30, $second->perPage);
+
+        $firstBound = $container->make('page', ['perPage' => 15]);
+        $secondBound = $container->make('page', ['perPage' => 30]);
+        $this->assertSame(15, $firstBound->perPage);
+        $this->assertSame(30, $secondBound->perPage);
+    }
+
     public function testEachKindOfResolutionIsRememberedOnItsOwn(): void
     {
         $container = new Container;
@@ -562,9 +578,13 @@ class Record implements Transient
 
 class Assembled implements SelfBuilding
 {
+    public function __construct(public string $tag)
+    {
+    }
+
     public static function newInstance(): self
     {
-        return new self;
+        return new self('assembled');
     }
 }
 

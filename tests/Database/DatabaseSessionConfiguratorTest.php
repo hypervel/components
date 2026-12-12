@@ -190,6 +190,9 @@ class DatabaseSessionConfiguratorTest extends TestCase
             return $readPdo;
         });
 
+        $this->assertSame(0, $writeResolutions);
+        $this->assertSame(0, $readResolutions);
+
         $this->assertSame($writePdo, $connection->getPdo());
         $this->assertSame($writePdo, $connection->getPdo());
         $this->assertSame($readPdo, $connection->getReadPdo());

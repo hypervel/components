@@ -182,7 +182,7 @@ If clients connect directly to your Hypervel server without a reverse proxy, you
 SERVER_HTTP_COMPRESSION=true
 ```
 
-Compression uses CPU in the worker for every response. The `SERVER_HTTP_COMPRESSION_LEVEL` environment variable sets the level from `1` to `9`. Higher levels make responses slightly smaller but take more CPU, so the default of `1` is usually the best choice.
+Compression uses CPU in the worker for every response it compresses. The `SERVER_HTTP_COMPRESSION_LEVEL` environment variable sets the level from `1` to `9`. Higher levels make responses slightly smaller but take more CPU, so the default of `1` is usually the best choice.
 
 <a name="multiple-servers"></a>
 ### Multiple Servers
