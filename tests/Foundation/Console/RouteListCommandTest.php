@@ -11,7 +11,11 @@ use Hypervel\Foundation\Application as FoundationApplication;
 use Hypervel\Foundation\Console\RouteListCommand;
 use Hypervel\Foundation\Http\Kernel;
 use Hypervel\Routing\Router;
+use Hypervel\Support\Facades\Facade;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Testing\ParallelTesting;
+use Hypervel\Tests\Foundation\Fixtures\ModuleFixtures;
+use Hypervel\Tests\Foundation\Fixtures\Modules\Blog\Http\Controllers\PostController;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -413,6 +417,55 @@ class RouteListCommandTest extends TestCase
 
         $this->assertCount(1, $routes);
         $this->assertNull($routes[0]['path']);
+    }
+
+    public function testFiltersControllerAndClosureRoutesByModule(): void
+    {
+        $hypervel = new FoundationApplication(__DIR__);
+        $router = new Router(new Dispatcher($hypervel));
+        $kernel = new class($hypervel, $router) extends Kernel {
+            protected array $middlewareGroups = [];
+        };
+
+        $hypervel->instance(Kernel::class, $kernel);
+        $hypervel->instance(ModuleRegistry::class, ModuleFixtures::registry(['blog', 'reports']));
+
+        // App routes (closure and controller outside any module)
+        $router->get('/app-closure', fn (): string => 'app');
+        $router->get('/app-controller', [RouteListCommandTestController::class, 'index']);
+
+        // Blog controller route
+        $router->get('/blog/posts', [PostController::class, 'index']);
+
+        // Load real module closure routes from blog and reports fixtures
+        $previousFacadeApp = Facade::getFacadeApplication();
+        Facade::clearResolvedInstances();
+        Facade::setFacadeApplication($hypervel);
+        $hypervel->instance('router', $router);
+
+        try {
+            require ModuleFixtures::path('blog', 'routes/web.php');
+            require ModuleFixtures::path('reports', 'routes/web.php');
+        } finally {
+            Facade::clearResolvedInstances();
+            Facade::setFacadeApplication($previousFacadeApp);
+        }
+
+        $command = new RouteListCommand($router);
+        $command->setHypervel($hypervel);
+
+        $app = new Application($hypervel, new Dispatcher($hypervel), 'testing');
+        $app->addCommands([$command]);
+
+        $app->call('route:list', ['--json' => true, '--module' => 'blog']);
+        $routes = json_decode($app->output(), true, flags: JSON_THROW_ON_ERROR);
+
+        $this->assertSame(['blog', 'blog/posts', 'blog/posts/{post_id}'], array_column($routes, 'uri'));
+
+        $app->call('route:list', ['--json' => true, '-M' => 'reports']);
+        $reportRoutes = json_decode($app->output(), true, flags: JSON_THROW_ON_ERROR);
+
+        $this->assertSame(['reports'], array_column($reportRoutes, 'uri'));
     }
 }
 
