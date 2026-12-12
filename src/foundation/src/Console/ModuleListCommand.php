@@ -52,6 +52,7 @@ class ModuleListCommand extends Command
                 'path' => Str::replaceStart($basePrefix, '', $module->path()),
                 'requires' => $module->requires,
                 'status' => $registry->isEnabled($module->name) ? 'enabled' : 'disabled',
+                'local' => $module->local,
                 'outdated' => isset($outdated[$module->package]),
             ];
         }
@@ -64,6 +65,7 @@ class ModuleListCommand extends Command
                 'path' => Str::replaceStart($basePrefix, '', $directory),
                 'requires' => [],
                 'status' => 'not installed',
+                'local' => true,
                 'outdated' => false,
             ];
         }

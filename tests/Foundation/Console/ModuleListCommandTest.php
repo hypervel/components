@@ -81,7 +81,7 @@ class ModuleListCommandTest extends TestCase
             [
                 ...$reports,
                 'install-path' => $this->relativeInstallPath($this->app->basePath('modules/reports')),
-                'dist' => ['type' => 'path'],
+                'dist' => ['type' => 'zip'],
             ],
         ];
 
@@ -117,6 +117,7 @@ class ModuleListCommandTest extends TestCase
         $decoded = json_decode($jsonOutput, true, 512, JSON_THROW_ON_ERROR);
         $this->assertSame(['blog', 'billing', 'reports', 'analytics'], array_column($decoded, 'name'));
         $this->assertSame(['enabled', 'enabled', 'disabled', 'not installed'], array_column($decoded, 'status'));
+        $this->assertSame([true, true, false, true], array_column($decoded, 'local'));
         $this->assertSame([false, true, false, false], array_column($decoded, 'outdated'));
         $this->assertSame(['blog'], $decoded[1]['requires']);
         $this->assertSame('modules/blog', $decoded[0]['path']);
