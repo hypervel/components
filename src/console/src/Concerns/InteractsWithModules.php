@@ -27,9 +27,6 @@ trait InteractsWithModules
     /**
      * Get the selected module, which must be one of the application's own modules.
      *
-     * Commands that write files use this. A module installed in the vendor
-     * directory belongs to its package.
-     *
      * @throws InvalidArgumentException
      */
     protected function localModule(): ?Module
@@ -38,7 +35,7 @@ trait InteractsWithModules
 
         if ($module !== null && ! $module->local) {
             throw new InvalidArgumentException(
-                "Module [{$module->name}] is installed as a vendor package and cannot be modified."
+                "Module [{$module->name}] is installed as a vendor package. This command only works with the application's own modules."
             );
         }
 

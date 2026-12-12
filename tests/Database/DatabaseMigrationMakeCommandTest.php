@@ -115,7 +115,7 @@ class DatabaseMigrationMakeCommandTest extends TestCase
         $command->setHypervel($app);
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Module [reports] is installed as a vendor package and cannot be modified.');
+        $this->expectExceptionMessage("Module [reports] is installed as a vendor package. This command only works with the application's own modules.");
 
         $this->runCommand($command, ['name' => 'create_foo', '--module' => 'reports']);
     }
