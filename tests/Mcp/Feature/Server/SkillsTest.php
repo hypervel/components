@@ -15,6 +15,9 @@ use Hypervel\Mcp\Transport\JsonRpcRequest;
 use Hypervel\Mcp\Transport\JsonRpcResponse;
 use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Support\Facades\ParallelTesting;
+use Hypervel\Support\Modules\ModuleRegistry;
+use Hypervel\Tests\Foundation\Fixtures\ModuleFixtures;
+use Hypervel\Tests\Foundation\Fixtures\Modules\Blog\Mcp\Skills\BlogSkill;
 use Hypervel\Tests\Mcp\Fixtures\ArrayTransport;
 use Hypervel\Tests\Mcp\Fixtures\ExampleServer;
 use Hypervel\Tests\Mcp\Fixtures\HouseStyleSkill;
@@ -679,6 +682,16 @@ class SkillsTest extends TestCase
         $this->assertGreaterThan($sentBefore, count($transport->sent));
 
         return json_decode((string) end($transport->sent), true);
+    }
+
+    public function testResolvesRelativeSkillDirectoryInsideOwningModule(): void
+    {
+        $this->app->instance(ModuleRegistry::class, ModuleFixtures::registry(['blog']));
+
+        $this->assertSame(
+            ModuleFixtures::path('blog', 'resources/skills/editorial-guide'),
+            (new BlogSkill)->directory(),
+        );
     }
 
     /**

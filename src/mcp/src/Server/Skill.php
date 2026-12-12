@@ -12,6 +12,7 @@ use Hypervel\Mcp\Server\Concerns\ReadsAttributes;
 use Hypervel\Mcp\Server\Skills\InlineSkill;
 use Hypervel\Mcp\Server\Skills\SkillResource;
 use Hypervel\Support\Facades\Validator;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Yaml\BigInteger;
 use Hypervel\Yaml\Exceptions\ConversionException;
 use Hypervel\Yaml\Exceptions\DepthLimitException;
@@ -38,6 +39,7 @@ use function is_dir;
 use function is_file;
 use function is_finite;
 use function is_float;
+use function ltrim;
 use function method_exists;
 use function rawurldecode;
 use function realpath;
@@ -87,6 +89,10 @@ abstract class Skill implements Arrayable
 
         if (str_starts_with($path, '/')) {
             return $path;
+        }
+
+        if (($module = Container::getInstance()->make(ModuleRegistry::class)->forClass(static::class)) !== null) {
+            return $module->path($path === '' ? 'resources' : 'resources/' . ltrim($path, '/'));
         }
 
         return resource_path($path);
