@@ -11,12 +11,14 @@ use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
 use Hypervel\Database\Capsule\Manager;
 use Hypervel\Database\Eloquent\Casts\AsArrayObject;
 use Hypervel\Database\Eloquent\Casts\Attribute;
+use Hypervel\Database\Eloquent\Casts\Json;
 use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\SerializationPlan;
 use Hypervel\Database\Query\Grammars\SQLiteGrammar;
 use Hypervel\Events\Dispatcher;
+use Hypervel\Support\Collection as BaseCollection;
 use Hypervel\Support\Stringable;
 use Hypervel\Tests\Database\Concerns\InteractsWithInMemoryConnection;
 use Hypervel\Tests\TestCase;
@@ -30,6 +32,8 @@ use function array_keys;
 use function array_map;
 use function date_default_timezone_get;
 use function date_default_timezone_set;
+use function in_array;
+use function is_array;
 use function strtolower;
 use function strtoupper;
 use function ucfirst;
@@ -403,6 +407,87 @@ class SerializationPlanTest extends TestCase
             ['votes' => 12, 'rank' => '3'],
             ['votes' => '12', 'rank' => 3],
         ], (new Collection([$model, $other]))->toArray());
+    }
+
+    public function testCustomEncryptionChecksApplyToPrimitiveCasts(): void
+    {
+        $model = new class extends Model {
+            protected array $casts = ['payload' => 'string'];
+
+            /**
+             * Treat the payload as encrypted while keeping its string cast.
+             */
+            public function hasCast(string $key, array|string|null $types = null): bool
+            {
+                return ($key === 'payload' && is_array($types) && in_array('encrypted', $types, true))
+                    || parent::hasCast($key, $types);
+            }
+
+            /**
+             * Decode the stored payload.
+             */
+            public function fromEncryptedString(string $value): string
+            {
+                return 'decoded ' . $value;
+            }
+        };
+        $model->setRawAttributes(['payload' => 'message']);
+
+        $this->assertSame('decoded message', $model->payload);
+        $this->assertSame(['payload' => 'decoded message'], $model->toArray());
+    }
+
+    public function testFloatAndJsonCastsKeepTheirOutputTypes(): void
+    {
+        $casts = [
+            'high' => 'float', 'low' => 'real', 'unknown' => 'double', 'missing' => 'float',
+            'settings' => 'array', 'tags' => 'json:unicode', 'options' => 'object', 'empty' => 'collection', 'none' => 'collection',
+        ];
+        $row = [
+            'high' => 'Infinity', 'low' => '-Infinity', 'unknown' => 'NaN', 'missing' => null,
+            'settings' => 3, 'tags' => '["café"]', 'options' => '{"public":true}', 'empty' => '', 'none' => null,
+        ];
+
+        foreach ([Comment::class, GeneralComment::class] as $class) {
+            $values = (new $class)->mergeCasts($casts)->setRawAttributes($row)->toArray();
+            $this->assertSame(INF, $values['high']);
+            $this->assertSame(-INF, $values['low']);
+            $this->assertNan($values['unknown']);
+            $this->assertNull($values['missing']);
+            $this->assertSame(3, $values['settings']);
+            $this->assertSame(['café'], $values['tags']);
+            $this->assertTrue($values['options']->public);
+            $this->assertSame([], $values['empty']);
+            $this->assertNull($values['none']);
+        }
+    }
+
+    public function testCustomDecodingRunsInCastOrderAndConvertsArrayableResults(): void
+    {
+        $calls = [];
+        Json::decodeUsing(function (string $value, bool $associative) use (&$calls): BaseCollection {
+            $calls[] = $value;
+
+            return new BaseCollection([$associative]);
+        });
+
+        $model = (new Comment)->mergeCasts(['first' => 'json', 'second' => 'object', 'third' => 'array'])
+            ->setRawAttributes(['second' => '{}', 'third' => null, 'first' => '[]']);
+
+        $this->assertSame(['second' => [false], 'third' => null, 'first' => [true]], $model->toArray());
+        $this->assertSame(['[]', '{}'], $calls);
+    }
+
+    public function testPivotsInOneCollectionUseTheirOwnTimestampColumns(): void
+    {
+        $relation = (new Post)->belongsToMany(Comment::class, relation: 'comments');
+        $row = ['joined_at' => self::STORED_DATE];
+        $dated = (clone $relation)->withTimestamps('joined_at', false)->newExistingPivot($row);
+        $plain = $relation->withTimestamps(false, false)->newExistingPivot($row);
+        $models = new Collection([$dated, $plain]);
+
+        $this->assertSame([['joined_at' => '2026-01-02T03:04:05.000000Z'], $row], $models->toArray());
+        $this->assertSame([$row, $row], Model::withoutTimestamps(fn () => $models->toArray()));
     }
 
     public function testModelsOfOneClassWithDifferentCastsEachSerializeByTheirOwn(): void

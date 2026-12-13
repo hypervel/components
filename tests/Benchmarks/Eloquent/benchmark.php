@@ -62,7 +62,7 @@ try {
     };
 
     // Accounts as a query returns them: a hidden password, a scalar and a date cast, and an accessor
-    // for a value that is not stored. The settings column has a cast that only the general methods apply.
+    // for a value that is not stored. The optional settings column holds JSON cast to an array.
     $accounts = static fn (string $name, bool $withSettings = false, ?Closure $change = null, string $class = Account::class): Closure => static function (int $operations) use (&$fixtures, $name, $withSettings, $change, $class): void {
         $collection = $fixtures["accounts-{$name}"] ?? null;
 

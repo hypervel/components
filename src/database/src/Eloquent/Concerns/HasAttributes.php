@@ -293,10 +293,10 @@ trait HasAttributes
     protected const int MAX_ATTRIBUTE_LOOKUPS = 1024;
 
     /**
-     * The methods a class must inherit unchanged for its scalar and date casts to be converted in place.
+     * The methods a class must inherit unchanged for direct conversion of primitive casts.
      */
     protected const array CAST_SERIALIZATION_METHODS = [
-        'castAttribute', 'getCastType', 'isEncryptedCastable', 'isEnumCastable', 'isClassCastable', 'isClassSerializable',
+        'castAttribute', 'getCastType', 'hasCast', 'isEncryptedCastable', 'isEnumCastable', 'isClassCastable', 'isClassSerializable',
     ];
 
     /**
@@ -626,9 +626,9 @@ trait HasAttributes
         // The plan does without every method named here.
         if (! static::inheritsModelMethods([
             'getArrayableAttributes', 'getArrayableItems', 'getAttributes', 'mergeAttributesFromCachedCasts', 'mergeAttributesFromClassCasts',
-            'mergeAttributesFromAttributeCasts', 'getHidden', 'getVisible', 'getDates', 'usesTimestamps', 'getCreatedAtColumn', 'getUpdatedAtColumn',
+            'mergeAttributesFromAttributeCasts', 'getHidden', 'getVisible',
             'getMutatedAttributes', 'addDateAttributesToArray', 'addMutatedAttributesToArray', 'addCastAttributesToArray', 'getArrayableAppends',
-        ]) || ! (static::$defaultCastSerialization[static::class] ??= static::inheritsModelMethods(self::CAST_SERIALIZATION_METHODS))) {
+        ])) {
             return static::$serializationPlans[static::class] = false;
         }
 
@@ -645,11 +645,16 @@ trait HasAttributes
 
         $model = new static;
         $defaultDateSerialization = static::$defaultDateSerialization[static::class] ??= static::inheritsModelMethods(self::DATE_SERIALIZATION_METHODS);
-        $timestamps = [];
+        $timestamps = null;
 
-        foreach ([$model->getCreatedAtColumn(), $model->getUpdatedAtColumn()] as $column) {
-            if ($column !== null) {
-                $timestamps[$column] = true;
+        // Pivots and other models with dynamic date columns resolve them on each instance.
+        if (static::inheritsModelMethods(['getDates', 'usesTimestamps', 'getCreatedAtColumn', 'getUpdatedAtColumn'])) {
+            $timestamps = [];
+
+            foreach ([$model->getCreatedAtColumn(), $model->getUpdatedAtColumn()] as $column) {
+                if ($column !== null) {
+                    $timestamps[$column] = null;
+                }
             }
         }
 
@@ -682,6 +687,7 @@ trait HasAttributes
             // The accessors are found on the model being converted, as the general methods find them: finding
             // them calls each method that builds one, and such a method can read its model.
             mutated: $this->getMutatedAttributes(),
+            defaultCastSerialization: static::$defaultCastSerialization[static::class] ??= static::inheritsModelMethods(self::CAST_SERIALIZATION_METHODS),
             defaultDateSerialization: $defaultDateSerialization,
             sharesDateFormats: $defaultDateSerialization
                 && static::inheritsModelMethods(['serializesStoredDatesDirectly'])
@@ -727,6 +733,10 @@ trait HasAttributes
 
         if ($hidden !== []) {
             $attributes = array_diff_key($attributes, $hidden);
+        }
+
+        if ($plan->timestamps === null) {
+            $attributes = $this->addDateAttributesToArray($attributes);
         }
 
         if ($plan->dates !== []) {
@@ -790,31 +800,16 @@ trait HasAttributes
             }
         }
 
-        $general = [];
-        $generalSteps = 0;
-
-        foreach ($plan->general as $key => $steps) {
+        foreach ($plan->mutated as $key) {
             if (array_key_exists($key, $attributes)) {
-                $general[$key] = $attributes[$key];
-                $generalSteps |= $steps;
+                $attributes[$key] = $this->mutateAttributeForArray($key, $attributes[$key]);
             }
         }
 
-        if ($general !== []) {
-            // The general methods treat each key on its own, so these keys get the values they would get within the whole array.
-            if ($generalSteps & SerializationPlan::DATES) {
-                $general = $this->addDateAttributesToArray($general);
+        foreach ($plan->remainingCasts as $key => $cast) {
+            if (array_key_exists($key, $attributes)) {
+                $attributes[$key] = $this->castAttributeForArray((string) $key, $cast, $attributes[$key], $plan->defaultCastSerialization);
             }
-
-            if ($generalSteps & SerializationPlan::MUTATORS) {
-                $general = $this->addMutatedAttributesToArray($general, $plan->mutated);
-            }
-
-            if ($generalSteps & SerializationPlan::CASTS) {
-                $general = $this->addCastAttributesToArray($general, $plan->mutated);
-            }
-
-            $attributes = array_replace($attributes, $general);
         }
 
         // The appended accessors that are not left out, as getArrayableAppends() gives them.
@@ -1078,45 +1073,65 @@ trait HasAttributes
                 }
             }
 
-            // Here we will cast the attribute. Then, if the cast is a date or datetime cast
-            // then we will serialize the date for the array. This will convert the dates
-            // to strings based on the date format specified for these Eloquent models.
-            $attributes[$key] = $this->castAttribute(
-                $key,
-                $attributes[$key]
-            );
-
-            // If the attribute cast was a date or a datetime, we will serialize the date as
-            // a string. This allows the developers to customize how dates are serialized
-            // into an array without affecting how they are persisted into the storage.
-            if (isset($attributes[$key]) && in_array($value, ['date', 'datetime', 'immutable_date', 'immutable_datetime'])) {
-                $attributes[$key] = $this->serializeDate($attributes[$key]);
-            }
-
-            if (isset($attributes[$key]) && ($this->isCustomDateTimeCast($value)
-                || $this->isImmutableCustomDateTimeCast($value))) {
-                $attributes[$key] = $attributes[$key]->format(explode(':', $value, 2)[1]);
-            }
-
-            if ($attributes[$key] instanceof DateTimeInterface
-                && $this->isClassCastable($key)) {
-                $attributes[$key] = $this->serializeDate($attributes[$key]);
-            }
-
-            if (isset($attributes[$key]) && $this->isClassSerializable($key)) {
-                $attributes[$key] = $this->serializeClassCastableAttribute($key, $attributes[$key]);
-            }
-
-            if ($this->isEnumCastable($key) && (! ($attributes[$key] ?? null) instanceof Arrayable)) {
-                $attributes[$key] = isset($attributes[$key]) ? $this->getStorableEnumValue($this->getCasts()[$key], $attributes[$key]) : null;
-            }
-
-            if ($attributes[$key] instanceof Arrayable) {
-                $attributes[$key] = $attributes[$key]->toArray();
-            }
+            $attributes[$key] = $this->castAttributeForArray($key, $value, $attributes[$key], $shortcuts);
         }
 
         return $attributes;
+    }
+
+    /**
+     * Cast and serialize an attribute after the date and accessor steps.
+     */
+    private function castAttributeForArray(string $key, string $cast, mixed $value, bool $shortcuts): mixed
+    {
+        if ($shortcuts) {
+            switch ($cast) {
+                case 'float':
+                case 'real':
+                case 'double':
+                    return $value === null ? null : $this->fromFloat($value);
+                case 'collection':
+                    return $value === null ? null : (new BaseCollection($this->fromJson($value)))->toArray();
+                case 'array':
+                case 'json':
+                case 'json:unicode':
+                case 'object':
+                    if ($value === null) {
+                        return null;
+                    }
+
+                    $decoded = $cast === 'object' ? $this->fromJson($value, true) : $this->fromJson($value);
+
+                    return $decoded instanceof Arrayable ? $decoded->toArray() : $decoded;
+            }
+        }
+
+        $value = $this->castAttribute($key, $value);
+
+        // If the attribute cast was a date or a datetime, we will serialize the date as
+        // a string. This allows the developers to customize how dates are serialized
+        // into an array without affecting how they are persisted into the storage.
+        if ($value !== null && in_array($cast, ['date', 'datetime', 'immutable_date', 'immutable_datetime'])) {
+            $value = $this->serializeDate($value);
+        }
+
+        if ($value !== null && ($this->isCustomDateTimeCast($cast) || $this->isImmutableCustomDateTimeCast($cast))) {
+            $value = $value->format(explode(':', $cast, 2)[1]);
+        }
+
+        if ($value instanceof DateTimeInterface && $this->isClassCastable($key)) {
+            $value = $this->serializeDate($value);
+        }
+
+        if ($value !== null && $this->isClassSerializable($key)) {
+            $value = $this->serializeClassCastableAttribute($key, $value);
+        }
+
+        if ($this->isEnumCastable($key) && ! $value instanceof Arrayable) {
+            $value = $value !== null ? $this->getStorableEnumValue($cast, $value) : null;
+        }
+
+        return $value instanceof Arrayable ? $value->toArray() : $value;
     }
 
     /**

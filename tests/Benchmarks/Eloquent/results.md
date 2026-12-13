@@ -915,3 +915,53 @@ Compared with `b40789965` on PHP 8.5.13 with CLI OPcache on and JIT off. Medians
 | `collection-to-array-100` | 177.532 | 178.405 | 174.752–181.321 / 174.778–179.842 |
 | `request-chirps-page` | 773.460 | 771.924 | 758.037–846.813 / 761.645–786.100 |
 | `request-chirp` | 392.112 | 391.269 | 384.874–411.881 / 388.667–404.374 |
+
+## Ordered attribute conversion
+
+Compared with `1bcc5fa40` on PHP 8.5.13 with CLI OPcache on and JIT off. The plan applies accessors and the remaining casts directly to the result. It no longer builds a second array, checks every cast again and merges the two arrays. In an earlier probe, direct float and JSON conversion alone cut `collection-to-array-general-100` from 323 to 251 µs. The full change took it from 325 to 199 µs.
+
+The named framework cases use the Eloquent and HTTP harnesses. Temporary `MicroBenchmark` cases use stored values and compare the same output types and values on both revisions. First conversions clear the class plan only. Related-model cases use 100 parents. The general path overrides `getArrayableItems()` and delegates to its parent. The HTTP cases are controls and their ranges overlap.
+
+Median and range in µs across seven alternating pairs of fresh processes, five for HTTP. Peak heap change in bytes per operation.
+
+| Operation | Before | After | Before / after ranges | Peak change |
+| --- | ---: | ---: | --- | ---: |
+| Three floats | 2.68 | 0.82 | 2.64–2.77 / 0.81–0.86 | -752 |
+| Three JSON fields | 3.46 | 1.61 | 3.42–3.49 / 1.61–1.66 | -752 |
+| One enum | 2.12 | 1.59 | 2.09–2.22 / 1.56–1.67 | -752 |
+| Two collection casts | 5.19 | 3.18 | 5.11–5.25 / 3.11–3.38 | -752 |
+| Mixed casts and accessor | 15.98 | 11.68 | 15.53–16.22 / 11.34–13.20 | -752 |
+| Fresh clone, three JSON fields | 4.06 | 2.14 | 4.03–4.13 / 2.10–2.18 | -752 |
+| Alternating casts via `mergeCasts()` | 6.99 | 2.77 | 6.78–7.14 / 2.68–2.84 | -1,648 |
+| 100 models, three floats each | 256.53 | 76.15 | 254.27–263.76 / 74.92–79.66 | -752 |
+| 100 models, three JSON fields each | 341.34 | 160.30 | 340.44–355.93 / 158.53–161.60 | -752 |
+| 100 models, two collection casts each | 532.09 | 313.83 | 521.31–553.29 / 305.29–319.58 | -752 |
+| 100 models, JSON on the general path | 479.99 | 346.67 | 470.63–532.25 / 341.17–357.47 | 0 |
+| 100 models, JSON with a `castAttribute()` override | 428.54 | 330.48 | 421.63–441.98 / 325.22–357.77 | 0 |
+| 100 parents, timestamped pivots | 294.35 | 257.43 | 290.56–303.87 / 252.66–278.30 | 0 |
+| 100 parents, morph pivots | 171.98 | 149.68 | 170.34–173.17 / 146.92–152.93 | 0 |
+| Alternating related classes | 580.96 | 341.17 | 576.58–641.15 / 330.30–359.53 | 0 |
+| Alternating parent and related classes | 792.41 | 519.43 | 765.75–817.49 / 500.42–543.45 | 0 |
+| One shared related model | 92.91 | 90.20 | 92.50–98.31 / 88.98–91.42 | 0 |
+| First conversion, standard casts | 7.44 | 6.86 | 7.35–7.62 / 6.73–6.93 | -376 |
+| First conversion, custom getter | 7.06 | 6.31 | 6.90–7.15 / 6.25–6.48 | -376 |
+| Two fields, `hasCast()` override | 0.55 | 1.49 | 0.55–0.58 / 1.47–1.53 | 0 |
+| Four fields, `hasCast()` override | 2.48 | 2.79 | 2.44–2.71 / 2.73–2.83 | -752 |
+| Two fields, `castAttribute()` override | 2.13 | 1.56 | 2.11–2.23 / 1.54–1.58 | 0 |
+| `collection-to-array-100` | 178.17 | 180.42 | 173.46–183.33 / 177.22–184.12 | 0 |
+| `collection-to-array-plain-100` | 104.46 | 104.54 | 101.30–106.63 / 101.78–105.80 | 0 |
+| `collection-to-array-casts-100` | 138.80 | 138.48 | 133.75–140.96 / 136.63–146.94 | 0 |
+| `collection-to-array-general-100` | 325.42 | 198.64 | 311.82–342.87 / 196.36–202.10 | -752 |
+| `collection-to-array-refused-100` | 411.44 | 409.57 | 402.32–420.29 / 398.96–413.09 | 0 |
+| `collection-to-array-pivot-100` | 244.87 | 219.59 | 237.12–251.43 / 215.20–223.36 | 0 |
+| `collection-to-array-hidden-pivot-100` | 158.37 | 158.55 | 155.73–161.19 / 157.35–168.41 | 0 |
+| `collection-json-100` | 227.59 | 227.17 | 222.81–234.83 / 225.19–241.76 | 0 |
+| `model-to-array-plain` | 2.81 | 2.81 | 2.74–2.88 / 2.70–2.91 | 0 |
+| `request-chirps-page` | 767.83 | 771.17 | 764.74–774.20 / 756.16–775.46 | 0 |
+| `request-chirp` | 394.89 | 393.50 | 390.72–402.31 / 387.73–400.89 | 0 |
+
+### Cost of a custom `hasCast()`
+
+An override can tell Eloquent to decrypt a field before converting it. The old shortcut skipped that check. The timing case delegates to the parent and returns the same values on both revisions. It measures the cost of honoring the override even when no decryption is needed.
+
+In five separate pairs, cloning and converting 100 fresh two-field models with that override took 72 → 391 µs and 120,368 → 383,568 bytes at peak. Without the override it took 74 → 74 µs and 120,368 bytes on both revisions. Forcing the general path on the revised code took 582 µs. A simplified loop checking only encryption took 164 µs and 270,768 bytes but omitted the other model behavior. Specializing for that override would require extra checks in the common loops or another implementation of scalar and date conversion.
