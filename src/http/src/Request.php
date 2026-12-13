@@ -225,6 +225,21 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      */
     private static array $baseRequestProperties = [];
 
+    /**
+     * An empty bag that a request with no input of that kind copies.
+     */
+    private static InputBag $emptyInputBag;
+
+    /**
+     * An empty bag that a request without attributes copies.
+     */
+    private static ParameterBag $emptyParameterBag;
+
+    /**
+     * An empty bag that a request without files copies.
+     */
+    private static FileBag $emptyFileBag;
+
     // Request::capture() is omitted because the Swoole bridge creates each request.
 
     /**
@@ -322,13 +337,26 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
         $server['REQUEST_TIME_FLOAT'] ??= $this->startedAtTimestamp;
         $server['REQUEST_TIME'] ??= (int) $this->startedAtTimestamp;
 
-        $this->setBaseRequestProperty('request', new InputBag($request));
-        $this->setBaseRequestProperty('query', new InputBag($query));
-        $this->setBaseRequestProperty('attributes', new ParameterBag($attributes));
-        $this->setBaseRequestProperty('cookies', new InputBag($cookies));
-        $this->setBaseRequestProperty('files', new FileBag($files));
-        $this->setBaseRequestProperty('server', new ServerBag($server));
-        $this->setBaseRequestProperty('headers', $headers);
+        if (self::$baseRequestProperties === []) {
+            foreach (['request', 'query', 'attributes', 'cookies', 'files', 'server', 'headers'] as $name) {
+                self::$baseRequestProperties[$name] = new ReflectionProperty(SymfonyRequest::class, $name);
+            }
+
+            self::$emptyInputBag = new InputBag;
+            self::$emptyParameterBag = new ParameterBag;
+            self::$emptyFileBag = new FileBag;
+        }
+
+        // The bags are written raw, which skips Symfony's public-property deprecation hook.
+        // Most of them are empty on most requests, and a copy of an empty bag skips its constructor.
+        $properties = self::$baseRequestProperties;
+        $properties['request']->setRawValue($this, $request === [] ? clone self::$emptyInputBag : new InputBag($request));
+        $properties['query']->setRawValue($this, $query === [] ? clone self::$emptyInputBag : new InputBag($query));
+        $properties['attributes']->setRawValue($this, $attributes === [] ? clone self::$emptyParameterBag : new ParameterBag($attributes));
+        $properties['cookies']->setRawValue($this, $cookies === [] ? clone self::$emptyInputBag : new InputBag($cookies));
+        $properties['files']->setRawValue($this, $files === [] ? clone self::$emptyFileBag : new FileBag($files));
+        $properties['server']->setRawValue($this, new ServerBag($server));
+        $properties['headers']->setRawValue($this, $headers);
 
         $this->content = $content;
         $this->languages = null;
@@ -348,17 +376,6 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
         $this->trustedHostPatternsValue = [];
         $this->trustedHostsValue = [];
         $this->resetTrustedRequestCaches();
-    }
-
-    /**
-     * Set a Symfony Request bag without triggering its public-property deprecation hook.
-     */
-    private function setBaseRequestProperty(string $name, object $value): void
-    {
-        $property = self::$baseRequestProperties[$name]
-            ??= new ReflectionProperty(SymfonyRequest::class, $name);
-
-        $property->setRawValue($this, $value);
     }
 
     /**

@@ -330,10 +330,12 @@ class Dispatcher implements DispatcherContract
      */
     public function hasListeners(string $eventName): bool
     {
+        // With an empty list neither call can find a listener. A subclass may answer hasWildcardListeners()
+        // from elsewhere, so only this class skips it.
         return isset($this->listeners[$eventName])
-            || isset($this->wildcards[$eventName])
-            || $this->hasWildcardListeners($eventName)
-            || $this->hasInterfaceListeners($eventName);
+            || (($this->wildcards !== [] || static::class !== self::class)
+                && (isset($this->wildcards[$eventName]) || $this->hasWildcardListeners($eventName)))
+            || ($this->interfaceListeners !== [] && $this->hasInterfaceListeners($eventName));
     }
 
     /**
@@ -388,7 +390,7 @@ class Dispatcher implements DispatcherContract
     /**
      * Determine if the event class implements an interface with listeners.
      */
-    protected function hasInterfaceListeners(string $eventName): bool
+    private function hasInterfaceListeners(string $eventName): bool
     {
         if (! $this->shouldResolveInterfaceListeners($eventName)) {
             return false;

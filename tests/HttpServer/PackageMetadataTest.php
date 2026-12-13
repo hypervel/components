@@ -32,6 +32,7 @@ class PackageMetadataTest extends TestCase
             'hypervel/contracts',
             'hypervel/coordinator',
             'hypervel/coroutine',
+            'hypervel/database',
             'hypervel/http',
             'hypervel/server',
             'symfony/http-foundation',

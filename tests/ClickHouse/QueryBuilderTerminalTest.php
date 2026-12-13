@@ -9,6 +9,7 @@ use Hypervel\ClickHouse\Query\Builder;
 use Hypervel\ClickHouse\Query\Grammar;
 use Hypervel\ClickHouse\Query\QueryOptions;
 use Hypervel\ClickHouse\Query\Result;
+use Hypervel\Database\Query\Expression;
 use Hypervel\Database\Query\Processors\Processor;
 use Hypervel\Support\Collection;
 use Hypervel\Tests\TestCase;
@@ -109,6 +110,21 @@ class QueryBuilderTerminalTest extends TestCase
 
         $this->assertSame(0, $builder->insertOrIgnore([]));
         $this->assertTrue($builder->insertOrIgnoreReturning([])->isEmpty());
+    }
+
+    public function testExpressionInsertsBindTheValuesOfEveryRowInOrder(): void
+    {
+        $builder = $this->builder()->from('events');
+        $builder->connection->expects('insertResult')->with(
+            'insert into `events` (`created_at`, `id`, `name`) values (now(), ?, ?), (now(), ?, ?)',
+            [1, 'first', 2, 'second'],
+            QueryOptions::make(),
+        )->returns(new Result(new Collection, [], 'insert'));
+
+        $this->assertTrue($builder->insert([
+            ['id' => 1, 'name' => 'first', 'created_at' => new Expression('now()')],
+            ['name' => 'second', 'created_at' => new Expression('now()'), 'id' => 2],
+        ]));
     }
 
     /**

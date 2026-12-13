@@ -331,4 +331,53 @@ class DatabaseConnectionLeaseLifecycleTest extends TestCase
             $pools->purgeAll();
         }
     }
+
+    public function testReleaseListenerPurgingAndReplacingSameConnectionKeepsReplacementLookupAndLease(): void
+    {
+        $resolver = $this->app->make('db.resolver');
+        $pools = $this->app->make(PoolManager::class);
+        $connection = DB::connection('leases');
+        $connection->selectOne('select 1');
+        $previousPool = $pools->pool('leases');
+        $replacement = null;
+        $replaced = false;
+
+        Event::listen(ConnectionReleasing::class, static function () use (&$replacement, &$replaced): void {
+            if ($replaced) {
+                return;
+            }
+
+            $replaced = true;
+            DB::purge('leases');
+            $replacement = DB::connection('leases');
+            $replacement->selectOne('select 2');
+        });
+
+        try {
+            $resolver->releaseConnections();
+
+            $this->assertNotNull($replacement);
+            $this->assertNotSame($connection, $replacement);
+            $this->assertSame($replacement, $resolver->getHeldConnection('leases'));
+            $this->assertSame($replacement, DB::connection('leases'));
+
+            $replacementPool = $pools->pool('leases');
+            $this->assertSame(1, $replacementPool->getBorrowedCount());
+
+            DB::releaseIdleConnections();
+
+            $this->assertSame(0, $replacementPool->getBorrowedCount());
+            $this->assertSame(1, $replacementPool->getIdleCount());
+
+            $resolver->releaseConnections();
+
+            $this->assertNull($resolver->getHeldConnection('leases'));
+            $this->assertSame(0, $replacementPool->getBorrowedCount());
+            $this->assertSame(1, $replacementPool->getIdleCount());
+            $this->assertTrue($previousPool->isClosed());
+        } finally {
+            $resolver->discardConnections();
+            $pools->purgeAll();
+        }
+    }
 }

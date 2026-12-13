@@ -16,6 +16,7 @@ use Hypervel\ClickHouse\Client\ValueDecoder;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Pool\ConnectionLease;
+use Hypervel\Database\Pool\ConnectionLeaseState;
 use Hypervel\Database\StreamClosedException;
 use Hypervel\Engine\Channel;
 use Hypervel\Engine\Coroutine as EngineCoroutine;
@@ -294,7 +295,9 @@ class ChunkStreamTest extends TestCase
         }
         $close = static function (bool $failRelease = false) use ($stream, $outcome, $lease): void {
             if ($failRelease) {
-                CoroutineContext::set('test.clickhouse.release', $lease);
+                $leaseState = new ConnectionLeaseState;
+                $leaseState->leases['clickhouse'] = $lease;
+                CoroutineContext::set(ConnectionLeaseState::CONTEXT_KEY, $leaseState);
             }
             try {
                 $stream->close();

@@ -12,6 +12,7 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Engine\Http\V2\ClientFactoryInterface;
 use Hypervel\Contracts\Engine\Http\V2\ClientInterface;
 use Hypervel\Database\Pool\ConnectionLease;
+use Hypervel\Database\Pool\ConnectionLeaseState;
 use Hypervel\Engine\Http\V2\Response;
 use Hypervel\Grpc\Client\BaseClient;
 use Hypervel\Grpc\Client\BidiStreamingCall;
@@ -332,7 +333,9 @@ class BaseClientTest extends TestCase
         $failure = $cleanupThrows ? new RuntimeException('Release cleanup failed.', previous: $cancellation) : $cancellation;
         $lease = Double::for(ConnectionLease::class)->strict();
         $lease->expects('releaseIfIdle')->throws($failure);
-        CoroutineContext::set('__grpc.test.connection_lease', $lease);
+        $leaseState = new ConnectionLeaseState;
+        $leaseState->leases['grpc'] = $lease;
+        CoroutineContext::set(ConnectionLeaseState::CONTEXT_KEY, $leaseState);
 
         try {
             $client->unary('/testing.Service/Unary', new StringValue, [StringValue::class, 'decode']);
@@ -340,7 +343,7 @@ class BaseClientTest extends TestCase
         } catch (Throwable $exception) {
             $this->assertSame($failure, $exception);
         } finally {
-            CoroutineContext::forget('__grpc.test.connection_lease');
+            CoroutineContext::forget(ConnectionLeaseState::CONTEXT_KEY);
         }
 
         $this->assertInstanceOf(GrpcOperationResult::class, $finishedResult);

@@ -9,6 +9,7 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Pool\ConnectionLease;
+use Hypervel\Database\Pool\ConnectionLeaseState;
 use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Engine\Channel;
 use Hypervel\Engine\Coroutine as EngineCoroutine;
@@ -207,7 +208,9 @@ class ConcurrentImportConnectionTest extends TestCase
             &$childCompleted,
             &$observed,
         ): void {
-            CoroutineContext::set('test.import.lease', $lease);
+            $leaseState = new ConnectionLeaseState;
+            $leaseState->leases['import'] = $lease;
+            CoroutineContext::set(ConnectionLeaseState::CONTEXT_KEY, $leaseState);
             $runner = new ConcurrentImportRunner(1);
             $runner->create(static function () use ($childBlocker, &$childCompleted): void {
                 $childBlocker->pop();
@@ -218,7 +221,7 @@ class ConcurrentImportConnectionTest extends TestCase
             } catch (RuntimeException $exception) {
                 $observed = $exception;
             } finally {
-                CoroutineContext::forget('test.import.lease');
+                CoroutineContext::forget(ConnectionLeaseState::CONTEXT_KEY);
                 $parentFinished->push(true);
             }
         });

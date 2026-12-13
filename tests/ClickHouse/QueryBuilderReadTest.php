@@ -342,6 +342,12 @@ class FetchScopeReadBuilder extends Builder
      */
     public function cursorWithoutFetchUsing(): LazyCollection
     {
-        return $this->withoutFetchUsing(fn (): LazyCollection => $this->cursor());
+        $this->fetchUsingOverride = [];
+
+        try {
+            return $this->cursor();
+        } finally {
+            $this->fetchUsingOverride = null;
+        }
     }
 }

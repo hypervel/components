@@ -6,18 +6,25 @@ namespace Hypervel\Tests\Database;
 
 use Hypervel\Database\BinaryParameter;
 use Hypervel\Database\Connection;
+use Hypervel\Database\MySqlConnection;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Database\Query\Expression;
 use Hypervel\Database\Query\Grammars\Grammar;
 use Hypervel\Database\Query\Grammars\MySqlGrammar;
+use Hypervel\Database\Query\Grammars\PostgresGrammar;
+use Hypervel\Database\Query\Grammars\SQLiteGrammar;
+use Hypervel\Database\Query\Processors\Processor;
 use Hypervel\Database\SQLiteConnection;
+use Hypervel\Support\Str;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JsonException;
 use PDO;
 use ReflectionClass;
+use Stringable;
+use TypeError;
 
 use function array_fill;
 use function count;
@@ -219,5 +226,206 @@ class DatabaseQueryGrammarTest extends TestCase
         );
 
         $this->assertSame(implode(', ', $bindings), $sql);
+    }
+
+    public function testRawSqlBindingSubstitutionCopiesTheTextAroundItsMarks(): void
+    {
+        $connection = Double::for(Connection::class)->strict();
+        $connection->allows('escape')->resolves(static fn (string $value, bool $binary): string => "<{$value}>");
+        $grammar = new Grammar($connection);
+
+        $queries = [
+            'select 1' => 'select 1',
+            '?' => '<a>',
+            'select ? from dual' => 'select <a> from dual',
+            // A backslash that escapes nothing is copied, at the end of the query too.
+            "select 'a\\b', ?\\" => "select 'a\\b', <a>\\",
+            "select 'it''s ?', ?, '\\'?'" => "select 'it''s ?', <a>, '\\'?'",
+            'select ??, ?' => 'select ??, <a>',
+            "select ?, '" => "select <a>, '",
+        ];
+
+        foreach ($queries as $sql => $expected) {
+            $this->assertSame($expected, $grammar->substituteBindingsIntoRawSql($sql, ['a']), $sql);
+        }
+    }
+
+    public function testPlainUpdateColumnsCompileTheSameThroughAGrammarThatGroupsThem(): void
+    {
+        $connection = Double::for(Connection::class)->strict();
+        $connection->allows('getTablePrefix')->returns('');
+
+        $columns = ['name' => 'Taylor', 'options' => ['a' => 1], 'votes' => new Expression('(select 30)')];
+        $values = ['name' => 'Taylor', 'options' => ['a' => 1], 'votes' => fn () => [30]];
+
+        // The stock grammars skip the grouping for plain column names. MySQL groups for a joined update only.
+        $grammars = [
+            [new PostgresGrammar($connection), new class($connection) extends PostgresGrammar {
+                use GroupsEveryUpdateColumn;
+            }, false],
+            [new SQLiteGrammar($connection), new class($connection) extends SQLiteGrammar {
+                use GroupsEveryUpdateColumn;
+            }, false],
+            [new MySqlGrammar($connection), new class($connection) extends MySqlGrammar {
+                use GroupsEveryUpdateColumn;
+            }, true],
+        ];
+
+        foreach ($grammars as [$stock, $grouping, $joined]) {
+            $query = (new Builder($connection, $stock, Double::for(Processor::class)->strict()))->from('users')->where('id', 1);
+            $prepare = 'prepareBindingsForUpdate';
+
+            if ($joined) {
+                $query->join('contacts', 'users.id', '=', 'contacts.user_id');
+                $prepare = 'prepareBindingsForUpdateWithJoins';
+            }
+
+            $this->assertSame($grouping->compileUpdate($query, $columns), $stock->compileUpdate($query, $columns), $stock::class);
+            $this->assertSame(
+                $grouping->{$prepare}($query->getRawBindings(), $values),
+                $stock->{$prepare}($query->getRawBindings(), $values),
+                $stock::class
+            );
+            $this->assertSame(2, $grouping->grouped, $stock::class);
+        }
+    }
+
+    public function testColumnizeWrapsStringableColumnsPreservesStringableExpressionsAndRejectsNull(): void
+    {
+        $connection = Double::for(Connection::class)->strict();
+        $connection->allows('getTablePrefix')->returns('');
+        $grammar = new Grammar($connection);
+
+        $stringableExpression = new class('count(*)') extends Expression implements Stringable {
+            /**
+             * Return a string representation that would differ if coerced instead of treated as an expression.
+             */
+            public function __toString(): string
+            {
+                return 'coerced_name';
+            }
+        };
+
+        $this->assertSame('"name", "2024", count(*)', $grammar->columnize([Str::of('name'), 2024, $stringableExpression]));
+
+        $this->expectException(TypeError::class);
+        $grammar->columnize([null]);
+    }
+
+    public function testGroupedJsonUpdateWithNumericColumnNameCompilesAcrossGrammars(): void
+    {
+        $connection = Double::for(Connection::class)->strict();
+        $connection->allows('getTablePrefix')->returns('');
+
+        $mysqlConnection = Double::for(MySqlConnection::class)->strict();
+        $mysqlConnection->allows('getTablePrefix')->returns('');
+        $mysqlConnection->allows('usesBackslashEscapes')->returns(true);
+
+        $cases = [
+            [
+                $connection,
+                new SQLiteGrammar($connection),
+                false,
+                'update "users" set "123" = json_set(ifnull("123", json(\'{}\')), \'$."a"\', json(?))',
+            ],
+            [
+                $connection,
+                new PostgresGrammar($connection),
+                false,
+                'update "users" set "123" = jsonb_set("123"::jsonb, \'{"a"}\', ?)',
+            ],
+            [
+                $mysqlConnection,
+                new MySqlGrammar($mysqlConnection),
+                true,
+                'update `users` inner join `contacts` on `users`.`id` = `contacts`.`user_id` set `123` = json_set(`123`, \'$."a"\', ?)',
+            ],
+        ];
+
+        foreach ($cases as [$caseConnection, $grammar, $joined, $expected]) {
+            $query = (new Builder($caseConnection, $grammar, Double::for(Processor::class)->strict()))->from('users');
+
+            if ($joined) {
+                $query->join('contacts', 'users.id', '=', 'contacts.user_id');
+            }
+
+            $this->assertSame($expected, $grammar->compileUpdate($query, ['123->a' => 1]), $grammar::class);
+        }
+    }
+
+    public function testParameterizeUsesOnePlaceholderPerBoundValue(): void
+    {
+        $grammar = new Grammar(Double::for(Connection::class)->strict());
+
+        $this->assertSame('', $grammar->parameterize([]));
+        $this->assertSame('?', $grammar->parameterize([1]));
+        $this->assertSame('?, ?, ?', $grammar->parameterize([1, 'two', null]));
+        $this->assertSame('?, now(), ?', $grammar->parameterize([1, new Expression('now()'), 3]));
+    }
+
+    public function testParameterizeAsksAGrammarThatCustomizesItsParameters(): void
+    {
+        $connection = Double::for(Connection::class)->strict();
+
+        $named = new class($connection) extends Grammar {
+            /**
+             * Get the appropriate query parameter place-holder for a value.
+             */
+            public function parameter(mixed $value): string|int|float
+            {
+                return ':value';
+            }
+        };
+
+        $counting = new class($connection) extends Grammar {
+            public int $asked = 0;
+
+            /**
+             * Determine if the given value is a raw expression.
+             */
+            public function isExpression(mixed $value): bool
+            {
+                ++$this->asked;
+
+                return parent::isExpression($value);
+            }
+        };
+
+        $this->assertSame(':value, :value', $named->parameterize([1, 2]));
+        $this->assertSame('?, ?, ?', $counting->parameterize([1, 2, 3]));
+        $this->assertSame(3, $counting->asked);
+    }
+
+    public function testLeadingBooleanIsRemovedInAnyCase(): void
+    {
+        $connection = Double::for(Connection::class)->strict();
+        $connection->allows('getTablePrefix')->returns('');
+        $grammar = new Grammar($connection);
+        $builder = new Builder($connection, $grammar, Double::for(Processor::class)->strict());
+
+        $builder->from('users')->where('id', '=', 1, 'AND')->where('name', '=', 'a', 'OR');
+
+        $this->assertSame('select * from "users" where "id" = ? OR "name" = ?', $builder->toSql());
+    }
+}
+
+trait GroupsEveryUpdateColumn
+{
+    public int $grouped = 0;
+
+    /**
+     * Group update values by column in order of first appearance.
+     */
+    protected function groupJsonColumnsForUpdate(array $values): ?array
+    {
+        ++$this->grouped;
+
+        $groups = [];
+
+        foreach ($values as $key => $value) {
+            $groups[$key][$key] = $value;
+        }
+
+        return $groups;
     }
 }

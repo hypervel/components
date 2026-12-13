@@ -497,6 +497,18 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertFalse($model->isClean(['foo', 'bar']));
     }
 
+    public function testANullAttributeListAsksAboutEveryAttribute(): void
+    {
+        $model = new ModelStub(['foo' => '1', 'bar' => 2]);
+        $model->syncOriginal();
+        $model->bar = 20;
+        $model->syncChanges();
+
+        $this->assertTrue($model->isDirty(null));
+        $this->assertFalse($model->isClean(null));
+        $this->assertTrue($model->wasChanged(null));
+    }
+
     public function testCleanWhenFloatUpdateAttribute(): void
     {
         // test is equivalent
@@ -1564,6 +1576,20 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertArrayNotHasKey('age', $array);
         $this->assertArrayNotHasKey('address', $array);
         $this->assertArrayHasKey('id', $array);
+    }
+
+    public function testMakingNoAttributesHiddenOrVisibleKeepsTheListsOfNames(): void
+    {
+        $model = new ModelStub(['name' => 'foo', 'age' => 'bar']);
+        $model->setHidden(['age']);
+        $model->setVisible(['name', 'age']);
+
+        $model->makeHidden(null);
+        $this->assertSame(['age'], $model->getHidden());
+
+        $model->makeVisible(null);
+        $this->assertSame(['name', 'age'], $model->getVisible());
+        $this->assertSame(['name' => 'foo'], $model->toArray());
     }
 
     public function testDynamicVisible(): void
@@ -4781,6 +4807,19 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertNull($model->getAttribute(''));
     }
 
+    public function testAnEmptyAttributeNameIsNeverRead(): void
+    {
+        $model = new class extends Model {};
+        $model->setRawAttributes(['' => 'stored']);
+        $model->exists = true;
+
+        $this->assertNull($model->getAttribute(''));
+
+        Model::preventAccessingMissingAttributes();
+
+        $this->assertNull($model->getAttribute(''));
+    }
+
     public function testModelToJsonSucceedsWithPriorErrors(): void
     {
         $user = new ModelStub(['name' => 'Mateus']);
@@ -4937,6 +4976,8 @@ class DatabaseEloquentModelTest extends TestCase
         for ($i = 0; $i < $limit; ++$i) {
             $model->hasAttributeGetMutator("report_{$i}");
             $model->hasAttributeSetMutator("report_{$i}");
+            $model->setAttribute("report_{$i}", $i);
+            $model->getAttribute("report_{$i}");
         }
 
         $this->assertCount($limit, $this->attributeMethodNames(AttributeLookupTestModel::class));
@@ -4949,7 +4990,7 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertArrayHasKey('report_' . ($limit - 1), $names);
         $this->assertArrayHasKey('email', $names);
 
-        foreach (['attributeMutatorCache', 'getAttributeMutatorCache', 'setAttributeMutatorCache'] as $property) {
+        foreach (['attributeMutatorCache', 'getAttributeMutatorCache', 'setAttributeMutatorCache', 'directAttributes', 'directWrites'] as $property) {
             $results = (new ReflectionProperty(Model::class, $property))->getValue()[AttributeLookupTestModel::class];
 
             $this->assertArrayNotHasKey('report_0', $results);

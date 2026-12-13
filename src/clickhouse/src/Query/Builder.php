@@ -44,6 +44,7 @@ use function is_array;
 use function is_finite;
 use function is_int;
 use function is_null;
+use function is_object;
 use function is_string;
 use function ksort;
 use function strtolower;
@@ -256,14 +257,19 @@ class Builder extends BaseBuilder implements Transient
      */
     public function result(ExpressionContract|array|string $columns = ['*']): Result
     {
-        $result = $this->onceWithColumns(Arr::wrap($columns), function (): Result {
+        $original = $this->columns;
+        $this->columns ??= Arr::wrap($columns);
+
+        try {
             $this->applyBeforeQueryCallbacks();
             $query = $this->prepareForSelect();
 
-            return $query->runSelectResult()->mapRows(fn (Collection $rows): Collection => new Collection(
+            $result = $query->runSelectResult()->mapRows(fn (Collection $rows): Collection => new Collection(
                 $query->processor->processSelect($query, $rows->all()),
             ));
-        });
+        } finally {
+            $this->columns = $original;
+        }
 
         return $result->mapRows(fn (Collection $rows): Collection => $this->applyAfterQueryCallbacks(
             isset($this->groupLimit) ? $this->withoutGroupLimitKeys($rows) : $rows,
@@ -310,14 +316,19 @@ class Builder extends BaseBuilder implements Transient
      */
     public function streamFormat(string $format, ExpressionContract|array|string $columns = ['*']): RawStream
     {
-        return $this->onceWithColumns(Arr::wrap($columns), function () use ($format): RawStream {
+        $original = $this->columns;
+        $this->columns ??= Arr::wrap($columns);
+
+        try {
             $this->applyBeforeQueryCallbacks();
             $query = $this->prepareForSelect();
             $sql = $query->toSql();
             $connection = $query->getConnection();
 
             return $connection->streamFormat($sql, $format, $query->getBindings(), ! $query->useWritePdo, $query->getQueryOptions());
-        });
+        } finally {
+            $this->columns = $original;
+        }
     }
 
     /**
@@ -438,8 +449,8 @@ class Builder extends BaseBuilder implements Transient
     protected function isolateKeysetSelect(bool $limitSelectsRows): void
     {
         $aggregate = $this->aggregate;
-        $inner = $this->cloneWithout(['aggregate', 'unions', 'unionOrders', 'unionLimit', 'unionOffset', 'unionInterpolations', 'timeout'])
-            ->cloneWithoutBindings(['union', 'unionOrder', 'unionInterpolate']);
+        $inner = $this->cloneWithout(['aggregate', 'unions', 'unionOrders', 'unionLimit', 'unionOffset', 'unionInterpolations', 'timeout']);
+        $inner->bindings['union'] = $inner->bindings['unionOrder'] = $inner->bindings['unionInterpolate'] = [];
         $inner->options = QueryOptions::make();
         $inner->columns ??= ['*'];
         $limit = $this->limit;
@@ -507,8 +518,10 @@ class Builder extends BaseBuilder implements Transient
                 ->get()->all();
         }
 
-        return $this->cloneWithout(['columns', 'orders', 'limit', 'offset'])
-            ->cloneWithoutBindings(['select', 'order'])
+        $clone = $this->cloneWithout(['columns', 'orders', 'limit', 'offset']);
+        $clone->bindings['select'] = $clone->bindings['order'] = [];
+
+        return $clone
             ->queryId(null)->onProgress(null)
             ->setAggregate('count', $this->withoutSelectAliases($columns))
             ->get()->all();
@@ -717,16 +730,21 @@ class Builder extends BaseBuilder implements Transient
             foreach ($row as $value) {
                 if ($value instanceof ExpressionContract) {
                     $expectedColumns = array_keys(array_first($values));
+                    $bindings = [];
 
-                    foreach ($values as $candidate) {
-                        if (array_keys($candidate) !== $expectedColumns) {
+                    foreach ($values as $record) {
+                        if (array_keys($record) !== $expectedColumns) {
                             throw new InvalidArgumentException('Every insert row must contain exactly the same column keys.');
+                        }
+
+                        foreach ($record as $binding) {
+                            $bindings[] = $binding;
                         }
                     }
 
                     $connection->insertResult(
                         $this->grammar->compileInsert($this, $values),
-                        $this->cleanBindings(Arr::flatten($values, 1)),
+                        $this->cleanBindings($bindings),
                         $this->getQueryOptions(),
                     );
 
@@ -824,14 +842,14 @@ class Builder extends BaseBuilder implements Transient
     public function update(array $values): int
     {
         $this->applyBeforeQueryCallbacks();
-        $values = $this->prepareUpdateValues($values);
+        [$columns, $bindings] = $this->prepareUpdateValues($values);
 
-        $sql = $this->grammar->compileUpdate($this, $values->map(fn ($value) => $value['value'])->all());
+        $sql = $this->grammar->compileUpdate($this, $columns);
         $connection = $this->getConnection();
 
         $connection->statementResult(
             $sql,
-            $this->cleanBindings($this->grammar->prepareBindingsForUpdate($this->bindings, $values->map(fn ($value) => $value['bindings'])->all())),
+            $this->cleanBindings($this->grammar->prepareBindingsForUpdate($this->bindings, $bindings)),
             $this->getQueryOptions()->settings(Connection::DDL_COMPLETION_SETTINGS + ['update_sequential_consistency' => 1]),
         );
 
@@ -845,11 +863,11 @@ class Builder extends BaseBuilder implements Transient
     public function updateMutation(array $values, MutationSync $sync = MutationSync::AllReplicas): MutationResult
     {
         $this->applyBeforeQueryCallbacks();
-        $values = $this->prepareUpdateValues($values);
+        [$columns, $bindings] = $this->prepareUpdateValues($values);
 
         return $this->runMutation(
-            $this->grammar->compileUpdateMutation($this, $values->map(fn ($value) => $value['value'])->all()),
-            $this->grammar->prepareBindingsForMutation($this, $values->map(fn ($value) => $value['bindings'])->all()),
+            $this->grammar->compileUpdateMutation($this, $columns),
+            $this->grammar->prepareBindingsForMutation($this, $bindings),
             $sync,
         );
     }
@@ -857,25 +875,32 @@ class Builder extends BaseBuilder implements Transient
     /**
      * Normalize update operands while retaining subquery binding lists.
      *
-     * @return Collection<array-key, array{value: mixed, bindings: mixed}>
+     * @return array{array<array-key, mixed>, array<array-key, mixed>} The values to compile, then their bindings
      */
-    protected function prepareUpdateValues(array $values): Collection
+    protected function prepareUpdateValues(array $values): array
     {
-        return (new Collection($values))->map(function ($value) {
-            if (! $value instanceof BaseBuilder
-                && ! $value instanceof EloquentBuilder
-                && ! $value instanceof Relation) {
-                return ['value' => $value, 'bindings' => match (true) {
+        $columns = [];
+        $bindings = [];
+
+        foreach ($values as $key => $value) {
+            if (! is_object($value)) {
+                $columns[$key] = $bindings[$key] = $value;
+            } elseif ($value instanceof BaseBuilder || $value instanceof EloquentBuilder || $value instanceof Relation) {
+                [$query, $subBindings] = $this->parseSub($value);
+
+                $columns[$key] = new Expression("({$query})");
+                $bindings[$key] = fn (): array => $subBindings;
+            } else {
+                $columns[$key] = $value;
+                $bindings[$key] = match (true) {
                     $value instanceof Collection => $value->all(),
                     $value instanceof UnitEnum => enum_value($value),
                     default => $value,
-                }];
+                };
             }
+        }
 
-            [$query, $bindings] = $this->parseSub($value);
-
-            return ['value' => new Expression("({$query})"), 'bindings' => fn () => $bindings];
-        });
+        return [$columns, $bindings];
     }
 
     /**

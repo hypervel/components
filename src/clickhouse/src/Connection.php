@@ -53,7 +53,6 @@ use Hypervel\Database\QueryException as BaseQueryException;
 use Hypervel\Database\Schema\Grammars\Grammar as BaseSchemaGrammar;
 use Hypervel\Database\StreamClosedException;
 use Hypervel\Filesystem\Filesystem;
-use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
@@ -397,7 +396,14 @@ class Connection extends BaseConnection implements LeasableConnection
             throw new InvalidArgumentException('Row uploads cannot include external tables. Use externalTable(...)->insertUsing(...) instead.');
         }
 
-        $originalBindings = Arr::flatten($rows, 1);
+        $originalBindings = [];
+
+        foreach ($rows as $row) {
+            foreach ($row as $value) {
+                $originalBindings[] = $value;
+            }
+        }
+
         $context = new StreamContext(new Response($options->queryId ?? (string) Str::uuid7()));
         $completed = null;
         $this->run($sql, $originalBindings, function (string $sql, array $bindings) use ($rows, $columns, $originalBindings, $context, $options, &$completed): bool {

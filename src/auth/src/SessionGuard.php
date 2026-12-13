@@ -93,6 +93,11 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
     private readonly string $missingUserContextKey;
 
     /**
+     * The coroutine context key for the logged-out flag.
+     */
+    private readonly string $loggedOutContextKey;
+
+    /**
      * Create a new authentication guard.
      *
      * @param string $name The name of the guard. Typically "web".
@@ -121,6 +126,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
         $this->hashedRecallerName = 'remember_' . $this->name . '_' . $classHash;
         $this->userContextKey = $this->contextKey('user');
         $this->missingUserContextKey = $this->contextKey('missing_user');
+        $this->loggedOutContextKey = $this->contextKey('loggedOut');
     }
 
     /**
@@ -131,7 +137,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
      */
     public function user(): ?AuthenticatableContract
     {
-        if ($this->getContextState('loggedOut', false)) {
+        if (CoroutineContext::get($this->loggedOutContextKey, false)) {
             return null;
         }
 
@@ -241,12 +247,12 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
      */
     public function id(): int|string|null
     {
-        if ($this->getContextState('loggedOut', false)) {
+        if (CoroutineContext::get($this->loggedOutContextKey, false)) {
             return null;
         }
 
-        return $this->user()
-            ? $this->user()->getAuthIdentifier()
+        return ($user = $this->user())
+            ? $user->getAuthIdentifier()
             : $this->session->get($this->getName());
     }
 
@@ -532,7 +538,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
 
         // Login listeners may read the new user; setUser() still fires Authenticated after Login.
         CoroutineContext::set($this->userContextKey, $user);
-        $this->setContextState('loggedOut', false);
+        CoroutineContext::set($this->loggedOutContextKey, false);
         // An explicit login in a recalled session is fresh authentication for Login listeners.
         $this->setContextState('viaRemember', false);
 
@@ -626,7 +632,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
         // being signed into this application and should not be available here.
         $this->forgetUser();
 
-        $this->setContextState('loggedOut', true);
+        CoroutineContext::set($this->loggedOutContextKey, true);
     }
 
     /**
@@ -650,7 +656,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
         // being signed into this application and should not be available here.
         $this->forgetUser();
 
-        $this->setContextState('loggedOut', true);
+        CoroutineContext::set($this->loggedOutContextKey, true);
     }
 
     /**
@@ -936,7 +942,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
     {
         CoroutineContext::set($this->userContextKey, $user);
 
-        $this->setContextState('loggedOut', false);
+        CoroutineContext::set($this->loggedOutContextKey, false);
 
         $this->fireAuthenticatedEvent($user);
 
@@ -968,7 +974,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
     {
         return [
             $this->userContextKey,
-            $this->contextKey('loggedOut'),
+            $this->loggedOutContextKey,
         ];
     }
 
@@ -994,7 +1000,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
     /**
      * Get a per-request state value from Context.
      */
-    protected function getContextState(string $key, mixed $default = null): mixed
+    final protected function getContextState(string $key, mixed $default = null): mixed
     {
         return CoroutineContext::get($this->contextKey($key), $default);
     }
@@ -1002,7 +1008,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
     /**
      * Set a per-request state value in Context.
      */
-    protected function setContextState(string $key, mixed $value): void
+    final protected function setContextState(string $key, mixed $value): void
     {
         CoroutineContext::set($this->contextKey($key), $value);
     }

@@ -457,14 +457,16 @@ class Gate implements GateContract
         // After calling the authorization callback, we will call the "after" callbacks
         // that are registered with the Gate, which allows a developer to do logging
         // if that is required for this application. Then we'll return the result.
-        return tap($this->callAfterCallbacks(
+        $result = $this->callAfterCallbacks(
             $user,
             $ability,
             $arguments,
             $result
-        ), function ($result) use ($user, $ability, $arguments) {
-            $this->dispatchGateEvaluatedEvent($user, $ability, $arguments, $result);
-        });
+        );
+
+        $this->dispatchGateEvaluatedEvent($user, $ability, $arguments, $result);
+
+        return $result;
     }
 
     /**
@@ -560,9 +562,26 @@ class Gate implements GateContract
      */
     protected function callAuthCallback(mixed $user, string $ability, array $arguments): bool|Response|null
     {
-        $callback = $this->resolveAuthCallback($user, $ability, $arguments);
+        // A subclass may override resolveAuthCallback() or resolvePolicyCallback(), so it is given the
+        // callback they return. The base gate makes the calls that callback would make, with no closure
+        // built per check: keep the two in step.
+        if (static::class !== self::class) {
+            $callback = $this->resolveAuthCallback($user, $ability, $arguments);
 
-        return $callback($user, ...$arguments);
+            return $callback($user, ...$arguments);
+        }
+
+        if (isset($arguments[0])
+            && (is_object($arguments[0]) || is_string($arguments[0]))
+            && ! is_null($policy = $this->getPolicyFor($arguments[0]))
+            && is_callable([$policy, $method = $this->formatAbilityToMethod($ability)])) {
+            return $this->callPolicyBefore($policy, $user, $ability, $arguments)
+                ?? $this->callPolicyMethod($policy, $method, $user, $arguments);
+        }
+
+        $callback = $this->resolveAbilityCallback($user, $ability);
+
+        return $callback === null ? null : $callback($user, ...$arguments);
     }
 
     /**
@@ -638,6 +657,14 @@ class Gate implements GateContract
             return $callback;
         }
 
+        return $this->resolveAbilityCallback($user, $ability) ?? function () {};
+    }
+
+    /**
+     * Resolve the callable defined for the given ability.
+     */
+    private function resolveAbilityCallback(mixed $user, string $ability): ?callable
+    {
         if (isset($this->stringCallbacks[$ability])) {
             [$class, $method] = Str::parseCallback($this->stringCallbacks[$ability]);
 
@@ -651,7 +678,7 @@ class Gate implements GateContract
             return $this->abilities[$ability];
         }
 
-        return function () {};
+        return null;
     }
 
     /**

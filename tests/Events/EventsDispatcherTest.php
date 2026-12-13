@@ -749,6 +749,19 @@ class EventsDispatcherTest extends TestCase
         $this->assertFalse($d->hasListeners('ns.event'));
     }
 
+    public function testHasListenersAsksADispatcherClassWithItsOwnWildcardCheck(): void
+    {
+        $d = new class extends Dispatcher {
+            public function hasWildcardListeners(string $eventName): bool
+            {
+                return $eventName === 'ns.event';
+            }
+        };
+
+        $this->assertTrue($d->hasListeners('ns.event'));
+        $this->assertFalse($d->hasListeners('ns.other'));
+    }
+
     public function testHasListenersChecksEachEventNameIndependently(): void
     {
         $d = new Dispatcher;

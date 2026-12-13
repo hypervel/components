@@ -13,6 +13,7 @@ use function is_null;
 use function preg_match;
 use function preg_quote;
 use function str_starts_with;
+use function stripos;
 use function strpos;
 use function strtok;
 use function strtolower;
@@ -26,7 +27,12 @@ trait InteractsWithContentTypes
      */
     public function isJson(): bool
     {
-        return Str::contains($this->header('CONTENT_TYPE') ?? '', ['/json', '+json'], ignoreCase: true);
+        // Every input read asks this, so the header is searched without Str::contains(), which lowercases
+        // the header and both needles on each call. The needles are ASCII, so the result is the same.
+        $contentType = $this->header('CONTENT_TYPE');
+
+        return $contentType !== null
+            && (stripos($contentType, '/json') !== false || stripos($contentType, '+json') !== false);
     }
 
     /**

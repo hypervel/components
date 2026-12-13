@@ -134,6 +134,20 @@ class HttpJsonResponseTest extends TestCase
         $this->assertSame('bar', $response->getData()->foo);
     }
 
+    public function testContentTypeIsJsonUnlessTheCallerOrACallbackSetsAnother(): void
+    {
+        $this->assertSame('application/json', (new JsonResponse(['foo' => 'bar']))->headers->get('Content-Type'));
+        $this->assertSame(
+            'application/vnd.api+json',
+            (new JsonResponse(['foo' => 'bar'], headers: ['content-type' => 'application/vnd.api+json']))->headers->get('Content-Type')
+        );
+
+        $response = (new JsonResponse(['foo' => 'bar']))->withCallback('handle');
+
+        $this->assertSame('text/javascript', $response->headers->get('Content-Type'));
+        $this->assertSame('application/json', $response->withCallback()->headers->get('Content-Type'));
+    }
+
     #[DataProvider('rawJsonDataProvider')]
     public function testRawJsonRetainsSymfonyConstructorCompatibility(mixed $data): void
     {
