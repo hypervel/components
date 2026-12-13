@@ -31,9 +31,9 @@ class Http2ClientTest extends TestCase
     {
         // Bind without listening so the connection is refused on every Swoole version.
         $socket = new Socket(AF_INET, SOCK_STREAM, 0);
-        $this->assertTrue($socket->bind('127.0.0.1', 0));
 
         try {
+            $this->assertTrue($socket->bind('127.0.0.1', 0));
             $this->expectException(HttpClientException::class);
 
             new Client('127.0.0.1', $socket->getsockname()['port']);
@@ -294,7 +294,8 @@ class Http2ClientTest extends TestCase
         $native->sendStreamIncrement = 4;
         $native->currentStreamId = 3;
         $native->streamOpen = false;
-        $native->errCode = 32;
+        $native->serverLastStreamId = 1;
+        $native->errCode = SWOOLE_ERROR_HTTP2_TOO_MANY_STREAMS;
         $native->errMsg = 'ambiguous concurrent send';
         $client = Http2ClientTestClient::fromNative($native);
 
@@ -375,12 +376,14 @@ class Http2ClientTest extends TestCase
     {
         // Nothing accepts or reads the connection, so the request body fills both socket buffers.
         $server = new Socket(AF_INET, SOCK_STREAM, 0);
-        $this->assertTrue($server->setOption(SOL_SOCKET, SO_RCVBUF, 64 * 1024));
-        $this->assertTrue($server->bind('127.0.0.1', 0));
-        $this->assertTrue($server->listen());
-        $client = new Client('127.0.0.1', $server->getsockname()['port'], settings: ['socket_buffer_size' => 64 * 1024]);
+        $client = null;
 
         try {
+            $this->assertTrue($server->setOption(SOL_SOCKET, SO_RCVBUF, 64 * 1024));
+            $this->assertTrue($server->bind('127.0.0.1', 0));
+            $this->assertTrue($server->listen());
+            $client = new Client('127.0.0.1', $server->getsockname()['port'], settings: ['socket_buffer_size' => 64 * 1024]);
+
             try {
                 $client->send(new Request(method: 'POST', body: str_repeat('a', 1024 * 1024)), 0.1);
                 $this->fail('Expected the stalled send to time out.');
@@ -390,44 +393,29 @@ class Http2ClientTest extends TestCase
 
             $this->assertFalse($client->isConnected());
         } finally {
-            $client->close();
-            $server->close();
+            try {
+                $client?->close();
+            } finally {
+                $server->close();
+            }
         }
     }
 
     public function testReceiveAcknowledgesServerPingsWithTheirPayload(): void
     {
-        $server = new Socket(AF_INET, SOCK_STREAM, 0);
-        $this->assertTrue($server->bind('127.0.0.1', 0));
-        $this->assertTrue($server->listen());
-        $client = new Client('127.0.0.1', $server->getsockname()['port']);
-        $connection = $server->accept(1);
-        $this->assertInstanceOf(Socket::class, $connection);
-
-        try {
+        $this->withLoopbackClient(function (Client $client, Socket $connection): void {
             // An empty SETTINGS frame, then a PING carrying "ABCDEFGH".
             $connection->sendAll("\0\0\0\x04\0\0\0\0\0\0\0\x08\x06\0\0\0\0\0ABCDEFGH");
 
             $this->assertNull($client->recv(0.1));
             $client->close();
             $this->assertStringContainsString("\0\0\x08\x06\x01\0\0\0\0ABCDEFGH", $connection->recvAll(65535, 1));
-        } finally {
-            $client->close();
-            $connection->close();
-            $server->close();
-        }
+        });
     }
 
     public function testReceiveParsesHeaderBlocksSplitAcrossContinuationFrames(): void
     {
-        $server = new Socket(AF_INET, SOCK_STREAM, 0);
-        $this->assertTrue($server->bind('127.0.0.1', 0));
-        $this->assertTrue($server->listen());
-        $client = new Client('127.0.0.1', $server->getsockname()['port']);
-        $connection = $server->accept(1);
-        $this->assertInstanceOf(Socket::class, $connection);
-
-        try {
+        $this->withLoopbackClient(function (Client $client, Socket $connection): void {
             $streamId = $client->send(new Request);
 
             // Servers split header blocks larger than the client's 16 KB max frame size into CONTINUATION frames.
@@ -439,16 +427,12 @@ class Http2ClientTest extends TestCase
             );
 
             $response = $client->recv(1);
-        } finally {
-            $client->close();
-            $connection->close();
-            $server->close();
-        }
 
-        $this->assertNotNull($response);
-        $this->assertSame($streamId, $response->getStreamId());
-        $this->assertSame(200, $response->getStatusCode());
-        $this->assertSame(['x-a' => 'b'], $response->getHeaders());
+            $this->assertNotNull($response);
+            $this->assertSame($streamId, $response->getStreamId());
+            $this->assertSame(200, $response->getStatusCode());
+            $this->assertSame(['x-a' => 'b'], $response->getHeaders());
+        });
     }
 
     public function testExposesNormalizedStreamExistenceAndDrainingState(): void
@@ -473,14 +457,7 @@ class Http2ClientTest extends TestCase
 
     public function testLoopbackPreservesHeaderPresenceOnResetAndGoawayDraining(): void
     {
-        $server = new Socket(AF_INET, SOCK_STREAM, 0);
-        $this->assertTrue($server->bind('127.0.0.1', 0));
-        $this->assertTrue($server->listen());
-        $client = new Client('127.0.0.1', $server->getsockname()['port']);
-        $connection = $server->accept(1);
-        $this->assertInstanceOf(Socket::class, $connection);
-
-        try {
+        $this->withLoopbackClient(function (Client $client, Socket $connection): void {
             $firstStreamId = $client->send(new Request);
             $secondStreamId = $client->send(new Request);
             $thirdStreamId = $client->send(new Request);
@@ -512,11 +489,7 @@ class Http2ClientTest extends TestCase
             $this->assertTrue($client->isConnected());
             $this->assertTrue($client->isDraining());
             $this->assertTrue($client->isStreamOpen($firstStreamId));
-        } finally {
-            $client->close();
-            $connection->close();
-            $server->close();
-        }
+        });
     }
 
     public function testCloseIsVoidAndIdempotent(): void
@@ -580,6 +553,40 @@ class Http2ClientTest extends TestCase
 
         $this->assertCount(4, $factoryMethod->getParameters());
         $this->assertSame('settings', $factoryMethod->getParameters()[3]->getName());
+    }
+
+    /**
+     * Run a callback against a loopback HTTP/2 client and accepted server socket.
+     *
+     * @param callable(Client, Socket): void $callback
+     */
+    private function withLoopbackClient(callable $callback): void
+    {
+        $server = new Socket(AF_INET, SOCK_STREAM, 0);
+        $client = null;
+        $connection = null;
+
+        try {
+            $this->assertTrue($server->bind('127.0.0.1', 0));
+            $this->assertTrue($server->listen());
+            $client = new Client('127.0.0.1', $server->getsockname()['port']);
+            $connection = $server->accept(1);
+            $this->assertInstanceOf(Socket::class, $connection);
+
+            $callback($client, $connection);
+        } finally {
+            try {
+                $client?->close();
+            } finally {
+                try {
+                    if ($connection instanceof Socket) {
+                        $connection->close();
+                    }
+                } finally {
+                    $server->close();
+                }
+            }
+        }
     }
 }
 

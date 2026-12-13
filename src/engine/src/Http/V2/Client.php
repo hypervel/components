@@ -235,35 +235,36 @@ class Client implements ClientInterface
     private function classifySendFailure(?int $beforeStreamId): HttpClientException
     {
         $afterStreamId = $this->nextStreamId();
-        $reservedStreamId = $beforeStreamId !== null && $afterStreamId === $beforeStreamId + 2
-            ? $beforeStreamId
-            : null;
 
-        if ($reservedStreamId === null) {
-            if ($this->isDraining()) {
-                return new Http2StreamException(
-                    Http2StreamFailure::Draining,
-                    $this->client->errMsg ?: 'The HTTP/2 connection is draining.',
-                    $this->client->errCode,
-                );
-            }
+        if ($beforeStreamId !== null && $afterStreamId === $beforeStreamId + 2) {
+            return $this->classifyStreamFailure(
+                $beforeStreamId,
+                'sending the request',
+                'Unable to send the HTTP/2 request.',
+            );
+        }
 
-            if ($this->client->connected && $this->client->errCode === SWOOLE_ERROR_HTTP2_TOO_MANY_STREAMS) {
-                return new Http2StreamException(
-                    Http2StreamFailure::StreamLimitReached,
-                    $this->client->errMsg ?: 'The HTTP/2 peer concurrent stream limit was reached.',
-                    $this->client->errCode,
-                );
-            }
-
+        if ($beforeStreamId === null || $afterStreamId !== $beforeStreamId) {
             return $this->transportException('Unable to send the HTTP/2 request.');
         }
 
-        return $this->classifyStreamFailure(
-            $reservedStreamId,
-            'sending the request',
-            'Unable to send the HTTP/2 request.',
-        );
+        if ($this->isDraining()) {
+            return new Http2StreamException(
+                Http2StreamFailure::Draining,
+                $this->client->errMsg ?: 'The HTTP/2 connection is draining.',
+                $this->client->errCode,
+            );
+        }
+
+        if ($this->client->connected && $this->client->errCode === SWOOLE_ERROR_HTTP2_TOO_MANY_STREAMS) {
+            return new Http2StreamException(
+                Http2StreamFailure::StreamLimitReached,
+                $this->client->errMsg ?: 'The HTTP/2 peer concurrent stream limit was reached.',
+                $this->client->errCode,
+            );
+        }
+
+        return $this->transportException('Unable to send the HTTP/2 request.');
     }
 
     /**
