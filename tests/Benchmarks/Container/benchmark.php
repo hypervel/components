@@ -3,13 +3,17 @@
 
 declare(strict_types=1);
 
+use Hypervel\Container\Attributes\Give;
 use Hypervel\Container\Container;
+use Hypervel\Tests\Benchmarks\Container\Fixtures\AttributedConsumer;
 use Hypervel\Tests\Benchmarks\Container\Fixtures\CallTarget;
 use Hypervel\Tests\Benchmarks\Container\Fixtures\CustomContainer;
 use Hypervel\Tests\Benchmarks\Container\Fixtures\CustomPage;
 use Hypervel\Tests\Benchmarks\Container\Fixtures\Page;
+use Hypervel\Tests\Benchmarks\Container\Fixtures\PageSize;
 use Hypervel\Tests\Benchmarks\Container\Fixtures\PageWithService;
 use Hypervel\Tests\Benchmarks\Container\Fixtures\Service;
+use Hypervel\Tests\Benchmarks\Container\Fixtures\ServiceConsumer;
 use Hypervel\Tests\Benchmarks\Container\Fixtures\ServiceContract;
 use Hypervel\Tests\Benchmarks\MicroBenchmark;
 
@@ -83,6 +87,25 @@ $bound = new Container;
 $bound->bindMethod([CallTarget::class, 'run'], static function (): void {
 });
 
+$builds = new Container;
+$builds->bind(ServiceContract::class, Service::class);
+$builds->bind(ServiceConsumer::class);
+$builds->bind(PageSize::class);
+$builds->instance(Page::class, new Page(...$page));
+$builds->instance(PageWithService::class, new PageWithService($builds->make(Service::class), 50));
+
+$miss = clone $builds;
+$miss->when(CallTarget::class)->needs(Service::class)->give(static fn (): Service => new Service);
+$miss->when(CallTarget::class)->needs('$limit')->give(25);
+
+$hit = clone $builds;
+$hit->when(ServiceConsumer::class)->needs(Service::class)->give(static fn (): Service => new Service);
+$hit->when(PageSize::class)->needs('$limit')->give(25);
+
+$attributes = clone $builds;
+$attributes->afterResolvingAttribute(Give::class, static function (): void {
+});
+
 $call = static fn (Container $container, callable|string $callback): Closure => static function (int $operations) use ($container, $callback): void {
     for ($index = 0; $index < $operations; ++$index) {
         $container->call($callback);
@@ -92,6 +115,12 @@ $call = static fn (Container $container, callable|string $callback): Closure => 
 $make = static fn (Container $container, string $abstract): Closure => static function (int $operations) use ($container, $abstract): void {
     for ($index = 0; $index < $operations; ++$index) {
         $container->make($abstract);
+    }
+};
+
+$build = static fn (Container $container, string $concrete): Closure => static function (int $operations) use ($container, $concrete): void {
+    for ($index = 0; $index < $operations; ++$index) {
+        $container->build($concrete);
     }
 };
 
@@ -126,6 +155,15 @@ MicroBenchmark::run([
     },
     'make-scoped' => $make($container, 'scoped'),
     'make-bound' => $make($container, 'fresh'),
+    'make-bound-class' => $make($builds, ServiceContract::class),
+    'make-bound-three' => $make($builds, ServiceConsumer::class),
+    'make-bound-three-miss' => $make($miss, ServiceConsumer::class),
+    'make-bound-three-hit' => $make($hit, ServiceConsumer::class),
+    'make-bound-default' => $make($builds, PageSize::class),
+    'make-bound-default-miss' => $make($miss, PageSize::class),
+    'make-bound-default-hit' => $make($hit, PageSize::class),
+    'build-attributes' => $build($builds, AttributedConsumer::class),
+    'build-attributes-listener' => $build($attributes, AttributedConsumer::class),
     'make-singleton-with-contextual' => $make($contextual, 'untouched'),
     'make-contextual-target' => $make($contextual, 'service'),
     'make-before-resolving' => $make($watched, 'service'),

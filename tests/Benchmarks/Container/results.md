@@ -223,3 +223,32 @@ First resolution of a singleton selected by `#[Bind]` costs about 0.8 µs more. 
 Each distinct missing name previously left a build recipe and an attribute lookup entry in the worker. Neither survives now. Checking the same missing name again costs about 1.1 µs more, but the first failure is faster. Both comparisons held with the trees swapped.
 
 Five alternating pairs of whole requests had overlapping ranges. The plain request took 66.15 → 65.75 µs and the chirps page 772.16 → 775.97 µs.
+
+## Constructor dependencies and attribute callbacks
+
+A build recipe records whether all constructor parameters have class types and none are variadic or carry attributes. With no overrides, the container resolves those parameters through `resolveClass()` in one loop. Primitive parameters skip the contextual lookup when there are no registrations and the container inherits the standard lookup. Attribute resolvers run directly. Each hook and registered listener still gets a fresh attribute, but checking for an absent `after()` method no longer constructs one.
+
+Compared with `584bca033` using seven alternating process pairs and the settings above. The last seven rows are separate probes. The queue rows resolve `CallQueuedHandler` in Testbench by its own class and by the name stored in a job payload. Rebuilding the recipe includes clearing the container's static recipes with reflection already warm.
+
+| Scenario | Before (ns) | After (ns) | Heap before | Heap after |
+| --- | ---: | ---: | ---: | ---: |
+| `make-bound-class` | 1562.6 (1546.6–1765.0) | 1585.9 (1563.8–1737.3) | 40 | 40 |
+| `make-bound-three` | 1996.1 (1983.3–2036.2) | 1854.0 (1833.2–2141.3) | 312 | 312 |
+| `make-bound-three-miss` | 2708.9 (2659.0–3094.8) | 2510.4 (2466.8–2527.4) | 312 | 312 |
+| `make-bound-three-hit` | 3467.8 (3418.3–3830.8) | 3276.7 (3258.0–3319.9) | 352 | 352 |
+| `make-bound-default` | 1672.2 (1640.6–1714.9) | 1638.8 (1618.3–1950.5) | 272 | 272 |
+| `make-bound-default-miss` | 2058.5 (2015.8–2271.3) | 2067.6 (1992.9–2103.6) | 280 | 280 |
+| `make-bound-default-hit` | 2081.2 (2070.0–2371.1) | 2136.5 (2061.5–2294.6) | 280 | 280 |
+| `build-attributes` | 1882.6 (1872.9–2115.2) | 1561.3 (1543.6–1780.1) | 480 | 272 |
+| `build-attributes-listener` | 2320.0 (2267.9–2550.8) | 1870.7 (1843.2–2166.1) | 480 | 272 |
+| Queue handler, direct | 1977.2 (1938.0–2151.4) | 1839.9 (1814.8–2022.3) | 312 | 312 |
+| Queue handler, payload name | 2806.8 (2753.0–2834.9) | 2622.3 (2550.5–2954.4) | 312 | 312 |
+| Three primitive defaults | 1068.5 (1044.2–1205.5) | 959.3 (939.7–1065.4) | 312 | 312 |
+| Three supplied services | 1624.5 (1606.7–1704.9) | 1641.9 (1604.9–1801.5) | 312 | 312 |
+| Direct build, three services | 1072.4 (1055.0–1182.8) | 960.2 (936.2–1161.7) | 312 | 312 |
+| Three services, custom `resolveClass()` | 2151.1 (2126.9–2203.2) | 2073.8 (2022.6–2135.2) | 312 | 312 |
+| Rebuild recipe and build, three services | 5023.7 (4938.9–5564.4) | 5044.8 (4974.4–5224.8) | 312 | 312 |
+
+With the trees swapped, the three-service build took 1,987 → 1,860 ns. Queue handler resolution took 1,958 → 1,811 ns directly and 2,736 → 2,604 ns by payload name. Three primitive defaults took 1,071 → 954 ns. The single-default results with contextual bindings overlapped in both comparisons.
+
+Five alternating pairs of whole requests had overlapping ranges. The plain request took 65.17 → 64.76 µs and the chirps page 780.15 → 774.72 µs. The page supplies all five arguments to its paginator. Neither warm request exercises the class-only loop.

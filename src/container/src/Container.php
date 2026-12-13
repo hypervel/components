@@ -1979,12 +1979,18 @@ class Container implements ContainerContract
 
         $parameters = [];
         $executionScoped = false;
+        $onlyClassDependencies = true;
         $canDeriveExecutionScope = ! $selfBuilding && ! is_a($concrete, Transient::class, true);
 
         foreach ($constructor->getParameters() as $index => $parameter) {
-            $parameters[$index] = ParameterRecipe::fromParameter($parameter, $concrete);
+            $recipe = ParameterRecipe::fromParameter($parameter, $concrete);
+            $parameters[$index] = $recipe;
 
-            $contextualAttribute = $parameters[$index]->contextualAttribute;
+            if ($recipe->className === null || $recipe->attributes !== [] || $recipe->isVariadic) {
+                $onlyClassDependencies = false;
+            }
+
+            $contextualAttribute = $recipe->contextualAttribute;
 
             if ($canDeriveExecutionScope
                 && ! $executionScoped
@@ -2004,6 +2010,7 @@ class Container implements ContainerContract
             parameters: $parameters,
             executionScoped: $executionScoped,
             selfBuilding: $selfBuilding,
+            onlyClassDependencies: $onlyClassDependencies,
         );
     }
 
@@ -2105,7 +2112,7 @@ class Container implements ContainerContract
             $resolutionState->buildStack[] = spl_object_id($concrete);
 
             try {
-                return $concrete($this, array_last($resolutionState->parameterOverrides) ?: []);
+                return $concrete($this, array_last($resolutionState->parameterOverrides) ?? []);
             } finally {
                 array_pop($resolutionState->buildStack);
             }
@@ -2239,7 +2246,15 @@ class Container implements ContainerContract
         ContainerResolutionState $resolutionState,
     ): array {
         $results = [];
-        $parameterOverrides = array_last($resolutionState->parameterOverrides) ?: [];
+        $parameterOverrides = array_last($resolutionState->parameterOverrides) ?? [];
+
+        if ($recipe->onlyClassDependencies && $parameterOverrides === []) {
+            foreach ($recipe->parameters as $paramRecipe) {
+                $results[] = $this->resolveClass($paramRecipe);
+            }
+
+            return $results;
+        }
 
         foreach ($recipe->parameters as $paramRecipe) {
             // If the dependency has an override for this particular build we will use
@@ -2291,7 +2306,9 @@ class Container implements ContainerContract
      */
     protected function resolvePrimitive(ParameterRecipe $param): mixed
     {
-        if (! is_null($concrete = $this->getContextualConcrete('$' . $param->name))) {
+        if (($this->contextual !== [] || $this->usesDefaultResolution !== true)
+            && ! is_null($concrete = $this->getContextualConcrete('$' . $param->name))
+        ) {
             return Util::unwrapIfClosure($concrete, $this);
         }
 
@@ -2371,15 +2388,15 @@ class Container implements ContainerContract
 
         $instance = $attribute->newInstance();
 
-        if (is_null($handler) && method_exists($instance, 'resolve')) {
-            $handler = $instance->resolve(...);
+        if ($handler !== null) {
+            return $handler($instance, $this, $parameter);
         }
 
-        if (is_null($handler)) {
+        if (! method_exists($instance, 'resolve')) {
             throw new BindingResolutionException("Contextual binding attribute [{$attribute->getName()}] has no registered handler.");
         }
 
-        return $handler($instance, $this, $parameter);
+        return $instance->resolve($instance, $this, $parameter);
     }
 
     /**
@@ -2613,12 +2630,9 @@ class Container implements ContainerContract
         foreach ($attributes as $attribute) {
             $attributeName = $attribute->getName();
 
-            if (is_a($attributeName, ContextualAttribute::class, true)) {
+            if (is_a($attributeName, ContextualAttribute::class, true) && method_exists($attributeName, 'after')) {
                 $instance = $attribute->newInstance();
-
-                if (method_exists($instance, 'after')) {
-                    $instance->after($instance, $object, $this);
-                }
+                $instance->after($instance, $object, $this);
             }
 
             foreach ($this->afterResolvingAttributeCallbacks as $type => $callbacks) {

@@ -26,6 +26,10 @@ Each scenario is a tight loop over one call on a prepared container. The scenari
 | `make-auto-singleton` | A resolved class with no binding |
 | `make-scoped` | A `scoped()` binding, which is read from coroutine context on every call |
 | `make-bound` | A `bind()` binding, which is built on every call |
+| `make-bound-class` | A contract bound to a concrete class that is also resolved directly as an auto-singleton |
+| `make-bound-three`, `make-bound-three-miss`, `make-bound-three-hit` | A bound class with three service dependencies. The first service has no contextual binding, a binding for another consumer or a binding for this consumer |
+| `make-bound-default`, `make-bound-default-miss`, `make-bound-default-hit` | A bound class with an integer default, with the same three contextual binding cases |
+| `build-attributes`, `build-attributes-listener` | Build a class with `#[Singleton]` and a `#[Give]` parameter, without and with an after-resolving callback for `Give` |
 | `make-singleton-with-contextual` | A resolved singleton in a container that has a contextual binding for another service, as an application with such bindings looks every service up |
 | `make-contextual-target`, `make-before-resolving` | Resolved singletons that still go through the whole lookup on every call: one that a contextual binding replaces for some class, and one in a container with a before-resolving callback |
 | `make-bound-alias` | The `bind()` binding looked up by an alias, as a controller's `Request` parameter asks for the request |

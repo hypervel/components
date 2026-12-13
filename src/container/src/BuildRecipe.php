@@ -24,6 +24,7 @@ readonly class BuildRecipe
         public array $parameters,
         public bool $executionScoped,
         public bool $selfBuilding,
+        public bool $onlyClassDependencies = false,
     ) {
     }
 }

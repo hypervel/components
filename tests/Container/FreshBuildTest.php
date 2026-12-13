@@ -219,6 +219,26 @@ class FreshBuildTest extends TestCase
         $container->when(Consumer::class)->needs(ServiceContract::class)->give(Other::class);
 
         $this->assertInstanceOf(Other::class, $container->make(Consumer::class)->service);
+
+        $override = new Service;
+        $this->assertSame($override, $container->make(Consumer::class, ['service' => $override])->service);
+    }
+
+    public function testPrimitiveLookupHonorsACustomContainerWithoutContextualRegistrations(): void
+    {
+        $container = new class extends CountingContainer {
+            /**
+             * Supply a different page size on each build.
+             */
+            protected function getContextualConcrete(string $abstract): mixed
+            {
+                return $abstract === '$perPage' ? ++$this->calls : parent::getContextualConcrete($abstract);
+            }
+        };
+        $container->bind(Page::class);
+
+        $this->assertSame(1, $container->make(Page::class)->perPage);
+        $this->assertSame(2, $container->make(Page::class)->perPage);
     }
 
     /**
