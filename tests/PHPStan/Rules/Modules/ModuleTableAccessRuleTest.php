@@ -342,6 +342,34 @@ class ModuleTableAccessRuleTest extends RuleTestCase
         }
     }
 
+    public function testCheckCanBeDisabledByParameter(): void
+    {
+        $tempDir = ParallelTesting::tempDir('PHPStanModuleTableAccessDisabled');
+        $filesystem = new Filesystem;
+        $filesystem->deleteDirectory($tempDir);
+
+        try {
+            $errors = $this->analyseWithNeonOverride(
+                dirname(__DIR__, 2) . '/Fixtures/Rules/Modules/tables/AppQueriesModuleTables.php',
+                "parameters:\n    checkModuleTables: false\n",
+                $tempDir,
+            );
+            $tableErrors = array_filter(
+                $errors,
+                static fn ($error): bool => $error->getIdentifier() === 'hypervel.module.tableAccess',
+            );
+
+            $this->assertSame([], $tableErrors);
+        } finally {
+            $filesystem->deleteDirectory($tempDir);
+        }
+    }
+
+    public static function getAdditionalConfigFiles(): array
+    {
+        return [dirname(__DIR__) . '/phpstan-rules.neon'];
+    }
+
     /**
      * Build a module registry for temporary test modules under the given root directory.
      *
@@ -411,33 +439,5 @@ class ModuleTableAccessRuleTest extends RuleTestCase
             $modelPropertyHelper,
             $phpstanContainer->getByType(RuntimeInputs::class),
         );
-    }
-
-    public function testCheckCanBeDisabledByParameter(): void
-    {
-        $tempDir = ParallelTesting::tempDir('PHPStanModuleTableAccessDisabled');
-        $filesystem = new Filesystem;
-        $filesystem->deleteDirectory($tempDir);
-
-        try {
-            $errors = $this->analyseWithNeonOverride(
-                dirname(__DIR__, 2) . '/Fixtures/Rules/Modules/tables/AppQueriesModuleTables.php',
-                "parameters:\n    checkModuleTables: false\n",
-                $tempDir,
-            );
-            $tableErrors = array_filter(
-                $errors,
-                static fn ($error): bool => $error->getIdentifier() === 'hypervel.module.tableAccess',
-            );
-
-            $this->assertSame([], $tableErrors);
-        } finally {
-            $filesystem->deleteDirectory($tempDir);
-        }
-    }
-
-    public static function getAdditionalConfigFiles(): array
-    {
-        return [dirname(__DIR__) . '/phpstan-rules.neon'];
     }
 }
