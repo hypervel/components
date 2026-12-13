@@ -10,7 +10,7 @@ use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 
-use function array_merge;
+use function array_replace;
 
 /**
  * @template TRelatedModel of Model
@@ -136,7 +136,7 @@ class MorphToMany extends BelongsToMany
     {
         $using = $this->using;
 
-        $attributes = array_merge([$this->morphType => $this->morphClass], $attributes);
+        $attributes = array_replace([$this->morphType => $this->morphClass], $attributes);
 
         $pivot = $using
             ? $using::fromRawAttributes($this->parent, $attributes, $this->table, $exists)

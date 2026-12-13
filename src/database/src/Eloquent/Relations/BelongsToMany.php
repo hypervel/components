@@ -669,7 +669,7 @@ class BelongsToMany extends Relation
     public function firstOrNew(array $attributes = [], Closure|array $values = []): Model
     {
         if (is_null($instance = $this->related->where($attributes)->first())) {
-            $instance = $this->related->newInstance(array_merge($attributes, value($values)));
+            $instance = $this->related->newInstance(array_replace($attributes, value($values)));
         }
 
         return $instance;
@@ -719,7 +719,7 @@ class BelongsToMany extends Relation
         $this->getQuery()->ensureCanCreateOrFirst();
 
         try {
-            return $this->getQuery()->withSavepointIfNeeded(fn () => $this->create(array_merge($attributes, value($values)), $joining, $touch));
+            return $this->getQuery()->withSavepointIfNeeded(fn () => $this->create(array_replace($attributes, value($values)), $joining, $touch));
         } catch (UniqueConstraintViolationException $exception) {
             // ...
         }
@@ -817,7 +817,7 @@ class BelongsToMany extends Relation
      */
     public function incrementOrCreate(array $attributes, string $column = 'count', float|int $default = 1, float|int $step = 1, array $extra = []): Model
     {
-        return tap($this->firstOrCreate($attributes, array_merge($extra, [$column => $default])), function (Model $instance) use ($column, $step, $extra): void {
+        return tap($this->firstOrCreate($attributes, array_replace($extra, [$column => $default])), function (Model $instance) use ($column, $step, $extra): void {
             if (! $instance->wasRecentlyCreated) {
                 $instance->increment($column, $step, $extra);
             }
@@ -1580,7 +1580,7 @@ class BelongsToMany extends Relation
      */
     public function create(array $attributes = [], array $joining = [], bool $touch = true): Model
     {
-        $attributes = array_merge($this->getQuery()->pendingAttributes, $attributes);
+        $attributes = array_replace($this->getQuery()->pendingAttributes, $attributes);
 
         $instance = $this->related->newInstance($attributes);
 
@@ -1647,7 +1647,7 @@ class BelongsToMany extends Relation
      */
     public function forceCreate(array $attributes = [], array $joining = [], bool $touch = true): Model
     {
-        $attributes = array_merge($this->getQuery()->pendingAttributes, $attributes);
+        $attributes = array_replace($this->getQuery()->pendingAttributes, $attributes);
 
         $instance = $this->related->newInstance()->forceFill($attributes);
 

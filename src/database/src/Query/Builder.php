@@ -65,6 +65,7 @@ use function array_map;
 use function array_merge;
 use function array_merge_recursive;
 use function array_push;
+use function array_replace;
 use function array_reverse;
 use function array_slice;
 use function array_splice;
@@ -1138,10 +1139,10 @@ class Builder implements BuilderContract
     {
         return $this->whereNested(function ($query) use ($column, $method, $boolean) {
             foreach ($column as $key => $value) {
-                if (is_numeric($key) && is_array($value)) {
+                if (is_int($key) && is_array($value)) {
                     $query->{$method}(...array_values($value), boolean: $boolean);
                 } else {
-                    $query->{$method}($key, '=', $value, $boolean);
+                    $query->{$method}((string) $key, '=', $value, $boolean);
                 }
             }
         }, $boolean);
@@ -3382,7 +3383,7 @@ class Builder implements BuilderContract
         $this->bindings['order'] = [];
         $this->bindings['unionOrder'] = [];
 
-        if ($column) {
+        if ($column !== null && $column !== '') {
             return $this->orderBy($column, $direction);
         }
 
@@ -5442,7 +5443,7 @@ class Builder implements BuilderContract
         }
 
         if (! $exists) {
-            return $this->insert(array_merge($attributes, $values));
+            return $this->insert(array_replace($attributes, $values));
         }
 
         if (empty($values)) {
@@ -5520,6 +5521,13 @@ class Builder implements BuilderContract
             throw new InvalidArgumentException('Non-numeric value passed to increment method.');
         }
 
+        // PHP turns canonical integer names into array keys that incrementEach rejects as list input.
+        if ((string) (int) $column === $column) {
+            $columns = [$column => $this->arithmeticExpression($column, '+', $amount)];
+
+            return $this->update($extra === [] ? $columns : array_replace($columns, $extra));
+        }
+
         return $this->incrementEach([$column => $amount], $extra);
     }
 
@@ -5542,12 +5550,10 @@ class Builder implements BuilderContract
                 throw new InvalidArgumentException('Non-associative array passed to incrementEach method.');
             }
 
-            $amount = is_float($amount) ? Number::toString($amount) : $amount;
-
-            $columns[$column] = $this->raw("{$this->grammar->wrap($column)} + {$amount}");
+            $columns[$column] = $this->arithmeticExpression($column, '+', $amount);
         }
 
-        return $this->update(array_merge($columns, $extra));
+        return $this->update($extra === [] ? $columns : array_replace($columns, $extra));
     }
 
     /**
@@ -5562,6 +5568,12 @@ class Builder implements BuilderContract
     {
         if (! is_numeric($amount)) {
             throw new InvalidArgumentException('Non-numeric value passed to decrement method.');
+        }
+
+        if ((string) (int) $column === $column) {
+            $columns = [$column => $this->arithmeticExpression($column, '-', $amount)];
+
+            return $this->update($extra === [] ? $columns : array_replace($columns, $extra));
         }
 
         return $this->decrementEach([$column => $amount], $extra);
@@ -5586,12 +5598,20 @@ class Builder implements BuilderContract
                 throw new InvalidArgumentException('Non-associative array passed to decrementEach method.');
             }
 
-            $amount = is_float($amount) ? Number::toString($amount) : $amount;
-
-            $columns[$column] = $this->raw("{$this->grammar->wrap($column)} - {$amount}");
+            $columns[$column] = $this->arithmeticExpression($column, '-', $amount);
         }
 
-        return $this->update(array_merge($columns, $extra));
+        return $this->update($extra === [] ? $columns : array_replace($columns, $extra));
+    }
+
+    /**
+     * Build an assignment expression for a validated increment or decrement.
+     */
+    private function arithmeticExpression(string $column, string $operator, int|float|string $amount): ExpressionContract
+    {
+        $amount = is_float($amount) ? Number::toString($amount) : $amount;
+
+        return $this->raw("{$this->grammar->wrap($column)} {$operator} {$amount}");
     }
 
     /**

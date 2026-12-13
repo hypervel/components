@@ -1070,6 +1070,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         $fillable = $this->fillableFromArray($attributes);
 
         foreach ($fillable as $key => $value) {
+            $key = (string) $key;
+
             // The developers may choose to place some attributes in the "fillable" array
             // which means only those attributes may be set through mass assignment to
             // the model, and all others will just get ignored for security reasons.
@@ -1494,7 +1496,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $this->forceFill($extra);
 
-        $extra = array_merge($extra, array_intersect_key($this->getAttributes(), $extra));
+        $extra = array_replace($extra, array_intersect_key($this->getAttributes(), $extra));
 
         // The statement stores these values even if an updating listener changes them, so compare them now.
         $extraChanges = $this->getDirtyFromAttributes($extra);
@@ -1674,7 +1676,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $this->forceFill($extra);
 
-        $extra = array_merge($extra, array_intersect_key($this->getAttributes(), $extra));
+        $extra = array_replace($extra, array_intersect_key($this->getAttributes(), $extra));
 
         // The statement stores these values even if an updating listener changes them, so compare them now.
         $extraChanges = $this->getDirtyFromAttributes($extra);
@@ -1745,7 +1747,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         // The row holds the supplied extra values, so they are no longer pending. A value an
         // updating listener changed afterwards stays dirty, and database-refreshed values win.
         foreach ($extra as $key => $value) {
-            if (! in_array($key, $this->refreshes, true)) {
+            if (! in_array((string) $key, $this->refreshes, true)) {
                 $this->original[$key] = $value;
             }
         }
@@ -2857,7 +2859,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             ...$this->uniqueIds(),
             ...$this->refreshes,
             'hypervel_through_key',
-        ]));
+        ], static fn (?string $column): bool => $column !== null && $column !== ''));
 
         $attributes = Arr::except(
             $this->getAttributes(),

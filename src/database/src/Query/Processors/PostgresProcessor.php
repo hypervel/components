@@ -31,7 +31,7 @@ class PostgresProcessor extends Processor
 
         $result = $connection->selectFromWriteConnection($sql, $values)[0];
 
-        $sequence = $sequence ?: 'id';
+        $sequence ??= 'id';
 
         $id = is_object($result) ? $result->{$sequence} : $result[$sequence];
 

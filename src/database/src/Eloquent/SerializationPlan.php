@@ -170,8 +170,7 @@ class SerializationPlan
 
         foreach ($this->timestamps + $casts + array_flip($this->mutated) as $key => $value) {
             $cast = $casts[$key] ?? null;
-            // The cast step skips accessor keys with this same loose test.
-            $isMutated = in_array($key, $this->mutated);
+            $isMutated = in_array((string) $key, $this->mutated, true);
             $steps = (isset($this->timestamps[$key]) ? self::DATES : 0)
                 | ($isMutated ? self::MUTATORS : ($cast === null ? 0 : self::CASTS));
 

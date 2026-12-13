@@ -10,7 +10,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\StrCache;
 
 use function array_key_exists;
-use function array_merge;
+use function array_replace;
 use function array_values;
 use function explode;
 use function is_array;
@@ -87,8 +87,10 @@ trait AsPivot
 
         $instance->timestamps = $instance->hasTimestampAttributes($attributes);
 
+        $original = $instance->getRawOriginal();
+
         $instance->setRawAttributes(
-            array_merge($instance->getRawOriginal(), $attributes),
+            $original === [] ? $attributes : array_replace($original, $attributes),
             $exists
         );
 

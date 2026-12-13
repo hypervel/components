@@ -9,10 +9,12 @@ use DateTimeImmutable;
 use Hypervel\Database\Eloquent\Casts\AsStringable;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Events\Dispatcher;
 use Hypervel\Support\Carbon;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Date;
+use Hypervel\Support\Stringable;
 use Hypervel\Tests\Database\Concerns\InteractsWithInMemoryConnection;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -83,6 +85,76 @@ class ModelAttributesTest extends TestCase
             'a timestamp column of a model without timestamps' => ['updated_at', 'never', 'never', false],
             'a cast with checks of its own' => ['price', '1.5', '1.5'],
         ];
+    }
+
+    public function testNumericColumnsKeepTheirNamesThroughCreationAndSaving(): void
+    {
+        Model::resolveConnection()->statement('create table metrics (id integer primary key, "2024" integer, "0" text)');
+        $metric = Metric::query()->withAttributes(['2024' => 12])->create(['0' => ['draft']]);
+        $metric = $metric->fresh();
+
+        $this->assertSame(['draft'], $metric->getOriginal('0'));
+        $this->assertSame(12, $metric->getOriginal()['2024']);
+        $this->assertFalse($metric->isDirty());
+
+        $metric[0] = ['published'];
+        $metric->fill(['2024' => 15]);
+        $this->assertTrue($metric->isDirty());
+        $this->assertSame(['2024' => 15, '0' => '["published"]'], $metric->getDirty());
+        $this->assertTrue($metric->save());
+        $this->assertTrue($metric->wasChanged('2024'));
+        $this->assertSame(['2024' => 15, '0' => ['published']], $metric->fresh()->except('id'));
+    }
+
+    public function testNumericCastAndAccessorNamesStayDistinct(): void
+    {
+        $metric = (new Metric)->mergeCasts(['1' => AsStringable::class])
+            ->setRawAttributes(['1' => 'one', '01' => 'other', '0' => '["item"]']);
+
+        $one = $metric->except(['01', '0'])['1'];
+        $this->assertInstanceOf(Stringable::class, $one);
+        $this->assertSame(['item'], $metric->only([0])[0]);
+        $this->assertSame(['1' => $one, '01' => 'read other', '0' => ['item']], $metric->attributesToArray());
+        $metric->mergeCasts(['1' => 'string']);
+        $this->assertSame('one', $metric->getAttribute('1'));
+        $this->assertFalse($metric->append('01')->hasAppended('1'));
+    }
+
+    public function testAColumnWithLeadingZerosIsNotTheTimestampColumn(): void
+    {
+        Model::resolveConnection()->statement('create table measurements ("1" datetime, "01" text)');
+        $model = new class extends Model {
+            public const ?string UPDATED_AT = '1';
+
+            protected ?string $table = 'measurements';
+        };
+        $model->newQuery()->insert(['01' => 'plain']);
+        $model->setRawAttributes(['01' => 'plain']);
+        $this->assertSame('plain', $model->getAttributeValue('01'));
+
+        Model::setEventDispatcher(new Dispatcher);
+        $model::retrieved(static fn (Model $row) => $row->setAttribute('01', 'hydrated'));
+        $this->assertSame(['plain'], $model->newQuery()->pluck('01')->all());
+    }
+
+    public function testZeroTimestampColumnIsUpdatedAndExcludedFromReplicas(): void
+    {
+        Model::resolveConnection()->statement('create table readings (id integer primary key, value integer, "0" datetime)');
+        $reading = new class extends Model {
+            public const ?string CREATED_AT = null;
+
+            public const ?string UPDATED_AT = '0';
+
+            protected ?string $table = 'readings';
+        };
+
+        $reading->newQuery()->insert(['id' => 1, 'value' => 1]);
+        $reading->newQuery()->upsert([['id' => 1, 'value' => 2]], 'id', ['value']);
+        $stored = $reading->newQuery()->findOrFail(1);
+
+        $this->assertNotNull($stored->getRawOriginal('0'));
+        $this->assertSame('readings.0', $stored->getQualifiedUpdatedAtColumn());
+        $this->assertSame(['value' => 2], $stored->replicate()->getAttributes());
     }
 
     public function testAttributeWritesFollowCastsAddedLater(): void
@@ -488,6 +560,23 @@ class ModelAttributesTest extends TestCase
                 }
             },
         ];
+    }
+}
+
+class Metric extends Model
+{
+    public bool $timestamps = false;
+
+    protected array $fillable = ['2024', '0'];
+
+    protected array $casts = ['2024' => 'int', '0' => 'array'];
+
+    /**
+     * Read the leading-zero column through its own accessor.
+     */
+    public function get01Attribute(string $value): string
+    {
+        return "read {$value}";
     }
 }
 

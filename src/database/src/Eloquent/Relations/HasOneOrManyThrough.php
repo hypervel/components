@@ -26,6 +26,7 @@ use Hypervel\Support\LazyCollection;
 
 use function array_map;
 use function array_merge;
+use function array_replace;
 use function array_unique;
 use function count;
 use function get_class;
@@ -248,7 +249,7 @@ abstract class HasOneOrManyThrough extends Relation
             return $instance;
         }
 
-        return $this->related->newInstance(array_merge($attributes, value($values)));
+        return $this->related->newInstance(array_replace($attributes, value($values)));
     }
 
     /**
@@ -283,7 +284,7 @@ abstract class HasOneOrManyThrough extends Relation
         $this->getQuery()->ensureCanCreateOrFirst();
 
         try {
-            return $this->getQuery()->withSavepointIfNeeded(fn () => $this->create(array_merge($attributes, value($values))));
+            return $this->getQuery()->withSavepointIfNeeded(fn () => $this->create(array_replace($attributes, value($values))));
         } catch (UniqueConstraintViolationException $exception) {
             return $this->useWritePdo()->where($this->qualifyRelatedAttributes($attributes))->first() ?? throw $exception;
         }
@@ -361,7 +362,7 @@ abstract class HasOneOrManyThrough extends Relation
      */
     public function incrementOrCreate(array $attributes, string $column = 'count', float|int $default = 1, float|int $step = 1, array $extra = []): Model
     {
-        return tap($this->firstOrCreate($attributes, array_merge($extra, [$column => $default])), function (Model $instance) use ($column, $step, $extra): void {
+        return tap($this->firstOrCreate($attributes, array_replace($extra, [$column => $default])), function (Model $instance) use ($column, $step, $extra): void {
             if (! $instance->wasRecentlyCreated) {
                 $instance->increment($column, $step, $extra);
             }

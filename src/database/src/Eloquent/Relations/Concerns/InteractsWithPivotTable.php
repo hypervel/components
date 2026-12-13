@@ -22,6 +22,7 @@ use function array_intersect;
 use function array_keys;
 use function array_map;
 use function array_merge;
+use function array_replace;
 use function array_values;
 use function count;
 use function func_get_args;
@@ -437,7 +438,7 @@ trait InteractsWithPivotTable
     {
         [$id, $attributes] = $this->extractAttachIdAndAttributes($key, $value, $attributes);
 
-        return array_merge(
+        return array_replace(
             $this->baseAttachRecord($id, $hasTimestamps),
             $this->castAttributes($attributes)
         );
@@ -452,7 +453,7 @@ trait InteractsWithPivotTable
     protected function extractAttachIdAndAttributes(mixed $key, mixed $value, array $attributes): array
     {
         return is_array($value)
-            ? [$key, array_merge($value, $attributes)]
+            ? [$key, array_replace($value, $attributes)]
             : [$value, $attributes];
     }
 
@@ -513,7 +514,7 @@ trait InteractsWithPivotTable
      */
     public function hasPivotColumn(?string $column): bool
     {
-        return in_array($column, $this->pivotColumns);
+        return in_array($column, $this->pivotColumns, true);
     }
 
     /**
@@ -667,7 +668,9 @@ trait InteractsWithPivotTable
             }
         }
 
-        $attributes = array_merge($defaults, $attributes);
+        if ($defaults !== []) {
+            $attributes = array_replace($defaults, $attributes);
+        }
 
         /** @var TPivotModel $pivot */
         $pivot = $this->related->newPivot(

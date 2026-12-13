@@ -835,6 +835,13 @@ class DatabaseEloquentFactoryTest extends TestCase
         $assert($usersByMethod);
     }
 
+    public function testCrossJoinSequencePreservesNumericAttributeNames(): void
+    {
+        $sequence = new CrossJoinSequence([['2024' => 1]], [['2024' => 2, '0' => 3]]);
+
+        $this->assertSame(['2024' => 2, '0' => 3], $sequence());
+    }
+
     public function testResolveNestedModelFactories(): void
     {
         Factory::useNamespace('Factories\\');

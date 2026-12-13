@@ -29,8 +29,8 @@ use function func_num_args;
 use function implode;
 use function in_array;
 use function is_array;
+use function is_int;
 use function is_null;
-use function is_numeric;
 use function is_string;
 use function preg_match;
 use function preg_match_all;
@@ -460,7 +460,7 @@ class PostgresGrammar extends Grammar
      */
     public function compileInsertGetId(Builder $query, array $values, ?string $sequence): string
     {
-        return $this->compileInsert($query, $values) . ' returning ' . $this->wrap($sequence ?: 'id');
+        return $this->compileInsert($query, $values) . ' returning ' . $this->wrap($sequence ?? 'id');
     }
 
     /**
@@ -495,7 +495,7 @@ class PostgresGrammar extends Grammar
         $columns = [];
 
         foreach ($groups as $column => $group) {
-            $columns[] = $this->isJsonSelector(array_key_first($group))
+            $columns[] = $this->isJsonSelector((string) array_key_first($group))
                 ? $this->compileJsonUpdateColumn($alias === null ? (string) $column : $alias . '.' . $column, $group)
                 : $this->wrap((string) $column) . ' = ' . $this->parameter(reset($group));
         }
@@ -520,13 +520,13 @@ class PostgresGrammar extends Grammar
         $excluded = null;
 
         foreach ($update as $key => $value) {
-            if (! is_numeric($key)) {
+            if (! is_int($key)) {
                 $columns[] = $this->wrap($key) . ' = ' . $this->parameter($value);
 
                 continue;
             }
 
-            $column = $this->wrap($value);
+            $column = $this->wrap(is_int($value) ? (string) $value : $value);
 
             $columns[] = $column . ' = ' . ($excluded ??= $this->wrapValue('excluded')) . '.' . $column;
         }

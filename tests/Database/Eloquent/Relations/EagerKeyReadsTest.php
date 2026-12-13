@@ -116,6 +116,15 @@ class EagerKeyReadsTest extends TestCase
         $this->assertSame([20], $this->relatedKeys($parents[1]->getRelation('posts')));
     }
 
+    public function testMorphToManyKeepsNumericPivotNamesDistinct(): void
+    {
+        $relation = (new User)->morphToMany(Role::class, 'owner', '0', relation: 'roles')->withPivot('01');
+
+        $this->assertSame('0', $relation->getTable());
+        $this->assertTrue($relation->hasPivotColumn('01'));
+        $this->assertFalse($relation->hasPivotColumn('1'));
+    }
+
     /**
      * Get the keys of a loaded relation's models.
      *
@@ -227,6 +236,6 @@ class ZeroKeyParent extends Model
      */
     public function posts(): HasMany
     {
-        return new HasMany((new Post)->newQuery(), $this, 'posts.user_id', '0');
+        return $this->hasMany(Post::class, 'user_id', '0');
     }
 }

@@ -507,7 +507,7 @@ trait HasAttributes
 
         $propertyCasts = $this->casts;
         $methodCasts = $this->casts();
-        $casts = array_merge($propertyCasts, $methodCasts);
+        $casts = self::mergeAttributeMaps($propertyCasts, $methodCasts);
         $normalized = $this->ensureCastsAreStringValues($casts);
         $this->casts = $normalized;
 
@@ -527,6 +527,18 @@ trait HasAttributes
     }
 
     /**
+     * Preserve numeric column names without copying a shared array when only one side has values.
+     */
+    private static function mergeAttributeMaps(array $defaults, array $overrides): array
+    {
+        if ($defaults === []) {
+            return $overrides;
+        }
+
+        return $overrides === [] ? $defaults : array_replace($defaults, $overrides);
+    }
+
+    /**
      * Identify the casts that can be shared without retaining runtime arguments.
      */
     private static function declaredCastTypes(array $casts, array $methodCasts, array $normalized): array
@@ -538,7 +550,7 @@ trait HasAttributes
         // A constructor or trait initializer may have already changed the casts property.
         // Compare before normalization so a Stringable declaration is converted only once.
         $defaults = (new ReflectionProperty(static::class, 'casts'))->getDefaultValue() ?? [];
-        $declared = array_merge($defaults, $methodCasts);
+        $declared = self::mergeAttributeMaps($defaults, $methodCasts);
 
         if ($casts === $declared) {
             return $normalized;
@@ -1015,8 +1027,10 @@ trait HasAttributes
         $direct = null;
 
         foreach ($this->getCasts() as $key => $value) {
+            $key = (string) $key;
+
             if (! array_key_exists($key, $attributes)
-                || in_array($key, $mutatedAttributes)) {
+                || in_array($key, $mutatedAttributes, true)) {
                 continue;
             }
 
@@ -1643,18 +1657,18 @@ trait HasAttributes
 
         // Unlike Laravel, casts the model already has are not merged again. The merge would give the model
         // its own copy of an array it shares with the other models of its class.
-        if ($casts !== $this->casts) {
+        if ($casts !== [] && $casts !== $this->casts) {
             // Unlike Laravel, a value object already read through a cast that is being replaced is
             // written back through that cast now. The replacement could not store it later.
             foreach ($this->classCastCache as $key => $value) {
                 if (isset($casts[$key]) && $casts[$key] !== ($this->casts[$key] ?? null)) {
-                    $this->mergeAttributeFromClassCasts($key);
+                    $this->mergeAttributeFromClassCasts((string) $key);
 
                     unset($this->classCastCache[$key], $this->classCastStoredValues[$key]);
                 }
             }
 
-            $this->casts = array_merge($this->casts, $casts);
+            $this->casts = $this->casts === [] ? $casts : array_replace($this->casts, $casts);
         }
 
         $this->flushCastCaches();
@@ -1958,12 +1972,7 @@ trait HasAttributes
      */
     public function setAttribute(string|int $key, mixed $value): mixed
     {
-        // Numeric keys cannot have mutators or casts, so store directly.
-        if (is_int($key)) {
-            $this->attributes[$key] = $value;
-
-            return $this;
-        }
+        $key = (string) $key;
 
         // Most writes are of a name that has no mutator, and no cast or a common one, so those
         // are stored without walking the mutator, date and cast checks below.
@@ -2137,7 +2146,7 @@ trait HasAttributes
         // Read attributes after the callback so its other writes and cast
         // synchronizations are not replaced by an earlier argument snapshot.
         $attributes = $this->normalizeCastClassResponse($key, $callback($value, $this->attributes));
-        $this->attributes = array_merge($this->attributes, $attributes);
+        $this->attributes = array_replace($this->attributes, $attributes);
 
         // Setter-only inputs must not overwrite later changes to objects returned by class casts.
         if ($attribute->get && ($attribute->withCaching || (is_object($value) && $attribute->withObjectCaching))) {
@@ -2621,7 +2630,7 @@ trait HasAttributes
     public function getCasts(): array
     {
         if ($this->getIncrementing()) {
-            return $this->mergedCastsCache ??= array_merge(
+            return $this->mergedCastsCache ??= array_replace(
                 [$this->getKeyName() => $this->getKeyType()],
                 $this->casts,
             );
@@ -2665,7 +2674,7 @@ trait HasAttributes
      */
     protected function mergeDefaultAttributes(): void
     {
-        $this->attributes = array_merge($this->attributes, $this->defaults());
+        $this->attributes = self::mergeAttributeMaps($this->attributes, $this->defaults());
     }
 
     /**
@@ -2891,7 +2900,7 @@ trait HasAttributes
     protected function mergeAttributesFromClassCasts(): void
     {
         foreach ($this->classCastCache as $key => $value) {
-            $this->mergeAttributeFromClassCasts($key);
+            $this->mergeAttributeFromClassCasts((string) $key);
         }
     }
 
@@ -2922,7 +2931,7 @@ trait HasAttributes
     protected function mergeAttributesFromAttributeCasts(): void
     {
         foreach ($this->attributeCastCache as $key => $value) {
-            $this->mergeAttributeFromAttributeCasts($key);
+            $this->mergeAttributeFromAttributeCasts((string) $key);
         }
     }
 
@@ -2981,7 +2990,7 @@ trait HasAttributes
             }
         }
 
-        $this->attributes = array_merge($this->attributes, $attributes);
+        $this->attributes = array_replace($this->attributes, $attributes);
 
         if (! $replaced) {
             // Partial responses retain omitted columns. Skip unchanged values so
@@ -3136,7 +3145,7 @@ trait HasAttributes
      */
     protected function getOriginalWithoutRewindingModel(?string $key = null, mixed $default = null): mixed
     {
-        if ($key) {
+        if ($key !== null && $key !== '') {
             return $this->transformModelValue(
                 $key,
                 Arr::get($this->original, $key, $default)
@@ -3144,7 +3153,7 @@ trait HasAttributes
         }
 
         return (new Collection($this->original))
-            ->mapWithKeys(fn ($value, $key) => [$key => $this->transformModelValue($key, $value)])
+            ->mapWithKeys(fn ($value, $key) => [$key => $this->transformModelValue((string) $key, $value)])
             ->all();
     }
 
@@ -3169,7 +3178,7 @@ trait HasAttributes
         $results = [];
 
         foreach (is_array($attributes) ? $attributes : func_get_args() as $attribute) {
-            $results[$attribute] = $this->getAttribute($attribute);
+            $results[$attribute] = $this->getAttribute(is_int($attribute) ? (string) $attribute : $attribute);
         }
 
         return $results;
@@ -3183,13 +3192,13 @@ trait HasAttributes
      */
     public function except(mixed $attributes): array
     {
-        $attributes = is_array($attributes) ? $attributes : func_get_args();
+        $excluded = array_flip(is_array($attributes) ? $attributes : func_get_args());
 
         $results = [];
 
         foreach ($this->getAttributes() as $key => $value) {
-            if (! in_array($key, $attributes)) {
-                $results[$key] = $this->getAttribute($key);
+            if (! isset($excluded[$key])) {
+                $results[$key] = $this->getAttribute((string) $key);
             }
         }
 
@@ -3304,7 +3313,7 @@ trait HasAttributes
             // Known difference: the first changed attribute ends the search, so a comparison
             // that would throw for a later attribute is not reached.
             foreach ($this->getAttributes() as $key => $value) {
-                if (! $this->originalIsEquivalent($key)) {
+                if (! $this->originalIsEquivalent((string) $key)) {
                     return true;
                 }
             }
@@ -3371,7 +3380,7 @@ trait HasAttributes
         // If no specific attributes were provided, we will just see if the dirty array
         // already contains any attributes. If it does we will just return that this
         // count is greater than zero. Else, we need to check specific attributes.
-        if (empty($attributes)) {
+        if ($attributes === null || $attributes === [] || $attributes === '') {
             return count($changes) > 0;
         }
 
@@ -3411,7 +3420,7 @@ trait HasAttributes
         $dirty = [];
 
         foreach ($attributes as $key => $value) {
-            if (! $this->originalIsEquivalent($key)) {
+            if (! $this->originalIsEquivalent((string) $key)) {
                 $dirty[$key] = $value;
             }
         }
@@ -3628,7 +3637,7 @@ trait HasAttributes
         // instance on retrieval, which makes it quite convenient to work with
         // date fields without having to create a mutator for each property.
         if ($value !== null
-            && in_array($key, $this->getDates(), false)) {
+            && in_array($key, $this->getDates(), true)) {
             return $this->asDateTime($value);
         }
 
@@ -3695,7 +3704,7 @@ trait HasAttributes
      */
     public function hasAppended(string $attribute): bool
     {
-        return in_array($attribute, $this->appends);
+        return in_array($attribute, $this->appends, true);
     }
 
     /**

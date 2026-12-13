@@ -41,7 +41,6 @@ use UnitEnum;
 
 use function array_diff;
 use function array_diff_key;
-use function array_fill_keys;
 use function array_filter;
 use function array_first;
 use function array_flip;
@@ -50,7 +49,7 @@ use function array_key_first;
 use function array_keys;
 use function array_map;
 use function array_merge;
-use function array_reverse;
+use function array_replace;
 use function array_slice;
 use function array_unique;
 use function array_unshift;
@@ -852,7 +851,7 @@ class Builder implements BuilderContract
             return $instance;
         }
 
-        return $this->newModelInstance(array_merge($attributes, value($values)));
+        return $this->newModelInstance(array_replace($attributes, value($values)));
     }
 
     /**
@@ -887,7 +886,7 @@ class Builder implements BuilderContract
         $this->ensureCanCreateOrFirst();
 
         try {
-            return $this->withSavepointIfNeeded(fn () => $this->create(array_merge($attributes, value($values))));
+            return $this->withSavepointIfNeeded(fn () => $this->create(array_replace($attributes, value($values))));
         } catch (UniqueConstraintViolationException $e) {
             return $this->useWritePdo()->where($attributes)->first() ?? throw $e;
         }
@@ -927,7 +926,7 @@ class Builder implements BuilderContract
      */
     public function incrementOrCreate(array $attributes, string $column = 'count', float|int $default = 1, float|int $step = 1, array $extra = []): Model
     {
-        return tap($this->firstOrCreate($attributes, array_merge($extra, [$column => $default])), function ($instance) use ($column, $step, $extra) {
+        return tap($this->firstOrCreate($attributes, array_replace($extra, [$column => $default])), function ($instance) use ($column, $step, $extra) {
             if (! $instance->wasRecentlyCreated) {
                 $instance->increment($column, $step, $extra);
             }
@@ -1312,7 +1311,7 @@ class Builder implements BuilderContract
         // columns are returned as you would expect from these Eloquent models.
         if (is_null($column) || (! $model->hasAnyGetMutator($column)
             && ! $model->hasCast($column)
-            && ! in_array($column, $model->getDates()))) {
+            && ! in_array($column, $model->getDates(), true))) {
             return $this->applyAfterQueryCallbacks($results);
         }
 
@@ -1523,7 +1522,7 @@ class Builder implements BuilderContract
         }
 
         if (is_null($update)) {
-            $update = array_keys(array_first($values));
+            $update = array_map(strval(...), array_keys(array_first($values)));
         }
 
         return $this->toBase()->upsert(
@@ -1542,7 +1541,7 @@ class Builder implements BuilderContract
     {
         $time = $this->model->freshTimestamp();
 
-        if ($column) {
+        if ($column !== null && $column !== '' && $column !== []) {
             $columns = (new BaseCollection(Arr::wrap($column)))
                 ->mapWithKeys(fn ($column) => [$column => $time])
                 ->all();
@@ -1699,7 +1698,7 @@ class Builder implements BuilderContract
         foreach ($this->model->uniqueIds() as $uniqueIdAttribute) {
             foreach ($values as &$row) {
                 if (! array_key_exists($uniqueIdAttribute, $row)) {
-                    $row = array_merge([$uniqueIdAttribute => $this->model->newUniqueId()], $row);
+                    $row = array_replace([$uniqueIdAttribute => $this->model->newUniqueId()], $row);
                 }
             }
         }
@@ -1721,17 +1720,20 @@ class Builder implements BuilderContract
 
         $timestamp = $this->model->freshTimestampString();
 
-        $columns = array_filter([
-            $this->model->getCreatedAtColumn(),
-            $this->model->getUpdatedAtColumn(),
-        ]);
+        $createdAt = $this->model->getCreatedAtColumn();
+        $updatedAt = $this->model->getUpdatedAtColumn();
+        $defaults = [];
 
-        if ($columns !== []) {
-            // Keep the updated column first and let each row supply its own timestamps.
-            $defaults = array_fill_keys(array_reverse($columns), $timestamp);
+        // Keep the updated column first and let each row supply its own timestamps.
+        foreach ([$updatedAt, $createdAt] as $column) {
+            if ($column !== null && $column !== '') {
+                $defaults[$column] = $timestamp;
+            }
+        }
 
-            foreach ($values as &$row) {
-                $row = array_merge($defaults, $row);
+        if ($defaults !== []) {
+            foreach ($values as $index => $row) {
+                $values[$index] = array_replace($defaults, $row);
             }
         }
 
@@ -1752,13 +1754,13 @@ class Builder implements BuilderContract
 
         $column = $this->model->getUpdatedAtColumn();
 
-        if (is_null($column) || array_key_exists($column, $update)) {
+        if (is_null($column)) {
             return $update;
         }
 
         // Keyed entries assign literal values; only list entries name columns.
         foreach ($update as $key => $value) {
-            if (is_int($key) && $value === $column) {
+            if ((is_int($key) ? $value : $key) === $column) {
                 return $update;
             }
         }
@@ -2032,7 +2034,9 @@ class Builder implements BuilderContract
      */
     public function newModelInstance(array $attributes = []): Model
     {
-        $attributes = array_merge($this->pendingAttributes, $attributes);
+        if ($this->pendingAttributes !== []) {
+            $attributes = array_replace($this->pendingAttributes, $attributes);
+        }
 
         return $this->model->newInstance($attributes)->setConnection(
             $this->query->getConnection()->getWritableName()
@@ -2208,11 +2212,11 @@ class Builder implements BuilderContract
 
         if ($asConditions) {
             foreach ($attributes as $column => $value) {
-                $this->where($this->qualifyColumn($column), $value);
+                $this->where($this->qualifyColumn((string) $column), $value);
             }
         }
 
-        $this->pendingAttributes = array_merge($this->pendingAttributes, $attributes);
+        $this->pendingAttributes = array_replace($this->pendingAttributes, $attributes);
 
         return $this;
     }
