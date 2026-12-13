@@ -1096,68 +1096,44 @@ class Container implements ContainerContract
      */
     public function call(callable|string $callback, array $parameters = [], ?string $defaultMethod = null): mixed
     {
-        // Closure path: reflect once and reuse across fast-path check,
-        // build-stack determination, and dependency resolution.
+        $reflection = null;
+
         if ($callback instanceof Closure && $defaultMethod === null) {
             $reflection = new ReflectionFunction($callback);
 
-            // Fast path: zero declared parameters and no explicit parameters
-            // don't need DI resolution. Uses getNumberOfParameters() (not
-            // getNumberOfRequiredParameters()) because BoundMethod injects
-            // optional typed parameters when resolvable.
-            if ($reflection->isAnonymous()
-                && empty($parameters)
-                && $reflection->getNumberOfParameters() === 0
-            ) {
-                return $callback();
-            }
-
-            // Anonymous closures do not contribute their scope class to contextual bindings,
-            // even when declared in a method or rebound.
+            // Anonymous closures never contribute their scope class to contextual bindings.
             if ($reflection->isAnonymous()) {
-                return BoundMethod::call($this, $callback, $parameters, null, $reflection);
-            }
-
-            $pushedToBuildStack = false;
-            $resolutionState = $this->getOrCreateResolutionState();
-
-            // Unlike Laravel's declaring scope, the called class honors a concrete subclass's
-            // contextual bindings for inherited methods, just like constructors and array callables.
-            if (($className = $reflection->getClosureCalledClass()?->name)
-                && end($resolutionState->buildStack) !== $className
-            ) {
-                $resolutionState->buildStack[] = $className;
-                $pushedToBuildStack = true;
-            }
-
-            try {
-                return BoundMethod::call($this, $callback, $parameters, null, $reflection);
-            } finally {
-                if ($pushedToBuildStack) {
-                    array_pop($resolutionState->buildStack);
+                // Even optional typed parameters can receive a bound dependency.
+                if ($parameters === [] && $reflection->getNumberOfParameters() === 0) {
+                    return $callback();
                 }
+
+                return BoundMethod::call($this, $callback, $parameters, null, $reflection);
             }
+
+            // Unlike Laravel, use the called class for inherited methods.
+            $className = $reflection->getClosureCalledClass()?->name;
+        } else {
+            $className = $this->getClassForCallable($callback);
         }
 
-        // Non-closure path: shape-based class extraction, no reflection.
-        $pushedToBuildStack = false;
-        $resolutionState = $this->getOrCreateResolutionState();
+        if (! $className) {
+            return BoundMethod::call($this, $callback, $parameters, $defaultMethod, $reflection);
+        }
 
         // Compare the active frame, not Laravel's whole-stack membership: A -> B -> A
         // must restore A's contextual bindings while the inner call runs.
-        if (($className = $this->getClassForCallable($callback))
-            && end($resolutionState->buildStack) !== $className) {
-            $resolutionState->buildStack[] = $className;
-
-            $pushedToBuildStack = true;
+        $resolutionState = $this->getOrCreateResolutionState();
+        if (end($resolutionState->buildStack) === $className) {
+            return BoundMethod::call($this, $callback, $parameters, $defaultMethod, $reflection);
         }
 
+        $resolutionState->buildStack[] = $className;
+
         try {
-            return BoundMethod::call($this, $callback, $parameters, $defaultMethod);
+            return BoundMethod::call($this, $callback, $parameters, $defaultMethod, $reflection);
         } finally {
-            if ($pushedToBuildStack) {
-                array_pop($resolutionState->buildStack);
-            }
+            array_pop($resolutionState->buildStack);
         }
     }
 

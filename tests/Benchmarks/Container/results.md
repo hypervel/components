@@ -141,3 +141,27 @@ A chirps page builds its paginator with parameters and resolves the `request` bi
 - A truthiness test of the remembered value in place of two strict comparisons: level on seven scenarios (−1.2% to +3.3%, with no direction).
 - The lifetime check written into the scoped test, so a lookup that returns a cached instance never sets the transient flag: level for those lookups, and 121 ns slower for `makeTransient()` (+10.4%), which then asks for the lifetime twice.
 - A guard around each callback list in `fireResolvingCallbacks()`: about 50 ns, no larger than the difference on scenarios it cannot touch.
+
+## Callable dispatch and parameter defaults
+
+The base `BoundMethod` invokes callbacks directly and still checks method bindings on array calls. Subclasses keep their lazy default closure. Class strings such as `Job@handle` now resolve the target before selecting its contextual bindings. Both first-class and array callables use the same stack handling.
+
+Compared `8d2546292` with the dispatch and default changes using the same harness in independently installed trees. PHP 8.5.13, CLI OPcache enabled, file update protection zero, JIT disabled, one CPU. Seven fresh process pairs alternated order. Times are the median and range of process medians from five 55 ms samples each. Heap is the peak added in bytes by one warm call.
+
+| Scenario | Before (ns) | After (ns) | Heap before | Heap after |
+| --- | ---: | ---: | ---: | ---: |
+| `call-closure-empty` | 144.6 (143.3–153.5) | 149.0 (146.8–157.1) | 96 | 96 |
+| `call-closure` | 1365.8 (1349.5–1407.8) | 1112.0 (1096.4–1122.1) | 1,512 | 712 |
+| `call-closure-new` | 1447.5 (1435.2–1522.8) | 1208.3 (1198.5–1224.8) | 2,272 | 1,472 |
+| `call-array` | 1397.6 (1374.8–1578.1) | 1153.7 (1126.2–1373.9) | 992 | 192 |
+| `call-array-three` | 2052.7 (2029.2–2187.6) | 1796.5 (1773.8–1991.9) | 1,576 | 776 |
+| `call-string` | 2493.0 (2426.9–2532.7) | 2382.4 (2347.3–2494.2) | 2,144 | 1,344 |
+| `call-bound` | 911.4 (907.0–948.4) | 689.9 (680.0–695.0) | 896 | 96 |
+| `call-bound-string` | 1218.6 (1200.5–1231.9) | 1175.5 (1153.5–1196.1) | 1,464 | 664 |
+| `call-first-class` | 3264.2 (3242.5–3316.1) | 2998.2 (2950.4–3111.7) | 2,184 | 1,384 |
+
+With the trees swapped, the three-dependency string call took 2,459 → 2,400 ns and the bound string call 1,220 → 1,158 ns, both with overlapping ranges. A separate probe calling a `BoundMethod` subclass directly took 1,266 → 1,379 ns and 1,279 → 1,380 ns with trees swapped. The subclass still receives the default closure and now makes one more call to share invocation logic. A container overriding the binding lookup still uses direct dispatch and took 882 → 663 ns.
+
+Five alternating pairs of whole requests showed overlapping ranges. The plain request took 65.70 → 64.65 µs and the chirps page 771.99 → 768.30 µs. Both call one zero-parameter Testbench cleanup closure. The page also builds a paginator with explicit arguments.
+
+Reading a default can construct objects. Deferring it until needed avoids running constructors for overridden defaults and running them twice on first use. In a separate check, reading a cached scalar took 38 → 37 ns. Preparing a scalar parameter and reading its default for the first time took 955 → 1,077 ns. Each unused scalar default retained about 128 extra bytes until first use. Three remained after boot and the six HTTP scenarios.

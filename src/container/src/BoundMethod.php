@@ -62,21 +62,38 @@ class BoundMethod
      */
     public static function call(Container $container, callable|string $callback, array $parameters = [], ?string $defaultMethod = null, ?ReflectionFunction $reflection = null): mixed
     {
-        if (is_string($callback) && ! $defaultMethod && method_exists($callback, '__invoke')) {
-            $defaultMethod = '__invoke';
-        }
-
         if (static::isCallableWithAtSign($callback) || $defaultMethod) {
             return static::callClass($container, $callback, $parameters, $defaultMethod);
         }
 
-        return static::callBoundMethod($container, $callback, function () use ($container, $callback, $parameters, $reflection) {
-            // A function name is resolved before its dependencies, so a missing one fails as a direct call would.
-            return NativeInvoker::call(
-                is_string($callback) ? $callback(...) : $callback,
-                array_values(static::getMethodDependencies($container, $callback, $parameters, $reflection)),
-            );
-        });
+        if (is_string($callback) && method_exists($callback, '__invoke')) {
+            return static::callClass($container, $callback, $parameters, '__invoke');
+        }
+
+        // Only subclasses need the lazy default passed to callBoundMethod().
+        if (static::class !== self::class) {
+            return static::callBoundMethod($container, $callback, static fn () => self::invoke($container, $callback, $parameters, $reflection));
+        }
+
+        if (is_array($callback) && $container->hasMethodBinding($method = self::normalizeMethod($callback))) {
+            return $container->callMethodBinding($method, $callback[0]);
+        }
+
+        return self::invoke($container, $callback, $parameters, $reflection);
+    }
+
+    /**
+     * Invoke the callback with its resolved dependencies.
+     *
+     * @param array<array-key, mixed> $parameters
+     */
+    private static function invoke(Container $container, callable|string $callback, array $parameters, ?ReflectionFunction $reflection): mixed
+    {
+        // A function name is resolved before its dependencies, so a missing one fails as a direct call would.
+        return NativeInvoker::call(
+            is_string($callback) ? $callback(...) : $callback,
+            array_values(static::getMethodDependencies($container, $callback, $parameters, $reflection)),
+        );
     }
 
     /**
@@ -101,11 +118,12 @@ class BoundMethod
             throw new InvalidArgumentException('Method not provided.');
         }
 
-        return static::call(
-            $container,
-            [$container->make($segments[0]), $method],
-            $parameters
-        );
+        $callback = [$container->make($segments[0]), $method];
+
+        // Unlike Laravel, use the resolved class for contextual bindings, just as for array callables.
+        return static::class === self::class
+            ? $container->call($callback, $parameters)
+            : static::call($container, $callback, $parameters);
     }
 
     /**

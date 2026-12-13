@@ -1,6 +1,6 @@
 # Container benchmarks
 
-This developer-only harness times looking a service up in the container: `make()` and `get()` for services that are already resolved, for scoped and bound services, which are resolved on every call, and for classes built with parameters. It shows what a change to the resolution path costs or saves for each kind. It is not an application command or part of the PHPUnit suite.
+This developer-only harness times `call()` with several forms of callable and `make()` and `get()` for shared, scoped and bound services and classes built with parameters. It shows what a change to the resolution path costs or saves for each kind. It is not an application command or part of the PHPUnit suite.
 
 See [recorded measurements](results.md).
 
@@ -17,6 +17,10 @@ Each scenario is a tight loop over one call on a prepared container. The scenari
 
 | Scenarios | Purpose |
 |---|---|
+| `call-closure-empty`, `call-closure`, `call-closure-new` | A closure without parameters, a reused closure with one dependency and a closure with one dependency created on every call |
+| `call-array`, `call-array-three` | Array callables with zero or three dependencies |
+| `call-string`, `call-first-class` | The same three-dependency method as a `Class@method` string and a first-class callable |
+| `call-bound`, `call-bound-string` | A method binding invoked through an array or a `Class@method` string |
 | `make-singleton`, `get-singleton` | A resolved `singleton()` binding, looked up by its own name |
 | `make-alias` | The same service looked up by an alias |
 | `make-auto-singleton` | A resolved class with no binding |

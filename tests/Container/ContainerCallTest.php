@@ -115,6 +115,21 @@ class ContainerCallTest extends TestCase
         $this->assertSame('taylor', $result[1]);
     }
 
+    public function testBoundMethodSubclassCanWrapTheDefaultInvocation(): void
+    {
+        $method = new class extends BoundMethod {
+            /**
+             * Wrap the resolved result.
+             */
+            protected static function callBoundMethod(Container $container, callable|string $callback, mixed $default): mixed
+            {
+                return [parent::callBoundMethod($container, $callback, $default)];
+            }
+        };
+
+        $this->assertSame([['foo', 'bar']], $method::call(new Container, ContainerTestCallStub::class . '@work', ['foo', 'bar']));
+    }
+
     public function testBindMethodAcceptsAnArray(): void
     {
         $container = new Container;
@@ -542,10 +557,13 @@ class ContainerCallTest extends TestCase
             ->give(ContainerCallContextualConcreteStub::class);
 
         $stub = new ContainerCallInheritedChildStub;
+        $container->instance(ContainerCallInheritedParentStub::class, $stub);
 
         foreach ([
             [$stub, '__invoke'],
             $stub,
+            ContainerCallInheritedChildStub::class,
+            ContainerCallInheritedParentStub::class . '@handle',
             $stub->__invoke(...),
             Closure::fromCallable([$stub, '__invoke']),
             [ContainerCallInheritedChildStub::class, 'handle'],
@@ -554,6 +572,11 @@ class ContainerCallTest extends TestCase
         ] as $callback) {
             $this->assertInstanceOf(ContainerCallContextualConcreteStub::class, $container->call($callback));
         }
+
+        $this->assertInstanceOf(
+            ContainerCallContextualConcreteStub::class,
+            $container->call(ContainerCallInheritedParentStub::class, defaultMethod: 'handle'),
+        );
     }
 
     public function testNestedCallablesRestoreTheReturningClassContext(): void

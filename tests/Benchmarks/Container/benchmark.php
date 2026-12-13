@@ -4,6 +4,7 @@
 declare(strict_types=1);
 
 use Hypervel\Container\Container;
+use Hypervel\Tests\Benchmarks\Container\Fixtures\CallTarget;
 use Hypervel\Tests\Benchmarks\Container\Fixtures\CustomContainer;
 use Hypervel\Tests\Benchmarks\Container\Fixtures\CustomPage;
 use Hypervel\Tests\Benchmarks\Container\Fixtures\Page;
@@ -74,6 +75,20 @@ $customized->bind(Page::class, CustomPage::class);
 
 $page = ['items' => [1, 2, 3], 'total' => 3, 'perPage' => 50, 'currentPage' => 1, 'options' => ['path' => '/']];
 
+$calls = new Container;
+$target = $calls->make(CallTarget::class);
+$calls->instance(Page::class, new Page(...$page));
+$calls->instance(PageWithService::class, new PageWithService($calls->make(Service::class), 50));
+$bound = new Container;
+$bound->bindMethod([CallTarget::class, 'run'], static function (): void {
+});
+
+$call = static fn (Container $container, callable|string $callback): Closure => static function (int $operations) use ($container, $callback): void {
+    for ($index = 0; $index < $operations; ++$index) {
+        $container->call($callback);
+    }
+};
+
 $make = static fn (Container $container, string $abstract): Closure => static function (int $operations) use ($container, $abstract): void {
     for ($index = 0; $index < $operations; ++$index) {
         $container->make($abstract);
@@ -87,6 +102,20 @@ $makeWith = static fn (Container $container, string $abstract, array $parameters
 };
 
 MicroBenchmark::run([
+    'call-closure-empty' => $call($calls, static function (): void {
+    }),
+    'call-closure' => $call($calls, static fn (Service $service): Service => $service),
+    'call-closure-new' => static function (int $operations) use ($calls): void {
+        for ($index = 0; $index < $operations; ++$index) {
+            $calls->call(static fn (Service $service): int => $index);
+        }
+    },
+    'call-array' => $call($calls, [$target, 'run']),
+    'call-array-three' => $call($calls, [$target, 'handle']),
+    'call-string' => $call($calls, CallTarget::class . '@handle'),
+    'call-bound' => $call($bound, [$target, 'run']),
+    'call-bound-string' => $call($bound, CallTarget::class . '@run'),
+    'call-first-class' => $call($calls, $target->handle(...)),
     'make-singleton' => $make($container, 'service'),
     'make-alias' => $make($container, ServiceContract::class),
     'make-auto-singleton' => $make($container, Service::class),
