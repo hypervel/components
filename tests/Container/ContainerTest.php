@@ -1427,7 +1427,28 @@ class ContainerTest extends TestCase
         $this->expectException(EntryNotFoundException::class);
 
         $container = new Container;
-        $container->get('Taylor');
+
+        try {
+            $container->get('Taylor');
+        } finally {
+            $this->assertArrayNotHasKey('Taylor', (new ReflectionProperty($container, 'buildRecipes'))->getValue());
+            $this->assertArrayNotHasKey('Taylor', (new ReflectionProperty($container, 'checkedForAttributeBindings'))->getValue($container));
+        }
+    }
+
+    public function testCustomBuildCanResolveAnUnknownClassName(): void
+    {
+        $container = new class extends Container {
+            /**
+             * Resolve a service by its virtual name.
+             */
+            public function build(Closure|string $concrete): mixed
+            {
+                return $concrete === 'virtual' ? new stdClass : parent::build($concrete);
+            }
+        };
+
+        $this->assertInstanceOf(stdClass::class, $container->make('virtual'));
     }
 
     public function testGetPreservesCancellationWhileResolvingUnboundConcrete(): void
@@ -1555,6 +1576,23 @@ class ContainerTest extends TestCase
         $container->resolveEnvironmentUsing(fn (): bool => true);
 
         $this->assertInstanceOf(WildcardConcrete::class, $container->make(WildcardOnlyInterface::class));
+    }
+
+    public function testFailedAttributeResolutionCanBeRetried(): void
+    {
+        $container = new Container;
+        $failure = new LogicException('Environment unavailable');
+        $container->resolveEnvironmentUsing(static fn () => throw $failure);
+
+        try {
+            $container->make(MultiEnvInterface::class);
+            $this->fail('Expected the environment check to fail.');
+        } catch (LogicException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $container->resolveEnvironmentUsing(static fn (array $environments): bool => in_array('prod', $environments, true));
+        $this->assertInstanceOf(ProdConcrete::class, $container->make(MultiEnvInterface::class));
     }
 
     public function testChecksForMoreSpecificEnvironmentBeforeFallingBackToDefault(): void
@@ -1940,6 +1978,20 @@ class ContainerTest extends TestCase
             $this->assertNotSame($direct, $first);
             $this->assertNotSame($direct, $second);
             $this->assertNotSame($first, $second);
+        }
+    }
+
+    public function testFirstResolutionHonorsTheLifetimeOfAnAttributeBinding(): void
+    {
+        foreach ([IsSingleton::class, IsScoped::class] as $contract) {
+            $container = new Container;
+            $container->resolveEnvironmentUsing(static fn (): bool => true);
+            $this->assertSame($container->makeTransient($contract), $container->make($contract));
+
+            $container = new Container;
+            $container->resolveEnvironmentUsing(static fn (): bool => true);
+            $container->bind('service', $contract);
+            $this->assertSame($container->make('service'), $container->make($contract));
         }
     }
 

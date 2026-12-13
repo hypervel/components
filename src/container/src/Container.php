@@ -563,7 +563,7 @@ class Container implements ContainerContract
                 ? $reflection
                 : ClassMetadataCache::reflectClass($reflection);
         } catch (ReflectionException) {
-            return $this->checkedForSingletonOrScopedAttributes[$className] = null;
+            return null;
         }
 
         $type = null;
@@ -1405,12 +1405,35 @@ class Container implements ContainerContract
             if ($fresh === null || $fresh === false) {
                 if (is_null($concrete)) {
                     $concrete = $this->getConcrete($abstract);
+
+                    // A binding attribute can establish an explicit lifetime on this very call.
+                    if (! $needsContextualBuild && $this->resolutionRevision !== $revision
+                        && $this->isExplicitlyShared($abstract)
+                    ) {
+                        $applyImplicitLifetime = true;
+                        $transientResolution = false;
+                    }
                 }
 
                 if (! $needsContextualBuild
                     && ! $transientResolution
                     && $this->shouldCoordinateSharedResolution($abstract, $concrete, $raiseEvents)
                 ) {
+                    // A binding condition can yield before this coroutine claims the first build.
+                    if (isset($this->sharedResolutions[$abstract])) {
+                        $waitingFor = $this->sharedResolutions[$abstract];
+
+                        return $this->awaitSharedResolution($abstract, $waitingFor);
+                    }
+
+                    if (array_key_exists($abstract, $this->instances)) {
+                        return $this->instances[$abstract];
+                    }
+
+                    if (! $transient && isset($this->autoSingletons[$abstract])) {
+                        return $this->autoSingletons[$abstract];
+                    }
+
                     $sharedResolution = new SharedResolution(SwooleCoroutine::getCid());
                     $this->sharedResolutions[$abstract] = $sharedResolution;
                 }
@@ -1550,7 +1573,7 @@ class Container implements ContainerContract
                 $sharedResolution->fail($e);
             }
 
-            if ($e instanceof CircularDependencyException) {
+            if ($e instanceof CircularDependencyException && ! isset($waitingFor)) {
                 // Enrich the exception with this level's abstract name as it bubbles up,
                 // building the full dependency chain (e.g., A -> B -> C -> A).
                 $e->addDefinitionName($abstract);
@@ -1684,20 +1707,22 @@ class Container implements ContainerContract
      */
     protected function getConcreteBindingFromAttributes(string $abstract): mixed
     {
-        $this->checkedForAttributeBindings[$abstract] = true;
-
-        try {
-            $reflected = ClassMetadataCache::reflectClass($abstract);
-        } catch (ReflectionException) {
+        if (! self::isReflectable($abstract)) {
             return $abstract;
         }
 
+        $reflected = ClassMetadataCache::reflectClass($abstract);
         $concrete = $this->resolveConcreteFromAttributes($reflected);
 
+        // A competing lookup may have registered the binding while the condition ran.
+        if (isset($this->bindings[$abstract])) {
+            return $this->bindings[$abstract]['concrete'];
+        }
+
         if ($concrete === null) {
-            if ($reflected->getAttributes(BindWhen::class) !== []
-                || ($this->environmentResolver === null && $reflected->getAttributes(Bind::class) !== [])) {
-                unset($this->checkedForAttributeBindings[$abstract]);
+            if ($reflected->getAttributes(BindWhen::class) === []
+                && ($this->environmentResolver !== null || $reflected->getAttributes(Bind::class) === [])) {
+                $this->checkedForAttributeBindings[$abstract] = true;
             }
 
             return $abstract;
@@ -1877,6 +1902,14 @@ class Container implements ContainerContract
     }
 
     /**
+     * Determine whether the name can be reflected with one attempt at autoloading.
+     */
+    private static function isReflectable(string $name): bool
+    {
+        return class_exists($name) || interface_exists($name, false) || trait_exists($name, false);
+    }
+
+    /**
      * Get the cached build recipe for the given concrete class.
      */
     protected function getBuildRecipe(string $concrete): BuildRecipe
@@ -1893,21 +1926,8 @@ class Container implements ContainerContract
      */
     protected function computeBuildRecipe(string $concrete): BuildRecipe
     {
-        // Include trait_exists() — traits are valid for ReflectionClass but not
-        // instantiable. Without this, traits would incorrectly get "does not exist"
-        // error instead of "not instantiable" error.
-        $classExists = class_exists($concrete) || interface_exists($concrete) || trait_exists($concrete);
-
-        if (! $classExists) {
-            return new BuildRecipe(
-                classExists: false,
-                isInstantiable: false,
-                hasConstructor: false,
-                classAttributes: [],
-                parameters: [],
-                executionScoped: false,
-                selfBuilding: false,
-            );
+        if (! self::isReflectable($concrete)) {
+            throw new BindingResolutionException("Target class [{$concrete}] does not exist.");
         }
 
         $reflector = ClassMetadataCache::reflectClass($concrete);
@@ -1917,7 +1937,6 @@ class Container implements ContainerContract
 
         if ($constructor === null) {
             return new BuildRecipe(
-                classExists: true,
                 isInstantiable: $reflector->isInstantiable(),
                 hasConstructor: false,
                 classAttributes: $classAttributes,
@@ -1948,7 +1967,6 @@ class Container implements ContainerContract
         }
 
         return new BuildRecipe(
-            classExists: true,
             isInstantiable: $reflector->isInstantiable(),
             hasConstructor: true,
             classAttributes: $classAttributes,
@@ -2064,10 +2082,6 @@ class Container implements ContainerContract
 
         $recipe ??= $this->getBuildRecipe($concrete);
 
-        if (! $recipe->classExists) {
-            throw new BindingResolutionException("Target class [{$concrete}] does not exist.");
-        }
-
         // If the type is not instantiable, the developer is attempting to resolve
         // an abstract type such as an Interface or Abstract Class and there is
         // no binding registered for the abstractions so we need to bail out.
@@ -2127,9 +2141,11 @@ class Container implements ContainerContract
         Closure|string $concrete,
         ContainerResolutionState $resolutionState,
     ): mixed {
+        $useDefault = $this->usesDefaultResolution ??= $this->inheritsResolutionMethods();
         $recipe = null;
 
-        if (! $concrete instanceof Closure) {
+        // A custom build() can resolve names that do not refer to PHP classes.
+        if (! $concrete instanceof Closure && ($useDefault || class_exists($concrete))) {
             $recipe = $this->getBuildRecipe($concrete);
 
             if ($recipe->selfBuilding
@@ -2141,7 +2157,7 @@ class Container implements ContainerContract
         }
 
         // build() is public, so a container class with its own version of it is called for every build.
-        return ($this->usesDefaultResolution ??= $this->inheritsResolutionMethods())
+        return $useDefault
             ? $this->buildConcrete($concrete, $resolutionState, $recipe)
             : $this->build($concrete);
     }
