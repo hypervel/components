@@ -259,6 +259,36 @@ class FreshBuildTest extends TestCase
         $this->assertInstanceOf(Other::class, $container->make('service', ['fresh' => true]));
     }
 
+    #[TestWith([false], 'direct extender')]
+    #[TestWith([true], 'extender via mid-build alias')]
+    public function testAnExtenderRegisteredDuringAWarmedBuildAppliesToTheCurrentObject(bool $viaAlias): void
+    {
+        $container = new Container;
+        $container->bind('decorated', fn () => new Service);
+        $container->extend('unrelated', fn (mixed $instance): mixed => $instance);
+        $container->afterResolving(Unrelated::class, static function (Unrelated $plugin, Container $container) use ($viaAlias): void {
+            if ($viaAlias) {
+                $container->alias('decorated', 'client');
+                $container->extend('decorated', fn (): Other => new Other);
+
+                return;
+            }
+
+            $container->extend('client', fn (): Other => new Other);
+        });
+        $container->bind('client', static function (Container $container, array $options): Service {
+            if ($options['plugin'] ?? false) {
+                $container->make(Unrelated::class);
+            }
+
+            return new Service;
+        });
+
+        $this->assertInstanceOf(Service::class, $container->makeWith('client', ['plugin' => false]));
+        $this->assertInstanceOf(Other::class, $container->makeWith('client', ['plugin' => true]));
+        $this->assertInstanceOf(Other::class, $container->makeWith('client', ['plugin' => false]));
+    }
+
     public function testAFlushedContainerNoLongerBuildsTheBinding(): void
     {
         $container = $this->container();

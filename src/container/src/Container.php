@@ -1487,7 +1487,14 @@ class Container implements ContainerContract
                     }
                 }
             } else {
+                $revision = $this->resolutionRevision;
                 $object = $this->buildForResolution($fresh, $resolutionState);
+
+                if ($this->resolutionRevision !== $revision && $this->extenders !== []) {
+                    foreach ($this->getExtenders($abstract) as $extender) {
+                        $object = $extender($object, $this);
+                    }
+                }
             }
 
             if ($raiseEvents) {
