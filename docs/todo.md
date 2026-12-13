@@ -47,12 +47,6 @@
 
 - Port `spatie/typescript-transformer` as a general first-party Hypervel package, then add an optional Hypervel Data adapter that recognizes data classes and their existing mapping, Optional, lazy, and collection metadata. Keep TypeScript generation outside `hypervel/data`: the transformer must also support ordinary PHP classes and enums without making runtime data construction depend on filesystem discovery or code generation.
 
-## Sentry
-
-- Once a Sentry PHP SDK release includes [sentry-php #2420](https://github.com/getsentry/sentry-php/pull/2420), require that release, register `Coroutine::causedByCancellation(...)` with `SentrySdk::setCancellationDetector()` in `SentryServiceProvider`, and reset it in `AfterEachTestSubscriber::flushSentryState()`. Verify that cancellation during a Sentry callback reaches the calling coroutine.
-
-- In `Hypervel\Sentry\Hub::startTransaction()`, release the continuous profiling root (`Profiles::getInstance()->continuousProfiler()->stopForRootSpan(...)`) if `profiles_sampler` or profiler startup throws or is canceled after `startForRootSpan()` has registered it, mirroring [sentry-php #2420](https://github.com/getsentry/sentry-php/pull/2420). Add regression coverage for both `profiles_sampler` and `profiler_factory` failures while another transaction is recording.
-
 ## Notifications
 
 - Design a provider-agnostic first-party SMS notification API before adding an SMS provider. Keep Horizon's existing `Horizon::routeSmsNotificationsTo(...)`, but have Horizon target the generic channel and message contract rather than a vendor class; provider packages should adapt that contract to Vonage or other services. Decide routing, provider selection, message construction, per-message client overrides, and failure reporting, then implement the first adapter and update the notification and Horizon documentation, stubs, and Boost references. Keep mutable third-party SDK clients isolated per send—Vonage's client caches resources that mutate request and response state around yielding HTTP calls—while reusing only immutable configuration and the coroutine-safe transport. Add standalone package, provider, direct-construction, routing, failure, Horizon mail/Slack/SMS, and deterministic concurrent-send coverage. Do not add obsolete Nexmo names or compatibility aliases.

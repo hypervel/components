@@ -9,6 +9,7 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\ConnectionPool\Connection as PoolConnection;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Data\CursorPaginatedDataCollection;
 use Hypervel\Data\DataCollection;
 use Hypervel\Data\Lazy;
@@ -60,11 +61,15 @@ use PDO;
 use ReflectionClass;
 use ReflectionProperty;
 use RuntimeException;
+use Sentry\ClientBuilder;
 use Sentry\SentrySdk;
 use Sentry\State\RuntimeContext;
 use Sentry\State\RuntimeContextStorageInterface;
+use Swoole\Coroutine\CanceledException;
+use Symfony\Component\Process\Process;
 use Symfony\Component\VarDumper\VarDumper;
 
+use function dirname;
 use function json_encode;
 
 class AfterEachTestSubscriberTest extends TestCase
@@ -505,9 +510,15 @@ class AfterEachTestSubscriberTest extends TestCase
             }
         };
         SentrySdk::init();
+        SentrySdk::setCancellationDetector(Coroutine::causedByCancellation(...));
         SentrySdk::setRuntimeContextStorage($storage);
         SentrySdk::startContext();
         $previousHub = SentrySdk::getCurrentHub();
+        $cancellation = new CanceledException('Canceled.');
+        $client = ClientBuilder::create([
+            'default_integrations' => false,
+            'before_send' => static fn (): never => throw $cancellation,
+        ])->getClient();
 
         $subscriber = new class extends AfterEachTestSubscriber {
             public function flushSentryStateForTest(): void
@@ -517,17 +528,67 @@ class AfterEachTestSubscriberTest extends TestCase
         };
 
         $this->assertNotNull($storage->get());
+        $caught = null;
+
+        try {
+            $client->captureMessage('before flush');
+        } catch (CanceledException $exception) {
+            $caught = $exception;
+        }
+
+        $this->assertSame($cancellation, $caught);
 
         $subscriber->flushSentryStateForTest();
 
         $this->assertNull($storage->get());
         $this->assertNotSame($previousHub, SentrySdk::getCurrentHub());
+        $this->assertNull($client->captureMessage('after flush'));
 
         SentrySdk::startContext();
 
         $this->assertNull($storage->get());
 
         SentrySdk::endContext();
+    }
+
+    public function testStandaloneTestingSkipsSentrySdkCleanupWhenHypervelSentryIsAbsent(): void
+    {
+        $subscriberPath = dirname(__DIR__, 3) . '/src/testing/src/PHPUnit/AfterEachTestSubscriber.php';
+        $script = <<<'PHP'
+namespace PHPUnit\Event\Test {
+    interface Finished {}
+    interface FinishedSubscriber {
+        public function notify(Finished $event): void;
+    }
+}
+
+namespace Sentry {
+    final class SentrySdk {}
+}
+
+namespace {
+    require $GLOBALS['argv'][1];
+
+    $subscriber = new class extends \Hypervel\Testing\PHPUnit\AfterEachTestSubscriber {
+        public function flushSentryStateForTest(): void
+        {
+            $this->flushSentryState();
+        }
+    };
+
+    $subscriber->flushSentryStateForTest();
+    echo 'ok';
+}
+PHP;
+
+        $process = new Process(
+            command: [PHP_BINARY, '-r', $script, '--', $subscriberPath],
+            timeout: 15,
+        );
+        $process->run();
+
+        $this->assertSame('ok', $process->getOutput(), $process->getErrorOutput());
+        $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput());
     }
 
     public function testTelescopeCleanupReleasesTheDumpHandler(): void
