@@ -364,6 +364,26 @@ class ContainerCallTest extends TestCase
         $this->assertInstanceOf(ContainerCallConcreteStub::class, $result);
     }
 
+    public function testOptionalClassParametersHonorContextualBindingsOnBothCallPaths(): void
+    {
+        $container = new Container;
+        $target = new class {
+            /**
+             * Return the injected dependency.
+             */
+            public function handle(?ContainerCallConcreteStub $service = null): ?ContainerCallConcreteStub
+            {
+                return $service;
+            }
+        };
+        $container->when($target::class)->needs(ContainerCallConcreteStub::class)->give(ContainerCallContextualConcreteStub::class);
+
+        foreach ([[$target, 'handle'], $target->handle(...)] as $callback) {
+            $this->assertInstanceOf(ContainerCallContextualConcreteStub::class, $container->call($callback));
+            $this->assertNull($container->call($callback, ['service' => null]));
+        }
+    }
+
     public function testMethodRecipeCacheIsPopulatedForArrayCallables(): void
     {
         $container = new Container;

@@ -33,6 +33,8 @@ $container->alias('fresh', 'fresh-alias');
 $contextual = new Container;
 $contextual->singleton('service', static fn (): Service => new Service);
 $contextual->singleton('untouched', static fn (): Service => new Service);
+$contextual->scoped('scoped', static fn (): Service => new Service);
+$contextual->bind(PageSize::class);
 $contextual->when(Service::class)->needs('service')->give(static fn (): Service => new Service);
 
 $watched = new Container;
@@ -102,6 +104,16 @@ $hit = clone $builds;
 $hit->when(ServiceConsumer::class)->needs(Service::class)->give(static fn (): Service => new Service);
 $hit->when(PageSize::class)->needs('$limit')->give(25);
 
+$aliasMiss = clone $miss;
+$aliasHit = clone $hit;
+
+foreach ([$aliasMiss, $aliasHit] as $aliased) {
+    $aliased->instance('service', new Service);
+    $aliased->alias('service', 'client');
+    $aliased->alias('service', ServiceContract::class);
+    $aliased->alias('service', Service::class);
+}
+
 $attributes = clone $builds;
 $attributes->afterResolvingAttribute(Give::class, static function (): void {
 });
@@ -159,12 +171,16 @@ MicroBenchmark::run([
     'make-bound-three' => $make($builds, ServiceConsumer::class),
     'make-bound-three-miss' => $make($miss, ServiceConsumer::class),
     'make-bound-three-hit' => $make($hit, ServiceConsumer::class),
+    'make-bound-three-alias-miss' => $make($aliasMiss, ServiceConsumer::class),
+    'make-bound-three-alias-hit' => $make($aliasHit, ServiceConsumer::class),
     'make-bound-default' => $make($builds, PageSize::class),
+    'make-bound-default-unrelated' => $make($contextual, PageSize::class),
     'make-bound-default-miss' => $make($miss, PageSize::class),
     'make-bound-default-hit' => $make($hit, PageSize::class),
     'build-attributes' => $build($builds, AttributedConsumer::class),
     'build-attributes-listener' => $build($attributes, AttributedConsumer::class),
     'make-singleton-with-contextual' => $make($contextual, 'untouched'),
+    'make-scoped-with-contextual' => $make($contextual, 'scoped'),
     'make-contextual-target' => $make($contextual, 'service'),
     'make-before-resolving' => $make($watched, 'service'),
     'make-bound-alias' => $make($container, 'fresh-alias'),

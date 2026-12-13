@@ -252,3 +252,40 @@ Compared with `584bca033` using seven alternating process pairs and the settings
 With the trees swapped, the three-service build took 1,987 → 1,860 ns. Queue handler resolution took 1,958 → 1,811 ns directly and 2,736 → 2,604 ns by payload name. Three primitive defaults took 1,071 → 954 ns. The single-default results with contextual bindings overlapped in both comparisons.
 
 Five alternating pairs of whole requests had overlapping ranges. The plain request took 65.17 → 64.76 µs and the chirps page 780.15 → 774.72 µs. The page supplies all five arguments to its paginator. Neither warm request exercises the class-only loop.
+
+## Contextual bindings and alias lookup
+
+The container indexes the canonical names of services with contextual bindings. Other services skip the coroutine lookup. For a matching name the standard lookup reads the active consumer once, checks the name and then follows aliases in breadth-first order. A custom lookup still runs for each name. The index holds no service instances or request data.
+
+Compared with `a280389d6` using seven alternating process pairs. The first five rows use the container harness. Separate probes cover individual checks, a custom container, registration changes and Testbench callers. The registration probes build a consumer with one dependency and three aliases for it. The job and queue handler probes register a contextual dispatcher for another consumer. The optional argument is an unbound service on a form request’s `rules()` method.
+
+| Scenario | Before (ns) | After (ns) | Heap before | Heap after |
+| --- | ---: | ---: | ---: | ---: |
+| `make-bound-three` | 1875.8 (1838.3–1917.3) | 1864.1 (1850.1–1979.2) | 312 | 312 |
+| `make-bound-three-alias-miss` | 3448.1 (3386.8–3531.8) | 2544.1 (2493.2–2601.6) | 312 | 312 |
+| `make-bound-three-alias-hit` | 4281.9 (4221.3–4298.5) | 3503.2 (3439.9–3736.0) | 352 | 352 |
+| `make-bound-default-unrelated` | 2070.0 (2034.9–2128.7) | 1766.8 (1731.8–1806.3) | 280 | 272 |
+| `make-scoped-with-contextual` | 633.5 (620.9–639.6) | 401.7 (399.6–419.5) | 88 | 0 |
+| `bound()` miss | 90.7 (89.4–94.6) | 82.1 (79.1–90.6) | 0 | 0 |
+| `isShared()` on a plain class | 265.1 (263.7–268.2) | 190.2 (189.6–190.9) | 0 | 0 |
+| `isScoped()` on a plain class | 245.4 (241.7–248.2) | 167.5 (165.0–180.2) | 0 | 0 |
+| `getAlias()`, one hop | 83.8 (82.4–84.5) | 71.0 (70.6–76.5) | 0 | 0 |
+| `getAlias()`, three hops | 154.2 (151.2–156.1) | 119.5 (116.1–122.5) | 0 | 0 |
+| `callMethodBinding()` | 89.3 (88.2–91.9) | 80.6 (79.2–81.6) | 0 | 0 |
+| Three aliases, custom container | 5027.9 (4893.5–5155.4) | 4875.4 (4784.5–5080.6) | 272 | 272 |
+| Register an alias again and build, 61 consumers | 7645.9 (7545.0–8382.8) | 8606.0 (8447.7–8799.8) | 752 | 376 |
+| First build after `forgetInstance()` | 5579.7 (5413.8–5636.3) | 4453.1 (4353.3–4895.5) | 56 | 56 |
+| Optional argument, no contextual bindings | 1646.4 (1611.7–1669.0) | 1652.5 (1636.8–1717.3) | 696 | 696 |
+| Optional argument, unrelated binding | 1650.5 (1605.1–1678.7) | 1729.4 (1703.6–1756.8) | 696 | 696 |
+| Optional argument, same service for another consumer | 1648.5 (1628.3–1680.8) | 1992.5 (1917.3–2054.7) | 696 | 696 |
+| Job method, dispatcher argument | 2631.5 (2527.2–2751.5) | 2179.8 (2133.9–2189.3) | 536 | 504 |
+| Queue handler, direct | 2978.4 (2871.6–3003.8) | 2544.7 (2466.4–2626.7) | 312 | 312 |
+| Queue handler, payload name | 3760.5 (3610.6–3883.6) | 3391.9 (3266.8–3653.9) | 312 | 312 |
+
+With the trees swapped, the three-alias miss took 3,474 → 2,550 ns and the hit took 4,250 → 3,503 ns. The scoped lookup with an unrelated binding took 637 → 405 ns. The five shared-instance checks and the before-resolving check stayed within 4% of their previous medians.
+
+Rebuilding the index after a registration change cost an extra 0.8–1.0 µs with 61 consumers. A second table of binding values used about 26 KB more peak heap when rebuilding on a cloned container, compared with 2.6 KB for the names alone.
+
+An optional class argument now checks for a contextual binding before taking its default. This added about 0.34 µs when another consumer had a binding for that same service. All timed calls returned the same results on both sides. Cases where the old lookup missed an explicit replacement are covered by regression tests.
+
+Five alternating pairs of whole requests had overlapping ranges. The plain request took 64.90 → 65.62 µs and the chirps page 788.59 → 779.86 µs. Neither warm request has contextual bindings.

@@ -28,9 +28,10 @@ Each scenario is a tight loop over one call on a prepared container. The scenari
 | `make-bound` | A `bind()` binding, which is built on every call |
 | `make-bound-class` | A contract bound to a concrete class that is also resolved directly as an auto-singleton |
 | `make-bound-three`, `make-bound-three-miss`, `make-bound-three-hit` | A bound class with three service dependencies. The first service has no contextual binding, a binding for another consumer or a binding for this consumer |
+| `make-bound-three-alias-miss`, `make-bound-three-alias-hit` | The same miss and hit with three aliases for the first service. The contextual binding was registered under the last alias before the aliases were added |
 | `make-bound-default`, `make-bound-default-miss`, `make-bound-default-hit` | A bound class with an integer default, with the same three contextual binding cases |
 | `build-attributes`, `build-attributes-listener` | Build a class with `#[Singleton]` and a `#[Give]` parameter, without and with an after-resolving callback for `Give` |
-| `make-singleton-with-contextual` | A resolved singleton in a container that has a contextual binding for another service, as an application with such bindings looks every service up |
+| `make-singleton-with-contextual`, `make-scoped-with-contextual`, `make-bound-default-unrelated` | A resolved singleton, a scoped service and a class with an integer default in a container with a contextual binding for an unrelated service |
 | `make-contextual-target`, `make-before-resolving` | Resolved singletons that still go through the whole lookup on every call: one that a contextual binding replaces for some class, and one in a container with a before-resolving callback |
 | `make-bound-alias` | The `bind()` binding looked up by an alias, as a controller's `Request` parameter asks for the request |
 | `make-bound-after-resolving` | A `bind()` binding in a container that holds after-resolving callbacks for seven other types, as a booted application does: two loaded classes, three that are not loaded and two names that are no class |

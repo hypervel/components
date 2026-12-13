@@ -208,6 +208,25 @@ class FreshBuildTest extends TestCase
         $this->assertInstanceOf(Service::class, $container->make(ServiceContract::class));
     }
 
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testLateAliasesKeepContextualBindingsOnWarmLookups(bool $shared): void
+    {
+        $container = new Container;
+        $container->bind('service', static fn (): Service => new Service, $shared);
+        $container->when(Consumer::class)->needs(ServiceContract::class)->give(Other::class);
+        $container->alias('service', 'client');
+        $container->alias('client', ServiceContract::class);
+
+        $container->make(ServiceContract::class);
+        $container->make(ServiceContract::class);
+        $this->assertInstanceOf(Other::class, $container->build(Consumer::class)->service);
+        $this->assertInstanceOf(Service::class, $container->make('service'));
+
+        $container->flush();
+        $this->assertInstanceOf(Other::class, $container->build(Consumer::class)->service);
+    }
+
     public function testAContextualBindingAddedLaterIsUsed(): void
     {
         $container = new Container;
@@ -222,6 +241,22 @@ class FreshBuildTest extends TestCase
 
         $override = new Service;
         $this->assertSame($override, $container->make(Consumer::class, ['service' => $override])->service);
+    }
+
+    public function testOptionalDependenciesHonorACustomLookupWithoutContextualRegistrations(): void
+    {
+        $container = new class extends Container {
+            /**
+             * Supply the service without registering a binding.
+             */
+            protected function findInContextualBindings(string $abstract): ?string
+            {
+                return $abstract === ServiceContract::class ? Other::class : null;
+            }
+        };
+
+        $this->assertInstanceOf(Other::class, $container->make(OptionalConsumer::class)->service);
+        $this->assertInstanceOf(Other::class, $container->call(static fn (?ServiceContract $service = null): ?ServiceContract => $service));
     }
 
     public function testPrimitiveLookupHonorsACustomContainerWithoutContextualRegistrations(): void
@@ -467,6 +502,30 @@ class FreshBuildTest extends TestCase
     {
         yield 'build()' => [fn () => new BuildCountingContainer];
 
+        yield 'getContextualConcrete()' => [fn () => new class extends CountingContainer {
+            /**
+             * Count contextual lookups even without registered bindings.
+             */
+            protected function getContextualConcrete(string $abstract): mixed
+            {
+                ++$this->calls;
+
+                return parent::getContextualConcrete($abstract);
+            }
+        }];
+
+        yield 'findInContextualBindings()' => [fn () => new class extends CountingContainer {
+            /**
+             * Count lookups for individual names.
+             */
+            protected function findInContextualBindings(string $abstract): mixed
+            {
+                ++$this->calls;
+
+                return parent::findInContextualBindings($abstract);
+            }
+        }];
+
         yield 'getConcrete()' => [fn () => new class extends CountingContainer {
             protected function getConcrete(string $abstract): mixed
             {
@@ -646,6 +705,16 @@ class Environmental implements Transient
 class Consumer
 {
     public function __construct(public ServiceContract $service)
+    {
+    }
+}
+
+class OptionalConsumer
+{
+    /**
+     * Create a consumer with an optional service.
+     */
+    public function __construct(public ?ServiceContract $service = null)
     {
     }
 }

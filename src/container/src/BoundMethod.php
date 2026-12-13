@@ -252,7 +252,7 @@ class BoundMethod
                 if (array_key_exists($recipe->className, $parameters)) {
                     $dependency = $parameters[$recipe->className];
                     unset($parameters[$recipe->className]);
-                } elseif ($recipe->hasDefault && ! $container->bound($recipe->className)) {
+                } elseif ($recipe->hasDefault && ! $container->hasBindingFor($recipe->className)) {
                     $dependency = $recipe->getDefaultValue();
                 } else {
                     $dependency = $container->make($recipe->className);
@@ -353,7 +353,7 @@ class BoundMethod
             if (array_key_exists($className, $parameters)) {
                 $dependency = $parameters[$className];
                 unset($parameters[$className]);
-            } elseif ($parameter->isDefaultValueAvailable() && ! $container->bound($className)) {
+            } elseif ($parameter->isDefaultValueAvailable() && ! $container->hasBindingFor($className)) {
                 $dependency = $parameter->getDefaultValue();
             } else {
                 $dependency = $container->make($className);
