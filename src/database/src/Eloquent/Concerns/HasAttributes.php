@@ -653,13 +653,24 @@ trait HasAttributes
             }
         }
 
+        $comparesCastProperties = static::inheritsModelMethods(
+            ['getCasts', 'getIncrementing', 'getKeyName', 'getKeyType', 'uniqueIds', 'usesUniqueIds'],
+            [HasUniqueStringIds::class],
+        );
+
+        // Custom getters may need the loaded row or a pivot's parent. Use the property defaults
+        // as a candidate only. The live model's casts must match before it can reuse this plan.
+        if ($comparesCastProperties) {
+            $casts = $model->getCasts();
+        } else {
+            $casts = $model->primaryKey !== null && $this->getIncrementing()
+                ? array_replace([$model->primaryKey => $model->keyType], $model->casts)
+                : $model->casts;
+        }
+
         return static::$serializationPlans[static::class] = new SerializationPlan(
-            casts: $model->getCasts(),
-            // A class with its own way of merging casts has its merged casts compared, which calls that way.
-            comparesCastProperties: static::inheritsModelMethods(
-                ['getCasts', 'getIncrementing', 'getKeyName', 'getKeyType', 'uniqueIds', 'usesUniqueIds'],
-                [HasUniqueStringIds::class],
-            ),
+            casts: $casts,
+            comparesCastProperties: $comparesCastProperties,
             declaredCasts: $model->casts,
             incrementing: $model->incrementing,
             primaryKey: $model->primaryKey,

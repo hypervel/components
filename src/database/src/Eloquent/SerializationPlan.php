@@ -104,7 +104,7 @@ class SerializationPlan
     /**
      * Create a new serialization plan from the settings of a newly constructed model of the class.
      *
-     * @param array<array-key, string> $casts the model's casts, as getCasts() gives them
+     * @param array<array-key, string> $casts the cast definitions this plan can serialize
      * @param bool $comparesCastProperties whether a model has the class's casts while the next five properties are the class's own
      * @param array<array-key, string> $declaredCasts the model's $casts property
      * @param array<int, string> $hidden

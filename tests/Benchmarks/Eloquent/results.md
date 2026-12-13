@@ -893,3 +893,25 @@ Median and range in µs over seven alternating pairs of fresh processes, five fo
 The timestamp column pair adds 216 bytes once per configured relation. Skipping column lookup on the empty input used to initialize custom pivots reduced the median for one `using()` pivot from 3.04 to 2.91 µs in a separate comparison.
 
 Only the 50-row query with a `newPivot()` override had separate ranges. Swapping worktrees and repeating seven pairs gave 1,675 → 1,683 µs (1,628–1,695 / 1,673–1,773). Its hydration alone cost about 2% more in both comparisons. Plain and `using()` queries of 50 rows took 401 → 401 and 604 → 599 µs on the repeat.
+
+## Instance-dependent casts
+
+A custom `getCasts()` can require data that only exists on a loaded model. The class plan starts from declared defaults and checks the live casts before reuse. An empty starting set made alternating between the defaults and one override rebuild the plan on each row (1.31 → 3.51 µs per pair). Assuming every UUID was a primary key had the same cost for a secondary UUID (1.37 → 3.66 µs). Asking the live model whether its key increments avoids both misses.
+
+Compared with `b40789965` on PHP 8.5.13 with CLI OPcache on and JIT off. Medians and ranges in µs across seven alternating pairs of fresh processes. A temporary `MicroBenchmark` script cleared only the class plan for each first conversion. Alternating cases convert two instances of one class, one using the parent casts and one overriding them. The ranges overlap and peak heap was unchanged throughout.
+
+| Operation | Before | After | Before / after ranges |
+| --- | ---: | ---: | --- |
+| Default casts, first conversion | 7.588 | 7.496 | 7.498–7.933 / 7.442–7.650 |
+| Default casts, warm | 0.598 | 0.606 | 0.590–0.613 / 0.597–0.620 |
+| Custom getter, first conversion | 7.303 | 7.152 | 7.045–7.568 / 6.931–7.280 |
+| Custom getter, warm | 0.688 | 0.694 | 0.678–0.699 / 0.677–0.703 |
+| Alternating casts, integer key | 1.299 | 1.335 | 1.275–1.328 / 1.290–1.339 |
+| Alternating casts, UUID primary key | 1.287 | 1.302 | 1.272–1.312 / 1.268–1.311 |
+| Alternating casts, secondary UUID | 1.365 | 1.374 | 1.344–1.396 / 1.350–1.394 |
+| Alternating casts, secondary ULID | 1.373 | 1.360 | 1.347–1.398 / 1.319–1.383 |
+| Alternating casts, non-incrementing override | 1.162 | 1.148 | 1.144–1.250 / 1.135–1.165 |
+| `collection-to-array-general-100` | 325.321 | 322.124 | 313.770–340.187 / 313.606–337.766 |
+| `collection-to-array-100` | 177.532 | 178.405 | 174.752–181.321 / 174.778–179.842 |
+| `request-chirps-page` | 773.460 | 771.924 | 758.037–846.813 / 761.645–786.100 |
+| `request-chirp` | 392.112 | 391.269 | 384.874–411.881 / 388.667–404.374 |

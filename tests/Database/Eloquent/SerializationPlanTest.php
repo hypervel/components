@@ -381,6 +381,30 @@ class SerializationPlanTest extends TestCase
         }
     }
 
+    public function testCustomCastsAreReadOnlyFromTheModelBeingConverted(): void
+    {
+        $model = new class extends Model {
+            public string $column;
+
+            /**
+             * Cast the column chosen for this row.
+             */
+            public function getCasts(): array
+            {
+                return [$this->column => 'int'];
+            }
+        };
+        $model->column = 'votes';
+        $model->setRawAttributes(['votes' => '12', 'rank' => '3']);
+        $other = clone $model;
+        $other->column = 'rank';
+
+        $this->assertSame([
+            ['votes' => 12, 'rank' => '3'],
+            ['votes' => '12', 'rank' => 3],
+        ], (new Collection([$model, $other]))->toArray());
+    }
+
     public function testModelsOfOneClassWithDifferentCastsEachSerializeByTheirOwn(): void
     {
         $make = fn (string $class) => new Collection(array_map(
