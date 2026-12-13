@@ -21,6 +21,7 @@ use Hypervel\Foundation\Bootstrap\LoadEnvironmentVariables;
 use Hypervel\Foundation\Bootstrap\RegisterFacades;
 use Hypervel\Foundation\Configuration\ApplicationBuilder;
 use Hypervel\Foundation\Configuration\Middleware;
+use Hypervel\Foundation\Support\Providers\EventServiceProvider;
 use Hypervel\Foundation\Support\Providers\RouteServiceProvider;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithParallelDatabase;
 use Hypervel\Foundation\Testing\DatabaseConnectionResolver;
@@ -32,6 +33,7 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Composer;
 use Hypervel\Support\Facades\Facade;
 use Hypervel\Support\Facades\RateLimiter;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\UndefinedValue;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\Attributes\RequiresEnv;
@@ -276,12 +278,21 @@ trait CreatesApplication
      */
     protected function resolveDefaultApplication(): Application
     {
-        return (new ApplicationBuilder(new Application($this->getApplicationBasePath())))
+        $app = (new ApplicationBuilder(new Application($this->getApplicationBasePath())))
             ->withProviders()
             ->withMiddleware(static function (Middleware $middleware): void {
             })
             ->withCommands()
             ->create();
+
+        // Modules have their listeners discovered by the application's event provider.
+        $app->booting(static function () use ($app): void {
+            if ($app->make(ModuleRegistry::class)->enabled() !== []) {
+                $app->register(EventServiceProvider::class);
+            }
+        });
+
+        return $app;
     }
 
     /**

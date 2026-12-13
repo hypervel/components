@@ -11,6 +11,7 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Redis\Connection as ConnectionContract;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Database\ConnectionResolver;
 use Hypervel\Redis\Events\CommandExecuted;
 use Hypervel\Redis\Events\CommandFailed;
 use Hypervel\Redis\Exceptions\InvalidRedisConnectionException;
@@ -547,6 +548,9 @@ class RedisProxy implements ConnectionContract
         $channels = Arr::wrap($arguments[0]);
         $callback = $arguments[1];
 
+        // Return idle database sessions before connecting and waiting for the first message.
+        ConnectionResolver::releaseIdleConnections();
+
         $subscriber = $this->subscriber();
         $failure = null;
 
@@ -571,6 +575,9 @@ class RedisProxy implements ConnectionContract
                 }
 
                 $callback($message->payload, $message->channel);
+
+                // The callback may have queried the database before the next wait.
+                ConnectionResolver::releaseIdleConnections();
             }
         } catch (Throwable $exception) {
             $failure = $exception;

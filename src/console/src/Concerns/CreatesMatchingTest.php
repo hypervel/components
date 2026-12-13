@@ -34,7 +34,7 @@ trait CreatesMatchingTest
         }
 
         return $this->call('make:test', [
-            'name' => (new Stringable($path))->after($this->hypervel->make('path'))->beforeLast('.php')->append('Test')->value(),
+            'name' => (new Stringable($path))->after($this->sourcePath())->beforeLast('.php')->append('Test')->value(),
             '--force' => $this->hasOption('force') && $this->option('force'),
         ]) === 0;
     }

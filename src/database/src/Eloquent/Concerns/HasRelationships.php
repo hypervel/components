@@ -941,8 +941,14 @@ trait HasRelationships
      */
     public function touchOwners(): void
     {
-        $this->withoutRecursion(function () {
-            foreach ($this->getTouchedRelations() as $relation) {
+        $relations = $this->getTouchedRelations();
+
+        if ($relations === []) {
+            return;
+        }
+
+        $this->withoutRecursion(function () use ($relations): void {
+            foreach ($relations as $relation) {
                 $this->{$relation}()->touch();
 
                 if ($this->{$relation} instanceof self) {

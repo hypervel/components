@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Generators;
 
+use Hypervel\Filesystem\Filesystem;
+use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
+
 class ControllerMakeCommandTest extends TestCase
 {
+    use CreatesTemporaryModules;
+
     protected array $files = [
         'app/Http/Controllers/Controller.php',
         'app/Http/Controllers/FooController.php',
@@ -192,5 +197,29 @@ class ControllerMakeCommandTest extends TestCase
 
         $this->assertFilenameExists('app/Http/Controllers/FooController.php');
         $this->assertFilenameExists('tests/Feature/Http/Controllers/FooControllerTest.php');
+    }
+
+    public function testItCanGenerateControllerAndRequestsForAModule(): void
+    {
+        $module = $this->createTemporaryModule();
+        (new Filesystem)->ensureDirectoryExists($module->sourcePath('Models'));
+
+        $this->artisan('make:controller', [
+            'name' => 'OrderController',
+            '--model' => 'Order',
+            '--requests' => true,
+            '--module' => $module->name,
+        ])
+            ->expectsQuestion('A Modules\Shop\Models\Order model does not exist. Do you want to generate it?', false)
+            ->assertExitCode(0);
+
+        $controller = file_get_contents($module->sourcePath('Http/Controllers/OrderController.php'));
+        $this->assertStringContainsString('namespace Modules\Shop\Http\Controllers;', $controller);
+        $this->assertStringContainsString('use Modules\Shop\Http\Requests\StoreOrderRequest;', $controller);
+        $this->assertStringContainsString('use Modules\Shop\Http\Requests\UpdateOrderRequest;', $controller);
+        $this->assertStringContainsString('use Modules\Shop\Models\Order;', $controller);
+
+        $this->assertFileExists($module->sourcePath('Http/Requests/StoreOrderRequest.php'));
+        $this->assertFileExists($module->sourcePath('Http/Requests/UpdateOrderRequest.php'));
     }
 }

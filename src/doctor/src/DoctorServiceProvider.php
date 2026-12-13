@@ -18,10 +18,12 @@ use Hypervel\Doctor\Diagnostics\ConfigurationCanBeCached;
 use Hypervel\Doctor\Diagnostics\ConfigurationFilesCanBeLoaded;
 use Hypervel\Doctor\Diagnostics\DatabaseConnectionIsReachable;
 use Hypervel\Doctor\Diagnostics\DebugModeMatchesEnvironment;
+use Hypervel\Doctor\Diagnostics\DisabledModulesAreInstalled;
 use Hypervel\Doctor\Diagnostics\EnvironmentFileExists;
 use Hypervel\Doctor\Diagnostics\EnvironmentFileIsGitIgnored;
 use Hypervel\Doctor\Diagnostics\FilesystemDisksAreReachable;
 use Hypervel\Doctor\Diagnostics\MigrationsAreUpToDate;
+use Hypervel\Doctor\Diagnostics\ModulesAreInSync;
 use Hypervel\Doctor\Diagnostics\OpcacheIsEnabledForCli;
 use Hypervel\Doctor\Diagnostics\PhpVersionSatisfiesComposerRequirement;
 use Hypervel\Doctor\Diagnostics\PublicStorageLinkExists;
@@ -59,6 +61,8 @@ class DoctorServiceProvider extends ServiceProvider
                 ComposerAutoloadIsValid::class,
                 ComposerAutoloadIsAuthoritative::class,
                 ComposerLockIsFresh::class,
+                ModulesAreInSync::class,
+                DisabledModulesAreInstalled::class,
                 ConfigurationFilesCanBeLoaded::class,
                 ConfigurationCanBeCached::class,
                 RequiredConfigurationValuesAreSet::class,

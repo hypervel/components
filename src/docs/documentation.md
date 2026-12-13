@@ -17,6 +17,7 @@
     - [Request Lifecycle](/docs/{{version}}/lifecycle)
     - [Service Container](/docs/{{version}}/container)
     - [Service Providers](/docs/{{version}}/providers)
+    - [Modules](/docs/{{version}}/modules)
     - [Multi-Tenancy](/docs/{{version}}/tenancy)
     - [Facades](/docs/{{version}}/facades)
     - [AOP](/docs/{{version}}/aop)
@@ -85,6 +86,7 @@
     - [Schema Parser](/docs/{{version}}/schema-parser)
     - [Seeding](/docs/{{version}}/seeding)
     - [Redis](/docs/{{version}}/redis)
+    - [ClickHouse](/docs/{{version}}/clickhouse)
 - ## Eloquent ORM
     - [Getting Started](/docs/{{version}}/eloquent)
     - [Relationships](/docs/{{version}}/eloquent-relationships)

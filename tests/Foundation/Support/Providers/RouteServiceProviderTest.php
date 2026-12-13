@@ -90,6 +90,15 @@ class RouteServiceProviderTest extends TestCase
     {
         $this->assertSame(['first callback', 'second callback', 'application'], static::$loaded);
     }
+
+    public function testFlushStateResetsTheApiPrefix(): void
+    {
+        RouteServiceProvider::setApiPrefix('v1');
+
+        RouteServiceProvider::flushState();
+
+        $this->assertSame('api', RouteServiceProvider::apiPrefix());
+    }
 }
 
 class WebhookRoutesServiceProvider extends ServiceProvider

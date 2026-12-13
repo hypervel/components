@@ -27,10 +27,10 @@ trait InteractsWithContentTypes
      */
     public function isJson(): bool
     {
+        // Every input read asks this, so the header is searched without Str::contains(), which lowercases
+        // the header and both needles on each call. The needles are ASCII, so the result is the same.
         $contentType = $this->header('CONTENT_TYPE');
 
-        // Both needles are ASCII and no other character lowercases to one of their
-        // letters, so an ASCII search avoids lowercasing the header on every call.
         return $contentType !== null
             && (stripos($contentType, '/json') !== false || stripos($contentType, '+json') !== false);
     }

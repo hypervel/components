@@ -10,6 +10,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\Concerns\ComparesRelatedModels;
 use Hypervel\Database\Eloquent\Relations\Concerns\InteractsWithDictionary;
 use Hypervel\Database\Eloquent\Relations\Concerns\SupportsDefaultModels;
+use UnitEnum;
 
 use function array_unique;
 use function array_values;
@@ -117,14 +118,14 @@ class BelongsTo extends Relation
      */
     protected function getEagerModelKeys(array $models): array
     {
-        $keys = [];
+        $keys = $values = [];
         $integers = $strings = true;
 
         // First we need to gather all of the keys from the parent models so we know what
         // to query for via the eager loading query. We will add them to an array then
         // execute a "where in" statement to gather up all of those related records.
-        foreach ($models as $model) {
-            if (is_null($value = $this->getForeignKeyFrom($model))) {
+        foreach ($models as $index => $model) {
+            if (is_null($value = $values[$index] = $this->getForeignKeyFrom($model))) {
                 continue;
             }
 
@@ -147,6 +148,8 @@ class BelongsTo extends Relation
                 $keys[] = $value;
             }
         }
+
+        $this->rememberEagerKeys($models, $this->foreignKey, $values);
 
         sort($keys);
 
@@ -177,11 +180,13 @@ class BelongsTo extends Relation
             }
         }
 
+        $foreignKeys = $this->takeEagerKeys($models, $this->foreignKey);
+
         // Once we have the dictionary constructed, we can loop through all the parents
         // and match back onto their children using these keys of the dictionary and
         // the primary key of the children to map them onto the correct instances.
-        foreach ($models as $model) {
-            $attribute = $this->getDictionaryKey($this->getForeignKeyFrom($model));
+        foreach ($models as $index => $model) {
+            $attribute = $this->getDictionaryKey($foreignKeys !== null ? $foreignKeys[$index] : $this->getForeignKeyFrom($model));
 
             if ($attribute !== null && isset($dictionary[$attribute])) {
                 $model->setRelation($relation, $dictionary[$attribute]);
@@ -359,7 +364,7 @@ class BelongsTo extends Relation
     {
         $foreignKey = $model->{$this->foreignKey};
 
-        return enum_value($foreignKey);
+        return $foreignKey instanceof UnitEnum ? enum_value($foreignKey) : $foreignKey;
     }
 
     /**

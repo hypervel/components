@@ -12,13 +12,11 @@ use Hypervel\Database\Query\Builder;
 use Hypervel\Database\Query\IndexHint;
 use Hypervel\Database\Query\JoinLateralClause;
 use Hypervel\Support\Arr;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 use Override;
 use Stringable;
 
-use function array_any;
 use function array_key_first;
 use function array_map;
 use function array_unshift;
@@ -35,6 +33,7 @@ use function json_encode;
 use function preg_match;
 use function preg_replace;
 use function reset;
+use function str_contains;
 use function str_replace;
 use function trim;
 use function version_compare;
@@ -77,9 +76,13 @@ class MySqlGrammar extends Grammar
     #[Override]
     protected function comparisonParameter(mixed $value, Expression|string ...$columns): string|int|float
     {
-        return array_any($columns, $this->needsJsonValueCollation(...))
-            ? $this->jsonComparisonParameter($value)
-            : parent::comparisonParameter($value, ...$columns);
+        foreach ($columns as $column) {
+            if ($this->needsJsonValueCollation($column)) {
+                return $this->jsonComparisonParameter($value);
+            }
+        }
+
+        return parent::comparisonParameter($value, ...$columns);
     }
 
     /**
@@ -211,13 +214,15 @@ class MySqlGrammar extends Grammar
     #[Override]
     protected function whereRowValues(Builder $query, array $where): string
     {
-        if (! array_any($where['columns'], $this->needsJsonValueCollation(...))) {
-            return parent::whereRowValues($query, $where);
+        foreach ($where['columns'] as $column) {
+            if ($this->needsJsonValueCollation($column)) {
+                $values = array_map($this->comparisonParameter(...), array_values($where['values']), array_values($where['columns']));
+
+                return '(' . $this->columnize($where['columns']) . ') ' . $where['operator'] . ' (' . implode(', ', $values) . ')';
+            }
         }
 
-        $values = array_map($this->comparisonParameter(...), array_values($where['values']), array_values($where['columns']));
-
-        return '(' . $this->columnize($where['columns']) . ') ' . $where['operator'] . ' (' . implode(', ', $values) . ')';
+        return parent::whereRowValues($query, $where);
     }
 
     /**
@@ -525,17 +530,15 @@ class MySqlGrammar extends Grammar
      */
     protected function compileUpdateColumns(Builder $query, array $values): string
     {
+        // Joined updates cannot rely on earlier assignments to the same column.
+        $groups = isset($query->joins) ? $this->groupJsonColumnsForUpdate($values) : null;
         $columns = [];
 
-        if (isset($query->joins)) {
-            // Joined updates cannot rely on earlier assignments to the same column.
-            foreach ($this->groupJsonColumnsForUpdate($values) as $column => $group) {
-                // PHP turns a numeric column name into an integer key.
-                $column = (string) $column;
-
+        if ($groups !== null) {
+            foreach ($groups as $column => $group) {
                 $columns[] = $this->isJsonSelector(array_key_first($group))
-                    ? $this->compileJsonUpdateColumn($column, $group)
-                    : $this->wrap($column) . ' = ' . $this->parameter(reset($group));
+                    ? $this->compileJsonUpdateColumn((string) $column, $group)
+                    : $this->wrap((string) $column) . ' = ' . $this->parameter(reset($group));
             }
 
             return implode(', ', $columns);
@@ -553,16 +556,32 @@ class MySqlGrammar extends Grammar
     /**
      * Group update values by column in order of first appearance.
      *
+     * Returns null when no key is a JSON path, which leaves nothing to group.
+     *
      * @param array<string, mixed> $values
-     * @return array<string, array<string, mixed>>
+     * @return null|array<string, array<string, mixed>>
      */
-    protected function groupJsonColumnsForUpdate(array $values): array
+    protected function groupJsonColumnsForUpdate(array $values): ?array
     {
+        $plain = true;
+
+        foreach ($values as $key => $value) {
+            if (str_contains($key, '->')) {
+                $plain = false;
+
+                break;
+            }
+        }
+
+        if ($plain) {
+            return null;
+        }
+
         $groups = [];
 
         foreach ($values as $key => $value) {
             // Joined updates can assign columns belonging to different tables.
-            $column = explode('->', $key, 2)[0];
+            $column = str_contains($key, '->') ? explode('->', $key, 2)[0] : $key;
 
             $groups[$column][$key] = $value;
         }
@@ -589,17 +608,24 @@ class MySqlGrammar extends Grammar
 
         $sql .= ' on duplicate key update ';
 
-        $columns = (new Collection($update))->map(function ($value, $key) use ($useUpsertAlias) {
+        $columns = [];
+        $alias = null;
+
+        foreach ($update as $key => $value) {
             if (! is_numeric($key)) {
-                return $this->wrap($key) . ' = ' . $this->parameter($value);
+                $columns[] = $this->wrap($key) . ' = ' . $this->parameter($value);
+
+                continue;
             }
 
-            return $useUpsertAlias
-                ? $this->wrap($value) . ' = ' . $this->wrap('hypervel_upsert_alias') . '.' . $this->wrap($value)
-                : $this->wrap($value) . ' = values(' . $this->wrap($value) . ')';
-        })->implode(', ');
+            $column = $this->wrap($value);
 
-        return $sql . $columns;
+            $columns[] = $useUpsertAlias
+                ? $column . ' = ' . ($alias ??= $this->wrap('hypervel_upsert_alias')) . '.' . $column
+                : $column . ' = values(' . $column . ')';
+        }
+
+        return $sql . implode(', ', $columns);
     }
 
     /**
@@ -695,7 +721,7 @@ class MySqlGrammar extends Grammar
         $prepared = [];
 
         foreach ($values as $column => $value) {
-            if ($this->isJsonSelector($column) && is_bool($value)) {
+            if (is_bool($value) && $this->isJsonSelector($column)) {
                 continue;
             }
 
@@ -714,9 +740,15 @@ class MySqlGrammar extends Grammar
      */
     public function prepareBindingsForUpdateWithJoins(array $bindings, array $values): array
     {
+        $groups = $this->groupJsonColumnsForUpdate($values);
+
+        if ($groups === null) {
+            return $this->prepareBindingsForUpdate($bindings, $values);
+        }
+
         $ordered = [];
 
-        foreach ($this->groupJsonColumnsForUpdate($values) as $group) {
+        foreach ($groups as $group) {
             foreach ($group as $key => $value) {
                 $ordered[$key] = $value;
             }

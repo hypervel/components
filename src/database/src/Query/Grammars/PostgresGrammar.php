@@ -7,9 +7,7 @@ namespace Hypervel\Database\Query\Grammars;
 use Hypervel\Contracts\Database\Query\Expression;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Database\Query\JoinLateralClause;
-use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use Override;
 use RuntimeException;
@@ -19,6 +17,7 @@ use function array_filter;
 use function array_key_first;
 use function array_merge;
 use function array_pop;
+use function array_push;
 use function array_shift;
 use function array_unique;
 use function array_values;
@@ -187,19 +186,21 @@ class PostgresGrammar extends Grammar
 
         $isVector = $where['options']['vector'] ?? false;
 
-        $columns = (new Collection($where['columns']))
-            ->map(fn ($column) => $isVector
-                ? $this->wrap($column)
-                : "to_tsvector('{$language}', {$this->wrap($column)})");
-
         // Unlike Laravel, each vector of a multi-column search is coalesced, since a null column would make the whole
         // concatenation null and hide the row. The schema grammar's full-text index uses the same expression, which
         // PostgreSQL requires before it can use the index.
-        if ($columns->count() > 1) {
-            $columns = $columns->map(fn (string $vector): string => "coalesce({$vector}, ''::tsvector)");
+        $coalesce = count($where['columns']) > 1;
+        $columns = [];
+
+        foreach ($where['columns'] as $column) {
+            $vector = $isVector
+                ? $this->wrap($column)
+                : "to_tsvector('{$language}', {$this->wrap($column)})";
+
+            $columns[] = $coalesce ? "coalesce({$vector}, ''::tsvector)" : $vector;
         }
 
-        $columns = $columns->implode(' || ');
+        $columns = implode(' || ', $columns);
 
         $mode = 'plainto_tsquery';
 
@@ -483,22 +484,20 @@ class PostgresGrammar extends Grammar
      */
     protected function compileUpdateColumns(Builder $query, array $values): string
     {
+        $groups = $this->groupJsonColumnsForUpdate($values);
+
+        if ($groups === null) {
+            return $this->compileUnqualifiedUpdateColumns($values);
+        }
+
         // Joined sources can share the JSON column name; its source must name the updated table.
         $alias = $query->joins ? $query->getFromAlias() : null;
-
         $columns = [];
 
-        foreach ($this->groupJsonColumnsForUpdate($values) as $column => $group) {
-            // PHP turns a numeric column name into an integer key.
-            $column = (string) $column;
-
-            if ($this->isJsonSelector(array_key_first($group))) {
-                $columns[] = $this->compileJsonUpdateColumn($alias === null ? $column : $alias . '.' . $column, $group);
-
-                continue;
-            }
-
-            $columns[] = $this->wrap($column) . ' = ' . $this->parameter(reset($group));
+        foreach ($groups as $column => $group) {
+            $columns[] = $this->isJsonSelector(array_key_first($group))
+                ? $this->compileJsonUpdateColumn($alias === null ? (string) $column : $alias . '.' . $column, $group)
+                : $this->wrap((string) $column) . ' = ' . $this->parameter(reset($group));
         }
 
         return implode(', ', $columns);
@@ -517,13 +516,22 @@ class PostgresGrammar extends Grammar
 
         $sql .= ' on conflict (' . $this->columnize($uniqueBy) . ') do update set ';
 
-        $columns = (new Collection($update))->map(function ($value, $key) {
-            return is_numeric($key)
-                ? $this->wrap($value) . ' = ' . $this->wrapValue('excluded') . '.' . $this->wrap($value)
-                : $this->wrap($key) . ' = ' . $this->parameter($value);
-        })->implode(', ');
+        $columns = [];
+        $excluded = null;
 
-        return $sql . $columns;
+        foreach ($update as $key => $value) {
+            if (! is_numeric($key)) {
+                $columns[] = $this->wrap($key) . ' = ' . $this->parameter($value);
+
+                continue;
+            }
+
+            $column = $this->wrap($value);
+
+            $columns[] = $column . ' = ' . ($excluded ??= $this->wrapValue('excluded')) . '.' . $column;
+        }
+
+        return $sql . implode(', ', $columns);
     }
 
     /**
@@ -580,9 +588,11 @@ class PostgresGrammar extends Grammar
             // When using Postgres, updates with joins list the joined tables in the from
             // clause, which is different than other systems like MySQL. Here, we will
             // compile out the tables that are joined and add them to a from clause.
-            $froms = (new Collection($query->joins))
-                ->map(fn ($join) => $this->wrapTable($join->table))
-                ->all();
+            $froms = [];
+
+            foreach ($query->joins as $join) {
+                $froms[] = $this->wrapTable($join->table);
+            }
 
             if (count($froms) > 0) {
                 $from = ' from ' . implode(', ', $froms);
@@ -647,10 +657,12 @@ class PostgresGrammar extends Grammar
      */
     public function prepareBindingsForUpdateFrom(array $bindings, array $values): array
     {
-        $remainingBindings = Arr::except($bindings, ['select', 'from', 'where', 'join']);
+        $remainingBindings = $bindings;
+
+        unset($remainingBindings['select'], $remainingBindings['from'], $remainingBindings['where'], $remainingBindings['join']);
 
         return array_values(
-            array_merge($this->prepareValueBindingsForUpdate($values), $bindings['from'], $bindings['where'], $bindings['join'], Arr::flatten($remainingBindings))
+            array_merge($this->prepareValueBindingsForUpdate($values), $bindings['from'], $bindings['where'], $bindings['join'], $this->flattenBindings($remainingBindings))
         );
     }
 
@@ -678,11 +690,13 @@ class PostgresGrammar extends Grammar
     #[Override]
     public function prepareBindingsForUpdate(array $bindings, array $values): array
     {
-        $cleanBindings = Arr::except($bindings, 'select');
+        unset($bindings['select']);
 
-        return array_values(
-            array_merge($this->prepareValueBindingsForUpdate($values), Arr::flatten($cleanBindings))
-        );
+        $prepared = $this->prepareValueBindingsForUpdate($values);
+
+        array_push($prepared, ...$this->flattenBindings($bindings));
+
+        return $prepared;
     }
 
     /**
@@ -793,12 +807,14 @@ class PostgresGrammar extends Grammar
     {
         $quote = func_num_args() === 2 ? func_get_arg(1) : "'";
 
-        return (new Collection($path))
-            ->map(fn ($attribute) => $this->parseJsonPathArrayKeys($attribute))
-            ->collapse()
-            ->map(function ($attribute) use ($quote) {
+        $attributes = [];
+
+        foreach ($path as $segment) {
+            foreach ($this->parseJsonPathArrayKeys($segment) as $attribute) {
                 if (filter_var($attribute, FILTER_VALIDATE_INT) !== false) {
-                    return $attribute;
+                    $attributes[] = $attribute;
+
+                    continue;
                 }
 
                 $attribute = str_replace("'", "''", $attribute);
@@ -808,9 +824,11 @@ class PostgresGrammar extends Grammar
                     $attribute = str_replace(['\\', $quote], ['\\\\', '\\' . $quote], $attribute);
                 }
 
-                return $quote . $attribute . $quote;
-            })
-            ->all();
+                $attributes[] = $quote . $attribute . $quote;
+            }
+        }
+
+        return $attributes;
     }
 
     /**
@@ -825,11 +843,7 @@ class PostgresGrammar extends Grammar
 
             preg_match_all('/\[([^\]]+)\]/', $parts[0], $keys);
 
-            return (new Collection([$key]))
-                ->merge($keys[1])
-                ->diff([''])
-                ->values()
-                ->all();
+            return $key === '' ? $keys[1] : [$key, ...$keys[1]];
         }
 
         return [$attribute];
@@ -843,6 +857,11 @@ class PostgresGrammar extends Grammar
     public function substituteBindingsIntoRawSql(string $sql, array $bindings): string
     {
         $query = parent::substituteBindingsIntoRawSql($sql, $bindings);
+
+        // Every operator restored below holds a doubled question mark in the query.
+        if (! str_contains($query, '??')) {
+            return $query;
+        }
 
         foreach ($this->operators as $operator) {
             if (! str_contains($operator, '?')) {

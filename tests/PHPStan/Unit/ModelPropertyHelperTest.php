@@ -308,8 +308,8 @@ class ModelPropertyHelperTest extends PHPStanTestCase
             $expected[] = ValueDependencyCollector::getId(DirectoryResultCacheValueExtension::class, $collector->getDirectoryKey($directory, '*'));
         }
 
-        // App migrations and dumps, the provider path, and both Testbench paths.
-        self::assertCount(5, $expected);
+        // App migrations and dumps, the provider path, both Testbench paths, and the three fixture modules.
+        self::assertCount(8, $expected);
 
         $usingModel = $this->analyseValueDependencies(__DIR__ . '/data/model-schema-dependency.php');
 

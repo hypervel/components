@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Console;
 
+use Hypervel\Console\Concerns\InteractsWithModules;
 use Hypervel\Filesystem\Filesystem;
 use RuntimeException;
+use Symfony\Component\Console\Input\InputOption;
 
 use function array_values;
 use function Hypervel\Filesystem\glob_quote;
@@ -13,6 +15,8 @@ use function Hypervel\Filesystem\join_paths;
 
 abstract class MigrationGeneratorCommand extends Command
 {
+    use InteractsWithModules;
+
     /**
      * Create a new migration generator command instance.
      */
@@ -20,6 +24,14 @@ abstract class MigrationGeneratorCommand extends Command
         protected Filesystem $files
     ) {
         parent::__construct();
+
+        // Added to the definition so every subclass has it, however it declares its own options.
+        $this->getDefinition()->addOption(new InputOption(
+            'module',
+            'M',
+            InputOption::VALUE_REQUIRED,
+            'The module to create the migration in'
+        ));
     }
 
     /**
@@ -81,7 +93,7 @@ abstract class MigrationGeneratorCommand extends Command
     {
         return $this->hypervel->make('migration.creator')->create(
             'create_' . $table . '_table',
-            $this->hypervel->databasePath('/migrations'),
+            $this->migrationPath(),
             $table,
             true,
             $stubPath ?? $this->migrationStubFile(),
@@ -94,8 +106,17 @@ abstract class MigrationGeneratorCommand extends Command
     protected function migrationExists(string $table): bool
     {
         return $this->matchingMigrationFiles(
-            join_paths(glob_quote($this->hypervel->databasePath('migrations')), '*_*_*_*_create_' . glob_quote($table) . '_table.php')
+            join_paths(glob_quote($this->migrationPath()), '*_*_*_*_create_' . glob_quote($table) . '_table.php')
         ) !== [];
+    }
+
+    /**
+     * Get the directory that holds the migration: the selected module's, or the application's.
+     */
+    protected function migrationPath(): string
+    {
+        return $this->localModule()?->path('database/migrations')
+            ?? $this->hypervel->databasePath('migrations');
     }
 
     /**

@@ -3314,6 +3314,23 @@ class DatabaseEloquentBuilderTest extends TestCase
         $this->assertEquals(1, $result);
     }
 
+    public function testUpdateDoesNotReadTheTimestampFromAnArrayValueNamedAfterTheTable(): void
+    {
+        CarbonImmutable::setTestNow($now = '2017-10-10 10:10:10');
+
+        $connection = Double::for(Connection::class)->strict();
+        $connection->allows('getTablePrefix')->returns('');
+        $query = new BaseBuilder($connection, new Grammar($connection), new Processor);
+        $builder = new Builder($query);
+        $model = new Stub;
+        $this->mockConnectionForModel($model, '');
+        $builder->setModel($model);
+        $builder->getConnection()->expects('update')
+            ->with('update "table" set "table" = ?, "table"."updated_at" = ?', ['nested', $now])->returns(1);
+
+        $this->assertSame(1, $builder->update(['table' => ['updated_at' => 'nested']]));
+    }
+
     public function testUpdateWithoutTimestamp(): void
     {
         $connection = Double::for(Connection::class)->strict();

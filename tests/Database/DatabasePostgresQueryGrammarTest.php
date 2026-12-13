@@ -57,6 +57,16 @@ class DatabasePostgresQueryGrammarTest extends TestCase
         $this->assertSame('select * from "users" where \'{}\' ? \'Hello\\\'\\\'World?\' AND "email" = \'foo\'', $query);
     }
 
+    public function testToRawSqlWithoutAnEscapedOperator(): void
+    {
+        $connection = Double::for(Connection::class)->strict();
+        $connection->expects('escape')->with('foo', false)->returns("'foo'");
+
+        $query = (new PostgresGrammar($connection))->substituteBindingsIntoRawSql('select * from "users" where "email" = ?', ['foo']);
+
+        $this->assertSame('select * from "users" where "email" = \'foo\'', $query);
+    }
+
     public function testCustomOperators(): void
     {
         PostgresGrammar::customOperators(['@@@', '@>', '']);

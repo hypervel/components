@@ -17,5 +17,6 @@ Documentation: https://hypervel.org/docs/authentication
 - Remember cookies require a password HMAC; the legacy raw-password-hash fallback is intentionally omitted.
 - `CacheTokenRepository` accepts any `Hypervel\Contracts\Cache\Repository`, because cache stores, including custom drivers, only promise that contract. Subclasses that redeclare its promoted `$cache` property must use the contract type.
 - `GuardHelpers` does not supply `hasUser()`, `setUser()`, or `forgetUser()` because guard instances are shared across requests and user state must be coroutine-scoped (see https://hypervel.org/docs/authentication#adding-custom-guards).
+- `Gate::guessPolicyName()` restricts guessed policy candidates for classes inside a [module](https://hypervel.org/docs/modules) to that module's namespace instead of searching parent namespaces. Explicit `guessPolicyNamesUsing()` callbacks still take precedence.
 
 Ported from: https://github.com/laravel/framework

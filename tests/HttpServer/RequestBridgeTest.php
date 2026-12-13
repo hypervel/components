@@ -286,6 +286,25 @@ class RequestBridgeTest extends TestCase
         $this->assertSame('Bearer token123', $request->headers->get('authorization'));
     }
 
+    public function testRequestsDoNotShareTheirEmptyBags(): void
+    {
+        $swooleRequest = $this->createSwooleRequest(
+            server: ['request_method' => 'get', 'request_uri' => '/'],
+            header: ['host' => 'example.com'],
+        );
+
+        $first = RequestBridge::createFromSwoole($swooleRequest);
+        $second = RequestBridge::createFromSwoole($swooleRequest);
+
+        foreach (['request', 'query', 'attributes', 'cookies', 'files'] as $bag) {
+            $this->assertNotSame($first->{$bag}, $second->{$bag});
+        }
+
+        $first->query->set('page', '2');
+
+        $this->assertSame([], $second->query->all());
+    }
+
     #[DataProvider('authorizationHeaderProvider')]
     public function testAuthorizationHeadersMatchSymfonyNormalization(string $authorization): void
     {
@@ -306,6 +325,7 @@ class RequestBridgeTest extends TestCase
     public static function authorizationHeaderProvider(): iterable
     {
         yield 'basic' => ['Basic ' . base64_encode('user:password')];
+        yield 'basic in lowercase' => ['basic ' . base64_encode('user:password')];
         yield 'digest' => ['Digest username="user"'];
         yield 'bearer' => ['Bearer token'];
     }

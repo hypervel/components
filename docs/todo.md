@@ -14,6 +14,15 @@
 
 - Align PHPDoc type ordering with native PHP types: keep the declared order and put `null` last. Apply the formatter change across the framework, regenerate affected facade docblocks, and verify that both the formatter and facade checks pass. [PHP CS Fixer #9895](https://github.com/PHP-CS-Fixer/PHP-CS-Fixer/pull/9895) fixes formatting of static methods with nullable intersection return types. Remove the Tenancy facade’s formatter exception once the installed release includes that fix.
 
+## Swoole
+
+- Once a Swoole release includes [swoole-src #6549](https://github.com/swoole/swoole-src/pull/6549), require that release and turn on `enable_error_handler_isolation` before the coroutine scheduler starts: in `ServerStartCommand` next to `hook_flags`, and in `Hypervel\Coroutine\run()`, which console commands and coroutine tests go through. PHP's error handler is shared by every coroutine in a worker, so today:
+  - While one coroutine waits on a Symfony `Process`, the temporary handler in `UnixPipes::readAndWrite()` silently swallows warnings and deprecations raised in every other coroutine. This affects `hypervel/process` and every direct user of Symfony `Process`.
+  - While `HandleExceptions` writes a deprecation to the log, PHP has removed the handler, so errors in other coroutines go to PHP's built-in handler instead of becoming `ErrorException`.
+  - If another coroutine sets and restores a handler during that write, PHP releases the application's handler and the worker has none until it restarts.
+
+  With the option on, each coroutine has its own handler and starts with the one registered outside coroutines. A handler registered inside a coroutine then applies to that coroutine only, so keep bootstrapping `HandleExceptions` outside coroutines, and check any test helper that registers a handler inside a coroutine test and then creates child coroutines. Add regression coverage for the three cases.
+
 ## Testing
 
 - Once PHPStan ships the [abstract property hook reflection fix](https://github.com/Roave/BetterReflection/issues/1599), add migration connection tests for a plain property that satisfies an abstract get hook. Check the literal on the declaring migration and on a migration that inherits it. [PHPStan report](https://github.com/phpstan/phpstan/issues/15792).
@@ -55,3 +64,9 @@
 ## Database
 
 - Investigate Eloquent strictness defaults across `Model` and the application skeletons (`Model::shouldBeStrict()`, `preventLazyLoading()`, `preventSilentlyDiscardingAttributes()`, `preventAccessingMissingAttributes()`, and `automaticallyEagerLoadRelationships()`). Decide what Hypervel's defaults should be—for example, enabling strict mode in non-production (or logging violations in production) in the skeletons/starter kits versus changing defaults on `Model`—and whether any of the three checks should be hardcoded rather than configurable, weighing Laravel API parity, ported packages, `$fillable`-as-whitelist usage, optional `withCount()`/`selectRaw()` attributes, conflicts with automatic eager loading, and production failure modes.
+
+## Performance audit
+
+- Run dedicated performance audits and optimization sweeps across the remaining hot-path packages once the database/query-builder and container sweeps are complete, skipping anything already covered organically along the way. Measure each area first with reproducible micro and whole-request benchmarks before changing code:
+  - Core always-on hot paths: `routing` (route matching, middleware gathering and sorting, `SubstituteBindings`, response preparation, `UrlGenerator`), `context` and `coroutine` (`CoroutineContext` reads/writes, `Coroutine::defer()`, `parallel()`, context replication on child spawn), `events` (`Dispatcher::dispatch()`, `getListeners()`, `hasListeners()`, wildcard/interface listeners, observers), `collections` and `support` (`Collection`/`LazyCollection` hot methods, `Arr` dot/pluck helpers, `Str` helpers), `config` (`Repository` dot-path reads and typed getters), `validation` (`FormRequest` lifecycle, nested/wildcard rules, message formatting, `validated()`), and `http` / `http-server` / `server` (`Request`, `Response`, `JsonResource`, request dispatch loop).
+  - Production-app hot paths: `rate-limiter` (throttle middleware, Redis scripts, policy resolution), `data` (`from()`, `toArray()`, `collect()`, cast/validation pipelines), `tenancy` (tenant resolution, context replication, query/connection scoping), `encryption` and `cookie` (cookie and session encryption/decryption on stateful requests), and `jwt` / `passport` (authenticated API request paths alongside `sanctum`).

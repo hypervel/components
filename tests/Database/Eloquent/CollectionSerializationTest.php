@@ -415,7 +415,7 @@ class CollectionSerializationTest extends TestCase
             'contains' => new class($models()) extends Collection {
                 public static int $calls = 0;
 
-                public function contains($key, $operator = null, $value = null): bool
+                public function contains(mixed $key, mixed $operator = null, mixed $value = null): bool
                 {
                     ++self::$calls;
 

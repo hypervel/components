@@ -12,6 +12,7 @@ use Hypervel\Coroutine\Exceptions\ChildCancellationException;
 use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Pool\ConnectionLease;
+use Hypervel\Database\Pool\ConnectionLeaseState;
 use Hypervel\Engine\Channel;
 use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Scout\Console\ConcurrentImportRunner;
@@ -145,14 +146,16 @@ class ConcurrentImportRunnerTest extends TestCase
                 $childCanceled = true;
             }
         });
-        CoroutineContext::set('__scout.test.connection_lease', $lease);
+        $leaseState = new ConnectionLeaseState;
+        $leaseState->leases['scout'] = $lease;
+        CoroutineContext::set(ConnectionLeaseState::CONTEXT_KEY, $leaseState);
 
         try {
             $runner->wait();
         } catch (Throwable $exception) {
             $caught = $exception;
         } finally {
-            CoroutineContext::forget('__scout.test.connection_lease');
+            CoroutineContext::forget(ConnectionLeaseState::CONTEXT_KEY);
             $blocker->close();
             if ($childId !== null) {
                 Coroutine::join([$childId], 1);

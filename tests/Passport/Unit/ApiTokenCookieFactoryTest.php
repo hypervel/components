@@ -170,9 +170,11 @@ class ApiTokenCookieFactoryTest extends TestCase
      */
     protected function makeFactory(Repository $config, EncrypterContract $encrypter): ApiTokenCookieFactory
     {
+        $this->app->instance('encrypter', $encrypter);
+
         return new ApiTokenCookieFactory(
             $config,
-            new ServerFactory($this->app, $config, $encrypter, $this->app->make(BearerRequestFactory::class)),
+            new ServerFactory($this->app, $config, $this->app->make(BearerRequestFactory::class)),
             $this->app->make(AuthManager::class),
             $this->app,
         );

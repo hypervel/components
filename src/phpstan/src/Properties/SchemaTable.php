@@ -22,6 +22,9 @@ class SchemaTable
     /** @var array<string, true> the PHP files besides the migrations that its columns were read from, such as a constant naming one */
     public array $sources = [];
 
+    /** The migration file whose Schema::create() created the table, or null when unknown or from a schema dump. */
+    public ?string $createdInFile = null;
+
     /**
      * Create a new schema table instance.
      */

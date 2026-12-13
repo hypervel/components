@@ -6,6 +6,7 @@ namespace Hypervel\HttpServer;
 
 use Hypervel\Contracts\Http\HasTrailers;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Database\ConnectionResolver;
 use Hypervel\Http\IterableStreamedResponse;
 use Hypervel\Server\ResponseCancellation;
 use Hypervel\Support\FailureReporter;
@@ -309,6 +310,9 @@ class ResponseBridge
         SwooleResponse $swooleResponse,
         array $state,
     ): void {
+        // Return idle database sessions once before streaming chunks to the client.
+        ConnectionResolver::releaseIdleConnections();
+
         $file = $state['tempFileObject'];
         $stream = null;
         $exception = null;
@@ -596,6 +600,10 @@ class ResponseBridge
      */
     protected static function sendStreamedContent(StreamedResponse $response, SwooleResponse $swooleResponse): bool
     {
+        // Return idle database sessions before starting the producer, and before each write so
+        // a slow client does not hold a session the producer borrowed since the previous chunk.
+        ConnectionResolver::releaseIdleConnections();
+
         $exception = null;
         $writeFailed = false;
         $handled = false;
@@ -603,7 +611,13 @@ class ResponseBridge
         if ($response instanceof IterableStreamedResponse) {
             try {
                 $handled = $response->streamTo(static function (string $chunk) use ($swooleResponse, &$writeFailed): bool {
-                    if ($chunk === '' || $swooleResponse->write($chunk)) {
+                    if ($chunk === '') {
+                        return true;
+                    }
+
+                    ConnectionResolver::releaseIdleConnections();
+
+                    if ($swooleResponse->write($chunk)) {
                         return true;
                     }
 
@@ -624,6 +638,7 @@ class ResponseBridge
             ob_start(static function (string $chunk) use ($swooleResponse, &$exception, &$writeFailed): string {
                 if ($chunk !== '' && ! $writeFailed && $exception === null) {
                     try {
+                        ConnectionResolver::releaseIdleConnections();
                         $writeFailed = ! $swooleResponse->write($chunk);
                     } catch (Throwable $throwable) {
                         $exception = $throwable;

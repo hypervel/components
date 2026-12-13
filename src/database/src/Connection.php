@@ -675,22 +675,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
                     );
                 }
             } catch (Throwable $exception) {
-                if (Coroutine::causedByCancellation($exception)) {
-                    throw $exception;
-                }
-
-                $events = $this->events;
-
-                if ($events?->hasListeners(QueryFailed::class)) {
-                    $events->dispatch(new QueryFailed(
-                        $query,
-                        $bindings,
-                        $this->getElapsedTime($start),
-                        $this,
-                        $exception,
-                        $this->latestReadWriteTypeUsed(),
-                    ));
-                }
+                $this->dispatchQueryFailed($query, $bindings, $start, $exception);
 
                 throw $exception;
             }
@@ -779,22 +764,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
             } catch (StreamClosedException $exception) {
                 throw $exception;
             } catch (Throwable $exception) {
-                if (Coroutine::causedByCancellation($exception)) {
-                    throw $exception;
-                }
-
-                $events = $this->events;
-
-                if ($events?->hasListeners(QueryFailed::class)) {
-                    $events->dispatch(new QueryFailed(
-                        $query,
-                        $bindings,
-                        $this->getElapsedTime($start),
-                        $this,
-                        $exception,
-                        $this->latestReadWriteTypeUsed(),
-                    ));
-                }
+                $this->dispatchQueryFailed($query, $bindings, $start, $exception);
 
                 throw $exception;
             }
@@ -802,6 +772,31 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
             $this->logQuery($query, $bindings, $this->getElapsedTime($start));
         } finally {
             --$this->sessionPinDepth;
+        }
+    }
+
+    /**
+     * Dispatch the query failed event, unless the query was canceled.
+     *
+     * @param array<array-key, mixed> $bindings
+     */
+    protected function dispatchQueryFailed(string $query, array $bindings, float $start, Throwable $exception): void
+    {
+        if (Coroutine::causedByCancellation($exception)) {
+            return;
+        }
+
+        $events = $this->events;
+
+        if ($events?->hasListeners(QueryFailed::class)) {
+            $events->dispatch(new QueryFailed(
+                $query,
+                $bindings,
+                $this->getElapsedTime($start),
+                $this,
+                $exception,
+                $this->latestReadWriteTypeUsed(),
+            ));
         }
     }
 
@@ -901,9 +896,14 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     {
         $this->totalQueryDuration += $time ?? 0.0;
 
-        $readWriteType = $this->latestReadWriteTypeUsed();
         $events = $this->events;
         $hasQueryExecutedListeners = $events?->hasListeners(QueryExecuted::class) ?? false;
+
+        if (! $hasQueryExecutedListeners && $this->queryDurationHandlers === [] && ! $this->loggingQueries) {
+            return;
+        }
+
+        $readWriteType = $this->latestReadWriteTypeUsed();
 
         if ($hasQueryExecutedListeners || $this->queryDurationHandlers !== []) {
             $event = new QueryExecuted($query, $bindings, $time, $this, $readWriteType);

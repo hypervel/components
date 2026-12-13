@@ -244,7 +244,7 @@ class ModelAttributeShortcutsTest extends TestCase
 
         Model::flushState();
 
-        foreach (['defaultRelationReads', 'directRelations', 'defaultChangeDetection'] as $property) {
+        foreach (['defaultRelationReads', 'directRelations'] as $property) {
             $this->assertSame([], (new ReflectionProperty(Model::class, $property))->getValue());
         }
     }

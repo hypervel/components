@@ -168,6 +168,7 @@
         "hypervel/broadcasting": "self.version",
         "hypervel/bus": "self.version",
         "hypervel/cache": "self.version",
+        "hypervel/clickhouse": "self.version",
         "hypervel/collections": "self.version",
         "hypervel/concurrency": "self.version",
         "hypervel/conditionable": "self.version",
@@ -277,6 +278,7 @@
             "Hypervel\\Broadcasting\\": "src/broadcasting/src/",
             "Hypervel\\Bus\\": "src/bus/src/",
             "Hypervel\\Cache\\": "src/cache/src/",
+            "Hypervel\\ClickHouse\\": "src/clickhouse/src/",
             "Hypervel\\Concurrency\\": "src/concurrency/src/",
             "Hypervel\\Config\\": "src/config/src/",
             "Hypervel\\ConnectionPool\\": "src/connection-pool/src/",
@@ -401,6 +403,11 @@
     "autoload-dev": {
         "psr-4": {
             "Hypervel\\Tests\\": "tests/",
+            "Hypervel\\Tests\\Foundation\\Fixtures\\Modules\\Billing\\": "tests/Foundation/Fixtures/modules/billing/src/",
+            "Hypervel\\Tests\\Foundation\\Fixtures\\Modules\\Blog\\": "tests/Foundation/Fixtures/modules/blog/src/",
+            "Hypervel\\Tests\\Foundation\\Fixtures\\Modules\\Blog\\Database\\Factories\\": "tests/Foundation/Fixtures/modules/blog/database/factories/",
+            "Hypervel\\Tests\\Foundation\\Fixtures\\Modules\\Blog\\Database\\Seeders\\": "tests/Foundation/Fixtures/modules/blog/database/seeders/",
+            "Hypervel\\Tests\\Foundation\\Fixtures\\Modules\\Reports\\": "tests/Foundation/Fixtures/modules/reports/src/",
             "Hypervel\\Tests\\SdkGenerator\\Fixtures\\AnalysedSdk\\": [
                 "types/SdkGenerator/AnalysedSdk/src/",
                 "types/SdkGenerator/AnalysedSdk/generated/"
@@ -468,6 +475,7 @@
                 "Hypervel\\Broadcasting\\BroadcastServiceProvider",
                 "Hypervel\\Bus\\BusServiceProvider",
                 "Hypervel\\Cache\\CacheServiceProvider",
+                "Hypervel\\ClickHouse\\ClickHouseServiceProvider",
                 "Hypervel\\Concurrency\\ConcurrencyServiceProvider",
                 "Hypervel\\Console\\ConsoleServiceProvider",
                 "Hypervel\\Cookie\\CookieServiceProvider",
@@ -592,7 +600,9 @@
             "composer --working-dir=dogfood/testbench-package install --prefer-dist -n -o",
             "composer --working-dir=dogfood/testbench-package test",
             "composer --working-dir=dogfood/ai install --prefer-dist -n -o",
-            "composer --working-dir=dogfood/ai test"
+            "composer --working-dir=dogfood/ai test",
+            "composer --working-dir=dogfood/modules install --prefer-dist -n -o",
+            "composer --working-dir=dogfood/modules test"
         ],
         "test:parallel": [
             "Composer\\Config::disableProcessTimeout",

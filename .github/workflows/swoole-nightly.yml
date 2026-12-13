@@ -40,6 +40,12 @@ jobs:
     with:
       swoole: swoole-nightly
 
+  clickhouse:
+    needs: images
+    uses: ./.github/workflows/clickhouse.yml
+    with:
+      swoole: swoole-nightly
+
   redis:
     needs: images
     uses: ./.github/workflows/redis.yml

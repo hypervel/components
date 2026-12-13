@@ -142,6 +142,14 @@ jobs:
         working-directory: dogfood/ai
         run: vendor/bin/testbench package:test --no-progress
 
+      - name: Install Modules dogfood dependencies
+        working-directory: dogfood/modules
+        run: COMPOSER_MEMORY_LIMIT=-1 composer install --prefer-dist -n -o
+
+      - name: Run Modules dogfood suite
+        working-directory: dogfood/modules
+        run: php artisan test --no-progress
+
   javascript_tests:
     runs-on: ubuntu-latest
     timeout-minutes: 20

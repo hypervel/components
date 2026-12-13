@@ -55,8 +55,8 @@ class TraitMakeCommand extends GeneratorCommand
     protected function getDefaultNamespace(string $rootNamespace): string
     {
         return match (true) {
-            is_dir(app_path('Concerns')) => $rootNamespace . '\Concerns',
-            is_dir(app_path('Traits')) => $rootNamespace . '\Traits',
+            is_dir($this->sourcePath('Concerns')) => $rootNamespace . '\Concerns',
+            is_dir($this->sourcePath('Traits')) => $rootNamespace . '\Traits',
             default => $rootNamespace,
         };
     }

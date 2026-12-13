@@ -21,6 +21,7 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 use LogicException;
@@ -457,14 +458,16 @@ class Gate implements GateContract
         // After calling the authorization callback, we will call the "after" callbacks
         // that are registered with the Gate, which allows a developer to do logging
         // if that is required for this application. Then we'll return the result.
-        return tap($this->callAfterCallbacks(
+        $result = $this->callAfterCallbacks(
             $user,
             $ability,
             $arguments,
             $result
-        ), function ($result) use ($user, $ability, $arguments) {
-            $this->dispatchGateEvaluatedEvent($user, $ability, $arguments, $result);
-        });
+        );
+
+        $this->dispatchGateEvaluatedEvent($user, $ability, $arguments, $result);
+
+        return $result;
     }
 
     /**
@@ -560,9 +563,26 @@ class Gate implements GateContract
      */
     protected function callAuthCallback(mixed $user, string $ability, array $arguments): bool|Response|null
     {
-        $callback = $this->resolveAuthCallback($user, $ability, $arguments);
+        // A subclass may override resolveAuthCallback() or resolvePolicyCallback(), so it is given the
+        // callback they return. The base gate makes the calls that callback would make, with no closure
+        // built per check: keep the two in step.
+        if (static::class !== self::class) {
+            $callback = $this->resolveAuthCallback($user, $ability, $arguments);
 
-        return $callback($user, ...$arguments);
+            return $callback($user, ...$arguments);
+        }
+
+        if (isset($arguments[0])
+            && (is_object($arguments[0]) || is_string($arguments[0]))
+            && ! is_null($policy = $this->getPolicyFor($arguments[0]))
+            && is_callable([$policy, $method = $this->formatAbilityToMethod($ability)])) {
+            return $this->callPolicyBefore($policy, $user, $ability, $arguments)
+                ?? $this->callPolicyMethod($policy, $method, $user, $arguments);
+        }
+
+        $callback = $this->resolveAbilityCallback($user, $ability);
+
+        return $callback === null ? null : $callback($user, ...$arguments);
     }
 
     /**
@@ -638,6 +658,14 @@ class Gate implements GateContract
             return $callback;
         }
 
+        return $this->resolveAbilityCallback($user, $ability) ?? function () {};
+    }
+
+    /**
+     * Resolve the callable defined for the given ability.
+     */
+    private function resolveAbilityCallback(mixed $user, string $ability): ?callable
+    {
         if (isset($this->stringCallbacks[$ability])) {
             [$class, $method] = Str::parseCallback($this->stringCallbacks[$ability]);
 
@@ -651,7 +679,7 @@ class Gate implements GateContract
             return $this->abilities[$ability];
         }
 
-        return function () {};
+        return null;
     }
 
     /**
@@ -758,6 +786,12 @@ class Gate implements GateContract
 
         $classDirnameSegments = explode('\\', $classDirname);
 
+        $registry = $this->container->bound(ModuleRegistry::class)
+            ? $this->container->make(ModuleRegistry::class)
+            : null;
+
+        $module = $registry?->forClass($class);
+
         return Arr::wrap(Collection::times(count($classDirnameSegments), function ($index) use ($class, $classDirnameSegments) {
             $classDirname = implode('\\', array_slice($classDirnameSegments, 0, $index));
 
@@ -765,6 +799,11 @@ class Gate implements GateContract
         })->when(str_contains($classDirname, '\Models\\'), function ($collection) use ($class, $classDirname) {
             return $collection->concat([str_replace('\Models\\', '\Policies\\', $classDirname) . '\\' . class_basename($class) . 'Policy'])
                 ->concat([str_replace('\Models\\', '\Models\Policies\\', $classDirname) . '\\' . class_basename($class) . 'Policy']);
+        })->when($module !== null, function ($collection) use ($registry, $module) {
+            // Unlike Laravel, a module class is only given a policy from its own module. The
+            // candidates reach above the module's namespace, where a class with the same
+            // name belongs to another module or to the application.
+            return $collection->filter(fn ($policy) => $registry->forClass($policy) === $module);
         })->reverse()->values()->first(function ($class) {
             return class_exists($class);
         }) ?: [$classDirname . '\Policies\\' . class_basename($class) . 'Policy']);

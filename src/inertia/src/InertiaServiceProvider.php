@@ -17,14 +17,17 @@ use Hypervel\Inertia\Ssr\HttpGateway;
 use Hypervel\Inertia\Support\Header;
 use Hypervel\Inertia\Testing\TestResponseMacros;
 use Hypervel\Routing\Router;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testing\TestResponse;
 use Hypervel\View\Compilers\BladeCompiler;
 use Hypervel\View\FileViewFinder;
+use Hypervel\View\ViewFinderInterface;
 use LogicException;
 
 use function array_filter;
 use function class_exists;
+use function is_dir;
 
 class InertiaServiceProvider extends ServiceProvider
 {
@@ -70,6 +73,7 @@ class InertiaServiceProvider extends ServiceProvider
     {
         $this->registerConsoleCommands();
         $this->registerRedirectMiddleware();
+        $this->registerModulePages();
 
         // A null timeout is left out so the HTTP client's global options apply.
         $http->registerConnection(HttpGateway::CONNECTION, array_filter([
@@ -82,6 +86,30 @@ class InertiaServiceProvider extends ServiceProvider
         $this->publishes([
             __DIR__ . '/../config/inertia.php' => config_path('inertia.php'),
         ]);
+    }
+
+    /**
+     * Register enabled modules' page directories as namespaces on the Inertia view finder.
+     */
+    protected function registerModulePages(): void
+    {
+        $paths = [];
+
+        foreach ($this->app->make(ModuleRegistry::class)->enabled() as $module) {
+            if (is_dir($pagesPath = $module->path('resources/js/pages'))) {
+                $paths[$module->name] = $pagesPath;
+            }
+        }
+
+        if ($paths === []) {
+            return;
+        }
+
+        $this->callAfterResolving('inertia.view-finder', function (ViewFinderInterface $finder) use ($paths): void {
+            foreach ($paths as $name => $path) {
+                $finder->addNamespace($name, $path);
+            }
+        });
     }
 
     /**

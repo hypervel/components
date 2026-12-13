@@ -8,6 +8,7 @@ use Hypervel\Config\Repository;
 use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Bootstrap\RegisterProviders;
 use Hypervel\Foundation\PackageManifest;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
@@ -42,6 +43,7 @@ class RegisterProvidersTest extends TestCase
         $app = new Application($this->app->basePath());
         $app->singleton('config', fn () => $config);
         $app->singleton(PackageManifest::class, fn () => $manifest);
+        $app->instance(ModuleRegistry::class, new ModuleRegistry([], $app->basePath('vendor')));
 
         (new RegisterProviders)->bootstrap($app);
 
