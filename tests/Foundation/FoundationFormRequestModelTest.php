@@ -94,6 +94,30 @@ class FoundationFormRequestModelTest extends TestCase
         $this->assertInstanceOf(Post::class, $request->model('post_id'));
     }
 
+    public function testDiscoveryLooksInTheModuleRootNamespaceBeforeFallingBackToTheApplication(): void
+    {
+        $this->app->instance(ModuleRegistry::class, new ModuleRegistry([
+            'modules/root-model' => [
+                'version' => '1.0.0',
+                'module' => [
+                    'name' => 'root-model',
+                    'install_path' => __DIR__,
+                    'namespaces' => ['Hypervel\Tests\Foundation\\' => ['']],
+                    'requires' => [],
+                    'dev_requires' => [],
+                    'local' => true,
+                    'checksum' => '',
+                ],
+            ],
+        ], __DIR__));
+
+        $post = BlogPost::create(['account_id' => 1, 'slug' => 'first']);
+        $request = ModuleRootModelFormRequest::create('/', 'POST', ['collected_blog_post_id' => $post->id]);
+        $request->setContainer($this->app);
+
+        $this->assertInstanceOf(CollectedBlogPost::class, $request->model('collected_blog_post_id'));
+    }
+
     public function testCallbackCanBePassedAsTheSecondArgument(): void
     {
         $post = BlogPost::create(['account_id' => 1, 'slug' => 'first']);
@@ -545,5 +569,9 @@ class CollectedBlogPost extends BlogPost
 }
 
 class BlogPostCollection extends Collection
+{
+}
+
+class ModuleRootModelFormRequest extends FormRequest
 {
 }

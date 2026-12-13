@@ -128,8 +128,8 @@ trait InteractsWithModels
     /**
      * Guess the model class for the given input key.
      *
-     * A form request that belongs to a module looks in its module's Models
-     * namespace before the application's.
+     * A form request that belongs to a module looks in its module's Models and
+     * root namespaces before the application's.
      *
      * @return class-string<Model>
      */
@@ -139,8 +139,14 @@ trait InteractsWithModels
 
         $module = $this->container->make(ModuleRegistry::class)->forClass(static::class);
 
-        if ($module !== null && class_exists($module->namespace() . 'Models\\' . $name)) {
-            return $module->namespace() . 'Models\\' . $name;
+        if ($module !== null) {
+            if (class_exists($module->namespace() . 'Models\\' . $name)) {
+                return $module->namespace() . 'Models\\' . $name;
+            }
+
+            if (class_exists($module->namespace() . $name)) {
+                return $module->namespace() . $name;
+            }
         }
 
         $namespace = $this->container->make(Application::class)->getNamespace();
