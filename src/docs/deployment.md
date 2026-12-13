@@ -50,6 +50,7 @@ swoole.use_shortname=Off
 opcache.enable=1
 opcache.enable_cli=1
 opcache.validate_timestamps=0
+opcache.file_update_protection=0
 opcache.memory_consumption=256
 opcache.max_accelerated_files=20000
 ```
@@ -59,13 +60,15 @@ opcache.max_accelerated_files=20000
 
 Setting `opcache.validate_timestamps=0` avoids checking file timestamps on disk in production, since code changes already require a full server restart. Leave `validate_timestamps` enabled during local development. Size `opcache.memory_consumption` and `opcache.max_accelerated_files` to fit your application and its `vendor` directory.
 
+By default, OPcache does not cache a file modified less than two seconds before the PHP process started. Since your server is one long-lived process, a file written after it starts is never cached. A Blade view compiled on first use is such a file, and PHP would parse it again every time the view is rendered until you restart the server. Setting `opcache.file_update_protection=0` lets OPcache cache these files. Hypervel writes compiled views atomically, so a partially written view is never cached.
+
 To verify CLI OPcache during deployment, install [Doctor](/docs/{{version}}/doctor#installation) without `--dev`, run the following command in your production environment, and stop the deployment if it fails:
 
 ```shell
 php artisan doctor --only=OpcacheIsEnabledForCli --no-interaction
 ```
 
-The check is skipped when Doctor runs in a [local environment](/docs/{{version}}/doctor#environment-modes).
+The check is skipped when Doctor runs in a [local environment](/docs/{{version}}/doctor#environment-modes). It warns when OPcache is enabled but `opcache.file_update_protection` is not `0`.
 
 <a name="server-configuration"></a>
 ## Server Configuration

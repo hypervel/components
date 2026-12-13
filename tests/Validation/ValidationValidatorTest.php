@@ -28,6 +28,7 @@ use Hypervel\Database\Query\Expression;
 use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Arr;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Support\Collection;
 use Hypervel\Support\Fluent;
 use Hypervel\Support\Json;
 use Hypervel\Support\Stringable;
@@ -10327,6 +10328,29 @@ class ValidationValidatorTest extends TestCase
         $validator->setRules(['foo.0' => 'distinct']);
 
         $this->assertTrue($validator->passes());
+    }
+
+    public function testSetRulesConvertsArrayableRulesAndKeepsTheLastRuleOfARepeatedAttribute(): void
+    {
+        $validator = new Validator(
+            $this->getArrayTranslator(),
+            ['foo' => 'value', 'bar.baz' => 'value'],
+            ['foo' => new Collection(['required', 'string'])],
+        );
+
+        $this->assertSame(['foo' => ['required', 'string']], $validator->getRulesWithoutPlaceholders());
+
+        $validator->setRules([
+            'bar\.baz' => new Collection(['required', 'integer']),
+            'foo' => 'required',
+        ]);
+
+        $this->assertSame(
+            ['bar\.baz' => ['required', 'integer'], 'foo' => ['required']],
+            $validator->getRulesWithoutPlaceholders(),
+        );
+        $this->assertFalse($validator->passes());
+        $this->assertSame(['bar.baz' => ['Integer' => []]], $validator->failed());
     }
 
     public function testRetainRulesPreservesImplicitAttributeIdentity(): void
