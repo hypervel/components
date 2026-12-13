@@ -565,6 +565,7 @@ class ContainerCallTest extends TestCase
             ContainerCallInheritedChildStub::class,
             ContainerCallInheritedParentStub::class . '@handle',
             $stub->__invoke(...),
+            [$stub->__invoke(...), '__INVOKE'],
             Closure::fromCallable([$stub, '__invoke']),
             [ContainerCallInheritedChildStub::class, 'handle'],
             ContainerCallInheritedChildStub::class . '::handle',
@@ -663,11 +664,10 @@ class ContainerCallTest extends TestCase
 
         $this->assertFalse($container->hasResolutionState());
 
-        $result = $container->call(static fn (string $value): string => $value, ['value' => 'hello']);
+        $closure = static fn (string $value): string => $value;
 
-        // Anonymous closures have no contextual build-stack role, so state access
-        // here would add coroutine-context overhead without affecting resolution.
-        $this->assertSame('hello', $result);
+        $this->assertSame('hello', $container->call($closure, ['value' => 'hello']));
+        $this->assertSame('hello', $container->call([$closure, '__invoke'], ['value' => 'hello']));
         $this->assertFalse($container->hasResolutionState());
     }
 

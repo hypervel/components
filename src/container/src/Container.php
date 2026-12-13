@@ -61,6 +61,7 @@ use function is_subclass_of;
 use function method_exists;
 use function spl_object_id;
 use function str_contains;
+use function strcasecmp;
 use function trait_exists;
 
 class Container implements ContainerContract
@@ -1140,13 +1141,23 @@ class Container implements ContainerContract
     /**
      * Get the class name for the given callback, if one can be determined.
      *
-     * Closures are handled directly in call() before this method is reached,
-     * so this only needs to handle non-closure callable types.
+     * Direct closures are handled in call(), but scheduled callbacks can
+     * also pass a closure as an array callable.
      */
     protected function getClassForCallable(callable|string $callback): string|false
     {
         if (is_array($callback)) {
-            return is_string($callback[0]) ? $callback[0] : $callback[0]::class;
+            if (is_string($callback[0])) {
+                return $callback[0];
+            }
+
+            if ($callback[0] instanceof Closure && strcasecmp($callback[1], '__invoke') === 0) {
+                $reflection = new ReflectionFunction($callback[0]);
+
+                return $reflection->isAnonymous() ? false : ($reflection->getClosureCalledClass()->name ?? false);
+            }
+
+            return $callback[0]::class;
         }
 
         if (is_string($callback) && str_contains($callback, '::')) {

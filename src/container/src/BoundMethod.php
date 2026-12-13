@@ -24,6 +24,7 @@ use function is_object;
 use function is_string;
 use function method_exists;
 use function str_contains;
+use function strcasecmp;
 
 class BoundMethod
 {
@@ -292,10 +293,8 @@ class BoundMethod
     /**
      * Get all dependencies for a given method.
      *
-     * Deterministic callables (array callables, Class::method strings, invocable
-     * objects, global function strings) use cached ParameterRecipe metadata.
-     * Closures use per-call reflection via addDependencyForCallParameter, with
-     * an optional pre-built ReflectionFunction to avoid redundant allocation.
+     * Methods and named functions use cached parameter recipes. A closure's
+     * signature belongs to the instance, even when called as [$closure, '__invoke'].
      *
      * @param array<array-key, mixed> $parameters
      * @return array<array-key, mixed>
@@ -304,39 +303,30 @@ class BoundMethod
      */
     protected static function getMethodDependencies(Container $container, callable|string $callback, array $parameters = [], ?ReflectionFunction $reflection = null): array
     {
-        // Array callables — use cached parameter recipes
         if (is_array($callback)) {
-            $className = is_string($callback[0]) ? $callback[0] : $callback[0]::class;
-            $recipes = static::getMethodRecipe($className, $callback[1]);
+            if (! $callback[0] instanceof Closure || strcasecmp($callback[1], '__invoke') !== 0) {
+                $className = is_string($callback[0]) ? $callback[0] : $callback[0]::class;
+                $recipes = static::getMethodRecipe($className, $callback[1]);
 
-            return static::resolveMethodRecipeParameters($container, $recipes, $parameters);
-        }
+                return static::resolveMethodRecipeParameters($container, $recipes, $parameters);
+            }
 
-        // Invocable objects (not closures) — use cached recipes
-        if (is_object($callback) && ! $callback instanceof Closure) {
+            $callback = $callback[0];
+        } elseif (is_object($callback) && ! $callback instanceof Closure) {
             $recipes = static::getMethodRecipe($callback::class, '__invoke');
 
             return static::resolveMethodRecipeParameters($container, $recipes, $parameters);
-        }
-
-        // String callbacks with :: — use cached recipes
-        if (is_string($callback) && str_contains($callback, '::')) {
-            [$className, $methodName] = explode('::', $callback);
-            $recipes = static::getMethodRecipe($className, $methodName);
-
-            return static::resolveMethodRecipeParameters($container, $recipes, $parameters);
-        }
-
-        // Global function strings — use cached recipes
-        if (is_string($callback)) {
-            $recipes = static::getFunctionRecipe($callback);
+        } elseif (is_string($callback)) {
+            if (str_contains($callback, '::')) {
+                [$className, $methodName] = explode('::', $callback);
+                $recipes = static::getMethodRecipe($className, $methodName);
+            } else {
+                $recipes = static::getFunctionRecipe($callback);
+            }
 
             return static::resolveMethodRecipeParameters($container, $recipes, $parameters);
         }
 
-        // Closures — use provided reflection from Container::call() or create
-        // new one as fallback. This avoids redundant ReflectionFunction allocation
-        // when Container::call() has already reflected the closure.
         $reflection ??= new ReflectionFunction($callback);
         $dependencies = [];
 
