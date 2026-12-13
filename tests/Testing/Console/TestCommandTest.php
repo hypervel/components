@@ -874,10 +874,15 @@ PHP
 
         foreach ([
             ['--module=blog', '--filter=PostTest'],
+            ['--filter=PostTest', '--module=blog'],
             ['--module', 'blog', '--filter=PostTest'],
+            ['--filter=PostTest', '--module', 'blog'],
             ['-M', 'blog', '--filter=PostTest'],
+            ['--filter=PostTest', '-M', 'blog'],
             ['-Mblog', '--filter=PostTest'],
+            ['--filter=PostTest', '-Mblog'],
             ['--module=blog', '--without-unrelated-modules', '--filter=PostTest'],
+            ['--filter=PostTest', '--module=blog', '--without-unrelated-modules'],
         ] as $rawArguments) {
             $command = $this->makeBoundTestCommand($rawArguments);
 
@@ -953,6 +958,28 @@ PHP
 
         $this->assertSame('analytics,reports', $variables['MODULES_DISABLED']);
 
+        // Options placed after unknown PHPUnit flags still bind for both module and base options.
+        $reorderedCommand = $this->makeBoundTestCommand([
+            '--filter=InvoiceTest',
+            '--module=billing',
+            '--without-unrelated-modules',
+            '--parallel',
+            '--min=80',
+            '--no-ansi',
+        ]);
+        $this->assertTrue($reorderedCommand->option('parallel'));
+        $this->assertSame('80', $reorderedCommand->option('min'));
+        $this->assertTrue($reorderedCommand->option('no-ansi'));
+        $this->assertContains('--colors=never', $reorderedCommand->phpunitArgumentsPublic([
+            '--filter=InvoiceTest',
+            '--module=billing',
+            '--without-unrelated-modules',
+            '--parallel',
+            '--min=80',
+            '--no-ansi',
+        ]));
+        $this->assertSame('analytics,reports', $reorderedCommand->phpunitEnvironmentVariablesPublic()['MODULES_DISABLED']);
+
         // Without --without-unrelated-modules, MODULES_DISABLED is not injected.
         $plainCommand = $this->makeBoundTestCommand(['--module=billing']);
         $this->assertArrayNotHasKey('MODULES_DISABLED', $plainCommand->phpunitEnvironmentVariablesPublic());
@@ -974,13 +1001,17 @@ PHP
     }
 
     #[Test]
-    public function itFailsWhenWithoutUnrelatedModulesIsUsedWithCachedConfiguration(): void
-    {
+    #[DataProvider('cachedBootstrapFiles')]
+    public function itFailsWhenWithoutUnrelatedModulesIsUsedWithCachedBootstrapFiles(
+        string $pathMethod,
+        string $expectedMessage,
+        string $expectedClearCommand,
+    ): void {
         $this->app->instance(ModuleRegistry::class, ModuleFixtures::registry(['blog']));
-        $cachedConfigPath = $this->app->getCachedConfigPath();
+        $cachedPath = $this->app->{$pathMethod}();
         $files = new Filesystem;
-        $files->ensureDirectoryExists(dirname($cachedConfigPath));
-        $files->put($cachedConfigPath, "<?php return [];\n");
+        $files->ensureDirectoryExists(dirname($cachedPath));
+        $files->put($cachedPath, "<?php return [];\n");
 
         try {
             $command = new TestCommand;
@@ -995,10 +1026,23 @@ PHP
             ]);
 
             $this->assertSame(1, $exitCode);
-            $this->assertStringContainsString('configuration is cached', $tester->getDisplay());
+            $this->assertStringContainsString($expectedMessage, $tester->getDisplay());
+            $this->assertStringContainsString($expectedClearCommand, $tester->getDisplay());
         } finally {
-            $files->delete($cachedConfigPath);
+            $files->delete($cachedPath);
         }
+    }
+
+    /**
+     * Provide bootstrap cache paths that break module isolation.
+     */
+    public static function cachedBootstrapFiles(): array
+    {
+        return [
+            'configuration' => ['getCachedConfigPath', 'configuration is cached', 'config:clear'],
+            'routes' => ['getCachedRoutesPath', 'routes are cached', 'route:clear'],
+            'events' => ['getCachedEventsPath', 'events are cached', 'event:clear'],
+        ];
     }
 
     #[Test]

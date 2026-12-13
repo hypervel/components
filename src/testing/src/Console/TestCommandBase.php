@@ -17,6 +17,7 @@ use Hypervel\Support\Str;
 use Hypervel\Testing\Coverage;
 use Hypervel\Testing\ParallelRunner;
 use Hypervel\Testing\Profile\ProfileExtension;
+use Override;
 use ParaTest\Options;
 use RuntimeException;
 use SebastianBergmann\Environment\Console;
@@ -31,6 +32,7 @@ use function array_slice;
 use function bin2hex;
 use function class_exists;
 use function dirname;
+use function explode;
 use function getmypid;
 use function glob;
 use function Hypervel\Filesystem\glob_quote;
@@ -76,6 +78,43 @@ abstract class TestCommandBase extends Command
         parent::__construct();
 
         $this->ignoreValidationErrors();
+    }
+
+    /**
+     * Get the value of a command option.
+     *
+     * Symfony's ArgvInput stops binding options at the first unknown PHPUnit flag
+     * when validation errors are ignored, so fall back to raw tokens for ArgvInput.
+     */
+    #[Override]
+    public function option(?string $key = null): mixed
+    {
+        $value = parent::option($key);
+
+        if ($key === null || ! $this->input instanceof ArgvInput) {
+            return $value;
+        }
+
+        if ($this->getDefinition()->hasNegation($key)) {
+            return $value ?? ($this->input->hasParameterOption("--{$key}", true) ?: null);
+        }
+
+        $option = $this->getDefinition()->getOption($key);
+        $names = ["--{$option->getName()}"];
+
+        if (($shortcut = $option->getShortcut()) !== null) {
+            foreach (explode('|', $shortcut) as $short) {
+                $names[] = "-{$short}";
+            }
+        }
+
+        if ($option->acceptValue()) {
+            return $value !== $option->getDefault()
+                ? $value
+                : $this->input->getParameterOption($names, $option->getDefault(), true);
+        }
+
+        return (bool) $value || $this->input->hasParameterOption($names, true);
     }
 
     /**

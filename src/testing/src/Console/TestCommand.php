@@ -60,12 +60,18 @@ class TestCommand extends TestCommandBase
                 return self::FAILURE;
             }
 
-            if (is_file($this->hypervel->getCachedConfigPath())) {
-                $this->components->error(
-                    'The [--without-unrelated-modules] option cannot be used when the configuration is cached. Run [php artisan config:clear] first.'
-                );
+            foreach ([
+                [$this->hypervel->getCachedConfigPath(), 'configuration is', 'config:clear'],
+                [$this->hypervel->getCachedRoutesPath(), 'routes are', 'route:clear'],
+                [$this->hypervel->getCachedEventsPath(), 'events are', 'event:clear'],
+            ] as [$cachePath, $description, $clearCommand]) {
+                if (is_file($cachePath)) {
+                    $this->components->error(
+                        "The [--without-unrelated-modules] option cannot be used when the {$description} cached. Run [php artisan {$clearCommand}] first."
+                    );
 
-                return self::FAILURE;
+                    return self::FAILURE;
+                }
             }
         }
 
