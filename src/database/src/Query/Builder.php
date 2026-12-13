@@ -5186,7 +5186,8 @@ class Builder implements BuilderContract
         // so there are not any errors or problems when inserting these records.
         else {
             foreach ($values as $key => $value) {
-                ksort($value);
+                // Numeric comparison can tie distinct column names such as "1" and "01".
+                ksort($value, SORT_STRING);
 
                 $values[$key] = $value;
             }
@@ -5219,7 +5220,7 @@ class Builder implements BuilderContract
             $values = [$values];
         } else {
             foreach ($values as $key => $value) {
-                ksort($value);
+                ksort($value, SORT_STRING);
 
                 $values[$key] = $value;
             }
@@ -5259,7 +5260,7 @@ class Builder implements BuilderContract
             $values = [$values];
         } else {
             foreach ($values as $key => $value) {
-                ksort($value);
+                ksort($value, SORT_STRING);
 
                 $values[$key] = $value;
             }
@@ -5477,7 +5478,7 @@ class Builder implements BuilderContract
             $values = [$values];
         } else {
             foreach ($values as $key => $value) {
-                ksort($value);
+                ksort($value, SORT_STRING);
 
                 $values[$key] = $value;
             }

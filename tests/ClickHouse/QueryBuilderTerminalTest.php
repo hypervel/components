@@ -116,14 +116,14 @@ class QueryBuilderTerminalTest extends TestCase
     {
         $builder = $this->builder()->from('events');
         $builder->connection->expects('insertResult')->with(
-            'insert into `events` (`created_at`, `id`, `name`) values (now(), ?, ?), (now(), ?, ?)',
-            [1, 'first', 2, 'second'],
+            'insert into `events` (`01`, `1`, `created_at`, `id`, `name`) values (?, ?, now(), ?, ?), (?, ?, now(), ?, ?)',
+            ['b', 'a', 1, 'first', 'd', 'c', 2, 'second'],
             QueryOptions::make(),
         )->returns(new Result(new Collection, [], 'insert'));
 
         $this->assertTrue($builder->insert([
-            ['id' => 1, 'name' => 'first', 'created_at' => new Expression('now()')],
-            ['name' => 'second', 'created_at' => new Expression('now()'), 'id' => 2],
+            ['id' => 1, 'name' => 'first', 'created_at' => new Expression('now()'), '1' => 'a', '01' => 'b'],
+            ['name' => 'second', 'created_at' => new Expression('now()'), 'id' => 2, '01' => 'd', '1' => 'c'],
         ]));
     }
 

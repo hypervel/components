@@ -92,6 +92,27 @@ class DatabaseQueryBuilderBindingTest extends TestCase
         yield 'or where not' => ['orWhereValueNotBetween', 'or', 'not between'];
     }
 
+    public function testBatchWritesBindNumericallyEqualColumnNamesInTheSameOrder(): void
+    {
+        $connection = new SQLiteConnection(new PDO('sqlite::memory:'));
+        $connection->statement('create table metrics (id integer primary key, "1" text, "01" text)');
+        $rows = [['1' => 'a', '01' => 'b'], ['01' => 'd', '1' => 'c']];
+
+        foreach (['insert', 'insertOrIgnore', 'insertOrIgnoreReturning', 'upsert'] as $method) {
+            $query = $connection->table('metrics');
+            $query->delete();
+            if ($method === 'upsert') {
+                $query->upsert($rows, ['id'], ['01']);
+            } else {
+                $query->{$method}($rows);
+            }
+
+            $second = $query->orderByDesc('id')->first();
+            $this->assertSame('c', $second->{'1'}, $method);
+            $this->assertSame('d', $second->{'01'}, $method);
+        }
+    }
+
     public function testBooleanHavingAndInlineValueBetweenExecuteWithoutExtraBindings(): void
     {
         $connection = new SQLiteConnection(new PDO('sqlite::memory:'));

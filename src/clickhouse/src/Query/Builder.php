@@ -717,7 +717,7 @@ class Builder extends BaseBuilder implements Transient
             $values = [$values];
         } else {
             foreach ($values as $key => $row) {
-                ksort($row);
+                ksort($row, SORT_STRING);
                 $values[$key] = $row;
             }
         }
