@@ -107,6 +107,7 @@ class ConnectionResolver implements ConnectionResolverInterface
             // A purge can remove the context entry before the task ends.
             $previous = $this->nonCoroutineConnections[$connectionOwnerName];
             unset($this->nonCoroutineConnections[$connectionOwnerName]);
+            $this->forgetLease($connectionOwnerName, $previous);
             $previous->discard();
         }
 
@@ -449,7 +450,10 @@ class ConnectionResolver implements ConnectionResolverInterface
                 } catch (Throwable $throwable) {
                     $exception = Coroutine::preferCancellation($exception, $throwable);
                 } finally {
-                    CoroutineContext::forget($this->getContextKey($name));
+                    if (! isset($this->nonCoroutineConnections[$name])) {
+                        CoroutineContext::forget($this->getContextKey($name));
+                    }
+
                     $this->forgetLease($name, $connection);
                 }
             }

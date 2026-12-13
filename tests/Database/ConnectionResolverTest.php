@@ -1061,6 +1061,54 @@ class ConnectionResolverTest extends TestCase
         $this->assertFalse(CoroutineContext::has(ConnectionLeaseState::CONTEXT_KEY));
     }
 
+    public function testPurgedNonCoroutineLeaseIsForgottenWhenReplacementFails(): void
+    {
+        $exception = new RuntimeException('Replacement lease creation failed.');
+        $poolManager = Double::for(PoolManager::class)->strict();
+        $pool = Double::for(DatabasePool::class)->strict();
+        $firstWrapper = Double::for(PooledConnection::class)->strict();
+        $secondWrapper = Double::for(PooledConnection::class)->strict();
+        $firstConnection = Double::for(Connection::class)->strict();
+        $firstLease = Double::for(ConnectionLease::class)->strict();
+        (new ReflectionProperty(ConnectionLease::class, 'connection'))->setValue($firstLease, $firstConnection);
+
+        $poolManager->expects('pool')->times(2)->with('mysql')->returns($pool);
+        $poolManager->allows('existing')->with('mysql')->returns($pool);
+        $pool->allows('getSharedInMemorySqlitePdo')->returns(null);
+        $pool->expects('borrow')->times(2)->returns($firstWrapper, $secondWrapper);
+
+        $firstWrapper->allows('usesSessionLeases')->returns(true);
+        $firstWrapper->expects('newLease')->times(1)->returns($firstLease);
+        $firstWrapper->expects('dispatchConnectionEstablishedEvent')->times(1);
+        $firstWrapper->expects('recordDateFormat')->times(1);
+        $firstLease->expects('discard')->times(1);
+        $firstLease->expects('release')->never();
+        $firstLease->expects('releaseIfIdle')->never();
+
+        $secondWrapper->allows('usesSessionLeases')->returns(true);
+        $secondWrapper->expects('newLease')->times(1)->throws($exception);
+        $secondWrapper->expects('discard')->times(1);
+
+        $resolver = $this->makeResolver('mysql', $poolManager);
+
+        $this->assertSame($firstConnection, $resolver->connection('mysql'));
+
+        CoroutineContext::forget('__database.connection.mysql');
+
+        try {
+            $resolver->connection('mysql');
+            $this->fail('Expected replacement lease failure to propagate.');
+        } catch (RuntimeException $throwable) {
+            $this->assertSame($exception, $throwable);
+        }
+
+        $this->assertNull($resolver->getHeldConnection('mysql'));
+        $this->assertFalse(CoroutineContext::has(ConnectionLeaseState::CONTEXT_KEY));
+
+        ConnectionResolver::releaseIdleConnections();
+        $resolver->releaseConnections();
+    }
+
     protected function makeResolver(
         string $configuredDefault,
         ?PoolManager $poolManager = null,
