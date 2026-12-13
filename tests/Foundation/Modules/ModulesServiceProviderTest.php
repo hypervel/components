@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Foundation\Modules;
 
+use Composer\Autoload\ClassLoader;
 use Hypervel\Console\Scheduling\Schedule;
+use Hypervel\Container\Container;
+use Hypervel\Contracts\Console\Kernel as ConsoleKernelContract;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Foundation\Application;
+use Hypervel\Foundation\Console\Kernel;
 use Hypervel\Foundation\Providers\ModulesServiceProvider;
 use Hypervel\Support\Facades\Artisan;
 use Hypervel\Support\Facades\Broadcast;
+use Hypervel\Support\Facades\Facade;
 use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\Attributes\WithConfig;
@@ -121,6 +127,106 @@ class ModulesServiceProviderTest extends TestCase
             $this->app->make(Schedule::class)->events(),
             fn ($event): bool => str_ends_with((string) $event->command, 'blog:hello')
         ));
+    }
+
+    public function testApplicationCommandsOverrideModuleCommandsOfTheSameName(): void
+    {
+        $files = new Filesystem;
+        $directory = ParallelTesting::tempDir('ModulesCommandOverride');
+        $files->deleteDirectory($directory);
+        $files->ensureDirectoryExists($directory);
+        $this->beforeApplicationDestroyed(static fn () => $files->deleteDirectory($directory));
+
+        $appCommandDirectory = $this->app->path('Console/Commands/ModuleOverrideTest');
+        $files->ensureDirectoryExists($appCommandDirectory);
+
+        $files->put("{$appCommandDirectory}/OverridePublishCommand.php", <<<'PHP'
+<?php
+
+declare(strict_types=1);
+
+namespace App\Console\Commands\ModuleOverrideTest;
+
+use Hypervel\Console\Command;
+
+class OverridePublishCommand extends Command
+{
+    protected ?string $signature = 'blog:publish';
+
+    public function handle(): int
+    {
+        $this->line('App override published');
+
+        return self::SUCCESS;
+    }
+}
+PHP);
+
+        $appConsoleRoutes = "{$directory}/console.php";
+        $files->put($appConsoleRoutes, <<<'PHP'
+<?php
+
+declare(strict_types=1);
+
+use Hypervel\Support\Facades\Artisan;
+
+Artisan::command('blog:hello', function (): void {
+    $this->line('Hello from the application');
+});
+PHP);
+
+        $loader = new ClassLoader;
+        $loader->addPsr4('App\Console\Commands\ModuleOverrideTest\\', "{$appCommandDirectory}/");
+        $loader->register();
+
+        $previousKernel = $this->app->make(ConsoleKernelContract::class);
+
+        try {
+            $kernel = new Kernel($this->app, $this->app->make('events'));
+            $this->app->instance(ConsoleKernelContract::class, $kernel);
+            Artisan::clearResolvedInstance(ConsoleKernelContract::class);
+
+            $kernel->addCommandPaths([$appCommandDirectory])
+                ->addCommandRoutePaths([$appConsoleRoutes]);
+
+            $this->assertSame(0, $kernel->call('blog:publish'));
+            $this->assertSame("App override published\n", $kernel->output());
+
+            $this->assertSame(0, $kernel->call('blog:hello'));
+            $this->assertSame("Hello from the application\n", $kernel->output());
+        } finally {
+            $this->app->instance(ConsoleKernelContract::class, $previousKernel);
+            Artisan::clearResolvedInstance(ConsoleKernelContract::class);
+            $loader->unregister();
+            $files->deleteDirectory($appCommandDirectory);
+        }
+    }
+
+    public function testModuleCommandsAreDiscoveredWithoutAnApplicationNamespace(): void
+    {
+        $files = new Filesystem;
+        $basePath = ParallelTesting::tempDir('ModulesWithoutAppNamespace');
+        $files->deleteDirectory($basePath);
+        $files->ensureDirectoryExists("{$basePath}/bootstrap/cache");
+        $files->put("{$basePath}/composer.json", '{}');
+        $this->beforeApplicationDestroyed(static fn () => $files->deleteDirectory($basePath));
+
+        $app = new Application($basePath);
+        $app->instance(ModuleRegistry::class, ModuleFixtures::registry(['blog']));
+
+        $kernel = new Kernel($app, $app->make('events'));
+        $app->instance(ConsoleKernelContract::class, $kernel);
+
+        try {
+            $kernel->bootstrap();
+
+            $this->assertTrue($kernel->getArtisan()->has('blog:publish'));
+            $this->assertTrue($kernel->getArtisan()->has('blog:hello'));
+        } finally {
+            Container::setInstance($this->app);
+            Facade::clearResolvedInstances();
+            Facade::setFacadeApplication($this->app);
+        }
     }
 
     public function testChannelsAreRegistered(): void

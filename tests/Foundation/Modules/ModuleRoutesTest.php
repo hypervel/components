@@ -50,6 +50,7 @@ class ModuleRoutesTest extends TestCase
         $this->get('blog')->assertOk()->assertContent('blog home');
 
         $this->assertSame(['web'], Route::getRoutes()->getByName('blog.home')->gatherMiddleware());
+        $this->assertSame('blog', Route::getRoutes()->getByName('blog.home')->getAction('_module'));
     }
 
     public function testApiRoutesUseTheApiMiddlewareGroupAndPrefix(): void
@@ -57,6 +58,7 @@ class ModuleRoutesTest extends TestCase
         $this->getJson('api/blog/posts')->assertOk()->assertExactJson(['posts' => []]);
 
         $this->assertSame(['api'], Route::getRoutes()->getByName('blog.api.posts.index')->gatherMiddleware());
+        $this->assertSame('blog', Route::getRoutes()->getByName('blog.api.posts.index')->getAction('_module'));
     }
 
     #[DefineEnvironment('useCustomApiPrefix')]

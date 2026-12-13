@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Providers;
 
-use Hypervel\Contracts\Console\Kernel as ConsoleKernel;
 use Hypervel\Foundation\Support\Providers\RouteServiceProvider;
 use Hypervel\Routing\Router;
 use Hypervel\Support\Attributes\BootOnly;
@@ -63,7 +62,6 @@ class ModulesServiceProvider extends ServiceProvider
             $this->registerResources($module);
         }
 
-        $this->registerCommands($modules);
         $this->registerChannels($modules);
         $this->registerRoutes($modules);
     }
@@ -95,39 +93,6 @@ class ModulesServiceProvider extends ServiceProvider
         if (is_dir($path = $module->path('database/migrations'))) {
             $this->loadMigrationsFrom($path);
         }
-    }
-
-    /**
-     * Register the modules' command directories and console route files.
-     *
-     * @param array<string, Module> $modules
-     */
-    protected function registerCommands(array $modules): void
-    {
-        $paths = [];
-        $routes = [];
-
-        foreach ($modules as $module) {
-            if (is_dir($path = $module->sourcePath('Console/Commands'))) {
-                $paths[] = $path;
-            }
-
-            if (is_file($path = $module->path('routes/console.php'))) {
-                $routes[] = $path;
-            }
-        }
-
-        if ($paths === [] && $routes === []) {
-            return;
-        }
-
-        // Added once the application has booted, as the application's own are, so
-        // the order is the same whether or not the kernel is already resolved.
-        $this->callAfterResolving(ConsoleKernel::class, function (ConsoleKernel $kernel) use ($paths, $routes): void {
-            $this->app->booted(static function () use ($kernel, $paths, $routes): void {
-                $kernel->addCommandPaths($paths)->addCommandRoutePaths($routes);
-            });
-        });
     }
 
     /**
@@ -171,11 +136,11 @@ class ModulesServiceProvider extends ServiceProvider
 
         foreach ($modules as $module) {
             if (is_file($path = $module->path('routes/api.php'))) {
-                $api[] = $path;
+                $api[$module->name] = $path;
             }
 
             if (is_file($path = $module->path('routes/web.php'))) {
-                $web[] = $path;
+                $web[$module->name] = $path;
             }
         }
 
@@ -184,12 +149,19 @@ class ModulesServiceProvider extends ServiceProvider
         }
 
         RouteServiceProvider::beforeLoadingRoutes(static function (Router $router) use ($api, $web): void {
-            foreach ($api as $path) {
-                $router->middleware('api')->prefix(RouteServiceProvider::apiPrefix())->group($path);
+            foreach ($api as $name => $path) {
+                $router->group([
+                    'middleware' => 'api',
+                    'prefix' => RouteServiceProvider::apiPrefix(),
+                    '_module' => $name,
+                ], $path);
             }
 
-            foreach ($web as $path) {
-                $router->middleware('web')->group($path);
+            foreach ($web as $name => $path) {
+                $router->group([
+                    'middleware' => 'web',
+                    '_module' => $name,
+                ], $path);
             }
         });
     }

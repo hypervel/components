@@ -314,6 +314,10 @@ class RouteListCommand extends Command
      */
     protected function isModuleRoute(Route $route, Module $module): bool
     {
+        if (isset($route->action['_module'])) {
+            return $route->action['_module'] === $module->name;
+        }
+
         $path = $this->routeFilePath($route);
 
         return $path !== null && str_starts_with($path, $module->path() . DIRECTORY_SEPARATOR);
