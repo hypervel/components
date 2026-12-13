@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Container\ContainerTest;
 
+use ArrayObject;
 use Attribute;
 use Closure;
 use Hypervel\Container\Attributes\Bind;
@@ -48,6 +49,7 @@ use ReflectionProperty;
 use stdClass;
 use Swoole\Coroutine\CanceledException;
 use TypeError;
+use WeakReference;
 
 use function count;
 use function Hypervel\Coroutine\parallel;
@@ -593,6 +595,20 @@ class ContainerTest extends TestCase
 
         $this->assertTrue($container->bound('object'));
         $this->assertTrue($container->bound('alias'));
+    }
+
+    public function testGeneratedBindingsDoNotKeepTheirContainerAlive(): void
+    {
+        $container = new Container;
+        $container->bind('service', stdClass::class);
+        $container->refresh('service', new ArrayObject, 'append');
+        $container->when(ContainerConcreteStub::class)->needs('$name')->giveConfig('app.name');
+        $container->when(ContainerConcreteStub::class)->needs('$handlers')->giveTagged('handlers');
+
+        $reference = WeakReference::create($container);
+        unset($container);
+
+        $this->assertNull($reference->get());
     }
 
     public function testReboundListeners(): void

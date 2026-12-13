@@ -666,7 +666,7 @@ class Container implements ContainerContract
      */
     protected function getClosure(string $abstract, string $concrete): Closure
     {
-        return function ($container, $parameters = []) use ($abstract, $concrete) {
+        return static function ($container, $parameters = []) use ($abstract, $concrete) {
             if ($abstract === $concrete) {
                 return $container->buildForResolution(
                     $concrete,
@@ -1049,7 +1049,7 @@ class Container implements ContainerContract
     #[BootOnly(whenShared: true)]
     public function refresh(string $abstract, mixed $target, string $method): mixed
     {
-        return $this->rebinding($abstract, function ($app, $instance) use ($target, $method) {
+        return $this->rebinding($abstract, static function ($app, $instance) use ($target, $method) {
             $target->{$method}($instance);
         });
     }

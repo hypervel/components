@@ -61,7 +61,7 @@ class ContextualBindingBuilder implements ContextualBindingBuilderContract
      */
     public function giveTagged(string $tag): static
     {
-        return $this->give(function ($container) use ($tag) {
+        return $this->give(static function ($container) use ($tag) {
             $taggedServices = $container->tagged($tag);
 
             return is_array($taggedServices) ? $taggedServices : iterator_to_array($taggedServices);
@@ -75,6 +75,6 @@ class ContextualBindingBuilder implements ContextualBindingBuilderContract
      */
     public function giveConfig(string $key, mixed $default = null): static
     {
-        return $this->give(fn ($container) => $container->make('config')->get($key, $default));
+        return $this->give(static fn ($container) => $container->make('config')->get($key, $default));
     }
 }
