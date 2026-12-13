@@ -39,7 +39,7 @@ class PackageProvider extends RecordingProvider
 {
 }
 
-namespace Modules\ModuleProviderRegistrationTest;
+namespace Modules\Alpha\ModuleProviderRegistrationTest;
 
 use Hypervel\Tests\Foundation\Modules\ModuleProviderRegistrationTest\RecordingProvider;
 
@@ -60,6 +60,10 @@ class AlphaDisabledProvider extends RecordingProvider
     }
 }
 
+namespace Modules\Bravo\ModuleProviderRegistrationTest;
+
+use Hypervel\Tests\Foundation\Modules\ModuleProviderRegistrationTest\RecordingProvider;
+
 class BravoProvider extends RecordingProvider
 {
 }
@@ -75,10 +79,10 @@ use Hypervel\Foundation\PackageManifest;
 use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
-use Modules\ModuleProviderRegistrationTest\AlphaDisabledProvider;
-use Modules\ModuleProviderRegistrationTest\AlphaHighPriorityProvider;
-use Modules\ModuleProviderRegistrationTest\AlphaProvider;
-use Modules\ModuleProviderRegistrationTest\BravoProvider;
+use Modules\Alpha\ModuleProviderRegistrationTest\AlphaDisabledProvider;
+use Modules\Alpha\ModuleProviderRegistrationTest\AlphaHighPriorityProvider;
+use Modules\Alpha\ModuleProviderRegistrationTest\AlphaProvider;
+use Modules\Bravo\ModuleProviderRegistrationTest\BravoProvider;
 
 class ModuleProviderRegistrationTest extends TestCase
 {
@@ -194,6 +198,20 @@ class ModuleProviderRegistrationTest extends TestCase
         );
 
         $this->assertSame([AlphaProvider::class, AppProvider::class], static::$registered);
+    }
+
+    public function testDisabledModuleProviderAlsoListedByTheApplicationDoesNotRegister(): void
+    {
+        $this->registerProviders(
+            providers: [AppProvider::class, AlphaProvider::class],
+            packages: [
+                $this->module('alpha', providers: [AlphaProvider::class]),
+                $this->module('bravo', providers: [BravoProvider::class]),
+            ],
+            disabled: ['alpha'],
+        );
+
+        $this->assertSame([BravoProvider::class, AppProvider::class], static::$registered);
     }
 
     /**

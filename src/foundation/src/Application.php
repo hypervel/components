@@ -1064,14 +1064,21 @@ class Application extends Container implements ApplicationContract
     #[BootOnly(whenShared: true)]
     public function registerConfiguredProviders(): void
     {
+        $registry = $this->make(ModuleRegistry::class);
+
         $providers = (new Collection($this->make('config')->array('app.providers')))
+            ->reject(static function (string $provider) use ($registry): bool {
+                $module = $registry->forClass($provider);
+
+                return $module !== null && ! $registry->isEnabled($module->name);
+            })
             ->partition(fn (string $provider) => str_starts_with($provider, 'Hypervel\\'));
 
         $discovered = static::sortByPriority($this->discoverProviders());
 
         $modules = array_map(
             static::sortByPriority(...),
-            array_column($this->make(ModuleRegistry::class)->enabled(), 'providers')
+            array_column($registry->enabled(), 'providers')
         );
 
         $providers->splice(1, 0, [$discovered, ...$modules]);
