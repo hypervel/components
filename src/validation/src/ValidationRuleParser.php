@@ -597,11 +597,14 @@ class ValidationRuleParser
      */
     public static function filterConditionalRules(array $rules, array $data = []): array
     {
+        $filteredRules = [];
+
         // Every validator passes its whole rule set through here, so plain loops
-        // replace upstream's collection pipeline. The result is the same.
+        // replace upstream's collection pipeline. The result is the same, and it fills an array of its own:
+        // a rule the caller holds by reference would be replaced by a write to the given array, here or in explodeRules().
         foreach ($rules as $attribute => $attributeRules) {
             if ($attributeRules instanceof ConditionalRules) {
-                $rules[$attribute] = $attributeRules->passes($data)
+                $filteredRules[$attribute] = $attributeRules->passes($data)
                     ? array_filter($attributeRules->rules($data))
                     : array_filter($attributeRules->defaultRules($data));
 
@@ -609,6 +612,8 @@ class ValidationRuleParser
             }
 
             if (! is_array($attributeRules)) {
+                $filteredRules[$attribute] = $attributeRules;
+
                 continue;
             }
 
@@ -626,10 +631,10 @@ class ValidationRuleParser
                 }
             }
 
-            $rules[$attribute] = $filtered;
+            $filteredRules[$attribute] = $filtered;
         }
 
-        return $rules;
+        return $filteredRules;
     }
 
     /**
