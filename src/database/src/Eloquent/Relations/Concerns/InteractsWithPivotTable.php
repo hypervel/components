@@ -603,6 +603,20 @@ trait InteractsWithPivotTable
     }
 
     /**
+     * Determine whether the relation builds the pivot of a row with the framework's own factory methods.
+     */
+    private function buildsPivotsWithDefaultFactories(): bool
+    {
+        if (in_array(static::class, [BelongsToMany::class, MorphToMany::class], true)) {
+            return true;
+        }
+
+        // A custom relation that reads pivot keys directly can still build its own pivots.
+        return (new ReflectionMethod($this, 'newExistingPivot'))->class === BelongsToMany::class
+            && in_array((new ReflectionMethod($this, 'newPivot'))->class, [BelongsToMany::class, MorphToMany::class], true);
+    }
+
+    /**
      * Determine whether the relation can read pivot keys without custom hydration.
      */
     protected function canReadPivotKeysDirectly(): bool

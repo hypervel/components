@@ -1356,7 +1356,7 @@ class BelongsToMany extends Relation
         // and create a new Pivot model, which is basically a dynamic model that we
         // will set the attributes, table, and connections on it so it will work.
         $prototype = $prototypeAttributes = $prototypeKeys = null;
-        $examinesFirstPivot = count($models) > 1 && $this->createsDefaultPivots();
+        $examinesFirstPivot = count($models) > 1 && $this->createsDefaultPivots() && $this->buildsPivotsWithDefaultFactories();
 
         foreach ($models as $model) {
             $attributes = $this->migratePivotAttributes($model);

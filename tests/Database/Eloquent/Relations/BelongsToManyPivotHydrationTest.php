@@ -13,6 +13,7 @@ use Hypervel\Database\Eloquent\Relations\MorphToMany;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Tests\Database\Concerns\InteractsWithInMemoryConnection;
 use Hypervel\Tests\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class BelongsToManyPivotHydrationTest extends TestCase
 {
@@ -129,9 +130,14 @@ class BelongsToManyPivotHydrationTest extends TestCase
         $this->assertSame(['built 1', 'built 2', 'built 3'], $tags->map(fn (Tag $tag) => $tag->pivot->built)->all());
     }
 
-    public function testACustomRelationBuildsThePivotOfEveryRow(): void
+    /**
+     * @param class-string<PivotCountingPost> $post
+     */
+    #[TestWith([PivotCountingPost::class], 'custom relation')]
+    #[TestWith([DirectKeyPivotCountingPost::class], 'custom relation that reads pivot keys directly')]
+    public function testACustomRelationBuildsThePivotOfEveryRow(string $post): void
     {
-        $tags = PivotCountingPost::query()->find(1)->tags()->orderBy('tags.id')->get();
+        $tags = $post::query()->find(1)->tags()->orderBy('tags.id')->get();
 
         $this->assertSame(3, PivotCountingRelation::$built);
         $this->assertSame([10, null, 30], $tags->map(fn (Tag $tag) => $tag->pivot->position)->all());
@@ -194,6 +200,13 @@ class PivotCountingPost extends Post
     protected ?string $table = 'posts';
 
     /**
+     * The relation class the post's tags are read through.
+     *
+     * @var class-string<BelongsToMany>
+     */
+    protected string $relation = PivotCountingRelation::class;
+
+    /**
      * Get the post's tags through a relation that creates its own pivots.
      */
     public function tags(): BelongsToMany
@@ -214,8 +227,13 @@ class PivotCountingPost extends Post
         string $relatedKey,
         ?string $relationName = null,
     ): BelongsToMany {
-        return new PivotCountingRelation($query, $parent, $table, $foreignPivotKey, $relatedPivotKey, $parentKey, $relatedKey, $relationName);
+        return new $this->relation($query, $parent, $table, $foreignPivotKey, $relatedPivotKey, $parentKey, $relatedKey, $relationName);
     }
+}
+
+class DirectKeyPivotCountingPost extends PivotCountingPost
+{
+    protected string $relation = DirectKeyPivotCountingRelation::class;
 }
 
 class PivotCountingRelation extends BelongsToMany
@@ -230,6 +248,17 @@ class PivotCountingRelation extends BelongsToMany
         ++static::$built;
 
         return parent::newExistingPivot($attributes);
+    }
+}
+
+class DirectKeyPivotCountingRelation extends PivotCountingRelation
+{
+    /**
+     * Determine whether the relation can read pivot keys without custom hydration.
+     */
+    protected function canReadPivotKeysDirectly(): bool
+    {
+        return true;
     }
 }
 
