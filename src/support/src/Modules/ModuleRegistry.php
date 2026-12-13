@@ -32,6 +32,7 @@ use function max;
 use function realpath;
 use function rtrim;
 use function str_starts_with;
+use function strlen;
 use function strrpos;
 use function substr;
 use function uksort;
@@ -205,10 +206,16 @@ class ModuleRegistry
      */
     public function forPath(string $path): ?Module
     {
-        return array_find(
-            $this->modules,
-            fn (Module $module): bool => $path === $module->path() || str_starts_with($path, $module->path() . '/')
-        );
+        $match = null;
+
+        foreach ($this->modules as $module) {
+            if (($path === $module->path() || str_starts_with($path, $module->path() . '/'))
+                && ($match === null || strlen($module->path()) > strlen($match->path()))) {
+                $match = $module;
+            }
+        }
+
+        return $match;
     }
 
     /**
@@ -304,12 +311,12 @@ class ModuleRegistry
             if ($name === null) {
                 $cycle = $this->cycle($modules);
                 $packages = implode(' ', array_map(
-                    fn (string $cycleName): string => "{$modules[$cycleName]->package}:*",
+                    fn (string $cycleName): string => $modules[$cycleName]->package,
                     array_slice($cycle, 0, -1)
                 ));
 
                 throw new LogicException(
-                    'Modules must not require each other, but these do: [' . implode(' -> ', $cycle) . "]. Remove the circular requirement from the module's composer.json and run [composer require {$packages}], since Artisan cannot start until Composer has the updated metadata."
+                    'Modules must not require each other, but these do: [' . implode(' -> ', $cycle) . "]. Remove the circular requirement from the module's composer.json and run [composer update {$packages}], since Artisan cannot start until Composer has the updated metadata."
                 );
             }
 

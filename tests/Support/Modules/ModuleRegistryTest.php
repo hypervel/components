@@ -153,7 +153,7 @@ class ModuleRegistryTest extends TestCase
             $this->fail('Expected circular module requirements to throw.');
         } catch (LogicException $exception) {
             $this->assertStringContainsString('[billing -> blog -> billing]', $exception->getMessage());
-            $this->assertStringContainsString('[composer require modules/billing:* modules/blog:*]', $exception->getMessage());
+            $this->assertStringContainsString('[composer update modules/billing modules/blog]', $exception->getMessage());
         }
     }
 
@@ -248,6 +248,21 @@ class ModuleRegistryTest extends TestCase
             $registry->classFromFile($this->basePath . '/modules/blog-comments/src/Models/Comment.php')
         );
         $this->assertNull($registry->classFromFile($this->basePath . '/app/Models/User.php'));
+    }
+
+    public function testForPathPrefersTheDeepestContainingModule(): void
+    {
+        $this->module('alpha', install: 'packages/alpha');
+        $this->module('zeta', install: 'packages/alpha/vendor/acme/zeta');
+
+        $registry = $this->registry();
+
+        $this->assertSame(['alpha', 'zeta'], array_keys($registry->all()));
+        $this->assertSame('zeta', $registry->forPath($this->basePath . '/packages/alpha/vendor/acme/zeta/src/Item.php')->name);
+        $this->assertSame(
+            'Modules\Zeta\Item',
+            $registry->classFromFile($this->basePath . '/packages/alpha/vendor/acme/zeta/src/Item.php')
+        );
     }
 
     public function testUnknownDisabledListsEachNameThatMatchesNoModuleOnce(): void
