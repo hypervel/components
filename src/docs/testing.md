@@ -343,7 +343,7 @@ To also verify that the module does not depend on any undeclared module at runti
 php artisan test --module=blog --without-unrelated-modules
 ```
 
-This disables every module except the selected module, its `require` and `require-dev` modules, and their transitive dependencies for the test process. Clear cached configuration before using `--without-unrelated-modules`.
+This disables every module except the selected module, its `require` and `require-dev` modules, and their transitive dependencies for the test process. Clear cached configuration, routes, and events before using `--without-unrelated-modules`.
 
 <a name="running-tests-in-parallel"></a>
 ### Running Tests in Parallel

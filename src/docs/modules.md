@@ -304,7 +304,7 @@ php artisan test --module=blog --without-unrelated-modules
 This sets `MODULES_DISABLED` in the test process to disable every installed module except the selected module, the modules listed in its `require` and `require-dev`, and their transitive dependencies.
 
 > [!WARNING]
-> `--without-unrelated-modules` refuses to run while configuration is cached (`bootstrap/cache/config.php`), because cached configuration ignores `MODULES_DISABLED`. Clear cached configuration with `php artisan config:clear` first.
+> `--without-unrelated-modules` refuses to run while configuration, routes, or events are cached, because those caches still reflect the full module set and bypass `MODULES_DISABLED`. Clear them with `php artisan config:clear`, `php artisan route:clear`, and `php artisan event:clear` (or `php artisan optimize:clear`) first.
 
 <a name="running-module-tests-in-ci"></a>
 ### Running Module Tests in CI
@@ -427,7 +427,7 @@ If a broken module manifest (such as a circular requirement or a manually delete
 
 ```shell
 # Refresh a module after fixing its composer.json...
-composer require modules/billing:*
+composer update modules/billing
 
 # Remove a module whose directory was deleted by hand...
 composer remove modules/billing
@@ -473,4 +473,4 @@ Because a module is already a `"type": "hypervel-module"` Composer package and H
 
 Testbench detects `"type": "hypervel-module"` on the root package under test, wires its config, views, translations, migrations, commands, routes, and listeners automatically, and keeps `hypervel/phpstan` boundary checks working in package mode.
 
-Once published, require the extracted package in your application like any other Composer dependency. Because its package type remains `"hypervel-module"`, its routes, configuration, views, translations, migrations, commands, and listeners continue loading from `vendor/` without needing manual wiring in a service provider.
+Once published, require the extracted package in your application like any other Composer dependency. Because its package type remains `"hypervel-module"`, its routes, configuration, views, translations, migrations, commands, and listeners continue loading from `vendor/` without needing manual wiring in a service provider. If the extracted package ships Blade or JavaScript views styled with Tailwind CSS, or Inertia pages, add its `vendor/` path to your `resources/css/app.css` `@source` entries and Inertia page resolver.

@@ -144,8 +144,10 @@ class RouteServiceProvider extends ServiceProvider
     /**
      * Set the URI prefix of the application's API routes.
      *
-     * The prefix persists in a static property for the worker lifetime and is
-     * read by routes that are loaded alongside the application's API routes.
+     * ApplicationBuilder::withRouting() sets this value and owns the application's
+     * own API routes; calling this method directly only affects routes that read
+     * apiPrefix() (such as module API routes). The prefix persists in a static
+     * property for the worker lifetime.
      */
     #[BootOnly]
     public static function setApiPrefix(string $prefix): void
