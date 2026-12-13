@@ -153,6 +153,7 @@ class SentryServiceProvider extends ServiceProvider
             : null;
 
         SentrySdk::setRuntimeContextStorage($runtimeContextStorage);
+        SentrySdk::setCancellationDetector(Coroutine::causedByCancellation(...));
 
         // Eagerly resolve the Hub so SentrySdk has it available globally
         $this->app->make(HubInterface::class);

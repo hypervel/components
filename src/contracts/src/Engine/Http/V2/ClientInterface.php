@@ -39,6 +39,11 @@ interface ClientInterface
     public function isConnected(): bool;
 
     /**
+     * Determine whether the client is draining after a peer GOAWAY.
+     */
+    public function isDraining(): bool;
+
+    /**
      * Determine whether the stream remains open.
      */
     public function isStreamOpen(int $streamId): bool;

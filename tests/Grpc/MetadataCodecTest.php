@@ -148,6 +148,22 @@ class MetadataCodecTest extends TestCase
         ]));
     }
 
+    public function testCountsNumericWireHeaderNamesByTheirWireByteLength(): void
+    {
+        $headers = [
+            0 => 'a',
+            123 => 'foo',
+            -1 => 'bc',
+            'x-tag' => 'value',
+        ];
+        $expected = (1 + 1 + 32)
+            + (3 + 3 + 32)
+            + (2 + 2 + 32)
+            + (5 + 5 + 32);
+
+        $this->assertSame($expected, MetadataCodec::wireSize($headers));
+    }
+
     public function testReflectsSwooleLossOfOverwrittenRepetitionsAndScheme(): void
     {
         $metadata = MetadataCodec::decode([

@@ -60,7 +60,7 @@ jobs:
             -w "$GITHUB_WORKSPACE" \
             -v "$RUNNER_TEMP/clickhouse-bin/clickhouse-client:/usr/local/bin/clickhouse-client:ro" \
             --entrypoint bash \
-            "ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.0' }}" \
+            "ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.1' }}" \
             -ec '
               composer install --prefer-dist --no-interaction --optimize-autoloader
               vendor/bin/paratest --processes=4 --exclude-group clickhouse-cluster tests/Integration/ClickHouse
@@ -116,7 +116,7 @@ jobs:
             -w "$GITHUB_WORKSPACE" \
             -v /var/run/docker.sock:/var/run/docker.sock \
             --entrypoint bash \
-            "ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.0' }}" \
+            "ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.1' }}" \
             -ec '
               apt-get update -qq
               DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends docker-cli docker-compose
