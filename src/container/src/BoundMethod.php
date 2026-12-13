@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Contracts\Container\BindingResolutionException;
 use Hypervel\Support\ClassMetadataCache;
 use InvalidArgumentException;
+use ReflectionAttribute;
 use ReflectionException;
 use ReflectionFunction;
 use ReflectionParameter;
@@ -239,32 +240,31 @@ class BoundMethod
         $dependencies = [];
 
         foreach ($recipes as $recipe) {
-            $pendingDependencies = [];
-
             if (array_key_exists($recipe->name, $parameters)) {
-                $pendingDependencies[] = $parameters[$recipe->name];
+                $dependency = $parameters[$recipe->name];
                 unset($parameters[$recipe->name]);
             } elseif ($recipe->contextualAttribute !== null) {
-                $pendingDependencies[] = $container->resolveFromAttribute(
+                $dependency = $container->resolveFromAttribute(
                     $recipe->contextualAttribute,
                     $recipe->getReflectionParameter(),
                 );
             } elseif ($recipe->className !== null) {
                 if (array_key_exists($recipe->className, $parameters)) {
-                    $pendingDependencies[] = $parameters[$recipe->className];
+                    $dependency = $parameters[$recipe->className];
                     unset($parameters[$recipe->className]);
-                } elseif ($recipe->isVariadic) {
-                    $variadicDependencies = $container->make($recipe->className);
-                    $pendingDependencies = array_merge($pendingDependencies, is_array($variadicDependencies)
-                        ? $variadicDependencies
-                        : [$variadicDependencies]);
                 } elseif ($recipe->hasDefault && ! $container->bound($recipe->className)) {
-                    $pendingDependencies[] = $recipe->getDefaultValue();
+                    $dependency = $recipe->getDefaultValue();
                 } else {
-                    $pendingDependencies[] = $container->make($recipe->className);
+                    $dependency = $container->make($recipe->className);
+
+                    if ($recipe->isVariadic && is_array($dependency)) {
+                        self::addVariadicDependencies($container, $dependency, $recipe->attributes, $dependencies);
+
+                        continue;
+                    }
                 }
             } elseif ($recipe->hasDefault) {
-                $pendingDependencies[] = $recipe->getDefaultValue();
+                $dependency = $recipe->getDefaultValue();
             } elseif ($recipe->unresolvableMessage !== null) {
                 throw new BindingResolutionException($recipe->unresolvableMessage);
             } else {
@@ -272,15 +272,13 @@ class BoundMethod
             }
 
             if ($recipe->attributes !== []) {
-                foreach ($pendingDependencies as $dependency) {
-                    $container->fireAfterResolvingAttributeCallbacks($recipe->attributes, $dependency);
-                }
+                $container->fireAfterResolvingAttributeCallbacks($recipe->attributes, $dependency);
             }
 
-            $dependencies = array_merge($dependencies, $pendingDependencies);
+            $dependencies[] = $dependency;
         }
 
-        return array_merge($dependencies, array_values($parameters));
+        return $parameters === [] ? $dependencies : array_merge($dependencies, array_values($parameters));
     }
 
     /**
@@ -327,7 +325,7 @@ class BoundMethod
             static::addDependencyForCallParameter($container, $parameter, $parameters, $dependencies);
         }
 
-        return array_merge($dependencies, array_values($parameters));
+        return $parameters === [] ? $dependencies : array_merge($dependencies, array_values($parameters));
     }
 
     /**
@@ -344,33 +342,33 @@ class BoundMethod
         array &$parameters,
         array &$dependencies,
     ): void {
-        $pendingDependencies = [];
+        $attributes = $parameter->getAttributes();
 
         if (array_key_exists($paramName = $parameter->getName(), $parameters)) {
-            $pendingDependencies[] = $parameters[$paramName];
-
+            $dependency = $parameters[$paramName];
             unset($parameters[$paramName]);
-        } elseif ($attribute = Util::getContextualAttributeFromDependency($parameter)) {
-            $pendingDependencies[] = $container->resolveFromAttribute($attribute, $parameter);
+        } elseif ($attributes !== [] && $attribute = Util::getContextualAttributeFromDependency($parameter)) {
+            $dependency = $container->resolveFromAttribute($attribute, $parameter);
         } elseif (! is_null($className = Util::getParameterClassName($parameter))) {
             if (array_key_exists($className, $parameters)) {
-                $pendingDependencies[] = $parameters[$className];
-
+                $dependency = $parameters[$className];
                 unset($parameters[$className]);
-            } elseif ($parameter->isVariadic()) {
-                $variadicDependencies = $container->make($className);
-
-                $pendingDependencies = array_merge($pendingDependencies, is_array($variadicDependencies)
-                    ? $variadicDependencies
-                    : [$variadicDependencies]);
             } elseif ($parameter->isDefaultValueAvailable() && ! $container->bound($className)) {
-                $pendingDependencies[] = $parameter->getDefaultValue();
+                $dependency = $parameter->getDefaultValue();
             } else {
-                $pendingDependencies[] = $container->make($className);
+                $dependency = $container->make($className);
+
+                if (is_array($dependency) && $parameter->isVariadic()) {
+                    self::addVariadicDependencies($container, $dependency, $attributes, $dependencies);
+
+                    return;
+                }
             }
         } elseif ($parameter->isDefaultValueAvailable()) {
-            $pendingDependencies[] = $parameter->getDefaultValue();
-        } elseif (! $parameter->isOptional() && ! array_key_exists($paramName, $parameters)) {
+            $dependency = $parameter->getDefaultValue();
+        } elseif ($parameter->isOptional()) {
+            return;
+        } else {
             $declaringClass = $parameter->getDeclaringClass();
             $declaringName = $declaringClass?->getName() ?? $parameter->getDeclaringFunction()->getName();
             $declaringType = $declaringClass === null ? 'function' : 'class';
@@ -379,17 +377,29 @@ class BoundMethod
             throw new BindingResolutionException($message);
         }
 
-        if ($pendingDependencies !== []) {
-            $attributes = $parameter->getAttributes();
+        if ($attributes !== []) {
+            $container->fireAfterResolvingAttributeCallbacks($attributes, $dependency);
+        }
 
-            if ($attributes !== []) {
-                foreach ($pendingDependencies as $dependency) {
-                    $container->fireAfterResolvingAttributeCallbacks($attributes, $dependency);
-                }
+        $dependencies[] = $dependency;
+    }
+
+    /**
+     * Append the services resolved for a variadic class parameter.
+     *
+     * @param array<array-key, mixed> $services
+     * @param list<ReflectionAttribute<object>> $attributes
+     * @param array<array-key, mixed> $dependencies
+     */
+    private static function addVariadicDependencies(Container $container, array $services, array $attributes, array &$dependencies): void
+    {
+        if ($attributes !== []) {
+            foreach ($services as $service) {
+                $container->fireAfterResolvingAttributeCallbacks($attributes, $service);
             }
         }
 
-        $dependencies = array_merge($dependencies, $pendingDependencies);
+        $dependencies = array_merge($dependencies, $services);
     }
 
     /**

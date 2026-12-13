@@ -22,7 +22,6 @@ use function get_class;
 use function interface_exists;
 use function is_array;
 use function is_callable;
-use function is_null;
 use function is_object;
 use function is_string;
 use function method_exists;
@@ -164,14 +163,12 @@ class Reflector
     {
         $name = $type->getName();
 
-        if (! is_null($class = $parameter->getDeclaringClass())) {
-            if ($name === 'self') {
-                return $class->getName();
-            }
+        if ($name === 'self') {
+            return $parameter->getDeclaringClass()?->getName() ?? $name;
+        }
 
-            if ($name === 'parent' && $parent = $class->getParentClass()) {
-                return $parent->getName();
-            }
+        if ($name === 'parent' && $parent = $parameter->getDeclaringClass()?->getParentClass()) {
+            return $parent->getName();
         }
 
         return $name;

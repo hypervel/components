@@ -55,7 +55,8 @@ class ParameterRecipe
         bool $forCall = false,
     ): self {
         $hasDefault = $parameter->isDefaultValueAvailable();
-        $contextualAttribute = Util::getContextualAttributeFromDependency($parameter);
+        $attributes = $parameter->getAttributes();
+        $contextualAttribute = $attributes === [] ? null : Util::getContextualAttributeFromDependency($parameter);
         $declaringClass = $parameter->getDeclaringClass();
         $declaringClassName = $declaringClass?->getName() ?? $declaringClassName;
         $className = Util::getParameterClassName($parameter);
@@ -76,7 +77,7 @@ class ParameterRecipe
             refreshDefault: $hasDefault ? null : false,
             isVariadic: $parameter->isVariadic(),
             allowsNull: $parameter->allowsNull(),
-            attributes: $parameter->getAttributes(),
+            attributes: $attributes,
             contextualAttribute: $contextualAttribute,
             reflectionParameter: $hasDefault || $contextualAttribute !== null ? $parameter : null,
             unresolvableMessage: $unresolvableMessage,

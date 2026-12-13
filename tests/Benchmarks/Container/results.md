@@ -165,3 +165,32 @@ With the trees swapped, the three-dependency string call took 2,459 → 2,400 ns
 Five alternating pairs of whole requests showed overlapping ranges. The plain request took 65.70 → 64.65 µs and the chirps page 771.99 → 768.30 µs. Both call one zero-parameter Testbench cleanup closure. The page also builds a paginator with explicit arguments.
 
 Reading a default can construct objects. Deferring it until needed avoids running constructors for overridden defaults and running them twice on first use. In a separate check, reading a cached scalar took 38 → 37 ns. Preparing a scalar parameter and reading its default for the first time took 955 → 1,077 ns. Each unused scalar default retained about 128 extra bytes until first use. Three remained after boot and the six HTTP scenarios.
+
+## Callable dependencies
+
+Append ordinary arguments directly and expand arrays only for variadic class bindings. Keep the final positional conversion because a binding can return services keyed by name. Only look up the declaring class for a type named `self` or `parent`. Prepare a missing-argument message only for parameters that can raise it.
+
+Compared with `a44ac4490` using the settings and seven alternating pairs above. The rows after `call-first-class` are separate probes. The recipe rebuild includes `BoundMethod::flushState()` with class reflection already warm. The route probe calls `resolveMethodDependencies()` and the job uses `Dispatcher::dispatchNow()`.
+
+| Scenario | Before (ns) | After (ns) | Heap before | Heap after |
+| --- | ---: | ---: | ---: | ---: |
+| `call-closure-empty` | 148.5 (147.5–149.3) | 148.3 (146.3–153.1) | 96 | 96 |
+| `call-closure` | 1115.7 (1098.6–1135.4) | 950.1 (938.8–1002.9) | 712 | 712 |
+| `call-closure-new` | 1226.2 (1214.0–1288.2) | 1060.2 (1045.3–1096.1) | 1,472 | 1,472 |
+| `call-array` | 1162.1 (1143.3–1176.4) | 1155.2 (1134.0–1163.9) | 192 | 192 |
+| `call-array-three` | 1831.3 (1783.5–1866.6) | 1656.7 (1617.1–1760.3) | 776 | 344 |
+| `call-string` | 2410.1 (2352.1–2525.0) | 2213.0 (2139.9–2260.4) | 1,344 | 912 |
+| `call-bound` | 684.9 (675.8–700.2) | 696.8 (681.8–703.6) | 96 | 96 |
+| `call-bound-string` | 1191.3 (1179.3–1200.9) | 1220.0 (1197.5–1240.9) | 664 | 664 |
+| `call-first-class` | 3034.8 (2995.3–3098.5) | 2267.6 (2223.5–2284.0) | 1,384 | 1,056 |
+| Scheduled closure form, no parameters | 1332.5 (1313.2–1340.3) | 1102.8 (1090.2–1194.4) | 304 | 304 |
+| Scheduled closure form, one named argument | 1402.4 (1355.7–1433.8) | 1448.7 (1435.2–1468.5) | 520 | 1,136 |
+| Rebuild recipes for three services and call | 6630.3 (6555.6–6748.5) | 5255.7 (5187.7–5394.3) | 936 | 552 |
+| First-class callable with `#[Give]` | 2674.3 (2644.7–2726.1) | 2664.1 (2602.6–2981.8) | 1,312 | 1,464 |
+| Method with three keyed variadic services | 3378.1 (3338.4–3543.5) | 3275.2 (3256.0–3354.9) | 1,792 | 1,072 |
+| Resolve three route dependencies | 3181.4 (3156.4–3262.9) | 3019.7 (3008.3–3043.1) | 1,064 | 1,064 |
+| Dispatch a job with three dependencies | 3127.2 (3030.9–3181.7) | 3034.8 (2943.3–3129.3) | 3,024 | 2,592 |
+
+The scheduler passes `[$closure, '__invoke']`. The old lookup saw no parameters, so a single supplied value reached the callback by position alone. Reading the actual signature costs about 40–46 ns more in that case and fixes missing injections and out-of-order named arguments. With the trees swapped, this case took 1,413 → 1,453 ns, route dependencies 3,171 → 2,984 ns and job dispatch 3,195 → 2,958 ns. The ranges for bound calls overlapped in both comparisons.
+
+Five alternating pairs of whole requests showed overlapping ranges. The plain request took 65.05 → 65.09 µs and the chirps page 767.16 → 768.04 µs.

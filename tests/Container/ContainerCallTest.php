@@ -224,6 +224,28 @@ class ContainerCallTest extends TestCase
         $this->assertSame($stub2, $result[2]);
     }
 
+    public function testKeyedVariadicServicesArePassedPositionallyBeforeExtraArguments(): void
+    {
+        $container = new Container;
+        $first = new ContainerCallConcreteStub;
+        $second = new ContainerCallConcreteStub;
+        $extra = new ContainerCallConcreteStub;
+        $container->bind(ContainerCallConcreteStub::class, static fn () => ['first' => $first, 'second' => $second]);
+
+        $resolved = [];
+        $container->afterResolvingAttribute(ContainerCallTestLabel::class, static function (ContainerCallTestLabel $label, ContainerCallConcreteStub $service) use (&$resolved): void {
+            $resolved[] = $service;
+        });
+
+        $target = new ContainerTestCallStub;
+
+        foreach ([[$target, 'services'], $target->services(...)] as $callback) {
+            $resolved = [];
+            $this->assertSame([$first, $second, $extra], $container->call($callback, ['extra' => $extra]));
+            $this->assertSame([$first, $second], $resolved);
+        }
+    }
+
     public function testCallWithCallableObject(): void
     {
         $container = new Container;
@@ -711,6 +733,16 @@ class ContainerCallTest extends TestCase
 
 class ContainerTestCallStub
 {
+    /**
+     * Return the services with the argument keys PHP received.
+     *
+     * @return array<array-key, ContainerCallConcreteStub>
+     */
+    public function services(#[ContainerCallTestLabel('service')] ContainerCallConcreteStub ...$services): array
+    {
+        return $services;
+    }
+
     public function work()
     {
         return func_get_args();
