@@ -15,9 +15,13 @@ use Hypervel\Foundation\Http\FormRequest;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Foundation\Fixtures\LegacyPost;
 use Hypervel\Tests\Foundation\Fixtures\Models\BlogPost;
+use Hypervel\Tests\Foundation\Fixtures\ModuleFixtures;
+use Hypervel\Tests\Foundation\Fixtures\Modules\Blog\Http\Requests\StorePostRequest;
+use Hypervel\Tests\Foundation\Fixtures\Modules\Blog\Models\Post;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 class FoundationFormRequestModelTest extends TestCase
@@ -76,6 +80,42 @@ class FoundationFormRequestModelTest extends TestCase
 
         $this->assertInstanceOf(LegacyPost::class, $model);
         $this->assertTrue($model->is($post));
+    }
+
+    public function testDiscoveryLooksInTheModuleOfTheFormRequestFirst(): void
+    {
+        $this->app->instance(ModuleRegistry::class, ModuleFixtures::registry());
+
+        $post = BlogPost::create(['account_id' => 1, 'slug' => 'first']);
+        $request = StorePostRequest::create('/', 'POST', ['post_id' => $post->id]);
+        $request->setContainer($this->app);
+
+        // The module's Post model reads the same table as BlogPost.
+        $this->assertInstanceOf(Post::class, $request->model('post_id'));
+    }
+
+    public function testDiscoveryLooksInTheModuleRootNamespaceBeforeFallingBackToTheApplication(): void
+    {
+        $this->app->instance(ModuleRegistry::class, new ModuleRegistry([
+            'modules/root-model' => [
+                'version' => '1.0.0',
+                'module' => [
+                    'name' => 'root-model',
+                    'install_path' => __DIR__,
+                    'namespaces' => ['Hypervel\Tests\Foundation\\' => ['']],
+                    'requires' => [],
+                    'dev_requires' => [],
+                    'local' => true,
+                    'checksum' => '',
+                ],
+            ],
+        ], __DIR__));
+
+        $post = BlogPost::create(['account_id' => 1, 'slug' => 'first']);
+        $request = ModuleRootModelFormRequest::create('/', 'POST', ['collected_blog_post_id' => $post->id]);
+        $request->setContainer($this->app);
+
+        $this->assertInstanceOf(CollectedBlogPost::class, $request->model('collected_blog_post_id'));
     }
 
     public function testCallbackCanBePassedAsTheSecondArgument(): void
@@ -529,5 +569,9 @@ class CollectedBlogPost extends BlogPost
 }
 
 class BlogPostCollection extends Collection
+{
+}
+
+class ModuleRootModelFormRequest extends FormRequest
 {
 }

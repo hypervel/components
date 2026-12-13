@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Integration\Generators;
 
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Console\ComponentMakeCommand;
+use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
@@ -14,6 +15,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 
 class ComponentMakeCommandTest extends TestCase
 {
+    use CreatesTemporaryModules;
     use VerifiesDoubles;
 
     protected $files = [
@@ -143,5 +145,20 @@ class ComponentMakeCommandTest extends TestCase
 
         $this->assertStringNotContainsString('created successfully', $tester->getDisplay());
         $this->assertFileDoesNotExist(resource_path('views/components/failed-view.blade.php'));
+    }
+
+    public function testItCanGenerateComponentAndViewForAModule(): void
+    {
+        $module = $this->createTemporaryModule();
+
+        $this->artisan('make:component', ['name' => 'OrderBadge', '--module' => $module->name])
+            ->assertExitCode(0);
+
+        $classPath = $module->sourcePath('View/Components/OrderBadge.php');
+        $this->assertFileExists($classPath);
+        $contents = file_get_contents($classPath);
+        $this->assertStringContainsString('namespace Modules\Shop\View\Components;', $contents);
+        $this->assertStringContainsString("return view('shop::components.order-badge');", $contents);
+        $this->assertFileExists($module->path('resources/views/components/order-badge.blade.php'));
     }
 }

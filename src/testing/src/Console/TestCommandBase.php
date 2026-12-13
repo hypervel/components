@@ -17,11 +17,14 @@ use Hypervel\Support\Str;
 use Hypervel\Testing\Coverage;
 use Hypervel\Testing\ParallelRunner;
 use Hypervel\Testing\Profile\ProfileExtension;
+use Override;
 use ParaTest\Options;
 use RuntimeException;
 use SebastianBergmann\Environment\Console;
 use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Input\InputDefinition;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\Process;
 use Throwable;
@@ -76,6 +79,22 @@ abstract class TestCommandBase extends Command
         parent::__construct();
 
         $this->ignoreValidationErrors();
+    }
+
+    /**
+     * Run the console command.
+     */
+    #[Override]
+    public function run(InputInterface $input, OutputInterface $output): int
+    {
+        if ($input instanceof ArgvInput) {
+            $tolerant = new TolerantArgvInput(['artisan', ...$input->getRawTokens()]);
+            $tolerant->setInteractive($input->isInteractive());
+
+            $input = $tolerant;
+        }
+
+        return parent::run($input, $output);
     }
 
     /**
@@ -270,9 +289,9 @@ abstract class TestCommandBase extends Command
 
         $filteredOptions = $this->filterForwardedArguments(
             arguments: $options,
-            exact: ['-q', '--quiet', '--without-tty', '--coverage', '--profile', '--ansi', '--no-ansi'],
+            exact: ['-q', '--quiet', '--without-tty', '--coverage', '--profile', '--ansi', '--no-ansi', '--without-unrelated-modules'],
             prefixes: ['-p', '--parallel', '--recreate-databases', '--drop-databases', '--without-databases', '--without-cache'],
-            valueOptions: ['--env', '--min', '--configuration'],
+            valueOptions: ['--env', '--min', '--configuration', '--module', '-M'],
         );
 
         return array_merge($this->commonArguments(), ["--configuration={$file}"], $filteredOptions);
@@ -290,9 +309,9 @@ abstract class TestCommandBase extends Command
 
         $filteredOptions = $this->filterForwardedArguments(
             arguments: $options,
-            exact: ['--coverage', '--profile', '-q', '--quiet', '--without-tty', '--ansi', '--no-ansi'],
+            exact: ['--coverage', '--profile', '-q', '--quiet', '--without-tty', '--ansi', '--no-ansi', '--without-unrelated-modules'],
             prefixes: ['-p', '--parallel', '--recreate-databases', '--drop-databases', '--without-databases', '--without-cache'],
-            valueOptions: ['--env', '--min', '--configuration', '--runner'],
+            valueOptions: ['--env', '--min', '--configuration', '--runner', '--module', '-M'],
         );
 
         $arguments = array_merge(
@@ -359,8 +378,10 @@ abstract class TestCommandBase extends Command
                     continue 2;
                 }
 
+                $isShortcut = str_starts_with($option, '-') && ! str_starts_with($option, '--');
+
                 if (Str::startsWith($argument, "{$option}=")
-                    || ($option === $configurationShortcut && Str::startsWith($argument, $option))) {
+                    || ($isShortcut && Str::startsWith($argument, $option))) {
                     continue 2;
                 }
             }

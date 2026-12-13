@@ -9,6 +9,8 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JsonException;
 
+use function simplexml_load_string;
+
 class XmlTest extends TestCase
 {
     public function testToArray(): void
@@ -61,23 +63,36 @@ class XmlTest extends TestCase
         $expected = [];
 
         for ($level = 0; $level < 255; ++$level) {
-            $expected = ['n' => [['a' => []], $expected]];
+            $expected = ['n' => [['@attributes' => ['a' => '1']], $expected]];
         }
 
         $this->assertSame($expected, Xml::toArray($this->siblingProjectedXml()));
     }
 
-    public function testToArrayRejectsAParsedDocumentWith513JsonContainers(): void
+    public function testToArrayRejectsADocumentWith513JsonContainers(): void
     {
-        $this->expectException(JsonException::class);
+        $xml = $this->siblingProjectedXml('<deep k="v"/>');
 
-        Xml::toArray($this->siblingProjectedXml('<deep k="v"/>'));
+        // The extra container needs one more element level than libxml 2.15 parses,
+        // so there the parser rejects the document before its JSON is ever built.
+        $this->expectException(
+            simplexml_load_string($xml, options: LIBXML_NOERROR) === false
+                ? InvalidArgumentException::class
+                : JsonException::class
+        );
+
+        Xml::toArray($xml);
     }
 
+    /**
+     * Build a document that projects to 512 nested JSON containers within 256 element levels.
+     *
+     * Repeated siblings add an array and an object per level, and the attribute adds the last object.
+     */
     private function siblingProjectedXml(string $innermost = ''): string
     {
         for ($level = 255; $level >= 1; --$level) {
-            $innermost = "<n><a/></n><n>{$innermost}</n>";
+            $innermost = "<n a=\"1\"/><n>{$innermost}</n>";
         }
 
         return '<?xml version="1.0" encoding="utf-8"?><root>' . $innermost . '</root>';

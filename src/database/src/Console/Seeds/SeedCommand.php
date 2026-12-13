@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Database\Console\Seeds;
 
 use Hypervel\Console\Command;
+use Hypervel\Console\Concerns\InteractsWithModules;
 use Hypervel\Console\ConfirmableTrait;
 use Hypervel\Console\Prohibitable;
 use Hypervel\Context\CoroutineContext;
@@ -16,7 +17,6 @@ use Symfony\Component\Console\Attribute\AsCommand;
 
 use function class_exists;
 use function get_class;
-use function in_array;
 use function microtime;
 use function number_format;
 use function str_contains;
@@ -25,6 +25,7 @@ use function str_contains;
 class SeedCommand extends Command
 {
     use ConfirmableTrait;
+    use InteractsWithModules;
     use Prohibitable;
 
     /**
@@ -34,6 +35,7 @@ class SeedCommand extends Command
                     {class? : The class name of the root seeder}
                     {--class=Database\Seeders\DatabaseSeeder : The class name of the root seeder}
                     {--database= : The database connection to seed}
+                    {--M|module= : The module whose seeders should be run}
                     {--force : Force the operation to run when in production}';
 
     /**
@@ -79,11 +81,7 @@ class SeedCommand extends Command
             // Construct root seeders unguarded, matching children resolved by Seeder::call().
             $seeder = Model::unguarded(fn (): Seeder => $this->getSeeder());
 
-            $requestedClass = $this->input->getArgument('class') ?? $this->input->getOption('class');
-
-            $shouldReportProgress = ! in_array($requestedClass, [
-                'Database\Seeders\DatabaseSeeder', 'DatabaseSeeder',
-            ], true);
+            $shouldReportProgress = $this->seederClass() !== $this->seederNamespace() . 'DatabaseSeeder';
 
             if ($shouldReportProgress) {
                 $this->components->twoColumnDetail(
@@ -124,11 +122,7 @@ class SeedCommand extends Command
      */
     protected function getSeeder(): Seeder
     {
-        $class = $this->input->getArgument('class') ?? $this->input->getOption('class');
-
-        if (! str_contains($class, '\\')) {
-            $class = 'Database\Seeders\\' . $class;
-        }
+        $class = $this->seederClass();
 
         if ($class === 'Database\Seeders\DatabaseSeeder'
             && ! class_exists($class)) {
@@ -138,6 +132,34 @@ class SeedCommand extends Command
         return $this->hypervel->make($class)
             ->setContainer($this->hypervel)
             ->setCommand($this);
+    }
+
+    /**
+     * Get the class name of the requested seeder.
+     *
+     * The root seeder and class names given without a namespace belong to the
+     * selected module's seeders, or to the application's when no module is selected.
+     */
+    protected function seederClass(): string
+    {
+        $class = $this->input->getArgument('class') ?? $this->input->getOption('class');
+
+        if (! str_contains($class, '\\')) {
+            return $this->seederNamespace() . $class;
+        }
+
+        // The class option defaults to the application's root seeder.
+        return $class === 'Database\Seeders\DatabaseSeeder'
+            ? $this->seederNamespace() . 'DatabaseSeeder'
+            : $class;
+    }
+
+    /**
+     * Get the namespace of the seeders that the command runs by default.
+     */
+    protected function seederNamespace(): string
+    {
+        return ($this->module()?->namespace() ?? '') . 'Database\Seeders\\';
     }
 
     /**

@@ -11,6 +11,7 @@
     - [Test State Cleanup](#test-state-cleanup)
     - [Macro State](#macro-state)
 - [Running Tests](#running-tests)
+    - [Running Module Tests](#running-module-tests)
     - [Running Tests in Parallel](#running-tests-in-parallel)
     - [External Service Tests](#external-service-tests)
     - [Parallel Testing and Redis](#parallel-testing-and-redis)
@@ -325,6 +326,24 @@ Any arguments that can be passed to the `phpunit` command may also be passed to 
 ```shell
 php artisan test --testsuite=Feature --stop-on-failure
 ```
+
+<a name="running-module-tests"></a>
+### Running Module Tests
+
+The application skeleton's `phpunit.xml` includes a `Modules` test suite pointing at `modules/*/tests`, so running `php artisan test` includes your modules' tests automatically. To run the tests for a single local [module](/docs/{{version}}/modules#testing), pass `--module` (or `-M`):
+
+```shell
+php artisan test --module=blog
+php artisan test -M blog --filter=PostTest
+```
+
+To also verify that the module does not depend on any undeclared module at runtime, include `--without-unrelated-modules`:
+
+```shell
+php artisan test --module=blog --without-unrelated-modules
+```
+
+This disables every module except the selected module, its `require` and `require-dev` modules, and their transitive dependencies for the test process. Clear cached configuration, routes, and events before using `--without-unrelated-modules`.
 
 <a name="running-tests-in-parallel"></a>
 ### Running Tests in Parallel

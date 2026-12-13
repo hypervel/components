@@ -43,7 +43,9 @@ class ConsoleMakeCommand extends GeneratorCommand
     {
         $stub = parent::replaceClass($stub, $name);
 
-        $command = $this->option('command') ?: 'app:' . (new Stringable($name))->classBasename()->kebab()->value();
+        $prefix = $this->localModule()->name ?? 'app';
+
+        $command = $this->option('command') ?: $prefix . ':' . (new Stringable($name))->classBasename()->kebab()->value();
 
         return str_replace(['dummy:command', '{{ command }}'], $command, $stub);
     }

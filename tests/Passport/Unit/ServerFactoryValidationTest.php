@@ -7,7 +7,6 @@ namespace Hypervel\Tests\Passport\Unit;
 use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
-use Hypervel\Contracts\Encryption\Encrypter;
 use Hypervel\Http\Request;
 use Hypervel\Passport\Bridge\BearerRequestFactory;
 use Hypervel\Passport\ServerFactory;
@@ -154,7 +153,6 @@ class ServerFactoryValidationTest extends TestCase
         return new ServerFactory(
             new Container,
             new Repository,
-            Double::for(Encrypter::class)->strict(),
             new BearerRequestFactory(new Psr17Factory),
         );
     }

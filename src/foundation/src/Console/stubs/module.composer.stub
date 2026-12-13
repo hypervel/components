@@ -1,0 +1,21 @@
+{
+    "name": "{{ package }}",
+    "type": "hypervel-module",
+    "version": "1.0.0",
+    "require": {},
+    "autoload": {
+        "psr-4": {
+            "{{ namespace }}\\": "src/",
+            "{{ namespace }}\\Database\\Factories\\": "database/factories/",
+            "{{ namespace }}\\Database\\Seeders\\": "database/seeders/",
+            "{{ namespace }}\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "hypervel": {
+            "providers": [
+                "{{ provider }}"
+            ]
+        }
+    }
+}

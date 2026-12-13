@@ -49,11 +49,11 @@ class ListenerMakeCommand extends GeneratorCommand
         $event = $this->option('event') ?? '';
 
         if (! Str::startsWith($event, [
-            $this->hypervel->getNamespace(),
+            $this->rootNamespace(),
             'Hypervel',
             '\\',
         ])) {
-            $event = $this->hypervel->getNamespace() . 'Events\\' . str_replace('/', '\\', $event);
+            $event = $this->rootNamespace() . 'Events\\' . str_replace('/', '\\', $event);
         }
 
         $stub = str_replace(

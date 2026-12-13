@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Generators;
 
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
 
 class EnumMakeCommandTest extends TestCase
 {
+    use CreatesTemporaryModules;
+
     protected array $files = [
         'app/IntEnum.php',
         'app/StatusEnum.php',
@@ -86,5 +89,18 @@ class EnumMakeCommandTest extends TestCase
         ], 'app/Enumerations/OrderStatusEnum.php');
 
         $files->deleteDirectory($enumerationsFolderPath);
+    }
+
+    public function testItCanGenerateEnumFileForAModule(): void
+    {
+        $module = $this->createTemporaryModule();
+        (new Filesystem)->ensureDirectoryExists($module->sourcePath('Enums'));
+
+        $this->artisan('make:enum', ['name' => 'OrderStatus', '--module' => $module->name])
+            ->assertExitCode(0);
+
+        $path = $module->sourcePath('Enums/OrderStatus.php');
+        $this->assertFileExists($path);
+        $this->assertStringContainsString('namespace Modules\Shop\Enums;', file_get_contents($path));
     }
 }

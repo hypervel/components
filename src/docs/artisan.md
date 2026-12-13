@@ -126,7 +126,7 @@ To use a facade in a Tinker session, import it as you would in a PHP file, for e
 ],
 ```
 
-You may also prevent application classes from being aliased by adding them to the `dont_alias` array:
+You may also prevent application or local module classes from being aliased by adding them to the `dont_alias` array. Enabled local module classes are aliased automatically alongside application classes, with application classes winning any short-name collision:
 
 ```php
 'dont_alias' => [
@@ -173,6 +173,8 @@ To create a new command, you may use the `make:command` Artisan command. This co
 ```shell
 php artisan make:command SendEmails
 ```
+
+Every `make:*` generator accepts `--module` (or `-M`) to generate files inside a local [module](/docs/{{version}}/modules) using that module's namespace and paths. For example, `php artisan make:command SendEmails --module=blog` creates the command inside the `blog` module with the default `blog:` command name prefix.
 
 <a name="command-structure"></a>
 ### Command Structure
@@ -1224,7 +1226,7 @@ The Artisan console's `make` commands are used to create a variety of classes, s
 php artisan stub:publish
 ```
 
-The published stubs will be located within a `stubs` directory in the root of your application. Any changes you make to these stubs will be reflected when you generate their corresponding classes using Artisan's `make` commands.
+The published stubs will be located within a `stubs` directory in the root of your application. Any changes you make to these stubs will be reflected when you generate their corresponding classes using Artisan's `make` commands, including when targeting a [module](/docs/{{version}}/modules) with `--module`.
 
 <a name="events"></a>
 ## Events

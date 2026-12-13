@@ -1,0 +1,8 @@
+{
+    "name": "hypervel/disabled-module-fixture",
+    "autoload": {
+        "psr-4": {
+            "DisabledModuleFixture\\App\\": "app/"
+        }
+    }
+}
