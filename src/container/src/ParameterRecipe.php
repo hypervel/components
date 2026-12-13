@@ -22,27 +22,28 @@ use function is_object;
  *
  * @internal
  */
-readonly class ParameterRecipe
+class ParameterRecipe
 {
     /**
+     * @param null|bool $refreshDefault null until the first use determines whether the default needs a fresh value
      * @param list<ReflectionAttribute<object>> $attributes
      * @param null|ReflectionAttribute<ContextualAttribute> $contextualAttribute
      */
     public function __construct(
-        public string $name,
-        public string $declaringClassName,
-        public ?string $className,
-        public bool $hasType,
-        public bool $hasDefault,
-        public mixed $default,
-        public bool $refreshDefault,
-        public bool $isVariadic,
-        public bool $isOptional,
-        public bool $allowsNull,
-        public array $attributes,
-        public ?ReflectionAttribute $contextualAttribute,
-        public ?ReflectionParameter $reflectionParameter,
-        public string $reflectionString = '',
+        public readonly string $name,
+        public readonly string $declaringClassName,
+        public readonly ?string $className,
+        public readonly bool $hasType,
+        public readonly bool $hasDefault,
+        public private(set) mixed $default,
+        public private(set) ?bool $refreshDefault,
+        public readonly bool $isVariadic,
+        public readonly bool $isOptional,
+        public readonly bool $allowsNull,
+        public readonly array $attributes,
+        public readonly ?ReflectionAttribute $contextualAttribute,
+        public private(set) ?ReflectionParameter $reflectionParameter,
+        public readonly string $reflectionString = '',
     ) {
     }
 
@@ -55,8 +56,6 @@ readonly class ParameterRecipe
         bool $includeReflectionString = false,
     ): self {
         $hasDefault = $parameter->isDefaultValueAvailable();
-        $default = $hasDefault ? $parameter->getDefaultValue() : null;
-        $refreshDefault = $hasDefault && self::containsRefreshableObject($default);
         $contextualAttribute = Util::getContextualAttributeFromDependency($parameter);
 
         return new self(
@@ -65,14 +64,14 @@ readonly class ParameterRecipe
             className: Util::getParameterClassName($parameter),
             hasType: $parameter->hasType(),
             hasDefault: $hasDefault,
-            default: $refreshDefault ? null : $default,
-            refreshDefault: $refreshDefault,
+            default: null,
+            refreshDefault: $hasDefault ? null : false,
             isVariadic: $parameter->isVariadic(),
             isOptional: $parameter->isOptional(),
             allowsNull: $parameter->allowsNull(),
             attributes: $parameter->getAttributes(),
             contextualAttribute: $contextualAttribute,
-            reflectionParameter: $refreshDefault || $contextualAttribute !== null ? $parameter : null,
+            reflectionParameter: $hasDefault || $contextualAttribute !== null ? $parameter : null,
             reflectionString: $includeReflectionString ? (string) $parameter : '',
         );
     }
@@ -82,9 +81,27 @@ readonly class ParameterRecipe
      */
     public function getDefaultValue(): mixed
     {
-        return $this->refreshDefault
-            ? $this->getReflectionParameter()->getDefaultValue()
-            : $this->default;
+        if ($this->refreshDefault === false) {
+            return $this->default;
+        }
+
+        // Reading a default can run a constructor, even inside an array.
+        $value = $this->getReflectionParameter()->getDefaultValue();
+
+        if ($this->refreshDefault === null) {
+            if (self::containsRefreshableObject($value)) {
+                $this->refreshDefault = true;
+            } else {
+                $this->default = $value;
+                $this->refreshDefault = false;
+
+                if ($this->contextualAttribute === null) {
+                    $this->reflectionParameter = null;
+                }
+            }
+        }
+
+        return $value;
     }
 
     /**

@@ -509,10 +509,17 @@ class ContainerTest extends TestCase
     public function testObjectDefaultsAreFreshAcrossCachedBuildRecipes(): void
     {
         $container = new Container;
+        $override = new ContainerDefaultValue;
+        $initial = ContainerDefaultValue::$created;
+
+        $container->isScoped(ContainerObjectDefaultStub::class);
+        $container->buildWith(ContainerObjectDefaultStub::class, ['value' => $override, 'nested' => []]);
+        $this->assertSame($initial, ContainerDefaultValue::$created);
 
         $first = $container->build(ContainerObjectDefaultStub::class);
         $second = $container->build(ContainerObjectDefaultStub::class);
 
+        $this->assertSame($initial + 4, ContainerDefaultValue::$created);
         $this->assertNotSame($first->value, $second->value);
         $this->assertNotSame($first->nested[0], $second->nested[0]);
     }
@@ -3028,11 +3035,24 @@ class ContainerObjectDefaultConsumer
     }
 }
 
+class ContainerDefaultValue
+{
+    public static int $created = 0;
+
+    /**
+     * Count evaluations of constructor defaults.
+     */
+    public function __construct()
+    {
+        ++self::$created;
+    }
+}
+
 class ContainerObjectDefaultStub
 {
     public function __construct(
-        public readonly stdClass $value = new stdClass,
-        public readonly array $nested = [new stdClass],
+        public readonly ContainerDefaultValue $value = new ContainerDefaultValue,
+        public readonly array $nested = [new ContainerDefaultValue],
     ) {
     }
 }
