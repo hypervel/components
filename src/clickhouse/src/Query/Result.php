@@ -53,8 +53,24 @@ readonly class Result implements Transient
      */
     public function mapRows(callable $callback): self
     {
+        return $this->withRows($callback($this->rows));
+    }
+
+    /**
+     * Replace the buffered rows while retaining the query metadata.
+     *
+     * @template TRowKey of array-key
+     * @template TRow
+     *
+     * @param Collection<TRowKey, TRow> $rows
+     * @return self<TRowKey, TRow>
+     *
+     * @internal
+     */
+    public function withRows(Collection $rows): self
+    {
         return new self(
-            $callback($this->rows),
+            $rows,
             $this->columns,
             $this->queryId,
             $this->totals,

@@ -10,6 +10,7 @@ use InvalidArgumentException;
 use function in_array;
 use function max;
 use function preg_match;
+use function str_contains;
 use function strcspn;
 use function strlen;
 use function strpos;
@@ -26,6 +27,32 @@ class SqlLexer
      */
     public function placeholders(string $sql): Generator
     {
+        // Without comments, native parameters, heredocs or Unicode quotes, only
+        // ordinary quoted tokens can hide a question mark. Subclasses own tokens().
+        if (static::class === self::class && ! str_contains($sql, '{') && ! str_contains($sql, '$')
+            && ! str_contains($sql, '--') && ! str_contains($sql, '//') && ! str_contains($sql, '/*')
+            && ! str_contains($sql, '# ') && ! str_contains($sql, '#!') && ! str_contains($sql, "\xe2")) {
+            $length = strlen($sql);
+            $offset = 0;
+
+            while ($offset < $length) {
+                $offset += strcspn($sql, "?'\"`", $offset);
+
+                if ($offset === $length) {
+                    break;
+                }
+
+                if ($sql[$offset] === '?') {
+                    yield ['offset' => $offset, 'length' => 1, 'name' => null, 'type' => null];
+                    ++$offset;
+                } else {
+                    $offset = $this->quotedEnd($sql, $offset, $sql[$offset]);
+                }
+            }
+
+            return;
+        }
+
         $tokens = $this->tokens($sql);
 
         foreach ($tokens as $offset => $length) {
