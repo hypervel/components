@@ -9,6 +9,7 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\PackageManifest;
 use Hypervel\Support\Composer;
 use Hypervel\Support\Json;
+use Hypervel\Support\Str;
 use Symfony\Component\Console\Attribute\AsCommand;
 
 use function array_is_list;
@@ -48,7 +49,7 @@ class ModuleSyncCommand extends Command
             return self::FAILURE;
         }
 
-        $modulesPath = trim($this->hypervel->make('config')->string('modules.path'), '/');
+        $modulesPath = trim(Str::replaceStart('./', '', $this->hypervel->make('config')->string('modules.path')), '/');
         $uninstalled = $manifest->uninstalledModules($this->hypervel->basePath($modulesPath));
         $outdated = $manifest->outdatedModules();
 

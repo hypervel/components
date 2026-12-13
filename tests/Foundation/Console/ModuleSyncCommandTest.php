@@ -201,6 +201,34 @@ class ModuleSyncCommandTest extends TestCase
         $this->assertSame('modules/*', $keyedComposer['repositories']['modules-1']['url']);
     }
 
+    public function testNormalizesLeadingDotSlashInConfiguredModulesPath(): void
+    {
+        config()->set('modules.path', './modules');
+
+        $this->writeRootComposer(['name' => 'test/app']);
+        $this->writeModuleComposer($this->app->basePath('modules/cart/composer.json'), [
+            'name' => 'modules/cart',
+            'type' => Module::PACKAGE_TYPE,
+            'version' => '1.0.0',
+            'autoload' => ['psr-4' => ['Modules\Cart\\' => 'src/']],
+        ]);
+
+        $manifest = $this->createTemporaryManifest([]);
+        $this->app->instance(PackageManifest::class, $manifest);
+
+        $composer = Double::for(new Composer($this->files, $this->app->basePath()))->passthru();
+        $composer->expects('requirePackages')->times(2)->returns(true);
+        $this->app->instance('composer', $composer);
+
+        $this->artisan('module:sync')->assertExitCode(0);
+        $this->artisan('module:sync')->assertExitCode(0);
+
+        $rootComposer = json_decode($this->files->get($this->app->basePath('composer.json')), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame([
+            ['type' => 'path', 'url' => 'modules/*', 'options' => ['symlink' => true]],
+        ], $rootComposer['repositories']);
+    }
+
     public function testReturnsFailureWhenComposerFails(): void
     {
         $this->writeRootComposer(['name' => 'test/app']);
