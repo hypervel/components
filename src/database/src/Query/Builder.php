@@ -5213,13 +5213,14 @@ class Builder implements BuilderContract
     {
         $this->applyBeforeQueryCallbacks();
 
-        $bindings = [];
+        $columns = $bindings = [];
 
         // Unlike Laravel, one loop prepares the values and their bindings instead of a collection mapped
-        // three times, as every model save comes through here.
+        // three times, as every model save comes through here. The prepared values fill an array of their
+        // own: a value the caller holds by reference would be replaced by a write to the given one.
         foreach ($values as $key => $value) {
             if ($value instanceof Collection) {
-                $value = $values[$key] = $value->all();
+                $value = $value->all();
             }
 
             if ($value instanceof self
@@ -5227,16 +5228,17 @@ class Builder implements BuilderContract
                 || $value instanceof Relation) {
                 [$query, $subqueryBindings] = $this->parseSub($value);
 
-                $values[$key] = new Expression("({$query})");
+                $columns[$key] = new Expression("({$query})");
                 $bindings[$key] = fn () => $subqueryBindings;
 
                 continue;
             }
 
+            $columns[$key] = $value;
             $bindings[$key] = $value instanceof UnitEnum ? enum_value($value) : $value;
         }
 
-        $sql = $this->grammar->compileUpdate($this, $values);
+        $sql = $this->grammar->compileUpdate($this, $columns);
 
         return $this->connection->update($sql, $this->cleanBindings(
             isset($this->joins)

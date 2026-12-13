@@ -6052,6 +6052,20 @@ class DatabaseQueryBuilderTest extends TestCase
         $this->assertSame(1, $builder->from('users')->join('orders', 'users.id', '=', 'orders.user_id')->where('users.id', '=', 1)->update(['2024->a' => 'foo', 'name' => 'bar']));
     }
 
+    public function testUpdateMethodLeavesValuesHeldByReferenceInPlace(): void
+    {
+        $credits = $this->getBuilder()->from('transactions')->selectRaw('sum(credits)')->where('type', 'foo');
+        $options = new Collection(['a' => 1]);
+        $values = ['credits' => &$credits, 'bonus' => &$credits, 'options' => &$options];
+        $given = [$credits, $options];
+
+        $builder = $this->getMySqlBuilder();
+        $builder->getConnection()->expects('update')->with('update `users` set `credits` = (select sum(credits) from "transactions" where "type" = ?), `bonus` = (select sum(credits) from "transactions" where "type" = ?), `options` = ? where `id` = ?', ['foo', 'foo', '{"a":1}', 1])->returns(1);
+        $this->assertSame(1, $builder->from('users')->where('id', '=', 1)->update($values));
+
+        $this->assertSame($given, [$credits, $options]);
+    }
+
     public function testUpdateOrInsertMethod(): void
     {
         $connection = new PdoConnection(new PDO('sqlite::memory:'));
