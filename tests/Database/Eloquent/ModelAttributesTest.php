@@ -17,7 +17,6 @@ use Hypervel\Tests\Database\Concerns\InteractsWithInMemoryConnection;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClassConstant;
-use ReflectionProperty;
 
 use function array_keys;
 use function date_default_timezone_get;
@@ -225,15 +224,12 @@ class ModelAttributesTest extends TestCase
     public function testAClassThatCustomizesACheckOfAWriteHasItCalled(): void
     {
         $posts = $this->customizedCastChecks() + $this->customizedWriteChecks();
-        $castTypes = new ReflectionProperty(Model::class, 'castTypeCache');
 
         foreach ($posts as $method => $post) {
             // The class remembers its choices here, so a class written to directly would call nothing below.
             $post->setAttribute('title', 'first');
             $post->setAttribute('featured', '1');
 
-            // A cast is only worked out for a spelling no model has used yet.
-            $castTypes->setValue(null, []);
             $post::$calls = 0;
 
             $next = new ($post::class);
@@ -249,13 +245,10 @@ class ModelAttributesTest extends TestCase
     public function testAClassThatCustomizesACheckOfAComparisonHasItCalled(): void
     {
         $posts = $this->customizedCastChecks() + $this->customizedComparisonChecks();
-        $castTypes = new ReflectionProperty(Model::class, 'castTypeCache');
 
         foreach ($posts as $method => $post) {
             $post->setRawAttributes(['title' => 'first', 'views' => '15'], true)->setRawAttributes(['title' => 'second', 'views' => '16']);
 
-            // A cast is only worked out for a spelling no model has used yet.
-            $castTypes->setValue(null, []);
             $post::$calls = 0;
 
             $this->assertFalse($post->originalIsEquivalent('title'), $method);
@@ -320,36 +313,6 @@ class ModelAttributesTest extends TestCase
                     ++self::$calls;
 
                     return parent::getCastType($key);
-                }
-            },
-            'isCustomDateTimeCast' => new class extends Post {
-                public static int $calls = 0;
-
-                protected function isCustomDateTimeCast(string $cast): bool
-                {
-                    ++self::$calls;
-
-                    return parent::isCustomDateTimeCast($cast);
-                }
-            },
-            'isImmutableCustomDateTimeCast' => new class extends Post {
-                public static int $calls = 0;
-
-                protected function isImmutableCustomDateTimeCast(string $cast): bool
-                {
-                    ++self::$calls;
-
-                    return parent::isImmutableCustomDateTimeCast($cast);
-                }
-            },
-            'isDecimalCast' => new class extends Post {
-                public static int $calls = 0;
-
-                protected function isDecimalCast(string $cast): bool
-                {
-                    ++self::$calls;
-
-                    return parent::isDecimalCast($cast);
                 }
             },
             'isEnumCastable' => new class extends Post {

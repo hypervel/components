@@ -296,7 +296,6 @@ trait HasAttributes
      */
     protected const array CAST_SERIALIZATION_METHODS = [
         'castAttribute', 'getCastType', 'isEncryptedCastable', 'isEnumCastable', 'isClassCastable', 'isClassSerializable',
-        'isCustomDateTimeCast', 'isImmutableCustomDateTimeCast', 'isDecimalCast',
     ];
 
     /**
@@ -317,9 +316,8 @@ trait HasAttributes
      * The cast and date checks that a direct write and a direct comparison both do without.
      */
     protected const array ATTRIBUTE_CAST_METHODS = [
-        'isDateAttribute', 'isDateCastable', 'hasCast', 'getCasts', 'getCastType', 'isCustomDateTimeCast',
-        'isImmutableCustomDateTimeCast', 'isDecimalCast', 'isEnumCastable', 'isClassCastable', 'isEncryptedCastable',
-        'getDates', 'getCreatedAtColumn', 'getUpdatedAtColumn', 'getKeyName',
+        'isDateAttribute', 'isDateCastable', 'hasCast', 'getCasts', 'getCastType', 'isEnumCastable', 'isClassCastable',
+        'isEncryptedCastable', 'getDates', 'getCreatedAtColumn', 'getUpdatedAtColumn', 'getKeyName',
     ];
 
     /**
@@ -1296,9 +1294,8 @@ trait HasAttributes
     {
         $direct = (static::$defaultAttributeReads[static::class] ??= static::inheritsModelMethods([
             'getAttributeValue', 'getAttributeFromArray', 'transformModelValue', 'hasAttribute', 'hasGetMutator',
-            'hasAttributeMutator', 'hasAttributeGetMutator', 'hasCast', 'getCasts', 'getCastType', 'isCustomDateTimeCast',
-            'isImmutableCustomDateTimeCast', 'isDecimalCast', 'castAttribute', 'isEncryptedCastable', 'isEnumCastable', 'getDates',
-            'getCreatedAtColumn', 'getUpdatedAtColumn', 'getKeyName',
+            'hasAttributeMutator', 'hasAttributeGetMutator', 'hasCast', 'getCasts', 'getCastType', 'castAttribute',
+            'isEncryptedCastable', 'isEnumCastable', 'getDates', 'getCreatedAtColumn', 'getUpdatedAtColumn', 'getKeyName',
             'mergeAttributeFromCachedCasts', 'mergeAttributeFromClassCasts', 'mergeAttributeFromAttributeCasts',
         ])) && ! $this->hasGetMutator($key) && ! $this->hasAttributeMutator($key)
             // Tested after the accessor checks: only a name those have looked up is remembered below.
@@ -1801,10 +1798,9 @@ trait HasAttributes
             $convertedCastType = 'immutable_custom_datetime';
         } elseif ($this->isDecimalCast($castType)) {
             $convertedCastType = 'decimal';
-        } elseif (class_exists($castType)) {
-            $convertedCastType = $castType;
         } else {
-            $convertedCastType = trim(strtolower($castType));
+            $normalized = trim(strtolower($castType));
+            $convertedCastType = $normalized !== $castType && class_exists($castType) ? $castType : $normalized;
         }
 
         if ($convertedCastType === 'decimal') {
@@ -1855,8 +1851,10 @@ trait HasAttributes
 
     /**
      * Determine if the cast type is a custom date time cast.
+     *
+     * Final because all model classes share the same cached type for a cast string.
      */
-    protected function isCustomDateTimeCast(string $cast): bool
+    final protected function isCustomDateTimeCast(string $cast): bool
     {
         return str_starts_with($cast, 'date:')
                 || str_starts_with($cast, 'datetime:');
@@ -1864,8 +1862,10 @@ trait HasAttributes
 
     /**
      * Determine if the cast type is an immutable custom date time cast.
+     *
+     * Final because all model classes share the same cached type for a cast string.
      */
-    protected function isImmutableCustomDateTimeCast(string $cast): bool
+    final protected function isImmutableCustomDateTimeCast(string $cast): bool
     {
         return str_starts_with($cast, 'immutable_date:')
                 || str_starts_with($cast, 'immutable_datetime:');
@@ -1873,16 +1873,20 @@ trait HasAttributes
 
     /**
      * Determine if the cast type is a decimal cast.
+     *
+     * Final because all model classes share the same cached type for a cast string.
      */
-    protected function isDecimalCast(string $cast): bool
+    final protected function isDecimalCast(string $cast): bool
     {
         return str_starts_with($cast, 'decimal:');
     }
 
     /**
      * Ensure the decimal cast has a valid scale.
+     *
+     * Final because a scale validated for one model can be reused by any other model.
      */
-    protected function ensureValidDecimalScale(string $cast, string $attribute): void
+    final protected function ensureValidDecimalScale(string $cast, string $attribute): void
     {
         $scale = explode(':', $cast, 2)[1] ?? null;
 

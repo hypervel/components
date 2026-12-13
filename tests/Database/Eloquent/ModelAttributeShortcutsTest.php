@@ -12,6 +12,7 @@ use Hypervel\Support\Stringable;
 use Hypervel\Tests\Database\Concerns\InteractsWithInMemoryConnection;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionClassConstant;
 use ReflectionProperty;
 
@@ -99,11 +100,17 @@ class ModelAttributeShortcutsTest extends TestCase
         $this->assertSame('cast options', $post->options);
     }
 
-    public function testAModelsOwnCastNormalizationDecidesTheConversion(): void
+    #[TestWith([FullPathPost::class, DateNormalizingPost::class])]
+    #[TestWith([DateNormalizingPost::class, FullPathPost::class])]
+    public function testAModelsOwnCastNormalizationDecidesTheConversion(string $first, string $second): void
     {
-        $post = (new DateNormalizingPost)->setRawAttributes(['released_on' => '2026-03-04 05:06:07']);
+        foreach ([$first, $second] as $class) {
+            $post = (new $class)->setRawAttributes(['released_on' => '2026-03-04 05:06:07']);
 
-        $this->assertSame('2026-03-04 05:06:07', $post->released_on->format('Y-m-d H:i:s'));
+            $expected = $class === DateNormalizingPost::class ? '2026-03-04 05:06:07' : '2026-03-04 00:00:00';
+            $this->assertSame($expected, $post->released_on->format('Y-m-d H:i:s'));
+            $this->assertSame($post->released_on->toJSON(), $post->toArray()['released_on']);
+        }
     }
 
     public function testAModelsOwnEnumCheckRunsForEveryRead(): void
@@ -355,11 +362,11 @@ class CastingPost extends Post
 class DateNormalizingPost extends Post
 {
     /**
-     * Determine if the cast type is a custom date time cast.
+     * Keep the time of day when reading the release date.
      */
-    protected function isCustomDateTimeCast(string $cast): bool
+    protected function getCastType(string $key): string
     {
-        return $cast === 'date' || parent::isCustomDateTimeCast($cast);
+        return $key === 'released_on' ? 'datetime' : parent::getCastType($key);
     }
 }
 

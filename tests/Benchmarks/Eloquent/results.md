@@ -1,7 +1,5 @@
 # Eloquent measurements
 
-Seven changes are measured here: one serialization pass per collection, a shorter per-row loop when the rows of a query are hydrated, relation keys gathered in one loop, `belongsTo` keys deduplicated as they are gathered, a serialization plan per model class, collections that convert their models together, and the pass handed to the relation step.
-
 ## Serialization pass
 
 Converting a collection through one serialization pass makes a page of 100 models with a shared relation 67% faster to turn into an array, and raises the public chirps workload from 481 to 593 requests per second. A model converted on its own is no slower.
@@ -773,3 +771,21 @@ Microseconds per call.
 | `request-chirps-page` | 752.2 | 741.0 | level | 731.5–773.9 / 738.2–761.4 |
 
 `create()` builds its class once without attributes for the query, so it was recorded before too. A class with its own version of a construction step is not recorded and runs every step, as `model-new-defaults` shows.
+
+## Shared cast types
+
+The date and decimal parsing helpers are final so models can safely share a type for each cast string. On a cache miss, Eloquent checks for a class only if trimming and lowercasing would change the string.
+
+Compared with `5f9042dc2` on PHP 8.5.13 with CLI OPcache on and JIT off. Each figure is the median of seven processes per revision, alternating order on one core, with five 100 ms samples per process. Times are in microseconds.
+
+| Operation | Before | After | Range before / after |
+| --- | ---: | ---: | --- |
+| Uncached type lookup, `array` | 0.847 | 0.447 | 0.838–0.918 / 0.445–0.471 |
+| Uncached type lookup, loaded `AsCollection` | 0.414 | 0.463 | 0.410–0.419 / 0.455–0.469 |
+| First `AsCollection` read on a fresh model | 3.76 | 3.81 | 3.64–3.86 / 3.76–3.90 |
+| First array read with a `getCastType()` override | 1.95 | 1.96 | 1.92–1.99 / 1.95–2.04 |
+| First decimal read with the same override | 7.02 | 7.03 | 6.85–7.21 / 6.72–7.21 |
+| `request-chirps-page` | 755.7 | 755.3 | 733.8–760.6 / 740.8–775.9 |
+| `request-chirp` | 380.2 | 376.1 | 377.5–393.1 / 372.2–388.1 |
+
+The lookup probe cleared both type caches for each call. Lowercasing the class name added 80 bytes of temporary heap and 49 ns once per spelling. The first-read probes cloned a `CastInstantChirp` with the worker cache warm. The override changed a different field and delegated `tags` and `rating` to the parent. Peak heap was unchanged on those reads and the HTTP requests.
