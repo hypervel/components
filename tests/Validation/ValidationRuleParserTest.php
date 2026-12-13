@@ -200,6 +200,19 @@ class ValidationRuleParserTest extends TestCase
         ], ValidationRuleParser::filterConditionalRules(['name' => $rule]));
     }
 
+    public function testRulesHeldByReferenceAreLeftInPlace(): void
+    {
+        $string = 'required|min:2';
+        $list = ['required', Rule::when(true, ['min:2'])];
+        $conditional = Rule::when(true, ['required']);
+        $rules = ['name' => &$string, 'email' => &$list, 'age' => &$conditional];
+        $given = [$string, $list, $conditional];
+
+        (new ValidationRuleParser([]))->explode(ValidationRuleParser::filterConditionalRules($rules));
+
+        $this->assertSame($given, [$string, $list, $conditional]);
+    }
+
     /**
      * Determine if the conditional test rules apply.
      */

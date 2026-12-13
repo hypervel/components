@@ -1660,6 +1660,7 @@ class HttpRequestTest extends TestCase
             'mixed case' => ['Application/Json'],
             'uppercase with charset' => ['application/JSON; charset=UTF-8'],
             'uppercase structured suffix' => ['application/vnd.api+JSON'],
+            'multibyte characters beside the suffix' => ["application/vnd.\u{0130}api+JSON; name=\u{212A}"],
         ];
     }
 

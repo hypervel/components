@@ -83,8 +83,9 @@ const ARRAY_REFINEMENT_TYPES = [
     'non-empty-array',
 ];
 
+$arguments = $GLOBALS['argv'];
 $supportedOptions = ['--lint', '--verbose'];
-$unknownOption = collect($argv)
+$unknownOption = collect($arguments)
     ->skip(1)
     ->first(fn ($argument) => str_starts_with($argument, '-') && ! in_array($argument, $supportedOptions, true));
 
@@ -93,15 +94,15 @@ if ($unknownOption !== null) {
     exit(1);
 }
 
-$linting = in_array('--lint', $argv, true);
-$verbose = in_array('--verbose', $argv, true);
+$linting = in_array('--lint', $arguments, true);
+$verbose = in_array('--verbose', $arguments, true);
 $lintFailed = false;
 
 set_exception_handler('exceptionHandler');
 
 $filesystem = new Filesystem;
 
-collect($argv)
+collect($arguments)
     ->skip(1)
     ->filter(fn ($arg) => ! str_starts_with($arg, '-'))
     ->map(fn ($class) => new ReflectionClass($class))

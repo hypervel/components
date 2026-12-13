@@ -6375,6 +6375,78 @@ class DatabaseQueryBuilderTest extends TestCase
         $this->assertSame(1, $result);
     }
 
+    public function testUpdateMethodKeepsBindingOrderAcrossValueTypes(): void
+    {
+        $values = fn (): array => [
+            'options' => new Collection(['a' => 1]),
+            'status' => StringStatus::Pending,
+            'stage' => NonBackedStatus::done,
+            'credits' => $this->getBuilder()->from('transactions')->selectRaw('sum(credits)')->where('type', 'foo'),
+            'visits' => new Raw('visits + 1'),
+            'name' => 'bar',
+        ];
+        $bindings = ['{"a":1}', 'pending', 'done', 'foo', 'bar', 1];
+
+        $builder = $this->getMySqlBuilder();
+        $builder->getConnection()->expects('update')->with('update `users` set `options` = ?, `status` = ?, `stage` = ?, `credits` = (select sum(credits) from "transactions" where "type" = ?), `visits` = visits + 1, `name` = ? where `id` = ?', $bindings)->returns(1);
+        $this->assertSame(1, $builder->from('users')->where('id', '=', 1)->update($values()));
+
+        $sql = 'update "users" set "options" = ?, "status" = ?, "stage" = ?, "credits" = (select sum(credits) from "transactions" where "type" = ?), "visits" = visits + 1, "name" = ? where "id" = ?';
+
+        $builder = $this->getPostgresBuilder();
+        $builder->getConnection()->expects('update')->with($sql, $bindings)->returns(1);
+        $this->assertSame(1, $builder->from('users')->where('id', '=', 1)->update($values()));
+
+        $builder = $this->getSQLiteBuilder();
+        $builder->getConnection()->expects('update')->with($sql, $bindings)->returns(1);
+        $this->assertSame(1, $builder->from('users')->where('id', '=', 1)->update($values()));
+
+        // The base grammar binds the items of an array value one by one.
+        $builder = $this->getBuilder();
+        $builder->getConnection()->expects('update')->with($sql, [1, 'pending', 'done', 'foo', 'bar', 1])->returns(1);
+        $this->assertSame(1, $builder->from('users')->where('id', '=', 1)->update($values()));
+
+        // An enum is replaced by its value before the grammar encodes a JSON assignment.
+        $builder = $this->getSQLiteBuilder();
+        $builder->getConnection()->expects('update')->with('update "users" set "options" = json_set(ifnull("options", json(\'{}\')), \'$."stage"\', json(?)) where "id" = ?', ['"done"', 1])->returns(1);
+        $this->assertSame(1, $builder->from('users')->where('id', '=', 1)->update(['options->stage' => NonBackedStatus::done]));
+
+        // A collection reaches the grammar as an array, which MySQL casts to JSON.
+        $builder = $this->getMySqlBuilder();
+        $builder->getConnection()->expects('update')->with('update `users` set `options` = json_set(`options`, \'$."list"\', cast(? as json)) where `id` = ?', ['[1,2]', 1])->returns(1);
+        $this->assertSame(1, $builder->from('users')->where('id', '=', 1)->update(['options->list' => new Collection([1, 2])]));
+    }
+
+    public function testUpdateMethodWithNumericColumnNames(): void
+    {
+        // PHP keys the values grouped under a numeric column name with an integer.
+        $builder = $this->getSQLiteBuilder();
+        $builder->getConnection()->expects('update')->with('update "users" set "2024" = ?, "name" = ? where "id" = ?', ['foo', 'bar', 1])->returns(1);
+        $this->assertSame(1, $builder->from('users')->where('id', '=', 1)->update(['users.2024' => 'foo', 'name' => 'bar']));
+
+        $builder = $this->getPostgresBuilder();
+        $builder->getConnection()->expects('update')->with('update "users" set "2024" = jsonb_set("2024"::jsonb, \'{"a"}\', ?), "name" = ? where "id" = ?', ['"foo"', 'bar', 1])->returns(1);
+        $this->assertSame(1, $builder->from('users')->where('id', '=', 1)->update(['2024->a' => 'foo', 'name' => 'bar']));
+
+        $builder = $this->getMySqlBuilder();
+        $builder->getConnection()->expects('update')->with('update `users` inner join `orders` on `users`.`id` = `orders`.`user_id` set `2024` = json_set(`2024`, \'$."a"\', ?), `name` = ? where `users`.`id` = ?', ['foo', 'bar', 1])->returns(1);
+        $this->assertSame(1, $builder->from('users')->join('orders', 'users.id', '=', 'orders.user_id')->where('users.id', '=', 1)->update(['2024->a' => 'foo', 'name' => 'bar']));
+    }
+
+    public function testUpdateMethodLeavesValuesHeldByReferenceInPlace(): void
+    {
+        $credits = $this->getBuilder()->from('transactions')->selectRaw('sum(credits)')->where('type', 'foo');
+        $options = new Collection(['a' => 1]);
+        $values = ['credits' => &$credits, 'bonus' => &$credits, 'options' => &$options];
+        $given = [$credits, $options];
+
+        $builder = $this->getMySqlBuilder();
+        $builder->getConnection()->expects('update')->with('update `users` set `credits` = (select sum(credits) from "transactions" where "type" = ?), `bonus` = (select sum(credits) from "transactions" where "type" = ?), `options` = ? where `id` = ?', ['foo', 'foo', '{"a":1}', 1])->returns(1);
+        $this->assertSame(1, $builder->from('users')->where('id', '=', 1)->update($values));
+
+        $this->assertSame($given, [$credits, $options]);
+    }
+
     public function testUpdateMethodBindsEnumAndCollectionValues(): void
     {
         $builder = $this->getMySqlBuilder();

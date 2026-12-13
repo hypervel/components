@@ -578,12 +578,8 @@ trait InteractsWithPivotTable
      */
     private function getCurrentlyAttachedPivotKeys(): array
     {
-        // Custom relations can override pivot queries or hydration. BelongsToMany also
-        // lets the related model construct its own pivot without an explicit using().
         // Pivot hydration converts timestamp columns, so timestamp keys must be read through the pivot model.
-        if ($this->using === null
-            && $this->canReadPivotKeysDirectly()
-            && ($this instanceof MorphToMany || (new ReflectionMethod($this->related, 'newPivot'))->class === Model::class)
+        if ($this->createsDefaultPivots()
             && ! in_array($this->relatedPivotKey, [
                 Pivot::CREATED_AT, Pivot::UPDATED_AT,
                 $this->parent->getCreatedAtColumn(), $this->parent->getUpdatedAtColumn(),
@@ -592,6 +588,32 @@ trait InteractsWithPivotTable
         }
 
         return $this->getCurrentlyAttachedPivots()->pluck($this->relatedPivotKey)->all();
+    }
+
+    /**
+     * Determine whether the relation creates pivots of the framework's own class with the framework's own methods.
+     */
+    private function createsDefaultPivots(): bool
+    {
+        // Custom relations can override pivot queries or hydration. BelongsToMany also
+        // lets the related model construct its own pivot without an explicit using().
+        return $this->using === null
+            && $this->canReadPivotKeysDirectly()
+            && ($this instanceof MorphToMany || (new ReflectionMethod($this->related, 'newPivot'))->class === Model::class);
+    }
+
+    /**
+     * Determine whether the relation builds the pivot of a row with the framework's own factory methods.
+     */
+    private function buildsPivotsWithDefaultFactories(): bool
+    {
+        if (in_array(static::class, [BelongsToMany::class, MorphToMany::class], true)) {
+            return true;
+        }
+
+        // A custom relation that reads pivot keys directly can still build its own pivots.
+        return (new ReflectionMethod($this, 'newExistingPivot'))->class === BelongsToMany::class
+            && in_array((new ReflectionMethod($this, 'newPivot'))->class, [BelongsToMany::class, MorphToMany::class], true);
     }
 
     /**

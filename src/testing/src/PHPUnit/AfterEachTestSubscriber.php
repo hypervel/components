@@ -608,7 +608,12 @@ class AfterEachTestSubscriber implements FinishedSubscriber
     protected function flushSentryState(): void
     {
         $this->callIfExists(\Hypervel\Sentry\Features\HttpClientIntegration::class, 'flushState');
-        if (class_exists(\Sentry\SentrySdk::class, false)) {
+        // Only reset Sentry SDK globals when hypervel/sentry is installed and pins the compatible SDK API.
+        if (
+            class_exists(\Sentry\SentrySdk::class, false)
+            && class_exists(\Hypervel\Sentry\SentryServiceProvider::class)
+        ) {
+            \Sentry\SentrySdk::setCancellationDetector(null);
             \Sentry\SentrySdk::setRuntimeContextStorage(null);
             \Sentry\SentrySdk::init();
         }

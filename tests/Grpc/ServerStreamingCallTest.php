@@ -17,7 +17,9 @@ use Hypervel\Grpc\Protocol\FrameEncoder;
 use Hypervel\Grpc\StatusCode;
 use Hypervel\Tests\TestCase;
 use LogicException;
+use stdClass;
 use Swoole\Coroutine\CanceledException;
+use WeakReference;
 
 use function Hypervel\Coroutine\parallel;
 use function iterator_to_array;
@@ -140,18 +142,79 @@ class ServerStreamingCallTest extends TestCase
             $first,
             $deadline,
             new RetryPolicy(maxAttempts: 2),
-            function () use (&$attempts, $deadline): StreamState {
+            function (int $previousAttempts, StreamState $state) use (&$attempts): void {
                 ++$attempts;
-                $state = $this->state($deadline);
                 $this->respond($state, ['retried']);
-
-                return $state;
             },
         );
 
         $this->assertSame('retried', $call->read()?->getValue());
         $this->assertNull($call->read());
         $this->assertSame(1, $attempts);
+    }
+
+    public function testTransparentlyRetriesRefusedStreamOnceWithoutPolicy(): void
+    {
+        $deadline = Deadline::fromTimeout(null);
+        $first = $this->state($deadline);
+        $first->handle(new Response(
+            1,
+            -3,
+            [],
+            null,
+            false,
+            SWOOLE_HTTP2_ERROR_REFUSED_STREAM,
+            hasHeaders: false,
+        ));
+        $recordedAttempts = [];
+        $call = $this->call(
+            $first,
+            $deadline,
+            attemptFactory: function (int $previousAttempts, StreamState $second) use (&$recordedAttempts): void {
+                $recordedAttempts[] = $previousAttempts;
+                $this->respond($second, ['first', 'second']);
+            },
+        );
+
+        $values = [];
+        foreach ($call->responses() as $message) {
+            $values[] = $message->getValue();
+        }
+
+        $this->assertSame(['first', 'second'], $values);
+        $this->assertSame([0], $recordedAttempts);
+    }
+
+    public function testIdleServerStreamReleasesCapturedAttemptFactoryAfterInitialHeaders(): void
+    {
+        $deadline = Deadline::fromTimeout(null);
+        $state = $this->state($deadline);
+        $retained = new stdClass;
+        $reference = WeakReference::create($retained);
+        $call = $this->call(
+            $state,
+            $deadline,
+            new RetryPolicy(maxAttempts: 3),
+            static function () use ($retained): void {
+                $retained->used = true;
+            },
+        );
+        unset($retained);
+
+        $this->assertNotNull($reference->get());
+
+        $state->handle(new Response(
+            1,
+            200,
+            ['content-type' => 'application/grpc+proto'],
+            '',
+            true,
+        ));
+
+        $this->assertNull($reference->get());
+
+        $state->handle($this->finalTrailers(StatusCode::Ok));
+        $this->assertNull($call->read());
     }
 
     public function testInitialMetadataCommitsTheCallBeforeANonOkEnd(): void
@@ -174,10 +237,8 @@ class ServerStreamingCallTest extends TestCase
             $state,
             $deadline,
             new RetryPolicy(maxAttempts: 2),
-            function () use (&$attempts, $deadline): StreamState {
+            static function () use (&$attempts): void {
                 ++$attempts;
-
-                return $this->state($deadline);
             },
         );
 
@@ -259,7 +320,7 @@ class ServerStreamingCallTest extends TestCase
     }
 
     /**
-     * @param null|Closure(int): StreamState $attemptFactory
+     * @param null|Closure(int, StreamState): void $attemptFactory
      * @param array{class-string<Message>, string}|callable(string): Message $deserialize
      */
     private function call(

@@ -29,6 +29,7 @@ use TypeError;
 use function array_fill;
 use function count;
 use function implode;
+use function is_int;
 use function range;
 use function strtolower;
 
@@ -65,6 +66,41 @@ class DatabaseQueryGrammarTest extends TestCase
         $this->assertSame('"app_users"."id"', $grammar->wrap('users.id'));
         $this->assertSame('"main"."app_users"."id"', $grammar->wrap('main.users.id'));
         $this->assertSame('"main"."app_users".*', $grammar->wrap('main.users.*'));
+    }
+
+    public function testParameterizeUsesPlaceHoldersAndExpressionValues(): void
+    {
+        $grammar = new Grammar(Double::for(Connection::class)->strict());
+
+        $this->assertSame('?, ?, now(), 5, ?', $grammar->parameterize([1, 'a', new Expression('now()'), new Expression(5), null]));
+        $this->assertSame('?, ?', $grammar->parameterize(['first' => 1, 'second' => 2]));
+        $this->assertSame('', $grammar->parameterize([]));
+    }
+
+    public function testParameterizeCallsAnOverriddenParameterForEveryValue(): void
+    {
+        $grammar = new class(Double::for(Connection::class)->strict()) extends Grammar {
+            public function parameter(mixed $value): string|int|float
+            {
+                return is_int($value) ? '?::int' : parent::parameter($value);
+            }
+        };
+
+        $this->assertSame('?::int, ?, now()', $grammar->parameterize([1, 'a', new Expression('now()')]));
+        $this->assertSame('?, ?::int', $grammar->parameterize(['a', 2]));
+    }
+
+    public function testParameterizeUsesAnOverriddenIsExpressionForEveryValue(): void
+    {
+        $grammar = new class(Double::for(Connection::class)->strict()) extends Grammar {
+            public function isExpression(mixed $value): bool
+            {
+                return parent::isExpression($value) && $value->getValue($this) !== 'bound';
+            }
+        };
+
+        $this->assertSame('?, now()', $grammar->parameterize([new Expression('bound'), new Expression('now()')]));
+        $this->assertSame('now(), ?', $grammar->parameterize([new Expression('now()'), new Expression('bound')]));
     }
 
     public function testWhereRawReturnsStringWhenExpressionPassed(): void

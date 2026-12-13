@@ -394,6 +394,20 @@ trait HasAttributes
     protected static array $directAttributes = [];
 
     /**
+     * Whether each class finds a loaded relation with the framework's own attribute and relation methods.
+     *
+     * @var array<class-string, bool>
+     */
+    protected static array $defaultRelationReads = [];
+
+    /**
+     * The names of each class that are read as a loaded relation without an accessor.
+     *
+     * @var array<class-string, array<string, bool>>
+     */
+    protected static array $directRelations = [];
+
+    /**
      * Whether each class gets its key's cast from the framework's own key type and incrementing getters.
      *
      * @var array<class-string, bool>
@@ -1184,32 +1198,69 @@ trait HasAttributes
      */
     public function getAttribute(string $key): mixed
     {
-        // Most reads are of a stored value that has no accessor, and at most a scalar cast,
-        // so those return without walking the accessor, cast and date checks below.
-        if (array_key_exists($key, $this->attributes)
-            && ($direct = static::$directAttributes[static::class][$key] ?? $this->readsAttributeDirectly($key))
-            && ! isset($this->classCastCache[$key])) {
-            // A class with a key type or incrementing getter of its own is asked for its key's cast.
-            $cast = $this->casts[$key] ?? ($key !== $this->primaryKey ? null : ($direct === true
-                ? ($this->incrementing ? $this->keyType : null)
-                : ($this->getIncrementing() ? $this->getKeyType() : null)));
+        if (array_key_exists($key, $this->attributes)) {
+            // Most reads are of a stored value that has no accessor, so those go to the conversion
+            // their cast names without walking the accessor, cast and date checks below.
+            if (($direct = static::$directAttributes[static::class][$key] ?? $this->readsAttributeDirectly($key))
+                && ! isset($this->classCastCache[$key])) {
+                // A class with a key type or incrementing getter of its own is asked for its key's cast.
+                $cast = $this->casts[$key] ?? ($key !== $this->primaryKey ? null : ($direct === true
+                    ? ($this->incrementing ? $this->keyType : null)
+                    : ($this->getIncrementing() ? $this->getKeyType() : null)));
 
-            if ($cast === null) {
-                return $this->attributes[$key];
+                if ($cast === null) {
+                    return $this->attributes[$key];
+                }
+
+                $value = $this->attributes[$key];
+
+                switch ($cast) {
+                    case 'int':
+                    case 'integer':
+                        return $value === null ? null : (int) $value;
+                    case 'bool':
+                    case 'boolean':
+                        return $value === null ? null : (bool) $value;
+                    case 'string':
+                        return $value === null ? null : (string) $value;
+                    case 'real':
+                    case 'float':
+                    case 'double':
+                        return $value === null ? null : $this->fromFloat($value);
+                    case 'array':
+                    case 'json':
+                    case 'json:unicode':
+                        return $value === null ? null : $this->fromJson($value);
+                    case 'datetime':
+                        return $value === null ? null : $this->asDateTime($value);
+                    case 'date':
+                        return $value === null ? null : $this->asDate($value);
+                    case 'immutable_datetime':
+                        return $value === null ? null : $this->asDateTime($value)->toImmutable();
+                    case 'immutable_date':
+                        return $value === null ? null : $this->asDate($value)->toImmutable();
+                    case 'object':
+                    case 'collection':
+                    case 'timestamp':
+                    case 'hashed':
+                    case 'encrypted':
+                        // These keep the full path. They are named so that they skip the enum check, which they would only fail.
+                        break;
+                    default:
+                        // Class casts keep the full path too. A cast with arguments is never an enum, and
+                        // isEnumCastable() answers from this same cache once it has seen the name.
+                        if (! str_contains($cast, ':') && ($this->castMetadataCache['enumCastable'][$key] ?? $this->isEnumCastable($key))) {
+                            return $this->getEnumCastableAttributeValue($key, $value);
+                        }
+                }
             }
-
-            $value = $this->attributes[$key];
-
-            switch ($cast) {
-                case 'int':
-                case 'integer':
-                    return $value === null ? null : (int) $value;
-                case 'bool':
-                case 'boolean':
-                    return $value === null ? null : (bool) $value;
-                case 'string':
-                    return $value === null ? null : (string) $value;
-            }
+        } elseif (array_key_exists($key, $this->relations)
+            && (static::$directRelations[static::class][$key] ?? $this->readsRelationDirectly($key))
+            && ! array_key_exists($key, $this->casts)
+            && $key !== $this->primaryKey) {
+            // Unlike Laravel, a loaded relation is returned here when its name is not an attribute, a cast,
+            // an accessor or one of the model's own methods, which is where the checks below arrive for it.
+            return $this->relations[$key];
         }
 
         // The empty name never takes the direct read above, even when stored: hasGetMutator('') finds getAttribute() itself.
@@ -1246,7 +1297,7 @@ trait HasAttributes
         $direct = (static::$defaultAttributeReads[static::class] ??= static::inheritsModelMethods([
             'getAttributeValue', 'getAttributeFromArray', 'transformModelValue', 'hasAttribute', 'hasGetMutator',
             'hasAttributeMutator', 'hasAttributeGetMutator', 'hasCast', 'getCasts', 'getCastType', 'isCustomDateTimeCast',
-            'isImmutableCustomDateTimeCast', 'isDecimalCast', 'castAttribute', 'isEncryptedCastable', 'getDates',
+            'isImmutableCustomDateTimeCast', 'isDecimalCast', 'castAttribute', 'isEncryptedCastable', 'isEnumCastable', 'getDates',
             'getCreatedAtColumn', 'getUpdatedAtColumn', 'getKeyName',
             'mergeAttributeFromCachedCasts', 'mergeAttributeFromClassCasts', 'mergeAttributeFromAttributeCasts',
         ])) && ! $this->hasGetMutator($key) && ! $this->hasAttributeMutator($key)
@@ -1263,6 +1314,19 @@ trait HasAttributes
         }
 
         return $direct;
+    }
+
+    /**
+     * Determine whether a loaded relation of this name is read without an accessor or a customized lookup method.
+     */
+    protected function readsRelationDirectly(string $key): bool
+    {
+        $direct = (static::$defaultRelationReads[static::class] ??= static::inheritsModelMethods([
+            'hasAttribute', 'hasGetMutator', 'hasAttributeMutator', 'isClassCastable', 'getCasts',
+            'isRelation', 'relationLoaded', 'getRelationValue',
+        ])) && ! method_exists(self::class, $key) && ! $this->hasGetMutator($key) && ! $this->hasAttributeMutator($key);
+
+        return $this->rememberAttributeMutator(static::$directRelations, $key, $direct);
     }
 
     /**
@@ -3689,6 +3753,7 @@ trait HasAttributes
             static::$getAttributeMutatorCache[$class] = array_intersect_key(static::$getAttributeMutatorCache[$class] ?? [], $remaining);
             static::$setAttributeMutatorCache[$class] = array_intersect_key(static::$setAttributeMutatorCache[$class] ?? [], $remaining);
             static::$directAttributes[$class] = array_intersect_key(static::$directAttributes[$class] ?? [], $remaining);
+            static::$directRelations[$class] = array_intersect_key(static::$directRelations[$class] ?? [], $remaining);
             static::$directWrites[$class] = array_intersect_key(static::$directWrites[$class] ?? [], $remaining);
         }
 
