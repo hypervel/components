@@ -136,11 +136,11 @@ class MorphToMany extends BelongsToMany
     {
         $using = $this->using;
 
-        $attributes = array_replace([$this->morphType => $this->morphClass], $attributes);
+        $attributes = array_replace([$this->morphType => $this->morphClass] + $this->pivotValues, $attributes);
 
         $pivot = $using
             ? $using::fromRawAttributes($this->parent, $attributes, $this->table, $exists)
-            : MorphPivot::fromAttributes($this->parent, $attributes, $this->table, $exists);
+            : MorphPivot::createPivot($this->parent, $attributes, $this->table, $exists, $this->pivotTimestamps);
 
         $pivot->setConnection($this->getPivotConnection()->getWritableName())
             ->setPivotKeys($this->foreignPivotKey, $this->relatedPivotKey)

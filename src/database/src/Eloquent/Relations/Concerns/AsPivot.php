@@ -31,6 +31,13 @@ trait AsPivot
     public ?Model $pivotRelated = null;
 
     /**
+     * The relation's timestamp columns, with null for a disabled column.
+     *
+     * @var null|array{?string, ?string}
+     */
+    protected ?array $pivotTimestamps = null;
+
+    /**
      * The name of the foreign key column.
      */
     protected string $foreignKey;
@@ -54,8 +61,22 @@ trait AsPivot
      */
     public static function fromAttributes(Model $parent, array $attributes, string $table, bool $exists = false): static
     {
-        $instance = new static;
+        return static::createPivot($parent, $attributes, $table, $exists, null);
+    }
 
+    /**
+     * Create a pivot with its timestamp columns in place before filling date attributes.
+     *
+     * @internal
+     *
+     * @param array<array-key, mixed> $attributes
+     * @param null|array{?string, ?string} $timestamps
+     */
+    public static function createPivot(Model $parent, array $attributes, string $table, bool $exists, ?array $timestamps): static
+    {
+        $instance = new static;
+        $instance->pivotParent = $parent;
+        $instance->pivotTimestamps = $timestamps;
         $instance->timestamps = $instance->hasTimestampAttributes($attributes);
 
         // The pivot model is a "dynamic" model since we will set the tables dynamically
@@ -65,11 +86,6 @@ trait AsPivot
             ->setTable($table)
             ->forceFill($attributes)
             ->syncOriginal();
-
-        // We store off the parent instance so we will access the timestamp column names
-        // for the model, since the pivot model timestamps aren't easily configurable
-        // from the developer's point of view. We can use the parents to get these.
-        $instance->pivotParent = $parent;
 
         $instance->exists = $exists;
 
@@ -288,8 +304,17 @@ trait AsPivot
      */
     public function hasTimestampAttributes(?array $attributes = null): bool
     {
-        return ($createdAt = $this->getCreatedAtColumn()) !== null
-            && array_key_exists($createdAt, $attributes ?? $this->attributes);
+        if ($attributes === []) {
+            return false;
+        }
+
+        $column = $this->getCreatedAtColumn();
+
+        if ($column === null || $column === '') {
+            $column = $this->getUpdatedAtColumn();
+        }
+
+        return $column !== null && $column !== '' && array_key_exists($column, $attributes ?? $this->attributes);
     }
 
     /**
@@ -297,6 +322,10 @@ trait AsPivot
      */
     public function getCreatedAtColumn(): ?string
     {
+        if ($this->pivotTimestamps !== null) {
+            return $this->pivotTimestamps[0];
+        }
+
         return $this->pivotParent
             ? $this->pivotParent->getCreatedAtColumn()
             : parent::getCreatedAtColumn();
@@ -307,6 +336,10 @@ trait AsPivot
      */
     public function getUpdatedAtColumn(): ?string
     {
+        if ($this->pivotTimestamps !== null) {
+            return $this->pivotTimestamps[1];
+        }
+
         return $this->pivotParent
             ? $this->pivotParent->getUpdatedAtColumn()
             : parent::getUpdatedAtColumn();

@@ -872,7 +872,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     {
         $class = $class ?: static::class;
 
-        if (! $class::UPDATED_AT) {
+        if ($class::UPDATED_AT === null || $class::UPDATED_AT === '') {
             return true;
         }
 

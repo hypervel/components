@@ -113,7 +113,7 @@ class BelongsToMany extends Relation
     /**
      * The default values for the pivot columns.
      *
-     * @var list<array{column: Expression|string, value: mixed}>
+     * @var array<array-key, mixed>
      */
     protected array $pivotValues = [];
 
@@ -131,6 +131,13 @@ class BelongsToMany extends Relation
      * The custom pivot table column for the updated_at timestamp.
      */
     protected ?string $pivotUpdatedAt = null;
+
+    /**
+     * The columns selected by withTimestamps(), with null for a disabled column.
+     *
+     * @var null|array{?string, ?string}
+     */
+    protected ?array $pivotTimestamps = null;
 
     /**
      * The class name of the custom pivot model to use for the relationship.
@@ -521,9 +528,9 @@ class BelongsToMany extends Relation
     /**
      * Set a where clause for a pivot table column.
      *
-     * In addition, new pivot records will receive this value.
+     * New pivot records receive this value for named pivot columns. Expressions only filter rows.
      *
-     * @param array<string, mixed>|Expression|string $column
+     * @param array<array-key, mixed>|Expression|string $column
      * @return $this
      *
      * @throws InvalidArgumentException
@@ -532,7 +539,7 @@ class BelongsToMany extends Relation
     {
         if (is_array($column)) {
             foreach ($column as $name => $value) {
-                $this->withPivotValue($name, $value);
+                $this->withPivotValue((string) $name, $value);
             }
 
             return $this;
@@ -542,7 +549,13 @@ class BelongsToMany extends Relation
             throw new InvalidArgumentException('The provided value may not be null.');
         }
 
-        $this->pivotValues[] = ['column' => $column, 'value' => $value];
+        if (is_string($column)) {
+            $name = str_starts_with($column, $this->table . '.') ? substr($column, strlen($this->table) + 1) : $column;
+
+            if (! str_contains($name, '.')) {
+                $this->pivotValues[$name] = $value;
+            }
+        }
 
         return $this->wherePivot($column, '=', $value);
     }
@@ -1424,7 +1437,7 @@ class BelongsToMany extends Relation
             // To get the pivots attributes we will just take any of the attributes which
             // begin with "pivot_" and add those to this arrays, as well as unsetting
             // them from the parent's models since they exist in a different table.
-            if (str_starts_with($key, 'pivot_')) {
+            if (is_string($key) && str_starts_with($key, 'pivot_')) {
                 $values[substr($key, 6)] = $value;
 
                 unset($model->{$key});
@@ -1471,13 +1484,11 @@ class BelongsToMany extends Relation
      */
     public function touch(): void
     {
-        if ($this->related->isIgnoringTouch()) {
+        $columns = $this->getTouchAttributes($this->related);
+
+        if ($columns === []) {
             return;
         }
-
-        $columns = [
-            $this->related->getUpdatedAtColumn() => $this->related->freshTimestampString(),
-        ];
 
         // Pivot queries return raw keys; retain their binary binding intent without decoding them.
         $key = $this->relatedKey;
@@ -1753,10 +1764,12 @@ class BelongsToMany extends Relation
         $this->pivotCreatedAt = $createdAt !== false ? $createdAt : null;
         $this->pivotUpdatedAt = $updatedAt !== false ? $updatedAt : null;
 
-        $pivots = array_filter([
-            $createdAt !== false ? $this->createdAt() : null,
-            $updatedAt !== false ? $this->updatedAt() : null,
-        ]);
+        $created = $createdAt !== false ? $this->createdAt() : null;
+        $updated = $updatedAt !== false ? $this->updatedAt() : null;
+
+        // A disabled timestamp may still be selected as an ordinary column via withPivot().
+        $this->pivotTimestamps = [$created === '' ? null : $created, $updated === '' ? null : $updated];
+        $pivots = array_filter($this->pivotTimestamps, 'is_string');
 
         $this->withTimestamps = ! empty($pivots);
 
@@ -1777,6 +1790,32 @@ class BelongsToMany extends Relation
     public function updatedAt(): string
     {
         return $this->pivotUpdatedAt ?? $this->parent->getUpdatedAtColumn() ?? Model::UPDATED_AT;
+    }
+
+    /**
+     * Get the creation timestamp column to write on attachment.
+     */
+    protected function getPivotCreatedAtColumn(): ?string
+    {
+        if ($this->pivotTimestamps !== null) {
+            return $this->pivotTimestamps[0];
+        }
+
+        return $this->hasPivotColumn($column = $this->createdAt()) ? $column : null;
+    }
+
+    /**
+     * Get the update timestamp column to write on pivot changes.
+     *
+     * @internal
+     */
+    public function getPivotUpdatedAtColumn(): ?string
+    {
+        if ($this->pivotTimestamps !== null) {
+            return $this->pivotTimestamps[1];
+        }
+
+        return $this->hasPivotColumn($column = $this->updatedAt()) ? $column : null;
     }
 
     /**

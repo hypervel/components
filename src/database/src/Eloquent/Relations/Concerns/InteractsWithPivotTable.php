@@ -40,6 +40,11 @@ use function strtolower;
 trait InteractsWithPivotTable
 {
     /**
+     * Whether the related model inherits the default pivot factory.
+     */
+    private ?bool $defaultPivotFactory = null;
+
+    /**
      * Toggles a model (or models) from the parent.
      *
      * Each existing model is detached, and non existing ones are attached.
@@ -297,7 +302,7 @@ trait InteractsWithPivotTable
             return $this->updateExistingPivotUsingCustomClass($id, $attributes, $touch);
         }
 
-        if ($this->hasPivotColumn($this->updatedAt())) {
+        if ($this->getPivotUpdatedAtColumn() !== null) {
             $attributes = $this->addTimestampsToAttachment($attributes, true);
         }
 
@@ -410,8 +415,7 @@ trait InteractsWithPivotTable
     {
         $records = [];
 
-        $hasTimestamps = ($this->hasPivotColumn($this->createdAt())
-                  || $this->hasPivotColumn($this->updatedAt()));
+        $hasTimestamps = $this->getPivotCreatedAtColumn() !== null || $this->getPivotUpdatedAtColumn() !== null;
 
         // To create the attachment records, we will simply spin through the IDs given
         // and create a new record to insert for each ID. Each ID may actually be a
@@ -475,8 +479,8 @@ trait InteractsWithPivotTable
             $record = $this->addTimestampsToAttachment($record);
         }
 
-        foreach ($this->pivotValues as $value) {
-            $record[$value['column']] = $value['value'];
+        foreach ($this->pivotValues as $column => $value) {
+            $record[$column] = $value;
         }
 
         return $record;
@@ -498,12 +502,12 @@ trait InteractsWithPivotTable
             $fresh = $pivotModel->fromDateTime($fresh);
         }
 
-        if (! $exists && $this->hasPivotColumn($this->createdAt())) {
-            $record[$this->createdAt()] = $fresh;
+        if (! $exists && ($createdAt = $this->getPivotCreatedAtColumn()) !== null) {
+            $record[$createdAt] = $fresh;
         }
 
-        if ($this->hasPivotColumn($this->updatedAt())) {
-            $record[$this->updatedAt()] = $fresh;
+        if (($updatedAt = $this->getPivotUpdatedAtColumn()) !== null) {
+            $record[$updatedAt] = $fresh;
         }
 
         return $record;
@@ -581,8 +585,7 @@ trait InteractsWithPivotTable
     {
         // Pivot hydration converts timestamp columns, so timestamp keys must be read through the pivot model.
         if ($this->createsDefaultPivots()
-            && ! in_array($this->relatedPivotKey, [
-                Pivot::CREATED_AT, Pivot::UPDATED_AT,
+            && ! in_array($this->relatedPivotKey, $this->pivotTimestamps ?? [
                 $this->parent->getCreatedAtColumn(), $this->parent->getUpdatedAtColumn(),
             ], true)) {
             return $this->newPivotQuery()->pluck($this->relatedPivotKey)->all();
@@ -600,7 +603,15 @@ trait InteractsWithPivotTable
         // lets the related model construct its own pivot without an explicit using().
         return $this->using === null
             && $this->canReadPivotKeysDirectly()
-            && ($this instanceof MorphToMany || (new ReflectionMethod($this->related, 'newPivot'))->class === Model::class);
+            && ($this instanceof MorphToMany || $this->relatedUsesDefaultPivotFactory());
+    }
+
+    /**
+     * Determine whether the related model leaves pivot construction to the framework.
+     */
+    private function relatedUsesDefaultPivotFactory(): bool
+    {
+        return $this->defaultPivotFactory ??= (new ReflectionMethod($this->related, 'newPivot'))->class === Model::class;
     }
 
     /**
@@ -659,27 +670,15 @@ trait InteractsWithPivotTable
      */
     public function newPivot(array $attributes = [], bool $exists = false): Model
     {
-        $defaults = [];
-
-        foreach ($this->pivotValues as $pivotValue) {
-            // Expression predicates have no attribute name to populate on the model.
-            if (is_string($pivotValue['column'])) {
-                $defaults[$pivotValue['column']] = $pivotValue['value'];
-            }
+        if ($this->pivotValues !== []) {
+            $attributes = array_replace($this->pivotValues, $attributes);
         }
 
-        if ($defaults !== []) {
-            $attributes = array_replace($defaults, $attributes);
-        }
-
+        // A custom factory owns the timestamp columns of the pivot it builds.
         /** @var TPivotModel $pivot */
-        $pivot = $this->related->newPivot(
-            $this->parent,
-            $attributes,
-            $this->table,
-            $exists,
-            $this->using
-        );
+        $pivot = $this->using === null && $this->pivotTimestamps !== null && $this->relatedUsesDefaultPivotFactory()
+            ? Pivot::createPivot($this->parent, $attributes, $this->table, $exists, $this->pivotTimestamps)
+            : $this->related->newPivot($this->parent, $attributes, $this->table, $exists, $this->using);
 
         $pivot = $pivot
             ->setConnection($this->getPivotConnection()->getWritableName())

@@ -11,6 +11,8 @@ use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Eloquent\Relations\MorphPivot;
 use Hypervel\Database\Eloquent\Relations\MorphToMany;
 use Hypervel\Database\Eloquent\Relations\Pivot;
+use Hypervel\Database\Query\Expression;
+use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tests\Database\Concerns\InteractsWithInMemoryConnection;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -103,6 +105,123 @@ class BelongsToManyPivotHydrationTest extends TestCase
         $this->assertTrue($second->pivot->usesTimestamps());
     }
 
+    public function testRenamedTimestampsApplyBeforeFillingThePivot(): void
+    {
+        $connection = Model::resolveConnection();
+        $connection->statement('alter table post_tag add joined_at text');
+        $connection->statement('alter table post_tag add changed_at text');
+        $row = $connection->table('post_tag')->where('post_id', 2);
+        $row->update(['joined_at' => '2015-09-12', 'created_at' => 'label']);
+
+        $pivot = Post::find(2)->tags()->withPivot('created_at')->withTimestamps('joined_at', 'changed_at')->first()->pivot;
+
+        $this->assertSame('label', $pivot->created_at);
+        $this->assertSame('2015-09-12 00:00:00', $pivot->getRawOriginal('joined_at'));
+        $this->assertSame('2015-09-12T00:00:00.000000Z', $pivot->withoutRelations()->toArray()['joined_at']);
+
+        CarbonImmutable::setTestNow('2026-01-05 10:00:00');
+        $pivot->position = 41;
+        $pivot->save();
+
+        $this->assertSame('2026-01-05 10:00:00', $row->value('changed_at'));
+    }
+
+    public function testSelectingADisabledTimestampLeavesItUntouched(): void
+    {
+        $tags = Post::find(2)->tags()->withPivot('updated_at')->withTimestamps(updatedAt: false);
+        $tags->attach(2);
+        $pivot = $tags->find(2)->pivot;
+        $this->assertInstanceOf(DateTimeInterface::class, $pivot->created_at);
+        $this->assertNull($pivot->updated_at);
+
+        $tags->updateExistingPivot(2, ['note' => 'new']);
+        $pivot->position = 20;
+        $pivot->save();
+
+        $this->assertNull($tags->find(2)->pivot->updated_at);
+    }
+
+    public function testBothDisabledTimestampsAreOrdinaryPivotColumns(): void
+    {
+        $tags = Post::find(2)->tags()->withPivot('created_at', 'updated_at')->withTimestamps(false, false);
+        $tags->attach(2, ['updated_at' => 'manual']);
+
+        $pivot = $tags->find(2)->pivot;
+        $this->assertFalse($pivot->usesTimestamps());
+        $this->assertNull($pivot->created_at);
+        $this->assertSame('manual', $pivot->updated_at);
+
+        $tags->updateExistingPivot(2, ['note' => 'new']);
+        $pivot->position = 20;
+        $pivot->save();
+
+        $this->assertSame('manual', $tags->find(2)->pivot->updated_at);
+    }
+
+    #[TestWith(['default'])]
+    #[TestWith(['using first'])]
+    #[TestWith(['using last'])]
+    public function testUpdateOnlyPivotsMaintainTheirTimestamp(string $factory): void
+    {
+        $relation = Post::find(1)->tags();
+        $tags = match ($factory) {
+            'default' => $relation->withTimestamps(createdAt: false),
+            'using first' => $relation->using(UpdateOnlyPivot::class)->withTimestamps(createdAt: false),
+            'using last' => $relation->withTimestamps(createdAt: false)->using(UpdateOnlyPivot::class),
+        };
+
+        $pivot = $tags->find(1)->pivot;
+        $this->assertSame($factory === 'default' ? Pivot::class : UpdateOnlyPivot::class, $pivot::class);
+        $this->assertInstanceOf(DateTimeInterface::class, $pivot->updated_at);
+
+        CarbonImmutable::setTestNow('2026-01-05 10:00:00');
+        $pivot->note = 'new';
+        $pivot->save();
+        $this->assertSame('2026-01-05 10:00:00', $pivot->getRawOriginal('updated_at'));
+
+        CarbonImmutable::setTestNow('2026-01-06 10:00:00');
+        $tags->updateExistingPivot(1, ['note' => 'changed']);
+        $this->assertSame('2026-01-06 10:00:00', $tags->find(1)->pivot->getRawOriginal('updated_at'));
+    }
+
+    public function testOnlyNamedPivotColumnsProvideDefaults(): void
+    {
+        $tags = Post::find(2)->tags()
+            ->withPivotValue('post_tag.note', 'blue')
+            ->withPivotValue('tags.name', 'second')
+            ->withPivotValue(new Expression('upper(post_tag.note)'), 'BLUE');
+
+        $tags->attach([2, 3]);
+
+        $this->assertSame(['note' => 'blue'], $tags->newPivot()->getAttributes());
+        $this->assertSame([2], $tags->get()->modelKeys());
+    }
+
+    public function testNumericColumnsRemainDistinctOnThePivotAndRelatedModel(): void
+    {
+        $connection = Model::resolveConnection();
+        $connection->statement('alter table post_tag add "0" text');
+        $connection->statement('alter table post_tag add "1" text');
+        $tags = Post::find(2)->tags()->withPivotValue(['1' => 'blue'])->withTimestamps('0', false);
+        $tags->attach(2);
+
+        $tag = $tags->selectRaw('tags.id, tags.name as "2"')->first();
+        $this->assertSame('second', $tag->getAttributes()[2]);
+        $this->assertSame('blue', $tag->pivot->getAttributes()[1]);
+        $this->assertInstanceOf(DateTimeInterface::class, $tag->pivot->getAttribute('0'));
+    }
+
+    public function testMorphPivotDefaultsRespectExplicitValuesAndTimestampNames(): void
+    {
+        Model::resolveConnection()->statement('alter table taggables add joined_at text');
+        $tags = Post::find(1)->morphedTags()->withPivotValue('position', 1)->withTimestamps('joined_at', false);
+        $this->assertSame(['taggable_type' => Post::class, 'position' => 1], $tags->newPivot()->getAttributes());
+        $this->assertSame(3, $tags->newPivot(['position' => 3])->position);
+
+        $tags->attach(3);
+        $this->assertInstanceOf(DateTimeInterface::class, $tags->find(3)->pivot->joined_at);
+    }
+
     public function testMorphPivotsKeepTheirTypeOnEveryRow(): void
     {
         $post = Post::query()->find(1);
@@ -122,9 +241,15 @@ class BelongsToManyPivotHydrationTest extends TestCase
         $this->assertSame([10, null, 30], $tags->map(fn (Tag $tag) => $tag->pivot->position)->all());
     }
 
-    public function testARelatedModelsOwnPivotFactoryRunsForEveryRow(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testARelatedModelsOwnPivotFactoryRunsForEveryRow(bool $timestamps): void
     {
-        $tags = Post::query()->find(1)->pivotBuildingTags()->orderBy('tags.id')->get();
+        $relation = Post::query()->find(1)->pivotBuildingTags();
+        if ($timestamps) {
+            $relation->withTimestamps();
+        }
+        $tags = $relation->orderBy('tags.id')->get();
 
         $this->assertSame(3, PivotBuildingTag::$built);
         $this->assertSame(['built 1', 'built 2', 'built 3'], $tags->map(fn (Tag $tag) => $tag->pivot->built)->all());
@@ -264,6 +389,17 @@ class DirectKeyPivotCountingRelation extends PivotCountingRelation
 
 class Tag extends Model
 {
+}
+
+class UpdateOnlyPivot extends Pivot
+{
+    /**
+     * Disable the creation timestamp.
+     */
+    public function getCreatedAtColumn(): ?string
+    {
+        return null;
+    }
 }
 
 class CountedPivot extends Pivot

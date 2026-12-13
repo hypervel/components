@@ -860,3 +860,36 @@ The two `model-read-casts` scenarios read an object, a collection and a timestam
 - With no registrations, the first relation lookup checks whether the model supplies its own resolver. In five paired runs, clearing the class decision before each lookup took 245 ns before and 354 ns after. Reusing it took 230 and 133 ns. The third lookup recovers the cost. A custom resolver still visits its parents.
 - Cursors keep per-row hydration. The ordinary path skips later one-model collections. With an after-query callback the ranges overlap, as they do for both HTTP requests and a single-row upsert.
 - Checking fillable fields before the unguarded flag made a 100-field `forceFill()` scan the list for each field, rising from 32 to 47 µs. Keeping the flag first avoids that cost. A shortcut for model events left unobserved events level and added 75 ns with custom handling, so dispatch stays unchanged.
+
+## Pivot timestamps and defaults
+
+Compared with `138011429` on PHP 8.5.13 with CLI OPcache on and JIT off. A temporary `MicroBenchmark` script checked raw attributes, originals and serialized results before timing. Both revisions used the same valid rows. Cases that previously wrote the wrong column or failed to load are covered by tests.
+
+Single pivots use `newExistingPivot()`. Batches copy 50 related models and extract the pivot fields. The `get()` cases build a fresh relation and query in-memory SQLite with the Swoole SQLite hook off. Both custom cases use timestamps. The related model override delegates to its parent. The HTTP cases are controls and do not load pivots.
+
+Median and range in µs over seven alternating pairs of fresh processes, five for HTTP. Peak heap change in bytes per operation.
+
+| Operation | Before | After | Before / after ranges | Peak change |
+| --- | ---: | ---: | --- | ---: |
+| Fresh relation and one dated pivot | 43.30 | 43.81 | 42.37–44.22 / 43.08–45.08 | +216 |
+| One plain pivot | 7.88 | 8.20 | 7.67–8.29 / 7.99–8.57 | 0 |
+| One pivot with a default | 8.19 | 8.53 | 8.05–8.43 / 8.34–8.78 | -376 |
+| One custom pivot via `using()` | 2.82 | 2.92 | 2.78–2.87 / 2.85–2.97 | 0 |
+| 50 plain pivots | 125.17 | 125.50 | 122.45–130.19 / 123.06–128.07 | 0 |
+| 50 with timestamps | 1318.18 | 1300.99 | 1279.54–1341.08 / 1268.99–1317.62 | 0 |
+| 50 morph pivots | 128.08 | 127.39 | 126.60–130.09 / 124.44–130.02 | 0 |
+| 50 via `using()` | 283.78 | 284.63 | 276.31–293.04 / 279.99–295.02 | 0 |
+| 50 via a related model’s `newPivot()` | 1328.66 | 1354.67 | 1307.39–1345.52 / 1304.36–1406.57 | 0 |
+| `get()` of 1, plain | 218.77 | 219.70 | 215.05–221.99 / 213.99–224.18 | 0 |
+| `get()` of 50, plain | 399.03 | 404.44 | 393.34–487.05 / 391.81–430.56 | 0 |
+| `get()` of 1, with timestamps | 265.97 | 263.75 | 258.11–273.57 / 260.80–284.35 | +216 |
+| `get()` of 50, with timestamps | 1637.47 | 1651.06 | 1611.05–1668.90 / 1623.29–1772.33 | +216 |
+| `get()` of 50, `using()` | 597.19 | 601.87 | 584.51–622.41 / 589.37–660.43 | +216 |
+| `get()` of 50, `newPivot()` override | 1646.46 | 1693.06 | 1623.55–1673.07 / 1685.07–1718.63 | +216 |
+| `collection-to-array-pivot-100` | 239.36 | 238.57 | 234.57–247.12 / 234.55–242.47 | 0 |
+| `request-chirps-page` | 758.85 | 770.36 | 753.82–768.31 / 761.52–790.28 | 0 |
+| `request-chirp` | 387.58 | 393.94 | 386.85–393.44 / 389.93–395.50 | 0 |
+
+The timestamp column pair adds 216 bytes once per configured relation. Skipping column lookup on the empty input used to initialize custom pivots reduced the median for one `using()` pivot from 3.04 to 2.91 µs in a separate comparison.
+
+Only the 50-row query with a `newPivot()` override had separate ranges. Swapping worktrees and repeating seven pairs gave 1,675 → 1,683 µs (1,628–1,695 / 1,673–1,773). Its hydration alone cost about 2% more in both comparisons. Plain and `using()` queries of 50 rows took 401 → 401 and 604 → 599 µs on the repeat.

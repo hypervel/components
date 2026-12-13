@@ -664,13 +664,11 @@ abstract class HasOneOrManyThrough extends Relation
     {
         $model = $this->getRelated();
 
-        if ($model::isIgnoringTouch()) {
+        $columns = $this->getTouchAttributes($model);
+
+        if ($columns === []) {
             return;
         }
-
-        $columns = [
-            $model->getUpdatedAtColumn() => $model->freshTimestampString(),
-        ];
 
         $key = $model->getKeyName();
 
