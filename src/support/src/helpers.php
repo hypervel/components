@@ -113,7 +113,18 @@ if (! function_exists('class_uses_recursive')) {
             return $resolved[$class];
         }
 
-        $name = $class;
+        $name = null;
+
+        // Another spelling of the name, or an alias, finds the result stored under the declared name.
+        // The class is loaded here, as class_parents() would load it below.
+        if (class_exists($class) || trait_exists($class)) {
+            $name = (new ReflectionClass($class))->name;
+
+            if (isset($resolved[$name])) {
+                return $resolved[$name];
+            }
+        }
+
         $results = [];
 
         foreach (array_reverse(class_parents($class) ?: []) + [$class => $class] as $class) {
@@ -124,8 +135,8 @@ if (! function_exists('class_uses_recursive')) {
 
         // Stored under the declared name only, so the table is bounded by the loaded classes
         // however a caller spells the name.
-        if (class_exists($name, false) || trait_exists($name, false)) {
-            $resolved[(new ReflectionClass($name))->name] = $results;
+        if ($name !== null) {
+            $resolved[$name] = $results;
         }
 
         return $results;

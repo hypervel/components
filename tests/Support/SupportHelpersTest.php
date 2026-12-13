@@ -35,6 +35,7 @@ use Throwable;
 use Traversable;
 
 use function array_key_exists;
+use function class_alias;
 use function implode;
 use function is_object;
 use function mb_convert_encoding;
@@ -954,7 +955,7 @@ class SupportHelpersTest extends TestCase
         );
     }
 
-    public function testClassUsesRecursiveGivesTheSameAnswerOnLaterCallsAndForOtherSpellings(): void
+    public function testClassUsesRecursiveGivesTheSameAnswerOnLaterCallsAndForOtherNamesOfTheClass(): void
     {
         $expected = [
             SupportTestTraitTwo::class => SupportTestTraitTwo::class,
@@ -966,6 +967,8 @@ class SupportHelpersTest extends TestCase
         $this->assertSame($expected, class_uses_recursive(SupportTestClassThree::class));
         $this->assertSame($expected, class_uses_recursive(strtolower(SupportTestClassThree::class)));
         $this->assertSame($expected, class_uses_recursive(strtolower(SupportTestClassThree::class)));
+        $this->assertSame($expected, class_uses_recursive(SupportTestClassThreeAlias::class));
+        $this->assertSame($expected, class_uses_recursive(SupportTestClassThreeAlias::class));
         $this->assertSame(
             [SupportTestTraitOne::class => SupportTestTraitOne::class],
             class_uses_recursive(SupportTestTraitTwo::class)
@@ -2413,6 +2416,8 @@ class SupportTestClassThree extends SupportTestClassTwo
 {
     use SupportTestTraitThree;
 }
+
+class_alias(SupportTestClassThree::class, SupportTestClassThreeAlias::class);
 
 trait SupportTestTraitArrayAccess
 {
