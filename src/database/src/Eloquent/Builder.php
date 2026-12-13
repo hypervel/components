@@ -41,6 +41,7 @@ use UnitEnum;
 
 use function array_diff;
 use function array_diff_key;
+use function array_fill_keys;
 use function array_filter;
 use function array_first;
 use function array_flip;
@@ -49,6 +50,7 @@ use function array_key_first;
 use function array_keys;
 use function array_map;
 use function array_merge;
+use function array_reverse;
 use function array_slice;
 use function array_unique;
 use function array_unshift;
@@ -1248,8 +1250,9 @@ class Builder implements BuilderContract
         // Scopes can replace the model when adding query-time casts.
         $instance = $builder->newModelInstance();
         $preventsLazyLoading = Model::preventsLazyLoading();
+        $direct = null;
 
-        return $builder->query->cursor()->map(function ($record) use ($instance, $preventsLazyLoading) {
+        return $builder->query->cursor()->map(function ($record) use ($instance, $preventsLazyLoading, &$direct) {
             $model = $instance->newFromBuilder($record);
 
             // Preserve a model's own lazy-loading opt-in when the global default is off.
@@ -1257,7 +1260,16 @@ class Builder implements BuilderContract
                 $model->preventsLazyLoading = true;
             }
 
-            return $this->applyAfterQueryCallbacks($instance->newCollection([$model]))->first();
+            // Both callbacks and automatic eager loading can change between rows.
+            if ($direct && $this->afterQueryCallbacks === [] && ! Model::isAutomaticallyEagerLoadingRelationships()) {
+                return $model;
+            }
+
+            $collection = $instance->newCollection([$model]);
+            $direct ??= static::class === self::class && $collection::class === Collection::class
+                && (new ReflectionMethod($instance, 'newCollection'))->class === Model::class;
+
+            return $this->applyAfterQueryCallbacks($collection)->first();
         })->reject(fn ($model) => is_null($model));
     }
 
@@ -1394,32 +1406,7 @@ class Builder implements BuilderContract
     {
         $this->enforceOrderBy();
 
-        $this->query->prepareCursorOrdering();
-
-        $reverseDirection = function ($order) {
-            if (! isset($order['direction'])) {
-                return $order;
-            }
-
-            $order['direction'] = $order['direction'] === 'asc' ? 'desc' : 'asc';
-
-            return $order;
-        };
-
-        if ($shouldReverse) {
-            if (! empty($this->query->unionOrders)) {
-                // Reversing the page must not change a bounded first SELECT's rows.
-                $this->query->unionOrders = (new BaseCollection($this->query->unionOrders))->map($reverseDirection)->toArray();
-            } else {
-                $this->query->orders = (new BaseCollection($this->query->orders))->map($reverseDirection)->toArray();
-            }
-        }
-
-        $orders = $this->query->unions ? $this->query->unionOrders : $this->query->orders;
-
-        return (new BaseCollection($orders))
-            ->filter(fn ($order) => Arr::has($order, 'direction'))
-            ->values();
+        return $this->cursorOrders($this->query, $shouldReverse);
     }
 
     /**
@@ -1739,9 +1726,12 @@ class Builder implements BuilderContract
             $this->model->getUpdatedAtColumn(),
         ]);
 
-        foreach ($columns as $column) {
+        if ($columns !== []) {
+            // Keep the updated column first and let each row supply its own timestamps.
+            $defaults = array_fill_keys(array_reverse($columns), $timestamp);
+
             foreach ($values as &$row) {
-                $row = array_merge([$column => $timestamp], $row);
+                $row = array_merge($defaults, $row);
             }
         }
 
@@ -1949,15 +1939,8 @@ class Builder implements BuilderContract
 
         $query->wheres = [];
 
-        $this->groupWhereSliceForScope(
-            $query,
-            array_slice($allWheres, 0, $originalWhereCount)
-        );
-
-        $this->groupWhereSliceForScope(
-            $query,
-            array_slice($allWheres, $originalWhereCount)
-        );
+        $this->groupWhereSliceForScope($query, $originalWhereCount === 0 ? [] : array_slice($allWheres, 0, $originalWhereCount));
+        $this->groupWhereSliceForScope($query, $originalWhereCount === 0 ? $allWheres : array_slice($allWheres, $originalWhereCount));
     }
 
     /**

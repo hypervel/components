@@ -2491,16 +2491,15 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     protected static function isScopeMethodWithAttribute(string $method): bool
     {
-        $key = static::class . "\0" . strtolower($method);
-
-        if (array_key_exists($key, static::$scopeMethodAttributes)) {
-            return static::$scopeMethodAttributes[$key];
-        }
-
-        // Query-derived dynamic scope names can be arbitrary. Do not retain misses
-        // for nonexistent methods in a long-running worker.
+        // Most forwarded calls are query methods. Only build cache keys for methods on the model.
         if (! method_exists(static::class, $method)) {
             return false;
+        }
+
+        $key = static::class . "\0" . strtolower($method);
+
+        if (isset(static::$scopeMethodAttributes[$key])) {
+            return static::$scopeMethodAttributes[$key];
         }
 
         $reflection = new ReflectionMethod(static::class, $method);
@@ -2514,18 +2513,16 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     protected static function isLegacyScopeMethod(string $scope): bool
     {
-        $key = static::class . "\0" . strtolower($scope);
+        $method = 'scope' . $scope;
 
-        if (array_key_exists($key, static::$legacyScopeMethods)) {
-            return static::$legacyScopeMethods[$key];
-        }
-
-        $method = 'scope' . ucfirst($scope);
-
-        // Query-derived dynamic scope names can be arbitrary. Do not retain misses
-        // for nonexistent methods in a long-running worker.
         if (! method_exists(static::class, $method)) {
             return false;
+        }
+
+        $key = static::class . "\0" . strtolower($scope);
+
+        if (isset(static::$legacyScopeMethods[$key])) {
+            return static::$legacyScopeMethods[$key];
         }
 
         $reflection = new ReflectionMethod(static::class, $method);
@@ -3681,6 +3678,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$isMassPrunable = [];
         static::$resolvedCollectionClasses = [];
         static::$relationResolvers = [];
+        static::$defaultRelationResolvers = [];
         static::flushGuardableColumns();
         static::$snakeAttributes = true;
         static::$mutatorCache = [];
@@ -3821,7 +3819,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             return $resolver($this);
         }
 
-        if (Str::startsWith($method, 'through')
+        if (str_starts_with($method, 'through')
             && method_exists($this, $relationMethod = (new SupportStringable($method))->after('through')->lcfirst()->toString())) {
             return $this->through($relationMethod);
         }

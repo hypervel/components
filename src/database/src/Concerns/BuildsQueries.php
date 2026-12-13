@@ -572,6 +572,37 @@ trait BuildsQueries
     }
 
     /**
+     * Prepare the query's ordering and return the columns used for cursor comparisons.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function cursorOrders(QueryBuilder $query, bool $shouldReverse): Collection
+    {
+        $query->prepareCursorOrdering();
+
+        if ($shouldReverse) {
+            // Reversing the page must not change a bounded first SELECT's rows.
+            $property = ! empty($query->unionOrders) ? 'unionOrders' : 'orders';
+
+            foreach ($query->{$property} ?? [] as $index => $order) {
+                if (isset($order['direction'])) {
+                    $query->{$property}[$index]['direction'] = $order['direction'] === 'asc' ? 'desc' : 'asc';
+                }
+            }
+        }
+
+        $directed = [];
+
+        foreach (($query->unions ? $query->unionOrders : $query->orders) ?? [] as $order) {
+            if (array_key_exists('direction', $order)) {
+                $directed[] = $order;
+            }
+        }
+
+        return new Collection($directed);
+    }
+
+    /**
      * Get the builder that owns cursor binding and page execution.
      */
     protected function getBuilderForCursorPage(): static

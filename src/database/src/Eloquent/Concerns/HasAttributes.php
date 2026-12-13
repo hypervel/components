@@ -1277,18 +1277,22 @@ trait HasAttributes
                     case 'immutable_date':
                         return $value === null ? null : $this->asDate($value)->toImmutable();
                     case 'object':
+                        return $value === null ? null : $this->fromJson($value, true);
                     case 'collection':
+                        return $value === null ? null : new BaseCollection($this->fromJson($value));
                     case 'timestamp':
+                        return $value === null ? null : $this->asTimestamp($value);
                     case 'hashed':
                     case 'encrypted':
-                        // These keep the full path. They are named so that they skip the enum check, which they would only fail.
-                        break;
+                        return $this->castAttribute($key, $value);
                     default:
-                        // Class casts keep the full path too. A cast with arguments is never an enum, and
-                        // isEnumCastable() answers from this same cache once it has seen the name.
-                        if (! str_contains($cast, ':') && ($this->castMetadataCache['enumCastable'][$key] ?? $this->isEnumCastable($key))) {
+                        // Let castAttribute load an unfamiliar enum once. An enum implementing
+                        // Castable supplies its own caster instead of using the built-in conversion.
+                        if (enum_exists($cast, false) && ! is_subclass_of($cast, Castable::class)) {
                             return $this->getEnumCastableAttributeValue($key, $value);
                         }
+
+                        return $this->castAttribute($key, $value);
                 }
             }
         } elseif (array_key_exists($key, $this->relations)
@@ -2320,13 +2324,13 @@ trait HasAttributes
      */
     protected function getJsonCastFlags(string $key): int
     {
-        $flags = 0;
-
-        if ($this->hasCast($key, ['json:unicode'])) {
-            $flags |= JSON_UNESCAPED_UNICODE;
+        if ((static::$defaultAttributeWrites[static::class] ?? false)
+            && ($cast = $this->casts[$key] ?? null) !== null
+            && (self::DIRECT_CASTS[$cast] ?? null) === 'json') {
+            return $cast === 'json:unicode' ? JSON_UNESCAPED_UNICODE : 0;
         }
 
-        return $flags;
+        return $this->hasCast($key, ['json:unicode']) ? JSON_UNESCAPED_UNICODE : 0;
     }
 
     /**

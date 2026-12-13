@@ -101,6 +101,20 @@ class ModelAttributesTest extends TestCase
         $this->assertSame('15', $post->getAttributes()['flag']);
     }
 
+    public function testJsonWritesUseTheModelsOwnCastType(): void
+    {
+        $post = new class extends Post {
+            protected function getCastType(string $key): string
+            {
+                return $key === 'options' ? 'json:unicode' : parent::getCastType($key);
+            }
+        };
+
+        $post->options = ['name' => 'é'];
+
+        $this->assertSame('{"name":"é"}', $post->getAttributes()['options']);
+    }
+
     public function testATimestampColumnItsClassStoresAsNullStaysNullWhateverItsCast(): void
     {
         $post = new UndatedPost;

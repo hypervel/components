@@ -90,6 +90,13 @@ trait HasRelationships
     protected static array $relationResolvers = [];
 
     /**
+     * Whether each model class uses the framework's relation resolver.
+     *
+     * @var array<class-string, bool>
+     */
+    protected static array $defaultRelationResolvers = [];
+
+    /**
      * Initialize the HasRelationships trait.
      */
     #[Initialize]
@@ -115,6 +122,13 @@ trait HasRelationships
     {
         if ($resolver = static::$relationResolvers[$class][$key] ?? null) {
             return $resolver;
+        }
+
+        // Check once, before walking the parents. A custom resolver can supply an inherited
+        // relation even when there are no registrations.
+        if ($class === static::class && static::$relationResolvers === []
+            && (static::$defaultRelationResolvers[static::class] ??= static::inheritsModelMethods(['relationResolver']))) {
+            return null;
         }
 
         if ($parent = get_parent_class($class)) {

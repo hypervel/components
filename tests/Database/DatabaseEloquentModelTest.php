@@ -4189,6 +4189,7 @@ class DatabaseEloquentModelTest extends TestCase
         $reflection->setStaticPropertyValue('isMassPrunable', [ModelStub::class => true]);
         $reflection->setStaticPropertyValue('resolvedCollectionClasses', [ModelStub::class => Collection::class]);
         $reflection->setStaticPropertyValue('relationResolvers', [ModelStub::class => ['foo' => fn () => null]]);
+        $reflection->setStaticPropertyValue('defaultRelationResolvers', [ModelStub::class => true]);
         $reflection->setStaticPropertyValue('guardableColumns', [ModelStub::class => ['id']]);
         $reflection->setStaticPropertyValue('guardConfigurations', [ModelStub::class => ['guarded' => [], 'propertyDefault' => ['*']]]);
         $reflection->setStaticPropertyValue('classAttributeOverrides', [ModelStub::class => [Table::class => ['table' => true]]]);
@@ -4226,6 +4227,7 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertSame([], $reflection->getStaticPropertyValue('isMassPrunable'));
         $this->assertSame([], $reflection->getStaticPropertyValue('resolvedCollectionClasses'));
         $this->assertSame([], $reflection->getStaticPropertyValue('relationResolvers'));
+        $this->assertSame([], $reflection->getStaticPropertyValue('defaultRelationResolvers'));
         $this->assertSame([], $reflection->getStaticPropertyValue('guardableColumns'));
         $this->assertSame([], $reflection->getStaticPropertyValue('guardConfigurations'));
         $this->assertSame([], $reflection->getStaticPropertyValue('classAttributeOverrides'));

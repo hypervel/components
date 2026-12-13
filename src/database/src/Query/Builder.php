@@ -3931,28 +3931,7 @@ class Builder implements BuilderContract
     {
         $this->enforceOrderBy();
 
-        $this->prepareCursorOrdering();
-
-        if ($shouldReverse) {
-            // Reversing the page must not change a bounded first SELECT's rows.
-            $property = ! empty($this->unionOrders) ? 'unionOrders' : 'orders';
-
-            foreach ($this->{$property} ?? [] as $index => $order) {
-                if (isset($order['direction'])) {
-                    $this->{$property}[$index]['direction'] = $order['direction'] === 'asc' ? 'desc' : 'asc';
-                }
-            }
-        }
-
-        $directed = [];
-
-        foreach (($this->unions ? $this->unionOrders : $this->orders) ?? [] as $order) {
-            if (array_key_exists('direction', $order)) {
-                $directed[] = $order;
-            }
-        }
-
-        return new Collection($directed);
+        return $this->cursorOrders($this, $shouldReverse);
     }
 
     /**

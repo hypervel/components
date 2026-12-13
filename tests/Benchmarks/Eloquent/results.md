@@ -811,3 +811,52 @@ Compared with `8e6c25154` using the PHP settings and seven-run method above. Tim
 | `request-chirp` | 387.7 | 387.7 | 383.6–394.9 / 381.1–413.4 |
 
 Peak heap rose by 312 bytes in the three cases with runtime arguments and stayed level elsewhere in the table. In a separate comparison, caching only declarations took 527 µs for 100 rows with `AsCollection`. Reusing loaded class names too took 420 µs.
+
+## Attribute reads, query dispatch and bulk writes
+
+Compared with `d2d41f567` on PHP 8.5.13 with CLI OPcache on and JIT off. Seven fresh processes per side alternated order on one core. Times are medians and ranges of process medians in microseconds, with five 55 ms samples per process. The last column shows the change in peak heap per call in bytes.
+
+The two `model-read-casts` scenarios read an object, a collection and a timestamp together. The individual probes use a fresh clone for each first read or write and one model for repeats. Query probes use an instant connection except for the SQLite cursors and HTTP requests.
+
+| Operation | Before | After | Range before / after | Heap change |
+| --- | ---: | ---: | --- | ---: |
+| `model-read-casts-first` | 10.91 | 5.49 | 10.49–11.14 / 5.41–5.59 | -1,504 |
+| `model-read-casts-repeat` | 8.74 | 5.21 | 8.47–9.06 / 5.10–5.33 | 0 |
+| First decimal read | 4.01 | 3.17 | 3.79–4.45 / 3.11–3.23 | 0 |
+| First encrypted read | 8.86 | 7.87 | 8.83–11.13 / 7.62–8.12 | 0 |
+| First `AsStringable` read | 3.65 | 2.72 | 3.58–3.91 / 2.67–2.74 | 0 |
+| First enum read | 1.544 | 1.122 | 1.513–1.636 / 1.103–1.182 | -376 |
+| Repeat enum read | 0.463 | 0.496 | 0.453–0.502 / 0.493–0.526 | +80 |
+| Object read with `getCasts()` override | 1.199 | 1.259 | 1.184–1.274 / 1.244–1.318 | 0 |
+| First `json:unicode` write | 1.493 | 0.948 | 1.480–1.602 / 0.937–1.022 | -1,448 |
+| Repeat `json:unicode` write | 0.567 | 0.463 | 0.557–0.624 / 0.455–0.469 | 0 |
+| JSON write with `getCasts()` override | 1.979 | 2.06 | 1.940–2.12 / 2.01–2.11 | 0 |
+| Check an explicitly guarded field | 2.30 | 2.05 | 2.27–2.38 / 2.02–2.20 | 0 |
+| Check an empty guard list | 0.159 | 0.086 | 0.158–0.163 / 0.084–0.088 | 0 |
+| Fill two fields with no guards | 1.422 | 1.193 | 1.396–1.453 / 1.175–1.240 | 0 |
+| `forceFill()` with 100 fillable fields | 32.18 | 31.84 | 31.81–33.69 / 31.47–32.61 | 0 |
+| No registered relations | 0.214 | 0.115 | 0.212–0.223 / 0.114–0.117 | 0 |
+| Registered relation | 0.085 | 0.086 | 0.084–0.089 / 0.083–0.089 | 0 |
+| Custom resolver calling the parent | 0.368 | 0.446 | 0.364–0.375 / 0.440–0.476 | 0 |
+| Check a forwarded query method for a scope | 0.368 | 0.181 | 0.361–0.369 / 0.180–0.185 | -88 |
+| Check an attributed scope | 0.393 | 0.297 | 0.387–0.418 / 0.293–0.314 | -80 |
+| Check a legacy scope | 0.194 | 0.251 | 0.191–0.196 / 0.246–0.256 | +40 |
+| Call a legacy scope | 2.87 | 2.74 | 2.81–2.96 / 2.73–2.81 | -216 |
+| Group one new condition | 0.928 | 0.875 | 0.917–0.934 / 0.860–0.893 | -216 |
+| Forward `limit()` | 0.777 | 0.552 | 0.764–0.796 / 0.548–0.564 | -88 |
+| `Model::limit()` | 4.22 | 3.54 | 4.14–4.34 / 3.44–3.79 | -88 |
+| Read two cursor orders | 1.476 | 0.572 | 1.462–1.516 / 0.564–0.616 | -360 |
+| Reverse two cursor orders | 3.17 | 0.855 | 3.09–3.30 / 0.836–0.934 | -1,384 |
+| `read-cursor-paginate` | 11.40 | 11.59 | 11.13–11.72 / 11.40–12.00 | 0 |
+| `cursor-100` | 468.4 | 406.4 | 462.4–490.2 / 392.8–459.7 | +96 |
+| `cursor-callback-100` | 473.7 | 485.8 | 467.2–494.7 / 468.7–492.3 | +96 |
+| `upsert-1` | 17.86 | 17.65 | 17.68–18.76 / 17.10–18.11 | 0 |
+| `upsert-100` | 85.20 | 72.38 | 83.42–87.00 / 71.75–77.30 | 0 |
+| `request-chirps-page` | 771.7 | 775.9 | 758.8–815.4 / 758.1–793.4 | 0 |
+| `request-chirp` | 396.9 | 393.7 | 390.0–421.9 / 385.2–415.2 | 0 |
+
+- Checking a loaded enum directly saves a per-model lookup entry. Repeating the read costs about 33 ns more. In a separate probe, remembering the result saved 51 ns on repeats but added 151 ns and 752 bytes on the first read.
+- Checking for a model method before building a scope cache key favors forwarded calls. Looking up legacy scopes in the cache first cut the isolated legacy check to 196 ns but raised a forwarded `limit()` to 640 ns. The full legacy call includes applying and grouping the condition.
+- With no registrations, the first relation lookup checks whether the model supplies its own resolver. In five paired runs, clearing the class decision before each lookup took 245 ns before and 354 ns after. Reusing it took 230 and 133 ns. The third lookup recovers the cost. A custom resolver still visits its parents.
+- Cursors keep per-row hydration. The ordinary path skips later one-model collections. With an after-query callback the ranges overlap, as they do for both HTTP requests and a single-row upsert.
+- Checking fillable fields before the unguarded flag made a 100-field `forceFill()` scan the list for each field, rising from 32 to 47 µs. Keeping the flag first avoids that cost. A shortcut for model events left unobserved events level and added 75 ns with custom handling, so dispatch stays unchanged.

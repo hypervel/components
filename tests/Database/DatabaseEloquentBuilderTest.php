@@ -3527,11 +3527,16 @@ class DatabaseEloquentBuilderTest extends TestCase
             ->with([
                 ['updated_at' => $now, 'created_at' => $now, 'email' => 'foo', 'name' => 'bar'],
                 ['updated_at' => $now, 'created_at' => $now, 'name' => 'bar2', 'email' => 'foo2'],
-            ], ['email'], ['email', 'name', 'updated_at'])->returns(2);
+                ['updated_at' => null, 'created_at' => '2016-01-01 00:00:00', 'email' => 'foo3', 'name' => 'bar3'],
+            ], ['email'], ['email', 'name', 'updated_at'])->returns(3);
 
-        $result = $builder->upsert([['email' => 'foo', 'name' => 'bar'], ['name' => 'bar2', 'email' => 'foo2']], ['email']);
+        $result = $builder->upsert([
+            ['email' => 'foo', 'name' => 'bar'],
+            ['name' => 'bar2', 'email' => 'foo2'],
+            ['email' => 'foo3', 'name' => 'bar3', 'created_at' => '2016-01-01 00:00:00', 'updated_at' => null],
+        ], ['email']);
 
-        $this->assertEquals(2, $result);
+        $this->assertEquals(3, $result);
     }
 
     #[DataProvider('upsertUpdateColumnsProvider')]
