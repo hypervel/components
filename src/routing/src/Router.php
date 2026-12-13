@@ -1580,8 +1580,8 @@ class Router implements BindingRegistrar, RegistrarContract
 
             // 2. Pre-warm middleware (populates Route::$computedMiddleware)
             // Safe for HasMiddleware (static method) and attribute-based middleware
-            // (pure reflection). The only unsafe path is legacy getMiddleware() which
-            // calls getController() → CoroutineContext::getOrSet() — no coroutine at boot.
+            // (pure reflection). Legacy getMiddleware() resolves a controller
+            // that may need request state unavailable at boot.
             if ($class !== null
                 && (is_a($class, \Hypervel\Routing\Controllers\HasMiddleware::class, true)
                     || ! method_exists($class, 'getMiddleware'))

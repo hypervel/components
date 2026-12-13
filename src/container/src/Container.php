@@ -543,6 +543,37 @@ class Container implements ContainerContract
     }
 
     /**
+     * Determine whether the caller can reuse this result until the resolution revision changes.
+     *
+     * @internal
+     */
+    public function canReuseSharedInstance(string $abstract, object $instance): bool
+    {
+        // The first build publishes the instance before make() has remembered a shortcut.
+        if (! array_key_exists($abstract, $this->sharedInstances)) {
+            $name = $this->getAlias($abstract);
+
+            if (($this->instances[$name] ?? $this->autoSingletons[$name] ?? null) !== $instance) {
+                return false;
+            }
+
+            $this->rememberSharedInstance($abstract, $name, $instance);
+        }
+
+        return ($this->sharedInstances[$abstract] ?? null) === $instance;
+    }
+
+    /**
+     * Get the revision of the container's remembered resolutions.
+     *
+     * @internal
+     */
+    public function resolutionRevision(): int
+    {
+        return $this->resolutionRevision;
+    }
+
+    /**
      * Determine if a ReflectionClass has scoping attributes applied.
      *
      * @param ReflectionClass<object>|string $reflection

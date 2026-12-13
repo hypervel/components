@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Routing\RouteControllerCachingTest;
 
 use Attribute;
+use Hypervel\Container\Attributes\Bind;
 use Hypervel\Container\Attributes\Scoped;
 use Hypervel\Container\Attributes\Singleton;
 use Hypervel\Container\Container;
@@ -19,10 +20,14 @@ use Hypervel\Routing\Contracts\CallableDispatcher as CallableDispatcherContract;
 use Hypervel\Routing\Contracts\ControllerDispatcher as ControllerDispatcherContract;
 use Hypervel\Routing\Controller;
 use Hypervel\Routing\ControllerDispatcher;
+use Hypervel\Routing\Route;
 use Hypervel\Routing\Router;
 use Hypervel\Tests\Routing\RoutingTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionProperty;
+
+use function Hypervel\Coroutine\parallel;
 
 class RouteControllerCachingTest extends RoutingTestCase
 {
@@ -57,6 +62,62 @@ class RouteControllerCachingTest extends RoutingTestCase
         $route->uses(ScopedController::class . '@index');
 
         $this->assertSame(ScopedController::class, $route->getControllerClass());
+        $this->assertSame('scoped', $router->dispatch(Request::create('foo', 'GET'))->getContent());
+
+        $route->uses(UnboundController::class . '@index');
+        $this->assertSame('unbound', $router->dispatch(Request::create('foo', 'GET'))->getContent());
+    }
+
+    #[TestWith([BoundControllerContract::class])]
+    #[TestWith([ScopedControllerContract::class])]
+    public function testControllerBindingAttributesTakeEffectOnTheFirstRequest(string $contract): void
+    {
+        $container = new Container;
+        $container->resolveEnvironmentUsing(static fn (): bool => true);
+        $route = $this->getRouter($container)->get('foo', $contract . '@index');
+
+        $resolve = function () use ($route): BoundController {
+            $controller = $route->getController();
+            $this->assertSame($controller, $route->getController());
+
+            return $controller;
+        };
+
+        [$first, $second] = parallel([$resolve, $resolve]);
+
+        $this->assertNotSame($first, $second);
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testContextualControllersStayLocalRegardlessOfRequestOrder(bool $contextualFirst): void
+    {
+        $container = new Container;
+        $route = $this->getRouter($container)->get('foo', UnboundController::class . '@index');
+        $ordinary = $container->make(UnboundController::class);
+        $replacement = new UnboundController;
+        $container->when(Route::class)->needs(UnboundController::class)->give(static fn () => $replacement);
+
+        $direct = $route->getController(...);
+        $contextual = static fn () => $container->call([$route, 'getController']);
+
+        $this->assertSame(
+            $contextualFirst ? [$replacement, $ordinary] : [$ordinary, $replacement],
+            parallel($contextualFirst ? [$contextual, $direct] : [$direct, $contextual]),
+        );
+    }
+
+    public function testReplacingASharedControllerBindingInvalidatesTheRouteInstance(): void
+    {
+        $container = new Container;
+        $route = $this->getRouter($container)->get('foo', UnboundController::class . '@index');
+        $first = $route->getController();
+
+        $container->bind(UnboundController::class);
+        [$second, $third] = parallel([$route->getController(...), $route->getController(...)]);
+
+        $this->assertNotSame($first, $second);
+        $this->assertNotSame($second, $third);
     }
 
     public function testScopedControllerUsesContextNotRouteProperty(): void
@@ -230,7 +291,7 @@ class RouteControllerCachingTest extends RoutingTestCase
         $route->getController();
 
         $controllerProperty = new ReflectionProperty($route, 'controller');
-        $cacheDecisionProperty = new ReflectionProperty($route, 'shouldCacheControllerOnRoute');
+        $cacheDecisionProperty = new ReflectionProperty($route, 'controllerRevision');
 
         $this->assertNotNull($controllerProperty->getValue($route));
         $this->assertNotNull($cacheDecisionProperty->getValue($route));
@@ -275,7 +336,7 @@ class RouteControllerCachingTest extends RoutingTestCase
         $route->getController();
 
         $controllerProperty = new ReflectionProperty($route, 'controller');
-        $cacheDecisionProperty = new ReflectionProperty($route, 'shouldCacheControllerOnRoute');
+        $cacheDecisionProperty = new ReflectionProperty($route, 'controllerRevision');
 
         $this->assertNotNull($controllerProperty->getValue($route));
         $this->assertNotNull($cacheDecisionProperty->getValue($route));
@@ -346,7 +407,19 @@ class ExecutionScopedController extends Controller
     }
 }
 
-class BoundController extends Controller
+#[Bind(BoundController::class)]
+interface BoundControllerContract
+{
+    public function index(): string;
+}
+
+#[Bind(BoundController::class)]
+#[Scoped]
+interface ScopedControllerContract extends BoundControllerContract
+{
+}
+
+class BoundController extends Controller implements ScopedControllerContract
 {
     public function index(): string
     {

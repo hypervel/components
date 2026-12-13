@@ -8,8 +8,6 @@ use BackedEnum;
 use Closure;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
-use Hypervel\Contracts\Container\SelfBuilding;
-use Hypervel\Contracts\Container\Transient;
 use Hypervel\Http\Exceptions\HttpResponseException;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Attributes\Controllers\Middleware as MiddlewareAttribute;
@@ -251,9 +249,9 @@ class Route
     protected mixed $controller = null;
 
     /**
-     * Whether this route's controller may be cached on the shared Route instance.
+     * The container revision that supplied the cached controller.
      */
-    private ?bool $shouldCacheControllerOnRoute = null;
+    private ?int $controllerRevision = null;
 
     /**
      * The "uses" action last inspected, whether it names a controller, and its parsed callback.
@@ -411,15 +409,8 @@ class Route
     /**
      * Get the controller instance for the route.
      *
-     * For worker-shared controllers (singletons and unbound auto-singletons),
-     * the instance is cached directly on the Route property for zero-overhead
-     * access across coroutines.
-     *
-     * For controllers with per-coroutine semantics (#[Scoped] or explicit
-     * bind()), the instance is stored in coroutine Context to preserve the
-     * container's binding contract. CoroutineContext::getOrSet memoizes within a
-     * coroutine (getController() is called twice — middleware + dispatch)
-     * while still giving each coroutine its own instance.
+     * Middleware and dispatch need the same instance within a request. Only
+     * controllers the container can reuse across requests belong on the route.
      */
     public function getController(): mixed
     {
@@ -427,16 +418,33 @@ class Route
             return null;
         }
 
-        $class = ltrim((string) $this->getControllerClass(), '\\');
+        if ($this->controller !== null) {
+            if ($this->controllerRevision === $this->container->resolutionRevision()) {
+                return $this->controller;
+            }
 
-        if ($this->shouldCacheControllerOnRoute($class)) {
-            return $this->controller ??= $this->container->make($class);
+            $this->controller = null;
+            $this->controllerRevision = null;
         }
 
-        return CoroutineContext::getOrSet(
-            $this->controllerContextKey(),
-            fn () => $this->container->make($class)
-        );
+        $key = $this->controllerContextKey();
+        $controller = CoroutineContext::get($key);
+
+        if ($controller !== null) {
+            return $controller;
+        }
+
+        $class = ltrim((string) $this->getControllerClass(), '\\');
+        $controller = $this->container->make($class);
+
+        // Binding attributes can establish the lifetime during the first resolution.
+        if ($this->container->canReuseSharedInstance($class, $controller)) {
+            $this->controllerRevision = $this->container->resolutionRevision();
+
+            return $this->controller = $controller;
+        }
+
+        return CoroutineContext::set($key, $controller);
     }
 
     /**
@@ -445,24 +453,6 @@ class Route
     private function controllerContextKey(): string
     {
         return self::CONTROLLER_CONTEXT_KEY_PREFIX . spl_object_id($this);
-    }
-
-    /**
-     * Determine if this route's controller may be cached on the shared Route instance.
-     *
-     * Worker-shared lifetimes (singletons, auto-singletons) are safe to cache
-     * on the Route property. Per-coroutine and fresh lifetimes (#[Scoped],
-     * explicit bind(), unbound Transient or SelfBuilding classes) must go
-     * through Context to preserve the container's binding contract.
-     */
-    private function shouldCacheControllerOnRoute(string $class): bool
-    {
-        return $this->shouldCacheControllerOnRoute ??= match (true) {
-            $this->container->isScoped($class) => false,
-            $this->container->isShared($class) => true,
-            $this->container->bound($class) => false,
-            default => ! is_a($class, Transient::class, true) && ! is_a($class, SelfBuilding::class, true),
-        };
     }
 
     /**
@@ -510,18 +500,29 @@ class Route
     #[BootOrTestsOnly]
     public function flushController(): void
     {
+        $this->forgetControllerAndMiddleware();
+
+        if ($this->isControllerAction()) {
+            $class = ltrim((string) $this->getControllerClass(), '\\');
+            $this->container?->forgetInstance($class);
+        }
+    }
+
+    /**
+     * Clear the controller and middleware derived from this action and container.
+     */
+    private function forgetControllerAndMiddleware(): void
+    {
         $this->computedMiddleware = null;
         $this->controller = null;
+        $this->controllerAction = null;
+        $this->controllerRevision = null;
         $this->middlewareDescriptors = null;
         $this->middlewarePipeline = null;
         $this->pipelineMiddleware = null;
         $this->resolvedMiddleware = null;
 
-        if ($this->isControllerAction()) {
-            $class = ltrim((string) $this->getControllerClass(), '\\');
-            CoroutineContext::forget($this->controllerContextKey());
-            $this->container?->forgetInstance($class);
-        }
+        CoroutineContext::forget($this->controllerContextKey());
     }
 
     /**
@@ -1226,6 +1227,7 @@ class Route
      */
     public function setAction(array $action): static
     {
+        $this->forgetControllerAndMiddleware();
         $this->action = $action;
         $this->callable = null;
         $this->missing = null;
@@ -1783,16 +1785,8 @@ class Route
 
         $this->container = $container;
         $this->callableDispatcher = null;
-        $this->computedMiddleware = null;
-        $this->controller = null;
         $this->controllerDispatcher = null;
-        $this->middlewareDescriptors = null;
-        $this->middlewarePipeline = null;
-        $this->pipelineMiddleware = null;
-        $this->resolvedMiddleware = null;
-        $this->shouldCacheControllerOnRoute = null;
-
-        CoroutineContext::forget($this->controllerContextKey());
+        $this->forgetControllerAndMiddleware();
 
         return $this;
     }
@@ -1829,7 +1823,7 @@ class Route
         $this->missing = null;
         $this->resolvedMiddleware = null;
         $this->router = null;
-        $this->shouldCacheControllerOnRoute = null;
+        $this->controllerRevision = null;
         $this->controllerAction = null;
     }
 

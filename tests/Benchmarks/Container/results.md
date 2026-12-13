@@ -194,3 +194,32 @@ Compared with `a44ac4490` using the settings and seven alternating pairs above. 
 The scheduler passes `[$closure, '__invoke']`. The old lookup saw no parameters, so a single supplied value reached the callback by position alone. Reading the actual signature costs about 40–46 ns more in that case and fixes missing injections and out-of-order named arguments. With the trees swapped, this case took 1,413 → 1,453 ns, route dependencies 3,171 → 2,984 ns and job dispatch 3,195 → 2,958 ns. The ranges for bound calls overlapped in both comparisons.
 
 Five alternating pairs of whole requests showed overlapping ranges. The plain request took 65.05 → 65.09 µs and the chirps page 767.16 → 768.04 µs.
+
+## Binding discovery and controller reuse
+
+A route asks the container whether it can reuse the controller it actually received. A shared hit checks the container revision. Other controllers stay in coroutine context for middleware and dispatch. In a separate comparison, checking the shared instance lookup on every hit took 291 ns against 114 ns for the revision.
+
+Compared with `5ee30724a` using seven alternating process pairs and the settings above. These probes time `Route::getController()` on an existing route or include creating a new route and setting its container. A class binding maps a contract to a concrete class. The custom container overrides `isBuildable()`. First resolutions include `flush()` and the constructor probe clears the build recipes before building a class with one dependency.
+
+| Probe | Before (ns) | After (ns) | Heap before | Heap after |
+| --- | ---: | ---: | ---: | ---: |
+| Shared controller | 242.5 (241.1–249.1) | 113.8 (111.0–119.2) | 0 | 0 |
+| Scoped controller | 562.0 (557.2–573.7) | 242.6 (238.7–244.0) | 848 | 80 |
+| Bound controller | 563.4 (549.0–569.2) | 242.0 (238.4–242.8) | 848 | 80 |
+| Explicit singleton controller | 243.6 (241.8–246.0) | 111.5 (110.3–115.9) | 0 | 0 |
+| New route, shared controller | 5094.0 (4979.8–5133.6) | 3909.6 (3823.0–3944.9) | 1,736 | 1,704 |
+| New route, bound controller | 7127.8 (6923.8–7331.3) | 6460.0 (6411.5–6584.8) | 2,456 | 1,680 |
+| First attribute singleton | 10947.8 (10747.1–11257.4) | 11761.5 (11487.3–12558.0) | 128 | 128 |
+| First auto-singleton | 5209.4 (5078.2–5415.6) | 5348.3 (5247.8–5497.6) | 128 | 128 |
+| Register and resolve a class binding | 7294.1 (7038.5–7394.7) | 7403.3 (7296.2–7681.8) | 40 | 40 |
+| Warm class binding | 1567.1 (1548.9–1662.3) | 1673.6 (1616.5–1737.6) | 40 | 40 |
+| Warm class binding, custom container | 3901.6 (3873.6–3967.2) | 4045.6 (3989.6–4147.4) | 40 | 40 |
+| Rebuild a constructor recipe and build | 2884.1 (2836.9–2924.2) | 2823.0 (2752.2–2917.7) | 272 | 272 |
+| Repeated missing name | 5159.6 (5104.1–5300.4) | 6254.7 (6124.6–6525.8) | 5,896 | 6,432 |
+| First missing name | 9281.7 (9022.5–9738.0) | 6843.0 (6700.0–7115.1) | 5,896 | 6,432 |
+
+First resolution of a singleton selected by `#[Bind]` costs about 0.8 µs more. Discovery now handles overlapping checks and honors the binding's lifetime from the first call. With the trees swapped, a warm class binding took 1,596 → 1,637 ns and the custom container took 3,978 → 4,102 ns, both with overlapping ranges.
+
+Each distinct missing name previously left a build recipe and an attribute lookup entry in the worker. Neither survives now. Checking the same missing name again costs about 1.1 µs more, but the first failure is faster. Both comparisons held with the trees swapped.
+
+Five alternating pairs of whole requests had overlapping ranges. The plain request took 66.15 → 65.75 µs and the chirps page 772.16 → 775.97 µs.
