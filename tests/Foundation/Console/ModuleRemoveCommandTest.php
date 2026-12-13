@@ -10,20 +10,20 @@ use Hypervel\Foundation\PackageManifest;
 use Hypervel\Support\Composer;
 use Hypervel\Support\Modules\Module;
 use Hypervel\Support\Modules\ModuleRegistry;
+use Hypervel\Support\Str;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Foundation\Fixtures\ModuleFixtures;
-use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 
 use function is_dir;
 use function json_encode;
+use function symlink;
 
 class ModuleRemoveCommandTest extends TestCase
 {
-    use CreatesTemporaryModules;
     use VerifiesDoubles;
 
     public function testRefusesUnknownModule(): void
@@ -52,53 +52,113 @@ class ModuleRemoveCommandTest extends TestCase
         $composer->unused();
     }
 
-    public function testRefusesModuleRequiredByAnotherModuleInRequireOrRequireDev(): void
+    public function testRefusesModuleOutsideApplicationIncludingSymlinkedModule(): void
     {
-        // billing requires blog in require
-        $this->app->instance(ModuleRegistry::class, ModuleFixtures::registry(['blog', 'billing']));
+        $files = new Filesystem;
+        $externalDirectory = ParallelTesting::tempDir('ModuleRemoveExternal');
+        $files->deleteDirectory($externalDirectory);
+        $files->ensureDirectoryExists("{$externalDirectory}/src");
+        $this->beforeApplicationDestroyed(static fn () => $files->deleteDirectory($externalDirectory));
+
+        $linkPath = $this->app->basePath('modules/linked');
+        $files->ensureDirectoryExists($this->app->basePath('modules'));
+        $files->deleteDirectory($linkPath);
+        symlink($externalDirectory, $linkPath);
+        $this->beforeApplicationDestroyed(static fn () => $files->deleteDirectory($linkPath));
+
+        $package = [
+            'name' => 'modules/linked',
+            'type' => Module::PACKAGE_TYPE,
+            'version' => '1.0.0',
+            'autoload' => ['psr-4' => ['Modules\Linked\\' => 'src/']],
+            'install-path' => $linkPath,
+            'dist' => ['type' => 'path'],
+        ];
+        $files->put("{$externalDirectory}/composer.json", json_encode($package, JSON_THROW_ON_ERROR));
+
+        $this->app->instance(ModuleRegistry::class, new ModuleRegistry([
+            'modules/linked' => ['version' => '1.0.0', 'module' => PackageManifest::moduleMetadata($package)],
+        ], $this->app->basePath('vendor')));
+
         $composer = Double::for(Composer::class)->strict();
         $this->app->instance('composer', $composer);
 
-        $this->artisan('module:remove', ['name' => 'blog', '--force' => true])
-            ->expectsOutputToContain('billing')
+        $this->artisan('module:remove', ['name' => 'linked', '--force' => true])
+            ->expectsOutputToContain('is outside the application')
+            ->expectsOutputToContain('composer remove modules/linked')
             ->assertExitCode(1);
 
-        // Create a registry where reports lists shop in require-dev
+        $this->assertDirectoryExists($externalDirectory);
+        $composer->unused();
+    }
+
+    public function testRefusesModuleRequiredByAnotherModuleInRequireOrRequireDev(): void
+    {
         $files = new Filesystem;
-        $basePath = ParallelTesting::tempDir('ModuleRemoveDevDep');
-        $files->deleteDirectory($basePath);
-        $files->ensureDirectoryExists("{$basePath}/vendor/composer");
-        $files->ensureDirectoryExists("{$basePath}/modules/shop");
-        $files->ensureDirectoryExists("{$basePath}/modules/consumer");
-        $this->beforeApplicationDestroyed(static fn () => $files->deleteDirectory($basePath));
+        $basePath = $this->app->basePath();
+        $shopDir = "{$basePath}/modules/remove-dep-shop";
+        $billingDir = "{$basePath}/modules/remove-dep-billing";
+        $consumerDir = "{$basePath}/modules/remove-dep-consumer";
+        $files->deleteDirectory($shopDir);
+        $files->deleteDirectory($billingDir);
+        $files->deleteDirectory($consumerDir);
+        $files->ensureDirectoryExists($shopDir);
+        $files->ensureDirectoryExists($billingDir);
+        $files->ensureDirectoryExists($consumerDir);
+        $this->beforeApplicationDestroyed(static function () use ($files, $shopDir, $billingDir, $consumerDir): void {
+            $files->deleteDirectory($shopDir);
+            $files->deleteDirectory($billingDir);
+            $files->deleteDirectory($consumerDir);
+        });
 
         $shop = [
-            'name' => 'modules/shop',
+            'name' => 'modules/remove-dep-shop',
             'type' => Module::PACKAGE_TYPE,
             'version' => '1.0.0',
-            'autoload' => ['psr-4' => ['Modules\Shop\\' => 'src/']],
-            'install-path' => '../../modules/shop',
+            'autoload' => ['psr-4' => ['Modules\RemoveDepShop\\' => 'src/']],
+            'install-path' => $shopDir,
+            'dist' => ['type' => 'path'],
+        ];
+        $billing = [
+            'name' => 'modules/remove-dep-billing',
+            'type' => Module::PACKAGE_TYPE,
+            'version' => '1.0.0',
+            'require' => ['modules/remove-dep-shop' => '*'],
+            'autoload' => ['psr-4' => ['Modules\RemoveDepBilling\\' => 'src/']],
+            'install-path' => $billingDir,
             'dist' => ['type' => 'path'],
         ];
         $consumer = [
-            'name' => 'modules/consumer',
+            'name' => 'modules/remove-dep-consumer',
             'type' => Module::PACKAGE_TYPE,
             'version' => '1.0.0',
-            'require-dev' => ['modules/shop' => '*'],
-            'autoload' => ['psr-4' => ['Modules\Consumer\\' => 'src/']],
-            'install-path' => '../../modules/consumer',
+            'require-dev' => ['modules/remove-dep-shop' => '*'],
+            'autoload' => ['psr-4' => ['Modules\RemoveDepConsumer\\' => 'src/']],
+            'install-path' => $consumerDir,
             'dist' => ['type' => 'path'],
         ];
-        $files->put("{$basePath}/modules/shop/composer.json", json_encode($shop, JSON_THROW_ON_ERROR));
-        $files->put("{$basePath}/modules/consumer/composer.json", json_encode($consumer, JSON_THROW_ON_ERROR));
 
+        $composer = Double::for(Composer::class)->strict();
+        $this->app->instance('composer', $composer);
+
+        // Required via require
         $this->app->instance(ModuleRegistry::class, new ModuleRegistry([
-            'modules/shop' => ['version' => '1.0.0', 'module' => PackageManifest::moduleMetadata($shop)],
-            'modules/consumer' => ['version' => '1.0.0', 'module' => PackageManifest::moduleMetadata($consumer)],
+            'modules/remove-dep-shop' => ['version' => '1.0.0', 'module' => PackageManifest::moduleMetadata($shop)],
+            'modules/remove-dep-billing' => ['version' => '1.0.0', 'module' => PackageManifest::moduleMetadata($billing)],
         ], "{$basePath}/vendor"));
 
-        $this->artisan('module:remove', ['name' => 'shop', '--force' => true])
-            ->expectsOutputToContain('consumer')
+        $this->artisan('module:remove', ['name' => 'remove-dep-shop', '--force' => true])
+            ->expectsOutputToContain('remove-dep-billing')
+            ->assertExitCode(1);
+
+        // Required via require-dev
+        $this->app->instance(ModuleRegistry::class, new ModuleRegistry([
+            'modules/remove-dep-shop' => ['version' => '1.0.0', 'module' => PackageManifest::moduleMetadata($shop)],
+            'modules/remove-dep-consumer' => ['version' => '1.0.0', 'module' => PackageManifest::moduleMetadata($consumer)],
+        ], "{$basePath}/vendor"));
+
+        $this->artisan('module:remove', ['name' => 'remove-dep-shop', '--force' => true])
+            ->expectsOutputToContain('remove-dep-consumer')
             ->assertExitCode(1);
 
         $composer->unused();
@@ -106,7 +166,7 @@ class ModuleRemoveCommandTest extends TestCase
 
     public function testConfirmationCancelsWhenDeclined(): void
     {
-        $module = $this->createTemporaryModule();
+        $module = $this->createLocalModule();
         $composer = Double::for(Composer::class)->strict();
         $this->app->instance('composer', $composer);
 
@@ -124,7 +184,7 @@ class ModuleRemoveCommandTest extends TestCase
 
     public function testRunsComposerBeforeDeletingDirectoryAndHidesComposerOutputOnSuccess(): void
     {
-        $module = $this->createTemporaryModule();
+        $module = $this->createLocalModule();
         $directoryExistedDuringComposer = false;
 
         $composer = Double::for(Composer::class)->strict();
@@ -149,7 +209,7 @@ class ModuleRemoveCommandTest extends TestCase
 
     public function testKeepsDirectoryAndPrintsComposerOutputWhenComposerFails(): void
     {
-        $module = $this->createTemporaryModule();
+        $module = $this->createLocalModule();
 
         $composer = Double::for(Composer::class)->strict();
         $composer->expects('removePackages')
@@ -167,5 +227,55 @@ class ModuleRemoveCommandTest extends TestCase
             ->assertExitCode(1);
 
         $this->assertDirectoryExists($module->path());
+    }
+
+    public function testReturnsFailureWhenDeletingDirectoryFails(): void
+    {
+        $module = $this->createLocalModule();
+
+        $composer = Double::for(Composer::class)->strict();
+        $composer->expects('removePackages')
+            ->with([$module->package], false, Argument::type(Closure::class))
+            ->returns(true);
+        $this->app->instance('composer', $composer);
+
+        $files = Double::for(Filesystem::class)->strict();
+        $files->expects('deleteDirectory')->with($module->path())->returns(false);
+        $this->app->instance(Filesystem::class, $files);
+
+        $this->artisan('module:remove', ['name' => $module->name, '--force' => true])
+            ->expectsOutputToContain('could not be deleted')
+            ->assertExitCode(1);
+    }
+
+    /**
+     * Create a local module inside the application's base path and register it in the container.
+     */
+    protected function createLocalModule(string $name = 'remove-shop'): Module
+    {
+        $files = new Filesystem;
+        $directory = $this->app->basePath("modules/{$name}");
+        $files->deleteDirectory($directory);
+        $files->ensureDirectoryExists("{$directory}/src");
+        $this->beforeApplicationDestroyed(static fn () => $files->deleteDirectory($directory));
+
+        $namespace = 'Modules\\' . Str::studly($name) . '\\';
+        $package = [
+            'name' => "modules/{$name}",
+            'type' => Module::PACKAGE_TYPE,
+            'version' => '1.0.0',
+            'autoload' => ['psr-4' => [$namespace => 'src/']],
+            'install-path' => $directory,
+            'dist' => ['type' => 'path'],
+        ];
+        $files->put("{$directory}/composer.json", json_encode($package, JSON_THROW_ON_ERROR));
+
+        $registry = new ModuleRegistry([
+            $package['name'] => ['version' => '1.0.0', 'module' => PackageManifest::moduleMetadata($package)],
+        ], $this->app->basePath('vendor'));
+
+        $this->app->instance(ModuleRegistry::class, $registry);
+
+        return $registry->findOrFail($name);
     }
 }

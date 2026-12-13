@@ -13,6 +13,8 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use function Hypervel\Prompts\confirm;
 use function implode;
 use function in_array;
+use function realpath;
+use function str_starts_with;
 
 #[AsCommand(name: 'module:remove')]
 class ModuleRemoveCommand extends Command
@@ -46,6 +48,14 @@ class ModuleRemoveCommand extends Command
         if (! $module->local) {
             $this->components->error(
                 "Module [{$module->name}] is installed as a vendor package. Remove it with [composer remove {$module->package}]."
+            );
+
+            return self::FAILURE;
+        }
+
+        if (! str_starts_with($module->path(), realpath($this->hypervel->basePath()) . DIRECTORY_SEPARATOR)) {
+            $this->components->error(
+                "Module [{$module->name}] is outside the application at [{$module->path()}]. Remove it with [composer remove {$module->package}] and delete the directory yourself."
             );
 
             return self::FAILURE;
@@ -98,7 +108,13 @@ class ModuleRemoveCommand extends Command
             return self::FAILURE;
         }
 
-        $files->deleteDirectory($module->path());
+        if (! $files->deleteDirectory($module->path())) {
+            $this->components->error(
+                "Module [{$module->name}] was removed from Composer, but its directory [{$module->path()}] could not be deleted. Delete it manually."
+            );
+
+            return self::FAILURE;
+        }
 
         $this->components->info("Module [{$module->name}] removed successfully.");
 
