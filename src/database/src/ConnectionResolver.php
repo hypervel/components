@@ -182,19 +182,13 @@ class ConnectionResolver implements ConnectionResolverInterface
                 $this->nonCoroutineConnections[$connectionOwnerName] = $owner;
             }
         } catch (Throwable $exception) {
-            if ($context instanceof ArrayObject) {
-                unset($context[$contextKey]);
-            } else {
+            if ($connection instanceof Connection && CoroutineContext::get($contextKey) === $connection) {
                 CoroutineContext::forget($contextKey);
             }
 
-            if ($leaseState !== null) {
-                unset($leaseState->leases[$connectionOwnerName]);
-            }
-
-            unset($this->nonCoroutineConnections[$connectionOwnerName]);
-
-            $this->discardFailedConnection($owner ?? $pooledConnection, $exception);
+            $failedOwner = $owner ?? $pooledConnection;
+            $this->forgetLease($connectionOwnerName, $failedOwner);
+            $this->discardFailedConnection($failedOwner, $exception);
 
             throw $exception;
         }
@@ -325,6 +319,10 @@ class ConnectionResolver implements ConnectionResolverInterface
      */
     public function releaseConnections(): void
     {
+        if (Coroutine::inCoroutine()) {
+            return;
+        }
+
         $this->terminateConnections(
             static function (ConnectionLease|PooledConnection $connection): void {
                 $connection->release();
@@ -415,6 +413,26 @@ class ConnectionResolver implements ConnectionResolverInterface
     }
 
     /**
+     * Remove a lease from the current execution's lease state when it still matches the given owner.
+     */
+    private function forgetLease(string $name, ConnectionLease|PooledConnection $owner): void
+    {
+        if (! $owner instanceof ConnectionLease) {
+            return;
+        }
+
+        $leaseState = CoroutineContext::get(ConnectionLeaseState::CONTEXT_KEY);
+
+        if ($leaseState instanceof ConnectionLeaseState && ($leaseState->leases[$name] ?? null) === $owner) {
+            unset($leaseState->leases[$name]);
+
+            if ($leaseState->leases === []) {
+                CoroutineContext::forget(ConnectionLeaseState::CONTEXT_KEY);
+            }
+        }
+    }
+
+    /**
      * Detach and terminate retained non-coroutine connections.
      */
     protected function terminateConnections(Closure $terminate): void
@@ -432,10 +450,10 @@ class ConnectionResolver implements ConnectionResolverInterface
                     $exception = Coroutine::preferCancellation($exception, $throwable);
                 } finally {
                     CoroutineContext::forget($this->getContextKey($name));
+                    $this->forgetLease($name, $connection);
                 }
             }
         } finally {
-            CoroutineContext::forget(ConnectionLeaseState::CONTEXT_KEY);
             CoroutineContext::forget(self::DEFAULT_CONNECTION_CONTEXT_KEY);
         }
 

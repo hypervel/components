@@ -832,6 +832,235 @@ class ConnectionResolverTest extends TestCase
         $inCoroutine ? run($exercise) : $exercise();
     }
 
+    public function testReleaseConnectionsInsideCoroutineLeavesNonCoroutineAndCoroutineOwnersIntact(): void
+    {
+        $poolManager = Double::for(PoolManager::class)->strict();
+        $pool = Double::for(DatabasePool::class)->strict();
+        $outerWrapper = Double::for(PooledConnection::class)->strict();
+        $coroutineWrapper = Double::for(PooledConnection::class)->strict();
+        $outerConnection = Double::for(Connection::class)->strict();
+        $coroutineConnection = Double::for(Connection::class)->strict();
+        $outerLease = Double::for(ConnectionLease::class)->strict();
+        $coroutineLease = Double::for(ConnectionLease::class)->strict();
+        $connectionProperty = new ReflectionProperty(ConnectionLease::class, 'connection');
+        $connectionProperty->setValue($outerLease, $outerConnection);
+        $connectionProperty->setValue($coroutineLease, $coroutineConnection);
+
+        $outerReleased = false;
+
+        $poolManager->expects('pool')->times(2)->with('mysql')->returns($pool);
+        $poolManager->allows('existing')->with('mysql')->returns($pool);
+        $pool->allows('getSharedInMemorySqlitePdo')->returns(null);
+        $pool->expects('borrow')->times(2)->returns($outerWrapper, $coroutineWrapper);
+        $outerWrapper->allows('usesSessionLeases')->returns(true);
+        $outerWrapper->expects('newLease')->times(1)->returns($outerLease);
+        $outerWrapper->expects('dispatchConnectionEstablishedEvent')->times(1);
+        $outerWrapper->expects('recordDateFormat')->times(1);
+        $outerLease->expects('releaseIfIdle')->never();
+        $outerLease->expects('release')->times(1)->resolves(function () use (&$outerReleased): void {
+            $outerReleased = true;
+        });
+
+        $coroutineWrapper->allows('usesSessionLeases')->returns(true);
+        $coroutineWrapper->expects('newLease')->times(1)->returns($coroutineLease);
+        $coroutineWrapper->expects('dispatchConnectionEstablishedEvent')->times(1);
+        $coroutineWrapper->expects('recordDateFormat')->times(1);
+        $coroutineLease->expects('releaseIfIdle')->times(1);
+        $coroutineLease->expects('release')->times(1);
+
+        $resolver = $this->makeResolver('mysql', $poolManager);
+
+        $this->assertSame($outerConnection, $resolver->connection('mysql'));
+
+        run(function () use ($resolver, $coroutineConnection, &$outerReleased): void {
+            $resolver->setDefaultConnection('reporting');
+            $this->assertSame($coroutineConnection, $resolver->connection('mysql'));
+
+            $resolver->releaseConnections();
+
+            $this->assertFalse($outerReleased);
+            $this->assertSame($coroutineConnection, $resolver->getHeldConnection('mysql'));
+            $this->assertSame('reporting', $resolver->getDefaultConnection());
+
+            ConnectionResolver::releaseIdleConnections();
+        });
+
+        $this->assertFalse($outerReleased);
+        $this->assertSame($outerConnection, $resolver->getHeldConnection('mysql'));
+
+        $resolver->releaseConnections();
+
+        $this->assertTrue($outerReleased);
+        $this->assertNull($resolver->getHeldConnection('mysql'));
+    }
+
+    public function testTerminalReleaseKeepsLeaseStateForConnectionsResolvedDuringRelease(): void
+    {
+        $poolManager = Double::for(PoolManager::class)->strict();
+        $primaryPool = Double::for(DatabasePool::class)->strict();
+        $auditPool = Double::for(DatabasePool::class)->strict();
+        $primaryWrapper = Double::for(PooledConnection::class)->strict();
+        $auditWrapper = Double::for(PooledConnection::class)->strict();
+        $primaryConnection = Double::for(Connection::class)->strict();
+        $auditConnection = Double::for(Connection::class)->strict();
+        $primaryLease = Double::for(ConnectionLease::class)->strict();
+        $auditLease = Double::for(ConnectionLease::class)->strict();
+        $connectionProperty = new ReflectionProperty(ConnectionLease::class, 'connection');
+        $connectionProperty->setValue($primaryLease, $primaryConnection);
+        $connectionProperty->setValue($auditLease, $auditConnection);
+
+        $resolver = $this->makeResolver('mysql', $poolManager);
+
+        $poolManager->expects('pool')->with('mysql')->returns($primaryPool);
+        $poolManager->expects('pool')->with('audit')->returns($auditPool);
+        $poolManager->allows('existing')->with('mysql')->returns($primaryPool);
+        $poolManager->allows('existing')->with('audit')->returns($auditPool);
+        $primaryPool->allows('getSharedInMemorySqlitePdo')->returns(null);
+        $auditPool->allows('getSharedInMemorySqlitePdo')->returns(null);
+        $primaryPool->expects('borrow')->times(1)->returns($primaryWrapper);
+        $auditPool->expects('borrow')->times(1)->returns($auditWrapper);
+
+        $primaryWrapper->allows('usesSessionLeases')->returns(true);
+        $primaryWrapper->expects('newLease')->times(1)->returns($primaryLease);
+        $primaryWrapper->expects('dispatchConnectionEstablishedEvent')->times(1);
+        $primaryWrapper->expects('recordDateFormat')->times(1);
+        $primaryLease->expects('releaseIfIdle')->never();
+        $primaryLease->expects('release')->times(1)->resolves(function () use ($resolver, $auditConnection): void {
+            $this->assertSame($auditConnection, $resolver->connection('audit'));
+        });
+
+        $auditWrapper->allows('usesSessionLeases')->returns(true);
+        $auditWrapper->expects('newLease')->times(1)->returns($auditLease);
+        $auditWrapper->expects('dispatchConnectionEstablishedEvent')->times(1);
+        $auditWrapper->expects('recordDateFormat')->times(1);
+        $auditLease->expects('releaseIfIdle')->times(1);
+        $auditLease->expects('release')->times(1);
+
+        $this->assertSame($primaryConnection, $resolver->connection('mysql'));
+
+        $resolver->releaseConnections();
+
+        $this->assertNull($resolver->getHeldConnection('mysql'));
+        $this->assertSame($auditConnection, $resolver->getHeldConnection('audit'));
+
+        ConnectionResolver::releaseIdleConnections();
+
+        $resolver->releaseConnections();
+
+        $this->assertNull($resolver->getHeldConnection('audit'));
+        $this->assertFalse(CoroutineContext::has(ConnectionLeaseState::CONTEXT_KEY));
+    }
+
+    public function testFailedCoroutineBorrowPreservesSameNameNonCoroutineOwner(): void
+    {
+        $exception = new RuntimeException('Coroutine connection retrieval failed.');
+        $poolManager = Double::for(PoolManager::class)->strict();
+        $pool = Double::for(DatabasePool::class)->strict();
+        $outerWrapper = Double::for(PooledConnection::class)->strict();
+        $failedWrapper = Double::for(PooledConnection::class)->strict();
+        $outerConnection = Double::for(Connection::class)->strict();
+
+        $poolManager->expects('pool')->times(2)->with('mysql')->returns($pool);
+        $poolManager->allows('existing')->with('mysql')->returns($pool);
+        $pool->allows('getSharedInMemorySqlitePdo')->returns(null);
+        $pool->expects('borrow')->times(2)->returns($outerWrapper, $failedWrapper);
+
+        $outerWrapper->allows('usesSessionLeases')->returns(false);
+        $outerWrapper->expects('getConnection')->times(1)->returns($outerConnection);
+        $outerWrapper->expects('dispatchConnectionEstablishedEvent')->times(1);
+        $outerWrapper->expects('recordDateFormat')->times(1);
+        $outerWrapper->expects('release')->times(1);
+
+        $failedWrapper->allows('usesSessionLeases')->returns(false);
+        $failedWrapper->expects('getConnection')->times(1)->throws($exception);
+        $failedWrapper->expects('discard')->times(1);
+        $failedWrapper->expects('release')->never();
+
+        $resolver = $this->makeResolver('mysql', $poolManager);
+
+        $this->assertSame($outerConnection, $resolver->connection('mysql'));
+
+        $caught = null;
+
+        run(function () use ($resolver, &$caught): void {
+            try {
+                $resolver->connection('mysql');
+            } catch (RuntimeException $throwable) {
+                $caught = $throwable;
+            }
+
+            $this->assertNull($resolver->getHeldConnection('mysql'));
+        });
+
+        $this->assertSame($exception, $caught);
+        $this->assertSame($outerConnection, $resolver->getHeldConnection('mysql'));
+
+        $resolver->releaseConnections();
+
+        $this->assertNull($resolver->getHeldConnection('mysql'));
+    }
+
+    public function testNonCoroutineListenerFailureRemovesFailedLeaseWhileKeepingOtherLeases(): void
+    {
+        $exception = new RuntimeException('Connection listener failed.');
+        $poolManager = Double::for(PoolManager::class)->strict();
+        $primaryPool = Double::for(DatabasePool::class)->strict();
+        $reportingPool = Double::for(DatabasePool::class)->strict();
+        $primaryWrapper = Double::for(PooledConnection::class)->strict();
+        $failedWrapper = Double::for(PooledConnection::class)->strict();
+        $primaryConnection = Double::for(Connection::class)->strict();
+        $failedConnection = Double::for(Connection::class)->strict();
+        $primaryLease = Double::for(ConnectionLease::class)->strict();
+        $failedLease = Double::for(ConnectionLease::class)->strict();
+        $connectionProperty = new ReflectionProperty(ConnectionLease::class, 'connection');
+        $connectionProperty->setValue($primaryLease, $primaryConnection);
+        $connectionProperty->setValue($failedLease, $failedConnection);
+
+        $poolManager->expects('pool')->with('mysql')->returns($primaryPool);
+        $poolManager->expects('pool')->with('reporting')->returns($reportingPool);
+        $poolManager->allows('existing')->with('mysql')->returns($primaryPool);
+        $poolManager->allows('existing')->with('reporting')->returns($reportingPool);
+        $primaryPool->allows('getSharedInMemorySqlitePdo')->returns(null);
+        $reportingPool->allows('getSharedInMemorySqlitePdo')->returns(null);
+        $primaryPool->expects('borrow')->times(1)->returns($primaryWrapper);
+        $reportingPool->expects('borrow')->times(1)->returns($failedWrapper);
+
+        $primaryWrapper->allows('usesSessionLeases')->returns(true);
+        $primaryWrapper->expects('newLease')->times(1)->returns($primaryLease);
+        $primaryWrapper->expects('dispatchConnectionEstablishedEvent')->times(1);
+        $primaryWrapper->expects('recordDateFormat')->times(1);
+        $primaryLease->expects('releaseIfIdle')->times(1);
+        $primaryLease->expects('release')->times(1);
+
+        $failedWrapper->allows('usesSessionLeases')->returns(true);
+        $failedWrapper->expects('newLease')->times(1)->returns($failedLease);
+        $failedWrapper->expects('dispatchConnectionEstablishedEvent')->times(1)->throws($exception);
+        $failedLease->expects('discard')->times(1);
+        $failedLease->expects('release')->never();
+        $failedLease->expects('releaseIfIdle')->never();
+
+        $resolver = $this->makeResolver('mysql', $poolManager);
+
+        $this->assertSame($primaryConnection, $resolver->connection('mysql'));
+
+        try {
+            $resolver->connection('reporting');
+            $this->fail('Expected the connection listener failure to propagate.');
+        } catch (RuntimeException $throwable) {
+            $this->assertSame($exception, $throwable);
+        }
+
+        $this->assertNull($resolver->getHeldConnection('reporting'));
+        $this->assertSame($primaryConnection, $resolver->getHeldConnection('mysql'));
+
+        ConnectionResolver::releaseIdleConnections();
+
+        $resolver->releaseConnections();
+
+        $this->assertNull($resolver->getHeldConnection('mysql'));
+        $this->assertFalse(CoroutineContext::has(ConnectionLeaseState::CONTEXT_KEY));
+    }
+
     protected function makeResolver(
         string $configuredDefault,
         ?PoolManager $poolManager = null,
