@@ -314,7 +314,7 @@ Why disabled modules are left out: nothing reads their config, and a test run wi
 | `routes/channels.php` | `require` in an application `booted` callback, as `withBroadcasting()` does |
 | `routes/web.php`, `routes/api.php` | step 5 |
 
-Blade registrations go through `callAfterResolving()` like `loadViewComponentsAs()`. The console kernel reads enabled modules' command directories and console route files in `discoverCommands()` before `$this->commandPaths` and `$this->commandRoutePaths`, so application commands override module commands of the same name.
+Blade registrations go through `callAfterResolving()` like `loadViewComponentsAs()`. Once the application has booted, the console kernel reads enabled modules' command directories and console route files in `discoverCommands()` before `$this->commandPaths` and `$this->commandRoutePaths`, so application commands override module commands of the same name.
 
 The first four rows are a module's resources. One public method, `registerResources(Module $module)`, registers them; `boot()` calls it for each enabled module and `hypervel/phpstan` calls it for the others (step 12). It is marked `#[BootOnly]`, with a docblock saying that it registers on the worker-shared view, Blade, translator and migrator services.
 
@@ -434,7 +434,7 @@ How, in `src/testing/src/Console`:
 - `test --module=blog` (`-M blog`) appends the module's `tests` directory as the path argument. It takes one module, because ParaTest accepts one path. `--filter` narrows the run to one test.
 - `--without-unrelated-modules` (only valid with `--module`) sets `MODULES_DISABLED` in the test process environment to every module except the selected one, the modules in its `requires` and `devRequires`, and everything those require (`ModuleRegistry::dependenciesOf()`). The whole run uses one module set, so the per-process test caches stay valid.
 - `--without-unrelated-modules` fails when configuration, routes or events are cached. The test process would read the cached state, ignore `MODULES_DISABLED` for those layers and run with unrelated modules' config, routes or listeners still active while reporting a pass.
-- `TestCommand` (application) defines the two options and adds the path and the environment value. `TestCommandBase` overrides `option()` on `ArgvInput` to read raw tokens via the option definition so options placed after unknown PHPUnit flags (such as `--filter`) still bind, adds `--module` and `-M` to the value options and `--without-unrelated-modules` to the exact options that `filterForwardedArguments()` strips for both PHPUnit and ParaTest, and extends its attached-shortcut handling (`-cfile`) to `-M`. Testbench's `package:test` does not get the options.
+- `TestCommand` (application) defines the two options and adds the path and the environment value. `TestCommandBase::run()` wraps `ArgvInput` in a `TolerantArgvInput` subclass whose `parseToken()` skips unrecognized PHPUnit options and extra arguments instead of stopping option parsing at the first one, adds `--module` and `-M` to the value options and `--without-unrelated-modules` to the exact options that `filterForwardedArguments()` strips for both PHPUnit and ParaTest, and extends its attached-shortcut handling (`-cfile`) to `-M`. Testbench's `package:test` does not get the options.
 - CI runs one such job per module; the docs show the matrix built from `module:list --json`.
 
 ### 11. Tinker, watcher, Inertia, Wayfinder, Doctor

@@ -468,7 +468,7 @@ Because a module is already a `"type": "hypervel-module"` Composer package and H
 
 1. Move the module's directory to its own repository.
 2. Delete the `"version"` field from the module's `composer.json` so tags control package versions.
-3. Move the `Tests\\` PSR-4 mapping from `autoload` to `autoload-dev`.
+3. Move the module's test PSR-4 mapping (for example, `Modules\\Blog\\Tests\\`) from `autoload` to `autoload-dev`.
 4. Switch the module's test base class to `Hypervel\Testbench\TestCase` and enable package discovery in your test case (`protected bool $enablesPackageDiscoveries = true;` or `use WithWorkbench;`).
 
 Testbench detects `"type": "hypervel-module"` on the root package under test, wires its config, views, translations, migrations, commands, routes, and listeners automatically, and keeps `hypervel/phpstan` boundary checks working in package mode.
