@@ -376,40 +376,41 @@ class ReverbServiceProvider extends ServiceProvider
     /**
      * Register the graceful shutdown handler for worker exit.
      *
-     * Runs during onWorkerExit while the event loop is still active, so
-     * coroutine-dependent operations (Redis pub/sub for scaling, webhook
-     * dispatch) still work. This fires before WORKER_EXIT is resumed,
-     * meaning periodic timers and the Redis subscriber are still running
-     * — the drain does not conflict with them.
+     * Swoole invokes onWorkerExit outside a coroutine while the event loop is
+     * still active. Mark webhooks as draining synchronously, then hand the
+     * ordered cleanup phases to a coroutine so channel-backed connection
+     * lifecycles and Redis operations can suspend cleanly.
      */
     protected function registerShutdownHandler(): void
     {
         $events = $this->app->make('events');
 
-        $events->listen(OnWorkerExit::class, function (OnWorkerExit $event) {
+        $events->listen(OnWorkerExit::class, function (OnWorkerExit $event): void {
             if ($event->server->taskworker) {
                 return;
             }
 
             $this->app->make(DeferredWebhookManager::class)->setDraining(true);
 
-            try {
-                $this->drainConnections();
-            } catch (Throwable $throwable) {
-                $this->reportShutdownFailure($throwable);
-            }
+            Coroutine::create(function (): void {
+                try {
+                    $this->drainConnections();
+                } catch (Throwable $throwable) {
+                    $this->reportShutdownFailure($throwable);
+                }
 
-            try {
-                $this->disconnectScalingSubscriber();
-            } catch (Throwable $throwable) {
-                $this->reportShutdownFailure($throwable);
-            }
+                try {
+                    $this->disconnectScalingSubscriber();
+                } catch (Throwable $throwable) {
+                    $this->reportShutdownFailure($throwable);
+                }
 
-            try {
-                $this->scheduleWebhookFlushes();
-            } catch (Throwable $throwable) {
-                $this->reportShutdownFailure($throwable);
-            }
+                try {
+                    $this->scheduleWebhookFlushes();
+                } catch (Throwable $throwable) {
+                    $this->reportShutdownFailure($throwable);
+                }
+            });
         });
     }
 
