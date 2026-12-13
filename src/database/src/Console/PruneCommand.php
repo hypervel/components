@@ -132,9 +132,7 @@ class PruneCommand extends Command
 
         return (new Collection(Finder::create()->in($this->getPath())->files()->name('*.php')))
             ->map(function ($model) use ($modules) {
-                $namespace = $this->hypervel->getNamespace();
-
-                return $modules->classFromFile($model->getRealPath()) ?? $namespace . str_replace(
+                return $modules->classFromFile($model->getRealPath()) ?? $this->hypervel->getNamespace() . str_replace(
                     ['/', '.php'],
                     ['\\', ''],
                     Str::after($model->getRealPath(), realpath(app_path()) . DIRECTORY_SEPARATOR)

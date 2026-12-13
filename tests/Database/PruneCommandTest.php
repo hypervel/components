@@ -221,8 +221,17 @@ class PruneCommandTest extends TestCase
 
     public function testModuleModelsArePrunedWhenTheApplicationHasNoModelsDirectory(): void
     {
-        Application::getInstance()->useAppPath(__DIR__ . '/Fixtures/Pruning/Models');
-        Application::getInstance()->instance(ModuleRegistry::class, ModuleFixtures::registry());
+        $app = Application::getInstance();
+
+        // Forget the namespace so the command fails if it asks for one while every model is in a module.
+        Closure::bind(
+            fn () => $this->namespace = null,
+            $app,
+            Application::class,
+        )();
+
+        $app->useAppPath(__DIR__ . '/Fixtures/Pruning/Models');
+        $app->instance(ModuleRegistry::class, ModuleFixtures::registry());
         $this->createModulePruningTables();
 
         $output = $this->artisan([])->fetch();
