@@ -4198,6 +4198,7 @@ class DatabaseEloquentModelTest extends TestCase
         $reflection->setStaticPropertyValue('getAttributeMutatorCache', [ModelStub::class => ['foo' => true]]);
         $reflection->setStaticPropertyValue('setAttributeMutatorCache', [ModelStub::class => ['foo' => true]]);
         $reflection->setStaticPropertyValue('attributeMethodNames', [ModelStub::class => ['foo' => ['studly' => 'Foo', 'camel' => 'foo']]]);
+        $reflection->setStaticPropertyValue('declaredCasts', [ModelStub::class => ['foo' => 'string']]);
         $reflection->setStaticPropertyValue('casterCache', [ModelStub::class => ['foo' => new stdClass]]);
         $reflection->setStaticPropertyValue('castTypeCache', ['foo' => 'bar']);
 
@@ -4235,6 +4236,7 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertSame([], $reflection->getStaticPropertyValue('getAttributeMutatorCache'));
         $this->assertSame([], $reflection->getStaticPropertyValue('setAttributeMutatorCache'));
         $this->assertSame([], $reflection->getStaticPropertyValue('attributeMethodNames'));
+        $this->assertSame([], $reflection->getStaticPropertyValue('declaredCasts'));
         $this->assertSame([], $reflection->getStaticPropertyValue('casterCache'));
         $this->assertSame([], $reflection->getStaticPropertyValue('castTypeCache'));
         $this->assertNull(Model::$encrypter);

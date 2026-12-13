@@ -789,3 +789,25 @@ Compared with `5f9042dc2` on PHP 8.5.13 with CLI OPcache on and JIT off. Each fi
 | `request-chirp` | 380.2 | 376.1 | 377.5–393.1 / 372.2–388.1 |
 
 The lookup probe cleared both type caches for each call. Lowercasing the class name added 80 bytes of temporary heap and 49 ns once per spelling. The first-read probes cloned a `CastInstantChirp` with the worker cache warm. The override changed a different field and delegated `tags` and `rating` to the parent. Peak heap was unchanged on those reads and the HTTP requests.
+
+## Runtime cast arguments
+
+A worker used to keep a cast string and caster for every distinct set of runtime arguments. It now reuses model declarations, exact primitive names and loaded classes under their canonical names. It resolves other casters on demand.
+
+After warmup, a loop created 20,000 models, each with a different argument to `ParameterizedCaster` supplied through `mergeCasts()`. It read the attribute and released the model each time. After garbage collection the worker retained **12,957,800 bytes before and 3,048 bytes after**. The latter stayed flat from 5,000 through 20,000 models. Repeating one argument retained 3,080 bytes on both revisions.
+
+Compared with `8e6c25154` using the PHP settings and seven-run method above. Times are in microseconds. The single-model cases read a one-element `AsEnumCollection` on a fresh clone or repeatedly on the same model. The batch cases used `withCasts()`, hydrated 100 rows and read the collection on each, excluding database time.
+
+| Operation | Before | After | Range before / after |
+| --- | ---: | ---: | --- |
+| Declared on the model, first read | 5.69 | 5.63 | 5.45–5.93 / 5.49–5.79 |
+| Declared on the model, repeat read | 3.49 | 3.36 | 3.31–3.55 / 3.32–3.53 |
+| Added with `mergeCasts()`, first read | 5.69 | 6.49 | 5.65–6.03 / 6.33–6.60 |
+| Added with `mergeCasts()`, repeat read | 3.53 | 4.74 | 3.42–3.60 / 4.61–4.86 |
+| 100 rows, `AsCollection` without arguments | 423.4 | 419.4 | 412.9–441.0 / 408.2–429.0 |
+| 100 rows, `AsEnumCollection` with an enum argument | 628.6 | 703.0 | 606.6–637.7 / 682.0–737.1 |
+| `model-new` | 0.217 | 0.214 | 0.215–0.221 / 0.214–0.222 |
+| `request-chirps-page` | 764.5 | 767.3 | 744.5–827.0 / 757.9–771.6 |
+| `request-chirp` | 387.7 | 387.7 | 383.6–394.9 / 381.1–413.4 |
+
+Peak heap rose by 312 bytes in the three cases with runtime arguments and stayed level elsewhere in the table. In a separate comparison, caching only declarations took 527 µs for 100 rows with `AsCollection`. Reusing loaded class names too took 420 µs.

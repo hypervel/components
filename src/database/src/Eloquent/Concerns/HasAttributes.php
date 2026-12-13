@@ -59,6 +59,7 @@ use LogicException;
 use ReflectionClass;
 use ReflectionMethod;
 use ReflectionNamedType;
+use ReflectionProperty;
 use RuntimeException;
 use SensitiveParameter;
 use Stringable;
@@ -362,6 +363,13 @@ trait HasAttributes
     protected static array $attributeMethodNames = [];
 
     /**
+     * The normalized casts declared by each model class.
+     *
+     * @var array<class-string, array<string, string>>
+     */
+    protected static array $declaredCasts = [];
+
+    /**
      * The cache of the resolved custom caster class instances.
      *
      * @var array<class-string, array<string, object>>
@@ -497,9 +505,13 @@ trait HasAttributes
             return;
         }
 
-        $this->casts = $this->ensureCastsAreStringValues(
-            array_merge($this->casts, $this->casts()),
-        );
+        $propertyCasts = $this->casts;
+        $methodCasts = $this->casts();
+        $casts = array_merge($propertyCasts, $methodCasts);
+        $normalized = $this->ensureCastsAreStringValues($casts);
+        $this->casts = $normalized;
+
+        static::$declaredCasts[static::class] ??= self::declaredCastTypes($casts, $methodCasts, $normalized);
 
         /** @var null|string $dateFormat */
         $dateFormat = static::resolveClassAttribute(DateFormat::class, 'format');
@@ -512,6 +524,33 @@ trait HasAttributes
         $this->mergeAppends(static::resolveClassAttribute(Appends::class, 'columns') ?? []);
 
         $this->flushCastCaches();
+    }
+
+    /**
+     * Identify the casts that can be shared without retaining runtime arguments.
+     */
+    private static function declaredCastTypes(array $casts, array $methodCasts, array $normalized): array
+    {
+        if ($casts === [] || ! static::inheritsModelMethods(['ensureCastsAreStringValues'])) {
+            return [];
+        }
+
+        // A constructor or trait initializer may have already changed the casts property.
+        // Compare before normalization so a Stringable declaration is converted only once.
+        $defaults = (new ReflectionProperty(static::class, 'casts'))->getDefaultValue() ?? [];
+        $declared = array_merge($defaults, $methodCasts);
+
+        if ($casts === $declared) {
+            return $normalized;
+        }
+
+        foreach ($casts as $key => $cast) {
+            if (($declared[$key] ?? null) !== $cast) {
+                unset($normalized[$key]);
+            }
+        }
+
+        return $normalized;
     }
 
     /**
@@ -1807,7 +1846,20 @@ trait HasAttributes
             $this->ensureValidDecimalScale($castType, $key);
         }
 
-        return $this->castMetadataCache['castType'][$key] = static::$castTypeCache[$castType] = $convertedCastType;
+        if (self::canShareCast($key, $castType) || in_array($castType, static::$primitiveCastTypes, true)) {
+            static::$castTypeCache[$castType] = $convertedCastType;
+        }
+
+        return $this->castMetadataCache['castType'][$key] = $convertedCastType;
+    }
+
+    /**
+     * Limit worker caches to declarations and one spelling per loaded class.
+     */
+    private static function canShareCast(string $key, string $castType): bool
+    {
+        return (static::$declaredCasts[static::class][$key] ?? null) === $castType
+            || (class_exists($castType, false) && (new ReflectionClass($castType))->name === $castType);
     }
 
     /**
@@ -2781,11 +2833,13 @@ trait HasAttributes
             $castClass = $castClass::castUsing($arguments);
         }
 
-        if (is_object($castClass)) {
-            return static::$casterCache[static::class][$castType] = $castClass;
+        $caster = is_object($castClass) ? $castClass : new $castClass(...$arguments);
+
+        if (self::canShareCast($key, $castType)) {
+            static::$casterCache[static::class][$castType] = $caster;
         }
 
-        return static::$casterCache[static::class][$castType] = new $castClass(...$arguments);
+        return $caster;
     }
 
     /**

@@ -3703,6 +3703,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$defaultDirtyChecks = [];
         static::$defaultChangeSync = [];
         static::$serializationPlans = [];
+        static::$declaredCasts = [];
         static::$casterCache = [];
         static::$castTypeCache = [];
         static::$encrypter = null;
