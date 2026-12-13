@@ -27,11 +27,10 @@ use PHPUnit\TextUI\Configuration\Registry as ConfigurationRegistry;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use ReflectionMethod;
-use ReflectionProperty;
 use RuntimeException;
 use Symfony\Component\Console\Application as ConsoleApplication;
-use Symfony\Component\Console\Exception\ExceptionInterface;
 use Symfony\Component\Console\Input\ArgvInput;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Tester\CommandTester;
 use Throwable;
 
@@ -983,6 +982,15 @@ PHP
         // Without --without-unrelated-modules, MODULES_DISABLED is not injected.
         $plainCommand = $this->makeBoundTestCommand(['--module=billing']);
         $this->assertArrayNotHasKey('MODULES_DISABLED', $plainCommand->phpunitEnvironmentVariablesPublic());
+
+        // Negatable flags follow the last occurrence, even around unknown PHPUnit flags.
+        foreach ([['--ansi', '--no-ansi'], ['--ansi', '--filter=InvoiceTest', '--no-ansi']] as $colorArguments) {
+            $colorCommand = $this->makeBoundTestCommand($colorArguments);
+            $this->assertFalse($colorCommand->option('ansi'));
+            $this->assertTrue($colorCommand->option('no-ansi'));
+            $this->assertContains('--colors=never', $colorCommand->phpunitArgumentsPublic($colorArguments));
+            $this->assertNotContains('--colors=always', $colorCommand->phpunitArgumentsPublic($colorArguments));
+        }
     }
 
     #[Test]
@@ -1075,18 +1083,8 @@ PHP
 
         $application = new HypervelConsoleApplication($this->app, $this->app->make('events'), 'testing');
         $application->addCommand($command);
-        $command->mergeApplicationDefinition();
 
-        $input = new ArgvInput(['artisan', 'test', ...$arguments]);
-
-        try {
-            $input->bind($command->getDefinition());
-        } catch (ExceptionInterface) {
-            // TestCommand calls ignoreValidationErrors() so PHPUnit-owned options pass through.
-        }
-
-        $property = new ReflectionProperty($command, 'input');
-        $property->setValue($command, $input);
+        $command->run(new ArgvInput(['artisan', 'test', ...$arguments]), new BufferedOutput);
 
         return $command;
     }
@@ -1406,6 +1404,15 @@ class TestCommandFailureCoverage extends Coverage
 
 class BoundTestCommandHarness extends TestCommand
 {
+    /**
+     * Skip invoking PHPUnit so tests can inspect the bound input and generated arguments.
+     */
+    #[Override]
+    public function handle(): int
+    {
+        return self::SUCCESS;
+    }
+
     /**
      * Expose PHPUnit arguments using the real bound input.
      *

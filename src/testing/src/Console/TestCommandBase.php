@@ -23,6 +23,8 @@ use RuntimeException;
 use SebastianBergmann\Environment\Console;
 use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Input\InputDefinition;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\Process;
 use Throwable;
@@ -32,7 +34,6 @@ use function array_slice;
 use function bin2hex;
 use function class_exists;
 use function dirname;
-use function explode;
 use function getmypid;
 use function glob;
 use function Hypervel\Filesystem\glob_quote;
@@ -81,40 +82,19 @@ abstract class TestCommandBase extends Command
     }
 
     /**
-     * Get the value of a command option.
-     *
-     * Symfony's ArgvInput stops binding options at the first unknown PHPUnit flag
-     * when validation errors are ignored, so fall back to raw tokens for ArgvInput.
+     * Run the console command.
      */
     #[Override]
-    public function option(?string $key = null): mixed
+    public function run(InputInterface $input, OutputInterface $output): int
     {
-        $value = parent::option($key);
+        if ($input instanceof ArgvInput) {
+            $tolerant = new TolerantArgvInput(['artisan', ...$input->getRawTokens()]);
+            $tolerant->setInteractive($input->isInteractive());
 
-        if ($key === null || ! $this->input instanceof ArgvInput) {
-            return $value;
+            $input = $tolerant;
         }
 
-        if ($this->getDefinition()->hasNegation($key)) {
-            return $value ?? ($this->input->hasParameterOption("--{$key}", true) ?: null);
-        }
-
-        $option = $this->getDefinition()->getOption($key);
-        $names = ["--{$option->getName()}"];
-
-        if (($shortcut = $option->getShortcut()) !== null) {
-            foreach (explode('|', $shortcut) as $short) {
-                $names[] = "-{$short}";
-            }
-        }
-
-        if ($option->acceptValue()) {
-            return $value !== $option->getDefault()
-                ? $value
-                : $this->input->getParameterOption($names, $option->getDefault(), true);
-        }
-
-        return (bool) $value || $this->input->hasParameterOption($names, true);
+        return parent::run($input, $output);
     }
 
     /**
