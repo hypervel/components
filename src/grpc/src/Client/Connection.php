@@ -14,6 +14,8 @@ use Hypervel\Database\ConnectionResolver;
 use Hypervel\Engine\Channel;
 use Hypervel\Engine\Coroutine;
 use Hypervel\Engine\Exceptions\CoroutineCreateException;
+use Hypervel\Engine\Exceptions\Http2StreamException;
+use Hypervel\Engine\Exceptions\Http2StreamFailure;
 use Hypervel\Grpc\Exceptions\ConnectionException;
 use Hypervel\Grpc\Exceptions\ProtocolException;
 use Hypervel\Grpc\Exceptions\RpcException;
@@ -26,6 +28,7 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function array_keys;
+use function assert;
 use function min;
 
 /**
@@ -57,7 +60,15 @@ final class Connection
     // Swoole coroutines switch cooperatively, so each control-transfer boundary rechecks this flag.
     private bool $closed = false;
 
+    private bool $closedAfterRetirement = false;
+
     private bool $retirementNotified = false;
+
+    private int $nativeWriteEpoch = 0;
+
+    private bool $nativeWriteInFlight = false;
+
+    private ?ConnectionException $disconnectFailure = null;
 
     /** @var null|Closure(self): void */
     private ?Closure $onRetired;
@@ -82,35 +93,70 @@ final class Connection
 
     /**
      * Start one HTTP/2 stream and route its response asynchronously.
+     *
+     * Returns false without modifying the stream state when the connection
+     * retired or started draining before sending the request.
      */
-    public function start(Closure $requestFactory, StreamState $state, Deadline $deadline): void
+    public function start(Closure $requestFactory, StreamState $state, Deadline $deadline): bool
     {
         ConnectionResolver::releaseIdleConnections();
 
+        if ($state->isAbandoned()) {
+            return true;
+        }
+
         if (! $this->acquireSendSemaphore($deadline)) {
+            if ($state->isAbandoned()) {
+                return true;
+            }
+
             if ($deadline->expired()) {
                 $state->failWithStatus($this->deadlineStatus());
 
-                return;
+                return true;
+            }
+
+            if ($this->closedAfterRetirement) {
+                return false;
             }
 
             $state->fail($this->closedException());
 
-            return;
+            return true;
         }
 
         try {
-            if ($this->closed || $this->retiring) {
+            if ($state->isAbandoned()) {
+                return true;
+            }
+
+            if ($this->closed) {
+                if ($this->closedAfterRetirement) {
+                    return false;
+                }
+
                 $state->fail($this->closedException());
 
-                return;
+                return true;
+            }
+
+            if ($this->retiring || $this->isClientDraining()) {
+                $this->retiring = true;
+
+                if ($this->activeStates === [] && $this->pendingState === null) {
+                    $this->closeRetiredWhileLocked();
+                }
+
+                return false;
             }
 
             if ($deadline->expired()) {
                 $state->failWithStatus($this->deadlineStatus());
 
-                return;
+                return true;
             }
+
+            $wasConnected = $this->client !== null && $this->client->isConnected();
 
             try {
                 $client = $this->connectedClient($deadline);
@@ -122,7 +168,7 @@ final class Connection
             } catch (RpcException $exception) {
                 $state->failWithStatus($exception->status());
 
-                return;
+                return true;
             } catch (Throwable $throwable) {
                 $failure = $this->connectionException(
                     $throwable,
@@ -136,13 +182,17 @@ final class Connection
                     $state->fail($this->terminateWhileLocked($failure));
                 }
 
-                return;
+                return true;
+            }
+
+            if ($state->isAbandoned()) {
+                return true;
             }
 
             if ($deadline->expired()) {
                 $state->failWithStatus($this->deadlineStatus());
 
-                return;
+                return true;
             }
 
             try {
@@ -150,7 +200,7 @@ final class Connection
             } catch (RpcException $exception) {
                 $state->failWithStatus($exception->status());
 
-                return;
+                return true;
             }
 
             if ($this->pendingState !== null) {
@@ -160,7 +210,7 @@ final class Connection
                 ));
                 $state->fail($failure);
 
-                return;
+                return true;
             }
 
             try {
@@ -168,11 +218,13 @@ final class Connection
             } catch (RpcException $exception) {
                 $state->failWithStatus($exception->status());
 
-                return;
+                return true;
             }
 
             $state->onAbandon($this->abandonState(...));
             $this->pendingState = $state;
+            ++$this->nativeWriteEpoch;
+            $this->nativeWriteInFlight = true;
 
             try {
                 $streamId = $client->send($request, $operationTimeout);
@@ -181,19 +233,72 @@ final class Connection
                     $exception,
                     'Unable to start the gRPC call.',
                 );
-            } catch (Throwable $throwable) {
-                $failure = $this->connectionException(
-                    $throwable,
-                    'Unable to start the gRPC call.',
-                );
+            } catch (Http2StreamException $exception) {
+                if ($exception->reason === Http2StreamFailure::Draining) {
+                    $this->pendingState = null;
+                    $state->onAbandon(null);
 
-                if ($deadline->expired()) {
-                    $state->failWithStatus($this->deadlineStatus());
+                    if ($wasConnected) {
+                        $this->retiring = true;
+
+                        if ($this->activeStates === []) {
+                            $this->closeRetiredWhileLocked();
+                        }
+
+                        return false;
+                    }
+
+                    $failure = $this->connectionException(
+                        $exception,
+                        'Unable to start the gRPC call.',
+                    );
+
+                    if ($deadline->expired()) {
+                        $state->failWithStatus($this->deadlineStatus(), abandon: false);
+                        $this->terminateWhileLocked($failure);
+                    } else {
+                        $state->fail($this->terminateWhileLocked($failure));
+                    }
+
+                    return true;
                 }
 
-                $this->terminateWhileLocked($failure);
+                if ($exception->reason === Http2StreamFailure::StreamLimitReached) {
+                    $this->pendingState = null;
 
-                return;
+                    if ($deadline->expired()) {
+                        $state->failWithStatus($this->deadlineStatus(), abandon: false);
+                    } else {
+                        $state->fail($this->connectionException(
+                            $exception,
+                            'Unable to start the gRPC call.',
+                        ));
+                    }
+
+                    if ($this->activeStates === []) {
+                        $this->closeRetiredWhileLocked();
+                    }
+
+                    return true;
+                }
+
+                assert($exception->streamId !== null);
+                $streamId = $exception->streamId;
+
+                if ($exception->reason === Http2StreamFailure::Disconnected) {
+                    $this->retiring = true;
+                    $this->disconnectFailure ??= $this->connectionException(
+                        $exception,
+                        'Unable to start the gRPC call.',
+                    );
+                }
+            } catch (Throwable $throwable) {
+                $this->failUnverifiedSendWhileLocked($client, $state, $deadline, $throwable);
+
+                return true;
+            } finally {
+                $this->nativeWriteInFlight = false;
+                ++$this->nativeWriteEpoch;
             }
 
             $attachedStreamId = $state->streamId();
@@ -211,40 +316,41 @@ final class Connection
                 $state->discardAndFail($failure);
                 $this->terminateWhileLocked($failure);
 
-                return;
+                return true;
             }
 
             $this->pendingState = null;
+
+            if ($client->isDraining() || ! $client->isConnected()) {
+                $this->retiring = true;
+            }
 
             if ($deadline->expired() && ! $state->isComplete()) {
                 $state->failWithStatus($this->deadlineStatus());
 
                 if ($this->closed) {
-                    return;
+                    return true;
                 }
 
                 if ($this->activeStates === []) {
-                    $this->terminateWhileLocked(new ConnectionException(
+                    $this->closeRetiredWhileLocked(new ConnectionException(
                         $this->endpoint->peer,
                         'The gRPC connection was retired after a call deadline elapsed.',
                     ));
 
-                    return;
+                    return true;
                 }
             }
 
-            try {
-                $this->startReceiver();
-            } catch (Throwable $throwable) {
-                if (FrameworkCoroutine::causedByCancellation($throwable)) {
-                    throw $throwable;
-                }
+            if ($this->retiring && $this->activeStates === []) {
+                $this->closeRetiredWhileLocked();
 
-                $this->terminateWhileLocked($this->connectionException(
-                    $throwable,
-                    'Unable to start the gRPC response receiver.',
-                ));
+                return true;
             }
+
+            $this->startReceiverOrTerminate();
+
+            return true;
         } finally {
             $this->releaseSendSemaphore();
         }
@@ -269,6 +375,8 @@ final class Connection
             throw $this->closedException();
         }
 
+        $awaitStreamOutcome = false;
+
         try {
             if ($this->closed) {
                 throw $this->closedException();
@@ -288,7 +396,7 @@ final class Connection
 
             $client = $this->client;
 
-            if ($client === null || ! $client->isConnected()) {
+            if ($client === null) {
                 $failure = new ConnectionException(
                     $this->endpoint->peer,
                     'The gRPC connection is no longer connected.',
@@ -297,49 +405,32 @@ final class Connection
                 throw $this->terminateWhileLocked($failure);
             }
 
-            try {
-                $operationTimeout = $this->operationTimeout($deadline);
-            } catch (RpcException $exception) {
-                $state->failWithStatus($exception->status());
-
-                throw $exception;
-            }
-
-            try {
-                $client->write(
+            if (! $client->isConnected()) {
+                $this->retiring = true;
+                $this->disconnectFailure ??= new ConnectionException(
+                    $this->endpoint->peer,
+                    'The gRPC connection is no longer connected.',
+                );
+                $this->startReceiverOrTerminate();
+                $awaitStreamOutcome = true;
+            } else {
+                $awaitStreamOutcome = $this->writeFrameWhileLocked(
+                    $client,
+                    $state,
                     $streamId,
                     $frame,
                     $end,
-                    $operationTimeout,
+                    $deadline,
                 );
-            } catch (CanceledException $exception) {
-                $this->terminateAfterCancellation(
-                    $exception,
-                    'Unable to write the gRPC request message.',
-                );
-            } catch (Throwable $throwable) {
-                $failure = $this->connectionException(
-                    $throwable,
-                    'Unable to write the gRPC request message.',
-                );
-
-                if ($deadline->expired()) {
-                    $state->failWithStatus($this->deadlineStatus());
-                    $this->terminateWhileLocked($failure);
-
-                    throw $this->deadlineException();
-                }
-
-                throw $this->terminateWhileLocked($failure);
-            }
-
-            if ($deadline->expired() && ! $state->isComplete()) {
-                $state->failWithStatus($this->deadlineStatus());
-
-                throw $this->deadlineException();
             }
         } finally {
             $this->releaseSendSemaphore();
+        }
+
+        if ($awaitStreamOutcome) {
+            $state->status();
+
+            throw new LogicException('The gRPC call no longer owns an active HTTP/2 stream.');
         }
     }
 
@@ -348,7 +439,7 @@ final class Connection
      */
     public function isAccepting(): bool
     {
-        return ! $this->closed && ! $this->retiring;
+        return ! $this->closed && ! $this->retiring && ! $this->isClientDraining();
     }
 
     /**
@@ -360,11 +451,32 @@ final class Connection
     }
 
     /**
+     * Retire this connection from accepting new calls.
+     */
+    public function retire(): void
+    {
+        if ($this->closed) {
+            return;
+        }
+
+        $this->retiring = true;
+        $this->closeRetiredConnectionIfIdle();
+    }
+
+    /**
      * Close the connection and fail every incomplete call.
      */
     public function close(): void
     {
-        if ($this->closed || ! $this->acquireSendSemaphore()) {
+        $this->closedAfterRetirement = false;
+
+        if ($this->closed) {
+            return;
+        }
+
+        if (! $this->acquireSendSemaphore()) {
+            $this->closedAfterRetirement = false;
+
             return;
         }
 
@@ -384,6 +496,230 @@ final class Connection
             }
         } finally {
             $this->releaseSendSemaphore();
+        }
+    }
+
+    /**
+     * Write one frame to an active stream while holding the send semaphore.
+     */
+    private function writeFrameWhileLocked(
+        ClientInterface $client,
+        StreamState $state,
+        int $streamId,
+        string $frame,
+        bool $end,
+        Deadline $deadline,
+    ): bool {
+        try {
+            $operationTimeout = $this->operationTimeout($deadline);
+        } catch (RpcException $exception) {
+            $state->failWithStatus($exception->status());
+
+            throw $exception;
+        }
+
+        ++$this->nativeWriteEpoch;
+        $this->nativeWriteInFlight = true;
+
+        try {
+            $client->write(
+                $streamId,
+                $frame,
+                $end,
+                $operationTimeout,
+            );
+        } catch (CanceledException $exception) {
+            $this->terminateAfterCancellation(
+                $exception,
+                'Unable to write the gRPC request message.',
+            );
+        } catch (Http2StreamException $exception) {
+            if ($exception->streamId !== $streamId) {
+                $this->failWriteWhileLocked($state, $deadline, $exception);
+            }
+
+            return $this->handleDeferredWriteFailureWhileLocked(
+                $client,
+                $state,
+                $deadline,
+                $exception,
+                $exception->reason === Http2StreamFailure::Disconnected,
+            );
+        } catch (Throwable $throwable) {
+            if (! $client->isConnected()) {
+                return $this->handleDeferredWriteFailureWhileLocked(
+                    $client,
+                    $state,
+                    $deadline,
+                    $throwable,
+                    true,
+                );
+            }
+
+            $this->failWriteWhileLocked($state, $deadline, $throwable);
+        } finally {
+            $this->nativeWriteInFlight = false;
+            ++$this->nativeWriteEpoch;
+        }
+
+        if ($client->isDraining() || ! $client->isConnected()) {
+            $this->retiring = true;
+        }
+
+        if ($deadline->expired() && ! $state->isComplete()) {
+            $state->failWithStatus($this->deadlineStatus());
+
+            if ($this->retiring && $this->activeStates === []) {
+                $this->closeRetiredWhileLocked();
+            }
+
+            throw $this->deadlineException();
+        }
+
+        return false;
+    }
+
+    /**
+     * Handle a send failure that did not recover a verified native stream identifier.
+     */
+    private function failUnverifiedSendWhileLocked(
+        ClientInterface $client,
+        StreamState $state,
+        Deadline $deadline,
+        Throwable $throwable,
+    ): void {
+        $failure = $this->connectionException(
+            $throwable,
+            'Unable to start the gRPC call.',
+        );
+        $attachedStreamId = $state->streamId();
+        $wasIncomplete = ! $state->isComplete();
+        $this->pendingState = null;
+
+        if ($attachedStreamId !== null) {
+            unset($this->activeStates[$attachedStreamId]);
+
+            if ($wasIncomplete) {
+                $this->abandonedStreamIds[$attachedStreamId] = true;
+            }
+
+            // Without a verified native stream ID, any early response claimed by the
+            // pending state could belong to another stream and cannot be trusted.
+            $state->discardAndFail($failure);
+        } elseif ($deadline->expired()) {
+            $state->failWithStatus($this->deadlineStatus(), abandon: false);
+        } else {
+            $state->fail($failure);
+        }
+
+        if (! $client->isConnected() && $this->activeStates !== []) {
+            $this->retiring = true;
+            $this->disconnectFailure ??= $failure;
+            $this->startReceiverOrTerminate();
+
+            return;
+        }
+
+        $this->terminateWhileLocked($failure);
+    }
+
+    /**
+     * Route a closed-stream or disconnected write through the receiver to preserve queued results.
+     */
+    private function handleDeferredWriteFailureWhileLocked(
+        ClientInterface $client,
+        StreamState $state,
+        Deadline $deadline,
+        Throwable $throwable,
+        bool $disconnected,
+    ): bool {
+        if ($disconnected || $client->isDraining() || ! $client->isConnected()) {
+            $this->retiring = true;
+        }
+
+        if ($disconnected) {
+            $this->disconnectFailure ??= $this->connectionException(
+                $throwable,
+                'Unable to write the gRPC request message.',
+            );
+        }
+
+        if ($deadline->expired()) {
+            if (! $state->isComplete()) {
+                $state->failWithStatus($this->deadlineStatus());
+            }
+
+            if ($this->retiring && $this->activeStates === []) {
+                $this->closeRetiredWhileLocked();
+            } else {
+                $this->startReceiverOrTerminate();
+            }
+
+            throw $this->deadlineException();
+        }
+
+        $this->startReceiverOrTerminate();
+
+        return true;
+    }
+
+    /**
+     * Terminate the connection on a synchronous native write failure.
+     */
+    private function failWriteWhileLocked(
+        StreamState $state,
+        Deadline $deadline,
+        Throwable $throwable,
+    ): never {
+        $failure = $this->connectionException(
+            $throwable,
+            'Unable to write the gRPC request message.',
+        );
+
+        if ($deadline->expired()) {
+            $state->failWithStatus($this->deadlineStatus());
+            $this->terminateWhileLocked($failure);
+
+            throw $this->deadlineException();
+        }
+
+        throw $this->terminateWhileLocked($failure);
+    }
+
+    /**
+     * Determine whether the underlying client is draining peer work.
+     */
+    private function isClientDraining(): bool
+    {
+        return $this->client !== null && (
+            $this->client->isDraining()
+            || (
+                ! $this->client->isConnected()
+                && (
+                    $this->activeStates !== []
+                    || $this->abandonedStreamIds !== []
+                    || $this->pendingState !== null
+                )
+            )
+        );
+    }
+
+    /**
+     * Start the receive coroutine or terminate the connection if startup fails.
+     */
+    private function startReceiverOrTerminate(): void
+    {
+        try {
+            $this->startReceiver();
+        } catch (Throwable $throwable) {
+            if (FrameworkCoroutine::causedByCancellation($throwable)) {
+                throw $throwable;
+            }
+
+            $this->terminateWhileLocked($this->connectionException(
+                $throwable,
+                'Unable to start the gRPC response receiver.',
+            ));
         }
     }
 
@@ -489,10 +825,15 @@ final class Connection
                         return;
                     }
 
+                    $writeEpoch = $this->nativeWriteEpoch;
                     $response = $client->recv(1.0);
 
                     if ($this->isClosed()) {
                         return;
+                    }
+
+                    if ($client->isDraining() || ! $client->isConnected()) {
+                        $this->retiring = true;
                     }
 
                     if ($response !== null) {
@@ -503,7 +844,7 @@ final class Connection
                         return;
                     }
 
-                    $this->auditStreams($client);
+                    $this->auditStreams($client, $response, $writeEpoch);
                 } catch (CanceledException $exception) {
                     if (! $this->isClosed()) {
                         $this->failConnection($this->connectionException(
@@ -518,10 +859,13 @@ final class Connection
                         return;
                     }
 
-                    $this->failConnection($this->connectionException(
-                        $throwable,
-                        'The gRPC response receiver failed.',
-                    ));
+                    $this->failConnection(
+                        $this->connectionException(
+                            $throwable,
+                            'The gRPC response receiver failed.',
+                        ),
+                        preferDisconnectFailure: true,
+                    );
 
                     return;
                 }
@@ -586,34 +930,40 @@ final class Connection
             }
         }
 
-        $wasRetiring = $this->retiring;
+        $isEndStream = $response->isEndStream();
+
+        if ($isEndStream) {
+            // Inspect the native stream before detaching so a throwing check still fails this call.
+            $nativeStreamOpen = $this->client?->isStreamOpen($streamId) === true;
+            unset($this->activeStates[$streamId], $this->abandonedStreamIds[$streamId]);
+
+            // Swoole retains the native stream when a response ends before the request half closes.
+            if ($nativeStreamOpen) {
+                $this->retiring = true;
+            }
+        }
 
         try {
             $state->handle($response);
         } catch (ProtocolException $exception) {
-            $state->fail($exception, abandon: ! $response->isEndStream());
-        }
+            $state->fail($exception, abandon: ! $isEndStream);
+        } catch (Throwable $throwable) {
+            if ($isEndStream && ! $this->isClosed() && ! $state->isComplete()) {
+                $this->activeStates[$streamId] = $state;
+            }
 
-        if ($this->isClosed()) {
-            return;
-        }
-
-        if (! $response->isEndStream()) {
-            return;
-        }
-
-        unset($this->activeStates[$streamId], $this->abandonedStreamIds[$streamId]);
-
-        if (! $wasRetiring && $this->abandonedStreamIds === []) {
-            $this->retiring = false;
+            throw $throwable;
         }
     }
 
     /**
-     * Expire deadlines and detect native streams removed by peer reset.
+     * Expire deadlines and detect native streams removed without a response event.
      */
-    private function auditStreams(ClientInterface $client): void
-    {
+    private function auditStreams(
+        ClientInterface $client,
+        ?ResponseInterface $response,
+        int $writeEpoch,
+    ): void {
         $activeStates = $this->activeStates;
 
         foreach ($activeStates as $streamId => $state) {
@@ -633,7 +983,10 @@ final class Connection
                 continue;
             }
 
-            if (! $client->isStreamOpen($streamId)) {
+            if (
+                $this->canAuditMissingStreams($response, $writeEpoch)
+                && ! $client->isStreamOpen($streamId)
+            ) {
                 unset($this->activeStates[$streamId]);
                 $state->fail(new ConnectionException(
                     $this->endpoint->peer,
@@ -647,10 +1000,28 @@ final class Connection
         }
 
         foreach (array_keys($this->abandonedStreamIds) as $streamId) {
+            if (
+                $this->closed
+                || ! $this->canAuditMissingStreams($response, $writeEpoch)
+            ) {
+                return;
+            }
+
             if (! $client->isStreamOpen($streamId)) {
                 unset($this->abandonedStreamIds[$streamId]);
             }
         }
+    }
+
+    /**
+     * Determine whether an idle poll proved no queued responses remain in Swoole.
+     */
+    private function canAuditMissingStreams(?ResponseInterface $response, int $writeEpoch): bool
+    {
+        // @TODO: Closed streams can still have queued responses. Remove the quiet-poll check and write tracking once the minimum Swoole version exposes pending responses.
+        return $response === null
+            && ! $this->nativeWriteInFlight
+            && $this->nativeWriteEpoch === $writeEpoch;
     }
 
     /**
@@ -696,11 +1067,7 @@ final class Connection
                 return $this->closed;
             }
 
-            $failure = new ConnectionException(
-                $this->endpoint->peer,
-                'The retired gRPC connection was closed.',
-            );
-            $this->terminateWhileLocked($failure);
+            $this->closeRetiredWhileLocked();
 
             return true;
         } finally {
@@ -709,17 +1076,33 @@ final class Connection
     }
 
     /**
+     * Close an idle retired connection while holding the send semaphore.
+     */
+    private function closeRetiredWhileLocked(?ConnectionException $failure = null): void
+    {
+        $this->closedAfterRetirement = true;
+        $this->terminateWhileLocked($failure ?? new ConnectionException(
+            $this->endpoint->peer,
+            'The retired gRPC connection was closed.',
+        ));
+    }
+
+    /**
      * Fail the whole connection from outside the serialized send section.
      */
-    private function failConnection(ConnectionException $failure): void
-    {
+    private function failConnection(
+        ConnectionException $failure,
+        bool $preferDisconnectFailure = false,
+    ): void {
         if (! $this->acquireSendSemaphore()) {
             return;
         }
 
         try {
             if (! $this->closed) {
-                $this->terminateWhileLocked($failure);
+                $this->terminateWhileLocked(
+                    $preferDisconnectFailure ? ($this->disconnectFailure ?? $failure) : $failure,
+                );
             }
         } finally {
             $this->releaseSendSemaphore();
@@ -744,6 +1127,7 @@ final class Connection
         $this->pendingState = null;
         $this->activeStates = [];
         $this->abandonedStreamIds = [];
+        $this->disconnectFailure = null;
 
         if (! $this->sendSemaphoreClosed) {
             $this->sendSemaphore->close();

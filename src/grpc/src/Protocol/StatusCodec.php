@@ -56,7 +56,7 @@ class StatusCodec
     /**
      * Parse a final gRPC status event.
      *
-     * @param array<string, list<string>|string> $headers
+     * @param array<array-key, list<string>|string> $headers
      */
     public static function parse(array $headers, int $httpStatus, bool $endStream): ?Status
     {
@@ -154,7 +154,7 @@ class StatusCodec
     /**
      * Determine whether an event is a trailers-only response.
      *
-     * @param array<string, list<string>|string> $headers
+     * @param array<array-key, list<string>|string> $headers
      */
     public static function isTrailersOnly(
         array $headers,

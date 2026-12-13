@@ -15,6 +15,8 @@ use Hypervel\Coroutine\Coroutine as FrameworkCoroutine;
 use Hypervel\Coroutine\Exceptions\ForeignCancellationException;
 use Hypervel\Engine\Channel;
 use Hypervel\Engine\Coroutine;
+use Hypervel\Engine\Exceptions\Http2StreamException;
+use Hypervel\Engine\Exceptions\Http2StreamFailure;
 use Hypervel\Engine\Exceptions\HttpClientException;
 use Hypervel\Engine\Http\V2\Response;
 use Hypervel\Grpc\Client\Connection;
@@ -830,6 +832,8 @@ class ConnectionTest extends TestCase
         $second = $this->state();
         $this->start($connection, $this->request(), $first);
         $this->start($connection, $this->request(), $second);
+        // The first poll ends the recv() that overlapped $second's send(); the second is a clean idle poll.
+        $client->poll();
         $client->streams[1] = false;
         $client->poll();
 
@@ -1162,6 +1166,474 @@ class ConnectionTest extends TestCase
         $state->status();
     }
 
+    public function testDoesNotFailMissingStreamWhileQueuedPipelineResponsesAreDraining(): void
+    {
+        $client = new ConnectionTestClient;
+        $connection = $this->connection(new ConnectionTestClientFactory($client));
+        $first = $this->state();
+        $second = $this->state();
+        $this->start($connection, $this->request(), $first);
+        $this->start($connection, $this->request(), $second);
+        $encoder = new FrameEncoder(1024);
+
+        // Simulate Swoole removing stream 3 while queueing pipeline chunks on stream 1 ahead of stream 3's reset.
+        $client->streams[3] = false;
+        $client->respond(new Response(
+            1,
+            200,
+            ['content-type' => 'application/grpc+proto'],
+            $encoder->encode('one'),
+            true,
+        ));
+        $client->respond(new Response(1, 0, [], $encoder->encode('two'), true));
+
+        $this->assertSame('one', $first->nextMessage());
+        $this->assertSame('two', $first->nextMessage());
+        $this->assertFalse($second->isComplete());
+
+        $client->respond(new Response(
+            3,
+            -3,
+            [],
+            null,
+            false,
+            SWOOLE_HTTP2_ERROR_REFUSED_STREAM,
+            hasHeaders: false,
+        ));
+        $client->respond(new Response(1, 0, ['grpc-status' => '0'], '', false));
+
+        $this->assertSame(StatusCode::Unavailable, $second->status()->code());
+        $this->assertTrue($second->refusedBeforeHeaders());
+        $this->assertSame(StatusCode::Ok, $first->status()->code());
+        $connection->close();
+    }
+
+    public function testWriteEpochInvalidatedDuringDeadlineExpirySkipsMissingStreamAuditInSamePass(): void
+    {
+        $client = new ConnectionTestClient;
+        $connection = $this->connection(new ConnectionTestClientFactory($client));
+        $writer = $this->state();
+        $second = $this->state();
+        $triggeredWrite = false;
+        $now = 0;
+        $clockedDeadline = Deadline::usingClock(
+            1_000_000_000,
+            static function () use (&$now, &$triggeredWrite, $connection, $writer): int {
+                if ($now >= 1_000_000_000 && ! $triggeredWrite) {
+                    $triggeredWrite = true;
+                    // A concurrent write during auditStreams() advances nativeWriteEpoch before stream 3 is checked.
+                    $connection->write($writer, 'chunk', false, Deadline::fromTimeout(null));
+                }
+
+                return $now;
+            },
+        );
+        $clocked = $this->state($clockedDeadline);
+        $this->start($connection, $this->request(), $clocked, $clockedDeadline);
+        $this->start($connection, $this->request(), $second);
+        $this->start($connection, $this->request(pipeline: true), $writer);
+        $client->poll();
+
+        $now = 1_000_000_000;
+        $client->streams[3] = false;
+        $client->poll();
+
+        $this->assertSame(StatusCode::DeadlineExceeded, $clocked->status()->code());
+        $this->assertTrue($triggeredWrite);
+        $this->assertFalse($second->isComplete());
+
+        $client->respond(new Response(
+            3,
+            -3,
+            [],
+            null,
+            false,
+            SWOOLE_HTTP2_ERROR_REFUSED_STREAM,
+            hasHeaders: false,
+        ));
+        $client->respond($this->trailersOnly(5));
+
+        $this->assertSame(StatusCode::Unavailable, $second->status()->code());
+        $this->assertTrue($second->refusedBeforeHeaders());
+        $this->assertSame(StatusCode::Ok, $writer->status()->code());
+        $this->assertTrue($connection->isClosed());
+    }
+
+    public function testEndStreamDecodeFailureKeepsConnectionAcceptingAndRetirementStaysMonotonic(): void
+    {
+        $client = new ConnectionTestClient;
+        $connection = $this->connection(new ConnectionTestClientFactory($client));
+        $state = $this->state(maxBufferedMessages: 1);
+        $this->start($connection, $this->request(), $state);
+        $frames = (new FrameEncoder(1024))->encode('one')
+            . (new FrameEncoder(1024))->encode('two');
+
+        $client->respond(new Response(
+            1,
+            200,
+            ['content-type' => 'application/grpc+proto'],
+            $frames,
+            false,
+            trailers: ['grpc-status' => '0'],
+        ));
+
+        $this->assertSame(StatusCode::ResourceExhausted, $state->status()->code());
+        $this->assertFalse($state->isAbandoned());
+        $this->assertTrue($connection->isAccepting());
+        $connection->close();
+
+        $drainingClient = new ConnectionTestClient;
+        $drainingConnection = $this->connection(new ConnectionTestClientFactory($drainingClient));
+        $first = $this->state();
+        $second = $this->state();
+        $this->start($drainingConnection, $this->request(), $first);
+        $this->start($drainingConnection, $this->request(), $second);
+        $drainingClient->draining = true;
+        $drainingClient->respond($this->trailersOnly(1));
+
+        $this->assertSame(StatusCode::Ok, $first->status()->code());
+        $this->assertFalse($drainingConnection->isAccepting());
+
+        $drainingClient->respond($this->trailersOnly(3));
+        $this->assertSame(StatusCode::Ok, $second->status()->code());
+        $this->assertTrue($drainingConnection->isClosed());
+    }
+
+    public function testDrainingAndStreamLimitSendFailuresRespectActiveSiblings(): void
+    {
+        $client = new ConnectionTestClient;
+        $connection = $this->connection(new ConnectionTestClientFactory($client));
+        $first = $this->state();
+        $this->start($connection, $this->request(), $first);
+
+        $client->sendUsing(static function (): int {
+            throw new Http2StreamException(Http2StreamFailure::Draining, 'connection draining');
+        });
+        $rejected = $this->state();
+        $this->assertFalse($connection->start(fn (): Request => $this->request(), $rejected, Deadline::fromTimeout(null)));
+        $this->assertFalse($rejected->isComplete());
+        $this->assertFalse($connection->isAccepting());
+
+        $client->respond($this->trailersOnly(1));
+        $this->assertSame(StatusCode::Ok, $first->status()->code());
+        $this->assertTrue($connection->isClosed());
+
+        $freshClient = new ConnectionTestClient;
+        $freshClient->sendUsing(static function (): int {
+            throw new Http2StreamException(Http2StreamFailure::Draining, 'server immediately draining');
+        });
+        $freshConnection = $this->connection(new ConnectionTestClientFactory($freshClient));
+        $freshState = $this->state();
+        $this->assertTrue($freshConnection->start(fn (): Request => $this->request(), $freshState, Deadline::fromTimeout(null)));
+
+        try {
+            $freshState->status();
+            $this->fail('Expected fresh draining connection to fail.');
+        } catch (ConnectionException $exception) {
+            $this->assertSame('server immediately draining', $exception->getMessage());
+        }
+
+        $this->assertTrue($freshConnection->isClosed());
+
+        $limitedClient = new ConnectionTestClient;
+        $limitedConnection = $this->connection(new ConnectionTestClientFactory($limitedClient));
+        $active = $this->state();
+        $this->start($limitedConnection, $this->request(), $active);
+        $limitedClient->sendUsing(static function (): int {
+            throw new Http2StreamException(Http2StreamFailure::StreamLimitReached, 'too many streams', SWOOLE_ERROR_HTTP2_TOO_MANY_STREAMS);
+        });
+        $overflow = $this->state();
+        $this->assertTrue($limitedConnection->start(fn (): Request => $this->request(), $overflow, Deadline::fromTimeout(null)));
+
+        try {
+            $overflow->status();
+            $this->fail('Expected stream limit error to fail only the rejected call.');
+        } catch (ConnectionException $exception) {
+            $this->assertSame('too many streams', $exception->getMessage());
+            $this->assertSame(SWOOLE_ERROR_HTTP2_TOO_MANY_STREAMS, $exception->transportCode());
+        }
+
+        $this->assertTrue($limitedConnection->isAccepting());
+        $limitedClient->respond($this->trailersOnly(1));
+        $this->assertSame(StatusCode::Ok, $active->status()->code());
+
+        $idleOverflow = $this->state();
+        $this->assertTrue($limitedConnection->start(fn (): Request => $this->request(), $idleOverflow, Deadline::fromTimeout(null)));
+
+        try {
+            $idleOverflow->status();
+            $this->fail('Expected idle stream limit rejection to fail the call.');
+        } catch (ConnectionException $exception) {
+            $this->assertSame(SWOOLE_ERROR_HTTP2_TOO_MANY_STREAMS, $exception->transportCode());
+        }
+
+        $this->assertTrue($limitedConnection->isClosed());
+
+        $closedSendClient = new ConnectionTestClient;
+        $closedSendConnection = $this->connection(new ConnectionTestClientFactory($closedSendClient));
+        $sibling = $this->state();
+        $this->start($closedSendConnection, $this->request(), $sibling);
+        $closedSendClient->sendUsing(function () use ($closedSendClient): int {
+            $closedSendClient->connected = false;
+            $closedSendClient->respond(new Response(3, -3, [], null, false, SWOOLE_HTTP2_ERROR_REFUSED_STREAM, hasHeaders: false));
+            $closedSendClient->respond($this->trailersOnly(1));
+            $closedSendClient->failReceive(new HttpClientException('eof', 0));
+
+            throw new Http2StreamException(Http2StreamFailure::Disconnected, 'goaway during upload', 0, streamId: 3);
+        });
+        $refused = $this->state();
+        $this->assertTrue($closedSendConnection->start(fn (): Request => $this->request(), $refused, Deadline::fromTimeout(null)));
+
+        $this->assertSame(StatusCode::Unavailable, $refused->status()->code());
+        $this->assertTrue($refused->refusedBeforeHeaders());
+        $this->assertSame(StatusCode::Ok, $sibling->status()->code());
+        $this->assertTrue($closedSendConnection->isClosed());
+    }
+
+    public function testWriteOnClosedOrDisconnectedStreamAwaitsQueuedOutcomeAndPreservesSiblings(): void
+    {
+        $client = new ConnectionTestClient;
+        $connection = $this->connection(new ConnectionTestClientFactory($client));
+        $writer = $this->state();
+        $sibling = $this->state();
+        $this->start($connection, $this->request(pipeline: true), $writer);
+        $this->start($connection, $this->request(), $sibling);
+        $client->writeUsing(function () use ($client): void {
+            $client->streams[1] = false;
+            $client->respond($this->trailersOnly(1, StatusCode::PermissionDenied->value));
+
+            throw new Http2StreamException(Http2StreamFailure::StreamClosed, 'stream closed', SWOOLE_ERROR_HTTP2_STREAM_NOT_FOUND, streamId: 1);
+        });
+
+        try {
+            $connection->write($writer, 'frame', false, Deadline::fromTimeout(null));
+            $this->fail('Expected LogicException signaling completed stream ownership loss.');
+        } catch (LogicException $exception) {
+            $this->assertSame('The gRPC call no longer owns an active HTTP/2 stream.', $exception->getMessage());
+        }
+
+        $this->assertSame(StatusCode::PermissionDenied, $writer->status()->code());
+        $this->assertTrue($connection->isAccepting());
+        $client->respond($this->trailersOnly(3));
+        $this->assertSame(StatusCode::Ok, $sibling->status()->code());
+        $connection->close();
+
+        $disconnectedClient = new ConnectionTestClient;
+        $disconnectedConnection = $this->connection(new ConnectionTestClientFactory($disconnectedClient));
+        $preWriter = $this->state();
+        $preSibling = $this->state();
+        $this->start($disconnectedConnection, $this->request(pipeline: true), $preWriter);
+        $this->start($disconnectedConnection, $this->request(), $preSibling);
+        $disconnectedClient->connected = false;
+
+        $writeOutcome = parallel([
+            'write' => static function () use ($disconnectedConnection, $preWriter): ?Throwable {
+                try {
+                    $disconnectedConnection->write($preWriter, 'frame', false, Deadline::fromTimeout(null));
+                } catch (Throwable $throwable) {
+                    return $throwable;
+                }
+
+                return null;
+            },
+            'deliver' => function () use ($disconnectedClient): void {
+                usleep(2_000);
+                $disconnectedClient->respond(new Response(1, -3, [], null, false, SWOOLE_HTTP2_ERROR_REFUSED_STREAM, hasHeaders: false));
+                $disconnectedClient->respond($this->trailersOnly(3));
+            },
+        ]);
+
+        $this->assertInstanceOf(LogicException::class, $writeOutcome['write']);
+        $this->assertSame(StatusCode::Unavailable, $preWriter->status()->code());
+        $this->assertSame(StatusCode::Ok, $preSibling->status()->code());
+        $this->assertTrue($disconnectedConnection->isClosed());
+
+        $singleClient = new ConnectionTestClient;
+        $singleConnection = $this->connection(new ConnectionTestClientFactory($singleClient));
+        $singleWriter = $this->state();
+        $this->start($singleConnection, $this->request(pipeline: true), $singleWriter);
+        $singleClient->writeUsing(static function () use ($singleClient): void {
+            $singleClient->connected = false;
+            $singleClient->failReceive(new HttpClientException('recv eof', 0));
+
+            throw new Http2StreamException(Http2StreamFailure::Disconnected, 'broken pipe during write', 32, streamId: 1);
+        });
+
+        try {
+            $singleConnection->write($singleWriter, 'frame', false, Deadline::fromTimeout(null));
+            $this->fail('Expected the original disconnect error to propagate to the writer.');
+        } catch (ConnectionException $exception) {
+            $this->assertSame('broken pipe during write', $exception->getMessage());
+            $this->assertSame(32, $exception->transportCode());
+        }
+
+        $this->assertTrue($singleConnection->isClosed());
+    }
+
+    public function testEarlyTerminalResponseLeavingNativeStreamOpenRetiresSlotAndPreservesSiblings(): void
+    {
+        $singleClient = new ConnectionTestClient;
+        $singleClient->keepStreamOpenOnEnd[1] = true;
+        $retired = false;
+        $singleConnection = $this->connection(
+            new ConnectionTestClientFactory($singleClient),
+            onRetired: static function () use (&$retired): void {
+                $retired = true;
+            },
+        );
+        $single = $this->state();
+        $this->start($singleConnection, $this->request(pipeline: true), $single);
+        $singleClient->respond($this->trailersOnly(1, StatusCode::PermissionDenied->value));
+
+        $this->assertSame(StatusCode::PermissionDenied, $single->status()->code());
+        $this->assertTrue($singleConnection->isClosed());
+        $this->assertTrue($retired);
+
+        $sharedClient = new ConnectionTestClient;
+        $sharedClient->keepStreamOpenOnEnd[1] = true;
+        $sharedConnection = $this->connection(new ConnectionTestClientFactory($sharedClient));
+        $early = $this->state();
+        $sibling = $this->state();
+        $this->start($sharedConnection, $this->request(pipeline: true), $early);
+        $this->start($sharedConnection, $this->request(), $sibling);
+        $sharedClient->respond($this->trailersOnly(1, StatusCode::PermissionDenied->value));
+
+        $this->assertSame(StatusCode::PermissionDenied, $early->status()->code());
+        $this->assertFalse($sharedConnection->isAccepting());
+        $this->assertFalse($sharedConnection->isClosed());
+
+        $sharedClient->respond($this->trailersOnly(3));
+        $this->assertSame(StatusCode::Ok, $sibling->status()->code());
+        $this->assertTrue($sharedConnection->isClosed());
+    }
+
+    public function testAbandonedStateSkipsNativeSendAfterConnectAndSemaphoreWaits(): void
+    {
+        $client = new ConnectionTestClient;
+        $factory = new ConnectionTestClientFactory($client);
+        $connectState = $this->state();
+        $factory->makeCallback = static function () use ($connectState): void {
+            $connectState->abandonIfIncomplete();
+        };
+        $connection = $this->connection($factory);
+
+        $this->assertTrue($connection->start(
+            fn (): Request => $this->request(),
+            $connectState,
+            Deadline::fromTimeout(null),
+        ));
+        $this->assertSame([], $client->sentRequests);
+        $this->assertTrue($connection->isAccepting());
+
+        $releaseFirstSend = new Channel(1);
+        $firstSendEntered = new Channel(1);
+        $client->sendUsing(static function () use ($firstSendEntered, $releaseFirstSend): int {
+            $firstSendEntered->push(true);
+            $releaseFirstSend->pop(1.0);
+
+            return 1;
+        });
+        $first = $this->state();
+        $queued = $this->state();
+
+        $results = parallel([
+            'first' => fn (): bool => $connection->start(
+                fn (): Request => $this->request(),
+                $first,
+                Deadline::fromTimeout(null),
+            ),
+            'queued' => function () use ($connection, $queued, $firstSendEntered, $releaseFirstSend): ?bool {
+                $this->assertTrue($firstSendEntered->pop(1.0));
+                $queuedFinished = new Channel(1);
+                $queuedResult = null;
+                Coroutine::create(function () use ($connection, $queued, $queuedFinished, &$queuedResult): void {
+                    try {
+                        $queuedResult = $connection->start(
+                            fn (): Request => $this->request(),
+                            $queued,
+                            Deadline::fromTimeout(null),
+                        );
+                    } finally {
+                        $queuedFinished->push(true);
+                    }
+                });
+                $queued->abandonIfIncomplete();
+                $releaseFirstSend->push(true);
+                $this->assertTrue($queuedFinished->pop(1.0));
+
+                return $queuedResult;
+            },
+        ]);
+
+        $this->assertTrue($results['first']);
+        $this->assertTrue($results['queued']);
+        $this->assertCount(1, $client->sentRequests);
+        $client->respond($this->trailersOnly(1));
+        $this->assertSame(StatusCode::Ok, $first->status()->code());
+        $connection->close();
+    }
+
+    public function testTerminalResponseFailuresDoNotStrandTheTargetState(): void
+    {
+        $inspectClient = new class extends ConnectionTestClient {
+            public function isStreamOpen(int $streamId): bool
+            {
+                throw new HttpClientException('native stream inspection failed', 77);
+            }
+        };
+        $inspectClosed = new Channel(1);
+        $inspectClient->closeUsing(static function () use ($inspectClosed): void {
+            $inspectClosed->push(true);
+        });
+        $inspectConnection = $this->connection(new ConnectionTestClientFactory($inspectClient));
+        $inspectTarget = $this->state();
+        $inspectSibling = $this->state();
+        $this->start($inspectConnection, $this->request(), $inspectTarget);
+        $this->start($inspectConnection, $this->request(), $inspectSibling);
+        $inspectClient->respond($this->trailersOnly(1));
+
+        $this->assertTrue($inspectClosed->pop(1.0));
+        $this->assertTrue($inspectConnection->isClosed());
+
+        foreach ([$inspectTarget, $inspectSibling] as $state) {
+            $failure = $state->finalFailure();
+            $this->assertInstanceOf(ConnectionException::class, $failure);
+            $this->assertSame('native stream inspection failed', $failure->getMessage());
+            $this->assertSame(77, $failure->transportCode());
+        }
+
+        $handleClient = new ConnectionTestClient;
+        $handleClosed = new Channel(1);
+        $handleClient->closeUsing(static function () use ($handleClosed): void {
+            $handleClosed->push(true);
+        });
+        $handleConnection = $this->connection(new ConnectionTestClientFactory($handleClient));
+        $handleTarget = $this->state();
+        $handleSibling = $this->state();
+        $this->start($handleConnection, $this->request(), $handleTarget);
+        $this->start($handleConnection, $this->request(), $handleSibling);
+        $handleClient->respond(new Response(
+            1,
+            200,
+            [
+                'content-type' => 'application/grpc+proto',
+                'grpc-status' => '0',
+                'x-empty' => [],
+            ],
+            '',
+            false,
+        ));
+
+        $this->assertTrue($handleClosed->pop(1.0));
+        $this->assertTrue($handleConnection->isClosed());
+
+        foreach ([$handleTarget, $handleSibling] as $state) {
+            $failure = $state->finalFailure();
+            $this->assertInstanceOf(ConnectionException::class, $failure);
+            $this->assertSame('A transport header must contain a non-empty list of string values.', $failure->getMessage());
+        }
+    }
+
     private function start(
         Connection $connection,
         Request $request,
@@ -1302,6 +1774,8 @@ class ConnectionTestClient implements ClientInterface
 {
     public bool $connected = true;
 
+    public bool $draining = false;
+
     public int $closeCount = 0;
 
     public int $operationDelayMicroseconds = 0;
@@ -1310,6 +1784,9 @@ class ConnectionTestClient implements ClientInterface
 
     /** @var array<int, bool> */
     public array $streams = [];
+
+    /** @var array<int, true> */
+    public array $keepStreamOpenOnEnd = [];
 
     /** @var list<RequestInterface> */
     public array $sentRequests = [];
@@ -1423,7 +1900,9 @@ class ConnectionTestClient implements ClientInterface
         }
 
         if ($event->isEndStream()) {
-            unset($this->streams[$event->getStreamId()]);
+            if (! isset($this->keepStreamOpenOnEnd[$event->getStreamId()])) {
+                unset($this->streams[$event->getStreamId()]);
+            }
         } else {
             $this->streams[$event->getStreamId()] = true;
         }
@@ -1474,6 +1953,11 @@ class ConnectionTestClient implements ClientInterface
     public function isConnected(): bool
     {
         return $this->connected;
+    }
+
+    public function isDraining(): bool
+    {
+        return $this->connected && $this->draining;
     }
 
     public function isStreamOpen(int $streamId): bool

@@ -15,7 +15,7 @@ final class UnaryCall extends Call
      * Create an active unary call.
      *
      * @param array{class-string<Message>, string}|callable(string): Message $deserialize
-     * @param null|Closure(int): StreamState $attemptFactory
+     * @param null|Closure(int, StreamState): void $attemptFactory
      *
      * @internal
      */

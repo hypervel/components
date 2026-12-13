@@ -240,7 +240,8 @@ class ServerTest extends TestCase
             'host' => 'grpc.example.test:5443',
             'content-type' => 'application/grpc+proto',
             'te' => 'trailers',
-            'x-padding' => str_repeat('a', 1024),
+            123 => str_repeat('a', 1024),
+            'x-tag' => 'kept',
         ];
         $metadataSize = MetadataCodec::wireSize([
             ':method' => 'POST',
@@ -249,9 +250,21 @@ class ServerTest extends TestCase
             ':path' => $path,
             'content-type' => $headers['content-type'],
             'te' => $headers['te'],
-            'x-padding' => $headers['x-padding'],
+            123 => $headers[123],
+            'x-tag' => $headers['x-tag'],
         ]);
+        $observedMetadata = null;
         $accepted = $this->environment(
+            static function (GrpcRouteRegistrar $registrar) use (&$observedMetadata): void {
+                $registrar->unary(
+                    'testing.Service/Unary',
+                    static function (GPBEmpty $request, ServerCallContext $context) use (&$observedMetadata): GPBEmpty {
+                        $observedMetadata = $context->metadata()->all();
+
+                        return $request;
+                    },
+                );
+            },
             maxMetadataSize: $metadataSize,
             tls: ['local_cert' => __FILE__, 'local_pk' => __FILE__],
         );
@@ -260,6 +273,7 @@ class ServerTest extends TestCase
         $accepted->server->onRequest($this->request(path: $path, headers: $headers), $acceptedResponse);
 
         $this->assertSame('0', $acceptedCapture->trailers['grpc-status']);
+        $this->assertSame(['x-tag' => ['kept']], $observedMetadata);
 
         $rejected = $this->environment(
             maxMetadataSize: $metadataSize - 1,
@@ -528,7 +542,7 @@ class ServerTest extends TestCase
     /**
      * Build a raw Swoole request.
      *
-     * @param array<string, string> $headers
+     * @param array<array-key, string> $headers
      */
     private function request(
         string $protocol = 'HTTP/2',

@@ -25,7 +25,6 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function count;
-use function in_array;
 use function is_array;
 use function min;
 
@@ -40,8 +39,6 @@ abstract class Call
 
     private bool $finished = false;
 
-    private int $attempts = 1;
-
     /** @var null|Channel<true> */
     private ?Channel $attemptSemaphore = null;
 
@@ -50,10 +47,11 @@ abstract class Call
     /** @var null|Channel<never> */
     private ?Channel $retryDelayChannel = null;
 
-    private ?Status $cancellationStatus = null;
+    private ?Status $terminalStatus = null;
 
-    /** @var null|Closure(int): StreamState */
-    private ?Closure $attemptFactory;
+    private ?StreamState $pendingAttempt = null;
+
+    private ?AttemptReplay $replay = null;
 
     private ?RetryBackoff $retryBackoff;
 
@@ -91,7 +89,7 @@ abstract class Call
      * Create an active call around its initial transport attempt.
      *
      * @param array{class-string<Message>, string}|callable(string): Message $deserialize
-     * @param null|Closure(int): StreamState $attemptFactory
+     * @param null|Closure(int, StreamState): void $attemptFactory
      */
     protected function __construct(
         StreamState $state,
@@ -99,15 +97,15 @@ abstract class Call
         private readonly string $peer,
         array|callable $deserialize,
         private readonly Deadline $deadline,
-        private readonly ?RetryPolicy $retryPolicy = null,
+        ?RetryPolicy $retryPolicy = null,
         ?Closure $attemptFactory = null,
         ?RetryBackoff $retryBackoff = null,
         private readonly ?GrpcOperationHandle $operationHandle = null,
     ) {
         MessageSerializer::validate($deserialize);
 
-        if (($retryPolicy === null) !== ($attemptFactory === null)) {
-            throw new LogicException('A retryable gRPC call requires both a policy and an attempt factory.');
+        if ($retryPolicy !== null && $attemptFactory === null) {
+            throw new LogicException('A retryable gRPC call requires an attempt factory.');
         }
 
         if ($retryPolicy === null && $retryBackoff !== null) {
@@ -116,13 +114,13 @@ abstract class Call
 
         $this->state = $state;
         $this->deserialize = $this->normalizeDeserializer($deserialize);
-        $this->attemptFactory = $attemptFactory;
         $this->retryBackoff = $retryPolicy === null
             ? null
             : ($retryBackoff ?? new RetryBackoff($retryPolicy));
 
-        if ($retryPolicy !== null) {
-            $this->attemptSemaphore = new Channel(1);
+        if ($attemptFactory !== null) {
+            $this->replay = new AttemptReplay($attemptFactory, $retryPolicy);
+            $this->replay->bind($state);
         }
     }
 
@@ -272,18 +270,19 @@ abstract class Call
             return;
         }
 
-        if (! $this->retryEligible($state, $status)) {
+        if ($this->pendingAttempt === null && ! ($this->replay?->canRetry($state, $status) ?? false)) {
             $this->finish($status);
 
             return;
         }
 
         $this->clearPendingPayload();
-        $this->cancellationStatus = new Status(
+        $this->terminalStatus = new Status(
             StatusCode::Cancelled,
             'The gRPC call was canceled.',
         );
-        $this->finish($this->cancellationStatus);
+        $this->pendingAttempt?->abandonIfIncomplete();
+        $this->finish($this->terminalStatus);
     }
 
     /**
@@ -381,7 +380,7 @@ abstract class Call
             throw new LogicException('The gRPC request writer is already configured.');
         }
 
-        if ($this->retryPolicy !== null) {
+        if ($this->replay !== null) {
             throw new LogicException('A retryable gRPC call cannot expose streaming request writes.');
         }
 
@@ -603,21 +602,31 @@ abstract class Call
     }
 
     /**
-     * Transition one eligible trailers-only failure to the next attempt.
+     * Transition one eligible uncommitted failure to the next attempt.
      */
     private function retry(StreamState $state, Status $status): bool
     {
-        // A stale identity read only costs one lock acquisition. Attempt counters and
-        // eligibility must stay under the semaphore so observers cannot see a half-published retry.
         if ($state !== $this->state) {
             return true;
         }
 
-        $attemptSemaphore = $this->attemptSemaphore;
+        $replay = $this->replay;
 
-        if ($attemptSemaphore === null) {
+        if ($replay === null || $this->finished || $this->attemptSemaphoreClosed) {
             return false;
         }
+
+        $transparent = $replay->canTransparentRetry($state);
+        $pushbackDelay = $transparent ? null : $replay->configuredRetryPushback($state, $status);
+
+        if ($pushbackDelay === false) {
+            $replay->release();
+            $this->closeAttemptSemaphore();
+
+            return false;
+        }
+
+        $attemptSemaphore = $this->attemptSemaphore ??= new Channel(1);
 
         if (! $attemptSemaphore->push(true)) {
             if ($attemptSemaphore->wasCanceled()) {
@@ -630,75 +639,107 @@ abstract class Call
         }
 
         $backoffCheckpoint = null;
+        $replacementState = null;
 
         try {
             if ($state !== $this->state) {
                 return true;
             }
 
-            if ($this->isLogicallyCanceled()) {
+            if ($this->hasTerminalStatus()) {
                 return false;
             }
 
-            if (! $this->retryEligible($state, $status)) {
-                $this->closeAttemptSemaphore();
+            if (! $transparent) {
+                $backoff = $this->retryBackoff ?? throw new LogicException(
+                    'The retryable gRPC call has no backoff calculator.',
+                );
+                $backoffCheckpoint = $backoff->checkpoint();
+                $remainingSeconds = $this->deadline->remainingSeconds();
 
-                return false;
-            }
+                if ($pushbackDelay !== null) {
+                    $backoff->reset();
+                    $delay = $remainingSeconds === null
+                        ? $pushbackDelay
+                        : min($pushbackDelay, $remainingSeconds);
+                } else {
+                    $delay = $backoff->nextDelay($remainingSeconds);
+                }
 
-            $backoffCheckpoint = $this->retryBackoff?->checkpoint();
-            $delay = $this->retryDelay($state);
+                if ($delay > 0) {
+                    // The channel lets logical call cancellation wake this wait. Sleep cannot
+                    // be interrupted without cancelling the coroutine that owns the retry.
+                    $retryDelayChannel = $this->retryDelayChannel ??= new Channel(1);
 
-            if ($delay === null) {
-                $this->closeAttemptSemaphore();
+                    ConnectionResolver::releaseIdleConnections();
 
-                return false;
-            }
+                    if (! $retryDelayChannel->pop($delay) && $retryDelayChannel->wasCanceled()) {
+                        throw new CanceledException('Waiting to retry the gRPC call was canceled.');
+                    }
+                }
 
-            if ($delay > 0) {
-                // The channel lets logical call cancellation wake this wait. Sleep cannot
-                // be interrupted without cancelling the coroutine that owns the retry.
-                $retryDelayChannel = $this->retryDelayChannel ??= new Channel(1);
+                if ($this->hasTerminalStatus()) {
+                    $backoff->restore($backoffCheckpoint);
 
-                ConnectionResolver::releaseIdleConnections();
-
-                if (! $retryDelayChannel->pop($delay) && $retryDelayChannel->wasCanceled()) {
-                    throw new CanceledException('Waiting to retry the gRPC call was canceled.');
+                    return false;
                 }
             }
 
-            if ($this->isLogicallyCanceled()) {
-                $this->retryBackoff?->restore($backoffCheckpoint);
+            if ($this->deadline->expired()) {
+                if ($backoffCheckpoint !== null) {
+                    $this->retryBackoff?->restore($backoffCheckpoint);
+                }
+
+                $this->terminalStatus = new Status(
+                    StatusCode::DeadlineExceeded,
+                    'The gRPC deadline was exceeded.',
+                );
+                $replay->release();
+                $this->closeAttemptSemaphore();
 
                 return false;
             }
 
-            $previousAttempts = $this->attempts;
-            $replacementState = ($this->attemptFactory ?? throw new LogicException(
-                'The retryable gRPC call has no attempt factory.',
-            ))($previousAttempts);
+            $replacementState = $this->state->nextAttempt();
+            $this->pendingAttempt = $replacementState;
 
-            if ($this->isLogicallyCanceled()) {
-                $this->retryBackoff?->restore($backoffCheckpoint);
+            try {
+                $replay->startNextAttempt($replacementState, $transparent);
+            } finally {
+                $this->pendingAttempt = null;
+            }
+
+            if ($this->hasTerminalStatus()) {
+                if ($backoffCheckpoint !== null) {
+                    $this->retryBackoff?->restore($backoffCheckpoint);
+                }
+
                 $replacementState->abandonIfIncomplete();
 
                 return false;
             }
 
-            $this->state = $replacementState;
-            ++$this->attempts;
+            $this->publishReplacementAttempt($replacementState, $replay, $transparent);
 
             return true;
         } catch (Throwable $throwable) {
             if (Coroutine::causedByCancellation($throwable)) {
-                if ($backoffCheckpoint !== null) {
+                // Once native transmission starts, preserve the replacement outcome so another
+                // waiter cannot roll back and replay an already-transmitted attempt.
+                if (
+                    $replacementState !== null
+                    && ! $this->hasTerminalStatus()
+                    && ($replacementState->isComplete() || $replacementState->streamId() !== null)
+                ) {
+                    $this->publishReplacementAttempt($replacementState, $replay, $transparent);
+                } elseif ($backoffCheckpoint !== null) {
                     $this->retryBackoff?->restore($backoffCheckpoint);
                 }
 
                 throw $throwable;
             }
 
-            if ($this->isLogicallyCanceled()) {
+            if ($this->hasTerminalStatus()) {
                 if ($backoffCheckpoint !== null) {
                     $this->retryBackoff?->restore($backoffCheckpoint);
                 }
@@ -715,38 +756,19 @@ abstract class Call
     }
 
     /**
-     * Determine whether the observed final status can be replayed.
+     * Publish a started replacement attempt and stop further retries after a transport failure.
      */
-    private function retryEligible(StreamState $state, Status $status): bool
-    {
-        return $this->retryPolicy !== null
-            && $this->attempts < $this->retryPolicy->maxAttempts
-            && ! $state->committed()
-            && $state->trailersOnly()
-            && in_array($status->code(), $this->retryPolicy->retryableStatusCodes, true);
-    }
+    private function publishReplacementAttempt(
+        StreamState $replacementState,
+        AttemptReplay $replay,
+        bool $transparent,
+    ): void {
+        $this->state = $replacementState;
+        $replay->recordPublishedAttempt($replacementState, $transparent);
 
-    /**
-     * Resolve peer pushback or the next jittered retry delay.
-     */
-    private function retryDelay(StreamState $state): ?float
-    {
-        $remainingSeconds = $this->deadline->remainingSeconds();
-        $backoff = $this->retryBackoff ?? throw new LogicException(
-            'The retryable gRPC call has no backoff calculator.',
-        );
-
-        if (! $state->hasRetryPushback()) {
-            return $backoff->nextDelay($remainingSeconds);
+        if ($replacementState->finalFailure() !== null) {
+            $this->closeAttemptSemaphore();
         }
-
-        $pushback = $state->retryPushback();
-
-        if ($pushback === null || ($delay = $backoff->pushbackDelay($pushback)) === null) {
-            return null;
-        }
-
-        return $remainingSeconds === null ? $delay : min($delay, $remainingSeconds);
     }
 
     /**
@@ -754,17 +776,17 @@ abstract class Call
      */
     private function resolveStatus(Status $status): Status
     {
-        return $this->cancellationStatus ?? $status;
+        return $this->terminalStatus ?? $status;
     }
 
     /**
-     * Determine whether this call was canceled during a retry transition.
+     * Determine whether this call already has a logical terminal status.
      *
      * @phpstan-impure Another coroutine may cancel the call while this one is suspended.
      */
-    private function isLogicallyCanceled(): bool
+    private function hasTerminalStatus(): bool
     {
-        return $this->cancellationStatus !== null;
+        return $this->terminalStatus !== null;
     }
 
     /**
@@ -908,12 +930,13 @@ abstract class Call
 
         $this->finished = true;
         $this->retryDelayChannel?->close();
+        $this->replay?->release();
         $this->closeAttemptSemaphore();
         $this->closeWriteSemaphore();
         $this->operationHandle?->finish(new GrpcOperationResult(
             $status,
             $exception,
-            $this->attempts,
+            $this->replay?->totalAttempts() ?? 1,
         ));
     }
 
@@ -922,12 +945,12 @@ abstract class Call
      */
     private function closeAttemptSemaphore(): void
     {
-        if ($this->attemptSemaphore === null || $this->attemptSemaphoreClosed) {
+        if ($this->attemptSemaphoreClosed) {
             return;
         }
 
         $this->attemptSemaphoreClosed = true;
-        $this->attemptSemaphore->close();
+        $this->attemptSemaphore?->close();
     }
 
     /**
