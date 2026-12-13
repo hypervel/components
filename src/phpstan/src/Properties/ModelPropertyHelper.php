@@ -171,8 +171,8 @@ class ModelPropertyHelper
     /**
      * Get the migration files that created each matching table across the configured connections.
      *
-     * Entries are null when a matching table comes from a schema dump, an ambiguous lookup, or an
-     * uncertain branch.
+     * Entries are null when a matching table comes from a schema dump, an ambiguous lookup, an
+     * uncertain branch, or is missing from a connection whose schema is incomplete.
      *
      * @return list<null|string>
      */
@@ -195,7 +195,7 @@ class ModelPropertyHelper
             [$tableSchema, $name] = $config->physicalTable($table);
             $key = $schema->findTableKey($tableSchema, $name, $config->defaultSchema, $config->searchPath);
 
-            if ($key === false) {
+            if ($key === false || ($key === null && ! $schema->complete)) {
                 $files[] = null;
             } elseif (is_string($key)) {
                 $files[] = $schema->tables[$key]->createdInFile;

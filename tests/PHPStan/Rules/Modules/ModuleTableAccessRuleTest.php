@@ -196,37 +196,10 @@ class ModuleTableAccessRuleTest extends RuleTestCase
             }
             PHP);
 
-        $vendorPath = dirname(__DIR__, 4) . '/vendor';
-        $composerDir = $vendorPath . '/composer';
-
-        $registry = new ModuleRegistry([
-            'modules/alpha' => [
-                'providers' => [],
-                'version' => '1.0.0',
-                'module' => PackageManifest::moduleMetadata([
-                    'name' => 'modules/alpha',
-                    'type' => Module::PACKAGE_TYPE,
-                    'version' => '1.0.0',
-                    'install-path' => Path::makeRelative($tempDir . '/modules/alpha', $composerDir),
-                    'dist' => ['type' => 'path'],
-                    'require' => [],
-                    'autoload' => ['psr-4' => ['TempAlpha\\' => 'src/']],
-                ]),
-            ],
-            'modules/beta' => [
-                'providers' => [],
-                'version' => '1.0.0',
-                'module' => PackageManifest::moduleMetadata([
-                    'name' => 'modules/beta',
-                    'type' => Module::PACKAGE_TYPE,
-                    'version' => '1.0.0',
-                    'install-path' => Path::makeRelative($tempDir . '/modules/beta', $composerDir),
-                    'dist' => ['type' => 'path'],
-                    'require' => [],
-                    'autoload' => ['psr-4' => ['TempBeta\\' => 'src/', 'TempBeta\Tests\\' => 'tests/']],
-                ]),
-            ],
-        ], $vendorPath);
+        $registry = $this->createModuleRegistry($tempDir, [
+            'alpha' => ['TempAlpha\\' => 'src/'],
+            'beta' => ['TempBeta\\' => 'src/', 'TempBeta\Tests\\' => 'tests/'],
+        ]);
 
         $container = Container::getInstance();
         $previousRegistry = $container->make(ModuleRegistry::class);
@@ -241,37 +214,9 @@ class ModuleTableAccessRuleTest extends RuleTestCase
                     'prefix' => 'pfx_',
                 ],
             ], function () use ($tempDir, $alphaFile, $betaFile, $betaTestFile): void {
-                $phpstanContainer = self::getContainer();
-                $resolver = new ConnectionConfigResolver([]);
-                $migrationHelper = $this->createMigrationHelper(
-                    paths: [$tempDir . '/modules/alpha/database/migrations', $tempDir . '/database/migrations'],
-                    resolver: $resolver,
-                );
-                $squashedHelper = new SquashedMigrationHelper(
-                    [],
-                    $phpstanContainer->getByType(FileHelper::class),
-                    $resolver,
-                    true,
-                );
-                $modelPropertyHelper = new ModelPropertyHelper(
-                    $phpstanContainer->getByType(TypeStringResolver::class),
-                    $migrationHelper,
-                    $squashedHelper,
-                    $phpstanContainer->getByType(ModelCastHelper::class),
-                    $phpstanContainer->getByType(ModelHelper::class),
-                    new MigrationCache($resolver, $tempDir . '/migration-cache', false),
-                    $phpstanContainer->getByType(DeclarationDependencyTracker::class),
-                    $phpstanContainer->getByType(ReflectionProvider::class),
-                    $resolver,
-                    $phpstanContainer->getByType(DataTypeToPhpTypeConverter::class),
-                    $phpstanContainer->getByType(ConfigSourceResolver::class),
-                    $phpstanContainer->getByType(RuntimeInputs::class),
-                );
-
-                $this->customRule = new ModuleTableAccessRule(
-                    $phpstanContainer->getByType(ModuleMap::class),
-                    $modelPropertyHelper,
-                    $phpstanContainer->getByType(RuntimeInputs::class),
+                $this->customRule = $this->createRule(
+                    [$tempDir . '/modules/alpha/database/migrations', $tempDir . '/database/migrations'],
+                    $tempDir,
                 );
 
                 $this->analyse([$alphaFile], []);
@@ -294,6 +239,178 @@ class ModuleTableAccessRuleTest extends RuleTestCase
             $container->instance(ModuleRegistry::class, $previousRegistry);
             $filesystem->deleteDirectory($tempDir);
         }
+    }
+
+    public function testSkipsReportingWhenAnotherConnectionsSchemaIsIncomplete(): void
+    {
+        $tempDir = ParallelTesting::tempDir('PHPStanModuleTableIncomplete');
+        $filesystem = new Filesystem;
+        $filesystem->deleteDirectory($tempDir);
+        mkdir($tempDir . '/modules/alpha/database/migrations', 0777, true);
+        mkdir($tempDir . '/modules/alpha/src', 0777, true);
+        mkdir($tempDir . '/modules/beta/src', 0777, true);
+        mkdir($tempDir . '/database/migrations', 0777, true);
+
+        // An unanalysable table name on the default connection leaves its schema incomplete.
+        file_put_contents($tempDir . '/database/migrations/2024_01_01_000000_create_dynamic_table.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            use Hypervel\Database\Migrations\Migration;
+            use Hypervel\Database\Schema\Blueprint;
+            use Hypervel\Support\Facades\Schema;
+
+            return new class extends Migration {
+                public function up(): void
+                {
+                    $tableName = env('ORDERS_TABLE');
+
+                    Schema::create($tableName, function (Blueprint $table) {
+                        $table->id();
+                    });
+                }
+            };
+            PHP);
+
+        file_put_contents($tempDir . '/modules/alpha/database/migrations/2024_01_01_000001_create_orders_table.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            use Hypervel\Database\Migrations\Migration;
+            use Hypervel\Database\Schema\Blueprint;
+            use Hypervel\Support\Facades\Schema;
+
+            return new class extends Migration {
+                public function up(): void
+                {
+                    Schema::connection('secondary')->create('orders', function (Blueprint $table) {
+                        $table->id();
+                    });
+                }
+            };
+            PHP);
+
+        $betaFile = $tempDir . '/modules/beta/src/OrdersQuery.php';
+        file_put_contents($betaFile, <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            namespace TempBetaIncomplete;
+
+            use Hypervel\Support\Facades\DB;
+
+            class OrdersQuery
+            {
+                public function run(): void
+                {
+                    DB::table('orders');
+                }
+            }
+            PHP);
+
+        $registry = $this->createModuleRegistry($tempDir, [
+            'alpha' => ['TempAlphaIncomplete\\' => 'src/'],
+            'beta' => ['TempBetaIncomplete\\' => 'src/'],
+        ]);
+
+        $container = Container::getInstance();
+        $previousRegistry = $container->make(ModuleRegistry::class);
+
+        try {
+            $container->instance(ModuleRegistry::class, $registry);
+
+            $this->withConfig([
+                'database.connections.secondary' => [
+                    'driver' => 'sqlite',
+                    'database' => ':memory:',
+                ],
+            ], function () use ($tempDir, $betaFile): void {
+                $this->customRule = $this->createRule(
+                    [$tempDir . '/database/migrations', $tempDir . '/modules/alpha/database/migrations'],
+                    $tempDir,
+                );
+
+                $this->analyse([$betaFile], []);
+            });
+        } finally {
+            $this->customRule = null;
+            $container->instance(ModuleRegistry::class, $previousRegistry);
+            $filesystem->deleteDirectory($tempDir);
+        }
+    }
+
+    /**
+     * Build a module registry for temporary test modules under the given root directory.
+     *
+     * @param array<string, array<string, string>> $modules
+     */
+    private function createModuleRegistry(string $tempDir, array $modules): ModuleRegistry
+    {
+        $vendorPath = dirname(__DIR__, 4) . '/vendor';
+        $composerDir = $vendorPath . '/composer';
+        $manifest = [];
+
+        foreach ($modules as $name => $namespaces) {
+            $manifest["modules/{$name}"] = [
+                'providers' => [],
+                'version' => '1.0.0',
+                'module' => PackageManifest::moduleMetadata([
+                    'name' => "modules/{$name}",
+                    'type' => Module::PACKAGE_TYPE,
+                    'version' => '1.0.0',
+                    'install-path' => Path::makeRelative("{$tempDir}/modules/{$name}", $composerDir),
+                    'dist' => ['type' => 'path'],
+                    'require' => [],
+                    'autoload' => ['psr-4' => $namespaces],
+                ]),
+            ];
+        }
+
+        return new ModuleRegistry($manifest, $vendorPath);
+    }
+
+    /**
+     * Build a ModuleTableAccessRule backed by the given migration directories.
+     *
+     * @param list<string> $migrationPaths
+     */
+    private function createRule(array $migrationPaths, string $tempDir): ModuleTableAccessRule
+    {
+        $phpstanContainer = self::getContainer();
+        $resolver = new ConnectionConfigResolver([]);
+        $migrationHelper = $this->createMigrationHelper(
+            paths: $migrationPaths,
+            resolver: $resolver,
+        );
+        $squashedHelper = new SquashedMigrationHelper(
+            [],
+            $phpstanContainer->getByType(FileHelper::class),
+            $resolver,
+            true,
+        );
+        $modelPropertyHelper = new ModelPropertyHelper(
+            $phpstanContainer->getByType(TypeStringResolver::class),
+            $migrationHelper,
+            $squashedHelper,
+            $phpstanContainer->getByType(ModelCastHelper::class),
+            $phpstanContainer->getByType(ModelHelper::class),
+            new MigrationCache($resolver, $tempDir . '/migration-cache', false),
+            $phpstanContainer->getByType(DeclarationDependencyTracker::class),
+            $phpstanContainer->getByType(ReflectionProvider::class),
+            $resolver,
+            $phpstanContainer->getByType(DataTypeToPhpTypeConverter::class),
+            $phpstanContainer->getByType(ConfigSourceResolver::class),
+            $phpstanContainer->getByType(RuntimeInputs::class),
+        );
+
+        return new ModuleTableAccessRule(
+            $phpstanContainer->getByType(ModuleMap::class),
+            $modelPropertyHelper,
+            $phpstanContainer->getByType(RuntimeInputs::class),
+        );
     }
 
     public function testCheckCanBeDisabledByParameter(): void
