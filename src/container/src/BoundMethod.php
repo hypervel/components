@@ -183,11 +183,7 @@ class BoundMethod
         $recipes = [];
 
         foreach ($reflector->getParameters() as $index => $parameter) {
-            $recipes[$index] = ParameterRecipe::fromParameter(
-                $parameter,
-                $className,
-                includeReflectionString: true,
-            );
+            $recipes[$index] = ParameterRecipe::fromParameter($parameter, $className, forCall: true);
         }
 
         return $recipes;
@@ -214,11 +210,7 @@ class BoundMethod
         $recipes = [];
 
         foreach ($reflector->getParameters() as $index => $parameter) {
-            $recipes[$index] = ParameterRecipe::fromParameter(
-                $parameter,
-                $functionName,
-                includeReflectionString: true,
-            );
+            $recipes[$index] = ParameterRecipe::fromParameter($parameter, $reflector->name, forCall: true);
         }
 
         return $recipes;
@@ -273,9 +265,10 @@ class BoundMethod
                 }
             } elseif ($recipe->hasDefault) {
                 $pendingDependencies[] = $recipe->getDefaultValue();
-            } elseif (! $recipe->isOptional && ! array_key_exists($recipe->name, $parameters)) {
-                $message = "Unable to resolve dependency [{$recipe->reflectionString}] in class {$recipe->declaringClassName}";
-                throw new BindingResolutionException($message);
+            } elseif ($recipe->unresolvableMessage !== null) {
+                throw new BindingResolutionException($recipe->unresolvableMessage);
+            } else {
+                continue;
             }
 
             if ($recipe->attributes !== []) {

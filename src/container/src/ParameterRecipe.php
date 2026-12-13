@@ -38,12 +38,11 @@ class ParameterRecipe
         public private(set) mixed $default,
         public private(set) ?bool $refreshDefault,
         public readonly bool $isVariadic,
-        public readonly bool $isOptional,
         public readonly bool $allowsNull,
         public readonly array $attributes,
         public readonly ?ReflectionAttribute $contextualAttribute,
         public private(set) ?ReflectionParameter $reflectionParameter,
-        public readonly string $reflectionString = '',
+        public readonly ?string $unresolvableMessage = null,
     ) {
     }
 
@@ -53,26 +52,34 @@ class ParameterRecipe
     public static function fromParameter(
         ReflectionParameter $parameter,
         string $declaringClassName,
-        bool $includeReflectionString = false,
+        bool $forCall = false,
     ): self {
         $hasDefault = $parameter->isDefaultValueAvailable();
         $contextualAttribute = Util::getContextualAttributeFromDependency($parameter);
+        $declaringClass = $parameter->getDeclaringClass();
+        $declaringClassName = $declaringClass?->getName() ?? $declaringClassName;
+        $className = Util::getParameterClassName($parameter);
+        $unresolvableMessage = null;
+
+        if ($forCall && $className === null && $contextualAttribute === null && ! $parameter->isOptional()) {
+            $type = $declaringClass === null ? 'function' : 'class';
+            $unresolvableMessage = "Unable to resolve dependency [{$parameter}] in {$type} {$declaringClassName}";
+        }
 
         return new self(
             name: $parameter->getName(),
-            declaringClassName: $parameter->getDeclaringClass()?->getName() ?? $declaringClassName,
-            className: Util::getParameterClassName($parameter),
+            declaringClassName: $declaringClassName,
+            className: $className,
             hasType: $parameter->hasType(),
             hasDefault: $hasDefault,
             default: null,
             refreshDefault: $hasDefault ? null : false,
             isVariadic: $parameter->isVariadic(),
-            isOptional: $parameter->isOptional(),
             allowsNull: $parameter->allowsNull(),
             attributes: $parameter->getAttributes(),
             contextualAttribute: $contextualAttribute,
             reflectionParameter: $hasDefault || $contextualAttribute !== null ? $parameter : null,
-            reflectionString: $includeReflectionString ? (string) $parameter : '',
+            unresolvableMessage: $unresolvableMessage,
         );
     }
 

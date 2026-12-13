@@ -537,7 +537,7 @@ class ContainerTest extends TestCase
         foreach ($recipe->parameters as $parameter) {
             $this->assertNull($parameter->reflectionParameter);
             $this->assertFalse($parameter->refreshDefault);
-            $this->assertSame('', $parameter->reflectionString);
+            $this->assertNull($parameter->unresolvableMessage);
         }
     }
 

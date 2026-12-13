@@ -258,6 +258,14 @@ class ContainerCallTest extends TestCase
         $container->call([new ContainerTestCallStub, 'unresolvable'], ['foo', 'bar']);
     }
 
+    public function testMissingArgumentNamesTheDeclaringFunction(): void
+    {
+        $this->expectException(BindingResolutionException::class);
+        $this->expectExceptionMessageIs('Unable to resolve dependency [Parameter #0 [ <required> string $string ]] in function strlen');
+
+        (new Container)->call('\strlen');
+    }
+
     public function testCallWithoutRequiredParamsOnClosureThrowsException(): void
     {
         $this->expectExceptionObject(new BindingResolutionException('Unable to resolve dependency [Parameter #0 [ <required> $foo ]] in class Hypervel\Tests\Container\ContainerCallTest'));
@@ -345,7 +353,7 @@ class ContainerCallTest extends TestCase
         $this->assertArrayHasKey($key, $cache);
         $this->assertCount(2, $cache[$key]);
         $this->assertInstanceOf(ParameterRecipe::class, $cache[$key][0]);
-        $this->assertNotSame('', $cache[$key][0]->reflectionString);
+        $this->assertNull($cache[$key][0]->unresolvableMessage);
     }
 
     public function testMethodRecipeObjectDefaultsAreFreshAcrossCalls(): void
@@ -421,7 +429,7 @@ class ContainerCallTest extends TestCase
         $this->assertArrayHasKey($functionName, $functionCache);
         $this->assertCount(2, $functionCache[$functionName]);
         $this->assertInstanceOf(ParameterRecipe::class, $functionCache[$functionName][0]);
-        $this->assertNotSame('', $functionCache[$functionName][0]->reflectionString);
+        $this->assertNull($functionCache[$functionName][0]->unresolvableMessage);
     }
 
     public function testFunctionRecipeObjectDefaultsAreFreshAcrossCalls(): void
