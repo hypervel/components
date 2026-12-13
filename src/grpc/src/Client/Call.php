@@ -244,7 +244,7 @@ abstract class Call
      */
     public function cancel(): void
     {
-        if ($this->finished) {
+        if ($this->finished || $this->hasTerminalStatus()) {
             return;
         }
 
@@ -438,13 +438,17 @@ abstract class Call
                 ($this->writeConnection ?? throw new LogicException(
                     'The gRPC request connection is unavailable.',
                 ))->write($this->state, $frame, false, $this->deadline);
-            } catch (RpcException) {
-                $this->throwCompletedWrite();
-            } catch (LogicException $exception) {
-                $this->throwCompletedWrite();
-
-                throw $exception;
             } catch (Throwable $throwable) {
+                if (Coroutine::causedByCancellation($throwable)) {
+                    throw $throwable;
+                }
+
+                if ($throwable instanceof RpcException || $throwable instanceof LogicException) {
+                    $this->throwCompletedWrite();
+
+                    throw $throwable;
+                }
+
                 $this->storeFailure($throwable);
 
                 throw $throwable;
@@ -486,17 +490,21 @@ abstract class Call
                 ($this->writeConnection ?? throw new LogicException(
                     'The gRPC request connection is unavailable.',
                 ))->write($this->state, '', true, $this->deadline);
-            } catch (RpcException) {
-                $this->throwFailedCompletion();
-            } catch (LogicException $exception) {
-                // The receiver can complete and release this stream while the
-                // half-close waits for the connection send boundary.
-                if ($this->throwFailedCompletion()) {
-                    return;
+            } catch (Throwable $throwable) {
+                if (Coroutine::causedByCancellation($throwable)) {
+                    throw $throwable;
                 }
 
-                throw $exception;
-            } catch (Throwable $throwable) {
+                if ($throwable instanceof RpcException || $throwable instanceof LogicException) {
+                    // The receiver can complete and release this stream while the
+                    // half-close waits for the connection send boundary.
+                    if ($this->throwFailedCompletion()) {
+                        return;
+                    }
+
+                    throw $throwable;
+                }
+
                 $this->storeFailure($throwable);
 
                 throw $throwable;

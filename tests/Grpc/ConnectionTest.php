@@ -29,6 +29,7 @@ use Hypervel\Grpc\Exceptions\RpcException;
 use Hypervel\Grpc\Protocol\Deadline;
 use Hypervel\Grpc\Protocol\FrameEncoder;
 use Hypervel\Grpc\Protocol\Timeout;
+use Hypervel\Grpc\Status;
 use Hypervel\Grpc\StatusCode;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
@@ -494,9 +495,13 @@ class ConnectionTest extends TestCase
         $this->assertSame(1, $client->closeCount);
     }
 
-    public function testNativeSendCancellationTerminatesTheConnectionAndPreservesTheCaller(): void
+    #[TestWith([false], 'direct')]
+    #[TestWith([true], 'wrapped')]
+    public function testNativeSendCancellationTerminatesTheConnectionAndPreservesTheCaller(bool $wrapped): void
     {
-        $cancellation = new CanceledException;
+        $cancellation = $wrapped
+            ? new RuntimeException('send canceled', previous: new CanceledException('cancel send'))
+            : new CanceledException;
         $client = new ConnectionTestClient;
         $connection = $this->connection(new ConnectionTestClientFactory($client));
         $active = $this->state();
@@ -510,7 +515,7 @@ class ConnectionTest extends TestCase
         try {
             $this->start($connection, $this->request(), $state);
             $this->fail('Expected cancellation to propagate.');
-        } catch (CanceledException $exception) {
+        } catch (Throwable $exception) {
             $this->assertSame($cancellation, $exception);
         }
 
@@ -562,15 +567,25 @@ class ConnectionTest extends TestCase
         $this->assertSame(1, $client->closeCount);
     }
 
-    #[TestWith([false])]
-    #[TestWith([true])]
-    public function testNativeWriteCancellationTerminatesTheConnectionAndPreservesTheCaller(bool $closeFails): void
-    {
-        $cancellation = new CanceledException;
+    #[TestWith(['none', false], 'clean close')]
+    #[TestWith(['carried', false], 'close carrying cancellation')]
+    #[TestWith(['ordinary', false], 'ordinary close failure')]
+    #[TestWith(['none', true], 'wrapped disconnected cancellation')]
+    public function testNativeWriteCancellationTerminatesTheConnectionAndPreservesTheCaller(
+        string $closeFailureMode,
+        bool $wrappedDisconnected,
+    ): void {
+        $cancellation = $wrappedDisconnected
+            ? new RuntimeException('write canceled', previous: new CanceledException('cancel write'))
+            : new CanceledException;
         $client = new ConnectionTestClient;
 
-        // A close failure carrying its own cancellation must not replace the caller's.
-        $closeFailure = $closeFails ? new RuntimeException('Close failed.', previous: new CanceledException) : null;
+        // A secondary close failure must be reported without replacing the caller's cancellation.
+        $closeFailure = match ($closeFailureMode) {
+            'carried' => new RuntimeException('Close failed.', previous: new CanceledException),
+            'ordinary' => new HttpClientException('Close failed.', 5),
+            default => null,
+        };
         $this->expectReported($closeFailure);
 
         if ($closeFailure !== null) {
@@ -581,27 +596,35 @@ class ConnectionTest extends TestCase
 
         $connection = $this->connection(new ConnectionTestClientFactory($client));
         $state = $this->state();
+        $sibling = $this->state();
         $this->start($connection, $this->request(pipeline: true), $state);
-        $client->writeUsing(static function () use ($cancellation): void {
+        $this->start($connection, $this->request(), $sibling);
+        $client->writeUsing(static function () use ($client, $cancellation, $wrappedDisconnected): void {
+            if ($wrappedDisconnected) {
+                $client->connected = false;
+            }
+
             throw $cancellation;
         });
 
         try {
             $connection->write($state, 'frame', false, Deadline::fromTimeout(null));
             $this->fail('Expected cancellation to propagate.');
-        } catch (CanceledException $exception) {
+        } catch (Throwable $exception) {
             $this->assertSame($cancellation, $exception);
         }
 
         $this->assertTrue($connection->isClosed());
 
-        try {
-            $state->status();
-            $this->fail('Expected the uncertain stream to fail with its connection.');
-        } catch (ConnectionException $exception) {
-            $this->assertInstanceOf(ForeignCancellationException::class, $exception->getPrevious());
-            $this->assertSame($cancellation, $exception->getPrevious()->getPrevious());
-            $this->assertFalse(FrameworkCoroutine::causedByCancellation($exception));
+        foreach ([$state, $sibling] as $failedState) {
+            try {
+                $failedState->status();
+                $this->fail('Expected the uncertain stream to fail with its connection.');
+            } catch (ConnectionException $exception) {
+                $this->assertInstanceOf(ForeignCancellationException::class, $exception->getPrevious());
+                $this->assertSame($cancellation, $exception->getPrevious()->getPrevious());
+                $this->assertFalse(FrameworkCoroutine::causedByCancellation($exception));
+            }
         }
     }
 
@@ -612,34 +635,117 @@ class ConnectionTest extends TestCase
         $connection = $this->connection($factory);
         $first = $this->state();
         $this->start($connection, $this->request(pipeline: true), $first);
-        $client->operationDelayMicroseconds = 5_000;
+        $client->operationDelayMicroseconds = 2_000;
+
+        $firstWriteEntered = new Channel(1);
+        $releaseFirstWrite = new Channel(1);
+        $firstWriteReleased = false;
+        $order = [];
+        $writeSequence = 0;
+        $client->writeUsing(static function () use (
+            $firstWriteEntered,
+            $releaseFirstWrite,
+            &$firstWriteReleased,
+            &$order,
+            &$writeSequence,
+        ): void {
+            $order[] = 'write:' . ++$writeSequence;
+
+            if ($writeSequence === 1) {
+                $firstWriteEntered->push(true);
+                $firstWriteReleased = $releaseFirstWrite->pop(2.0) === true;
+            }
+        });
+        $client->sendUsing(static function () use (&$order): int {
+            $order[] = 'send:3';
+
+            return 3;
+        });
 
         $second = $this->state();
-        parallel([
-            'write' => static fn () => $connection->write(
-                $first,
-                'frame',
-                false,
-                Deadline::fromTimeout(null),
-            ),
-            'send' => static fn () => $connection->start(
-                static fn (): Request => new Request(
-                    '/testing.Service/Unary',
-                    'POST',
-                    '',
-                    [],
-                    false,
-                    true,
-                ),
-                $second,
-                Deadline::fromTimeout(null),
-            ),
-        ]);
+        $canceledStart = $this->state();
+        $canceledHeadId = null;
+        $canceledMiddleId = null;
 
+        try {
+            $results = parallel([
+                'holder' => static function () use ($connection, $first): void {
+                    $connection->write($first, 'first', false, Deadline::fromTimeout(2.0));
+                },
+                'canceled_head' => static function () use ($connection, $first, &$canceledHeadId): ?CanceledException {
+                    $canceledHeadId = Coroutine::id();
+
+                    try {
+                        $connection->write($first, 'canceled-head', false, Deadline::fromTimeout(2.0));
+                    } catch (CanceledException $exception) {
+                        return $exception;
+                    }
+
+                    return null;
+                },
+                'surviving_write' => static function () use ($connection, $first): void {
+                    $connection->write($first, 'second', false, Deadline::fromTimeout(2.0));
+                },
+                'canceled_middle' => function () use ($connection, $canceledStart, &$canceledMiddleId): ?CanceledException {
+                    $canceledMiddleId = Coroutine::id();
+
+                    try {
+                        $connection->start(
+                            fn (): Request => $this->request(),
+                            $canceledStart,
+                            Deadline::fromTimeout(2.0),
+                        );
+                    } catch (CanceledException $exception) {
+                        return $exception;
+                    }
+
+                    return null;
+                },
+                'surviving_start' => function () use ($connection, $second): void {
+                    $connection->start(
+                        fn (): Request => $this->request(),
+                        $second,
+                        Deadline::fromTimeout(2.0),
+                    );
+                },
+                'controller' => function () use (
+                    $firstWriteEntered,
+                    $releaseFirstWrite,
+                    &$canceledHeadId,
+                    &$canceledMiddleId,
+                ): void {
+                    try {
+                        $this->assertTrue($firstWriteEntered->pop(1.0));
+                        $this->assertIsInt($canceledHeadId);
+                        $this->assertIsInt($canceledMiddleId);
+                        $this->assertTrue(Coroutine::cancelById($canceledHeadId, throwException: true));
+                        $this->assertTrue(Coroutine::cancelById($canceledMiddleId, throwException: true));
+                        $releaseFirstWrite->push(true);
+                    } finally {
+                        $releaseFirstWrite->close();
+                    }
+                },
+            ]);
+        } finally {
+            $firstWriteEntered->close();
+            $releaseFirstWrite->close();
+        }
+
+        $this->assertTrue($firstWriteReleased);
+        $this->assertInstanceOf(CanceledException::class, $results['canceled_head']);
+        $this->assertInstanceOf(CanceledException::class, $results['canceled_middle']);
         $this->assertSame(1, $client->maximumConcurrentOperations);
+        $this->assertSame(['write:1', 'write:2', 'send:3'], $order);
+
+        $connection->write($first, 'after', false, Deadline::fromTimeout(2.0));
+
+        $this->assertSame(['write:1', 'write:2', 'send:3', 'write:3'], $order);
         $this->assertSame([
-            ['stream_id' => 1, 'data' => 'frame', 'end' => false],
+            ['stream_id' => 1, 'data' => 'first', 'end' => false],
+            ['stream_id' => 1, 'data' => 'second', 'end' => false],
+            ['stream_id' => 1, 'data' => 'after', 'end' => false],
         ], $client->writes);
+        $this->assertCount(2, $client->sentRequests);
 
         $client->respond($this->trailersOnly(1));
         $client->respond($this->trailersOnly(3));
@@ -1045,9 +1151,13 @@ class ConnectionTest extends TestCase
         $this->assertTrue($connection->isClosed());
     }
 
-    public function testReceiverReportsANativeCloseFailureCarryingCancellation(): void
+    #[TestWith([false], 'ordinary close failure')]
+    #[TestWith([true], 'close carrying cancellation')]
+    public function testReceiverReportsANativeCloseFailure(bool $carriedCancellation): void
     {
-        $closeFailure = new RuntimeException('Close failed.', previous: new CanceledException);
+        $closeFailure = $carriedCancellation
+            ? new RuntimeException('Close failed.', previous: new CanceledException)
+            : new HttpClientException('Close failed.', 5);
         $this->expectReported($closeFailure);
         $client = new ConnectionTestClient;
         $client->closeUsing(static function () use ($closeFailure): void {
@@ -1527,46 +1637,55 @@ class ConnectionTest extends TestCase
 
         $releaseFirstSend = new Channel(1);
         $firstSendEntered = new Channel(1);
-        $client->sendUsing(static function () use ($firstSendEntered, $releaseFirstSend): int {
+        $firstSendReleased = false;
+        $client->sendUsing(static function () use ($firstSendEntered, $releaseFirstSend, &$firstSendReleased): int {
             $firstSendEntered->push(true);
-            $releaseFirstSend->pop(1.0);
+            $firstSendReleased = $releaseFirstSend->pop(1.0) === true;
 
             return 1;
         });
         $first = $this->state();
         $queued = $this->state();
 
-        $results = parallel([
-            'first' => fn (): bool => $connection->start(
-                fn (): Request => $this->request(),
-                $first,
-                Deadline::fromTimeout(null),
-            ),
-            'queued' => function () use ($connection, $queued, $firstSendEntered, $releaseFirstSend): ?bool {
-                $this->assertTrue($firstSendEntered->pop(1.0));
-                $queuedFinished = new Channel(1);
-                $queuedResult = null;
-                Coroutine::create(function () use ($connection, $queued, $queuedFinished, &$queuedResult): void {
+        try {
+            $results = parallel([
+                'first' => fn (): bool => $connection->start(
+                    fn (): Request => $this->request(),
+                    $first,
+                    Deadline::fromTimeout(null),
+                ),
+                'queued' => function () use ($connection, $queued, $releaseFirstSend): array {
                     try {
-                        $queuedResult = $connection->start(
+                        $result = $connection->start(
                             fn (): Request => $this->request(),
                             $queued,
                             Deadline::fromTimeout(null),
                         );
+                        $canceled = Coroutine::isCanceled();
+                        $releaseFirstSend->push(true);
+
+                        return [
+                            'result' => $result,
+                            'canceled' => $canceled,
+                        ];
                     } finally {
-                        $queuedFinished->push(true);
+                        $releaseFirstSend->close();
                     }
-                });
-                $queued->abandonIfIncomplete();
-                $releaseFirstSend->push(true);
-                $this->assertTrue($queuedFinished->pop(1.0));
+                },
+                'abandon' => function () use ($queued, $firstSendEntered): void {
+                    $this->assertTrue($firstSendEntered->pop(1.0));
+                    $queued->abandonIfIncomplete();
+                },
+            ]);
+        } finally {
+            $firstSendEntered->close();
+            $releaseFirstSend->close();
+        }
 
-                return $queuedResult;
-            },
-        ]);
-
+        $this->assertTrue($firstSendReleased);
         $this->assertTrue($results['first']);
-        $this->assertTrue($results['queued']);
+        $this->assertTrue($results['queued']['result']);
+        $this->assertFalse($results['queued']['canceled']);
         $this->assertCount(1, $client->sentRequests);
         $client->respond($this->trailersOnly(1));
         $this->assertSame(StatusCode::Ok, $first->status()->code());
@@ -1632,6 +1751,184 @@ class ConnectionTest extends TestCase
             $this->assertInstanceOf(ConnectionException::class, $failure);
             $this->assertSame('A transport header must contain a non-empty list of string values.', $failure->getMessage());
         }
+    }
+
+    #[TestWith([false], 'retire after abandoned stream')]
+    #[TestWith([true], 'explicit close')]
+    public function testOrdinaryCloseFailureIsReportedOnRetirementAndThrownOnExplicitClose(bool $explicitClose): void
+    {
+        $closeFailure = new HttpClientException('Close failed.', 5);
+        $this->expectReported($explicitClose ? null : $closeFailure);
+        $client = new ConnectionTestClient;
+        $client->closeUsing(static function () use ($closeFailure): void {
+            throw $closeFailure;
+        });
+        $connection = $this->connection(new ConnectionTestClientFactory($client));
+        $state = $this->state();
+        $this->start($connection, $this->request(), $state);
+
+        if ($explicitClose) {
+            try {
+                $connection->close();
+                $this->fail('Expected explicit close to throw the native close failure.');
+            } catch (ConnectionException $exception) {
+                $this->assertStringContainsString('also failed to close', $exception->getMessage());
+                $this->assertSame($closeFailure, $exception->getPrevious());
+                $this->assertSame(5, $exception->transportCode());
+            }
+
+            $this->assertTrue($connection->isClosed());
+            $this->assertSame(1, $client->closeCount);
+
+            $this->expectException(ConnectionException::class);
+            $state->status();
+
+            return;
+        }
+
+        $state->failWithStatus(new Status(StatusCode::Cancelled, 'canceled'));
+        $connection->retire();
+
+        $this->assertTrue($connection->isClosed());
+        $this->assertSame(1, $client->closeCount);
+        $this->assertSame(StatusCode::Cancelled, $state->status()->code());
+    }
+
+    #[TestWith([false], 'plain cancellation')]
+    #[TestWith([true], 'wrapped cleanup failure')]
+    public function testCloseReportsCanceledReceiverCleanupFailureAndKeepsPlainCancellationQuiet(
+        bool $wrappedCleanupFailure,
+    ): void {
+        $recvException = $wrappedCleanupFailure
+            ? new RuntimeException('Recv cleanup failed.', previous: new CanceledException('cancel recv'))
+            : new CanceledException('cancel recv');
+        $this->expectReported($wrappedCleanupFailure ? $recvException : null);
+        $client = new class($recvException) extends ConnectionTestClient {
+            private Channel $wait;
+
+            public function __construct(private readonly Throwable $recvException)
+            {
+                parent::__construct();
+                $this->wait = new Channel(1);
+            }
+
+            public function recv(float $timeout = 0): ?ResponseInterface
+            {
+                $this->wait->pop($timeout);
+
+                if ($this->wait->wasCanceled()) {
+                    throw $this->recvException;
+                }
+
+                return null;
+            }
+        };
+        $connection = $this->connection(new ConnectionTestClientFactory($client));
+        $state = $this->state();
+        $this->start($connection, $this->request(), $state);
+
+        $connection->close();
+
+        $this->assertTrue($connection->isClosed());
+        $this->assertSame(1, $client->closeCount);
+    }
+
+    public function testQueuedWritePreservesRealTransportFailureAndAllowsReentrantClose(): void
+    {
+        $client = new ConnectionTestClient;
+        $connection = $this->connection(new ConnectionTestClientFactory($client));
+        $target = $this->state();
+        $holder = $this->state();
+        $this->start($connection, $this->request(pipeline: true), $target);
+        $this->start($connection, $this->request(pipeline: true), $holder);
+
+        $holderEntered = new Channel(1);
+        $releaseHolder = new Channel(1);
+        $holderReleased = false;
+        $client->writeUsing(static function () use ($holderEntered, $releaseHolder, &$holderReleased): void {
+            $holderEntered->push(true);
+            $holderReleased = $releaseHolder->pop(2.0) === true;
+
+            throw new HttpClientException('wire broke', 54);
+        });
+
+        try {
+            $results = parallel([
+                'holder' => static function () use ($connection, $holder): ?Throwable {
+                    try {
+                        $connection->write($holder, 'holder', false, Deadline::fromTimeout(null));
+                    } catch (Throwable $throwable) {
+                        return $throwable;
+                    }
+
+                    return null;
+                },
+                'queued' => static function () use ($connection, $target): ?Throwable {
+                    try {
+                        $connection->write($target, 'target', false, Deadline::fromTimeout(null));
+                    } catch (Throwable $throwable) {
+                        $connection->close();
+
+                        return $throwable;
+                    }
+
+                    return null;
+                },
+                'release' => function () use ($holderEntered, $releaseHolder): void {
+                    try {
+                        $this->assertTrue($holderEntered->pop(1.0));
+                        $releaseHolder->push(true);
+                    } finally {
+                        $releaseHolder->close();
+                    }
+                },
+            ]);
+        } finally {
+            $holderEntered->close();
+            $releaseHolder->close();
+        }
+
+        $this->assertTrue($holderReleased);
+        $this->assertInstanceOf(ConnectionException::class, $results['holder']);
+        $this->assertInstanceOf(ConnectionException::class, $results['queued']);
+        $this->assertSame('wire broke', $results['queued']->getMessage());
+        $this->assertSame(54, $results['queued']->transportCode());
+        $this->assertTrue($connection->isClosed());
+        $this->assertSame(1, $client->closeCount);
+    }
+
+    public function testWrappedCancellationFromCustomConnectAndReceiveIsPreservedAndIsolated(): void
+    {
+        $connectWrapped = new RuntimeException('connect canceled', previous: new CanceledException('cancel connect'));
+        $connectFactory = new ConnectionTestClientFactory(new ConnectionTestClient);
+        $connectFactory->makeCallback = static fn (): never => throw $connectWrapped;
+        $connectConnection = $this->connection($connectFactory);
+        $connectState = $this->state();
+        $caught = null;
+
+        try {
+            $this->start($connectConnection, $this->request(), $connectState);
+        } catch (Throwable $throwable) {
+            $caught = $throwable;
+        }
+
+        $this->assertSame($connectWrapped, $caught);
+        $this->assertTrue($connectConnection->isClosed());
+
+        $recvClient = new ConnectionTestClient;
+        $recvClosed = new Channel(1);
+        $recvClient->closeUsing(static function () use ($recvClosed): void {
+            $recvClosed->push(true);
+        });
+        $recvConnection = $this->connection(new ConnectionTestClientFactory($recvClient));
+        $recvState = $this->state();
+        $this->start($recvConnection, $this->request(), $recvState);
+        $recvClient->failReceive(new RuntimeException('recv canceled', previous: new CanceledException('cancel recv')));
+
+        $this->assertTrue($recvClosed->pop(1.0));
+        $this->assertInstanceOf(ConnectionException::class, $recvState->finalFailure());
+        $this->assertInstanceOf(ForeignCancellationException::class, $recvState->finalFailure()->getPrevious());
+        $this->assertFalse(FrameworkCoroutine::causedByCancellation($recvState->finalFailure()));
     }
 
     private function start(

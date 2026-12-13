@@ -9,8 +9,10 @@ use Google\Protobuf\Internal\Message;
 use Google\Protobuf\StringValue;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Engine\Http\V2\ClientFactoryInterface;
 use Hypervel\Contracts\Engine\Http\V2\ClientInterface;
+use Hypervel\Coroutine\Coroutine as FrameworkCoroutine;
 use Hypervel\Coroutine\Exceptions\ForeignCancellationException;
 use Hypervel\Database\Pool\ConnectionLease;
 use Hypervel\Database\Pool\ConnectionLeaseState;
@@ -64,7 +66,6 @@ use function iterator_to_array;
 use function ord;
 use function pack;
 use function preg_quote;
-use function sort;
 use function str_repeat;
 use function strlen;
 use function substr;
@@ -1101,76 +1102,71 @@ class BaseClientTest extends TestCase
 
     public function testLoopbackTransparentlyRetriesRefusedStreamAndDrainsGoawayAcrossConnections(): void
     {
-        $server = $this->loopbackServer();
-        $port = $server->getsockname()['port'];
-        $this->bindNativeEngineFactory();
-        $client = $this->newClient("http://127.0.0.1:{$port}", ['timeout' => 5.0]);
+        $clientDone = new Channel(1);
         $secondConnectionStreams = [];
 
-        $clientDone = new Channel(1);
-
         try {
-            $results = parallel([
-                'server' => function () use ($server, &$secondConnectionStreams, $clientDone): void {
-                    $first = $server->accept(2.0);
-                    $this->assertInstanceOf(Socket::class, $first);
-
-                    try {
-                        $this->acceptHttp2Connection($first);
-                        $this->waitForHttp2Streams($first, [1, 3, 5], endStream: true);
-
-                        // Stream 3 receives :status: 200-only HEADERS then REFUSED_STREAM (must not retry).
-                        // GOAWAY(NO_ERROR, last=1) refuses stream 5 without headers while stream 1 drains.
-                        $first->sendAll(
-                            $this->http2Frame(0x01, 0x04, 3, "\x88")
-                            . $this->http2Frame(0x03, 0x00, 3, pack('N', SWOOLE_HTTP2_ERROR_REFUSED_STREAM))
-                            . $this->http2Frame(0x07, 0x00, 0, pack('NN', 1, SWOOLE_HTTP2_ERROR_NO_ERROR))
-                        );
-
-                        $second = $server->accept(2.0);
-                        $this->assertInstanceOf(Socket::class, $second);
+            $results = $this->withLoopbackClient(function (Socket $server, TestingBaseClient $client) use (&$secondConnectionStreams, $clientDone): array {
+                return parallel([
+                    'server' => function () use ($server, &$secondConnectionStreams, $clientDone): void {
+                        $first = $server->accept(2.0);
+                        $this->assertInstanceOf(Socket::class, $first);
 
                         try {
-                            $this->acceptHttp2Connection($second);
-                            $secondConnectionStreams = $this->waitForHttp2Streams($second, [1], endStream: true);
-                            $this->sendGrpcUnaryResponse($second, 1, 'recovered');
-                            $this->sendGrpcUnaryResponse($first, 1, 'healthy');
-                            $clientDone->pop(2.0);
+                            $this->acceptHttp2Connection($first);
+                            $this->waitForHttp2Streams($first, [1, 3, 5], endStream: true);
+
+                            // Stream 3 receives :status: 200-only HEADERS then REFUSED_STREAM (must not retry).
+                            // GOAWAY(NO_ERROR, last=1) refuses stream 5 without headers while stream 1 drains.
+                            $first->sendAll(
+                                $this->http2Frame(0x01, 0x04, 3, "\x88")
+                                . $this->http2Frame(0x03, 0x00, 3, pack('N', SWOOLE_HTTP2_ERROR_REFUSED_STREAM))
+                                . $this->http2Frame(0x07, 0x00, 0, pack('NN', 1, SWOOLE_HTTP2_ERROR_NO_ERROR))
+                            );
+
+                            $second = $server->accept(2.0);
+                            $this->assertInstanceOf(Socket::class, $second);
+
+                            try {
+                                $this->acceptHttp2Connection($second);
+                                $secondConnectionStreams = $this->waitForHttp2Streams($second, [1], endStream: true);
+                                $this->sendGrpcUnaryResponse($second, 1, 'recovered');
+                                $this->sendGrpcUnaryResponse($first, 1, 'healthy');
+                                $clientDone->pop(2.0);
+                            } finally {
+                                $second->close();
+                            }
                         } finally {
-                            $second->close();
+                            $first->close();
                         }
-                    } finally {
-                        $first->close();
-                    }
-                },
-                'client' => static function () use ($client, $clientDone): array {
-                    try {
-                        $healthy = $client->unary('/testing.Service/Unary', (new StringValue)->setValue('one'), [StringValue::class, 'decode']);
-                        $statusOnly = $client->unary('/testing.Service/Unary', (new StringValue)->setValue('two'), [StringValue::class, 'decode']);
-                        $refused = $client->unary('/testing.Service/Unary', (new StringValue)->setValue('three'), [StringValue::class, 'decode']);
-
-                        $statusOnlyCode = null;
-
+                    },
+                    'client' => static function () use ($client, $clientDone): array {
                         try {
-                            $statusOnly->wait();
-                        } catch (RpcException $exception) {
-                            $statusOnlyCode = $exception->status()->code();
-                        }
+                            $healthy = $client->unary('/testing.Service/Unary', (new StringValue)->setValue('one'), [StringValue::class, 'decode']);
+                            $statusOnly = $client->unary('/testing.Service/Unary', (new StringValue)->setValue('two'), [StringValue::class, 'decode']);
+                            $refused = $client->unary('/testing.Service/Unary', (new StringValue)->setValue('three'), [StringValue::class, 'decode']);
 
-                        return [
-                            'recovered' => $refused->wait()->getValue(),
-                            'healthy' => $healthy->wait()->getValue(),
-                            'status_only' => $statusOnlyCode,
-                        ];
-                    } finally {
-                        $clientDone->push(true);
-                    }
-                },
-            ]);
+                            $statusOnlyCode = null;
+
+                            try {
+                                $statusOnly->wait();
+                            } catch (RpcException $exception) {
+                                $statusOnlyCode = $exception->status()->code();
+                            }
+
+                            return [
+                                'recovered' => $refused->wait()->getValue(),
+                                'healthy' => $healthy->wait()->getValue(),
+                                'status_only' => $statusOnlyCode,
+                            ];
+                        } finally {
+                            $clientDone->push(true);
+                        }
+                    },
+                ]);
+            });
         } finally {
             $clientDone->close();
-            $client->close();
-            $server->close();
         }
 
         $this->assertSame('healthy', $results['client']['healthy']);
@@ -1181,78 +1177,75 @@ class BaseClientTest extends TestCase
 
     public function testLoopbackGoawayLastZeroRefusesMultipleStreamsAndTransparentlyRetriesBoth(): void
     {
-        $server = $this->loopbackServer();
-        $port = $server->getsockname()['port'];
-        $this->bindNativeEngineFactory();
-        $client = $this->newClient("http://127.0.0.1:{$port}", ['timeout' => 5.0]);
-
         $clientDone = new Channel(1);
 
         try {
-            $results = parallel([
-                'server' => function () use ($server, $clientDone): void {
-                    $first = $server->accept(2.0);
-                    $this->assertInstanceOf(Socket::class, $first);
+            $results = $this->withLoopbackClient(function (Socket $server, TestingBaseClient $client) use ($clientDone): array {
+                return parallel([
+                    'server' => function () use ($server, $clientDone): void {
+                        $first = $server->accept(2.0);
+                        $this->assertInstanceOf(Socket::class, $first);
 
-                    try {
-                        $this->acceptHttp2Connection($first);
-                        $this->waitForHttp2Streams($first, [1, 3], endStream: true);
-                        $first->sendAll($this->http2Frame(0x07, 0x00, 0, pack('NN', 0, SWOOLE_HTTP2_ERROR_NO_ERROR)));
-                        // Wait for Swoole to close the socket after reading GOAWAY so close() does not send TCP RST.
-                        $first->recv(1024, 1.0);
-                    } finally {
-                        $first->close();
-                    }
+                        try {
+                            $this->acceptHttp2Connection($first);
+                            $this->waitForHttp2Streams($first, [1, 3], endStream: true);
+                            $first->sendAll($this->http2Frame(0x07, 0x00, 0, pack('NN', 0, SWOOLE_HTTP2_ERROR_NO_ERROR)));
+                            // Wait for Swoole to close the socket after reading GOAWAY so close() does not send TCP RST.
+                            $first->recv(1024, 1.0);
+                        } finally {
+                            $first->close();
+                        }
 
-                    $second = $server->accept(2.0);
-                    $this->assertInstanceOf(Socket::class, $second);
+                        $second = $server->accept(2.0);
+                        $this->assertInstanceOf(Socket::class, $second);
 
-                    try {
-                        $this->acceptHttp2Connection($second);
-                        $this->waitForHttp2Streams($second, [1, 3], endStream: true);
-                        $this->sendGrpcUnaryResponse($second, 1, 'retried-1');
-                        $this->sendGrpcUnaryResponse($second, 3, 'retried-2');
-                        $clientDone->pop(2.0);
-                    } finally {
-                        $second->close();
-                    }
-                },
-                'client' => static function () use ($client, $clientDone): array {
-                    try {
-                        $first = $client->unary('/testing.Service/Unary', (new StringValue)->setValue('a'), [StringValue::class, 'decode']);
-                        $second = $client->unary('/testing.Service/Unary', (new StringValue)->setValue('b'), [StringValue::class, 'decode']);
+                        try {
+                            $this->acceptHttp2Connection($second);
+                            $streamPayloads = [];
+                            $this->waitForHttp2Streams($second, [1, 3], endStream: true, streamPayloads: $streamPayloads);
 
-                        $outcomes = parallel([
-                            'first' => static fn (): string => $first->wait()->getValue(),
-                            'second' => static fn (): string => $second->wait()->getValue(),
-                        ]);
-                        sort($outcomes);
+                            foreach ([1, 3] as $streamId) {
+                                $decoder = new FrameDecoder(Compression::Identity, 1024 * 1024);
+                                $messages = iterator_to_array($decoder->push($streamPayloads[$streamId] ?? ''), false);
+                                $decoder->finish();
+                                $this->assertCount(1, $messages);
+                                $decoded = MessageSerializer::deserialize([StringValue::class, 'decode'], $messages[0]);
+                                $this->assertInstanceOf(StringValue::class, $decoded);
+                                $this->sendGrpcUnaryResponse($second, $streamId, 'retried-' . $decoded->getValue());
+                            }
 
-                        return $outcomes;
-                    } finally {
-                        $clientDone->push(true);
-                    }
-                },
-            ]);
+                            $clientDone->pop(2.0);
+                        } finally {
+                            $second->close();
+                        }
+                    },
+                    'client' => static function () use ($client, $clientDone): array {
+                        try {
+                            $first = $client->unary('/testing.Service/Unary', (new StringValue)->setValue('a'), [StringValue::class, 'decode']);
+                            $second = $client->unary('/testing.Service/Unary', (new StringValue)->setValue('b'), [StringValue::class, 'decode']);
+
+                            return parallel([
+                                'first' => static fn (): string => $first->wait()->getValue(),
+                                'second' => static fn (): string => $second->wait()->getValue(),
+                            ]);
+                        } finally {
+                            $clientDone->push(true);
+                        }
+                    },
+                ]);
+            });
         } finally {
             $clientDone->close();
-            $client->close();
-            $server->close();
         }
 
-        $this->assertSame(['retried-1', 'retried-2'], $results['client']);
+        $this->assertSame(['first' => 'retried-a', 'second' => 'retried-b'], $results['client']);
     }
 
     public function testLoopbackFlowControlledUploadPreservesQueuedPipelineChunksAndRefusedStream(): void
     {
-        $server = $this->loopbackServer();
-        $port = $server->getsockname()['port'];
-        $this->bindNativeEngineFactory();
-        $client = $this->newClient("http://127.0.0.1:{$port}", ['timeout' => 5.0]);
         $largePayload = str_repeat('x', 90_000);
-
-        try {
-            $results = parallel([
+        $results = $this->withLoopbackClient(function (Socket $server, TestingBaseClient $client) use ($largePayload): array {
+            return parallel([
                 'server' => function () use ($server): void {
                     $socket = $server->accept(2.0);
                     $this->assertInstanceOf(Socket::class, $socket);
@@ -1287,7 +1280,7 @@ class BaseClientTest extends TestCase
                     $sibling = $client->serverStream('/testing.Service/ServerStream', (new StringValue)->setValue('watch'), [StringValue::class, 'decode']);
                     $upload = $client->unary('/testing.Service/Unary', (new StringValue)->setValue($largePayload), [StringValue::class, 'decode']);
 
-                    $outcomes = parallel([
+                    return parallel([
                         'upload' => static fn (): string => $upload->wait()->getValue(),
                         'chunks' => static function () use ($sibling): array {
                             $values = [];
@@ -1299,14 +1292,9 @@ class BaseClientTest extends TestCase
                             return $values;
                         },
                     ]);
-
-                    return $outcomes;
                 },
             ]);
-        } finally {
-            $client->close();
-            $server->close();
-        }
+        });
 
         $this->assertSame(['chunk-a', 'chunk-b'], $results['client']['chunks']);
         $this->assertSame('uploaded', $results['client']['upload']);
@@ -1314,55 +1302,51 @@ class BaseClientTest extends TestCase
 
     public function testLoopbackMaxConcurrentStreamsLimitIsolatesActiveSibling(): void
     {
-        $server = $this->loopbackServer();
-        $port = $server->getsockname()['port'];
-        $this->bindNativeEngineFactory();
-        $client = $this->newClient("http://127.0.0.1:{$port}", ['timeout' => 5.0]);
         $settingsApplied = new Channel(1);
         $overflowChecked = new Channel(1);
 
         try {
-            $results = parallel([
-                'server' => function () use ($server, $settingsApplied, $overflowChecked): void {
-                    $socket = $server->accept(2.0);
-                    $this->assertInstanceOf(Socket::class, $socket);
+            $results = $this->withLoopbackClient(function (Socket $server, TestingBaseClient $client) use ($settingsApplied, $overflowChecked): array {
+                return parallel([
+                    'server' => function () use ($server, $settingsApplied, $overflowChecked): void {
+                        $socket = $server->accept(2.0);
+                        $this->assertInstanceOf(Socket::class, $socket);
 
-                    try {
-                        $this->acceptHttp2Connection($socket, [0x03 => 1]);
-                        $this->waitForHttp2Streams($socket, [1], endStream: true, requireSettingsAck: true);
-                        $settingsApplied->push(true);
-                        $this->assertTrue($overflowChecked->pop(2.0));
-                        $this->sendGrpcUnaryResponse($socket, 1, 'allowed');
-                    } finally {
-                        $socket->close();
-                    }
-                },
-                'client' => function () use ($client, $settingsApplied, $overflowChecked): array {
-                    $first = $client->unary('/testing.Service/Unary', (new StringValue)->setValue('one'), [StringValue::class, 'decode']);
-                    $this->assertTrue($settingsApplied->pop(2.0));
-                    $overflow = $client->unary('/testing.Service/Unary', (new StringValue)->setValue('two'), [StringValue::class, 'decode']);
+                        try {
+                            $this->acceptHttp2Connection($socket, [0x03 => 1]);
+                            $this->waitForHttp2Streams($socket, [1], endStream: true, requireSettingsAck: true);
+                            $settingsApplied->push(true);
+                            $this->assertTrue($overflowChecked->pop(2.0));
+                            $this->sendGrpcUnaryResponse($socket, 1, 'allowed');
+                        } finally {
+                            $socket->close();
+                        }
+                    },
+                    'client' => function () use ($client, $settingsApplied, $overflowChecked): array {
+                        $first = $client->unary('/testing.Service/Unary', (new StringValue)->setValue('one'), [StringValue::class, 'decode']);
+                        $this->assertTrue($settingsApplied->pop(2.0));
+                        $overflow = $client->unary('/testing.Service/Unary', (new StringValue)->setValue('two'), [StringValue::class, 'decode']);
 
-                    $overflowCode = null;
+                        $overflowCode = null;
 
-                    try {
-                        $overflow->wait();
-                    } catch (ConnectionException $exception) {
-                        $overflowCode = $exception->transportCode();
-                    }
+                        try {
+                            $overflow->wait();
+                        } catch (ConnectionException $exception) {
+                            $overflowCode = $exception->transportCode();
+                        }
 
-                    $overflowChecked->push(true);
+                        $overflowChecked->push(true);
 
-                    return [
-                        'first' => $first->wait()->getValue(),
-                        'overflow_code' => $overflowCode,
-                    ];
-                },
-            ]);
+                        return [
+                            'first' => $first->wait()->getValue(),
+                            'overflow_code' => $overflowCode,
+                        ];
+                    },
+                ]);
+            });
         } finally {
             $settingsApplied->close();
             $overflowChecked->close();
-            $client->close();
-            $server->close();
         }
 
         $this->assertSame('allowed', $results['client']['first']);
@@ -1371,72 +1355,68 @@ class BaseClientTest extends TestCase
 
     public function testLoopbackFlowControlledClientStreamWriteSurfacesEarlyStatusAndPreservesSibling(): void
     {
-        $server = $this->loopbackServer();
-        $port = $server->getsockname()['port'];
-        $this->bindNativeEngineFactory();
-        $client = $this->newClient("http://127.0.0.1:{$port}", ['timeout' => 5.0]);
         $largeChunk = str_repeat('z', 90_000);
         $clientDone = new Channel(1);
 
         try {
-            $results = parallel([
-                'server' => function () use ($server, $clientDone): void {
-                    $socket = $server->accept(2.0);
-                    $this->assertInstanceOf(Socket::class, $socket);
-
-                    try {
-                        $this->acceptHttp2Connection($socket, [0x04 => 16_384]);
-                        $this->waitForHttp2Streams($socket, [1, 3]);
-                        // Wait for the client's first flow-controlled DATA frame on stream 3 before responding.
-                        $this->waitForHttp2FrameType($socket, 3, 0x00);
-
-                        // Terminate client-streaming stream 3 with trailers-only PermissionDenied while write() is blocked.
-                        $socket->sendAll(
-                            $this->http2Frame(0x01, 0x05, 3, $this->hpackHeaders([
-                                ':status' => '200',
-                                'content-type' => 'application/grpc+proto',
-                                'grpc-status' => (string) StatusCode::PermissionDenied->value,
-                                'grpc-message' => 'denied',
-                                'x-reason' => 'quota',
-                            ]))
-                            . $this->http2Frame(0x03, 0x00, 3, pack('N', SWOOLE_HTTP2_ERROR_NO_ERROR))
-                        );
-
-                        $this->sendGrpcUnaryResponse($socket, 1, 'sibling-ok');
-                        $clientDone->pop(2.0);
-                    } finally {
-                        $socket->close();
-                    }
-                },
-                'client' => static function () use ($client, $largeChunk, $clientDone): array {
-                    try {
-                        $sibling = $client->unary('/testing.Service/Unary', (new StringValue)->setValue('stay'), [StringValue::class, 'decode']);
-                        $upload = $client->clientStream('/testing.Service/ClientStream', [StringValue::class, 'decode']);
-
-                        $writeStatus = null;
-                        $writeReason = null;
+            $results = $this->withLoopbackClient(function (Socket $server, TestingBaseClient $client) use ($largeChunk, $clientDone): array {
+                return parallel([
+                    'server' => function () use ($server, $clientDone): void {
+                        $socket = $server->accept(2.0);
+                        $this->assertInstanceOf(Socket::class, $socket);
 
                         try {
-                            $upload->write((new StringValue)->setValue($largeChunk));
-                        } catch (RpcException $exception) {
-                            $writeStatus = $exception->status()->code();
-                            $writeReason = $exception->trailers()->first('x-reason');
-                        }
+                            $this->acceptHttp2Connection($socket, [0x04 => 16_384]);
+                            $this->waitForHttp2Streams($socket, [1, 3]);
+                            // Wait for the client's first flow-controlled DATA frame on stream 3 before responding.
+                            $this->waitForHttp2FrameType($socket, 3, 0x00);
 
-                        return [
-                            'sibling' => $sibling->wait()->getValue(),
-                            'write_status' => $writeStatus,
-                            'write_reason' => $writeReason,
-                        ];
-                    } finally {
-                        $clientDone->push(true);
-                    }
-                },
-            ]);
+                            // Terminate client-streaming stream 3 with trailers-only PermissionDenied while write() is blocked.
+                            $socket->sendAll(
+                                $this->http2Frame(0x01, 0x05, 3, $this->hpackHeaders([
+                                    ':status' => '200',
+                                    'content-type' => 'application/grpc+proto',
+                                    'grpc-status' => (string) StatusCode::PermissionDenied->value,
+                                    'grpc-message' => 'denied',
+                                    'x-reason' => 'quota',
+                                ]))
+                                . $this->http2Frame(0x03, 0x00, 3, pack('N', SWOOLE_HTTP2_ERROR_NO_ERROR))
+                            );
+
+                            $this->sendGrpcUnaryResponse($socket, 1, 'sibling-ok');
+                            $clientDone->pop(2.0);
+                        } finally {
+                            $socket->close();
+                        }
+                    },
+                    'client' => static function () use ($client, $largeChunk, $clientDone): array {
+                        try {
+                            $sibling = $client->unary('/testing.Service/Unary', (new StringValue)->setValue('stay'), [StringValue::class, 'decode']);
+                            $upload = $client->clientStream('/testing.Service/ClientStream', [StringValue::class, 'decode']);
+
+                            $writeStatus = null;
+                            $writeReason = null;
+
+                            try {
+                                $upload->write((new StringValue)->setValue($largeChunk));
+                            } catch (RpcException $exception) {
+                                $writeStatus = $exception->status()->code();
+                                $writeReason = $exception->trailers()->first('x-reason');
+                            }
+
+                            return [
+                                'sibling' => $sibling->wait()->getValue(),
+                                'write_status' => $writeStatus,
+                                'write_reason' => $writeReason,
+                            ];
+                        } finally {
+                            $clientDone->push(true);
+                        }
+                    },
+                ]);
+            });
         } finally {
             $clientDone->close();
-            $client->close();
-            $server->close();
         }
 
         $this->assertSame('sibling-ok', $results['client']['sibling']);
@@ -1446,79 +1426,75 @@ class BaseClientTest extends TestCase
 
     public function testLoopbackEarlyClientStreamCompletionRetiresSlotAndAdmitsSubsequentCalls(): void
     {
-        $server = $this->loopbackServer();
-        $port = $server->getsockname()['port'];
-        $this->bindNativeEngineFactory();
-        $client = $this->newClient("http://127.0.0.1:{$port}", ['timeout' => 5.0]);
         $clientDone = new Channel(1);
 
         try {
-            $results = parallel([
-                'server' => function () use ($server, $clientDone): void {
-                    $first = $server->accept(2.0);
-                    $this->assertInstanceOf(Socket::class, $first);
-
-                    try {
-                        $this->acceptHttp2Connection($first, [0x03 => 1]);
-                        $this->waitForHttp2Streams($first, [1], requireSettingsAck: true);
-
-                        // Complete stream 1 while its request half is still open, then reset it.
-                        $first->sendAll(
-                            $this->http2Frame(0x01, 0x05, 1, $this->hpackHeaders([
-                                ':status' => '200',
-                                'content-type' => 'application/grpc+proto',
-                                'grpc-status' => (string) StatusCode::PermissionDenied->value,
-                                'grpc-message' => 'denied',
-                            ]))
-                            . $this->http2Frame(0x03, 0x00, 1, pack('N', SWOOLE_HTTP2_ERROR_NO_ERROR))
-                        );
-
-                        $second = $server->accept(2.0);
-                        $this->assertInstanceOf(Socket::class, $second);
+            $results = $this->withLoopbackClient(function (Socket $server, TestingBaseClient $client) use ($clientDone): array {
+                return parallel([
+                    'server' => function () use ($server, $clientDone): void {
+                        $first = $server->accept(2.0);
+                        $this->assertInstanceOf(Socket::class, $first);
 
                         try {
-                            $this->acceptHttp2Connection($second, [0x03 => 1]);
+                            $this->acceptHttp2Connection($first, [0x03 => 1]);
+                            $this->waitForHttp2Streams($first, [1], requireSettingsAck: true);
 
-                            foreach ([1 => 'first', 3 => 'second', 5 => 'third'] as $streamId => $reply) {
-                                $this->waitForHttp2Streams($second, [$streamId], endStream: true);
-                                $this->sendGrpcUnaryResponse($second, $streamId, $reply);
+                            // Complete stream 1 while its request half is still open, then reset it.
+                            $first->sendAll(
+                                $this->http2Frame(0x01, 0x05, 1, $this->hpackHeaders([
+                                    ':status' => '200',
+                                    'content-type' => 'application/grpc+proto',
+                                    'grpc-status' => (string) StatusCode::PermissionDenied->value,
+                                    'grpc-message' => 'denied',
+                                ]))
+                                . $this->http2Frame(0x03, 0x00, 1, pack('N', SWOOLE_HTTP2_ERROR_NO_ERROR))
+                            );
+
+                            $second = $server->accept(2.0);
+                            $this->assertInstanceOf(Socket::class, $second);
+
+                            try {
+                                $this->acceptHttp2Connection($second, [0x03 => 1]);
+
+                                foreach ([1 => 'first', 3 => 'second', 5 => 'third'] as $streamId => $reply) {
+                                    $this->waitForHttp2Streams($second, [$streamId], endStream: true);
+                                    $this->sendGrpcUnaryResponse($second, $streamId, $reply);
+                                }
+
+                                $clientDone->pop(2.0);
+                            } finally {
+                                $second->close();
+                            }
+                        } finally {
+                            $first->close();
+                        }
+                    },
+                    'client' => static function () use ($client, $clientDone): array {
+                        try {
+                            $early = $client->clientStream('/testing.Service/ClientStream', [StringValue::class, 'decode']);
+                            $earlyCode = $early->status()->code();
+
+                            $replies = [];
+                            foreach (['one', 'two', 'three'] as $request) {
+                                $replies[] = $client->unary(
+                                    '/testing.Service/Unary',
+                                    (new StringValue)->setValue($request),
+                                    [StringValue::class, 'decode'],
+                                )->wait()->getValue();
                             }
 
-                            $clientDone->pop(2.0);
+                            return [
+                                'early_code' => $earlyCode,
+                                'replies' => $replies,
+                            ];
                         } finally {
-                            $second->close();
+                            $clientDone->push(true);
                         }
-                    } finally {
-                        $first->close();
-                    }
-                },
-                'client' => static function () use ($client, $clientDone): array {
-                    try {
-                        $early = $client->clientStream('/testing.Service/ClientStream', [StringValue::class, 'decode']);
-                        $earlyCode = $early->status()->code();
-
-                        $replies = [];
-                        foreach (['one', 'two', 'three'] as $request) {
-                            $replies[] = $client->unary(
-                                '/testing.Service/Unary',
-                                (new StringValue)->setValue($request),
-                                [StringValue::class, 'decode'],
-                            )->wait()->getValue();
-                        }
-
-                        return [
-                            'early_code' => $earlyCode,
-                            'replies' => $replies,
-                        ];
-                    } finally {
-                        $clientDone->push(true);
-                    }
-                },
-            ]);
+                    },
+                ]);
+            });
         } finally {
             $clientDone->close();
-            $client->close();
-            $server->close();
         }
 
         $this->assertSame(StatusCode::PermissionDenied, $results['client']['early_code']);
@@ -1529,119 +1505,137 @@ class BaseClientTest extends TestCase
     #[TestWith([true], 'policy retry')]
     public function testLoopbackCanceledWaiterDuringRetriedUploadDoesNotReplayUncertainSend(bool $usePolicy): void
     {
-        $server = $this->loopbackServer();
-        $port = $server->getsockname()['port'];
-        $this->bindNativeEngineFactory();
-        $observer = new BaseClientGrpcOperationObserverStub(
-            static fn (): null => null,
-            static function (GrpcOperation $operation, mixed $token, GrpcOperationResult $result) use (&$observedResults): void {
-                $observedResults[] = $result;
-            },
-        );
         $observedResults = [];
-        Container::getInstance()->make(GrpcOperationRunner::class)->observe($observer);
-        $client = $this->newClient("http://127.0.0.1:{$port}", ['timeout' => 5.0]);
         $largePayload = str_repeat('r', 90_000);
         $retryUploadBlocked = new Channel(1);
         $clientDone = new Channel(1);
 
         try {
-            $results = parallel([
-                'server' => function () use ($server, $usePolicy, $retryUploadBlocked, $clientDone): array {
-                    $first = $server->accept(2.0);
-                    $this->assertInstanceOf(Socket::class, $first);
+            $results = $this->withLoopbackClient(
+                function (Socket $server, TestingBaseClient $client) use (
+                    $largePayload,
+                    $usePolicy,
+                    $retryUploadBlocked,
+                    $clientDone,
+                    &$observedResults,
+                ): array {
+                    Container::getInstance()->make(GrpcOperationRunner::class)->observe(
+                        new BaseClientGrpcOperationObserverStub(
+                            static fn (): null => null,
+                            static function (GrpcOperation $operation, mixed $token, GrpcOperationResult $result) use (&$observedResults): void {
+                                $observedResults[] = $result;
+                            },
+                        ),
+                    );
 
-                    try {
-                        $this->acceptHttp2Connection($first);
-                        $this->waitForHttp2FrameType($first, 1, 0x00);
+                    return parallel([
+                        'server' => function () use ($server, $usePolicy, $retryUploadBlocked, $clientDone): array {
+                            $first = $server->accept(2.0);
+                            $this->assertInstanceOf(Socket::class, $first);
 
-                        $rejection = $usePolicy
-                            ? $this->http2Frame(0x01, 0x05, 1, $this->hpackHeaders([
-                                ':status' => '200',
-                                'content-type' => 'application/grpc+proto',
-                                'grpc-status' => (string) StatusCode::Unavailable->value,
-                                'grpc-retry-pushback-ms' => '0',
-                            ])) . $this->http2Frame(0x03, 0x00, 1, pack('N', SWOOLE_HTTP2_ERROR_NO_ERROR))
-                            : $this->http2Frame(0x03, 0x00, 1, pack('N', SWOOLE_HTTP2_ERROR_REFUSED_STREAM));
-
-                        $first->sendAll(
-                            $this->http2Frame(0x04, 0x00, 0, pack('nN', 0x04, 16_384))
-                            . $rejection
-                            . $this->http2Frame(0x08, 0x00, 0, pack('N', 262_144))
-                        );
-
-                        $retryBytes = 0;
-                        while ($retryBytes < 16_384) {
-                            $frame = $this->readHttp2Frame($first);
-
-                            if ($frame['stream_id'] === 3 && $frame['type'] === 0x00) {
-                                $retryBytes += strlen($frame['payload']);
-                            }
-                        }
-
-                        $retryUploadBlocked->push(true);
-                        $this->assertTrue($clientDone->pop(2.0));
-                        $extraConnection = $server->accept(0.05);
-
-                        if ($extraConnection instanceof Socket) {
-                            $extraConnection->close();
-                        }
-
-                        return [
-                            'retry_bytes' => $retryBytes,
-                            'extra_connection' => $extraConnection !== false,
-                        ];
-                    } finally {
-                        $first->close();
-                    }
-                },
-                'client' => function () use ($client, $largePayload, $usePolicy, $retryUploadBlocked, $clientDone): array {
-                    try {
-                        $options = $usePolicy
-                            ? ['retry' => new RetryPolicy(maxAttempts: 3)]
-                            : [];
-                        $call = $client->unary(
-                            '/testing.Service/Unary',
-                            (new StringValue)->setValue($largePayload),
-                            [StringValue::class, 'decode'],
-                            options: $options,
-                        );
-
-                        $ownerException = null;
-                        $waiter = EngineCoroutine::create(static function () use ($call, &$ownerException): void {
                             try {
-                                $call->wait();
-                            } catch (Throwable $throwable) {
-                                $ownerException = $throwable;
+                                $this->acceptHttp2Connection($first);
+                                $this->waitForHttp2FrameType($first, 1, 0x00);
+
+                                $rejection = $usePolicy
+                                    ? $this->http2Frame(0x01, 0x05, 1, $this->hpackHeaders([
+                                        ':status' => '200',
+                                        'content-type' => 'application/grpc+proto',
+                                        'grpc-status' => (string) StatusCode::Unavailable->value,
+                                        'grpc-retry-pushback-ms' => '0',
+                                    ])) . $this->http2Frame(0x03, 0x00, 1, pack('N', SWOOLE_HTTP2_ERROR_NO_ERROR))
+                                    : $this->http2Frame(0x03, 0x00, 1, pack('N', SWOOLE_HTTP2_ERROR_REFUSED_STREAM));
+
+                                $first->sendAll(
+                                    $this->http2Frame(0x04, 0x00, 0, pack('nN', 0x04, 16_384))
+                                    . $rejection
+                                    . $this->http2Frame(0x08, 0x00, 0, pack('N', 262_144))
+                                );
+
+                                $retryBytes = 0;
+                                while ($retryBytes < 16_384) {
+                                    $frame = $this->readHttp2Frame($first);
+
+                                    if ($frame['stream_id'] === 3 && $frame['type'] === 0x00) {
+                                        $retryBytes += strlen($frame['payload']);
+                                    }
+                                }
+
+                                $retryUploadBlocked->push(true);
+                                $this->assertTrue($clientDone->pop(2.0));
+                                $extraConnection = $server->accept(0.05);
+
+                                if ($extraConnection instanceof Socket) {
+                                    $extraConnection->close();
+                                }
+
+                                return [
+                                    'retry_bytes' => $retryBytes,
+                                    'extra_connection' => $extraConnection !== false,
+                                ];
+                            } finally {
+                                $first->close();
                             }
-                        });
+                        },
+                        'client' => function () use ($client, $largePayload, $usePolicy, $retryUploadBlocked, $clientDone): array {
+                            try {
+                                $options = $usePolicy
+                                    ? ['retry' => new RetryPolicy(maxAttempts: 3)]
+                                    : [];
+                                $call = $client->unary(
+                                    '/testing.Service/Unary',
+                                    (new StringValue)->setValue($largePayload),
+                                    [StringValue::class, 'decode'],
+                                    options: $options,
+                                );
 
-                        $this->assertTrue($retryUploadBlocked->pop(2.0));
-                        $this->assertTrue(EngineCoroutine::cancelById($waiter->getId(), throwException: true));
-                        EngineCoroutine::join([$waiter->getId()], 2.0);
+                                $ownerException = null;
+                                $waiter = null;
+                                $waiterCanceled = false;
 
-                        $secondWaitException = null;
+                                try {
+                                    $waiter = EngineCoroutine::create(static function () use ($call, &$ownerException): void {
+                                        try {
+                                            $call->wait();
+                                        } catch (Throwable $throwable) {
+                                            $ownerException = $throwable;
+                                        }
+                                    });
+                                    $this->assertTrue($retryUploadBlocked->pop(2.0));
+                                    $this->assertTrue(EngineCoroutine::cancelById($waiter->getId(), throwException: true));
+                                    $waiterCanceled = true;
+                                } finally {
+                                    if ($waiter !== null) {
+                                        if (! $waiterCanceled && EngineCoroutine::exists($waiter->getId())) {
+                                            EngineCoroutine::cancelById($waiter->getId(), throwException: true);
+                                        }
 
-                        try {
-                            $call->wait();
-                        } catch (Throwable $throwable) {
-                            $secondWaitException = $throwable;
-                        }
+                                        $this->assertTrue(FrameworkCoroutine::joinUninterruptibly([$waiter->getId()], 2.0));
+                                    }
+                                }
 
-                        return [
-                            'owner_exception' => $ownerException,
-                            'second_wait_exception' => $secondWaitException,
-                        ];
-                    } finally {
-                        $clientDone->push(true);
-                    }
+                                $secondWaitException = null;
+
+                                try {
+                                    $call->wait();
+                                } catch (Throwable $throwable) {
+                                    $secondWaitException = $throwable;
+                                }
+
+                                return [
+                                    'owner_exception' => $ownerException,
+                                    'second_wait_exception' => $secondWaitException,
+                                ];
+                            } finally {
+                                $clientDone->push(true);
+                            }
+                        },
+                    ]);
                 },
-            ]);
+            );
         } finally {
             $retryUploadBlocked->close();
             $clientDone->close();
-            $client->close();
-            $server->close();
         }
 
         $this->assertSame(16_384, $results['server']['retry_bytes']);
@@ -1664,6 +1658,8 @@ class BaseClientTest extends TestCase
         $makeStarted = new Channel(1);
         $releaseMake = new Channel(1);
         $factory = new class($firstClient, $secondClient, $makeStarted, $releaseMake) extends ClientCallClientFactory {
+            public bool $makeReleased = false;
+
             private int $makes = 0;
 
             public function __construct(
@@ -1685,7 +1681,7 @@ class BaseClientTest extends TestCase
 
                 if ($this->makes === 2) {
                     $this->makeStarted->push(true);
-                    $this->releaseMake->pop(2.0);
+                    $this->makeReleased = $this->releaseMake->pop(2.0) === true;
                 }
 
                 return parent::make($host, $port, $ssl, $settings);
@@ -1709,22 +1705,26 @@ class BaseClientTest extends TestCase
         );
         $firstClient->respond(new Response(1, -3, [], null, false, SWOOLE_HTTP2_ERROR_REFUSED_STREAM, hasHeaders: false));
 
-        $status = null;
-        $waiter = EngineCoroutine::create(static function () use ($call, &$status): void {
-            $status = $call->status();
-        });
-
         try {
-            $this->assertTrue($makeStarted->pop(2.0));
-            $call->cancel();
-            $releaseMake->push(true);
-            EngineCoroutine::join([$waiter->getId()], 2.0);
+            $results = parallel([
+                'waiter' => static fn (): StatusCode => $call->status()->code(),
+                'cancel' => function () use ($call, $makeStarted, $releaseMake): void {
+                    try {
+                        $this->assertTrue($makeStarted->pop(2.0));
+                        $call->cancel();
+                        $releaseMake->push(true);
+                    } finally {
+                        $releaseMake->close();
+                    }
+                },
+            ]);
         } finally {
             $makeStarted->close();
             $releaseMake->close();
         }
 
-        $this->assertSame(StatusCode::Cancelled, $status?->code());
+        $this->assertTrue($factory->makeReleased);
+        $this->assertSame(StatusCode::Cancelled, $results['waiter']);
         $this->assertSame(StatusCode::Cancelled, $call->status()->code());
         $this->assertCount(1, $firstClient->sentRequests);
         $this->assertSame([], $secondClient->sentRequests);
@@ -1735,69 +1735,395 @@ class BaseClientTest extends TestCase
 
     public function testLoopbackNumericWireHeaderInTrailersOnlyResponsePreservesStatusAndHealthySibling(): void
     {
-        $server = $this->loopbackServer();
-        $port = $server->getsockname()['port'];
-        $this->bindNativeEngineFactory();
-        $client = $this->newClient("http://127.0.0.1:{$port}", ['timeout' => 5.0]);
         $clientDone = new Channel(1);
 
         try {
-            $results = parallel([
-                'server' => function () use ($server, $clientDone): void {
-                    $socket = $server->accept(2.0);
-                    $this->assertInstanceOf(Socket::class, $socket);
+            $results = $this->withLoopbackClient(function (Socket $server, TestingBaseClient $client) use ($clientDone): array {
+                return parallel([
+                    'server' => function () use ($server, $clientDone): void {
+                        $socket = $server->accept(2.0);
+                        $this->assertInstanceOf(Socket::class, $socket);
 
-                    try {
-                        $this->acceptHttp2Connection($socket);
-                        $this->waitForHttp2Streams($socket, [1, 3], endStream: true);
+                        try {
+                            $this->acceptHttp2Connection($socket);
+                            $this->waitForHttp2Streams($socket, [1, 3], endStream: true);
 
-                        $socket->sendAll(
-                            $this->http2Frame(0x01, 0x05, 1, $this->hpackHeaders([
-                                ':status' => '200',
-                                'content-type' => 'application/grpc+proto',
-                                'grpc-status' => (string) StatusCode::PermissionDenied->value,
-                                123 => 'foo',
-                                'x-keep' => 'yes',
-                            ]))
-                            . $this->http2Frame(0x01, 0x05, 3, $this->hpackHeaders([
-                                ':status' => '200',
-                                'content-type' => 'application/grpc+proto',
-                                'grpc-status' => (string) StatusCode::PermissionDenied->value,
-                                'x-sibling' => 'ok',
-                            ]))
-                        );
+                            $socket->sendAll(
+                                $this->http2Frame(0x01, 0x05, 1, $this->hpackHeaders([
+                                    ':status' => '200',
+                                    'content-type' => 'application/grpc+proto',
+                                    'grpc-status' => (string) StatusCode::PermissionDenied->value,
+                                    123 => 'foo',
+                                    'x-keep' => 'yes',
+                                ]))
+                                . $this->http2Frame(0x01, 0x05, 3, $this->hpackHeaders([
+                                    ':status' => '200',
+                                    'content-type' => 'application/grpc+proto',
+                                    'grpc-status' => (string) StatusCode::PermissionDenied->value,
+                                    'x-sibling' => 'ok',
+                                ]))
+                            );
 
-                        $clientDone->pop(2.0);
-                    } finally {
-                        $socket->close();
-                    }
-                },
-                'client' => static function () use ($client, $clientDone): array {
-                    try {
-                        $first = $client->unary('/testing.Service/Unary', (new StringValue)->setValue('one'), [StringValue::class, 'decode']);
-                        $second = $client->unary('/testing.Service/Unary', (new StringValue)->setValue('two'), [StringValue::class, 'decode']);
+                            $clientDone->pop(2.0);
+                        } finally {
+                            $socket->close();
+                        }
+                    },
+                    'client' => static function () use ($client, $clientDone): array {
+                        try {
+                            $first = $client->unary('/testing.Service/Unary', (new StringValue)->setValue('one'), [StringValue::class, 'decode']);
+                            $second = $client->unary('/testing.Service/Unary', (new StringValue)->setValue('two'), [StringValue::class, 'decode']);
 
-                        return [
-                            'first_code' => $first->status()->code(),
-                            'first_trailers' => $first->trailers()->all(),
-                            'second_code' => $second->status()->code(),
-                            'second_trailers' => $second->trailers()->all(),
-                        ];
-                    } finally {
-                        $clientDone->push(true);
-                    }
-                },
-            ]);
+                            return [
+                                'first_code' => $first->status()->code(),
+                                'first_trailers' => $first->trailers()->all(),
+                                'second_code' => $second->status()->code(),
+                                'second_trailers' => $second->trailers()->all(),
+                            ];
+                        } finally {
+                            $clientDone->push(true);
+                        }
+                    },
+                ]);
+            });
         } finally {
             $clientDone->close();
-            $client->close();
-            $server->close();
         }
 
         $this->assertSame(StatusCode::PermissionDenied, $results['client']['first_code']);
         $this->assertSame(['x-keep' => ['yes']], $results['client']['first_trailers']);
         $this->assertSame(StatusCode::PermissionDenied, $results['client']['second_code']);
         $this->assertSame(['x-sibling' => ['ok']], $results['client']['second_trailers']);
+    }
+
+    public function testNextConnectionDoesNotBlockNewRpcBehindRetiringBlockedWrite(): void
+    {
+        $firstClient = new ClientCallClient;
+        $secondClient = new ClientCallClient;
+        $this->bindFactory(new ClientCallClientFactory($firstClient, $secondClient));
+        $client = $this->newClient('example.test:50051', ['connections' => 1]);
+
+        $upload = $client->clientStream('/testing.Service/ClientStream', [StringValue::class, 'decode']);
+        $writeEntered = new Channel(1);
+        $releaseWrite = new Channel(1);
+        $writeReleased = false;
+        $firstClient->writeUsing(static function () use ($writeEntered, $releaseWrite, &$writeReleased): void {
+            $writeEntered->push(true);
+            $writeReleased = $releaseWrite->pop(2.0) === true;
+        });
+
+        try {
+            $results = parallel([
+                'blocked_writer' => static function () use ($upload): void {
+                    $upload->write((new StringValue)->setValue('blocked'));
+                },
+                'new_rpc' => function () use (
+                    $client,
+                    $upload,
+                    $firstClient,
+                    $secondClient,
+                    $writeEntered,
+                    $releaseWrite,
+                    &$writeReleased,
+                ): array {
+                    try {
+                        $this->assertTrue($writeEntered->pop(1.0));
+                        $upload->cancel();
+
+                        $fresh = $client->unary(
+                            '/testing.Service/Unary',
+                            (new StringValue)->setValue('fast'),
+                            [StringValue::class, 'decode'],
+                            options: ['timeout' => 0.25],
+                        );
+                        $this->respondSuccessfully($secondClient, 1, 'fresh-ok');
+                        $reply = $fresh->wait()->getValue();
+                        $stateBeforeRelease = [
+                            'reply' => $reply,
+                            'released_before_reply' => $writeReleased,
+                            'close_count_while_writing' => $firstClient->closeCount,
+                        ];
+                        $releaseWrite->push(true);
+
+                        return $stateBeforeRelease;
+                    } finally {
+                        $releaseWrite->close();
+                    }
+                },
+            ]);
+        } finally {
+            $writeEntered->close();
+            $releaseWrite->close();
+        }
+
+        $this->assertTrue($writeReleased);
+        $this->assertSame('fresh-ok', $results['new_rpc']['reply']);
+        $this->assertFalse($results['new_rpc']['released_before_reply']);
+        $this->assertSame(0, $results['new_rpc']['close_count_while_writing']);
+        $this->assertSame(1, $firstClient->closeCount);
+        $this->assertFalse($firstClient->isConnected());
+        $this->assertCount(1, $secondClient->sentRequests);
+
+        $client->close();
+
+        $this->assertSame(1, $firstClient->closeCount);
+    }
+
+    #[TestWith([false], 'yielding observer')]
+    #[TestWith([true], 'throwing observer')]
+    public function testLogicalCancelWakesQueuedRetryWaiterHoldingUnaryCompletionSemaphore(bool $observerThrows): void
+    {
+        $engineClient = new ClientCallClient;
+        $this->bindFactory(new ClientCallClientFactory($engineClient));
+
+        $siblingWriteEntered = new Channel(1);
+        $releaseSiblingWrite = new Channel(1);
+        $observedResults = [];
+        $observerFailure = new RuntimeException('Observer failed.');
+
+        if ($observerThrows) {
+            $handler = Double::for(ExceptionHandler::class)->strict();
+            $handler->expects('report')->with($observerFailure);
+            Container::getInstance()->instance(ExceptionHandler::class, $handler);
+        }
+
+        Container::getInstance()->make(GrpcOperationRunner::class)->observe(
+            new BaseClientGrpcOperationObserverStub(
+                static fn (): null => null,
+                static function (GrpcOperation $operation, mixed $token, GrpcOperationResult $result) use (
+                    $observerThrows,
+                    $observerFailure,
+                    $releaseSiblingWrite,
+                    &$observedResults,
+                ): void {
+                    if ($operation->serviceMethod()?->path() !== '/testing.Service/Unary') {
+                        return;
+                    }
+
+                    $observedResults[] = $result;
+
+                    if ($observerThrows) {
+                        throw $observerFailure;
+                    }
+
+                    // Release the sibling while the observer yields to prove no canceled retry sends.
+                    $releaseSiblingWrite->push(true);
+                    usleep(10_000);
+                },
+            ),
+        );
+
+        $client = $this->newClient('example.test:50051', ['connections' => 1]);
+        $sibling = $client->clientStream('/testing.Service/ClientStream', [StringValue::class, 'decode']);
+        $call = $client->unary(
+            '/testing.Service/Unary',
+            (new StringValue)->setValue('retry-me'),
+            [StringValue::class, 'decode'],
+        );
+
+        $siblingReleased = false;
+        $engineClient->writeUsing(static function () use ($siblingWriteEntered, $releaseSiblingWrite, &$siblingReleased): void {
+            $siblingWriteEntered->push(true);
+            $siblingReleased = $releaseSiblingWrite->pop(2.0) === true;
+        });
+
+        try {
+            $results = parallel([
+                'sibling' => static function () use ($sibling): void {
+                    $sibling->write((new StringValue)->setValue('chunk'));
+                },
+                'retry_cancel' => function () use (
+                    $engineClient,
+                    $call,
+                    $siblingWriteEntered,
+                    $releaseSiblingWrite,
+                    $observerThrows,
+                    &$siblingReleased,
+                ): array {
+                    $firstException = null;
+                    $firstIsCanceled = null;
+                    $secondException = null;
+                    $releasedDuringCancel = null;
+                    $waiterIds = [];
+                    $joined = false;
+
+                    try {
+                        $this->assertTrue($siblingWriteEntered->pop(1.0));
+                        $engineClient->respond(new Response(3, -3, [], null, false, SWOOLE_HTTP2_ERROR_REFUSED_STREAM, hasHeaders: false));
+
+                        $firstWaiter = EngineCoroutine::create(static function () use (
+                            $call,
+                            &$firstException,
+                            &$firstIsCanceled,
+                        ): void {
+                            try {
+                                $call->wait();
+                            } catch (Throwable $throwable) {
+                                $firstException = $throwable;
+                            } finally {
+                                $firstIsCanceled = EngineCoroutine::isCanceled();
+                            }
+                        });
+                        $waiterIds[] = $firstWaiter->getId();
+
+                        $secondWaiter = EngineCoroutine::create(static function () use (
+                            $call,
+                            &$secondException,
+                        ): void {
+                            try {
+                                $call->wait();
+                            } catch (Throwable $throwable) {
+                                $secondException = $throwable;
+                            }
+                        });
+                        $waiterIds[] = $secondWaiter->getId();
+
+                        $call->cancel();
+
+                        if ($observerThrows) {
+                            $joined = FrameworkCoroutine::joinUninterruptibly($waiterIds, 1.0);
+                            $this->assertTrue($joined);
+                            $releasedDuringCancel = $siblingReleased;
+                            $releaseSiblingWrite->push(true);
+                        }
+                    } finally {
+                        $releaseSiblingWrite->close();
+
+                        if ($waiterIds !== [] && ! $joined) {
+                            $this->assertTrue(FrameworkCoroutine::joinUninterruptibly($waiterIds, 2.0));
+                        }
+                    }
+
+                    return [
+                        'first_exception' => $firstException,
+                        'first_is_canceled' => $firstIsCanceled,
+                        'second_exception' => $secondException,
+                        'released_during_cancel' => $releasedDuringCancel,
+                    ];
+                },
+            ]);
+        } finally {
+            $siblingWriteEntered->close();
+            $releaseSiblingWrite->close();
+        }
+
+        $this->assertTrue($siblingReleased);
+        $this->respondSuccessfully($engineClient, 1, 'sibling-done');
+        $this->assertSame('sibling-done', $sibling->wait()->getValue());
+
+        $this->assertInstanceOf(RpcException::class, $results['retry_cancel']['first_exception']);
+        $this->assertSame(StatusCode::Cancelled, $results['retry_cancel']['first_exception']->status()->code());
+        $this->assertInstanceOf(RpcException::class, $results['retry_cancel']['second_exception']);
+        $this->assertSame(StatusCode::Cancelled, $results['retry_cancel']['second_exception']->status()->code());
+
+        if ($observerThrows) {
+            $this->assertFalse($results['retry_cancel']['released_during_cancel']);
+        }
+
+        $this->assertFalse($results['retry_cancel']['first_is_canceled']);
+        $this->assertCount(2, $engineClient->sentRequests);
+        $this->assertCount(1, $observedResults);
+        $this->assertSame(StatusCode::Cancelled, $observedResults[0]->status?->code());
+        $this->assertSame(1, $observedResults[0]->attemptCount);
+    }
+
+    public function testQueuedClientStreamWritePreservesSettledTrailersOnRetirement(): void
+    {
+        $retireClient = new class extends ClientCallClient {
+            /** @var array<int, true> */
+            public array $keepStreamOpenOnEnd = [];
+
+            public function isStreamOpen(int $streamId): bool
+            {
+                return isset($this->keepStreamOpenOnEnd[$streamId]) || parent::isStreamOpen($streamId);
+            }
+        };
+        $retireClient->keepStreamOpenOnEnd[1] = true;
+        $client = $this->client(new ClientCallClientFactory($retireClient), ['connections' => 1]);
+        $upload = $client->clientStream('/testing.Service/ClientStream', [StringValue::class, 'decode']);
+        $sibling = $client->clientStream('/testing.Service/Sibling', [StringValue::class, 'decode']);
+
+        $siblingEntered = new Channel(1);
+        $releaseSibling = new Channel(1);
+        $siblingReleased = false;
+        $retireClient->writeUsing(static function () use ($siblingEntered, $releaseSibling, &$siblingReleased): void {
+            $siblingEntered->push(true);
+            $siblingReleased = $releaseSibling->pop(2.0) === true;
+        });
+
+        try {
+            $results = parallel([
+                'sibling' => static function () use ($sibling): void {
+                    $sibling->write((new StringValue)->setValue('hold'));
+                },
+                'upload' => static function () use ($upload): ?Throwable {
+                    try {
+                        $upload->write((new StringValue)->setValue('queued'));
+                    } catch (Throwable $throwable) {
+                        return $throwable;
+                    }
+
+                    return null;
+                },
+                'deliver' => function () use ($retireClient, $upload, $sibling, $siblingEntered, $releaseSibling): void {
+                    try {
+                        $this->assertTrue($siblingEntered->pop(1.0));
+                        $retireClient->respond(new Response(1, 200, [
+                            'content-type' => 'application/grpc+proto',
+                            'grpc-status' => (string) StatusCode::PermissionDenied->value,
+                            'grpc-message' => 'denied',
+                            'x-reason' => 'quota',
+                        ], '', false));
+                        $this->respondSuccessfully($retireClient, 3, 'sibling-ok');
+                        $this->assertSame(StatusCode::PermissionDenied, $upload->status()->code());
+                        $this->assertSame(StatusCode::Ok, $sibling->status()->code());
+                        $releaseSibling->push(true);
+                    } finally {
+                        $releaseSibling->close();
+                    }
+                },
+            ]);
+        } finally {
+            $siblingEntered->close();
+            $releaseSibling->close();
+        }
+
+        $this->assertTrue($siblingReleased);
+        $this->assertSame('sibling-ok', $sibling->wait()->getValue());
+        $this->assertSame(1, $retireClient->closeCount);
+        $this->assertInstanceOf(RpcException::class, $results['upload']);
+        $this->assertSame(StatusCode::PermissionDenied, $results['upload']->status()->code());
+        $this->assertSame('quota', $results['upload']->trailers()->first('x-reason'));
+        $this->assertSame(StatusCode::PermissionDenied, $upload->status()->code());
+    }
+
+    #[TestWith(['write'])]
+    #[TestWith(['writesDone'])]
+    public function testClientStreamWritePropagatesWrappedLogicCancellationAfterStreamSettles(string $operation): void
+    {
+        $cancelClient = new ClientCallClient;
+        $cancelGrpc = $this->client(new ClientCallClientFactory($cancelClient), ['connections' => 1]);
+        $stream = $cancelGrpc->clientStream('/testing.Service/ClientStream', [StringValue::class, 'decode']);
+        $wrapped = new LogicException('wrapped logic cancel', previous: new CanceledException('cancel'));
+        $cancelClient->writeUsing(function () use ($cancelClient, $stream, $wrapped): never {
+            $this->respondSuccessfully($cancelClient, 1, 'early-ok');
+            $this->assertSame(StatusCode::Ok, $stream->status()->code());
+
+            throw $wrapped;
+        });
+        $caught = null;
+
+        try {
+            if ($operation === 'write') {
+                $stream->write((new StringValue)->setValue('payload'));
+            } else {
+                $stream->writesDone();
+            }
+        } catch (Throwable $throwable) {
+            $caught = $throwable;
+        }
+
+        $this->assertSame($wrapped, $caught);
     }
 
     public function testGeneratedRequestMethodsRetainTheirProtectedNamesAndArgumentOrder(): void
@@ -1852,13 +2178,47 @@ class BaseClientTest extends TestCase
     }
 
     /**
+     * Run a callback against a loopback HTTP/2 server and native gRPC client.
+     *
+     * @template T
+     * @param callable(Socket, TestingBaseClient): T $callback
+     * @return T
+     */
+    private function withLoopbackClient(callable $callback): mixed
+    {
+        $server = $this->loopbackServer();
+        $client = null;
+
+        try {
+            $port = $server->getsockname()['port'];
+            $this->bindNativeEngineFactory();
+            $client = $this->newClient("http://127.0.0.1:{$port}", ['timeout' => 5.0]);
+
+            return $callback($server, $client);
+        } finally {
+            try {
+                $client?->close();
+            } finally {
+                $server->close();
+            }
+        }
+    }
+
+    /**
      * Open a bound TCP loopback listener on an ephemeral port.
      */
     private function loopbackServer(): Socket
     {
         $server = new Socket(AF_INET, SOCK_STREAM, 0);
-        $this->assertTrue($server->bind('127.0.0.1', 0));
-        $this->assertTrue($server->listen(16));
+
+        try {
+            $this->assertTrue($server->bind('127.0.0.1', 0));
+            $this->assertTrue($server->listen(16));
+        } catch (Throwable $throwable) {
+            $server->close();
+
+            throw $throwable;
+        }
 
         return $server;
     }
@@ -1924,6 +2284,7 @@ class BaseClientTest extends TestCase
      * Read HTTP/2 frames until every expected stream ID (and optional SETTINGS ACK) has arrived.
      *
      * @param list<int> $expectedStreamIds
+     * @param null|array<int, string> $streamPayloads
      * @return list<int>
      */
     private function waitForHttp2Streams(
@@ -1931,6 +2292,7 @@ class BaseClientTest extends TestCase
         array $expectedStreamIds,
         bool $endStream = false,
         bool $requireSettingsAck = false,
+        ?array &$streamPayloads = null,
     ): array {
         $matched = [];
         $observed = [];
@@ -1950,6 +2312,10 @@ class BaseClientTest extends TestCase
 
             if ($type === 0x01 && $streamId > 0) {
                 $observed[$streamId] = true;
+            }
+
+            if ($type === 0x00 && $streamId > 0 && $streamPayloads !== null) {
+                $streamPayloads[$streamId] = ($streamPayloads[$streamId] ?? '') . $frame['payload'];
             }
 
             if (in_array($streamId, $expectedStreamIds, true)) {
