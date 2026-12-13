@@ -310,6 +310,7 @@ trait HasAttributes
         'originalIsEquivalent', 'isDateAttribute', 'isDateCastable', 'isDateCastableWithCustomFormat', 'fromDateTime',
         'hasCast', 'getCasts', 'isEncryptedCastable', 'isEnumCastable', 'isClassCastable', 'isClassComparable',
         'getDates', 'getCreatedAtColumn', 'getUpdatedAtColumn', 'getKeyName', 'getKeyType', 'getIncrementing',
+        'serializesStoredDatesDirectly',
     ];
 
     /**
@@ -1189,6 +1190,7 @@ trait HasAttributes
         $direct = (static::$defaultAttributeReads[static::class] ??= static::inheritsModelMethods([
             'getAttributeValue', 'getAttributeFromArray', 'transformModelValue', 'hasAttribute', 'hasGetMutator',
             'hasAttributeMutator', 'hasAttributeGetMutator', 'hasCast', 'getCasts', 'getCastType', 'castAttribute',
+            'isCustomDateTimeCast', 'isImmutableCustomDateTimeCast', 'isDecimalCast',
             'isEncryptedCastable', 'isEnumCastable', 'getDates', 'getCreatedAtColumn', 'getUpdatedAtColumn', 'getKeyName', 'getKeyType',
             'getIncrementing', 'mergeAttributeFromCachedCasts', 'mergeAttributeFromClassCasts', 'mergeAttributeFromAttributeCasts',
         ])) && ! $this->hasGetMutator($key) && ! $this->hasAttributeMutator($key);

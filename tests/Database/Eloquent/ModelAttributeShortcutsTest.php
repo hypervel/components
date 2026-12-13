@@ -99,6 +99,13 @@ class ModelAttributeShortcutsTest extends TestCase
         $this->assertSame('cast options', $post->options);
     }
 
+    public function testAModelsOwnCastNormalizationDecidesTheConversion(): void
+    {
+        $post = (new DateNormalizingPost)->setRawAttributes(['released_on' => '2026-03-04 05:06:07']);
+
+        $this->assertSame('2026-03-04 05:06:07', $post->released_on->format('Y-m-d H:i:s'));
+    }
+
     public function testAModelsOwnEnumCheckRunsForEveryRead(): void
     {
         $post = (new EnumCheckingPost)->setRawAttributes(['status' => 'published']);
@@ -210,6 +217,14 @@ class ModelAttributeShortcutsTest extends TestCase
 
         $post->setRawAttributes(['published_at' => '2026-03-05 00:00:00']);
         $this->assertTrue($post->isDirty());
+    }
+
+    public function testAModelsOwnSerializationDecisionDoesNotDecideWhetherAStoredDateChanged(): void
+    {
+        $post = (new DirectlySerializingPost)->setRawAttributes(['published_at' => '2026-03-04 05:06:07'], true);
+
+        $post->setRawAttributes(['published_at' => '2026-03-04 23:00:00']);
+        $this->assertFalse($post->isDirty());
     }
 
     public function testRememberedNamesAreDroppedWithTheOtherAttributeLookups(): void
@@ -337,6 +352,17 @@ class CastingPost extends Post
     }
 }
 
+class DateNormalizingPost extends Post
+{
+    /**
+     * Determine if the cast type is a custom date time cast.
+     */
+    protected function isCustomDateTimeCast(string $cast): bool
+    {
+        return $cast === 'date' || parent::isCustomDateTimeCast($cast);
+    }
+}
+
 class EnumCheckingPost extends Post
 {
     public int $enumChecks = 0;
@@ -382,5 +408,18 @@ class DayComparingPost extends Post
     public function fromDateTime(mixed $value): ?string
     {
         return substr((string) parent::fromDateTime($value), 0, 10);
+    }
+}
+
+class DirectlySerializingPost extends Post
+{
+    protected ?string $dateFormat = 'Y-m-d';
+
+    /**
+     * Determine whether stored UTC timestamps serialize to the same JSON without creating date instances.
+     */
+    protected function serializesStoredDatesDirectly(): bool
+    {
+        return true;
     }
 }
