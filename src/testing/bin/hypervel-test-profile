@@ -42,7 +42,7 @@ if (! is_file($paraTestPath)) {
     exit(1);
 }
 
-$arguments = array_slice($argv, 1);
+$arguments = array_slice($GLOBALS['argv'], 1);
 
 foreach ($arguments as $argument) {
     if ($argument === '--log-junit' || str_starts_with($argument, '--log-junit=')) {

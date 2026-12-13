@@ -42,7 +42,7 @@ jobs:
           --health-retries 15
 
     container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.0' }}
+      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.1' }}
 
     strategy:
       fail-fast: false
