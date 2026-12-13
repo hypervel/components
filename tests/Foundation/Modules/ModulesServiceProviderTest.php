@@ -229,6 +229,59 @@ PHP);
         }
     }
 
+    public function testModuleConsoleDiscoveryIsSkippedWhenBootProvidersDoesNotRun(): void
+    {
+        $app = new Application(static::applicationBasePath());
+        $app->instance(ModuleRegistry::class, ModuleFixtures::registry(['blog']));
+
+        $kernel = new Kernel($app, $app->make('events'));
+        $app->instance(ConsoleKernelContract::class, $kernel);
+
+        try {
+            $kernel->bootstrapWithoutBootingProviders();
+            $kernel->bootstrap();
+
+            $this->assertFalse($kernel->getArtisan()->has('blog:publish'));
+            $this->assertFalse($kernel->getArtisan()->has('blog:hello'));
+        } finally {
+            Container::setInstance($this->app);
+            Facade::clearResolvedInstances();
+            Facade::setFacadeApplication($this->app);
+        }
+    }
+
+    public function testModuleConsoleDiscoveryDoesNotRunBeforeProvidersFinishBooting(): void
+    {
+        $app = new Application(static::applicationBasePath());
+        $app->instance(ModuleRegistry::class, ModuleFixtures::registry(['blog']));
+
+        $kernel = new Kernel($app, $app->make('events'));
+        $app->instance(ConsoleKernelContract::class, $kernel);
+
+        $bootingRan = false;
+        $hasCommand = null;
+        $hasRouteCommand = null;
+
+        $app->booting(static function () use ($kernel, &$bootingRan, &$hasCommand, &$hasRouteCommand): void {
+            $bootingRan = true;
+            $artisan = $kernel->getArtisan();
+            $hasCommand = $artisan->has('blog:publish');
+            $hasRouteCommand = $artisan->has('blog:hello');
+        });
+
+        try {
+            $kernel->bootstrap();
+
+            $this->assertTrue($bootingRan);
+            $this->assertFalse($hasCommand);
+            $this->assertFalse($hasRouteCommand);
+        } finally {
+            Container::setInstance($this->app);
+            Facade::clearResolvedInstances();
+            Facade::setFacadeApplication($this->app);
+        }
+    }
+
     public function testChannelsAreRegistered(): void
     {
         $this->assertTrue(Broadcast::getChannels()->has('blog.posts.{id}'));

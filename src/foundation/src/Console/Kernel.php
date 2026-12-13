@@ -592,9 +592,12 @@ class Kernel implements KernelContract
         $moduleCommandPaths = [];
         $moduleRoutePaths = [];
 
-        foreach ($this->app->make(ModuleRegistry::class)->enabled() as $module) {
-            $moduleCommandPaths[] = $module->sourcePath('Console/Commands');
-            $moduleRoutePaths[] = $module->path('routes/console.php');
+        // Like the application's own paths, module paths are only read once the application has booted.
+        if ($this->app->isBooted()) {
+            foreach ($this->app->make(ModuleRegistry::class)->enabled() as $module) {
+                $moduleCommandPaths[] = $module->sourcePath('Console/Commands');
+                $moduleRoutePaths[] = $module->path('routes/console.php');
+            }
         }
 
         // Load module commands before application commands so application overrides win.
