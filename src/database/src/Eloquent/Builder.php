@@ -554,9 +554,9 @@ class Builder implements BuilderContract
      */
     public function hydrate(array $items): Collection
     {
-        // Unlike Laravel, the rows are hydrated from the query's own model and given the connection they
-        // were read on, so no model is built only to hand its settings on. A builder with its own
-        // newModelInstance() still has it called.
+        // Unlike Laravel, the rows are hydrated by default from the query's own model and given the
+        // connection's writable name, so no model is built only to hand its settings on. A builder with
+        // its own newModelInstance() still has it called.
         if (self::usesDefaultModelCreation()) {
             $instance = $this->model;
             $connection = $this->query->getConnection()->getWritableName();
