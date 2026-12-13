@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Sentry;
 
 use Hypervel\Container\Container;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Http\Request;
 use Hypervel\Sentry\Hub;
 use Hypervel\Sentry\State\CoroutineRuntimeContextStorage;
@@ -18,6 +19,7 @@ use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\Attributes\TestWith;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Sentry\ClientBuilder;
 use Sentry\Event;
@@ -183,6 +185,67 @@ class ContinuousProfilingTest extends TestCase
             'profiler_factory' => ['profiler_factory', false],
             'profiler_factory with cleanup failure' => ['profiler_factory', true],
         ];
+    }
+
+    public function testThrowingContinuousProfilingCleanupPreservesOriginalCancellation(): void
+    {
+        $cancellation = new CanceledException('Canceled.');
+        $loggerFailure = new RuntimeException('Logger failed.');
+        $transport = Double::for(TransportInterface::class)->strict();
+        $transport->expects('send')->throws(new RuntimeException('Chunk delivery failed.'));
+        $transport->allows('close')->returns(new Result(ResultStatus::success()));
+        $logger = Double::for(LoggerInterface::class)->strict();
+        $logger->allows('debug');
+        $logger->allows('info');
+        $logger->expects('error')->times(2)->throws(
+            new RuntimeException('Client logger failed.'),
+            $loggerFailure,
+        );
+
+        $globalHub = new Hub(ClientBuilder::create([
+            'default_integrations' => false,
+            'traces_sample_rate' => 1.0,
+            'profile_session_sample_rate' => 1.0,
+            'profile_lifecycle' => 'trace',
+            'logger' => $logger,
+            'transport' => $transport,
+        ])->getClient());
+        SentrySdk::setCurrentHub($globalHub);
+
+        $failingHub = new Hub(ClientBuilder::create([
+            'default_integrations' => false,
+            'traces_sample_rate' => 1.0,
+            'profile_session_sample_rate' => 1.0,
+            'profile_lifecycle' => 'trace',
+            'profiles_sampler' => static function () use ($cancellation): never {
+                $deadline = hrtime(true) + 100_000_000;
+                while (hrtime(true) < $deadline);
+
+                throw $cancellation;
+            },
+            'transport' => $this->transport(),
+        ])->getClient());
+        $recorder = Profiles::getInstance()->continuousProfiler();
+        $caught = null;
+        $runningAfterFailure = null;
+
+        try {
+            try {
+                $failingHub->startTransaction(new TransactionContext('only-root'));
+                $this->fail('Expected the cancellation and cleanup failure to propagate.');
+            } catch (Throwable $exception) {
+                $caught = $exception;
+            }
+
+            $runningAfterFailure = $recorder->isRunning();
+        } finally {
+            $recorder->stop();
+        }
+
+        $this->assertSame($loggerFailure, $caught);
+        $this->assertSame($cancellation, $caught->getPrevious());
+        $this->assertTrue(Coroutine::causedByCancellation($caught));
+        $this->assertFalse($runningAfterFailure);
     }
 
     #[TestWith(['profiles_sampler'])]

@@ -473,10 +473,12 @@ class Hub implements HubInterface
 
             return $transaction;
         } catch (Throwable $exception) {
-            // The transaction is not returned to be finished, so its root span must not keep the profiler running.
-            Profiles::getInstance()->continuousProfiler()->stopForRootSpan((string) $transaction->getSpanId());
-
-            throw $exception;
+            try {
+                throw $exception;
+            } finally {
+                // The transaction is not returned to be finished, so its root span must not keep the profiler running.
+                Profiles::getInstance()->continuousProfiler()->stopForRootSpan((string) $transaction->getSpanId());
+            }
         }
     }
 
