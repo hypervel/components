@@ -394,7 +394,7 @@ A query no longer builds models that hold no row only to hand their settings on,
 ### What changed
 
 - `Eloquent\Builder::getModels()` hydrates on its own builder. It used to call `hydrate()` on the model, which went through `__call()` and built another Eloquent builder and base query only to hydrate.
-- `Eloquent\Builder::hydrate()` hydrates from the query's own model and passes the name of the connection the rows were read on. It used to build another model first, only to carry that name.
+- `Eloquent\Builder::hydrate()` by default hydrates from the query's own model and passes the query connection's writable name (`Connection::getWritableName()`). It used to build another model first, only to carry that name.
 - `Model::__construct()` records, once per class, the property values construction leaves and assigns them to later instances, in place of running the trait initializers and the other construction steps again. A class with its own constructor, initializer or `defaults()`, or one that overrides a method those steps call, runs every step for each instance as before.
 
 ### Method

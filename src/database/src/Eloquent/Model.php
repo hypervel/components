@@ -181,7 +181,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * The methods a class must inherit unchanged for what its construction changes to be recorded once.
      *
      * These are the methods the constructor's steps and the framework's own initializers call for every
-     * model given no attributes. casts() is left out on purpose: it is read once per class.
+     * model given no attributes. casts() is left out on purpose: its definitions may be reused across instances.
      */
     protected const array CONSTRUCTION_METHODS = [
         '__construct', 'bootIfNotBooted', 'initializeTraits', 'initializeModelAttributes', 'resolveClassAttribute',
@@ -542,8 +542,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         $class = static::class;
         $state = static::$initialStates[$class] ?? null;
 
-        // Unlike Laravel, a class whose construction gives every instance the same result runs the steps
-        // below once: what they changed is recorded, and later instances are assigned it.
+        // Unlike Laravel, a class whose construction gives every instance the same result records what
+        // the steps below change after booting and assigns that snapshot to later instances.
         if (is_array($state)) {
             $this->applyInitialState($state);
 
