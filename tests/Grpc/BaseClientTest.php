@@ -12,6 +12,7 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Engine\Http\V2\ClientFactoryInterface;
 use Hypervel\Contracts\Engine\Http\V2\ClientInterface;
+use Hypervel\Contracts\Engine\Http\V2\RequestInterface;
 use Hypervel\Coroutine\Coroutine as FrameworkCoroutine;
 use Hypervel\Coroutine\Exceptions\ForeignCancellationException;
 use Hypervel\Database\Pool\ConnectionLease;
@@ -1651,49 +1652,84 @@ class BaseClientTest extends TestCase
         $this->assertSame($results['client']['second_wait_exception'], $observedResults[0]->exception);
     }
 
-    public function testLogicalCancelDuringRetryConnectDoesNotSendRequestOnSecondConnection(): void
-    {
+    #[TestWith(['connect', false, false], 'stalled connect')]
+    #[TestWith(['send', false, false], 'stalled send')]
+    #[TestWith(['send', true, false], 'stalled send with throwing observer')]
+    #[TestWith(['send', false, true], 'stalled send with owner canceled')]
+    public function testLogicalCancelDuringStalledRetryWakesUnaryWaitersAndPreventsReplay(
+        string $stallPhase,
+        bool $observerThrowsCancellation,
+        bool $cancelOwner,
+    ): void {
         $firstClient = new ClientCallClient;
-        $secondClient = new ClientCallClient;
-        $makeStarted = new Channel(1);
-        $releaseMake = new Channel(1);
-        $factory = new class($firstClient, $secondClient, $makeStarted, $releaseMake) extends ClientCallClientFactory {
-            public bool $makeReleased = false;
+        $gateStarted = new Channel(1);
+        $releaseGate = new Channel(1);
+        $gateReleased = false;
+        $waitForGate = static function () use ($gateStarted, $releaseGate, &$gateReleased): void {
+            $gateStarted->push(EngineCoroutine::id());
+            $gateReleased = $releaseGate->pop(2.0) === true;
+        };
 
-            private int $makes = 0;
-
-            public function __construct(
-                ClientCallClient $first,
-                ClientCallClient $second,
-                private readonly Channel $makeStarted,
-                private readonly Channel $releaseMake,
-            ) {
-                parent::__construct($first, $second);
-            }
-
-            public function make(
-                string $host,
-                int $port = 80,
-                bool $ssl = false,
-                array $settings = [],
-            ): ClientInterface {
-                ++$this->makes;
-
-                if ($this->makes === 2) {
-                    $this->makeStarted->push(true);
-                    $this->makeReleased = $this->releaseMake->pop(2.0) === true;
+        if ($stallPhase === 'send') {
+            $secondClient = new class($waitForGate) extends ClientCallClient {
+                /** @param Closure(): void $waitForGate */
+                public function __construct(private readonly Closure $waitForGate)
+                {
+                    parent::__construct();
                 }
 
-                return parent::make($host, $port, $ssl, $settings);
-            }
-        };
+                public function send(RequestInterface $request, ?float $timeout = null): int
+                {
+                    ($this->waitForGate)();
+
+                    return parent::send($request, $timeout);
+                }
+            };
+            $factory = new ClientCallClientFactory($firstClient, $secondClient);
+        } else {
+            $secondClient = new ClientCallClient;
+            $factory = new class($firstClient, $secondClient, $waitForGate) extends ClientCallClientFactory {
+                /** @param Closure(): void $waitForGate */
+                public function __construct(
+                    ClientCallClient $first,
+                    ClientCallClient $second,
+                    private readonly Closure $waitForGate,
+                ) {
+                    parent::__construct($first, $second);
+                }
+
+                public function make(
+                    string $host,
+                    int $port = 80,
+                    bool $ssl = false,
+                    array $settings = [],
+                ): ClientInterface {
+                    if (count($this->calls) === 1) {
+                        ($this->waitForGate)();
+                    }
+
+                    return parent::make($host, $port, $ssl, $settings);
+                }
+            };
+        }
+
         $this->bindFactory($factory);
         $observedResults = [];
+        $observerCancellation = $observerThrowsCancellation
+            ? new CanceledException('Observer canceled.')
+            : null;
         Container::getInstance()->make(GrpcOperationRunner::class)->observe(
             new BaseClientGrpcOperationObserverStub(
                 static fn (): null => null,
-                static function (GrpcOperation $operation, mixed $token, GrpcOperationResult $result) use (&$observedResults): void {
+                static function (GrpcOperation $operation, mixed $token, GrpcOperationResult $result) use (
+                    $observerCancellation,
+                    &$observedResults,
+                ): void {
                     $observedResults[] = $result;
+
+                    if ($observerCancellation !== null) {
+                        throw $observerCancellation;
+                    }
                 },
             ),
         );
@@ -1704,30 +1740,89 @@ class BaseClientTest extends TestCase
             [StringValue::class, 'decode'],
         );
         $firstClient->respond(new Response(1, -3, [], null, false, SWOOLE_HTTP2_ERROR_REFUSED_STREAM, hasHeaders: false));
+        $queuedDone = new Channel(1);
+        $waitForException = function () use ($call): RpcException|CanceledException {
+            try {
+                $call->wait();
+            } catch (RpcException|CanceledException $exception) {
+                return $exception;
+            }
+
+            $this->fail('Expected the unary call to fail.');
+        };
 
         try {
             $results = parallel([
-                'waiter' => static fn (): StatusCode => $call->status()->code(),
-                'cancel' => function () use ($call, $makeStarted, $releaseMake): void {
+                'owner' => $waitForException,
+                'queued' => static function () use ($waitForException, $queuedDone): void {
                     try {
-                        $this->assertTrue($makeStarted->pop(2.0));
-                        $call->cancel();
-                        $releaseMake->push(true);
+                        $queuedDone->push($waitForException());
+                    } catch (Throwable $throwable) {
+                        $queuedDone->close();
+
+                        throw $throwable;
+                    }
+                },
+                'cancel' => function () use (
+                    $call,
+                    $gateStarted,
+                    $releaseGate,
+                    $queuedDone,
+                    $observerCancellation,
+                    $cancelOwner,
+                    $waitForException,
+                ): RpcException {
+                    try {
+                        $ownerId = $gateStarted->pop(2.0);
+                        $this->assertIsInt($ownerId);
+                        $cancelException = null;
+
+                        try {
+                            $call->cancel();
+                        } catch (CanceledException $exception) {
+                            $cancelException = $exception;
+                        }
+
+                        $this->assertSame($observerCancellation, $cancelException);
+
+                        $queuedException = $queuedDone->pop(1.0);
+                        $this->assertInstanceOf(RpcException::class, $queuedException);
+                        $this->assertSame(StatusCode::Cancelled, $queuedException->status()->code());
+                        $this->assertSame($queuedException, $waitForException());
+
+                        if ($cancelOwner) {
+                            $this->assertTrue(EngineCoroutine::cancelById($ownerId, throwException: true));
+                        } else {
+                            $releaseGate->push(true);
+                        }
+
+                        return $queuedException;
                     } finally {
-                        $releaseMake->close();
+                        $releaseGate->close();
                     }
                 },
             ]);
         } finally {
-            $makeStarted->close();
-            $releaseMake->close();
+            $gateStarted->close();
+            $releaseGate->close();
+            $queuedDone->close();
         }
 
-        $this->assertTrue($factory->makeReleased);
-        $this->assertSame(StatusCode::Cancelled, $results['waiter']);
+        if ($cancelOwner) {
+            $this->assertInstanceOf(CanceledException::class, $results['owner']);
+        } else {
+            $this->assertTrue($gateReleased);
+            $this->assertSame($results['cancel'], $results['owner']);
+        }
+
         $this->assertSame(StatusCode::Cancelled, $call->status()->code());
         $this->assertCount(1, $firstClient->sentRequests);
-        $this->assertSame([], $secondClient->sentRequests);
+        $this->assertCount($stallPhase === 'connect' || $cancelOwner ? 0 : 1, $secondClient->sentRequests);
+
+        if ($stallPhase === 'send') {
+            $this->assertSame(1, $secondClient->closeCount);
+        }
+
         $this->assertCount(1, $observedResults);
         $this->assertSame(StatusCode::Cancelled, $observedResults[0]->status?->code());
         $this->assertSame(1, $observedResults[0]->attemptCount);

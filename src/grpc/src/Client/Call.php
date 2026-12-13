@@ -58,8 +58,6 @@ abstract class Call
     /** @var null|Channel<true> */
     private ?Channel $completionSemaphore = null;
 
-    private bool $completionSemaphoreClosed = false;
-
     private bool $unaryResponseResolved = false;
 
     private ?Message $unaryResponse = null;
@@ -281,8 +279,16 @@ abstract class Call
             StatusCode::Cancelled,
             'The gRPC call was canceled.',
         );
-        $this->pendingAttempt?->abandonIfIncomplete();
-        $this->finish($this->terminalStatus);
+
+        try {
+            $this->pendingAttempt?->abandonIfIncomplete();
+            $this->finish($this->terminalStatus);
+        } finally {
+            // The retry owner can still be suspended inside native connect or send after logical cancellation.
+            if ($this->completionSemaphore !== null && ! $this->unaryResponseResolved) {
+                $this->publishUnaryResponse(failure: $this->rpcException($state, $this->terminalStatus));
+            }
+        }
     }
 
     /**
@@ -305,6 +311,9 @@ abstract class Call
         }
 
         try {
+            $response = null;
+            $failure = null;
+
             try {
                 $firstPayload = $this->retainNextPayload();
 
@@ -316,7 +325,7 @@ abstract class Call
                     throw new ProtocolException('A unary gRPC response cannot contain multiple messages.');
                 }
 
-                $this->unaryResponse = $this->deserializePendingPayload();
+                $response = $this->deserializePendingPayload();
             } catch (Throwable $throwable) {
                 if (Coroutine::causedByCancellation($throwable)) {
                     throw $throwable;
@@ -326,11 +335,10 @@ abstract class Call
                     $this->storeFailure($throwable);
                 }
 
-                $this->unaryResponseFailure = $throwable;
+                $failure = $throwable;
             }
 
-            $this->unaryResponseResolved = true;
-            $this->closeCompletionSemaphore();
+            $this->publishUnaryResponse($response, $failure);
         } finally {
             $completionSemaphore->pop(0.0);
         }
@@ -812,6 +820,21 @@ abstract class Call
     }
 
     /**
+     * Publish the unary response or failure once and wake any queued waiters.
+     */
+    private function publishUnaryResponse(?Message $response = null, ?Throwable $failure = null): void
+    {
+        if ($this->unaryResponseResolved) {
+            return;
+        }
+
+        $this->unaryResponse = $response;
+        $this->unaryResponseFailure = $failure;
+        $this->unaryResponseResolved = true;
+        $this->completionSemaphore?->close();
+    }
+
+    /**
      * Return a completed unary result or rethrow its cached failure.
      */
     private function resolvedUnaryResponse(): Message
@@ -959,19 +982,6 @@ abstract class Call
 
         $this->attemptSemaphoreClosed = true;
         $this->attemptSemaphore?->close();
-    }
-
-    /**
-     * Close the unary completion semaphore after publishing its result.
-     */
-    private function closeCompletionSemaphore(): void
-    {
-        if ($this->completionSemaphore === null || $this->completionSemaphoreClosed) {
-            return;
-        }
-
-        $this->completionSemaphoreClosed = true;
-        $this->completionSemaphore->close();
     }
 
     /**
