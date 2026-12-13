@@ -42,6 +42,8 @@ class ViewController extends Controller
 
     /**
      * Execute an action on the controller.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function callAction(string $method, array $parameters): Response
     {

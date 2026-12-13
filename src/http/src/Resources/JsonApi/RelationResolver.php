@@ -20,7 +20,7 @@ class RelationResolver
     /**
      * The relation resolver.
      *
-     * @var Closure(mixed):(null|AnonymousResourceCollection|Collection|JsonApiResource|Model)
+     * @var Closure(mixed):(null|AnonymousResourceCollection|Collection<array-key, JsonApiResource|Model>|JsonApiResource|Model)
      */
     public Closure $relationResolver;
 
@@ -34,7 +34,7 @@ class RelationResolver
     /**
      * Construct a new resource relationship resolver.
      *
-     * @param null|class-string<JsonApiResource>|Closure(mixed):(null|AnonymousResourceCollection|Collection|JsonApiResource|Model) $resolver
+     * @param null|class-string<JsonApiResource>|Closure(mixed):(null|AnonymousResourceCollection|Collection<array-key, JsonApiResource|Model>|JsonApiResource|Model) $resolver
      *
      * @throws InvalidArgumentException
      */
@@ -58,6 +58,8 @@ class RelationResolver
 
     /**
      * Resolve the relation for a resource.
+     *
+     * @return null|Collection<array-key, JsonApiResource|Model>|JsonApiResource|Model
      */
     public function handle(mixed $resource): Collection|JsonApiResource|Model|null
     {

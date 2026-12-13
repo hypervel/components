@@ -29,6 +29,8 @@ class ResponseSequence
 
     /**
      * Create a new response sequence.
+     *
+     * @param array<int, mixed> $responses
      */
     public function __construct(
         protected array $responses
@@ -38,7 +40,8 @@ class ResponseSequence
     /**
      * Push a response to the sequence.
      *
-     * @param null|array|resource|StreamInterface|string $body
+     * @param null|array<array-key, mixed>|resource|StreamInterface|string $body
+     * @param array<string, mixed> $headers
      * @return $this
      */
     public function push(mixed $body = null, int $status = 200, array $headers = []): static
@@ -51,6 +54,7 @@ class ResponseSequence
     /**
      * Push a response with the given status code to the sequence.
      *
+     * @param array<string, mixed> $headers
      * @return $this
      */
     public function pushStatus(int $status, array $headers = []): static
@@ -63,6 +67,7 @@ class ResponseSequence
     /**
      * Push a response with the contents of a file as the body to the sequence.
      *
+     * @param array<string, mixed> $headers
      * @return $this
      */
     public function pushFile(string $filePath, int $status = 200, array $headers = []): static

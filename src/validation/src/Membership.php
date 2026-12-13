@@ -43,6 +43,7 @@ class Membership
     /**
      * Build a lookup of comparable values, keeping null separate from string keys.
      *
+     * @param array<array-key, mixed> $values
      * @return array{array<int|string, true>, bool}
      */
     public static function lookup(array $values): array
@@ -76,6 +77,7 @@ class Membership
     /**
      * Prepare exact and numeric comparisons for the not_in rule.
      *
+     * @param array<array-key, mixed> $parameters
      * @return array{array<int|string, true>, bool, array<string, list<string>>}
      */
     public static function exclusionLookup(array $parameters): array

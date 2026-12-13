@@ -722,6 +722,28 @@ class HttpRequestTest extends TestCase
         $this->assertSame('foo', $request['id']);
     }
 
+    public function testArrayAccessWithIntegerOffsets(): void
+    {
+        $request = Request::create(
+            '/',
+            'POST',
+            [],
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json'],
+            '[{"a":1},{"a":2}]',
+        );
+
+        $this->assertTrue(isset($request[0]));
+        $this->assertSame(['a' => 1], $request[0]);
+
+        $request[1] = ['a' => 3];
+        $this->assertSame(['a' => 3], $request[1]);
+
+        unset($request[0]);
+        $this->assertFalse(isset($request[0]));
+    }
+
     public function testArrayAccessWithoutRouteResolver(): void
     {
         $request = Request::create('/', 'GET', ['name' => 'Taylor']);

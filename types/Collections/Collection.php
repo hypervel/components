@@ -225,6 +225,7 @@ assertType('Hypervel\Support\Collection<int, string>', $collection::make(['strin
 assertType('Hypervel\Support\Collection<string, string>', $collection::make(['string' => 'string'])
     ->duplicates());
 assertType('Hypervel\Support\Collection<int, mixed>', $collection->duplicates('name', true));
+assertType('Hypervel\Support\Collection<int, mixed>', $collection->duplicates(0));
 assertType('Hypervel\Support\Collection<int, bool>', $collection::make([3, 'string'])
     ->duplicates(function ($intOrString) {
         assertType('int|string', $intOrString);
@@ -235,6 +236,7 @@ assertType('Hypervel\Support\Collection<int, bool>', $collection::make([3, 'stri
 assertType('Hypervel\Support\Collection<string, string>', $collection::make(['string' => 'string'])
     ->duplicatesStrict());
 assertType('Hypervel\Support\Collection<int, mixed>', $collection->duplicatesStrict('name'));
+assertType('Hypervel\Support\Collection<int, mixed>', $collection->duplicatesStrict(0));
 assertType('Hypervel\Support\Collection<int, bool>', $collection::make([3, 'string'])
     ->duplicatesStrict(function ($intOrString) {
         assertType('int|string', $intOrString);
@@ -603,6 +605,7 @@ assertType('Hypervel\Support\Collection<(int|string), int>', $collection::make([
 
 assertType('Hypervel\Support\Collection<(int|string), Hypervel\Support\Collection<int, User>>', $collection->groupBy('name'));
 assertType('Hypervel\Support\Collection<(int|string), Hypervel\Support\Collection<int, User>>', $collection->groupBy('name', true));
+assertType('Hypervel\Support\Collection<(int|string), Hypervel\Support\Collection<int, User>>', $collection->groupBy(0));
 assertType('Hypervel\Support\Collection<(int|string), Hypervel\Support\Collection<(int|string), mixed>>', $collection->groupBy(['name', 'email']));
 assertType('Hypervel\Support\Collection<string, Hypervel\Support\Collection<int, User>>', $collection->groupBy(function ($user, $int) {
     assertType('User', $user);
@@ -620,6 +623,7 @@ assertType('Hypervel\Support\Collection<string, Hypervel\Support\Collection<stri
 }, preserveKeys: true));
 
 assertType('Hypervel\Support\Collection<(int|string), User>', $collection->keyBy('name'));
+assertType('Hypervel\Support\Collection<(int|string), User>', $collection->keyBy(0));
 assertType('Hypervel\Support\Collection<string, User>', $collection->keyBy(function ($user, $int) {
     assertType('User', $user);
     assertType('int', $int);
@@ -1010,6 +1014,7 @@ assertType('Hypervel\Support\Collection<string, string>', $collection::make(['st
 
 assertType('mixed', $collection::make([1])->sum('string'));
 assertType('mixed', $collection::make([['count' => 1]])->sum('count'));
+assertType('mixed', $collection::make([[1]])->sum(0));
 assertType('float|int', $collection::make(['string'])->sum(function ($string) {
     assertType('string', $string);
 

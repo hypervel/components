@@ -201,6 +201,9 @@ class SchemaAggregator
      */
     private WeakMap $builderVariables;
 
+    /** The migration file currently being aggregated, or null when unknown. */
+    private ?string $currentFile = null;
+
     /**
      * @var array<string, true> the PHP files besides the migrations that the facts were read from, such as
      *                          a constant naming a table; those read for one table's columns are its sources
@@ -229,17 +232,23 @@ class SchemaAggregator
      *
      * @param array<int, PhpParser\Node\Stmt> $stmts
      */
-    public function addStatements(array $stmts): void
+    public function addStatements(array $stmts, ?string $file = null): void
     {
-        $nodeFinder = new NodeFinder;
+        $this->currentFile = $file;
 
-        /** @var PhpParser\Node\Stmt\Class_[] $classes */
-        $classes = $nodeFinder->findInstanceOf($stmts, PhpParser\Node\Stmt\Class_::class);
+        try {
+            $nodeFinder = new NodeFinder;
 
-        foreach ($classes as $stmt) {
-            if (! $stmt->isAbstract()) {
-                $this->addClassStatements($stmt);
+            /** @var PhpParser\Node\Stmt\Class_[] $classes */
+            $classes = $nodeFinder->findInstanceOf($stmts, PhpParser\Node\Stmt\Class_::class);
+
+            foreach ($classes as $stmt) {
+                if (! $stmt->isAbstract()) {
+                    $this->addClassStatements($stmt);
+                }
             }
+        } finally {
+            $this->currentFile = null;
         }
     }
 
@@ -1919,8 +1928,11 @@ class SchemaAggregator
             if ($firstTable === null || $secondTable === null) {
                 if (! ($firstTable === null ? $first : $second)->complete) {
                     $table->columns = [];
+                    $table->createdInFile = null;
                 }
             } else {
+                $table->createdInFile = $firstTable->createdInFile === $secondTable->createdInFile ? $firstTable->createdInFile : null;
+
                 foreach ($firstTable->columns + $secondTable->columns as $name => $column) {
                     $firstColumn = $firstTable->columns[$name] ?? null;
                     $secondColumn = $secondTable->columns[$name] ?? null;
@@ -1966,6 +1978,7 @@ class SchemaAggregator
             $before = isset($owner->tables[$key]) ? clone $owner->tables[$key] : null;
             $owner->tables[$key] = new SchemaTable($name, $schema);
             $owner->tables[$key]->searchPath = $schema === null ? $connection->searchPath : null;
+            $owner->tables[$key]->createdInFile = $this->currentFile;
         } else {
             $key = $this->resolveTable($connection, $schema, $name);
             $owner->forgetDescendants($key);
@@ -2937,7 +2950,7 @@ class SchemaAggregator
                 continue;
             }
 
-            $owner->addTable($definition, $connection, $schema->issues === []);
+            $owner->addTable($definition, $connection, $schema->issues === [], $this->currentFile);
         }
 
         // A type definition with an issue could have other labels or a different base.

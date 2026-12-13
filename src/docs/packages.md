@@ -126,6 +126,8 @@ A Hypervel application's `bootstrap/providers.php` file contains the list of ser
 
 When your package is installed, Hypervel automatically registers its service providers. Users can import your package's facade directly, for example `use Courier\Facades\Courier;`.
 
+Packages with `"type": "hypervel-module"` in their `composer.json` are discovered as [modules](/docs/{{version}}/modules). Hypervel automatically wires their conventional configuration, routes, views, translations, migrations, commands, and event listeners whether they are installed locally or in `vendor/`.
+
 <a name="opting-out-of-package-discovery"></a>
 #### Opting Out of Package Discovery
 
@@ -275,7 +277,7 @@ A service provider extends the `Hypervel\Support\ServiceProvider` class and cont
 <a name="provider-priority"></a>
 ### Provider Priority
 
-Discovered package providers are registered after Hypervel's framework providers and before the application's own providers. If your package needs to be registered before another discovered provider, you may define a `priority` property on your service provider. Providers default to a priority of `0`. Providers with a higher priority value are registered first:
+Discovered package providers are registered after Hypervel's framework providers and before module and application providers. If your package needs to be registered before another discovered provider, you may define a `priority` property on your service provider. Providers default to a priority of `0`. Providers with a higher priority value are registered first:
 
 ```php
 /**
@@ -446,6 +448,16 @@ public function boot(): void
 ```
 
 Your routes are then matched before the routes the application defines in the same domain scope, such as a catch-all route. Routes that specify a domain are still matched before routes that do not, and an application route with the same HTTP method, domain, and URI as one of your routes replaces it. When the application's routes are cached, the callback is not called, since the cached routes already include your routes.
+
+If your package registers API routes, you may read the application's configured API prefix (defaulting to `'api'`) using `RouteServiceProvider::apiPrefix()`:
+
+```php
+RouteServiceProvider::beforeLoadingRoutes(function () {
+    Route::middleware('api')
+        ->prefix(RouteServiceProvider::apiPrefix())
+        ->group(__DIR__.'/../routes/api.php');
+});
+```
 
 <a name="migrations"></a>
 ### Migrations

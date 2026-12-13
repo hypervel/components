@@ -16,13 +16,16 @@ use function explode;
 use function is_null;
 use function is_string;
 
+/**
+ * @extends Collection<int, mixed>
+ */
 class SortedMiddleware extends Collection
 {
     /**
      * Cached class_implements() / class_parents() results.
      * Persists for worker lifetime — avoids repeated reflection per middleware class.
      *
-     * @var array<string, array<string>>
+     * @var array<string, list<string>>
      */
     protected static array $middlewareNamesCache = [];
 
@@ -39,6 +42,9 @@ class SortedMiddleware extends Collection
 
     /**
      * Create a new sorted middleware container.
+     *
+     * @param array<int, string> $priorityMap
+     * @param array<int, mixed>|Collection<int, mixed> $middlewares
      */
     public function __construct(array $priorityMap, Collection|array $middlewares)
     {
@@ -53,6 +59,10 @@ class SortedMiddleware extends Collection
      * Sort the middlewares by the given priority map.
      *
      * Each call to this method makes one discrete middleware movement if necessary.
+     *
+     * @param array<int, string> $priorityMap
+     * @param array<int, mixed> $middlewares
+     * @return list<mixed>
      */
     protected function sortMiddleware(array $priorityMap, array $middlewares): array
     {
@@ -90,6 +100,8 @@ class SortedMiddleware extends Collection
 
     /**
      * Calculate the priority map index of the middleware.
+     *
+     * @param array<int, string> $priorityMap
      */
     protected function priorityMapIndex(array $priorityMap, string $middleware): ?int
     {
@@ -141,6 +153,9 @@ class SortedMiddleware extends Collection
 
     /**
      * Splice a middleware into a new position and remove the old entry.
+     *
+     * @param array<int, mixed> $middlewares
+     * @return array<int, mixed>
      */
     protected function moveMiddleware(array $middlewares, int $from, int $to): array
     {

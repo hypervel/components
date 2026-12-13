@@ -55,6 +55,8 @@ class Authenticate implements AuthenticatesRequests
     /**
      * Determine if the user is logged in to any of the given guards.
      *
+     * @param array<int, ?string> $guards
+     *
      * @throws AuthenticationException
      */
     protected function authenticate(Request $request, array $guards): void
@@ -76,6 +78,8 @@ class Authenticate implements AuthenticatesRequests
 
     /**
      * Handle an unauthenticated user.
+     *
+     * @param array<int, ?string> $guards
      *
      * @throws AuthenticationException
      */

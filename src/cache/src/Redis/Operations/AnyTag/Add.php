@@ -52,6 +52,8 @@ class Add
 
     /**
      * Execute for cluster using sequential commands.
+     *
+     * @param array<int, int|string> $tags
      */
     private function executeCluster(string $key, mixed $value, ?int $seconds, array $tags): bool
     {
@@ -129,6 +131,8 @@ class Add
 
     /**
      * Execute using Lua script for better performance.
+     *
+     * @param array<int, int|string> $tags
      */
     private function executeUsingLua(string $key, mixed $value, ?int $seconds, array $tags): bool
     {

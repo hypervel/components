@@ -21,6 +21,8 @@ class JobsController extends Controller
 
     /**
      * Get the details of a recent job by ID.
+     *
+     * @return array<string, mixed>
      */
     public function show(string $id): array
     {

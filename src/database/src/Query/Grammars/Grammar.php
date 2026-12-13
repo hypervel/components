@@ -14,32 +14,34 @@ use Hypervel\Database\Query\Expression as QueryExpression;
 use Hypervel\Database\Query\JoinClause;
 use Hypervel\Database\Query\JoinLateralClause;
 use Hypervel\Support\Arr;
-use Hypervel\Support\Collection;
+use Hypervel\Support\Enumerable;
 use InvalidArgumentException;
 use RuntimeException;
 
-use function array_filter;
 use function array_first;
 use function array_keys;
 use function array_last;
-use function array_map;
 use function array_merge;
+use function array_push;
 use function array_values;
 use function count;
 use function explode;
 use function gettype;
 use function implode;
-use function in_array;
 use function is_array;
 use function is_null;
 use function is_resource;
+use function is_scalar;
 use function is_string;
 use function json_encode;
 use function ltrim;
 use function preg_replace;
 use function str_contains;
 use function str_replace;
+use function str_starts_with;
+use function strcspn;
 use function strlen;
+use function strrpos;
 use function substr;
 use function trim;
 use function ucfirst;
@@ -95,6 +97,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Arrange binding groups in the order used by a select statement.
+     *
+     * @return array<string, list<mixed>>
      */
     public function prepareBindingsForSelect(Builder $query): array
     {
@@ -175,6 +179,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the components necessary for a select clause.
+     *
+     * @return array<string, null|string>
      */
     protected function compileComponents(Builder $query): array
     {
@@ -182,9 +188,22 @@ class Grammar extends BaseGrammar
 
         foreach ($this->selectComponents as $component) {
             if (isset($query->{$component})) {
-                $method = 'compile' . ucfirst($component);
-
-                $sql[$component] = $this->{$method}($query, $query->{$component});
+                // This grammar's own compilers are called by name, which costs less than building
+                // each name. A component that only a subclass compiles is found by its name.
+                $sql[$component] = match ($component) {
+                    'aggregate' => $this->compileAggregate($query, $query->aggregate),
+                    'columns' => $this->compileColumns($query, $query->columns),
+                    'from' => $this->compileFrom($query, $query->from),
+                    'joins' => $this->compileJoins($query, $query->joins),
+                    'wheres' => $this->compileWheres($query),
+                    'groups' => $this->compileGroups($query, $query->groups),
+                    'havings' => $this->compileHavings($query),
+                    'orders' => $this->compileOrders($query, $query->orders),
+                    'limit' => $this->compileLimit($query, $query->limit),
+                    'offset' => $this->compileOffset($query, $query->offset),
+                    'lock' => $this->compileLock($query, $query->lock),
+                    default => $this->{'compile' . ucfirst($component)}($query, $query->{$component}),
+                };
             }
         }
 
@@ -214,6 +233,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the "select *" portion of the query.
+     *
+     * @param array<array-key, Expression|string> $columns
      */
     protected function compileColumns(Builder $query, array $columns): ?string
     {
@@ -243,10 +264,14 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the "join" portions of the query.
+     *
+     * @param array<int, JoinClause> $joins
      */
     protected function compileJoins(Builder $query, array $joins): string
     {
-        return (new Collection($joins))->map(function ($join) use ($query) {
+        $sql = [];
+
+        foreach ($joins as $join) {
             $table = $this->wrapTable($join->table);
 
             $nestedJoins = is_null($join->joins) ? '' : ' ' . $this->compileJoins($query, $join->joins);
@@ -254,13 +279,17 @@ class Grammar extends BaseGrammar
             $tableAndNestedJoins = is_null($join->joins) ? $table : '(' . $table . $nestedJoins . ')';
 
             if ($join instanceof JoinLateralClause) {
-                return $this->compileJoinLateral($join, $tableAndNestedJoins);
+                $sql[] = $this->compileJoinLateral($join, $tableAndNestedJoins);
+
+                continue;
             }
 
             $joinWord = ($join->type === 'straight_join' && $this->supportsStraightJoins()) ? '' : ' join';
 
-            return trim("{$join->type}{$joinWord} {$tableAndNestedJoins} {$this->compileWheres($join)}");
-        })->implode(' ');
+            $sql[] = trim("{$join->type}{$joinWord} {$tableAndNestedJoins} {$this->compileWheres($join)}");
+        }
+
+        return implode(' ', $sql);
     }
 
     /**
@@ -303,16 +332,24 @@ class Grammar extends BaseGrammar
 
     /**
      * Get an array of all the where clauses for the query.
+     *
+     * @return list<string>
      */
     protected function compileWheresToArray(Builder $query): array
     {
-        return (new Collection($query->wheres))
-            ->map(fn ($where) => $where['boolean'] . ' ' . $this->{"where{$where['type']}"}($query, $where))
-            ->all();
+        $sql = [];
+
+        foreach ($query->wheres as $key => $where) {
+            $sql[$key] = $where['boolean'] . ' ' . $this->{"where{$where['type']}"}($query, $where);
+        }
+
+        return $sql;
     }
 
     /**
      * Format the where clause statements into one string.
+     *
+     * @param array<int, string> $sql
      */
     protected function concatenateWhereClauses(Builder $query, array $sql): string
     {
@@ -331,6 +368,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Get the query parameters for values compared with the given column.
+     *
+     * @param array<array-key, mixed> $values
      */
     protected function comparisonParameters(Expression|string $column, array $values): string
     {
@@ -339,6 +378,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a raw where clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereRaw(Builder $query, array $where): string
     {
@@ -347,6 +388,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a basic where clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereBasic(Builder $query, array $where): string
     {
@@ -360,6 +403,8 @@ class Grammar extends BaseGrammar
     /**
      * Compile a "where binary" clause.
      *
+     * @param array<string, mixed> $where
+     *
      * @throws RuntimeException
      */
     protected function whereBinary(Builder $query, array $where): string
@@ -369,6 +414,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a bitwise operator where clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereBitwise(Builder $query, array $where): string
     {
@@ -377,6 +424,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a "where like" clause.
+     *
+     * @param array<string, mixed> $where
      *
      * @throws RuntimeException
      */
@@ -393,6 +442,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a "where in" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereIn(Builder $query, array $where): string
     {
@@ -405,6 +456,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a "where not in" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereNotIn(Builder $query, array $where): string
     {
@@ -417,6 +470,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile JSON membership while retaining native boolean comparisons.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereJsonBooleanIn(Builder $query, array $where): string
     {
@@ -441,6 +496,8 @@ class Grammar extends BaseGrammar
      * Compile a "where not in raw" clause.
      *
      * For safety, whereIntegerInRaw ensures this method is only used with integer values.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereNotInRaw(Builder $query, array $where): string
     {
@@ -455,6 +512,8 @@ class Grammar extends BaseGrammar
      * Compile a "where in raw" clause.
      *
      * For safety, whereIntegerInRaw ensures this method is only used with integer values.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereInRaw(Builder $query, array $where): string
     {
@@ -467,6 +526,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a "where null" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereNull(Builder $query, array $where): string
     {
@@ -475,6 +536,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a "where not null" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereNotNull(Builder $query, array $where): string
     {
@@ -483,6 +546,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a "where null safe equals" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereNullSafeEquals(Builder $query, array $where): string
     {
@@ -491,48 +556,56 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a "between" where clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereBetween(Builder $query, array $where): string
     {
         $between = $where['not'] ? 'not between' : 'between';
 
-        $min = $this->comparisonParameter(is_array($where['values']) ? array_first($where['values']) : $where['values'][0], $where['column']);
+        $min = $this->comparisonParameter(array_first($where['values']), $where['column']);
 
-        $max = $this->comparisonParameter(is_array($where['values']) ? array_last($where['values']) : $where['values'][1], $where['column']);
+        $max = $this->comparisonParameter(array_last($where['values']), $where['column']);
 
         return $this->wrap($where['column']) . ' ' . $between . ' ' . $min . ' and ' . $max;
     }
 
     /**
      * Compile a "between" where clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereBetweenColumns(Builder $query, array $where): string
     {
         $between = $where['not'] ? 'not between' : 'between';
 
-        $min = $this->wrap(is_array($where['values']) ? array_first($where['values']) : $where['values'][0]);
+        $min = $this->wrap(array_first($where['values']));
 
-        $max = $this->wrap(is_array($where['values']) ? array_last($where['values']) : $where['values'][1]);
+        $max = $this->wrap(array_last($where['values']));
 
         return $this->wrap($where['column']) . ' ' . $between . ' ' . $min . ' and ' . $max;
     }
 
     /**
      * Compile a "value between" where clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereValueBetween(Builder $query, array $where): string
     {
         $between = $where['not'] ? 'not between' : 'between';
 
-        $min = is_array($where['columns']) ? array_first($where['columns']) : $where['columns'][0];
+        $min = array_first($where['columns']);
 
-        $max = is_array($where['columns']) ? array_last($where['columns']) : $where['columns'][1];
+        $max = array_last($where['columns']);
 
         return $this->comparisonParameter($where['value'], $min, $max) . ' ' . $between . ' ' . $this->wrap($min) . ' and ' . $this->wrap($max);
     }
 
     /**
      * Compile a "where date" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereDate(Builder $query, array $where): string
     {
@@ -541,6 +614,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a "where time" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereTime(Builder $query, array $where): string
     {
@@ -549,6 +624,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a "where day" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereDay(Builder $query, array $where): string
     {
@@ -557,6 +634,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a "where month" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereMonth(Builder $query, array $where): string
     {
@@ -565,6 +644,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a "where year" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereYear(Builder $query, array $where): string
     {
@@ -573,6 +654,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a date based where clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function dateBasedWhere(string $type, Builder $query, array $where): string
     {
@@ -583,6 +666,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a where clause comparing two columns.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereColumn(Builder $query, array $where): string
     {
@@ -600,6 +685,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a nested where clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereNested(Builder $query, array $where): string
     {
@@ -613,6 +700,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a where condition with a sub-select.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereSub(Builder $query, array $where): string
     {
@@ -630,6 +719,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a where exists clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereExists(Builder $query, array $where): string
     {
@@ -640,6 +731,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a where not exists clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereNotExists(Builder $query, array $where): string
     {
@@ -650,6 +743,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a where row values condition.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereRowValues(Builder $query, array $where): string
     {
@@ -662,6 +757,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a "where JSON boolean" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereJsonBoolean(Builder $query, array $where): string
     {
@@ -683,6 +780,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a "where JSON contains" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereJsonContains(Builder $query, array $where): string
     {
@@ -706,6 +805,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a "where JSON overlaps" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereJsonOverlaps(Builder $query, array $where): string
     {
@@ -737,6 +838,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a "where JSON contains key" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereJsonContainsKey(Builder $query, array $where): string
     {
@@ -759,6 +862,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a "where JSON length" clause.
+     *
+     * @param array<string, mixed> $where
      */
     protected function whereJsonLength(Builder $query, array $where): string
     {
@@ -790,6 +895,8 @@ class Grammar extends BaseGrammar
     /**
      * Compile a "where fulltext" clause.
      *
+     * @param array<string, mixed> $where
+     *
      * @throws RuntimeException
      */
     public function whereFullText(Builder $query, array $where): string
@@ -799,6 +906,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a clause based on an expression.
+     *
+     * @param array<string, mixed> $where
      */
     public function whereExpression(Builder $query, array $where): string
     {
@@ -825,6 +934,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the "group by" portions of the query.
+     *
+     * @param array<array-key, Expression|string> $groups
      */
     protected function compileGroups(Builder $query, array $groups): string
     {
@@ -836,13 +947,19 @@ class Grammar extends BaseGrammar
      */
     protected function compileHavings(Builder $query): string
     {
-        return 'having ' . $this->removeLeadingBoolean((new Collection($query->havings))->map(function ($having) {
-            return $having['boolean'] . ' ' . $this->compileHaving($having);
-        })->implode(' '));
+        $sql = [];
+
+        foreach ($query->havings as $having) {
+            $sql[] = $having['boolean'] . ' ' . $this->compileHaving($having);
+        }
+
+        return 'having ' . $this->removeLeadingBoolean(implode(' ', $sql));
     }
 
     /**
      * Compile a single having clause.
+     *
+     * @param array<string, mixed> $having
      */
     protected function compileHaving(array $having): string
     {
@@ -863,6 +980,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a basic having clause.
+     *
+     * @param array<string, mixed> $having
      */
     protected function compileBasicHaving(array $having): string
     {
@@ -893,6 +1012,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a having null clause.
+     *
+     * @param array<string, mixed> $having
      */
     protected function compileHavingNull(array $having): string
     {
@@ -903,6 +1024,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a having not null clause.
+     *
+     * @param array<string, mixed> $having
      */
     protected function compileHavingNotNull(array $having): string
     {
@@ -913,6 +1036,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a having clause involving a bit operator.
+     *
+     * @param array<string, mixed> $having
      */
     protected function compileHavingBit(array $having): string
     {
@@ -925,6 +1050,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a having clause involving an expression.
+     *
+     * @param array<string, mixed> $having
      */
     protected function compileHavingExpression(array $having): string
     {
@@ -933,6 +1060,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a nested having clause.
+     *
+     * @param array<string, mixed> $having
      */
     protected function compileNestedHavings(array $having): string
     {
@@ -941,6 +1070,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the "order by" portions of the query.
+     *
+     * @param array<int, array<string, mixed>> $orders
      */
     protected function compileOrders(Builder $query, array $orders): string
     {
@@ -953,24 +1084,31 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the query orders to an array.
+     *
+     * @param array<int, array<string, mixed>> $orders
+     * @return array<int, string>
      */
     protected function compileOrdersToArray(Builder $query, array $orders): array
     {
-        return array_map(function ($order) use ($query) {
+        $sql = [];
+
+        foreach ($orders as $key => $order) {
             if (isset($order['sql']) && $order['sql'] instanceof Expression) {
-                return $order['sql']->getValue($query->getGrammar());
+                $sql[$key] = $order['sql']->getValue($query->getGrammar());
+            } elseif (isset($order['type']) && $order['type'] === 'InOrderOf') {
+                $sql[$key] = $this->compileInOrderOf($order);
+            } else {
+                $sql[$key] = $order['sql'] ?? $this->wrap($order['column']) . ' ' . $order['direction'];
             }
+        }
 
-            if (isset($order['type']) && $order['type'] === 'InOrderOf') {
-                return $this->compileInOrderOf($order);
-            }
-
-            return $order['sql'] ?? $this->wrap($order['column']) . ' ' . $order['direction'];
-        }, $orders);
+        return $sql;
     }
 
     /**
      * Compile an "in order of" clause.
+     *
+     * @param array<string, mixed> $order
      */
     protected function compileInOrderOf(array $order): string
     {
@@ -1006,7 +1144,7 @@ class Grammar extends BaseGrammar
      */
     protected function compileGroupLimit(Builder $query): string
     {
-        $limit = (int) $query->groupLimit['value'];
+        $limit = $query->groupLimit['value'];
         $offset = $query->offset;
 
         if (isset($offset)) {
@@ -1093,6 +1231,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a single union statement.
+     *
+     * @param array{query: Builder, all: bool} $union
      */
     protected function compileUnion(array $union): string
     {
@@ -1147,6 +1287,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile an insert statement into SQL.
+     *
+     * @param array<array-key, mixed> $values
      */
     public function compileInsert(Builder $query, array $values): string
     {
@@ -1168,15 +1310,19 @@ class Grammar extends BaseGrammar
         // We need to build a list of parameter place-holders of values that are bound
         // to the query. Each insert should have the exact same number of parameter
         // bindings so we will loop through the record and parameterize them all.
-        $parameters = (new Collection($values))
-            ->map(fn ($record) => '(' . $this->parameterize($record) . ')')
-            ->implode(', ');
+        $parameters = [];
 
-        return "insert into {$table} ({$columns}) values {$parameters}";
+        foreach ($values as $record) {
+            $parameters[] = '(' . $this->parameterize($record) . ')';
+        }
+
+        return "insert into {$table} ({$columns}) values " . implode(', ', $parameters);
     }
 
     /**
      * Compile an insert ignore statement into SQL.
+     *
+     * @param array<array-key, mixed> $values
      *
      * @throws RuntimeException
      */
@@ -1188,6 +1334,10 @@ class Grammar extends BaseGrammar
     /**
      * Compile an insert or ignore statement with a returning clause into SQL.
      *
+     * @param array<array-key, mixed> $values
+     * @param array<array-key, Expression|string> $returning
+     * @param null|array<array-key, Expression|string> $uniqueBy
+     *
      * @throws RuntimeException
      */
     public function compileInsertOrIgnoreReturning(Builder $query, array $values, array $returning, ?array $uniqueBy): string
@@ -1197,6 +1347,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile an insert and get ID statement into SQL.
+     *
+     * @param array<array-key, mixed> $values
      */
     public function compileInsertGetId(Builder $query, array $values, ?string $sequence): string
     {
@@ -1205,6 +1357,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile an insert statement using a subquery into SQL.
+     *
+     * @param array<array-key, Expression|string> $columns
      */
     public function compileInsertUsing(Builder $query, array $columns, string $sql): string
     {
@@ -1220,6 +1374,8 @@ class Grammar extends BaseGrammar
     /**
      * Compile an insert ignore statement using a subquery into SQL.
      *
+     * @param array<array-key, Expression|string> $columns
+     *
      * @throws RuntimeException
      */
     public function compileInsertOrIgnoreUsing(Builder $query, array $columns, string $sql): string
@@ -1229,6 +1385,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile an update statement into SQL.
+     *
+     * @param array<string, mixed> $values
      */
     public function compileUpdate(Builder $query, array $values): string
     {
@@ -1252,26 +1410,70 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the columns for an update statement.
+     *
+     * @param array<string, mixed> $values
      */
     protected function compileUpdateColumns(Builder $query, array $values): string
     {
-        return (new Collection($values))
-            ->map(fn ($value, $key) => $this->wrap($key) . ' = ' . $this->parameter($value))
-            ->implode(', ');
+        $columns = [];
+
+        foreach ($values as $key => $value) {
+            $columns[] = $this->wrap($key) . ' = ' . $this->parameter($value);
+        }
+
+        return implode(', ', $columns);
+    }
+
+    /**
+     * Compile the columns for an update statement whose targets cannot carry a table name.
+     *
+     * @param array<string, mixed> $values
+     */
+    protected function compileUnqualifiedUpdateColumns(array $values): string
+    {
+        $columns = [];
+
+        foreach ($values as $key => $value) {
+            $columns[] = $this->wrap(($qualifier = strrpos($key, '.')) === false ? $key : substr($key, $qualifier + 1))
+                . ' = ' . $this->parameter($value);
+        }
+
+        return implode(', ', $columns);
     }
 
     /**
      * Group update values by column in order of first appearance.
      *
-     * @return array<string, array<string, mixed>>
+     * Returns null when no key is a JSON path, which leaves nothing to group.
+     *
+     * @param array<string, mixed> $values
+     * @return null|array<array-key, array<string, mixed>>
      */
-    protected function groupJsonColumnsForUpdate(array $values): array
+    protected function groupJsonColumnsForUpdate(array $values): ?array
     {
+        $plain = true;
+
+        foreach ($values as $key => $value) {
+            if (str_contains($key, '->')) {
+                $plain = false;
+
+                break;
+            }
+        }
+
+        if ($plain) {
+            return null;
+        }
+
         $groups = [];
 
         foreach ($values as $key => $value) {
             // Qualified and unqualified references must share one assignment.
-            $column = last(explode('.', explode('->', $key, 2)[0]));
+            $column = str_contains($key, '->') ? explode('->', $key, 2)[0] : $key;
+
+            if (($qualifier = strrpos($column, '.')) !== false) {
+                $column = substr($column, $qualifier + 1);
+            }
 
             $groups[$column][$key] = $value;
         }
@@ -1304,6 +1506,10 @@ class Grammar extends BaseGrammar
     /**
      * Compile an "upsert" statement into SQL.
      *
+     * @param array<array-key, mixed> $values
+     * @param array<array-key, Expression|string> $uniqueBy
+     * @param array<array-key, mixed> $update
+     *
      * @throws RuntimeException
      */
     public function compileUpsert(Builder $query, array $values, array $uniqueBy, array $update): string
@@ -1313,20 +1519,40 @@ class Grammar extends BaseGrammar
 
     /**
      * Prepare the bindings for an update statement.
+     *
+     * @param array<string, list<mixed>> $bindings
+     * @param array<string, mixed> $values
+     * @return list<mixed>
      */
     public function prepareBindingsForUpdate(array $bindings, array $values): array
     {
-        $cleanBindings = Arr::except($bindings, ['select', 'join']);
+        $prepared = array_values($bindings['join']);
 
-        $values = Arr::flatten(array_map(fn ($value) => value($value), $values));
+        foreach ($values as $value) {
+            if ($value instanceof Closure) {
+                $value = $value();
+            }
 
-        return array_values(
-            array_merge($bindings['join'], $values, Arr::flatten($cleanBindings))
-        );
+            if (is_array($value) || $value instanceof Enumerable) {
+                array_push($prepared, ...Arr::flatten([$value]));
+            } else {
+                $prepared[] = $value;
+            }
+        }
+
+        unset($bindings['select'], $bindings['join']);
+
+        array_push($prepared, ...$this->flattenBindings($bindings));
+
+        return $prepared;
     }
 
     /**
      * Prepare the bindings for an update statement with joins.
+     *
+     * @param array<string, list<mixed>> $bindings
+     * @param array<string, mixed> $values
+     * @return list<mixed>
      */
     public function prepareBindingsForUpdateWithJoins(array $bindings, array $values): array
     {
@@ -1335,23 +1561,66 @@ class Grammar extends BaseGrammar
 
     /**
      * Prepare update values in column order, encoding JSON assignments.
+     *
+     * @param array<string, mixed> $values
+     * @return list<mixed>
      */
     protected function prepareValueBindingsForUpdate(array $values): array
     {
-        $bindings = [];
+        $groups = $this->groupJsonColumnsForUpdate($values);
 
-        foreach ($this->groupJsonColumnsForUpdate($values) as $group) {
-            foreach ($group as $key => $value) {
-                // Subquery closures contain SQL bindings, not a JSON value to encode.
-                $bindings[] = $value instanceof Closure
-                    ? $value()
-                    : (is_array($value) || ($this->isJsonSelector($key) && ! $this->isExpression($value))
-                        ? json_encode($value, JSON_THROW_ON_ERROR)
-                        : $value);
+        if ($groups !== null) {
+            $values = [];
+
+            foreach ($groups as $group) {
+                foreach ($group as $key => $value) {
+                    $values[$key] = $value;
+                }
             }
         }
 
-        return Arr::flatten($bindings);
+        $bindings = [];
+
+        foreach ($values as $key => $value) {
+            // Subquery closures contain SQL bindings, not a JSON value to encode.
+            if ($value instanceof Closure) {
+                $value = $value();
+            } elseif (is_array($value) || ($this->isJsonSelector($key) && ! $this->isExpression($value))) {
+                $value = json_encode($value, JSON_THROW_ON_ERROR);
+            }
+
+            if (is_array($value) || $value instanceof Enumerable) {
+                array_push($bindings, ...Arr::flatten([$value]));
+            } else {
+                $bindings[] = $value;
+            }
+        }
+
+        return $bindings;
+    }
+
+    /**
+     * Flatten the given binding groups into one list.
+     *
+     * @param array<string, list<mixed>> $bindings
+     * @return list<mixed>
+     */
+    protected function flattenBindings(array $bindings): array
+    {
+        $flattened = [];
+
+        foreach ($bindings as $group) {
+            foreach ($group as $binding) {
+                if (is_array($binding) || $binding instanceof Enumerable) {
+                    // Laravel flattens the groups with Arr::flatten(), which flattens a nested value too.
+                    array_push($flattened, ...Arr::flatten([$binding]));
+                } else {
+                    $flattened[] = $binding;
+                }
+            }
+        }
+
+        return $flattened;
     }
 
     /**
@@ -1419,16 +1688,21 @@ class Grammar extends BaseGrammar
 
     /**
      * Prepare the bindings for a delete statement.
+     *
+     * @param array<string, list<mixed>> $bindings
+     * @return list<mixed>
      */
     public function prepareBindingsForDelete(array $bindings): array
     {
-        return Arr::flatten(
-            Arr::except($bindings, 'select')
-        );
+        unset($bindings['select']);
+
+        return $this->flattenBindings($bindings);
     }
 
     /**
      * Compile a truncate table statement into SQL.
+     *
+     * @return array<string, list<mixed>>
      */
     public function compileTruncate(Builder $query): array
     {
@@ -1503,12 +1777,20 @@ class Grammar extends BaseGrammar
 
     /**
      * Concatenate an array of segments, removing empties.
+     *
+     * @param array<array-key, null|string> $segments
      */
     protected function concatenate(array $segments): string
     {
-        return implode(' ', array_filter($segments, function ($value) {
-            return (string) $value !== '';
-        }));
+        $sql = '';
+
+        foreach ($segments as $segment) {
+            if ((string) $segment !== '') {
+                $sql .= $sql === '' ? $segment : ' ' . $segment;
+            }
+        }
+
+        return $sql;
     }
 
     /**
@@ -1516,39 +1798,64 @@ class Grammar extends BaseGrammar
      */
     protected function removeLeadingBoolean(string $value): string
     {
+        if (str_starts_with($value, 'and ')) {
+            return substr($value, 4);
+        }
+
+        if (str_starts_with($value, 'or ')) {
+            return substr($value, 3);
+        }
+
         return preg_replace('/and |or /i', '', $value, 1);
     }
 
     /**
      * Substitute the given bindings into the given raw SQL query.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     public function substituteBindingsIntoRawSql(string $sql, array $bindings): string
     {
-        $bindings = array_map(function ($value): string {
+        foreach ($bindings as $key => $value) {
             if ($value instanceof BinaryParameter) {
-                return $this->escape($value->value, true);
+                $bindings[$key] = $this->escape($value->value, true);
+
+                continue;
             }
 
-            if (is_resource($value) || gettype($value) === 'resource (closed)') {
+            if (! is_scalar($value) && (is_resource($value) || gettype($value) === 'resource (closed)')) {
                 $value = (string) $value;
             }
 
-            return $this->escape($value);
-        }, $bindings);
+            $bindings[$key] = $this->escape($value);
+        }
 
         $query = '';
         $bindingIndex = 0;
 
         $isStringLiteral = false;
+        $length = strlen($sql);
 
-        for ($i = 0; $i < strlen($sql); ++$i) {
+        for ($i = 0; $i < $length; ++$i) {
+            // Only a quote, a question mark or a backslash needs a look; the text between them is copied whole.
+            $plain = strcspn($sql, "'?\\", $i);
+
+            if ($plain > 0) {
+                $query .= substr($sql, $i, $plain);
+                $i += $plain;
+
+                if ($i === $length) {
+                    break;
+                }
+            }
+
             $char = $sql[$i];
             $nextChar = $sql[$i + 1] ?? null;
 
             // Single quotes can be escaped as '' according to the SQL standard while
             // MySQL uses \'. Postgres has operators like ?| that must get encoded
             // in PHP like ??|. We should skip over the escaped characters here.
-            if (in_array($char . $nextChar, ["\\'", "''", '??'])) {
+            if (($char === '\\' && $nextChar === "'") || ($char === "'" && $nextChar === "'") || ($char === '?' && $nextChar === '?')) {
                 $query .= $char . $nextChar;
                 ++$i;
             } elseif ($char === "'") { // Starting / leaving string literal...

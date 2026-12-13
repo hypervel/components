@@ -89,7 +89,7 @@ class Kernel implements KernelContract
     /**
      * The application's middleware aliases.
      *
-     * @var array<string, class-string|string>
+     * @var array<string, Closure|string>
      */
     protected array $middlewareAliases = [];
 
@@ -452,6 +452,8 @@ class Kernel implements KernelContract
 
     /**
      * Gather the route middleware for the given request.
+     *
+     * @return array<int, mixed>
      */
     protected function gatherRouteMiddleware(Request $request): array
     {
@@ -464,6 +466,8 @@ class Kernel implements KernelContract
 
     /**
      * Parse a middleware string to get the name and parameters.
+     *
+     * @return array{string, list<string>}
      */
     protected function parseMiddleware(string $middleware): array
     {
@@ -799,7 +803,7 @@ class Kernel implements KernelContract
     /**
      * Get the application's route middleware aliases.
      *
-     * @return array<string, class-string|string>
+     * @return array<string, Closure|string>
      */
     public function getMiddlewareAliases(): array
     {
@@ -812,7 +816,7 @@ class Kernel implements KernelContract
      * Middleware aliases persist in the singleton Kernel for the worker
      * lifetime and affect every subsequent request that uses them.
      *
-     * @param array<string, class-string|string> $aliases
+     * @param array<string, Closure|string> $aliases
      * @return $this
      */
     #[BootOnly]

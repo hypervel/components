@@ -46,6 +46,7 @@ abstract class Seeder implements Transient
      * Run the given seeder class.
      *
      * @param array<int, class-string<Seeder>>|class-string<Seeder> $class
+     * @param array<array-key, mixed> $parameters
      * @return $this
      */
     public function call(array|string $class, bool $silent = false, array $parameters = []): static
@@ -94,6 +95,7 @@ abstract class Seeder implements Transient
      * Run the given seeder class.
      *
      * @param array<int, class-string<Seeder>>|class-string<Seeder> $class
+     * @param array<array-key, mixed> $parameters
      */
     public function callWith(array|string $class, array $parameters = []): static
     {
@@ -104,6 +106,7 @@ abstract class Seeder implements Transient
      * Silently run the given seeder class.
      *
      * @param array<int, class-string<Seeder>>|class-string<Seeder> $class
+     * @param array<array-key, mixed> $parameters
      */
     public function callSilent(array|string $class, array $parameters = []): static
     {
@@ -114,6 +117,7 @@ abstract class Seeder implements Transient
      * Run the given seeder class once.
      *
      * @param array<int, class-string<Seeder>>|class-string<Seeder> $class
+     * @param array<array-key, mixed> $parameters
      */
     public function callOnce(array|string $class, bool $silent = false, array $parameters = []): static
     {
@@ -178,6 +182,8 @@ abstract class Seeder implements Transient
 
     /**
      * Run the database seeds.
+     *
+     * @param array<array-key, mixed> $parameters
      *
      * @throws InvalidArgumentException
      */

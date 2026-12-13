@@ -7,6 +7,7 @@ namespace Hypervel\Permission\Contracts;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Permission\Exceptions\PermissionDoesNotExist;
 use Hypervel\Permission\Models\Permission as PermissionModel;
+use Hypervel\Permission\Models\Role as RoleModel;
 use UnitEnum;
 
 /**
@@ -22,6 +23,8 @@ interface Permission
 {
     /**
      * Get the roles that have this permission.
+     *
+     * @return BelongsToMany<RoleModel, covariant PermissionModel>
      */
     public function roles(): BelongsToMany;
 

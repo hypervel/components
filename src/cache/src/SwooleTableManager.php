@@ -104,6 +104,8 @@ class SwooleTableManager
 
     /**
      * Validate the table definition before an allocation.
+     *
+     * @return array<string, mixed>
      */
     protected function configurationForCreation(string $name): array
     {
@@ -118,6 +120,8 @@ class SwooleTableManager
 
     /**
      * Get the Swoole table configuration.
+     *
+     * @return null|array<string, mixed>
      */
     protected function getConfig(string $name): ?array
     {

@@ -16,27 +16,27 @@ use function Hypervel\Support\enum_value;
 /**
  * @method static \Hypervel\Filesystem\FilesystemManager addPoolableDriver(string $driver)
  * @method static \Hypervel\Contracts\Filesystem\Filesystem build(array<string, mixed>|string $config, string|null $name = null)
- * @method static \Hypervel\Filesystem\FilesystemAdapter createFtpDriver(array $config)
- * @method static \Hypervel\Filesystem\GoogleCloudStorageAdapter createGcsDriver(array $config)
- * @method static \Hypervel\Filesystem\LocalFilesystemAdapter createLocalDriver(array $config, string $name = 'local')
- * @method static \Hypervel\Filesystem\ReadThroughFilesystem createReadThroughDriver(array $config, string $name = 'read-through')
- * @method static \Hypervel\Filesystem\AwsS3V3Adapter createS3Driver(array $config)
- * @method static \Hypervel\Contracts\Filesystem\Filesystem createScopedDriver(array $config, string|null $name = null)
- * @method static \Hypervel\Filesystem\FilesystemAdapter createSftpDriver(array $config)
+ * @method static \Hypervel\Filesystem\FilesystemAdapter createFtpDriver(array<string, mixed> $config)
+ * @method static \Hypervel\Filesystem\GoogleCloudStorageAdapter createGcsDriver(array<string, mixed> $config)
+ * @method static \Hypervel\Filesystem\LocalFilesystemAdapter createLocalDriver(array<string, mixed> $config, string $name = 'local')
+ * @method static \Hypervel\Filesystem\ReadThroughFilesystem createReadThroughDriver(array<string, mixed> $config, string $name = 'read-through')
+ * @method static \Hypervel\Filesystem\AwsS3V3Adapter createS3Driver(array<string, mixed> $config)
+ * @method static \Hypervel\Contracts\Filesystem\Filesystem createScopedDriver(array<string, mixed> $config, string|null $name = null)
+ * @method static \Hypervel\Filesystem\FilesystemAdapter createSftpDriver(array<string, mixed> $config)
  * @method static \Hypervel\Contracts\Filesystem\Filesystem disk(UnitEnum|string|null $name = null)
  * @method static \Hypervel\Contracts\Filesystem\Filesystem drive(UnitEnum|string|null $name = null)
  * @method static \Hypervel\Filesystem\FilesystemManager extend(string $driver, \Closure $callback, bool $poolable = false)
  * @method static void flushState()
  * @method static \Hypervel\Filesystem\FilesystemManager forgetDisk(array<string|UnitEnum>|string|UnitEnum $disk)
  * @method static string getDefaultDriver()
- * @method static array<string, \Hypervel\Contracts\Filesystem\Filesystem> getDisks()
- * @method static array getPoolableDrivers()
+ * @method static array<array-key, \Hypervel\Contracts\Filesystem\Filesystem> getDisks()
+ * @method static array<int, string> getPoolableDrivers()
  * @method static \Closure|null getReleaseCallback(string $driver)
  * @method static void purge(UnitEnum|string|null $name = null)
  * @method static \Hypervel\Filesystem\FilesystemManager removePoolableDriver(string $driver)
  * @method static \Hypervel\Filesystem\FilesystemManager set(UnitEnum|string $name, mixed $disk)
  * @method static \Hypervel\Filesystem\FilesystemManager setApplication(\Hypervel\Contracts\Container\Container $app)
- * @method static \Hypervel\Filesystem\FilesystemManager setPoolableDrivers(array $poolableDrivers)
+ * @method static \Hypervel\Filesystem\FilesystemManager setPoolableDrivers(array<array-key, string> $poolableDrivers)
  * @method static \Hypervel\Filesystem\FilesystemManager setReleaseCallback(string $driver, \Closure $callback)
  * @method static mixed unless(mixed $value = null, null|callable $callback = null, null|callable $default = null)
  * @method static mixed when(mixed $value = null, null|callable $callback = null, null|callable $default = null)
@@ -81,10 +81,11 @@ use function Hypervel\Support\enum_value;
  * @method static \Hypervel\Filesystem\FilesystemAdapter assertCount(string $path, int $count, bool $recursive = false)
  * @method static \Hypervel\Filesystem\FilesystemAdapter assertDirectoryEmpty(string $path)
  * @method static \Hypervel\Filesystem\FilesystemAdapter assertEmpty()
- * @method static \Hypervel\Filesystem\FilesystemAdapter assertExists(array|string $path, string|null $content = null)
- * @method static \Hypervel\Filesystem\FilesystemAdapter assertMissing(array|string $path)
+ * @method static \Hypervel\Filesystem\FilesystemAdapter assertExists(array<int, string>|string $path, string|null $content = null)
+ * @method static \Hypervel\Filesystem\FilesystemAdapter assertMissing(array<int, string>|string $path)
  * @method static void buildTemporaryUploadUrlsUsing(\Closure|null $callback)
  * @method static void buildTemporaryUrlsUsing(\Closure|null $callback)
+ * @method static void createDirectory(string $location, array<string, mixed> $config = [])
  * @method static array<string, mixed> getConfig()
  * @method static bool providesTemporaryUploadUrls()
  * @method static bool providesTemporaryUrls()
@@ -95,12 +96,11 @@ use function Hypervel\Support\enum_value;
  * @method static string url(string $path)
  * @method static T withAdapter<TAdapter of \League\Flysystem\FilesystemAdapter, T>((\Closure(TAdapter): T) $callback)
  * @method static T withDriver<TDriver of \League\Flysystem\FilesystemOperator, T>((\Closure(TDriver): T) $callback)
- * @method static void createDirectory(string $location, array $config = [])
+ * @method static void write(string $location, string $contents, array<string, mixed> $config = [])
  * @method static int fileSize(string $path)
  * @method static bool has(string $location)
  * @method static string read(string $location)
  * @method static string visibility(string $path)
- * @method static void write(string $location, string $contents, array $config = [])
  *
  * @see \Hypervel\Filesystem\FilesystemManager
  */
@@ -111,6 +111,8 @@ class Storage extends Facade
      *
      * Swaps a cached filesystem disk on the shared filesystem manager for
      * the worker lifetime.
+     *
+     * @param array<string, mixed> $config
      */
     #[TestsOnly]
     public static function fake(UnitEnum|string|null $disk = null, array $config = []): LocalFilesystemAdapter
@@ -153,6 +155,8 @@ class Storage extends Facade
      *
      * Swaps a cached filesystem disk on the shared filesystem manager for
      * the worker lifetime.
+     *
+     * @param array<string, mixed> $config
      */
     #[TestsOnly]
     public static function persistentFake(UnitEnum|string|null $disk = null, array $config = []): LocalFilesystemAdapter
@@ -185,6 +189,9 @@ class Storage extends Facade
 
     /**
      * Assemble the configuration of the given disk.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
      */
     protected static function buildDiskConfiguration(string $disk, array $config, string $root): array
     {

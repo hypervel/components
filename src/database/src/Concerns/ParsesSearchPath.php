@@ -13,6 +13,9 @@ trait ParsesSearchPath
 {
     /**
      * Parse the Postgres "search_path" configuration value into an array.
+     *
+     * @param null|array<array-key, string>|string $searchPath
+     * @return array<array-key, string>
      */
     protected function parseSearchPath(string|array|null $searchPath): array
     {

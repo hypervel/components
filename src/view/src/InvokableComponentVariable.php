@@ -17,6 +17,8 @@ use function call_user_func;
 /**
  * @template-covariant TValue = mixed
  *
+ * @implements IteratorAggregate<array-key, mixed>
+ *
  * @mixin TValue
  */
 class InvokableComponentVariable implements DeferringDisplayableValue, IteratorAggregate, Stringable
@@ -44,7 +46,7 @@ class InvokableComponentVariable implements DeferringDisplayableValue, IteratorA
     /**
      * Get an iterator instance for the variable.
      *
-     * @return ArrayIterator
+     * @return ArrayIterator<array-key, mixed>
      */
     public function getIterator(): Traversable
     {
@@ -63,6 +65,8 @@ class InvokableComponentVariable implements DeferringDisplayableValue, IteratorA
 
     /**
      * Dynamically proxy method access to the variable.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

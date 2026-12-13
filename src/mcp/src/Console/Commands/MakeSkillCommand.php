@@ -54,7 +54,9 @@ class MakeSkillCommand extends GeneratorCommand
     protected function createSkillFile(): void
     {
         $name = $this->skillName();
-        $path = resource_path("skills/{$name}/SKILL.md");
+        $path = ($module = $this->localModule())
+            ? $module->path("resources/skills/{$name}/SKILL.md")
+            : resource_path("skills/{$name}/SKILL.md");
 
         if ($this->files->exists($path) && ! $this->option('force')) {
             $this->components->warn("Skill file [{$path}] already exists.");

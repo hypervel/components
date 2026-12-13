@@ -39,7 +39,7 @@ class Increment
      *
      * @param string $key The cache key (already namespaced by caller)
      * @param int $value The value to increment by
-     * @param array<string> $tagIds Array of tag identifiers
+     * @param array<int, string> $tagIds Array of tag identifiers
      * @return false|int The new value after incrementing, or false on failure
      */
     public function execute(string $key, int $value, array $tagIds): int|false
@@ -53,6 +53,8 @@ class Increment
 
     /**
      * Execute using pipeline for standard Redis (non-cluster).
+     *
+     * @param array<int, string> $tagIds
      */
     private function executePipeline(string $key, int $value, array $tagIds): int|false
     {
@@ -77,6 +79,8 @@ class Increment
 
     /**
      * Execute using sequential commands for Redis Cluster.
+     *
+     * @param array<int, string> $tagIds
      */
     private function executeCluster(string $key, int $value, array $tagIds): int|false
     {

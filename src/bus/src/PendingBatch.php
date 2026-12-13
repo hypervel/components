@@ -37,6 +37,8 @@ class PendingBatch
 
     /**
      * The batch options.
+     *
+     * @var array<string, mixed>
      */
     public array $options = [];
 
@@ -49,6 +51,8 @@ class PendingBatch
 
     /**
      * Create a new pending batch instance.
+     *
+     * @param Collection<array-key, mixed> $jobs
      */
     public function __construct(
         protected Container $container,
@@ -62,6 +66,7 @@ class PendingBatch
     /**
      * Add jobs to the batch.
      *
+     * @param iterable<mixed, mixed>|object $jobs
      * @return $this
      */
     public function add(iterable|object $jobs): static
@@ -80,6 +85,7 @@ class PendingBatch
     /**
      * Ensure the given job is batchable.
      *
+     * @param array<array-key, mixed>|object $job
      * @throws RuntimeException
      */
     protected function ensureJobIsBatchable(object|array $job): void
@@ -113,6 +119,8 @@ class PendingBatch
 
     /**
      * Get the "before" callbacks that have been registered with the pending batch.
+     *
+     * @return array<int, callable>
      */
     public function beforeCallbacks(): array
     {
@@ -133,6 +141,8 @@ class PendingBatch
 
     /**
      * Get the "progress" callbacks that have been registered with the pending batch.
+     *
+     * @return array<int, callable>
      */
     public function progressCallbacks(): array
     {
@@ -153,6 +163,8 @@ class PendingBatch
 
     /**
      * Get the "then" callbacks that have been registered with the pending batch.
+     *
+     * @return array<int, callable>
      */
     public function thenCallbacks(): array
     {
@@ -173,6 +185,8 @@ class PendingBatch
 
     /**
      * Get the "catch" callbacks that have been registered with the pending batch.
+     *
+     * @return array<int, callable>
      */
     public function catchCallbacks(): array
     {
@@ -193,6 +207,8 @@ class PendingBatch
 
     /**
      * Get the "finally" callbacks that have been registered with the pending batch.
+     *
+     * @return array<int, callable>
      */
     public function finallyCallbacks(): array
     {
@@ -235,7 +251,7 @@ class PendingBatch
     /**
      * Get the "failure" callbacks that have been registered with the pending batch.
      *
-     * @return array<array-key, callable|Closure>
+     * @return array<int, callable>
      */
     public function failureCallbacks(): array
     {

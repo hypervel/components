@@ -19,6 +19,8 @@ class PostgresProcessor extends Processor
 {
     /**
      * Process an "insert get ID" query.
+     *
+     * @param array<array-key, mixed> $values
      */
     #[Override]
     public function processInsertGetId(Builder $query, string $sql, array $values, ?string $sequence = null): int|string

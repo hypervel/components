@@ -34,6 +34,8 @@ interface FileProvider extends Provider
 
     /**
      * Set the provider's file gateway.
+     *
+     * Changing a shared provider's gateway affects subsequent operations.
      */
     #[BootOrTestsOnly(whenShared: true)]
     public function useFileGateway(FileGateway $gateway): self;

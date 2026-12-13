@@ -7,7 +7,6 @@ namespace Hypervel\Testbench\Foundation;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Fluent;
 use Hypervel\Support\LazyCollection;
-use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\Contracts\Config as ConfigContract;
 use InvalidArgumentException;
 use Symfony\Component\Yaml\Yaml;
@@ -31,13 +30,13 @@ use function str_contains;
  * @api
  *
  * @phpstan-type TExtraConfig array{
- *   env: array,
+ *   env: array<int, string>,
  *   providers: array<int, class-string>,
  *   dont-discover: array<int, string>,
  *   bootstrappers: array<int, class-string>|class-string|null
  * }
  * @phpstan-type TOptionalExtraConfig array{
- *   env?: array,
+ *   env?: array<int, string>,
  *   providers?: array<int, class-string>,
  *   dont-discover?: array<int, string>,
  *   bootstrappers?: array<int, class-string>|class-string|null
@@ -92,7 +91,7 @@ use function str_contains;
  * }
  * @phpstan-type TConfig array{
  *   hypervel: string|null,
- *   env: array,
+ *   env: array<int, string>,
  *   providers: array<int, class-string>,
  *   dont-discover: array<int, string>,
  *   bootstrappers: array<int, class-string>|class-string|null,
@@ -103,7 +102,7 @@ use function str_contains;
  * }
  * @phpstan-type TOptionalConfig array{
  *   hypervel?: string|null,
- *   env?: array,
+ *   env?: array<int, string>,
  *   providers?: array<int, class-string>,
  *   dont-discover?: array<int, string>,
  *   bootstrappers?: array<int, class-string>|class-string|null,
@@ -112,6 +111,8 @@ use function str_contains;
  *   purge?: TOptionalPurgeConfig|null,
  *   workbench?: TOptionalWorkbenchConfig|null
  * }
+ *
+ * @extends Fluent<string, mixed>
  */
 class Config extends Fluent implements ConfigContract
 {
@@ -294,9 +295,6 @@ class Config extends Fluent implements ConfigContract
 
     /**
      * Add additional service providers.
-     *
-     * @param array<int, class-string<ServiceProvider>> $providers
-     * @return $this
      */
     public function addProviders(array $providers): static
     {
@@ -315,10 +313,6 @@ class Config extends Fluent implements ConfigContract
 
     /**
      * Get extra attributes.
-     *
-     * @return array<string, mixed>
-     *
-     * @phpstan-return TExtraConfig
      */
     public function getExtraAttributes(): array
     {
@@ -334,10 +328,6 @@ class Config extends Fluent implements ConfigContract
 
     /**
      * Get purge attributes.
-     *
-     * @return array<string, mixed>
-     *
-     * @phpstan-return TPurgeConfig
      */
     public function getPurgeAttributes(): array
     {
@@ -349,10 +339,6 @@ class Config extends Fluent implements ConfigContract
 
     /**
      * Get workbench attributes.
-     *
-     * @return array<string, mixed>
-     *
-     * @phpstan-return TWorkbenchConfig
      */
     public function getWorkbenchAttributes(): array
     {
@@ -374,10 +360,6 @@ class Config extends Fluent implements ConfigContract
 
     /**
      * Get workbench discovers attributes.
-     *
-     * @return array<string, mixed>
-     *
-     * @phpstan-return TWorkbenchDiscoversConfig
      */
     public function getWorkbenchDiscoversAttributes(): array
     {

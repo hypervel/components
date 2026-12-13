@@ -34,7 +34,7 @@ class AuthorizationUserResolved
     /**
      * Create a synchronous policy event for the approving identity.
      *
-     * @param array<string, mixed> $parameters
+     * @param array<array-key, mixed> $parameters
      * @param list<Scope> $scopes
      */
     public function __construct(

@@ -139,6 +139,8 @@ class RouteCollection extends AbstractRouteCollection
 
     /**
      * Add a route to the controller action dictionary.
+     *
+     * @param array<array-key, mixed> $action
      */
     protected function addToActionList(array $action, Route $route): void
     {

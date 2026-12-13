@@ -16,12 +16,14 @@ use Hypervel\Support\Facades\Date;
 use function array_diff;
 
 /**
+ * @phpstan-type ConsentPermissions array{resources?: array<string, list<string>>, ...<string, list<string>>}
+ *
  * @property string $id
  * @property string $client_id
  * @property string $provider
  * @property int|string $user_id
  * @property null|array<string> $scopes
- * @property array<string, array> $permissions
+ * @property ConsentPermissions $permissions
  * @property null|CarbonInterface $remembered_until
  * @property null|CarbonInterface $created_at
  * @property null|CarbonInterface $updated_at
@@ -83,7 +85,7 @@ class Consent extends Model
      * Determine whether the remembered approval covers the requested permissions.
      *
      * @param list<string> $scopes
-     * @param array<string, array> $permissions
+     * @param ConsentPermissions $permissions
      */
     public function covers(array $scopes, array $permissions = []): bool
     {

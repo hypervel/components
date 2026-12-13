@@ -35,7 +35,7 @@ class PutMany
      *
      * @param array<array-key, mixed> $values Key-value pairs (keys already namespaced)
      * @param int $seconds TTL in seconds; values below one are stored for one second
-     * @param array<string> $tagIds Array of tag identifiers
+     * @param array<int, string> $tagIds Array of tag identifiers
      * @param string $namespace The namespace prefix for keys (for building namespaced keys)
      * @return bool True if all operations successful
      */
@@ -59,6 +59,9 @@ class PutMany
      *
      * Uses variadic ZADD to batch all cache keys into a single command per tag,
      * reducing the total number of Redis commands from O(keys × tags) to O(tags + keys).
+     *
+     * @param array<array-key, mixed> $values
+     * @param array<int, string> $tagIds
      */
     private function executePipeline(array $values, int $seconds, array $tagIds, string $namespace): bool
     {
@@ -106,6 +109,9 @@ class PutMany
      * Uses variadic ZADD to batch all cache keys into a single command per tag.
      * This is safe in cluster mode because variadic ZADD targets one sorted set key,
      * which resides in a single slot.
+     *
+     * @param array<array-key, mixed> $values
+     * @param array<int, string> $tagIds
      */
     private function executeCluster(array $values, int $seconds, array $tagIds, string $namespace): bool
     {

@@ -30,12 +30,12 @@ use function in_array;
  * @property string $name
  * @property null|string $secret
  * @property null|string $provider
- * @property array $redirect_uris
- * @property array $grant_types
- * @property null|array $scopes
+ * @property array<int, string> $redirect_uris
+ * @property array<int, string> $grant_types
+ * @property null|array<int, string> $scopes
  * @property null|string $token_endpoint_auth_method
  * @property null|string $token_endpoint_auth_signing_alg
- * @property null|array $jwks
+ * @property null|array<string, mixed> $jwks
  * @property null|string $jwks_uri
  * @property bool $dpop_bound_access_tokens
  * @property bool $require_pushed_authorization_requests

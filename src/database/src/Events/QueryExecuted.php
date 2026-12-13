@@ -15,6 +15,8 @@ class QueryExecuted
 
     /**
      * The array of query bindings.
+     *
+     * @var array<array-key, mixed>
      */
     public array $bindings;
 
@@ -43,6 +45,7 @@ class QueryExecuted
     /**
      * Create a new event instance.
      *
+     * @param array<array-key, mixed> $bindings
      * @param null|'read'|'write' $readWriteType
      */
     public function __construct(

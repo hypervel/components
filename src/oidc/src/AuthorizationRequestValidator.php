@@ -34,7 +34,7 @@ class AuthorizationRequestValidator
     /**
      * Read authoritative Passport parameters, applying the client's identity defaults.
      *
-     * @param array<string, mixed> $parameters
+     * @param array<array-key, mixed> $parameters
      * @return array{nonce: null|string, max_age: null|int, acr_values: list<string>, login_hint: null|string, hint_sub: null|string, claims: array<string, array<string, array<string, mixed>>>}
      */
     public function validate(array $parameters, Client $client): array
@@ -95,7 +95,7 @@ class AuthorizationRequestValidator
     /**
      * Preserve protocol strings exactly, including nonce and login-hint whitespace.
      *
-     * @param array<string, mixed> $parameters
+     * @param array<array-key, mixed> $parameters
      */
     protected function parameter(array $parameters, string $name): ?string
     {

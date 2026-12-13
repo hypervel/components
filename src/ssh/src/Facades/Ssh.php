@@ -33,7 +33,7 @@ use Hypervel\Support\Facades\Facade;
  * @method static string getDefaultDriver()
  * @method static array<array-key, mixed> getDrivers()
  * @method static \Hypervel\Ssh\Concurrency\ConnectionGovernor governor()
- * @method static \Hypervel\Ssh\FanOut\PendingPool pool(iterable<int|string, \Hypervel\Ssh\Contracts\SshTarget|string> $targets)
+ * @method static \Hypervel\Ssh\FanOut\PendingPool pool(iterable<array-key, \Hypervel\Ssh\Contracts\SshTarget|string> $targets)
  * @method static \Hypervel\Ssh\Pool\PoolManager poolManager()
  * @method static \Hypervel\Ssh\SshManager preventStrayCommands(bool $prevent = true)
  * @method static \Hypervel\Process\Factory processFactory()

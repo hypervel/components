@@ -13,6 +13,8 @@ use Hypervel\Testbench\Foundation\Config as FoundationConfig;
  * @phpstan-import-type TPurgeConfig from FoundationConfig
  * @phpstan-import-type TWorkbenchConfig from FoundationConfig
  * @phpstan-import-type TWorkbenchDiscoversConfig from FoundationConfig
+ *
+ * @extends ArrayAccess<string, mixed>
  */
 interface Config extends ArrayAccess
 {
@@ -27,36 +29,28 @@ interface Config extends ArrayAccess
     /**
      * Get extra attributes.
      *
-     * @return array<string, mixed>
-     *
-     * @phpstan-return TExtraConfig
+     * @return TExtraConfig
      */
     public function getExtraAttributes(): array;
 
     /**
      * Get purge attributes.
      *
-     * @return array<string, mixed>
-     *
-     * @phpstan-return TPurgeConfig
+     * @return TPurgeConfig
      */
     public function getPurgeAttributes(): array;
 
     /**
      * Get workbench attributes.
      *
-     * @return array<string, mixed>
-     *
-     * @phpstan-return TWorkbenchConfig
+     * @return TWorkbenchConfig
      */
     public function getWorkbenchAttributes(): array;
 
     /**
      * Get workbench discovers attributes.
      *
-     * @return array<string, mixed>
-     *
-     * @phpstan-return TWorkbenchDiscoversConfig
+     * @return TWorkbenchDiscoversConfig
      */
     public function getWorkbenchDiscoversAttributes(): array;
 }

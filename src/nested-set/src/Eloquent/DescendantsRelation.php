@@ -42,6 +42,8 @@ class DescendantsRelation extends BaseRelation
 
     /**
      * Constrain the eager query to descendants of the prepared parents.
+     *
+     * @param list<TModel> $models
      */
     protected function constrainEagerModels(Builder $query, array $models): void
     {
@@ -72,6 +74,9 @@ class DescendantsRelation extends BaseRelation
 
     /**
      * Remove empty parent intervals and those whose descendant queries are already covered.
+     *
+     * @param array<int, TModel> $models
+     * @return list<TModel>
      */
     protected function prepareEagerModels(array $models): array
     {
@@ -79,7 +84,9 @@ class DescendantsRelation extends BaseRelation
 
         foreach (parent::prepareEagerModels($models) as $model) {
             // Without a bound strictly between the parent's bounds, no node can be its descendant.
-            if ($model->getRgt() <= $model->getLft() + 1) {
+            if ($model->getRgt() /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
+                <= $model->getLft() + 1 /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
+            ) {
                 continue;
             }
 
@@ -93,8 +100,8 @@ class DescendantsRelation extends BaseRelation
             $rgts = [];
 
             foreach ($group as $model) {
-                $lfts[] = $model->getLft();
-                $rgts[] = $model->getRgt();
+                $lfts[] = $model->getLft(); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
+                $rgts[] = $model->getRgt(); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
             }
 
             $positions = array_keys($group);
@@ -121,6 +128,10 @@ class DescendantsRelation extends BaseRelation
 
     /**
      * Match descendants by binary search over each scope's left bounds.
+     *
+     * @param list<TModel> $models
+     * @param Collection<int, TModel> $results
+     * @return array<int, list<TModel>>
      */
     protected function matchMany(array $models, Collection $results): array
     {
@@ -129,9 +140,9 @@ class DescendantsRelation extends BaseRelation
             $scope = $this->scopeKey($model);
             $key = $this->matchKey($model);
             /** @var int $lft */
-            $lft = $model->getLft();
+            $lft = $model->getLft(); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
             /** @var int $rgt */
-            $rgt = $model->getRgt();
+            $rgt = $model->getRgt(); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
             $found = [];
 
             foreach ($results as $related) {
@@ -161,9 +172,9 @@ class DescendantsRelation extends BaseRelation
 
             $key = $this->matchKey($model);
             /** @var int $rgt */
-            $rgt = $model->getRgt();
+            $rgt = $model->getRgt(); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
             $found = [];
-            $index = static::lowerBound($bucket['lfts'], $model->getLft() + 1);
+            $index = static::lowerBound($bucket['lfts'], $model->getLft() + 1); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
 
             for ($count = count($bucket['lfts']); $index < $count && $bucket['lfts'][$index] < $rgt; ++$index) {
                 if ($key === null || $bucket['keys'][$index] !== $key) {
@@ -179,6 +190,8 @@ class DescendantsRelation extends BaseRelation
 
     /**
      * Find the first sorted value greater than or equal to the given value.
+     *
+     * @param list<int> $values
      */
     protected static function lowerBound(array $values, int $needle): int
     {
@@ -223,6 +236,8 @@ class DescendantsRelation extends BaseRelation
 
     /**
      * Get the scope projection required for matching.
+     *
+     * @return array<string, bool>
      */
     protected function scopeColumns(Model $model): array
     {

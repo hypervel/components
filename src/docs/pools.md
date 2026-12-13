@@ -454,6 +454,8 @@ $options->waitTimeout;
 
 Options cannot be changed after the pool is created. Omitted options use the defaults above. Timeouts must be finite positive numbers of seconds; use null to disable an optional timeout. Invalid counts, unknown option names, and event classes that do not exist throw an exception.
 
+Listeners for `ConnectionReleasing` must not start or modify PHP output buffers, as callback-based streamed responses may release idle connections while flushing output.
+
 The base pool enforces `max_connections` and `wait_timeout`, and uses `min_retained_connections` when trimming idle connections. Protocol-specific options are provided to connection and pool implementations; they do not add protocol behavior by themselves.
 
 <a name="connection-pool-lifecycle"></a>

@@ -6,6 +6,7 @@ namespace Hypervel\Foundation\Console;
 
 use Closure;
 use Hypervel\Console\Command;
+use Hypervel\Console\Concerns\InteractsWithModules;
 use Hypervel\Contracts\Routing\UrlGenerator;
 use Hypervel\Routing\Route;
 use Hypervel\Routing\Router;
@@ -13,6 +14,7 @@ use Hypervel\Routing\ViewController;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Modules\Module;
 use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
 use ReflectionClass;
@@ -52,6 +54,8 @@ use function substr;
 #[AsCommand(name: 'route:list')]
 class RouteListCommand extends Command
 {
+    use InteractsWithModules;
+
     /**
      * The name and signature of the console command.
      */
@@ -67,7 +71,8 @@ class RouteListCommand extends Command
                     {--r|reverse : Reverse the ordering of the routes}
                     {--sort=uri : The column (domain, method, uri, name, action, middleware, definition) to sort by}
                     {--except-vendor : Do not display routes defined by vendor packages}
-                    {--only-vendor : Only display routes defined by vendor packages}';
+                    {--only-vendor : Only display routes defined by vendor packages}
+                    {--M|module= : Only show routes belonging to the given module}';
 
     /**
      * The console command description.
@@ -88,6 +93,8 @@ class RouteListCommand extends Command
 
     /**
      * The verb colors for the command.
+     *
+     * @var array<string, string>
      */
     protected array $verbColors = [
         'ANY' => 'red',
@@ -115,6 +122,8 @@ class RouteListCommand extends Command
      */
     public function handle(): void
     {
+        $this->module();
+
         if (! $this->router->getRoutes()->count()) {
             if ($this->option('json')) {
                 $this->output->writeln('[]');
@@ -140,10 +149,15 @@ class RouteListCommand extends Command
 
     /**
      * Compile the routes into a displayable format.
+     *
+     * @return array<int, array<string, mixed>>
      */
     protected function getRoutes(): array
     {
+        $module = $this->module();
+
         $routes = (new Collection($this->router->getRoutes()))
+            ->filter(fn (Route $route): bool => $module === null || $this->isModuleRoute($route, $module))
             ->map(fn ($route) => $this->getRouteInformation($route))
             ->filter()
             ->all();
@@ -163,6 +177,8 @@ class RouteListCommand extends Command
 
     /**
      * Get the route information for a given route.
+     *
+     * @return null|array<string, mixed>
      */
     protected function getRouteInformation(Route $route): ?array
     {
@@ -180,6 +196,9 @@ class RouteListCommand extends Command
 
     /**
      * Sort the routes by a given element.
+     *
+     * @param array<int, array<string, mixed>> $routes
+     * @return array<int, array<string, mixed>>
      */
     protected function sortRoutes(string $sort, array $routes): array
     {
@@ -193,11 +212,14 @@ class RouteListCommand extends Command
 
         return (new Collection($routes))
             ->sortBy($sort)
-            ->toArray();
+            ->all();
     }
 
     /**
      * Remove unnecessary columns from the routes.
+     *
+     * @param array<int, array<string, mixed>> $routes
+     * @return array<int, array<string, mixed>>
      */
     protected function pluckColumns(array $routes): array
     {
@@ -208,6 +230,8 @@ class RouteListCommand extends Command
 
     /**
      * Display the route information on the console.
+     *
+     * @param array<int, array<string, mixed>> $routes
      */
     protected function displayRoutes(array $routes): void
     {
@@ -280,24 +304,48 @@ class RouteListCommand extends Command
      */
     protected function isVendorRoute(Route $route): bool
     {
+        $path = $this->routeFilePath($route);
+
+        return $path !== null && str_starts_with($path, base_path('vendor') . DIRECTORY_SEPARATOR);
+    }
+
+    /**
+     * Determine if the route belongs to the given module.
+     */
+    protected function isModuleRoute(Route $route, Module $module): bool
+    {
+        if (isset($route->action['_module'])) {
+            return $route->action['_module'] === $module->name;
+        }
+
+        $path = $this->routeFilePath($route);
+
+        return $path !== null && str_starts_with($path, $module->path() . DIRECTORY_SEPARATOR);
+    }
+
+    /**
+     * Get the real file path of the controller or closure that defines the route.
+     */
+    protected function routeFilePath(Route $route): ?string
+    {
         if ($route->action['uses'] instanceof Closure) {
             $path = (new ReflectionFunction($route->action['uses']))
                 ->getFileName();
         } elseif (is_string($route->action['uses'])
                   && str_contains($route->action['uses'], 'SerializableClosure')) {
-            return false;
+            return null;
         } elseif (is_string($route->action['uses'])) {
             if ($this->isFrameworkController($route)) {
-                return false;
+                return null;
             }
 
             $path = (new ReflectionClass($route->getControllerClass()))
                 ->getFileName();
         } else {
-            return false;
+            return null;
         }
 
-        return is_string($path) && str_starts_with($path, base_path('vendor') . DIRECTORY_SEPARATOR);
+        return is_string($path) ? $path : null;
     }
 
     /**
@@ -313,6 +361,9 @@ class RouteListCommand extends Command
 
     /**
      * Filter the route by URI and / or name.
+     *
+     * @param array<string, mixed> $route
+     * @return null|array<string, mixed>
      */
     protected function filterRoute(array $route): ?array
     {
@@ -340,6 +391,8 @@ class RouteListCommand extends Command
 
     /**
      * Get the table headers for the visible columns.
+     *
+     * @return array<int, string>
      */
     protected function getHeaders(): array
     {
@@ -348,6 +401,8 @@ class RouteListCommand extends Command
 
     /**
      * Get the column names to show (lowercase table headers).
+     *
+     * @return array<int, string>
      */
     protected function getColumns(): array
     {
@@ -356,6 +411,9 @@ class RouteListCommand extends Command
 
     /**
      * Parse the column list.
+     *
+     * @param array<int, string> $columns
+     * @return list<string>
      */
     protected function parseColumns(array $columns): array
     {
@@ -374,6 +432,8 @@ class RouteListCommand extends Command
 
     /**
      * Convert the given routes to JSON.
+     *
+     * @param Collection<int, array<string, mixed>> $routes
      */
     protected function asJson(Collection $routes): string
     {
@@ -389,6 +449,9 @@ class RouteListCommand extends Command
 
     /**
      * Convert the given routes to regular CLI output.
+     *
+     * @param Collection<int, array<string, mixed>> $routes
+     * @return array<int, string>
      */
     protected function forCli(Collection $routes): array
     {
@@ -453,11 +516,13 @@ class RouteListCommand extends Command
             ->filter()
             ->prepend('')
             ->push('')->push($routeCount)->push('')
-            ->toArray();
+            ->all();
     }
 
     /**
      * Get the formatted action for display on the CLI.
+     *
+     * @param array<string, mixed> $route
      */
     protected function formatActionForCli(array $route): ?string
     {
@@ -499,6 +564,8 @@ class RouteListCommand extends Command
 
     /**
      * Determine and return the output for displaying the number of routes in the CLI output.
+     *
+     * @param Collection<int, array<string, mixed>> $routes
      */
     protected function determineRouteCountOutput(Collection $routes, int $terminalWidth): string
     {

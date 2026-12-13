@@ -27,6 +27,8 @@ class AnyTagSet extends TagSet
 
     /**
      * Create a new AnyTagSet instance.
+     *
+     * @param array<int, string> $names
      */
     public function __construct(RedisStore $store, array $names = [])
     {

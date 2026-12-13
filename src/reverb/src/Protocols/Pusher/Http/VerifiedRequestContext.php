@@ -11,6 +11,8 @@ final readonly class VerifiedRequestContext
 {
     /**
      * Create a new verified request context instance.
+     *
+     * @param array<array-key, mixed> $query
      */
     public function __construct(
         public Application $application,

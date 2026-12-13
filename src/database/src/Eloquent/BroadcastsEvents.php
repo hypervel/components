@@ -45,6 +45,8 @@ trait BroadcastsEvents
 
     /**
      * Broadcast that the model was created.
+     *
+     * @param null|array<int, Channel|HasBroadcastChannel|string>|Channel|HasBroadcastChannel $channels
      */
     public function broadcastCreated(Channel|HasBroadcastChannel|array|null $channels = null): ?PendingBroadcast
     {
@@ -57,6 +59,8 @@ trait BroadcastsEvents
 
     /**
      * Broadcast that the model was updated.
+     *
+     * @param null|array<int, Channel|HasBroadcastChannel|string>|Channel|HasBroadcastChannel $channels
      */
     public function broadcastUpdated(Channel|HasBroadcastChannel|array|null $channels = null): ?PendingBroadcast
     {
@@ -69,6 +73,8 @@ trait BroadcastsEvents
 
     /**
      * Broadcast that the model was trashed.
+     *
+     * @param null|array<int, Channel|HasBroadcastChannel|string>|Channel|HasBroadcastChannel $channels
      */
     public function broadcastTrashed(Channel|HasBroadcastChannel|array|null $channels = null): ?PendingBroadcast
     {
@@ -81,6 +87,8 @@ trait BroadcastsEvents
 
     /**
      * Broadcast that the model was restored.
+     *
+     * @param null|array<int, Channel|HasBroadcastChannel|string>|Channel|HasBroadcastChannel $channels
      */
     public function broadcastRestored(Channel|HasBroadcastChannel|array|null $channels = null): ?PendingBroadcast
     {
@@ -93,6 +101,8 @@ trait BroadcastsEvents
 
     /**
      * Broadcast that the model was deleted.
+     *
+     * @param null|array<int, Channel|HasBroadcastChannel|string>|Channel|HasBroadcastChannel $channels
      */
     public function broadcastDeleted(Channel|HasBroadcastChannel|array|null $channels = null): ?PendingBroadcast
     {
@@ -105,6 +115,8 @@ trait BroadcastsEvents
 
     /**
      * Broadcast the given event instance if channels are configured for the model event.
+     *
+     * @param null|array<int, Channel|HasBroadcastChannel|string>|Channel|HasBroadcastChannel $channels
      */
     protected function broadcastIfBroadcastChannelsExistForEvent(
         BroadcastableModelEventOccurred $instance,
@@ -152,6 +164,8 @@ trait BroadcastsEvents
 
     /**
      * Get the channels that model events should broadcast on.
+     *
+     * @return array<int, Channel|HasBroadcastChannel|string>|Channel
      */
     public function broadcastOn(string $event): Channel|array
     {

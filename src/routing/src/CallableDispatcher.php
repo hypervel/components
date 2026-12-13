@@ -76,6 +76,8 @@ class CallableDispatcher implements CallableDispatcherContract
      *
      * Routes supply closures or invokable objects, while the public dispatcher
      * contract also permits other native callable forms.
+     *
+     * @return array<array-key, mixed>
      */
     protected function resolveParameters(Route $route, callable $callable): array
     {

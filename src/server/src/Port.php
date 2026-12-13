@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Server;
 
+use Closure;
 use Hypervel\Server\Exceptions\InvalidArgumentException;
 use Swoole\Constant;
 
@@ -21,12 +22,16 @@ class Port
 
     protected int $sockType = SWOOLE_SOCK_TCP;
 
+    /** @var array<string, array{string, string}|Closure> */
     protected array $callbacks = [];
 
+    /** @var array<string, mixed> */
     protected array $settings = [];
 
     /**
      * Build a port instance from a configuration array.
+     *
+     * @param array<string, mixed> $config
      */
     public static function build(array $config): static
     {
@@ -131,6 +136,8 @@ class Port
 
     /**
      * Get the server callbacks.
+     *
+     * @return array<string, array{string, string}|Closure>
      */
     public function getCallbacks(): array
     {
@@ -139,6 +146,8 @@ class Port
 
     /**
      * Set the server callbacks.
+     *
+     * @param array<string, array{string, string}|Closure> $callbacks
      */
     public function setCallbacks(array $callbacks): static
     {
@@ -148,6 +157,8 @@ class Port
 
     /**
      * Get the server settings.
+     *
+     * @return array<string, mixed>
      */
     public function getSettings(): array
     {
@@ -156,6 +167,8 @@ class Port
 
     /**
      * Set the server settings.
+     *
+     * @param array<string, mixed> $settings
      */
     public function setSettings(array $settings): static
     {
@@ -171,6 +184,9 @@ class Port
 
     /**
      * Apply default settings for base server type.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
      */
     private static function filter(array $config): array
     {

@@ -198,6 +198,8 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
 
     /**
      * Get a cursor instance for the given item.
+     *
+     * @param array<array-key, mixed>|object $item
      */
     public function getCursorForItem(array|object $item, bool $isNext = true): Cursor
     {
@@ -207,6 +209,7 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
     /**
      * Get the cursor parameters for a given object.
      *
+     * @param array<array-key, mixed>|object $item
      * @return array<string, mixed>
      *
      * @throws Exception
@@ -302,6 +305,8 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
     /**
      * Add a set of query string values to the paginator.
      *
+     * @param null|array<array-key, mixed>|int|string $key
+     * @param null|array<array-key, mixed>|bool|float|int|string $value
      * @return $this
      */
     public function appends(
@@ -666,6 +671,8 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
 
     /**
      * Make dynamic calls into the collection.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

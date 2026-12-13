@@ -17,6 +17,7 @@ use function property_exists;
  * @template TModel of Model = Model
  *
  * @implements Arrayable<array<string, mixed>>
+ * @implements ArrayAccess<string, mixed>
  *
  * @internal
  */

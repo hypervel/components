@@ -144,6 +144,8 @@ trait InteractsWithPresenceChannels
 
     /**
      * Get the data associated with the channel.
+     *
+     * @return array{presence: array{count: int, ids: list<mixed>, hash: array<array-key, mixed>}}
      */
     public function data(): array
     {

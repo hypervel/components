@@ -33,12 +33,17 @@ use function is_null;
 use function is_string;
 use function strtolower;
 
+/**
+ * @template TPivotModel of Pivot = Pivot
+ */
 trait InteractsWithPivotTable
 {
     /**
      * Toggles a model (or models) from the parent.
      *
      * Each existing model is detached, and non existing ones are attached.
+     *
+     * @return array{attached: list<int|string>, detached: list<mixed>}
      */
     public function toggle(mixed $ids, bool $touch = true): array
     {
@@ -87,6 +92,8 @@ trait InteractsWithPivotTable
     /**
      * Toggle a model (or models) from the parent within a transaction.
      *
+     * @return array{attached: list<int|string>, detached: list<mixed>}
+     *
      * @throws Throwable
      */
     public function toggleOrFail(mixed $ids, bool $touch = true): array
@@ -97,7 +104,8 @@ trait InteractsWithPivotTable
     /**
      * Sync the intermediate tables with a list of IDs without detaching.
      *
-     * @return array{attached: array, detached: array, updated: array}
+     * @param null|array<array-key, mixed>|BaseCollection<array-key, mixed>|int|Model|string $ids
+     * @return array{attached: array<int, mixed>, detached: array<int, mixed>, updated: array<int, mixed>}
      */
     public function syncWithoutDetaching(BaseCollection|Model|array|int|string|null $ids): array
     {
@@ -107,7 +115,8 @@ trait InteractsWithPivotTable
     /**
      * Sync the intermediate tables with a list of IDs or collection of models.
      *
-     * @return array{attached: array, detached: array, updated: array}
+     * @param null|array<array-key, mixed>|BaseCollection<array-key, mixed>|int|Model|string $ids
+     * @return array{attached: array<int, mixed>, detached: array<int, mixed>, updated: array<int, mixed>}
      */
     public function sync(BaseCollection|Model|array|int|string|null $ids, bool $detaching = true): array
     {
@@ -162,7 +171,8 @@ trait InteractsWithPivotTable
     /**
      * Sync the intermediate tables with a list of IDs or collection of models within a transaction.
      *
-     * @return array{attached: array, detached: array, updated: array}
+     * @param null|array<array-key, mixed>|BaseCollection<array-key, mixed>|int|Model|string $ids
+     * @return array{attached: array<int, mixed>, detached: array<int, mixed>, updated: array<int, mixed>}
      *
      * @throws Throwable
      */
@@ -174,7 +184,8 @@ trait InteractsWithPivotTable
     /**
      * Sync the intermediate tables with a list of IDs without detaching within a transaction.
      *
-     * @return array{attached: array, detached: array, updated: array}
+     * @param null|array<array-key, mixed>|BaseCollection<array-key, mixed>|int|Model|string $ids
+     * @return array{attached: array<int, mixed>, detached: array<int, mixed>, updated: array<int, mixed>}
      *
      * @throws Throwable
      */
@@ -186,7 +197,9 @@ trait InteractsWithPivotTable
     /**
      * Sync the intermediate tables with a list of IDs or collection of models with the given pivot values.
      *
-     * @return array{attached: array, detached: array, updated: array}
+     * @param null|array<array-key, mixed>|BaseCollection<array-key, mixed>|int|Model|string $ids
+     * @param array<string, mixed> $values
+     * @return array{attached: array<int, mixed>, detached: array<int, mixed>, updated: array<int, mixed>}
      */
     public function syncWithPivotValues(BaseCollection|Model|array|int|string|null $ids, array $values, bool $detaching = true): array
     {
@@ -198,7 +211,9 @@ trait InteractsWithPivotTable
     /**
      * Sync the intermediate tables with a list of IDs or collection of models with the given pivot values within a transaction.
      *
-     * @return array{attached: array, detached: array, updated: array}
+     * @param null|array<array-key, mixed>|BaseCollection<array-key, mixed>|int|Model|string $ids
+     * @param array<string, mixed> $values
+     * @return array{attached: array<int, mixed>, detached: array<int, mixed>, updated: array<int, mixed>}
      *
      * @throws Throwable
      */
@@ -209,6 +224,9 @@ trait InteractsWithPivotTable
 
     /**
      * Format the sync / toggle record list so that it is keyed by ID.
+     *
+     * @param array<array-key, mixed> $records
+     * @return array<int|string, array<string, mixed>>
      */
     protected function formatRecordsList(array $records): array
     {
@@ -225,6 +243,10 @@ trait InteractsWithPivotTable
 
     /**
      * Attach all of the records that aren't in the given current records.
+     *
+     * @param array<int|string, array<string, mixed>> $records
+     * @param array<int, mixed> $current
+     * @return array{attached: list<mixed>, updated: list<mixed>}
      */
     protected function attachNew(array $records, array $current, bool $touch = true): array
     {
@@ -265,6 +287,8 @@ trait InteractsWithPivotTable
 
     /**
      * Update an existing pivot record on the table.
+     *
+     * @param array<string, mixed> $attributes
      */
     public function updateExistingPivot(mixed $id, array $attributes, bool $touch = true): int
     {
@@ -290,6 +314,8 @@ trait InteractsWithPivotTable
     /**
      * Update an existing pivot record on the table within a transaction.
      *
+     * @param array<string, mixed> $attributes
+     *
      * @throws Throwable
      */
     public function updateExistingPivotOrFail(mixed $id, array $attributes, bool $touch = true): int
@@ -299,6 +325,8 @@ trait InteractsWithPivotTable
 
     /**
      * Update an existing pivot record on the table via a custom class.
+     *
+     * @param array<string, mixed> $attributes
      */
     protected function updateExistingPivotUsingCustomClass(mixed $id, array $attributes, bool $touch): int
     {
@@ -319,6 +347,8 @@ trait InteractsWithPivotTable
 
     /**
      * Attach a model to the parent.
+     *
+     * @param array<string, mixed> $attributes
      */
     public function attach(mixed $ids, array $attributes = [], bool $touch = true): void
     {
@@ -342,6 +372,8 @@ trait InteractsWithPivotTable
     /**
      * Attach a model to the parent within a transaction.
      *
+     * @param array<string, mixed> $attributes
+     *
      * @throws Throwable
      */
     public function attachOrFail(mixed $ids, array $attributes = [], bool $touch = true): void
@@ -351,6 +383,8 @@ trait InteractsWithPivotTable
 
     /**
      * Attach a model to the parent using a custom class.
+     *
+     * @param array<string, mixed> $attributes
      */
     protected function attachUsingCustomClass(mixed $ids, array $attributes): void
     {
@@ -366,6 +400,10 @@ trait InteractsWithPivotTable
 
     /**
      * Create an array of records to insert into the pivot table.
+     *
+     * @param array<array-key, mixed> $ids
+     * @param array<string, mixed> $attributes
+     * @return list<array<string, mixed>>
      */
     protected function formatAttachRecords(array $ids, array $attributes): array
     {
@@ -391,6 +429,9 @@ trait InteractsWithPivotTable
 
     /**
      * Create a full attachment record payload.
+     *
+     * @param array<string, mixed> $attributes
+     * @return array<string, mixed>
      */
     protected function formatAttachRecord(int|string $key, mixed $value, array $attributes, bool $hasTimestamps): array
     {
@@ -404,6 +445,9 @@ trait InteractsWithPivotTable
 
     /**
      * Get the attach record ID and extra attributes.
+     *
+     * @param array<string, mixed> $attributes
+     * @return array{mixed, array<string, mixed>}
      */
     protected function extractAttachIdAndAttributes(mixed $key, mixed $value, array $attributes): array
     {
@@ -414,6 +458,8 @@ trait InteractsWithPivotTable
 
     /**
      * Create a new pivot attachment record.
+     *
+     * @return array<string, mixed>
      */
     protected function baseAttachRecord(mixed $id, bool $timed): array
     {
@@ -437,6 +483,9 @@ trait InteractsWithPivotTable
 
     /**
      * Set the creation and update timestamps on an attach record.
+     *
+     * @param array<string, mixed> $record
+     * @return array<string, mixed>
      */
     protected function addTimestampsToAttachment(array $record, bool $exists = false): array
     {
@@ -487,7 +536,7 @@ trait InteractsWithPivotTable
                     return 0;
                 }
 
-                $query->whereIn($this->getQualifiedRelatedPivotKeyName(), (array) $ids);
+                $query->whereIn($this->getQualifiedRelatedPivotKeyName(), $ids);
             }
 
             // Once we have all of the conditions set on the statement, we are ready
@@ -555,6 +604,8 @@ trait InteractsWithPivotTable
 
     /**
      * Get the pivot models that are currently attached.
+     *
+     * @return BaseCollection<int, TPivotModel>
      */
     protected function getCurrentlyAttachedPivots(): BaseCollection
     {
@@ -563,6 +614,8 @@ trait InteractsWithPivotTable
 
     /**
      * Get the pivot models that are currently attached, filtered by related model keys.
+     *
+     * @return BaseCollection<int, TPivotModel>
      */
     protected function getCurrentlyAttachedPivotsForIds(mixed $ids = null): BaseCollection
     {
@@ -577,6 +630,9 @@ trait InteractsWithPivotTable
 
     /**
      * Create a new pivot model instance.
+     *
+     * @param array<string, mixed> $attributes
+     * @return TPivotModel
      */
     public function newPivot(array $attributes = [], bool $exists = false): Model
     {
@@ -591,7 +647,7 @@ trait InteractsWithPivotTable
 
         $attributes = array_merge($defaults, $attributes);
 
-        /** @var Pivot $pivot */
+        /** @var TPivotModel $pivot */
         $pivot = $this->related->newPivot(
             $this->parent,
             $attributes,
@@ -614,6 +670,9 @@ trait InteractsWithPivotTable
 
     /**
      * Create a new existing pivot model instance.
+     *
+     * @param array<string, mixed> $attributes
+     * @return TPivotModel
      */
     public function newExistingPivot(array $attributes = []): Model
     {
@@ -687,6 +746,8 @@ trait InteractsWithPivotTable
 
     /**
      * Get all of the IDs from the given mixed value.
+     *
+     * @return array<array-key, mixed>
      */
     protected function parseIds(mixed $value): array
     {
@@ -717,6 +778,9 @@ trait InteractsWithPivotTable
 
     /**
      * Cast the given keys to integers if they are numeric and string otherwise.
+     *
+     * @param array<int, mixed> $keys
+     * @return array<int, mixed>
      */
     protected function castKeys(array $keys): array
     {
@@ -738,6 +802,9 @@ trait InteractsWithPivotTable
 
     /**
      * Cast the given pivot attributes.
+     *
+     * @param array<string, mixed> $attributes
+     * @return array<string, mixed>
      */
     protected function castAttributes(array $attributes): array
     {

@@ -26,7 +26,7 @@ use Hypervel\Support\Testing\Fakes\QueueFake;
  * @method static string getDefaultDriver()
  * @method static string getName(string|null $connection = null)
  * @method static array<int, string> getPausedQueues(array<array-key, string> $queues, \UnitEnum|string|null $connection = null)
- * @method static array getPoolableDrivers()
+ * @method static array<int, string> getPoolableDrivers()
  * @method static \Closure|null getReleaseCallback(string $driver)
  * @method static bool isPaused(\UnitEnum|string $queue, \UnitEnum|string|null $connection = null)
  * @method static void looping(array{class-string|object, string}|object|string $callback)
@@ -42,7 +42,7 @@ use Hypervel\Support\Testing\Fakes\QueueFake;
  * @method static void route(array<string, array{null|string|\UnitEnum, null|string|\UnitEnum}|string|\UnitEnum>|string $class, \UnitEnum|string|null $queue = null, \UnitEnum|string|null $connection = null)
  * @method static \Hypervel\Queue\QueueManager setApplication(\Hypervel\Contracts\Container\Container $app)
  * @method static void setDefaultDriver(\UnitEnum|string $name)
- * @method static \Hypervel\Queue\QueueManager setPoolableDrivers(array $poolableDrivers)
+ * @method static \Hypervel\Queue\QueueManager setPoolableDrivers(array<array-key, string> $poolableDrivers)
  * @method static \Hypervel\Queue\QueueManager setReleaseCallback(string $driver, \Closure $callback)
  * @method static void starting(array{class-string|object, string}|object|string $callback)
  * @method static void stopping(array{class-string|object, string}|object|string $callback)
@@ -73,13 +73,13 @@ use Hypervel\Support\Testing\Fakes\QueueFake;
  * @method static int totalReservedSize()
  * @method static int totalSize()
  * @method static void flushState()
- * @method static array getConfig()
+ * @method static array<string, mixed> getConfig()
  * @method static \Hypervel\Contracts\Container\Container getContainer()
  * @method static mixed getJobBackoff(mixed $job)
  * @method static mixed getJobExpiration(mixed $job)
  * @method static mixed getJobTries(mixed $job)
  * @method static \Hypervel\Queue\Queue setAfterCommitDispatcher(null|(\Closure(\Closure(\Hypervel\Queue\Queue): mixed): mixed) $dispatcher)
- * @method static \Hypervel\Queue\Queue setConfig(array $config)
+ * @method static \Hypervel\Queue\Queue setConfig(array<string, mixed> $config)
  * @method static \Hypervel\Queue\Queue setContainer(\Hypervel\Contracts\Container\Container $container)
  * @method static \Hypervel\Support\Testing\Fakes\QueueFake afterPushing(callable $callback)
  * @method static void assertClosureNotPushed(null|array<string, mixed>|callable $callback = null)
@@ -91,15 +91,15 @@ use Hypervel\Support\Testing\Fakes\QueueFake;
  * @method static void assertPushedOn(\UnitEnum|string|null $queue, \Closure|string $job, null|array<string, mixed>|callable $callback = null)
  * @method static void assertPushedOnce(string $job)
  * @method static void assertPushedTimes(string $job, int $times = 1)
- * @method static void assertPushedWithChain(string $job, array $expectedChain = [], null|array<string, mixed>|callable $callback = null)
+ * @method static void assertPushedWithChain(string $job, array<int, object|string> $expectedChain = [], null|array<string, mixed>|callable $callback = null)
  * @method static void assertPushedWithoutChain(string $job, null|array<string, mixed>|callable $callback = null)
  * @method static \Hypervel\Support\Testing\Fakes\QueueFake beforePushing(callable $callback)
  * @method static void clearReserved()
- * @method static \Hypervel\Support\Testing\Fakes\QueueFake except(array|string $jobsToBeQueued)
+ * @method static \Hypervel\Support\Testing\Fakes\QueueFake except(array<array-key, string>|string $jobsToBeQueued)
  * @method static bool hasPushed(string $job)
- * @method static \Hypervel\Support\Collection listenersPushed(string $listenerClass, callable|null $callback = null)
- * @method static \Hypervel\Support\Collection pushed(string $job, null|array<string, mixed>|callable $callback = null)
- * @method static array pushedJobs()
+ * @method static \Hypervel\Support\Collection<int, mixed> listenersPushed(string $listenerClass, callable|null $callback = null)
+ * @method static \Hypervel\Support\Collection<int, mixed> pushed(string $job, null|array<string, mixed>|callable $callback = null)
+ * @method static array<string, array<int, array{uuid: string, job: mixed, queue: ?string, data: mixed, createdAt: int, delay: null|\DateInterval|\DateTimeInterface|int}>> pushedJobs()
  * @method static \Hypervel\Support\Collection<int, mixed> pushedRaw(null|(\Closure(string, ?string, array<array-key, mixed>): bool) $callback = null)
  * @method static array<int, mixed> rawPushes()
  * @method static void releaseUniqueJobLocks()
@@ -129,6 +129,8 @@ class Queue extends Facade
      * Replace the bound instance with a fake.
      *
      * Swaps the resolved facade instance for the worker lifetime.
+     *
+     * @param array<array-key, string>|string $jobsToFake
      */
     #[TestsOnly]
     public static function fake(array|string $jobsToFake = []): QueueFake
@@ -152,6 +154,8 @@ class Queue extends Facade
      * Replace the bound instance with a fake that fakes all jobs except the given jobs.
      *
      * Swaps the resolved facade instance for the worker lifetime.
+     *
+     * @param array<array-key, string>|string $jobsToAllow
      */
     #[TestsOnly]
     public static function fakeExcept(array|string $jobsToAllow): QueueFake
@@ -163,6 +167,8 @@ class Queue extends Facade
      * Replace the bound instance with a fake during the given callable's execution.
      *
      * Swaps the resolved facade instance worker-wide until the callable returns.
+     *
+     * @param array<array-key, string> $jobsToFake
      */
     #[TestsOnly]
     public static function fakeFor(callable $callable, array $jobsToFake = []): mixed
@@ -186,6 +192,8 @@ class Queue extends Facade
      * Replace the bound instance with a fake during the given callable's execution.
      *
      * Swaps the resolved facade instance worker-wide until the callable returns.
+     *
+     * @param array<array-key, string> $jobsToAllow
      */
     #[TestsOnly]
     public static function fakeExceptFor(callable $callable, array $jobsToAllow = []): mixed

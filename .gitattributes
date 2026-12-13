@@ -13,3 +13,12 @@
 tests/Yaml/Fixtures/Conformance/** -text -whitespace
 tests/Yaml/Fixtures/Json/** -text -whitespace
 tests/Yaml/Fixtures/Workflows/** -text -whitespace
+
+# Generated code and compiled assets
+src/grpc/src/Health/V1/** linguist-generated=true
+types/SdkGenerator/AnalysedSdk/generated/** linguist-generated=true
+src/horizon/dist/** linguist-generated=true
+src/telescope/dist/** linguist-generated=true
+src/foundation/resources/exceptions/renderer/dist/** linguist-generated=true
+src/workbench/public/build/** linguist-generated=true
+src/mcp/resources/js/mcp-sdk.min.js linguist-generated=true

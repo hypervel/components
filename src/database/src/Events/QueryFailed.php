@@ -17,6 +17,7 @@ class QueryFailed
     /**
      * Create a new event instance.
      *
+     * @param array<array-key, mixed> $bindings
      * @param null|'read'|'write' $readWriteType
      */
     public function __construct(

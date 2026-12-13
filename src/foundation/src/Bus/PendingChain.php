@@ -182,6 +182,8 @@ class PendingChain
 
     /**
      * Prepare the first job of the chain for dispatch.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     protected function prepareFirstJob(array $arguments): object
     {

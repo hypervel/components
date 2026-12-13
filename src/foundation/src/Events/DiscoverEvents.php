@@ -8,6 +8,7 @@ use Hypervel\Contracts\Events\ShouldBeDiscovered;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\Reflector;
 use Hypervel\Support\Str;
 use ReflectionClass;
@@ -36,6 +37,7 @@ class DiscoverEvents
     /**
      * Get all of the events and listeners by searching the given listener directory.
      *
+     * @param array<int, string>|string $listenerPath
      * @return array<class-string, array<int, string>>
      */
     public static function within(array|string $listenerPath, string $basePath): array
@@ -117,6 +119,10 @@ class DiscoverEvents
     {
         if (static::$guessClassNamesUsingCallback) {
             return call_user_func(static::$guessClassNamesUsingCallback, $file, $basePath);
+        }
+
+        if ($class = app(ModuleRegistry::class)->classFromFile($file->getRealPath())) {
+            return $class;
         }
 
         $class = trim(Str::replaceFirst($basePath, '', $file->getRealPath()), DIRECTORY_SEPARATOR);

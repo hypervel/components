@@ -194,6 +194,8 @@ class SanctumServiceProvider extends ServiceProvider
 
     /**
      * Create a new Sanctum guard instance.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createGuard(
         AuthManager $authManager,

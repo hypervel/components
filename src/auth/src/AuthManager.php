@@ -48,11 +48,15 @@ class AuthManager implements FactoryContract
 
     /**
      * The registered custom driver creators.
+     *
+     * @var array<string, Closure>
      */
     protected array $customCreators = [];
 
     /**
      * The array of created "drivers".
+     *
+     * @var array<array-key, Guard|StatefulGuard>
      */
     protected array $guards = [];
 
@@ -118,6 +122,8 @@ class AuthManager implements FactoryContract
 
     /**
      * Call a custom driver creator.
+     *
+     * @param array<string, mixed> $config
      */
     protected function callCustomCreator(string $name, array $config): mixed
     {
@@ -126,6 +132,8 @@ class AuthManager implements FactoryContract
 
     /**
      * Create a session based authentication guard.
+     *
+     * @param array<string, mixed> $config
      */
     public function createSessionDriver(string $name, array $config): SessionGuard
     {
@@ -157,6 +165,8 @@ class AuthManager implements FactoryContract
 
     /**
      * Create a token based authentication guard.
+     *
+     * @param array<string, mixed> $config
      */
     public function createTokenDriver(string $name, array $config): TokenGuard
     {
@@ -176,6 +186,8 @@ class AuthManager implements FactoryContract
 
     /**
      * Get the guard configuration.
+     *
+     * @return null|array<string, mixed>
      */
     protected function getConfig(string $name): ?array
     {
@@ -403,6 +415,8 @@ class AuthManager implements FactoryContract
 
     /**
      * Get all of the created guard instances.
+     *
+     * @return array<array-key, Guard|StatefulGuard>
      */
     public function getGuards(): array
     {
@@ -451,6 +465,8 @@ class AuthManager implements FactoryContract
 
     /**
      * Dynamically call the default driver instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

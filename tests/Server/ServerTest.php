@@ -567,6 +567,33 @@ class ServerTest extends TestCase
         ]));
     }
 
+    public function testBeforeStartCallbackAcceptsClosure(): void
+    {
+        $called = false;
+        $mainPort = Double::for(SwoolePort::class)->strict();
+        $nativeServer = Double::for(SwooleServer::class)->strict();
+        $nativeServer->ports = [$mainPort];
+        $nativeServer->expects('set')->with([])->returns(true);
+
+        $server = $this->server(Double::for(Container::class, override: true)->strict()->instance());
+        $server->createWith($nativeServer);
+
+        $server->init(new ServerConfig([
+            'servers' => [
+                [
+                    'name' => 'http',
+                    'callbacks' => [
+                        Event::ON_BEFORE_START => static function () use (&$called): void {
+                            $called = true;
+                        },
+                    ],
+                ],
+            ],
+        ]));
+
+        $this->assertTrue($called);
+    }
+
     public function testListenerCreationFailureStopsConfiguration(): void
     {
         $mainPort = Double::for(SwoolePort::class)->strict();

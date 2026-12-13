@@ -36,6 +36,9 @@ use function is_array;
 use function is_scalar;
 use function is_string;
 
+/**
+ * @phpstan-import-type ConsentPermissions from Consent
+ */
 class AuthorizationFinalizer
 {
     /**
@@ -180,8 +183,8 @@ class AuthorizationFinalizer
     /**
      * Validate submitted choices against the saved consent presentation.
      *
-     * @param array{scopes: list<string>, permissions: array<string, array>} $presented
-     * @return array{scopes: list<string>, permissions: array<string, array>}
+     * @param array{scopes: list<string>, permissions: ConsentPermissions} $presented
+     * @return array{scopes: list<string>, permissions: ConsentPermissions}
      */
     protected function selection(Request $request, array $presented): array
     {

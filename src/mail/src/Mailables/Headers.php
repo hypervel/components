@@ -18,8 +18,8 @@ class Headers
      * Create a new instance of headers for a message.
      *
      * @param null|string $messageId the message's message ID
-     * @param array $references the message IDs that are referenced by the message
-     * @param array $text the message's text headers
+     * @param array<int, string> $references the message IDs that are referenced by the message
+     * @param array<string, string> $text the message's text headers
      */
     public function __construct(
         public ?string $messageId = null,
@@ -43,6 +43,7 @@ class Headers
     /**
      * Set the message IDs referenced by this message.
      *
+     * @param array<int, string> $references
      * @return $this
      */
     public function references(array $references): static
@@ -55,6 +56,7 @@ class Headers
     /**
      * Set the headers for this message.
      *
+     * @param array<string, string> $text
      * @return $this
      */
     public function text(array $text): static

@@ -25,6 +25,8 @@ class ProcessInspector
 
     /**
      * Get the IDs of all Horizon processes running on the system.
+     *
+     * @return array<int, string>
      */
     public function current(): array
     {
@@ -36,6 +38,8 @@ class ProcessInspector
 
     /**
      * Get an array of running Horizon processes that can't be accounted for.
+     *
+     * @return array<int, string>
      */
     public function orphaned(): array
     {
@@ -44,6 +48,8 @@ class ProcessInspector
 
     /**
      * Get all of the process IDs Horizon is actively monitoring.
+     *
+     * @return list<int|string>
      */
     public function monitoring(): array
     {

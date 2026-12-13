@@ -18,6 +18,9 @@ trait ValidatesRequests
     /**
      * Run the validation routine against the given validator.
      *
+     * @param array<array-key, mixed>|Validator $validator
+     * @return array<array-key, mixed>
+     *
      * @throws ValidationException
      */
     public function validateWith(Validator|array $validator, ?Request $request = null): array
@@ -40,6 +43,11 @@ trait ValidatesRequests
 
     /**
      * Validate the given request with the given rules.
+     *
+     * @param array<array-key, mixed> $rules
+     * @param array<array-key, array<string, array<string, string>|string>|string> $messages
+     * @param array<array-key, string> $attributes
+     * @return array<array-key, mixed>
      *
      * @throws ValidationException
      */
@@ -64,6 +72,11 @@ trait ValidatesRequests
 
     /**
      * Validate the given request with the given rules.
+     *
+     * @param array<array-key, mixed> $rules
+     * @param array<array-key, array<string, array<string, string>|string>|string> $messages
+     * @param array<array-key, string> $attributes
+     * @return array<array-key, mixed>
      *
      * @throws ValidationException
      */

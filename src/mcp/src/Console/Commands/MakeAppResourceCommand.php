@@ -48,7 +48,7 @@ class MakeAppResourceCommand extends GeneratorCommand
 
         return str_replace(
             '{{ view }}',
-            'mcp.' . $viewName,
+            $this->qualifyView('mcp.' . $viewName),
             parent::buildClass($name),
         );
     }

@@ -12,6 +12,8 @@ abstract class AbstractValidation implements ValidationContract
 {
     /**
      * Create a new validation instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(
         protected array $config = []

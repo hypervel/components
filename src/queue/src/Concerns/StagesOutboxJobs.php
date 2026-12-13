@@ -76,6 +76,8 @@ trait StagesOutboxJobs
 
     /**
      * Report a known single-send outcome to the failover attempt handling this job.
+     *
+     * @param array<array-key, mixed>|object|string $job
      */
     protected function reportForwardedFailure(array|object|string $job, bool $queued): void
     {
@@ -145,6 +147,9 @@ trait StagesOutboxJobs
 
     /**
      * Stage selected jobs in owner groups and return the direct remainder.
+     *
+     * @param array<int, object|string> $jobs
+     * @return array<int, object|string>
      */
     protected function stageOutboxJobs(array $jobs, mixed $data, ?string $queue, ?BatchEnqueueAttempt $attempt = null): array
     {
@@ -232,6 +237,8 @@ trait StagesOutboxJobs
 
     /**
      * Build a byte-preserving row from a finalized payload.
+     *
+     * @return array<string, mixed>
      */
     protected function prepareOutboxRow(object|string $job, string $payload, ?string $queue, DateInterval|DateTimeInterface|int|null $delay): array
     {
@@ -286,6 +293,8 @@ trait StagesOutboxJobs
 
     /**
      * Capture transport options that cannot be recovered from the stored envelope.
+     *
+     * @return array<string, mixed>
      */
     protected function prepareOutboxOptions(object|string $job, ?string $queue, string $payload): array
     {

@@ -13,6 +13,8 @@ interface DriverInterface
      *
      * This method blocks for one driver lifecycle. It returns only after
      * terminal completion or stop() releases the driver's suspended work.
+     *
+     * @param Channel<string> $channel
      */
     public function watch(Channel $channel): void;
 

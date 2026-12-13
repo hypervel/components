@@ -205,6 +205,8 @@ class CookieJar implements JarContract
 
     /**
      * Get the path and domain, or the default values.
+     *
+     * @return array{string, ?string, ?bool, ?string}
      */
     protected function getPathAndDomain(?string $path, ?string $domain, ?bool $secure = null, ?string $sameSite = null): array
     {

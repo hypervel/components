@@ -60,8 +60,6 @@ class ArrayChannelConnectionManager implements ChannelConnectionManager
 
     /**
      * Get all of the connections.
-     *
-     * @return array<string, ChannelConnection>
      */
     public function all(): array
     {

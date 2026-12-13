@@ -19,6 +19,8 @@ trait ManagesTranslations
 
     /**
      * Start a translation block.
+     *
+     * @param array<array-key, mixed> $replacements
      */
     public function startTranslation(array $replacements = []): void
     {

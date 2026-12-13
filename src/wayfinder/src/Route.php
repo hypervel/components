@@ -34,8 +34,12 @@ use function substr;
 use function trim;
 use function unserialize;
 
+/**
+ * @phpstan-type ParsedUrl array{scheme?: string, host?: string, port?: int, user?: string, pass?: string, path?: string, query?: string, fragment?: string}
+ */
 class Route
 {
+    /** @var null|ParsedUrl */
     private ?array $parsedRoot = null;
 
     /**
@@ -389,6 +393,8 @@ class Route
 
     /**
      * Parse and memoise the components of the configured app URL.
+     *
+     * @return ParsedUrl
      */
     private function getParsedRoot(): array
     {

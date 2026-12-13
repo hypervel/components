@@ -78,6 +78,8 @@ class Markdown
 
     /**
      * The registered component paths.
+     *
+     * @var array<int, string>
      */
     protected array $componentPaths = [];
 
@@ -95,6 +97,8 @@ class Markdown
 
     /**
      * Create a new Markdown renderer instance.
+     *
+     * @param array<string, mixed> $options
      */
     public function __construct(
         protected ViewFactory $view,
@@ -108,6 +112,8 @@ class Markdown
 
     /**
      * Render the Markdown template into HTML.
+     *
+     * @param array<string, mixed> $data
      */
     public function render(string $view, array $data = [], mixed $inliner = null, ?string $theme = null): HtmlString
     {
@@ -153,6 +159,8 @@ class Markdown
 
     /**
      * Render the Markdown template into text.
+     *
+     * @param array<string, mixed> $data
      */
     public function renderText(string $view, array $data = []): HtmlString
     {
@@ -231,6 +239,8 @@ class Markdown
 
     /**
      * Get the HTML component paths.
+     *
+     * @return array<int, string>
      */
     public function htmlComponentPaths(): array
     {
@@ -241,6 +251,8 @@ class Markdown
 
     /**
      * Get the text component paths.
+     *
+     * @return array<int, string>
      */
     public function textComponentPaths(): array
     {
@@ -251,6 +263,8 @@ class Markdown
 
     /**
      * Clone the view factory with render-local mail component paths.
+     *
+     * @param array<int, string> $paths
      */
     protected function viewFactoryWithMailNamespace(array $paths): ViewFactory
     {
@@ -265,6 +279,8 @@ class Markdown
 
     /**
      * Get the component paths.
+     *
+     * @return array<int, string>
      */
     protected function componentPaths(): array
     {
@@ -278,6 +294,8 @@ class Markdown
      *
      * Mutates the shared Markdown renderer's component paths; use scoped
      * view namespaces for per-render component path changes.
+     *
+     * @param array<int, string> $paths
      */
     #[BootOnly(whenShared: true)]
     public function loadComponentsFrom(array $paths = []): void

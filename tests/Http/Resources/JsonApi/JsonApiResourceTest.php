@@ -220,6 +220,13 @@ class JsonApiResourceTest extends TestCase
         $resource->resolveResourceData($request);
     }
 
+    public function testNumericSparseIncludedNamesAreReturnedAsStrings(): void
+    {
+        $request = JsonApiRequest::create('/?include=123,posts');
+
+        $this->assertSame(['123', 'posts'], $request->sparseIncluded());
+    }
+
     public function testRelatedModelWithAPlainResourceIsIdentifiedAsAJsonApiResource(): void
     {
         $parent = (new JsonApiResourceParentModel)->forceFill(['id' => 1]);

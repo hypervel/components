@@ -28,6 +28,8 @@ class BeanstalkdConnector implements ConnectorInterface
 
     /**
      * Create a Pheanstalk instance.
+     *
+     * @param array<string, mixed> $config
      */
     protected function pheanstalk(array $config): Pheanstalk
     {

@@ -63,6 +63,9 @@ class PutMany
 
     /**
      * Execute for cluster using sequential commands.
+     *
+     * @param array<array-key, mixed> $values
+     * @param array<int, int|string> $tags
      */
     private function executeCluster(array $values, int $seconds, array $tags): bool
     {
@@ -164,6 +167,9 @@ class PutMany
 
     /**
      * Execute using Pipeline.
+     *
+     * @param array<array-key, mixed> $values
+     * @param array<int, int|string> $tags
      */
     private function executeUsingPipeline(array $values, int $seconds, array $tags): bool
     {

@@ -13,6 +13,8 @@ class CrossJoinSequence extends Sequence
 {
     /**
      * Create a new cross join sequence instance.
+     *
+     * @param array<int, array<string, mixed>> ...$sequences
      */
     public function __construct(array ...$sequences)
     {

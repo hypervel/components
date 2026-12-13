@@ -48,8 +48,6 @@ final class DefineDatabase implements Actionable, AfterEach, BeforeEach
 
     /**
      * Handle the attribute.
-     *
-     * @param Closure(string, array<int, mixed>):void $action
      */
     public function handle(ApplicationContract $app, Closure $action): ?Closure
     {

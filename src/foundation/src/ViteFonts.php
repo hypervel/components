@@ -18,6 +18,8 @@ class ViteFonts
 {
     /**
      * The cached font manifests.
+     *
+     * @var array<string, array<string, mixed>>
      */
     protected static array $manifests = [];
 

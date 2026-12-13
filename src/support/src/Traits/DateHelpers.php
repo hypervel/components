@@ -26,9 +26,6 @@ trait DateHelpers
 
     /**
      * Create a date from a specific format.
-     *
-     * @TODO: Once our minimum Carbon version includes https://github.com/CarbonPHP/carbon/pull/179,
-     * compare SQL timestamp parsing again and remove this override if it no longer saves time.
      */
     public static function rawCreateFromFormat(string $format, string $time, mixed $timezone = null): ?static
     {
@@ -47,28 +44,6 @@ trait DateHelpers
         }
 
         return parent::rawCreateFromFormat($format, $time, $timezone);
-    }
-
-    /**
-     * Format the date as an ISO 8601 timestamp with microseconds.
-     *
-     * @TODO: Remove this override once our minimum Carbon version includes
-     * https://github.com/CarbonPHP/carbon/pull/177 and preserves custom ISO tokens on subclasses.
-     */
-    public function toISOString(bool $keepOffset = false): ?string
-    {
-        // Carbon uses a fixed UTC format for ordinary JSON dates. Subclasses may customize its ISO tokens.
-        if (static::class === self::class && ! $keepOffset) {
-            $year = (int) $this->rawFormat('Y');
-
-            if ($year >= 1 && $year <= 9999) {
-                $date = $this->getOffset() === 0 ? $this : $this->avoidMutation()->utc();
-
-                return $date->rawFormat('Y-m-d\TH:i:s.u\Z');
-            }
-        }
-
-        return parent::toISOString($keepOffset);
     }
 
     /**

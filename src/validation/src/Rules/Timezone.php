@@ -15,6 +15,8 @@ class Timezone implements ParameterizedRule
 
     /**
      * Create a new timezone rule instance.
+     *
+     * @param null|array<array-key, string> $arguments
      */
     public function __construct(protected ?array $arguments = null)
     {

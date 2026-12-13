@@ -65,6 +65,8 @@ class SlackChannel
 
     /**
      * Build the JSON payload for the Slack chat.postMessage API.
+     *
+     * @return array<string, mixed>
      */
     protected function buildJsonPayload(SlackMessage $message, SlackRoute $route): array
     {

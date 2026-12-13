@@ -171,6 +171,8 @@ class GrpcRouter extends Router
 
     /**
      * Resolve a valid route action's signature parameters.
+     *
+     * @return array<int, ReflectionParameter>
      */
     private function signatureParameters(Route $route, string $action): array
     {

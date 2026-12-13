@@ -1,0 +1,143 @@
+# Container measurements
+
+Remembering resolved shared instances by the name they are requested under makes `make()` and `get()` of a resolved singleton, alias or unbound class about 80% faster, and 93% faster in a container that has contextual bindings. Every lookup that cannot be answered that way pays about 25 ns for the failed check. On the public chirps workload the change is within the run-to-run spread.
+
+## What changed
+
+- `Container::make()` and `get()` return a resolved worker-shared instance from a map keyed by the requested name, without entering `resolve()`.
+- `resolve()` adds an instance to the map where it returns one that already exists, and anything that can change what a name resolves to clears the map.
+- A name that has to keep going through `resolve()` is remembered as such, so it is not worked out again on every lookup: a contextual target, a name a before-resolving callback runs for, and every name of a container class that overrides a method the shortcut skips.
+
+## Method
+
+Measured December 10, 2026, on an idle Linux x86-64 machine with six logical processors reporting Intel Core i7-7700 at 3.60 GHz.
+
+- Before: components `7560c2062`.
+- After: the same code with the changes above.
+- Both worktrees had independent installs with equal dependency versions.
+
+### Micro
+
+PHP 8.4.28, CLI OPcache enabled, JIT disabled, each process pinned to one core. Each figure is the median of seven processes per revision, alternating which revision ran first. Each process took seven 200 ms samples per scenario and reported their median. Ranges are the lowest and highest process medians.
+
+### Request level
+
+The chirps workload of the public framework benchmark, run with its own runner (`k6/run-ci.py`): 40 clients, 80% page requests (`Chirp::with('author')->orderByDesc('id')->paginate(50)` as JSON) and 20% single chirps, on MySQL 8.4. The application has one CPU and one worker, and PHP runs with `opcache.jit=function`. Both images were built from the same application, each with the framework packages of its revision. Each side ran twice, alternating and starting with the side before. A run is three trials of a 60-second capacity phase and a 60-second phase at a fixed 50 requests per second. Figures are the median of the six trials, with the lowest and highest trial.
+
+## Results
+
+### Micro
+
+Nanoseconds per call. Bytes are the peak heap one call adds. `make-singleton-with-contextual` was measured the same way in a run of its own.
+
+| Scenario | Before | After | Change | Range before / after | Bytes before → after |
+| --- | ---: | ---: | ---: | --- | --- |
+| `make-singleton` | 203.3 | 40.9 | −79.9% | 201.4–221.4 / 40.3–41.8 | 0 → 0 |
+| `make-alias` | 241.9 | 40.6 | −83.2% | 240.3–245.2 / 40.0–41.0 | 0 → 0 |
+| `make-auto-singleton` | 170.1 | 41.1 | −75.9% | 168.5–172.8 / 40.7–41.6 | 0 → 0 |
+| `get-singleton` | 198.4 | 38.1 | −80.8% | 197.0–215.2 / 37.8–38.4 | 0 → 0 |
+| `make-singleton-with-contextual` | 521.4 | 38.4 | −92.6% | 515.8–537.6 / 37.4–40.3 | 88 → 0 |
+| `make-scoped` | 374.5 | 400.5 | +7.0% | 365.1–392.9 / 396.5–411.6 | 96 → 96 |
+| `make-bound` | 1,789.0 | 1,777.8 | −0.6% | 1,775.5–1,799.9 / 1,769.1–1,807.7 | 56 → 56 |
+| `make-contextual-target` | 525.7 | 550.2 | +4.7% | 513.2–529.7 / 542.1–559.0 | 88 → 88 |
+| `make-before-resolving` | 276.5 | 302.2 | +9.3% | 276.3–285.2 / 293.7–308.6 | 0 → 0 |
+
+Once a container has any contextual binding, every resolution asks whether one applies to what is being built, which reads the build stack from coroutine context. That is why a singleton no binding touches cost 521 ns before, and why it gains the most: a remembered instance skips the question.
+
+The four rows that are not faster show what the map costs a lookup it cannot answer: the failed check in `make()`, about 25 ns. Added on its own to the code before, that check made a scoped lookup 23 to 25 ns slower. A built service costs enough that the check does not show.
+
+Before refused names were remembered, a contextual target was 22.7% slower and a service with a before-resolving callback 29.1% slower, because each lookup asked again whether it could be remembered.
+
+Checking the container's own arrays in `make()`, with no map, was tried first. In single-process readings it made a resolved singleton 47% faster, where the map made it 85% faster in the same readings, and a scoped lookup about 27% slower.
+
+### Request level
+
+| | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Requests per second at capacity | 669.4 (662.0–678.0) | 674.7 (665.7–680.9) | +0.8% |
+| Application CPU per request at capacity | 1.493 ms (1.474–1.510) | 1.481 ms (1.467–1.501) | −0.8% |
+| Application CPU per request at 50 requests per second | 1.810 ms (1.779–1.855) | 1.807 ms (1.779–1.841) | level |
+| p95 at 50 requests per second | 6.07 ms (5.48–6.12) | 6.00 ms (5.48–6.05) | level |
+
+The ranges overlap, so this workload does not separate the change from its run-to-run spread. Its application registers no contextual bindings, so its lookups are the 200 ns kind, not the 520 ns kind.
+
+## Fresh builds and builds with parameters
+
+A second pass, over the resolutions the map above never answers: a `bind()` binding, a class built with parameters, `makeTransient()` and a scoped service. A `bind()` binding resolves 50% to 60% faster, a build with parameters 30% to 38% faster, and a scoped lookup 21% faster. A query's `paginate()`, which builds its paginator through the container, takes 8% to 14% less time.
+
+### What changed
+
+What each resolution returns is the same, and so are the callbacks it runs.
+
+- A name whose resolution cached nothing is remembered with the concrete it built, per kind of call (with or without parameters, with or without events). `resolve()` then goes straight to the build for that name. Before, every call asked again for the alias, the before-resolving callbacks, a contextual binding, the lifetime, the concrete, whether to coordinate with other coroutines, the extenders and what to cache. Anything that can change an answer forgets them all.
+- Whether a typed resolving or after-resolving callback applies is remembered per name and class of the resolved value. Before, every build compared its object with each registered type by name, which costs 12 ns for a loaded class, 23 ns for a name that is no class and 43 ns for a class that is not loaded.
+- A build reads its resolution state from coroutine context once in place of twice, and the state's context key and each scoped service's key are kept in place of being built from strings on every read.
+- A class's build recipe records whether it builds itself, in place of an `is_a()` call per build.
+- `resolve()` looks an alias up only for a name that is one, and asks `isScoped()` only for a name not already recorded as scoped.
+- A build with parameters no longer works out a lifetime it never uses.
+- Each shortcut skips methods a container class may override, so a container class with its own version of one keeps every step. That is decided once per container.
+
+### Method
+
+Measured December 12, 2026, on the same machine, with PHP 8.5.13 and the other settings as above.
+
+- Before: components `4f5653e77`.
+- After: the same code with the changes of this section.
+
+Each figure is the median of five processes per revision. Eight scenarios had seven: the five that a remembered shared instance answers, `make-contextual-target`, `make-before-resolving` and `make-bound-custom-container`.
+
+### Results
+
+Nanoseconds per call.
+
+| Scenario | Before | After | Change | Range before / after | Bytes before → after |
+| --- | ---: | ---: | ---: | --- | --- |
+| `make-bound` | 1,786.0 | 818.3 | −54.2% | 1,748.8–1,798.8 / 807.9–822.5 | 56 → 40 |
+| `make-bound-alias` | 1,800.1 | 889.6 | −50.6% | 1,732.8–1,804.8 / 876.3–905.5 | 56 → 40 |
+| `make-bound-after-resolving` | 2,162.5 | 864.5 | −60.0% | 2,120.3–2,228.3 / 842.7–880.7 | 80 → 40 |
+| `make-bound-resolving-match` | 2,260.0 | 1,424.4 | −37.0% | 2,216.8–2,306.9 / 1,402.9–1,428.4 | 80 → 80 |
+| `make-with-parameters` | 1,764.0 | 1,229.5 | −30.3% | 1,757.8–1,804.1 / 1,218.5–1,252.7 | 344 → 344 |
+| `make-with-parameters-bound` | 3,036.8 | 1,890.8 | −37.7% | 2,935.6–3,056.6 / 1,876.3–1,951.8 | 344 → 344 |
+| `make-with-dependency` | 1,732.2 | 1,188.7 | −31.4% | 1,719.1–1,773.5 / 1,175.0–1,198.9 | 296 → 296 |
+| `build-with-parameters` | 1,118.5 | 888.6 | −20.6% | 1,096.6–1,130.4 / 883.8–898.1 | 344 → 344 |
+| `make-transient` | 1,527.1 | 1,182.4 | −22.6% | 1,483.1–1,541.8 / 1,169.2–1,202.1 | 80 → 40 |
+| `make-scoped` | 422.1 | 331.7 | −21.4% | 403.5–425.3 / 329.4–335.4 | 96 → 0 |
+
+The lookups no remembered build answers:
+
+| Scenario | Before | After | Change | Range before / after | Bytes before → after |
+| --- | ---: | ---: | ---: | --- | --- |
+| `make-bound-extended` | 1,878.5 | 1,675.5 | −10.8% | 1,856.5–1,907.2 / 1,649.2–1,692.1 | 56 → 40 |
+| `make-bound-custom-container` | 1,787.7 | 1,810.5 | +1.3% | 1,769.4–1,811.7 / 1,777.0–1,871.6 | 56 → 40 |
+| `make-contextual-target` | 564.4 | 538.5 | −4.6% | 557.6–573.5 / 533.4–540.8 | 88 → 88 |
+| `make-before-resolving` | 308.5 | 333.5 | +8.1% | 306.7–316.2 / 331.5–341.3 | 0 → 0 |
+| `make-singleton` | 38.8 | 38.5 | −0.6% | 38.1–40.4 / 38.2–39.5 | 0 → 0 |
+| `make-alias` | 38.8 | 38.8 | −0.2% | 38.3–40.2 / 38.1–39.7 | 0 → 0 |
+| `make-auto-singleton` | 38.7 | 38.7 | 0.0% | 38.1–39.3 / 38.2–39.4 | 0 → 0 |
+| `get-singleton` | 35.9 | 35.5 | −1.1% | 35.6–36.1 / 35.3–36.6 | 0 → 0 |
+| `make-singleton-with-contextual` | 38.5 | 38.4 | −0.3% | 38.3–39.0 / 38.2–39.3 | 0 → 0 |
+
+A binding with an extender is never remembered, and still gains from the other changes. A container class that overrides a step of the resolution keeps every step and is level. The five lookups a remembered shared instance answers never enter `resolve()`.
+
+One case is slower. A resolved singleton in a container that holds a before-resolving callback goes through `resolve()` on every call so the callback can run, and returns the cached instance from there. Every call that enters `resolve()` now reads the map of fresh builds first, and this one finds nothing: about 25 ns. A scoped lookup and a contextual target pay for the same read and come out ahead through the other changes. No framework package registers a before-resolving callback.
+
+With the JIT in function mode (three processes per revision) the ten scenarios of the first table change by −22% to −63%, `make-bound-extended` by −24%, `make-bound-custom-container` by −11%, `make-contextual-target` by −16% and `make-before-resolving` by +6.5%.
+
+Whole statements and requests, with the QueryBuilder and Http suites, in microseconds:
+
+| Scenario | Before | After | Change |
+|---|---:|---:|---:|
+| `read-paginate` (QueryBuilder) | 19.70 (19.41–20.22) | 18.18 (17.76–18.74) | −7.7% |
+| `read-simple-paginate` (QueryBuilder) | 11.39 (11.08–11.75) | 9.79 (9.70–9.88) | −14.0% |
+| `read-cursor-paginate` (QueryBuilder) | 12.77 (12.63–13.33) | 11.38 (11.30–11.64) | −10.9% |
+| `request-chirps-page` (Http) | 771.74 (753.45–778.68) | 749.63 (744.57–751.22) | −2.9% |
+| `request-plain` (Http) | 65.75 (64.82–66.94) | 66.25 (65.89–67.42) | +0.8% |
+
+A chirps page builds its paginator with parameters and resolves the `request` binding for its controller. A plain request makes 13 container lookups, and remembered shared instances answer all of them, so it runs none of the changed code. It had seven processes per revision; with the two revisions in each other's worktree it measured 66.06 before and 66.09 after.
+
+### Checked and dropped
+
+- The remembered build as a block of its own at the top of `resolve()`, in place of a branch inside the one body: 4% to 8% faster on the calls it serves (40 to 70 ns), for a second copy of the depth guard, the cycle check, the stacks and the unwinding.
+- A truthiness test of the remembered value in place of two strict comparisons: level on seven scenarios (−1.2% to +3.3%, with no direction).
+- The lifetime check written into the scoped test, so a lookup that returns a cached instance never sets the transient flag: level for those lookups, and 121 ns slower for `makeTransient()` (+10.4%), which then asks for the lifetime twice.
+- A guard around each callback list in `fireResolvingCallbacks()`: about 50 ns, no larger than the difference on scenarios it cannot touch.

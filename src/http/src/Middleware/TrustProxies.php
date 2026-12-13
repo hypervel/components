@@ -89,6 +89,8 @@ class TrustProxies
 
     /**
      * Specify the IP addresses to trust explicitly.
+     *
+     * @param array<int, string> $trustedIps
      */
     protected function setTrustedProxyIpAddressesToSpecificIps(Request $request, array $trustedIps): void
     {
@@ -140,6 +142,8 @@ class TrustProxies
 
     /**
      * Get the trusted proxies.
+     *
+     * @return null|array<int, string>|string
      */
     protected function proxies(): array|string|null
     {
@@ -151,6 +155,8 @@ class TrustProxies
      *
      * The list persists in a static property for the worker lifetime and
      * applies to every subsequent request.
+     *
+     * @param array<int, string>|string $proxies
      */
     #[BootOnly]
     public static function at(array|string $proxies): void

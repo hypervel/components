@@ -16,6 +16,10 @@ class RouteGroup
 {
     /**
      * Merge route groups into a new array.
+     *
+     * @param array<array-key, mixed> $new
+     * @param array<array-key, mixed> $old
+     * @return array<array-key, mixed>
      */
     public static function merge(array $new, array $old, bool $prependExistingPrefix = true): array
     {
@@ -53,6 +57,10 @@ class RouteGroup
 
     /**
      * Format the metadata for the new group attributes.
+     *
+     * @param array<array-key, mixed> $new
+     * @param array<array-key, mixed> $old
+     * @return array<array-key, mixed>
      */
     protected static function formatMetadata(array $new, array $old): array
     {
@@ -66,6 +74,10 @@ class RouteGroup
      * Merge the given route metadata.
      *
      * Associative array values are merged recursively, while all other values, including lists, replace the existing value entirely.
+     *
+     * @param array<array-key, mixed> $old
+     * @param array<array-key, mixed> $new
+     * @return array<array-key, mixed>
      */
     public static function mergeMetadata(array $old, array $new): array
     {
@@ -93,6 +105,9 @@ class RouteGroup
 
     /**
      * Format the namespace for the new group attributes.
+     *
+     * @param array<array-key, mixed> $new
+     * @param array<array-key, mixed> $old
      */
     protected static function formatNamespace(array $new, array $old): ?string
     {
@@ -107,6 +122,9 @@ class RouteGroup
 
     /**
      * Format the prefix for the new group attributes.
+     *
+     * @param array<array-key, mixed> $new
+     * @param array<array-key, mixed> $old
      */
     protected static function formatPrefix(array $new, array $old, bool $prependExistingPrefix = true): ?string
     {
@@ -121,6 +139,10 @@ class RouteGroup
 
     /**
      * Format the "wheres" for the new group attributes.
+     *
+     * @param array<array-key, mixed> $new
+     * @param array<array-key, mixed> $old
+     * @return array<string, string>
      */
     protected static function formatWhere(array $new, array $old): array
     {
@@ -132,6 +154,10 @@ class RouteGroup
 
     /**
      * Format the "as" clause of the new group attributes.
+     *
+     * @param array<array-key, mixed> $new
+     * @param array<array-key, mixed> $old
+     * @return array<array-key, mixed>
      */
     protected static function formatAs(array $new, array $old): array
     {

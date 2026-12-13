@@ -16,8 +16,8 @@ use function rtrim;
 use function strtr;
 
 /**
- * @mixin Model
- * @mixin OidcAuthenticatable
+ * @phpstan-require-extends Model
+ * @phpstan-require-implements OidcAuthenticatable
  */
 trait HasOidcIdentity
 {
@@ -35,8 +35,6 @@ trait HasOidcIdentity
 
     /**
      * Return common profile attributes without loading relationships.
-     *
-     * @return array<string, mixed>
      */
     public function getOidcClaims(Token $token): array
     {

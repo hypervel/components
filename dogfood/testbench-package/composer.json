@@ -42,6 +42,10 @@
         "symfony/yaml": "^8.1"
     },
     "config": {
+        "allow-plugins": {
+            "php-http/discovery": true,
+            "tbachert/spi": true
+        },
         "policy": {
             "cooldown": {
                 "period": "1 day"

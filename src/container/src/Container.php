@@ -31,11 +31,13 @@ use ReflectionAttribute;
 use ReflectionClass;
 use ReflectionException;
 use ReflectionFunction;
+use ReflectionMethod;
 use ReflectionParameter;
 use Swoole\Coroutine as SwooleCoroutine;
 use Throwable;
 use TypeError;
 
+use function array_all;
 use function array_key_exists;
 use function array_last;
 use function array_map;
@@ -96,7 +98,7 @@ class Container implements ContainerContract
     /**
      * The container's bindings.
      *
-     * @var array[]
+     * @var array<string, array{concrete: Closure, shared: bool}>
      */
     protected array $bindings = [];
 
@@ -127,6 +129,53 @@ class Container implements ContainerContract
     protected array $autoSingletons = [];
 
     /**
+     * Resolved worker-shared instances, keyed by the name they were requested under.
+     *
+     * Unlike Laravel, make() and get() return these without entering resolve(), for speed. An entry
+     * is recorded only where resolve() returns an existing instance, and anything that can change what
+     * a name resolves to clears them all. A null entry is a name that has to go through resolve() every time.
+     * Known cost: a lookup this map cannot serve, such as a scoped or bound service, pays for one failed check.
+     *
+     * @var array<string, mixed>
+     */
+    protected array $sharedInstances = [];
+
+    /**
+     * The concrete each name builds fresh on every call, keyed by the kind of call and the name.
+     *
+     * A bind() closure, a build with parameters and an unbound Transient class are never answered from a
+     * cache. An entry is recorded when a resolution ends with nothing cached, and resolve() then goes straight
+     * to the build for that kind of call (with or without parameters, with or without events) without asking
+     * the lifetime questions again. False is a name that has to take every step.
+     * Known cost: a lookup this map cannot serve, such as a resolved singleton that a before-resolving
+     * callback sends through resolve() on every call, pays for one failed check.
+     *
+     * @var array<int, array<string, Closure|false|string>>
+     */
+    protected array $freshBuilds = [];
+
+    /**
+     * Whether a typed resolving or after-resolving callback applies, keyed by the resolved name and the class of its value.
+     *
+     * @var array<string, array<string, bool>>
+     */
+    protected array $resolvingCallbackMatches = [];
+
+    /**
+     * The number of times the remembered resolutions have been forgotten.
+     *
+     * A resolution that started before the latest change records nothing: the code it ran may have made that change.
+     */
+    protected int $resolutionRevision = 0;
+
+    /**
+     * Whether this container's class inherits every method the remembered resolutions skip.
+     *
+     * A container class that customizes one of them keeps calling it on every resolution.
+     */
+    protected ?bool $usesDefaultResolution = null;
+
+    /**
      * Cacheable first resolutions currently owned by a coroutine.
      *
      * @var array<string, SharedResolution>
@@ -155,6 +204,18 @@ class Container implements ContainerContract
     protected ?string $contextKeyPrefix = null;
 
     /**
+     * This container's coroutine context key for its resolution state.
+     */
+    protected ?string $resolutionStateContextKey = null;
+
+    /**
+     * This container's coroutine context key for each scoped abstract it has resolved.
+     *
+     * @var array<string, string>
+     */
+    protected array $scopedContextKeys = [];
+
+    /**
      * The registered type aliases.
      *
      * @var string[]
@@ -164,35 +225,35 @@ class Container implements ContainerContract
     /**
      * The registered aliases keyed by the abstract name.
      *
-     * @var array[]
+     * @var array<string, array<int, string>>
      */
     protected array $abstractAliases = [];
 
     /**
      * The extension closures for services.
      *
-     * @var array[]
+     * @var array<string, list<Closure>>
      */
     protected array $extenders = [];
 
     /**
      * All of the registered tags.
      *
-     * @var array[]
+     * @var array<string, list<string>>
      */
     protected array $tags = [];
 
     /**
      * The contextual binding map.
      *
-     * @var array[]
+     * @var array<string, array<string, mixed>>
      */
     public array $contextual = [];
 
     /**
      * The contextual attribute handlers.
      *
-     * @var array[]
+     * @var array<string, Closure>
      */
     public array $contextualAttributes = [];
 
@@ -213,7 +274,7 @@ class Container implements ContainerContract
     /**
      * All of the registered rebound callbacks.
      *
-     * @var array[]
+     * @var array<string, list<Closure>>
      */
     protected array $reboundCallbacks = [];
 
@@ -241,21 +302,21 @@ class Container implements ContainerContract
     /**
      * All of the before resolving callbacks by class type.
      *
-     * @var array[]
+     * @var array<string, list<Closure>>
      */
     protected array $beforeResolvingCallbacks = [];
 
     /**
      * All of the resolving callbacks by class type.
      *
-     * @var array[]
+     * @var array<string, list<Closure>>
      */
     protected array $resolvingCallbacks = [];
 
     /**
      * All of the after resolving callbacks by class type.
      *
-     * @var array[]
+     * @var array<string, list<Closure>>
      */
     protected array $afterResolvingCallbacks = [];
 
@@ -642,6 +703,8 @@ class Container implements ContainerContract
 
     /**
      * Get the method to be bound in class@method format.
+     *
+     * @param array{string, string}|string $method
      */
     protected function parseBindMethod(array|string $method): string
     {
@@ -670,6 +733,8 @@ class Container implements ContainerContract
     #[BootOnly(whenShared: true)]
     public function addContextualBinding(string $concrete, string $abstract, mixed $implementation): void
     {
+        $this->forgetRememberedResolutions();
+
         $this->contextual[$concrete][$this->getAlias($abstract)] = $implementation;
     }
 
@@ -805,10 +870,13 @@ class Container implements ContainerContract
 
         if (isset($this->instances[$abstract]) || array_key_exists($abstract, $this->instances)) {
             $this->instances[$abstract] = $closure($this->instances[$abstract], $this);
+            // Forgotten once the extender has run: it may have looked the service up.
+            $this->forgetRememberedResolutions();
 
             $this->rebound($abstract);
         } elseif (isset($this->autoSingletons[$abstract])) {
             $this->autoSingletons[$abstract] = $closure($this->autoSingletons[$abstract], $this);
+            $this->forgetRememberedResolutions();
 
             $this->rebound($abstract);
         } elseif ($this->isScoped($abstract)
@@ -821,10 +889,12 @@ class Container implements ContainerContract
             CoroutineContext::set($this->contextKey('scoped.' . $abstract), $closure($instance, $this));
 
             $this->extenders[$abstract][] = $closure;
+            $this->forgetRememberedResolutions();
 
             $this->rebound($abstract);
         } else {
             $this->extenders[$abstract][] = $closure;
+            $this->forgetRememberedResolutions();
 
             if ($this->resolved($abstract)) {
                 $this->rebound($abstract);
@@ -945,6 +1015,7 @@ class Container implements ContainerContract
 
         $this->removeAbstractAlias($alias);
 
+        $this->forgetRememberedResolutions();
         $this->aliases[$alias] = $abstract;
 
         $this->abstractAliases[$abstract][] = $alias;
@@ -1000,6 +1071,8 @@ class Container implements ContainerContract
 
     /**
      * Get the rebound callbacks for a given type.
+     *
+     * @return list<Closure>
      */
     protected function getReboundCallbacks(string $abstract): array
     {
@@ -1008,6 +1081,8 @@ class Container implements ContainerContract
 
     /**
      * Wrap the given closure such that its dependencies will be injected when executed.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function wrap(Closure $callback, array $parameters = []): Closure
     {
@@ -1134,6 +1209,10 @@ class Container implements ContainerContract
      */
     public function make(string $abstract, array $parameters = []): mixed
     {
+        if (isset($this->sharedInstances[$abstract]) && $parameters === []) {
+            return $this->sharedInstances[$abstract];
+        }
+
         return $this->resolve($abstract, $parameters);
     }
 
@@ -1157,6 +1236,10 @@ class Container implements ContainerContract
      */
     public function get(string $id): mixed
     {
+        if (isset($this->sharedInstances[$id])) {
+            return $this->sharedInstances[$id];
+        }
+
         try {
             return $this->resolve($id);
         } catch (Exception $e) {
@@ -1178,6 +1261,7 @@ class Container implements ContainerContract
      * @template TClass of object
      *
      * @param class-string<TClass>|string $abstract
+     * @param array<array-key, mixed> $parameters
      * @return ($abstract is class-string<TClass> ? TClass : mixed)
      *
      * @throws BindingResolutionException
@@ -1189,82 +1273,104 @@ class Container implements ContainerContract
         bool $raiseEvents = true,
         bool $transient = false,
     ): mixed {
-        $abstract = $this->getAlias($abstract);
+        $requested = $abstract;
 
-        // First we'll fire any event handlers which handle the "before" resolving of
-        // specific types. This gives some hooks the chance to add various extends
-        // calls to change the resolution of objects that they're interested in.
-        if ($raiseEvents) {
-            $this->fireBeforeResolvingCallbacks($abstract, $parameters);
+        // A name that is no alias needs no lookup. A container class with its own getAlias() is always asked.
+        if (isset($this->aliases[$abstract]) || $this->usesDefaultResolution !== true) {
+            $abstract = $this->getAlias($abstract);
         }
 
-        $concrete = null;
+        // A name remembered as built fresh on every call of this kind goes straight to its build.
+        // Null is a name this kind of call has not settled yet; the end of this resolution settles it.
+        $kind = $parameters === [] ? ($raiseEvents ? 0 : 2) : ($raiseEvents ? 1 : 3);
+        $fresh = $transient ? false : ($this->freshBuilds[$kind][$abstract] ?? null);
 
-        if (! empty($this->contextual)) {
-            $concrete = $this->getContextualConcrete($abstract);
-        }
-
-        $needsContextualBuild = ! empty($parameters) || ! is_null($concrete);
-
-        // An internal concrete resolution belongs to its outer binding, so only
-        // explicit lifetimes may cross that boundary.
-        $applyImplicitLifetime = $raiseEvents
-            || isset($this->bindings[$abstract])
-            || isset($this->instances[$abstract])
-            || array_key_exists($abstract, $this->instances)
-            || (class_exists($abstract) && $this->getScopedType($abstract) !== null);
-
-        // The owner may publish its provisional instance before resolving callbacks
-        // finish so same-coroutine callbacks can re-resolve it. Other coroutines must
-        // wait for the complete resolution instead of observing that partial state.
-        if ($applyImplicitLifetime
-            && ! $needsContextualBuild
-            && $this->sharedResolutions !== []
-            && isset($this->sharedResolutions[$abstract])
-            && $this->sharedResolutions[$abstract]->ownerId !== SwooleCoroutine::getCid()
-            && (! $transient || $this->isExplicitlyShared($abstract))
-        ) {
-            return $this->awaitSharedResolution($abstract, $this->sharedResolutions[$abstract]);
-        }
-
-        // Check auto-singletons before deriving scope so warmed ordinary services
-        // return without repeating immutable class-lifetime analysis.
-        // Explicit shared lifetimes never retain an auto-singleton entry, so the
-        // raw mode can skip this cache before its effective lifetime is derived.
-        if ($applyImplicitLifetime
-            && isset($this->autoSingletons[$abstract])
-            && ! $needsContextualBuild
-            && ! $transient
-        ) {
-            return $this->autoSingletons[$abstract];
-        }
-
-        $transientResolution = $transient && ! $this->isExplicitlyShared($abstract);
-
-        // For scoped bindings, check coroutine-local Context instead of process-global $instances.
-        // Every scoped slot is written after its abstract is recorded as scoped, so an unrecorded
-        // instance cannot have one; skipping isScoped() spares keys such as 'config', which match
-        // a class alias, its class and attribute lookups.
-        if ($applyImplicitLifetime
-            && ! $transientResolution
-            && ! $needsContextualBuild
-            && (isset($this->scopedInstances[$abstract]) || ! isset($this->instances[$abstract]))
-            && $this->isScoped($abstract)
-        ) {
-            $instance = CoroutineContext::get($this->contextKey('scoped.' . $abstract));
-
-            if ($instance !== null) {
-                return $instance;
+        if ($fresh === null || $fresh === false) {
+            // First we'll fire any event handlers which handle the "before" resolving of
+            // specific types. This gives some hooks the chance to add various extends
+            // calls to change the resolution of objects that they're interested in.
+            if ($raiseEvents) {
+                $this->fireBeforeResolvingCallbacks($abstract, $parameters);
             }
-        }
 
-        // If an instance of the type is currently being managed as a singleton we'll
-        // just return an existing instance instead of instantiating new instances
-        // so the developer can keep using the same objects instance every time.
-        if ((isset($this->instances[$abstract]) || array_key_exists($abstract, $this->instances))
-            && ! $needsContextualBuild
-        ) {
-            return $this->instances[$abstract];
+            $concrete = $this->contextual !== [] ? $this->getContextualConcrete($abstract) : null;
+            $needsContextualBuild = $parameters !== [] || $concrete !== null;
+
+            if ($needsContextualBuild) {
+                // A contextual build is never cached, so no lifetime applies and no cache is read.
+                $applyImplicitLifetime = false;
+                $transientResolution = false;
+            } else {
+                // An internal concrete resolution belongs to its outer binding, so only
+                // explicit lifetimes may cross that boundary.
+                $applyImplicitLifetime = $raiseEvents
+                    || isset($this->bindings[$abstract])
+                    || isset($this->instances[$abstract])
+                    || array_key_exists($abstract, $this->instances)
+                    || (class_exists($abstract) && $this->getScopedType($abstract) !== null);
+
+                if ($applyImplicitLifetime) {
+                    // The owner may publish its provisional instance before resolving callbacks
+                    // finish so same-coroutine callbacks can re-resolve it. Other coroutines must
+                    // wait for the complete resolution instead of observing that partial state.
+                    if (isset($this->sharedResolutions[$abstract])
+                        && $this->sharedResolutions[$abstract]->ownerId !== SwooleCoroutine::getCid()
+                        && (! $transient || $this->isExplicitlyShared($abstract))
+                    ) {
+                        return $this->awaitSharedResolution($abstract, $this->sharedResolutions[$abstract]);
+                    }
+
+                    // Check auto-singletons before deriving scope so warmed ordinary services
+                    // return without repeating immutable class-lifetime analysis.
+                    // Explicit shared lifetimes never retain an auto-singleton entry, so the
+                    // raw mode can skip this cache before its effective lifetime is derived.
+                    if (isset($this->autoSingletons[$abstract]) && ! $transient) {
+                        if (! array_key_exists($requested, $this->sharedInstances)) {
+                            $this->rememberSharedInstance($requested, $abstract, $this->autoSingletons[$abstract]);
+                        }
+
+                        return $this->autoSingletons[$abstract];
+                    }
+                }
+
+                $transientResolution = $transient && ! $this->isExplicitlyShared($abstract);
+
+                // For scoped bindings, check coroutine-local Context instead of process-global $instances.
+                // Every scoped slot is written after its abstract is recorded as scoped, so an unrecorded
+                // instance cannot have one; skipping isScoped() spares keys such as 'config', which match
+                // a class alias, its class and attribute lookups. A recorded name needs no isScoped() call
+                // either, unless the container class has its own.
+                if ($applyImplicitLifetime
+                    && ! $transientResolution
+                    && (isset($this->scopedInstances[$abstract])
+                        ? ($this->usesDefaultResolution === true || $this->isScoped($abstract))
+                        : (! isset($this->instances[$abstract]) && $this->isScoped($abstract)))
+                ) {
+                    $instance = CoroutineContext::get(
+                        $this->scopedContextKeys[$abstract] ??= $this->contextKey('scoped.' . $abstract)
+                    );
+
+                    if ($instance !== null) {
+                        return $instance;
+                    }
+                }
+
+                // If an instance of the type is currently being managed as a singleton we'll
+                // just return an existing instance instead of instantiating new instances
+                // so the developer can keep using the same objects instance every time.
+                if (isset($this->instances[$abstract]) || array_key_exists($abstract, $this->instances)) {
+                    if (! array_key_exists($requested, $this->sharedInstances)) {
+                        $this->rememberSharedInstance($requested, $abstract, $this->instances[$abstract]);
+                    }
+
+                    return $this->instances[$abstract];
+                }
+            }
+
+            // Read once nothing above returned. Callbacks that ran before this make the name one that takes every step.
+            $revision = $this->resolutionRevision;
+        } else {
+            $needsContextualBuild = $parameters !== [];
         }
 
         // Depth guard — safety net for indirect cycles (e.g., through interfaces)
@@ -1309,73 +1415,85 @@ class Container implements ContainerContract
         // long-running model, exceptions don't terminate the worker, so leaked overrides
         // would corrupt subsequent resolutions in the same coroutine.
         try {
-            if (is_null($concrete)) {
-                $concrete = $this->getConcrete($abstract);
-            }
-
-            if (! $transientResolution && $this->shouldCoordinateSharedResolution(
-                $abstract,
-                $concrete,
-                $needsContextualBuild,
-                $raiseEvents,
-            )) {
-                $sharedResolution = new SharedResolution(SwooleCoroutine::getCid());
-                $this->sharedResolutions[$abstract] = $sharedResolution;
-            }
-
-            // We're ready to instantiate an instance of the concrete type registered for
-            // the binding. This will instantiate the types, as well as resolve any of
-            // its "nested" dependencies recursively until all have gotten resolved.
-            $object = $this->isBuildable($concrete, $abstract)
-                ? $this->buildForResolution($concrete, $resolutionState)
-                : $this->make($concrete);
-
-            // If we defined any extenders for this type, we'll need to spin through them
-            // and apply them to the object being built. This allows for the extension
-            // of services, such as changing configuration or decorating the object.
-            if (! empty($this->extenders)) {
-                foreach ($this->getExtenders($abstract) as $extender) {
-                    $object = $extender($object, $this);
+            if ($fresh === null || $fresh === false) {
+                if (is_null($concrete)) {
+                    $concrete = $this->getConcrete($abstract);
                 }
-            }
 
-            // If the requested type is registered as a singleton we'll want to cache off
-            // the instances in "memory" so we can return it later without creating an
-            // entirely new instance of an object on each subsequent request for it.
-            if (! $needsContextualBuild) {
-                if ($applyImplicitLifetime && ! $transientResolution && $this->isShared($abstract)) {
-                    if ($this->isScoped($abstract)) {
-                        CoroutineContext::set($this->contextKey('scoped.' . $abstract), $object);
-                        $publishedCache = 'scoped';
-                        $publishedValue = $object;
-                    } else {
-                        $this->instances[$abstract] = $object;
-                        $publishedCache = 'instance';
+                if (! $needsContextualBuild
+                    && ! $transientResolution
+                    && $this->shouldCoordinateSharedResolution($abstract, $concrete, $raiseEvents)
+                ) {
+                    $sharedResolution = new SharedResolution(SwooleCoroutine::getCid());
+                    $this->sharedResolutions[$abstract] = $sharedResolution;
+                }
+
+                // We're ready to instantiate an instance of the concrete type registered for
+                // the binding. This will instantiate the types, as well as resolve any of
+                // its "nested" dependencies recursively until all have gotten resolved.
+                $object = $this->isBuildable($concrete, $abstract)
+                    ? $this->buildForResolution($concrete, $resolutionState)
+                    : $this->make($concrete);
+
+                // If we defined any extenders for this type, we'll need to spin through them
+                // and apply them to the object being built. This allows for the extension
+                // of services, such as changing configuration or decorating the object.
+                if (! empty($this->extenders)) {
+                    foreach ($this->getExtenders($abstract) as $extender) {
+                        $object = $extender($object, $this);
+                    }
+                }
+
+                // If the requested type is registered as a singleton we'll want to cache off
+                // the instances in "memory" so we can return it later without creating an
+                // entirely new instance of an object on each subsequent request for it.
+                if (! $needsContextualBuild) {
+                    if ($applyImplicitLifetime && ! $transientResolution && $this->isShared($abstract)) {
+                        if ($this->isScoped($abstract)) {
+                            CoroutineContext::set(
+                                $this->scopedContextKeys[$abstract] ??= $this->contextKey('scoped.' . $abstract),
+                                $object
+                            );
+                            $publishedCache = 'scoped';
+                            $publishedValue = $object;
+                        } else {
+                            $this->instances[$abstract] = $object;
+                            $publishedCache = 'instance';
+                            $publishedValue = $object;
+                        }
+                    } elseif ($raiseEvents && ! $transientResolution
+                        && ! isset($this->bindings[$abstract]) && is_string($concrete) && class_exists($concrete)
+                        && ! is_a($concrete, SelfBuilding::class, true)
+                        && ! is_a($concrete, Transient::class, true)
+                    ) {
+                        // Auto-singleton: unbound concrete classes are cached for Swoole performance.
+                        // Worker-safe services may retain service-owned initialized state; rebuilding
+                        // them on every resolution wastes CPU and memory.
+                        //
+                        // Explicit bind() overrides this — bound classes follow their binding type.
+                        // SelfBuilding classes control their own construction, while Transient
+                        // classes declare that every unbound resolution requires a fresh instance.
+                        // Use an explicit singleton() binding to opt either lifetime into caching.
+                        //
+                        // Skipped when raiseEvents is false (internal binding resolution via getClosure)
+                        // so that concretes resolved as part of scoped/singleton bindings don't get
+                        // independently cached, which would break forgetScopedInstances().
+                        //
+                        // Stored in $autoSingletons (not $instances) so bound() doesn't report
+                        // these as explicitly registered, preserving resolveClass() default values.
+                        $this->autoSingletons[$abstract] = $object;
+                        $publishedCache = 'auto-singleton';
                         $publishedValue = $object;
                     }
-                } elseif ($raiseEvents && ! $transientResolution
-                    && ! isset($this->bindings[$abstract]) && is_string($concrete) && class_exists($concrete)
-                    && ! is_a($concrete, SelfBuilding::class, true)
-                    && ! is_a($concrete, Transient::class, true)
-                ) {
-                    // Auto-singleton: unbound concrete classes are cached for Swoole performance.
-                    // Worker-safe services may retain service-owned initialized state; rebuilding
-                    // them on every resolution wastes CPU and memory.
-                    //
-                    // Explicit bind() overrides this — bound classes follow their binding type.
-                    // SelfBuilding classes control their own construction, while Transient
-                    // classes declare that every unbound resolution requires a fresh instance.
-                    // Use an explicit singleton() binding to opt either lifetime into caching.
-                    //
-                    // Skipped when raiseEvents is false (internal binding resolution via getClosure)
-                    // so that concretes resolved as part of scoped/singleton bindings don't get
-                    // independently cached, which would break forgetScopedInstances().
-                    //
-                    // Stored in $autoSingletons (not $instances) so bound() doesn't report
-                    // these as explicitly registered, preserving resolveClass() default values.
-                    $this->autoSingletons[$abstract] = $object;
-                    $publishedCache = 'auto-singleton';
-                    $publishedValue = $object;
+                }
+            } else {
+                $revision = $this->resolutionRevision;
+                $object = $this->buildForResolution($fresh, $resolutionState);
+
+                if ($this->resolutionRevision !== $revision && $this->extenders !== []) {
+                    foreach ($this->getExtenders($abstract) as $extender) {
+                        $object = $extender($object, $this);
+                    }
                 }
             }
 
@@ -1393,6 +1511,21 @@ class Container implements ContainerContract
             if ($sharedResolution !== null) {
                 unset($this->sharedResolutions[$abstract]);
                 $sharedResolution->complete($object);
+            }
+
+            // A resolution that cached nothing builds fresh every time, until the container changes.
+            // One that changed the container itself says nothing about the next.
+            if ($fresh === null && $this->resolutionRevision === $revision) {
+                $this->freshBuilds[$kind][$abstract] = $publishedCache === null
+                    && $sharedResolution === null
+                    && ($concrete instanceof Closure
+                        || ($concrete === $abstract && ($this->checkedForAttributeBindings[$abstract] ?? false)))
+                    && ! isset($this->extenders[$abstract])
+                    && ($this->usesDefaultResolution ??= $this->inheritsResolutionMethods())
+                    && ! ($raiseEvents && $this->hasBeforeResolvingCallbacks($abstract))
+                    && ! $this->isContextualTarget($abstract)
+                        ? $concrete
+                        : false;
             }
 
             return $object;
@@ -1417,6 +1550,12 @@ class Container implements ContainerContract
                 ) {
                     unset($this->autoSingletons[$abstract]);
                 }
+            }
+
+            // Outside a coroutine nothing marks a build as in flight, so a resolving callback
+            // that resolved this service again may have recorded the instance taken back above.
+            if ($publishedCache === 'instance' || $publishedCache === 'auto-singleton') {
+                $this->forgetRememberedResolutions();
             }
 
             if ($sharedResolution !== null) {
@@ -1447,12 +1586,11 @@ class Container implements ContainerContract
     protected function shouldCoordinateSharedResolution(
         string $abstract,
         mixed $concrete,
-        bool $needsContextualBuild,
         bool $raiseEvents,
     ): bool {
         // Scoped types are shared only within one execution. Check them before
         // the broader shared test so they never create worker-shared coordination.
-        if ($needsContextualBuild || SwooleCoroutine::getCid() <= 0 || $this->isScoped($abstract)) {
+        if (SwooleCoroutine::getCid() <= 0 || $this->isScoped($abstract)) {
             return false;
         }
 
@@ -1474,6 +1612,61 @@ class Container implements ContainerContract
     protected function awaitSharedResolution(string $abstract, SharedResolution $resolution): mixed
     {
         return $resolution->await($abstract);
+    }
+
+    /**
+     * Remember a resolved worker-shared instance under the name it was requested by.
+     *
+     * A name that could resolve differently on another lookup is remembered as null: make() and
+     * get() keep sending it through resolve(), and resolve() does not ask about it again.
+     */
+    protected function rememberSharedInstance(string $requested, string $abstract, mixed $instance): void
+    {
+        // Another coroutine has to wait for a build that is still in flight. Ask again once it is done.
+        if (isset($this->sharedResolutions[$abstract])) {
+            return;
+        }
+
+        // A coroutine may still hold its own instance of a scoped binding an instance was set over.
+        if (isset($this->scopedInstances[$abstract])
+            || ! ($this->usesDefaultResolution ??= $this->inheritsResolutionMethods())
+            || $this->hasBeforeResolvingCallbacks($abstract)
+            || $this->isContextualTarget($abstract)
+        ) {
+            $instance = null;
+        }
+
+        $this->sharedInstances[$requested] = $instance;
+    }
+
+    /**
+     * Forget every remembered resolution.
+     *
+     * Anything that can change how a name resolves, or which callbacks run for it, calls this.
+     */
+    protected function forgetRememberedResolutions(): void
+    {
+        $this->sharedInstances = [];
+        $this->freshBuilds = [];
+        $this->resolvingCallbackMatches = [];
+        ++$this->resolutionRevision;
+    }
+
+    /**
+     * Determine if this container's class inherits every method the remembered resolutions skip.
+     */
+    private function inheritsResolutionMethods(): bool
+    {
+        return array_all(
+            [
+                'resolve', 'getAlias', 'fireBeforeResolvingCallbacks', 'fireBeforeCallbackArray',
+                'getContextualConcrete', 'findInContextualBindings', 'currentBuildStack', 'getResolutionState',
+                'getScopedType', 'isExplicitlyShared', 'isScoped', 'isShared', 'getConcrete',
+                'shouldCoordinateSharedResolution', 'isBuildable', 'build', 'getExtenders',
+                'fireCallbackArray', 'fireCallbacksForType', 'fireAfterResolvingCallbacks',
+            ],
+            fn (string $method): bool => (new ReflectionMethod($this, $method))->class === self::class,
+        );
     }
 
     /**
@@ -1607,7 +1800,9 @@ class Container implements ContainerContract
      */
     protected function getResolutionState(): ?ContainerResolutionState
     {
-        $resolutionState = CoroutineContext::get($this->contextKey('resolution_state'));
+        $resolutionState = CoroutineContext::get(
+            $this->resolutionStateContextKey ??= $this->contextKey('resolution_state')
+        );
 
         return $resolutionState instanceof ContainerResolutionState ? $resolutionState : null;
     }
@@ -1622,7 +1817,10 @@ class Container implements ContainerContract
         }
 
         $resolutionState = new ContainerResolutionState;
-        CoroutineContext::set($this->contextKey('resolution_state'), $resolutionState);
+        CoroutineContext::set(
+            $this->resolutionStateContextKey ??= $this->contextKey('resolution_state'),
+            $resolutionState
+        );
 
         return $resolutionState;
     }
@@ -1630,7 +1828,7 @@ class Container implements ContainerContract
     /**
      * Get this container's coroutine context key for the given entry.
      */
-    protected function contextKey(string $name): string
+    private function contextKey(string $name): string
     {
         return ($this->contextKeyPrefix ??= '__container.' . ++self::$contextKeyPrefixCount . '.') . $name;
     }
@@ -1659,6 +1857,28 @@ class Container implements ContainerContract
         $buildStack = $this->currentBuildStack();
 
         return $this->contextual[end($buildStack)][$abstract] ?? null;
+    }
+
+    /**
+     * Determine if a contextual binding gives some class its own implementation of the abstract.
+     *
+     * Which one applies depends on what is being built at the time, as getContextualConcrete() decides.
+     */
+    protected function isContextualTarget(string $abstract): bool
+    {
+        foreach ($this->contextual as $needs) {
+            if (isset($needs[$abstract])) {
+                return true;
+            }
+
+            foreach ($this->abstractAliases[$abstract] ?? [] as $alias) {
+                if (isset($needs[$alias])) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -1699,12 +1919,14 @@ class Container implements ContainerContract
                 classAttributes: [],
                 parameters: [],
                 executionScoped: false,
+                selfBuilding: false,
             );
         }
 
         $reflector = ClassMetadataCache::reflectClass($concrete);
         $constructor = $reflector->getConstructor();
         $classAttributes = $reflector->getAttributes();
+        $selfBuilding = is_a($concrete, SelfBuilding::class, true);
 
         if ($constructor === null) {
             return new BuildRecipe(
@@ -1714,13 +1936,13 @@ class Container implements ContainerContract
                 classAttributes: $classAttributes,
                 parameters: [],
                 executionScoped: false,
+                selfBuilding: $selfBuilding,
             );
         }
 
         $parameters = [];
         $executionScoped = false;
-        $canDeriveExecutionScope = ! is_a($concrete, SelfBuilding::class, true)
-            && ! is_a($concrete, Transient::class, true);
+        $canDeriveExecutionScope = ! $selfBuilding && ! is_a($concrete, Transient::class, true);
 
         foreach ($constructor->getParameters() as $index => $parameter) {
             $parameters[$index] = ParameterRecipe::fromParameter($parameter, $concrete);
@@ -1745,6 +1967,7 @@ class Container implements ContainerContract
             classAttributes: $classAttributes,
             parameters: $parameters,
             executionScoped: $executionScoped,
+            selfBuilding: $selfBuilding,
         );
     }
 
@@ -1764,7 +1987,9 @@ class Container implements ContainerContract
         $resolutionState->parameterOverrides[] = $parameters;
 
         try {
-            return $this->build($concrete);
+            return ($this->usesDefaultResolution ??= $this->inheritsResolutionMethods())
+                ? $this->buildConcrete($concrete, $resolutionState)
+                : $this->build($concrete);
         } finally {
             array_pop($resolutionState->parameterOverrides);
         }
@@ -1823,8 +2048,20 @@ class Container implements ContainerContract
      */
     public function build(Closure|string $concrete): mixed
     {
-        $resolutionState = $this->getOrCreateResolutionState();
+        return $this->buildConcrete($concrete, $this->getOrCreateResolutionState());
+    }
 
+    /**
+     * Instantiate a concrete instance of the given type within the given resolution state.
+     *
+     * @throws BindingResolutionException
+     * @throws CircularDependencyException
+     */
+    private function buildConcrete(
+        Closure|string $concrete,
+        ContainerResolutionState $resolutionState,
+        ?BuildRecipe $recipe = null,
+    ): mixed {
         // If the concrete type is actually a Closure, we will just execute it and
         // hand back the results of the functions, which allows functions to be
         // used as resolvers for more fine-tuned resolution of these objects.
@@ -1838,7 +2075,7 @@ class Container implements ContainerContract
             }
         }
 
-        $recipe = $this->getBuildRecipe($concrete);
+        $recipe ??= $this->getBuildRecipe($concrete);
 
         if (! $recipe->classExists) {
             throw new BindingResolutionException("Target class [{$concrete}] does not exist.");
@@ -1903,20 +2140,23 @@ class Container implements ContainerContract
         Closure|string $concrete,
         ContainerResolutionState $resolutionState,
     ): mixed {
-        if ($concrete instanceof Closure
-            || ! is_a($concrete, SelfBuilding::class, true)
-            || in_array($concrete, $resolutionState->buildStack, true)
-        ) {
-            return $this->build($concrete);
+        $recipe = null;
+
+        if (! $concrete instanceof Closure) {
+            $recipe = $this->getBuildRecipe($concrete);
+
+            if ($recipe->selfBuilding
+                && $recipe->isInstantiable
+                && ! in_array($concrete, $resolutionState->buildStack, true)
+            ) {
+                return $this->buildSelfBuildingInstance($concrete, $recipe, $resolutionState);
+            }
         }
 
-        $recipe = $this->getBuildRecipe($concrete);
-
-        if (! $recipe->classExists || ! $recipe->isInstantiable) {
-            return $this->build($concrete);
-        }
-
-        return $this->buildSelfBuildingInstance($concrete, $recipe, $resolutionState);
+        // build() is public, so a container class with its own version of it is called for every build.
+        return ($this->usesDefaultResolution ??= $this->inheritsResolutionMethods())
+            ? $this->buildConcrete($concrete, $resolutionState, $recipe)
+            : $this->build($concrete);
     }
 
     /**
@@ -1955,6 +2195,8 @@ class Container implements ContainerContract
 
     /**
      * Resolve all constructor parameters using cached recipe metadata.
+     *
+     * @return array<array-key, mixed>
      *
      * @throws BindingResolutionException
      */
@@ -2085,6 +2327,8 @@ class Container implements ContainerContract
     /**
      * Resolve a dependency based on an attribute.
      *
+     * @param ReflectionAttribute<object> $attribute
+     *
      * @throws BindingResolutionException
      */
     public function resolveFromAttribute(ReflectionAttribute $attribute, ReflectionParameter $parameter): mixed
@@ -2149,6 +2393,8 @@ class Container implements ContainerContract
             $abstract = $this->getAlias($abstract);
         }
 
+        $this->forgetRememberedResolutions();
+
         if ($abstract instanceof Closure && is_null($callback)) {
             $this->globalBeforeResolvingCallbacks[] = $abstract;
         } else {
@@ -2169,6 +2415,8 @@ class Container implements ContainerContract
             $abstract = $this->getAlias($abstract);
         }
 
+        $this->forgetRememberedResolutions();
+
         if (is_null($callback) && $abstract instanceof Closure) {
             $this->globalResolvingCallbacks[] = $abstract;
         } else {
@@ -2188,6 +2436,8 @@ class Container implements ContainerContract
         if (is_string($abstract)) {
             $abstract = $this->getAlias($abstract);
         }
+
+        $this->forgetRememberedResolutions();
 
         if ($abstract instanceof Closure && is_null($callback)) {
             $this->globalAfterResolvingCallbacks[] = $abstract;
@@ -2210,6 +2460,8 @@ class Container implements ContainerContract
 
     /**
      * Fire all of the before resolving callbacks.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     protected function fireBeforeResolvingCallbacks(string $abstract, array $parameters = []): void
     {
@@ -2227,7 +2479,28 @@ class Container implements ContainerContract
     }
 
     /**
+     * Determine if fireBeforeResolvingCallbacks() has a callback to run for the abstract.
+     */
+    protected function hasBeforeResolvingCallbacks(string $abstract): bool
+    {
+        if ($this->globalBeforeResolvingCallbacks !== []) {
+            return true;
+        }
+
+        foreach ($this->beforeResolvingCallbacks as $type => $callbacks) {
+            if ($type === $abstract || is_subclass_of($abstract, $type)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Fire an array of callbacks with an object.
+     *
+     * @param array<array-key, mixed> $parameters
+     * @param array<int, Closure> $callbacks
      */
     protected function fireBeforeCallbackArray(string $abstract, array $parameters, array $callbacks): void
     {
@@ -2248,11 +2521,38 @@ class Container implements ContainerContract
             return;
         }
 
+        // Matching each typed callback by name costs every build a class lookup per type, so whether any
+        // applies is remembered per name and resolved class. With a global callback there is always one to run.
+        if ($this->globalResolvingCallbacks === []
+            && $this->globalAfterResolvingCallbacks === []
+            && ($this->usesDefaultResolution ??= $this->inheritsResolutionMethods())
+            && ! ($this->resolvingCallbackMatches[$abstract][is_object($object) ? $object::class : '']
+                ??= $this->matchesTypedResolvingCallback($abstract, $object))
+        ) {
+            return;
+        }
+
         $this->fireCallbackArray($object, $this->globalResolvingCallbacks);
 
         $this->fireCallbacksForType($abstract, $object, $this->resolvingCallbacks);
 
         $this->fireAfterResolvingCallbacks($abstract, $object);
+    }
+
+    /**
+     * Determine if a typed resolving or after-resolving callback applies to the abstract or the object.
+     */
+    private function matchesTypedResolvingCallback(string $abstract, mixed $object): bool
+    {
+        foreach ([$this->resolvingCallbacks, $this->afterResolvingCallbacks] as $callbacksPerType) {
+            foreach ($callbacksPerType as $type => $callbacks) {
+                if ($type === $abstract || $object instanceof $type) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -2268,7 +2568,7 @@ class Container implements ContainerContract
     /**
      * Fire all of the after resolving attribute callbacks.
      *
-     * @param ReflectionAttribute[] $attributes
+     * @param array<int, ReflectionAttribute<object>> $attributes
      */
     public function fireAfterResolvingAttributeCallbacks(array $attributes, mixed $object): void
     {
@@ -2300,7 +2600,7 @@ class Container implements ContainerContract
     /**
      * Fire all callbacks that match the given abstract or object type.
      *
-     * @param array<string, array> $callbacksPerType
+     * @param array<string, list<Closure>> $callbacksPerType
      */
     protected function fireCallbacksForType(string $abstract, mixed $object, array $callbacksPerType): void
     {
@@ -2315,6 +2615,8 @@ class Container implements ContainerContract
 
     /**
      * Fire an array of callbacks with an object.
+     *
+     * @param array<int, Closure> $callbacks
      */
     protected function fireCallbackArray(mixed $object, array $callbacks): void
     {
@@ -2333,6 +2635,8 @@ class Container implements ContainerContract
 
     /**
      * Get the container's bindings.
+     *
+     * @return array<string, array{concrete: Closure, shared: bool}>
      */
     public function getBindings(): array
     {
@@ -2352,6 +2656,8 @@ class Container implements ContainerContract
 
     /**
      * Get the extender callbacks for a given type.
+     *
+     * @return list<Closure>
      */
     protected function getExtenders(string $abstract): array
     {
@@ -2368,6 +2674,8 @@ class Container implements ContainerContract
     public function forgetExtenders(string $abstract): void
     {
         unset($this->extenders[$this->getAlias($abstract)]);
+
+        $this->forgetRememberedResolutions();
     }
 
     /**
@@ -2386,6 +2694,8 @@ class Container implements ContainerContract
      */
     protected function forgetCachedInstances(string $abstract): void
     {
+        $this->forgetRememberedResolutions();
+
         unset($this->instances[$abstract], $this->autoSingletons[$abstract]);
 
         CoroutineContext::forget($this->contextKey('scoped.' . $abstract));
@@ -2416,6 +2726,7 @@ class Container implements ContainerContract
     {
         $this->instances = [];
         $this->autoSingletons = [];
+        $this->forgetRememberedResolutions();
         $this->forgetScopedInstances();
     }
 
@@ -2477,9 +2788,11 @@ class Container implements ContainerContract
         $this->bindings = [];
         $this->instances = [];
         $this->autoSingletons = [];
+        $this->forgetRememberedResolutions();
         $this->sharedResolutions = [];
         $this->abstractAliases = [];
         $this->scopedInstances = [];
+        $this->scopedContextKeys = [];
         $this->checkedForAttributeBindings = [];
         $this->checkedForSingletonOrScopedAttributes = [];
 
@@ -2504,6 +2817,8 @@ class Container implements ContainerContract
 
         $sourcePrefix = $this->contextKeyPrefix;
         $this->contextKeyPrefix = null;
+        $this->resolutionStateContextKey = null;
+        $this->scopedContextKeys = [];
 
         if ($sourcePrefix === null) {
             return;

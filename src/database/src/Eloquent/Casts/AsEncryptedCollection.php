@@ -31,21 +31,30 @@ class AsEncryptedCollection implements Castable
     /**
      * Get the caster class to use when casting from / to this cast target.
      *
-     * @return CastsAttributes<Collection<array-key, mixed>, iterable>
+     * @return CastsAttributes<Collection<array-key, mixed>, iterable<array-key, mixed>>
      */
     public static function castUsing(array $arguments): CastsAttributes
     {
         return new class($arguments) implements CastsAttributes {
             /**
-             * Create a new encrypted collection cast instance.
+             * @var array{0: string, 1: array{string, null|string}|string, ...<int, string>}
              */
-            public function __construct(protected array $arguments)
+            protected array $arguments;
+
+            /**
+             * Create a new encrypted collection cast instance.
+             *
+             * @param list<string> $arguments
+             */
+            public function __construct(array $arguments)
             {
-                $this->arguments = array_pad(array_values($this->arguments), 2, '');
+                $this->arguments = array_pad(array_values($arguments), 2, '');
             }
 
             /**
              * Transform the attribute from the underlying model values.
+             *
+             * @return null|Collection<array-key, mixed>
              *
              * @throws InvalidArgumentException
              */
@@ -89,6 +98,8 @@ class AsEncryptedCollection implements Castable
 
             /**
              * Transform the attribute to its underlying model values.
+             *
+             * @return null|array<string, string>
              */
             public function set(Model $model, string $key, mixed $value, array $attributes): ?array
             {

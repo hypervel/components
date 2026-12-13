@@ -106,6 +106,8 @@ class Pool
 
     /**
      * Dynamically proxy methods calls to a new pending process.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): PendingProcess
     {

@@ -4,15 +4,25 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Database\Eloquent\ModelHydrationTest;
 
+use Hypervel\Container\Container;
+use Hypervel\Contracts\Broadcasting\Factory as BroadcastFactory;
+use Hypervel\Contracts\Broadcasting\ShouldBroadcast;
 use Hypervel\Database\Eloquent\Attributes\Initialize;
+use Hypervel\Database\Eloquent\Attributes\UseEloquentBuilder;
+use Hypervel\Database\Eloquent\Builder;
+use Hypervel\Database\Eloquent\Casts\Attribute;
 use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Events\Dispatcher;
+use Hypervel\Support\Testing\Fakes\EventFake;
 use Hypervel\Tests\Database\Concerns\InteractsWithInMemoryConnection;
 use Hypervel\Tests\TestCase;
+use JMac\Testing\Double;
+use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use LogicException;
+use PHPUnit\Framework\Attributes\TestWith;
 use stdClass;
 use UnitEnum;
 
@@ -24,6 +34,7 @@ use function spl_object_id;
 class ModelHydrationTest extends TestCase
 {
     use InteractsWithInMemoryConnection;
+    use VerifiesDoubles;
 
     protected function setUp(): void
     {
@@ -53,6 +64,48 @@ class ModelHydrationTest extends TestCase
         $this->assertTrue($first->isDirty('title'));
         $this->assertFalse($second->isDirty());
         $this->assertSame('second', $second->title);
+    }
+
+    /**
+     * @param class-string<Model> $model
+     */
+    #[TestWith([Post::class])]
+    #[TestWith([SoftDeletingUuidPost::class])]
+    #[TestWith([ConfiguredPost::class])]
+    #[TestWith([LabelledPost::class])]
+    #[TestWith([RawAttributesPost::class])]
+    public function testRowsCopiedFromOneInstanceMatchRowsBuiltOneByOne(string $model): void
+    {
+        $rows = [['id' => 1, 'title' => 'first'], (object) ['id' => 2, 'title' => 'second']];
+        $source = new $model;
+
+        foreach ([null, 'reports'] as $connection) {
+            $copied = $source->newManyFromBuilder($rows, connection: $connection);
+            $built = array_map(fn (array|object $row): Model => $source->newFromBuilder($row, $connection), $rows);
+
+            $this->assertNotNull($copied);
+            $this->assertSame(
+                array_map(fn (Model $model): array => (array) $model, $built),
+                array_map(fn (Model $model): array => (array) $model, $copied),
+            );
+        }
+    }
+
+    public function testRowsAreHydratedWithoutBuildingAModelThatHoldsNoRow(): void
+    {
+        $query = ConstructedPost::query();
+        ConstructedPost::$constructions = 0;
+
+        $query->hydrate($this->rows(2));
+
+        $this->assertSame(2, ConstructedPost::$constructions);
+    }
+
+    public function testABuildersOwnNewModelInstanceIsCalledToHydrate(): void
+    {
+        $posts = FactoryBuiltPost::hydrate($this->rows(2));
+
+        $this->assertSame(['factory', 'factory'], $posts->map->getConnectionName()->all());
     }
 
     public function testCustomInitializersRunOnEachHydratedInstance(): void
@@ -90,6 +143,62 @@ class ModelHydrationTest extends TestCase
         Post::hydrate($this->rows(3));
 
         $this->assertSame([1, 2, 3], $retrieved);
+    }
+
+    public function testAModelsOwnRetrievedEventIsDispatchedForEveryRow(): void
+    {
+        Model::setEventDispatcher($events = new Dispatcher);
+
+        $retrieved = [];
+        $events->listen(PostRetrieved::class, function (PostRetrieved $event) use (&$retrieved) {
+            $retrieved[] = $event->post->id;
+        });
+
+        AnnouncingPost::hydrate($this->rows(3));
+
+        $this->assertSame([1, 2, 3], $retrieved);
+    }
+
+    public function testAModelsOwnFireModelEventRunsForEveryRowEvenWithoutADispatcher(): void
+    {
+        FiringPost::$fired = [];
+
+        FiringPost::hydrate($this->rows(3));
+
+        $this->assertSame(['retrieved', 'retrieved', 'retrieved'], FiringPost::$fired);
+    }
+
+    public function testAModelsOwnFireCustomModelEventRunsForEveryRow(): void
+    {
+        Model::setEventDispatcher(new Dispatcher);
+        CustomFiringPost::$fired = [];
+
+        CustomFiringPost::hydrate($this->rows(3));
+
+        $this->assertSame(['retrieved', 'retrieved', 'retrieved'], CustomFiringPost::$fired);
+    }
+
+    public function testAFakedDispatcherRecordsRetrievedForEveryRow(): void
+    {
+        Model::setEventDispatcher($events = new EventFake(new Dispatcher));
+
+        Post::hydrate($this->rows(3));
+
+        $events->assertDispatchedTimes('eloquent.retrieved: ' . Post::class, 3);
+    }
+
+    public function testAModelThatBroadcastsIsDispatchedForEveryRow(): void
+    {
+        // Boot the model first, so its boot events are not counted.
+        new BroadcastingPost;
+
+        $broadcast = Double::for(BroadcastFactory::class)->strict();
+        $broadcast->expects('queue')->times(2);
+        $container = new Container;
+        $container->instance(BroadcastFactory::class, $broadcast->instance());
+        Model::setEventDispatcher(new Dispatcher($container));
+
+        BroadcastingPost::hydrate($this->rows(2));
     }
 
     public function testModelsWithTheirOwnConstructorAreConstructedPerRow(): void
@@ -136,6 +245,43 @@ class ModelHydrationTest extends TestCase
         $this->assertSame('b', $second->getConnectionName());
     }
 
+    /**
+     * @param class-string<Post> $model
+     */
+    #[TestWith([RawAttributesPost::class])]
+    #[TestWith([SyncingPost::class])]
+    public function testAModelThatCustomizesSettingARowRunsItsStepForEveryRow(string $model): void
+    {
+        // Building the models that hold no row runs some of these steps too, so two batch sizes are compared.
+        $model::$steps = 0;
+        $model::hydrate($this->rows(2));
+        $forTwoRows = $model::$steps;
+
+        $model::$steps = 0;
+        $model::hydrate($this->rows(5));
+
+        $this->assertSame($forTwoRows + 3, $model::$steps);
+    }
+
+    public function testRowsDoNotKeepAnAccessorValueCachedWhileTheirCopySourceWasBuilt(): void
+    {
+        [$first, $second] = LabelledPost::hydrate([['id' => 1, 'title' => 'first'], ['id' => 2, 'title' => 'second']])->all();
+
+        $this->assertSame('label of first', $first->label);
+        $this->assertSame('label of second', $second->label);
+    }
+
+    public function testLazyLoadingIsPreventedOnEveryRowWhenNothingReceivesRetrieved(): void
+    {
+        Model::setEventDispatcher(new Dispatcher);
+        Model::preventLazyLoading();
+
+        [$first, $second] = Post::hydrate($this->rows(2))->all();
+
+        $this->assertTrue($first->preventsLazyLoading);
+        $this->assertTrue($second->preventsLazyLoading);
+    }
+
     public function testLazyLoadingIsPreventedOnEachRowAfterItsRetrievedEvent(): void
     {
         Model::setEventDispatcher(new Dispatcher);
@@ -154,11 +300,28 @@ class ModelHydrationTest extends TestCase
         $this->assertTrue($posts[1]->preventsLazyLoading);
     }
 
-    public function testQueriesWithPendingAttributesHydrateGuardedModels(): void
+    public function testLazyLoadingIsPreventedOnEachRowAfterTheModelsOwnHydrationSteps(): void
+    {
+        Model::preventLazyLoading();
+        FlagObservingPost::$flags = [];
+
+        [$first, $second] = FlagObservingPost::hydrate($this->rows(2))->all();
+
+        $this->assertSame([false, false], FlagObservingPost::$flags);
+        $this->assertTrue($first->preventsLazyLoading);
+        $this->assertTrue($second->preventsLazyLoading);
+    }
+
+    /**
+     * @param class-string<Model> $model
+     */
+    #[TestWith([GuardedPost::class])]
+    #[TestWith([GuardedFactoryBuiltPost::class])]
+    public function testQueriesWithPendingAttributesHydrateGuardedModels(string $model): void
     {
         $this->createPosts();
 
-        $posts = GuardedPost::query()->withAttributes('title', 'first')->get();
+        $posts = $model::query()->withAttributes('title', 'first')->get();
 
         $this->assertSame([1, 2], $posts->modelKeys());
     }
@@ -168,6 +331,13 @@ class ModelHydrationTest extends TestCase
         $this->createPosts();
 
         $this->assertCount(0, SelfHydratingPost::query()->get());
+    }
+
+    public function testQueriesHydrateThroughTheModelsCallOverride(): void
+    {
+        $this->createPosts();
+
+        $this->assertCount(0, CallHydratingPost::query()->get());
     }
 
     /**
@@ -199,6 +369,159 @@ class ModelHydrationTest extends TestCase
 
 class Post extends Model
 {
+}
+
+class PostRetrieved
+{
+    /**
+     * Create a new event instance.
+     */
+    public function __construct(public AnnouncingPost $post)
+    {
+    }
+}
+
+class AnnouncingPost extends Post
+{
+    protected array $dispatchesEvents = ['retrieved' => PostRetrieved::class];
+}
+
+class FiringPost extends Post
+{
+    /** @var list<string> */
+    public static array $fired = [];
+
+    /**
+     * Fire the given event for the model.
+     */
+    protected function fireModelEvent(string $event, bool $halt = true): mixed
+    {
+        if ($event === 'retrieved') {
+            static::$fired[] = $event;
+        }
+
+        return parent::fireModelEvent($event, $halt);
+    }
+}
+
+class CustomFiringPost extends Post
+{
+    /** @var list<string> */
+    public static array $fired = [];
+
+    /**
+     * Fire a custom model event for the given event.
+     */
+    protected function fireCustomModelEvent(string $event, string $method): mixed
+    {
+        if ($event === 'retrieved') {
+            static::$fired[] = $event;
+        }
+
+        return parent::fireCustomModelEvent($event, $method);
+    }
+}
+
+class BroadcastingPost extends Post implements ShouldBroadcast
+{
+    /**
+     * Get the channels the event should broadcast on.
+     */
+    public function broadcastOn(): string
+    {
+        return 'posts';
+    }
+}
+
+class RawAttributesPost extends Post
+{
+    public static int $steps = 0;
+
+    /**
+     * Set the array of model attributes. No checking is done.
+     */
+    public function setRawAttributes(array $attributes, bool $sync = false): static
+    {
+        ++static::$steps;
+
+        return parent::setRawAttributes($attributes, $sync);
+    }
+}
+
+class SyncingPost extends Post
+{
+    public static int $steps = 0;
+
+    /**
+     * Sync the original attributes with the current.
+     */
+    public function syncOriginal(): static
+    {
+        ++static::$steps;
+
+        return parent::syncOriginal();
+    }
+}
+
+class ConfiguredPost extends Model
+{
+    protected UnitEnum|string|null $connection = 'archive';
+
+    protected ?string $table = 'articles';
+
+    protected array $attributes = ['status' => 'draft'];
+
+    protected array $hidden = ['secret'];
+
+    /**
+     * Get the attributes that should be cast.
+     */
+    protected function casts(): array
+    {
+        return ['published_at' => 'datetime', 'options' => 'array'];
+    }
+}
+
+class LabelledPost extends Post
+{
+    protected array $attributes = ['title' => 'untitled'];
+
+    /**
+     * Fill the model with an array of attributes.
+     */
+    public function fill(array $attributes): static
+    {
+        parent::fill($attributes);
+
+        // Reads a cached accessor, which has no column of its own, on a model that holds no row yet.
+        $this->getAttribute('label');
+
+        return $this;
+    }
+
+    /**
+     * Get the post's label.
+     */
+    protected function label(): Attribute
+    {
+        return Attribute::make(get: fn (): string => 'label of ' . $this->attributes['title'])->shouldCache();
+    }
+}
+
+class FlagObservingPost extends Post
+{
+    /** @var list<bool> */
+    public static array $flags = [];
+
+    /**
+     * Set the array of model attributes. No checking is done.
+     */
+    public function setRawAttributes(array $attributes, bool $sync = false): static
+    {
+        static::$flags[] = $this->preventsLazyLoading;
+
+        return parent::setRawAttributes($attributes, $sync);
+    }
 }
 
 class InitializedPost extends Model
@@ -355,6 +678,44 @@ class SelfHydratingPost extends Model
     {
         return $this->newCollection();
     }
+}
+
+class CallHydratingPost extends Model
+{
+    protected ?string $table = 'posts';
+
+    /**
+     * Handle dynamic method calls into the model.
+     */
+    public function __call(string $method, array $parameters): mixed
+    {
+        if ($method === 'hydrate') {
+            return $this->newCollection();
+        }
+
+        return parent::__call($method, $parameters);
+    }
+}
+
+class FactoryBuilder extends Builder
+{
+    /**
+     * Create a new instance of the model being queried, on the factory connection.
+     */
+    public function newModelInstance(array $attributes = []): Model
+    {
+        return parent::newModelInstance($attributes)->setConnection('factory');
+    }
+}
+
+#[UseEloquentBuilder(FactoryBuilder::class)]
+class FactoryBuiltPost extends Model
+{
+}
+
+#[UseEloquentBuilder(FactoryBuilder::class)]
+class GuardedFactoryBuiltPost extends GuardedPost
+{
 }
 
 class CloneAwarePost extends Model

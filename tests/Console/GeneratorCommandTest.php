@@ -26,6 +26,12 @@ class GeneratorCommandTest extends TestCase
         $command = new GeneratorCommandStub;
         $command->setHypervel($this->app);
 
+        $input = Double::for(InputInterface::class)->strict();
+        $input->expects('getOption')->times(minimum: 1)
+            ->with('module')
+            ->returns(null);
+        $command->setTestInput($input);
+
         $this->assertSame(
             $this->app->basePath('resources/views/mail'),
             $command->exposedViewPath('mail'),
@@ -126,6 +132,9 @@ class GeneratorCommandTest extends TestCase
         $input = Double::for(InputInterface::class)->strict();
         $input->expects('getOption')->times(minimum: 1)
             ->with('target-path')
+            ->returns(null);
+        $input->expects('getOption')->times(minimum: 1)
+            ->with('module')
             ->returns(null);
         $command->setTestInput($input);
 

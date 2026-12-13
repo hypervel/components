@@ -17,6 +17,8 @@ use LogicException;
  * @method $this nullsNotDistinct(bool $value = true) Specify that the null values should not be treated as distinct (PostgreSQL)
  * @method $this online(bool $value = true) Specify that index creation should not lock the table (PostgreSQL)
  * @method $this operatorClass(string $operatorClass) Specify the operator class of a spatial or vector index (PostgreSQL), or the options of a vector index (MariaDB)
+ *
+ * @extends Fluent<string, mixed>
  */
 class IndexDefinition extends Fluent
 {

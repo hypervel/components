@@ -414,6 +414,21 @@ class ArtisanCommandTest extends TestCase
             ->expectsChoice('Which language do you prefer?', 'PHP', ['PHP', 'Ruby', 'Go']);
     }
 
+    public function testConsoleCommandExpectsChoiceAcceptsIntegerAnswer(): void
+    {
+        $selected = null;
+
+        Artisan::command('pick-number', function () use (&$selected) {
+            $selected = $this->choice('Pick a number', [1, 2, 4, 8]);
+        });
+
+        $this->artisan('pick-number')
+            ->expectsChoice('Pick a number', 4, [1, 2, 4, 8])
+            ->assertExitCode(0);
+
+        $this->assertSame(4, $selected);
+    }
+
     public function testConsoleCommandExpectationsDoNotLeakIntoNestedCommands(): void
     {
         $this->registerContainsCommand();

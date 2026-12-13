@@ -140,7 +140,7 @@ class MailMakeCommand extends GeneratorCommand
         );
 
         if ($this->option('markdown') !== false || $this->option('view') !== false) {
-            $class = str_replace(['DummyView', '{{ view }}'], $this->getView(), $class);
+            $class = str_replace(['DummyView', '{{ view }}'], $this->qualifyView($this->getView()), $class);
         }
 
         return $class;

@@ -2087,6 +2087,44 @@ class SchemaAggregatorTest extends PHPStanTestCase
         );
     }
 
+    public function testRecordsCreatingMigrationFileAndPreservesItAcrossRenames(): void
+    {
+        $createFile = '/modules/billing/database/migrations/2024_01_01_000000_create_invoices_table.php';
+        $alterFile = '/modules/billing/database/migrations/2024_01_02_000000_alter_invoices_table.php';
+        $renameFile = '/modules/billing/database/migrations/2024_01_03_000000_rename_invoices_table.php';
+        $blueprintRenameFile = '/modules/billing/database/migrations/2024_01_04_000000_archive_invoices_table.php';
+
+        $aggregator = $this->aggregate(<<<'PHP'
+            Schema::create('invoices', function (Blueprint $table) {
+                $table->id();
+            });
+            PHP, file: $createFile);
+
+        $this->assertSame($createFile, $this->table($aggregator, 'invoices')->createdInFile);
+
+        $this->aggregate(<<<'PHP'
+            Schema::table('invoices', function (Blueprint $table) {
+                $table->string('number');
+            });
+            PHP, aggregator: $aggregator, file: $alterFile);
+
+        $this->assertSame($createFile, $this->table($aggregator, 'invoices')->createdInFile);
+
+        $this->aggregate(<<<'PHP'
+            Schema::rename('invoices', 'billing_invoices');
+            PHP, aggregator: $aggregator, file: $renameFile);
+
+        $this->assertSame($createFile, $this->table($aggregator, 'billing_invoices')->createdInFile);
+
+        $this->aggregate(<<<'PHP'
+            Schema::table('billing_invoices', function (Blueprint $table) {
+                $table->rename('archived_invoices');
+            });
+            PHP, aggregator: $aggregator, file: $blueprintRenameFile);
+
+        $this->assertSame($createFile, $this->table($aggregator, 'archived_invoices')->createdInFile);
+    }
+
     /** @return string[] */
     public static function getAdditionalConfigFiles(): array
     {
@@ -2096,7 +2134,7 @@ class SchemaAggregatorTest extends PHPStanTestCase
     /**
      * Apply a migration with the given up() body, connection property and optionally other members, to the aggregator.
      */
-    private function aggregate(string $body, ?string $connection = 'mysql', ?SchemaAggregator $aggregator = null, string $members = ''): SchemaAggregator
+    private function aggregate(string $body, ?string $connection = 'mysql', ?SchemaAggregator $aggregator = null, string $members = '', ?string $file = null): SchemaAggregator
     {
         $property = $connection === null ? 'null' : "'{$connection}'";
 
@@ -2112,13 +2150,13 @@ class SchemaAggregatorTest extends PHPStanTestCase
 
             {$members}
             };
-            PHP, $aggregator);
+            PHP, $aggregator, file: $file);
     }
 
     /**
      * Apply a migration file's statements, in the fixture namespace with its imports, to the aggregator.
      */
-    private function apply(string $statements, ?SchemaAggregator $aggregator = null, ?ConnectionConfigResolver $resolver = null): SchemaAggregator
+    private function apply(string $statements, ?SchemaAggregator $aggregator = null, ?ConnectionConfigResolver $resolver = null, ?string $file = null): SchemaAggregator
     {
         /** @var Parser $parser */
         $parser = self::getContainer()->getService('currentPhpVersionSimpleDirectParser');
@@ -2143,7 +2181,7 @@ class SchemaAggregatorTest extends PHPStanTestCase
             use Hypervel\\Support\\Facades\\Schema;
 
             {$statements}
-            PHP));
+            PHP), $file);
 
         return $aggregator;
     }

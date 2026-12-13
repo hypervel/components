@@ -18,6 +18,8 @@ class QueuedCommand implements ShouldQueue
 
     /**
      * Create a new job instance.
+     *
+     * @param array<array-key, mixed> $data
      */
     public function __construct(
         protected array $data

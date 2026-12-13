@@ -44,20 +44,22 @@ use function trim;
 
 class ValidationRuleParser
 {
-    /** @var array<string, array{0: string, 1: array<int, mixed>}> */
+    /** @var array<string, array{0: string, 1: list<?string>}> */
     private static array $parseCache = [];
 
     private static int $parseCacheMaxSize = 512;
 
     /**
      * The implicit attributes.
+     *
+     * @var array<string, list<string>>
      */
     public array $implicitAttributes = [];
 
     /**
      * Create a new validation rule parser.
      *
-     * @param array $data the data being validated
+     * @param array<array-key, mixed> $data the data being validated
      */
     public function __construct(
         public array $data
@@ -66,6 +68,8 @@ class ValidationRuleParser
 
     /**
      * Parse the human-friendly rules into a full rules array for the validator.
+     *
+     * @param array<array-key, mixed> $rules
      */
     public function explode(array $rules): stdClass
     {
@@ -81,6 +85,9 @@ class ValidationRuleParser
 
     /**
      * Explode the rules into an array of explicit rules.
+     *
+     * @param array<array-key, mixed> $rules
+     * @return array<array-key, list<mixed>>
      */
     protected function explodeRules(array $rules): array
     {
@@ -100,6 +107,8 @@ class ValidationRuleParser
 
     /**
      * Explode the explicit rule into an array if necessary.
+     *
+     * @return list<mixed>
      */
     protected function explodeExplicitRule(mixed $rule, string $attribute): array
     {
@@ -204,6 +213,10 @@ class ValidationRuleParser
      * Uses a direct tree walk instead of flattening the entire data array
      * with Arr::dot() and regex matching. This is O(n) in the number of
      * matching keys instead of O(n*m) where m is the total flattened key count.
+     *
+     * @param array<array-key, mixed> $results
+     * @param array<array-key, mixed>|object|string $rules
+     * @return array<array-key, mixed>
      */
     protected function explodeWildcardRules(array $results, string $attribute, array|object|string $rules): array
     {
@@ -245,6 +258,10 @@ class ValidationRuleParser
      * Explode wildcard rules that contain compilable rules.
      *
      * Compiled rules receive the flattened data, which the tree walk does not build.
+     *
+     * @param array<array-key, mixed> $results
+     * @param array<array-key, mixed>|object|string $rules
+     * @return array<array-key, mixed>
      */
     protected function explodeWildcardRulesCompilable(array $results, string $attribute, array|object|string $rules): array
     {
@@ -357,6 +374,8 @@ class ValidationRuleParser
      *
      * Checks both top-level elements and elements inside nested arrays, so
      * mixed rule arrays like ['nullable', Rule::forEach(...)] are detected.
+     *
+     * @param array<array-key, mixed> $rules
      */
     protected function containsCompilableRules(array $rules): bool
     {
@@ -375,11 +394,16 @@ class ValidationRuleParser
 
     /**
      * Merge additional rules into a given attribute(s).
+     *
+     * @param array<array-key, mixed> $results
+     * @param array<array-key, mixed>|object|string $attribute
+     * @param array<array-key, mixed>|object|string $rules
+     * @return array<array-key, mixed>
      */
     public function mergeRules(array $results, array|object|string $attribute, array|object|string $rules = []): array
     {
         if (is_array($attribute)) {
-            foreach ((array) $attribute as $innerAttribute => $innerRules) {
+            foreach ($attribute as $innerAttribute => $innerRules) {
                 $innerAttribute = (string) $innerAttribute;
 
                 $results = $this->mergeRulesForAttribute($results, $innerAttribute, $innerRules);
@@ -397,6 +421,10 @@ class ValidationRuleParser
 
     /**
      * Merge additional rules into a given attribute.
+     *
+     * @param array<array-key, mixed> $results
+     * @param array<array-key, mixed>|object|string $rules
+     * @return array<array-key, mixed>
      */
     protected function mergeRulesForAttribute(array $results, string $attribute, array|object|string $rules): array
     {
@@ -407,6 +435,9 @@ class ValidationRuleParser
 
     /**
      * Merge additional rules into a given attribute by reference.
+     *
+     * @param array<array-key, mixed> $results
+     * @param array<array-key, mixed>|object|string $rules
      */
     private function mergeRulesForAttributeInto(array &$results, string $attribute, array|object|string $rules): void
     {
@@ -421,7 +452,8 @@ class ValidationRuleParser
     /**
      * Extract the rule name and parameters from a rule.
      *
-     * @return array{object|string, array}
+     * @param array<int, mixed>|object|string $rule
+     * @return array{object|string, list<mixed>}
      */
     public static function parse(array|object|string $rule): array
     {
@@ -470,7 +502,8 @@ class ValidationRuleParser
     /**
      * Parse an array based rule.
      *
-     * @return array{string, array}
+     * @param array<int, mixed> $rule
+     * @return array{string, list<mixed>}
      */
     protected static function parseArrayRule(array $rule): array
     {
@@ -480,7 +513,7 @@ class ValidationRuleParser
     /**
      * Parse a string based rule.
      *
-     * @return array{string, array}
+     * @return array{string, list<?string>}
      */
     protected static function parseStringRule(string|Stringable $rule): array
     {
@@ -501,6 +534,8 @@ class ValidationRuleParser
 
     /**
      * Parse a parameter list.
+     *
+     * @return list<?string>
      */
     protected static function parseParameters(string $rule, string $parameter): array
     {
@@ -556,6 +591,10 @@ class ValidationRuleParser
 
     /**
      * Expand the conditional rules in the given array of rules.
+     *
+     * @param array<array-key, mixed> $rules
+     * @param array<array-key, mixed> $data
+     * @return array<array-key, mixed>
      */
     public static function filterConditionalRules(array $rules, array $data = []): array
     {

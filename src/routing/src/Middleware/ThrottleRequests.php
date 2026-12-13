@@ -282,6 +282,8 @@ class ThrottleRequests
 
     /**
      * Get the limit headers information.
+     *
+     * @return array<string, int>
      */
     protected function getHeaders(int $maxAttempts, int $remainingAttempts, ?int $retryAfter = null, ?Response $response = null): array
     {

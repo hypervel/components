@@ -148,6 +148,31 @@ class CoroutineSafetyTest extends TestCase
         Coroutine::join([$childId], 1.0);
     }
 
+    public function testScopedInstanceIsKeptWhenASharedInstanceIsSetOverItsBinding(): void
+    {
+        $container = new Container;
+        $container->scoped(CoroutineCounter::class);
+        $shared = new CoroutineCounter;
+        $replaced = new Channel(1);
+
+        [[$first, $second]] = parallel([
+            function () use ($container, $replaced): array {
+                $own = $container->make(CoroutineCounter::class);
+                $replaced->pop(1.0);
+
+                return [$own, $container->make(CoroutineCounter::class)];
+            },
+            function () use ($container, $shared, $replaced): void {
+                $container->instance(CoroutineCounter::class, $shared);
+                $container->make(CoroutineCounter::class);
+                $replaced->push(true);
+            },
+        ]);
+
+        $this->assertSame($first, $second);
+        $this->assertNotSame($shared, $second);
+    }
+
     public function testForgetScopedInstancesCleansUpForNextRequest(): void
     {
         $container = new Container;
@@ -363,7 +388,9 @@ class CoroutineSafetyTest extends TestCase
 
             return $service;
         });
-        $container->resolving('service', function ($service) use ($callbackEntered, $releaseCallback): void {
+        $container->resolving('service', function ($service) use ($callbackEntered, $container, $releaseCallback): void {
+            // The owner may look its unfinished service up; another coroutine still has to wait for it.
+            $container->make('service');
             $callbackEntered->push(true);
             $releaseCallback->pop();
             $service->status = 'ready';

@@ -42,6 +42,8 @@ class SlackWebhookChannel
 
     /**
      * Build up a JSON payload for the Slack webhook.
+     *
+     * @return array<string, mixed>
      */
     public function buildJsonPayload(SlackMessage|LegacySlackMessage $message): array
     {
@@ -69,6 +71,8 @@ class SlackWebhookChannel
 
     /**
      * Format the message's attachments.
+     *
+     * @return array<int, array<string, mixed>>
      */
     protected function attachments(LegacySlackMessage $message): array
     {
@@ -98,6 +102,8 @@ class SlackWebhookChannel
 
     /**
      * Format the attachment's fields.
+     *
+     * @return list<array{title: null|int|string, value: mixed, short: bool}>
      */
     protected function fields(SlackAttachment $attachment): array
     {

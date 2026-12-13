@@ -70,6 +70,8 @@ class PruneExpired extends Command
 
     /**
      * Delete expired tokens in batches to limit the time each write holds locks.
+     *
+     * @param Builder<*> $query
      */
     protected function prune(Builder $query): int
     {

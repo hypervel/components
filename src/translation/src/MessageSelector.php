@@ -49,6 +49,8 @@ class MessageSelector
 
     /**
      * Extract a translation string using inline conditions.
+     *
+     * @param list<string> $segments
      */
     private function extract(array $segments, float|int $number): ?string
     {
@@ -95,6 +97,9 @@ class MessageSelector
 
     /**
      * Strip the inline conditions from each segment, just leaving the text.
+     *
+     * @param list<string> $segments
+     * @return list<string>
      */
     private function stripConditions(array $segments): array
     {

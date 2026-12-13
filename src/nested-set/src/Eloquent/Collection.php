@@ -41,6 +41,9 @@ class Collection extends BaseCollection
 
     /**
      * Fill relations from nodes grouped by their parent IDs.
+     *
+     * @param array<array-key, list<TModel>> $groupedNodes
+     * @param list<TModel> $roots
      */
     protected function linkNodesFromGroups(array $groupedNodes, array $roots): static
     {
@@ -176,6 +179,8 @@ class Collection extends BaseCollection
 
     /**
      * Group nodes by parent while keeping roots separate from scalar keys.
+     *
+     * @return array{array<array-key, list<TModel>>, list<TModel>}
      */
     protected function groupNodesByParent(): array
     {

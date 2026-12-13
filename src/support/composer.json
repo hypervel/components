@@ -52,7 +52,7 @@
         "hypervel/view": "^0.4",
         "league/commonmark": "^2.10.3",
         "league/uri": "^7.6",
-        "nesbot/carbon": "^3.13.1",
+        "nesbot/carbon": "^3.15.3@dev",
         "phpoption/phpoption": "^1.9",
         "symfony/console": "^8.1.10",
         "symfony/http-foundation": "^8.1.11",

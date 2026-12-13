@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Generators;
 
+use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\Date;
+use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
+
+use function glob;
 
 class ModelMakeCommandTest extends TestCase
 {
+    use CreatesTemporaryModules;
+
     protected array $files = [
         'app/Models/Foo.php',
         'app/Models/Foo/Bar.php',
@@ -335,5 +341,44 @@ class ModelMakeCommandTest extends TestCase
             ->assertExitCode(0)
             ->expectsConfirmation('Do you want to generate additional components for the model?', 'yes')
             ->expectsQuestion('Would you like any of the following?', []);
+    }
+
+    public function testItCanGenerateModelAndCompanionFilesForAModule(): void
+    {
+        $module = $this->createTemporaryModule();
+
+        // Without src/Models, the model is generated directly in the module root namespace.
+        $this->artisan('make:model', ['name' => 'Category', '--module' => $module->name])
+            ->assertExitCode(0);
+
+        $categoryPath = $module->sourcePath('Category.php');
+        $this->assertFileExists($categoryPath);
+        $this->assertStringContainsString('namespace Modules\Shop;', file_get_contents($categoryPath));
+
+        (new Filesystem)->ensureDirectoryExists($module->sourcePath('Models'));
+
+        $this->artisan('make:model', [
+            'name' => 'Post',
+            '--all' => true,
+            '--test' => true,
+            '--module' => $module->name,
+        ])
+            ->expectsQuestion('A Modules\Shop\Models\Post model does not exist. Do you want to generate it?', false)
+            ->assertExitCode(0);
+
+        $modelContents = file_get_contents($module->sourcePath('Models/Post.php'));
+        $this->assertStringContainsString('namespace Modules\Shop\Models;', $modelContents);
+        $this->assertStringContainsString('/** @use HasFactory<\Modules\Shop\Database\Factories\PostFactory> */', $modelContents);
+
+        $this->assertFileExists($module->path('database/factories/PostFactory.php'));
+        $this->assertFileExists($module->path('database/seeders/PostSeeder.php'));
+        $this->assertNotEmpty(glob($module->path('database/migrations/*_create_posts_table.php')));
+        $this->assertFileExists($module->sourcePath('Http/Controllers/PostController.php'));
+        $this->assertFileExists($module->sourcePath('Http/Requests/StorePostRequest.php'));
+        $this->assertFileExists($module->sourcePath('Http/Requests/UpdatePostRequest.php'));
+        $this->assertFileExists($module->sourcePath('Policies/PostPolicy.php'));
+
+        $testContents = file_get_contents($module->path('tests/Feature/Models/PostTest.php'));
+        $this->assertStringContainsString('namespace Modules\Shop\Tests\Feature\Models;', $testContents);
     }
 }

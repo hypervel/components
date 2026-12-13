@@ -63,7 +63,7 @@ class RequestBridge
         // As in Request::createFromBase() and Laravel's capture(), a JSON payload fills the
         // request bag, which then doubles as the JSON cache, so post() reads it too.
         // A JSON request always carries a content type, so most bodiless requests skip reading and searching it.
-        if ($headers->has('CONTENT_TYPE') && $request->isJson()) {
+        if (isset($headers->all()['content-type']) && $request->isJson()) {
             $request->request->replace($request->json()->all());
             $request->setJson($request->request);
         }
@@ -73,6 +73,9 @@ class RequestBridge
 
     /**
      * Build request headers directly while retaining Symfony's authorization aliases.
+     *
+     * @param array<array-key, array<int, string>|string> $headers
+     * @param array<string, mixed> $server
      */
     protected static function transformHeaders(array $headers, array &$server): RequestHeaderBag
     {
@@ -112,15 +115,19 @@ class RequestBridge
             }
         }
 
-        if ($headerBag->has('AUTHORIZATION')) {
+        // The bag keeps every header under its lowercase name with a list of values,
+        // so the names are read directly, without normalizing each one being looked up.
+        $names = $headerBag->all();
+
+        if (isset($names['authorization'])) {
             return $headerBag;
         }
 
-        if ($headerBag->has('PHP_AUTH_USER')) {
+        if (isset($names['php-auth-user'])) {
             $headerBag->set('AUTHORIZATION', 'Basic ' . base64_encode(
                 $headerBag->get('PHP_AUTH_USER') . ':' . $headerBag->get('PHP_AUTH_PW')
             ));
-        } elseif ($headerBag->has('PHP_AUTH_DIGEST')) {
+        } elseif (isset($names['php-auth-digest'])) {
             $headerBag->set('AUTHORIZATION', $headerBag->get('PHP_AUTH_DIGEST'));
         }
 
@@ -132,14 +139,33 @@ class RequestBridge
      *
      * Swoole uses lowercase keys and splits headers from server vars.
      * HttpFoundation expects $_SERVER-style uppercase keys with HTTP_ prefix for headers.
+     *
+     * @param array<string, mixed> $server
+     * @param array<array-key, array<int, string>|string> $headers
+     * @return array<string, mixed>
      */
     protected static function transformServerParams(array $server, array $headers): array
     {
         $result = [];
 
-        // Swoole server params → uppercase
+        // Swoole server params → uppercase. The names Swoole's HTTP server sets
+        // are mapped without an uppercase allocation; retain the generic path.
         foreach ($server as $key => $value) {
-            $result[strtoupper($key)] = $value;
+            $result[match ($key) {
+                'master_time' => 'MASTER_TIME',
+                'path_info' => 'PATH_INFO',
+                'query_string' => 'QUERY_STRING',
+                'remote_addr' => 'REMOTE_ADDR',
+                'remote_port' => 'REMOTE_PORT',
+                'request_method' => 'REQUEST_METHOD',
+                'request_time' => 'REQUEST_TIME',
+                'request_time_float' => 'REQUEST_TIME_FLOAT',
+                'request_uri' => 'REQUEST_URI',
+                'server_addr' => 'SERVER_ADDR',
+                'server_port' => 'SERVER_PORT',
+                'server_protocol' => 'SERVER_PROTOCOL',
+                default => strtoupper($key),
+            }] = $value;
         }
 
         // Swoole headers → HTTP_* format
@@ -160,7 +186,7 @@ class RequestBridge
                 'x-forwarded-port' => 'HTTP_X_FORWARDED_PORT',
                 'x-forwarded-proto' => 'HTTP_X_FORWARDED_PROTO',
                 'x-request-id' => 'HTTP_X_REQUEST_ID',
-                default => 'HTTP_' . strtoupper(str_replace('-', '_', $key)),
+                default => 'HTTP_' . strtoupper(str_replace('-', '_', (string) $key)),
             };
             $result[$httpKey] = $value;
         }
@@ -187,6 +213,9 @@ class RequestBridge
      *
      * UploadedFile instances constructed here pass through FileBag unchanged
      * because FileBag::convertFileInformation returns them as-is.
+     *
+     * @param array<array-key, mixed> $files
+     * @return array<array-key, mixed>
      */
     protected static function transformFiles(array $files): array
     {
@@ -207,6 +236,9 @@ class RequestBridge
 
     /**
      * Transform nested file upload arrays (multi-file fields).
+     *
+     * @param array<string, mixed> $files
+     * @return array<array-key, mixed>
      */
     protected static function transformNestedFiles(array $files): array
     {
@@ -238,6 +270,9 @@ class RequestBridge
      *
      * A file input submitted without a file stays an array, so FileBag treats it as
      * no file, as it does for PHP's own uploads: null, or removed from a list.
+     *
+     * @param array<string, mixed> $spec
+     * @return array<string, mixed>|UploadedFile
      */
     protected static function transformFile(array $spec): UploadedFile|array
     {
@@ -260,6 +295,8 @@ class RequestBridge
      * Route matching trims trailing slashes itself, so the request keeps the
      * target it arrived with for anything that reads it, such as URL
      * signatures.
+     *
+     * @param array<string, mixed> $server
      */
     protected static function extractPathInfo(array $server): ?string
     {

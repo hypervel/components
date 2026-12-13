@@ -26,7 +26,7 @@ abstract class NamespacedTagSet extends TagSet
     /**
      * Get an array of tag identifiers for all of the tags in the set.
      *
-     * @return array<string>
+     * @return array<int, string>
      */
     public function tagIds(): array
     {

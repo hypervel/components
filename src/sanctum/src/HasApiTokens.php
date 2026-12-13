@@ -57,6 +57,8 @@ trait HasApiTokens
 
     /**
      * Instantiate the personal access token relationship.
+     *
+     * @return PersonalAccessTokenRelation<$this>
      */
     protected function newTokenRelation(): PersonalAccessTokenRelation
     {

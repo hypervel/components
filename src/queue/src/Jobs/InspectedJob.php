@@ -20,6 +20,7 @@ class InspectedJob
      * Create a new inspected job instance.
      *
      * @param null|string $name the display name of the job
+     * @param array<string, mixed> $payload
      */
     public function __construct(
         public readonly ?string $uuid,

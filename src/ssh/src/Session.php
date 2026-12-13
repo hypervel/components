@@ -47,6 +47,8 @@ class Session
 
     /**
      * Run a command on the session.
+     *
+     * @param array<string, bool|float|int|string> $env
      */
     public function run(
         string $command,

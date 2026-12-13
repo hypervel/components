@@ -310,6 +310,8 @@ class MemoizedTaggedCache extends TaggedCache
 
     /**
      * Handle dynamic calls into macros or pass missing methods to the tagged cache.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

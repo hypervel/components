@@ -6,6 +6,7 @@ use Hypervel\Foundation\MaintenanceModeManager;
 use Hypervel\Support\Facades\MaintenanceMode;
 use Hypervel\Tests\PHPStan\Fixtures\Managers\BoundExportManager;
 use Hypervel\Tests\PHPStan\Fixtures\Managers\CsvDriver;
+use Hypervel\Tests\PHPStan\Fixtures\Managers\EnumDefaultExportManager;
 use Hypervel\Tests\PHPStan\Fixtures\Managers\ExportManager;
 use Hypervel\Tests\PHPStan\Fixtures\Managers\ExtendedExportManager;
 use Hypervel\Tests\PHPStan\Fixtures\Managers\GenericManager;
@@ -21,12 +22,13 @@ use Hypervel\Tests\PHPStan\Fixtures\Managers\WrappingManager;
 
 use function PHPStan\Testing\assertType;
 
-function test(ExportManager $manager): void
+function test(ExportManager $manager, EnumDefaultExportManager $enumDefault): void
 {
     // A manager forwards calls to its default driver, typed from its creator method's declared return.
     // The driver's own static returns stay the driver's.
     assertType('string', $manager->export([]));
     assertType('Hypervel\Tests\PHPStan\Fixtures\Managers\CsvDriver', $manager->withHeader());
+    assertType('string', $enumDefault->export([]));
 
     // The manager's @method tag wins over the driver's signature.
     assertType('int', $manager->count());

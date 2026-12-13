@@ -6,6 +6,8 @@ namespace Hypervel\Horizon\Http\Controllers;
 
 use Hypervel\Horizon\Contracts\JobRepository;
 use Hypervel\Http\Request;
+use Hypervel\Support\Collection;
+use stdClass;
 
 use function json_decode;
 
@@ -22,6 +24,8 @@ class PendingJobsController extends Controller
 
     /**
      * Get all of the pending jobs.
+     *
+     * @return array{jobs: Collection<int, stdClass>, total: int}
      */
     public function index(Request $request): array
     {

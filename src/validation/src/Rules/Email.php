@@ -7,7 +7,6 @@ namespace Hypervel\Validation\Rules;
 use Hypervel\Contracts\Container\Transient;
 use Hypervel\Contracts\Validation\DataAwareRule;
 use Hypervel\Contracts\Validation\Rule;
-use Hypervel\Contracts\Validation\Validator as ValidatorContract;
 use Hypervel\Contracts\Validation\ValidatorAwareRule;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
@@ -15,9 +14,9 @@ use Hypervel\Support\Facades\Validator;
 use Hypervel\Support\Traits\Conditionable;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Validation\Rules\Concerns\ClonesCustomRules;
+use Hypervel\Validation\Validator as ValidationValidator;
 use InvalidArgumentException;
 
-use function array_filter;
 use function array_merge;
 use function implode;
 use function is_callable;
@@ -45,27 +44,33 @@ class Email implements Rule, DataAwareRule, ValidatorAwareRule, Transient
     /**
      * The validator performing the validation.
      */
-    protected ?ValidatorContract $validator = null;
+    protected ?ValidationValidator $validator = null;
 
     /**
      * The data under validation.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $data = [];
 
     /**
      * An array of custom rules that will be merged into the validation rules.
+     *
+     * @var list<mixed>
      */
     protected array $customRules = [];
 
     /**
      * The error message after validation, if any.
+     *
+     * @var list<string>
      */
     protected array $messages = [];
 
     /**
      * The callback that will generate the "default" version of the email rule.
      *
-     * @var null|array|callable|string
+     * @var null|callable|self
      */
     public static $defaultCallback;
 
@@ -191,6 +196,7 @@ class Email implements Rule, DataAwareRule, ValidatorAwareRule, Transient
     /**
      * Specify additional validation rules that should be merged with the default rules during validation.
      *
+     * @param array<int, mixed>|string $rules
      * @return $this
      */
     public function rules(array|string $rules): static
@@ -210,8 +216,8 @@ class Email implements Rule, DataAwareRule, ValidatorAwareRule, Transient
         $validator = Validator::make(
             $this->data,
             [$attribute => $this->buildValidationRules()],
-            $this->validator->customMessages, // @phpstan-ignore property.notFound (public property of the framework Validator)
-            $this->validator->customAttributes // @phpstan-ignore property.notFound (public property of the framework Validator)
+            $this->validator->customMessages,
+            $this->validator->customAttributes
         );
 
         if ($validator->fails()) {
@@ -225,6 +231,8 @@ class Email implements Rule, DataAwareRule, ValidatorAwareRule, Transient
 
     /**
      * Build the array of underlying validation rules based on the current state.
+     *
+     * @return list<mixed>
      */
     protected function buildValidationRules(): array
     {
@@ -260,7 +268,7 @@ class Email implements Rule, DataAwareRule, ValidatorAwareRule, Transient
             $rules = ['email'];
         }
 
-        return array_merge(array_filter($rules), $this->customRules); // @phpstan-ignore arrayFilter.same (defensive)
+        return array_merge($rules, $this->customRules);
     }
 
     /**
@@ -276,7 +284,7 @@ class Email implements Rule, DataAwareRule, ValidatorAwareRule, Transient
      *
      * @return $this
      */
-    public function setValidator(ValidatorContract $validator): static
+    public function setValidator(ValidationValidator $validator): static
     {
         $this->validator = $validator;
 

@@ -207,6 +207,8 @@ class BenchmarkCommand extends Command
 
     /**
      * Create a benchmark context with the given configuration.
+     *
+     * @param array{items: int, tags_per_item: int, heavy_tags: int} $config
      */
     protected function createContext(array $config, CacheContract $cacheManager): BenchmarkContext
     {

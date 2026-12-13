@@ -10,6 +10,7 @@ use Hypervel\Horizon\Jobs\MonitorTag;
 use Hypervel\Horizon\Jobs\StopMonitoringTag;
 use Hypervel\Http\Request;
 use Hypervel\Support\Collection;
+use stdClass;
 
 use function json_decode;
 
@@ -27,6 +28,8 @@ class MonitoringController extends Controller
 
     /**
      * Get all of the monitored tags and their job counts.
+     *
+     * @return Collection<int, array{tag: string, count: int}>
      */
     public function index(): Collection
     {
@@ -40,6 +43,8 @@ class MonitoringController extends Controller
 
     /**
      * Paginate the jobs for a given tag.
+     *
+     * @return array{jobs: Collection<int, stdClass>, total: int}
      */
     public function paginate(Request $request, string $tag): array
     {
@@ -57,6 +62,9 @@ class MonitoringController extends Controller
 
     /**
      * Get the jobs for the given IDs.
+     *
+     * @param array<int, string> $jobIds
+     * @return Collection<int, stdClass>
      */
     protected function getJobs(array $jobIds, int $startingAt = 0): Collection
     {

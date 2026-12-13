@@ -32,6 +32,9 @@ use function is_subclass_of;
 use function sprintf;
 use function var_export;
 
+/**
+ * @implements ArrayAccess<array-key, mixed>
+ */
 class Repository implements ArrayAccess, ConfigContract
 {
     use Macroable;
@@ -43,6 +46,8 @@ class Repository implements ArrayAccess, ConfigContract
 
     /**
      * Create a new configuration repository.
+     *
+     * @param array<array-key, mixed> $items
      */
     public function __construct(protected array $items = [])
     {
@@ -444,6 +449,8 @@ class Repository implements ArrayAccess, ConfigContract
 
     /**
      * Replace all configuration items without reporting a mutation.
+     *
+     * @param array<array-key, mixed> $items
      *
      * @internal
      */

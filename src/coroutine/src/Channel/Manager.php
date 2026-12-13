@@ -9,7 +9,7 @@ use Hypervel\Engine\Channel;
 class Manager
 {
     /**
-     * @var array<int, Channel>
+     * @var array<int, Channel<mixed>>
      */
     protected array $channels = [];
 
@@ -20,6 +20,8 @@ class Manager
 
     /**
      * Get a channel by ID, optionally initializing it if it doesn't exist.
+     *
+     * @return null|Channel<mixed>
      */
     public function get(int $id, bool $initialize = false): ?Channel
     {
@@ -36,6 +38,8 @@ class Manager
 
     /**
      * Create a new channel with the given capacity.
+     *
+     * @return Channel<mixed>
      */
     public function make(int $limit): Channel
     {
@@ -57,7 +61,7 @@ class Manager
     /**
      * Get all managed channels.
      *
-     * @return array<int, Channel>
+     * @return array<int, Channel<mixed>>
      */
     public function getChannels(): array
     {

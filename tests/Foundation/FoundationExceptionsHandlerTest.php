@@ -1866,6 +1866,30 @@ class FakeErrorViewFactory implements ViewFactory
     }
 
     /**
+     * Ignore conditional rendering.
+     */
+    public function renderWhen(bool $condition, string $view, Arrayable|array $data = [], array $mergeData = []): string
+    {
+        return '';
+    }
+
+    /**
+     * Ignore negated conditional rendering.
+     */
+    public function renderUnless(bool $condition, string $view, Arrayable|array $data = [], array $mergeData = []): string
+    {
+        return '';
+    }
+
+    /**
+     * Ignore loop rendering.
+     */
+    public function renderEach(string $view, array $data, string $iterator, string $empty = 'raw|'): string
+    {
+        return '';
+    }
+
+    /**
      * Ignore shared data.
      */
     public function share(array|string $key, mixed $value = null): mixed
@@ -1874,9 +1898,33 @@ class FakeErrorViewFactory implements ViewFactory
     }
 
     /**
+     * Return default shared data.
+     */
+    public function shared(string $key, mixed $default = null): mixed
+    {
+        return $default;
+    }
+
+    /**
+     * Return no shared data.
+     */
+    public function getShared(): array
+    {
+        return [];
+    }
+
+    /**
      * Ignore the view composer.
      */
     public function composer(array|string $views, Closure|string $callback): array
+    {
+        return [];
+    }
+
+    /**
+     * Ignore batch view composers.
+     */
+    public function composers(array $composers): array
     {
         return [];
     }
@@ -1890,9 +1938,31 @@ class FakeErrorViewFactory implements ViewFactory
     }
 
     /**
+     * Ignore added view locations.
+     */
+    public function addLocation(string $location): void
+    {
+    }
+
+    /**
+     * Ignore prepended view locations.
+     */
+    public function prependLocation(string $location): void
+    {
+    }
+
+    /**
      * Ignore the namespace hints.
      */
     public function addNamespace(string $namespace, array|string $hints): static
+    {
+        return $this;
+    }
+
+    /**
+     * Ignore prepended namespace hints.
+     */
+    public function prependNamespace(string $namespace, array|string $hints): static
     {
         return $this;
     }
@@ -1903,6 +1973,13 @@ class FakeErrorViewFactory implements ViewFactory
     public function replaceNamespace(string $namespace, array|string $hints): static
     {
         return $this;
+    }
+
+    /**
+     * Ignore registered view extensions.
+     */
+    public function addExtension(string $extension, string $engine, ?Closure $resolver = null): void
+    {
     }
 
     /**

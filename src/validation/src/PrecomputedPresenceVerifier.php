@@ -122,8 +122,6 @@ final class PrecomputedPresenceVerifier implements PresenceVerifierInterface
 
     /**
      * Count the distinct matching values in a collection.
-     *
-     * @param array<int|string, mixed> $values
      */
     public function getMultiCount(PresenceQuery $query, array $values): int
     {

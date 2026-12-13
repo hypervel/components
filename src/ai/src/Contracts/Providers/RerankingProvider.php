@@ -25,6 +25,8 @@ interface RerankingProvider extends Provider
 
     /**
      * Set the provider's reranking gateway.
+     *
+     * Changing a shared provider's gateway affects subsequent operations.
      */
     #[BootOrTestsOnly(whenShared: true)]
     public function useRerankingGateway(RerankingGateway $gateway): self;

@@ -64,11 +64,15 @@ class SlackMessage
 
     /**
      * The message's attachments.
+     *
+     * @var array<int, SlackAttachment>
      */
     public array $attachments = [];
 
     /**
      * Additional request options for the Guzzle HTTP client.
+     *
+     * @var array<string, mixed>
      */
     public array $http = [];
 
@@ -242,6 +246,7 @@ class SlackMessage
     /**
      * Set additional request options for the Guzzle HTTP client.
      *
+     * @param array<string, mixed> $options
      * @return $this
      */
     public function http(array $options): static

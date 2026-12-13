@@ -24,6 +24,8 @@ class StackTagSet extends TagSet
 
     /**
      * Create a new StackTagSet instance.
+     *
+     * @param array<int, string> $names
      */
     public function __construct(StackStore $store, array $names = [])
     {

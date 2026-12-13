@@ -46,6 +46,9 @@ use function round;
 use function serialize;
 use function unserialize;
 
+/**
+ * @phpstan-import-type BatchJobCounts from RedisBatchRepository
+ */
 class Batch implements Arrayable, JsonSerializable
 {
     /**
@@ -100,6 +103,8 @@ class Batch implements Arrayable, JsonSerializable
 
     /**
      * The outstanding retry IDs, loaded when first read.
+     *
+     * @var array<int, string>
      */
     public array $failedJobIds {
         &get {
@@ -113,6 +118,9 @@ class Batch implements Arrayable, JsonSerializable
 
     /**
      * Create a new batch instance.
+     *
+     * @param null|array<int, string> $failedJobIds
+     * @param array<string, mixed> $options
      */
     public function __construct(
         protected QueueFactory $queue,
@@ -176,6 +184,8 @@ class Batch implements Arrayable, JsonSerializable
 
     /**
      * Fill the snapshot while retaining any values already written by the caller.
+     *
+     * @param BatchJobCounts $counts
      */
     private function fillJobCounts(array $counts): void
     {
@@ -224,7 +234,7 @@ class Batch implements Arrayable, JsonSerializable
     /**
      * Add additional jobs to the batch.
      *
-     * @param array|Enumerable|object $jobs
+     * @param array<array-key, mixed>|Enumerable<array-key, mixed>|object $jobs
      */
     public function add(array|object $jobs): ?Batch
     {
@@ -382,6 +392,9 @@ class Batch implements Arrayable, JsonSerializable
      * Prepare chain occurrences before applying routing and outbox defaults.
      *
      * Enroll heads first so using a fresh head as another chain's tail preserves the caller's head.
+     *
+     * @param Collection<array-key, mixed> $jobs
+     * @return Collection<array-key, mixed>
      */
     protected function prepareChainOccurrences(Collection $jobs): Collection
     {
@@ -413,6 +426,9 @@ class Batch implements Arrayable, JsonSerializable
 
     /**
      * Prepare a chain that exists within the jobs being added.
+     *
+     * @param array<array-key, mixed> $chain
+     * @return Collection<array-key, mixed>
      */
     protected function prepareBatchedChain(array $chain): Collection
     {
@@ -839,6 +855,8 @@ class Batch implements Arrayable, JsonSerializable
 
     /**
      * Convert the batch to an array.
+     *
+     * @return array<string, mixed>
      */
     public function toArray(): array
     {
@@ -859,6 +877,8 @@ class Batch implements Arrayable, JsonSerializable
 
     /**
      * Get the JSON serializable representation of the object.
+     *
+     * @return array<string, mixed>
      */
     public function jsonSerialize(): array
     {

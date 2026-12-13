@@ -86,6 +86,8 @@ trait SoftDeletes
 
     /**
      * Destroy the models for the given IDs.
+     *
+     * @param array<int, mixed>|BaseCollection<array-key, mixed>|Collection<array-key, *>|int|string $ids
      */
     public static function forceDestroy(Collection|BaseCollection|array|int|string $ids): int
     {

@@ -126,6 +126,7 @@ class MetadataCodec
     /**
      * Normalize one transport field into its visible values.
      *
+     * @param array<array-key, mixed>|string $wireValues
      * @return list<string>
      */
     private static function normalizeWireValues(

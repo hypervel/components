@@ -278,6 +278,8 @@ class SessionManager extends Manager
 
     /**
      * Get the session configuration.
+     *
+     * @return array<string, mixed>
      */
     public function getSessionConfig(): array
     {
@@ -288,6 +290,7 @@ class SessionManager extends Manager
      * Determine whether the scheduler collects expired sessions for the configured driver.
      *
      * @internal
+     * @param array<string, mixed> $config
      */
     public static function usesScheduledGarbageCollection(array $config): bool
     {

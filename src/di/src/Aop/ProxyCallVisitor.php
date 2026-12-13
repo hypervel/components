@@ -36,7 +36,6 @@ use PhpParser\Node\Scalar\MagicConst\Line as MagicConstLine;
 use PhpParser\Node\Scalar\MagicConst\Method as MagicConstMethod;
 use PhpParser\Node\Scalar\MagicConst\Trait_ as MagicConstTrait;
 use PhpParser\Node\Scalar\String_;
-use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Expression;
@@ -802,7 +801,8 @@ class ProxyCallVisitor extends NodeVisitorAbstract
     /**
      * Find every named class-like and its namespace.
      *
-     * @return array<int, array{class: string, namespace: string, node: ClassLike, statements: array<int, Stmt>}>
+     * @param array<Node> $nodes
+     * @return array<int, array{class: string, namespace: string, node: ClassLike, statements: array<Node>}>
      */
     private function findNamedClassLikes(array $nodes): array
     {
@@ -836,7 +836,7 @@ class ProxyCallVisitor extends NodeVisitorAbstract
     /**
      * Collect function import aliases for the target namespace.
      *
-     * @param array<int, Stmt> $statements
+     * @param array<Node> $statements
      * @return array<string, string>
      */
     private function collectFunctionImports(array $statements): array

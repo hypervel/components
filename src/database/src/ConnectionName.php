@@ -6,6 +6,7 @@ namespace Hypervel\Database;
 
 use InvalidArgumentException;
 
+use function str_contains;
 use function str_ends_with;
 use function strlen;
 use function substr;
@@ -31,6 +32,11 @@ final readonly class ConnectionName
      */
     public static function parse(string $name): self
     {
+        // Most names are plain, and every suffix below contains this separator.
+        if (! str_contains($name, '::')) {
+            return new self($name, $name);
+        }
+
         foreach ([self::READ, self::WRITE] as $role) {
             $suffix = '::' . $role;
 

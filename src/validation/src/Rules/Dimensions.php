@@ -17,7 +17,7 @@ class Dimensions implements Stringable, Transient
     /**
      * Create a new dimensions rule instance.
      *
-     * @param array $constraints the constraints for the dimensions rule
+     * @param array<string, float|int|string> $constraints the constraints for the dimensions rule
      */
     public function __construct(
         protected array $constraints = []

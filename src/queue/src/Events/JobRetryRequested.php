@@ -13,6 +13,8 @@ class JobRetryRequested
 {
     /**
      * The decoded job payload.
+     *
+     * @var null|array<string, mixed>
      */
     protected ?array $payload = null;
 
@@ -26,6 +28,8 @@ class JobRetryRequested
 
     /**
      * Get the job payload.
+     *
+     * @return array<string, mixed>
      */
     public function payload(): array
     {

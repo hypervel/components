@@ -28,6 +28,8 @@ class BroadcastController extends Controller
      *
      * See: https://pusher.com/docs/channels/server_api/authenticating-users/#user-authentication.
      *
+     * @return array<string, mixed>
+     *
      * @throws AccessDeniedHttpException
      */
     public function authenticateUser(Request $request): array

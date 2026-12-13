@@ -12,6 +12,8 @@ use function is_object;
 
 /**
  * @template TValue
+ *
+ * @implements ArrayAccess<array-key, mixed>
  */
 class Optional implements ArrayAccess
 {
@@ -108,6 +110,8 @@ class Optional implements ArrayAccess
 
     /**
      * Dynamically pass a method to the underlying object.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

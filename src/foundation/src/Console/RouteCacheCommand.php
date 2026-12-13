@@ -107,6 +107,8 @@ class RouteCacheCommand extends Command
      *
      * This method only runs inside the isolated cache subprocess, so it is safe
      * to mutate the live route objects while compiling the payload.
+     *
+     * @return array<string, mixed>
      */
     protected function buildCachePayload(RouteCollection $routes): array
     {
@@ -122,6 +124,8 @@ class RouteCacheCommand extends Command
 
     /**
      * Get a fresh compiled routes payload from an isolated child process.
+     *
+     * @return array<string, mixed>
      */
     protected function getFreshCompiledRoutesFromSubprocess(): array
     {
@@ -205,6 +209,8 @@ class RouteCacheCommand extends Command
 
     /**
      * Build the route cache file.
+     *
+     * @param array<string, mixed> $compiled
      */
     protected function buildRouteCacheFile(array $compiled): string
     {

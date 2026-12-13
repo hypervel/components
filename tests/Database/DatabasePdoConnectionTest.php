@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Database\DatabasePdoConnectionTest;
 
+use Closure;
 use ErrorException;
 use Exception;
 use Hypervel\Contracts\Events\Dispatcher;
@@ -12,6 +13,7 @@ use Hypervel\Database\Connection;
 use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Database\DeadlockException;
 use Hypervel\Database\Events\QueryExecuted;
+use Hypervel\Database\Events\QueryFailed;
 use Hypervel\Database\Events\StatementPrepared;
 use Hypervel\Database\MariaDbConnection;
 use Hypervel\Database\MySqlConnection;
@@ -37,7 +39,9 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 use WeakReference;
 
+use function array_map;
 use function array_merge;
+use function array_shift;
 use function array_unique;
 use function array_values;
 use function count;
@@ -109,11 +113,12 @@ class DatabasePdoConnectionTest extends TestCase
         $this->assertSame(1, $configurator->applyCalls);
     }
 
-    public function testEveryOrdinaryConnectionStatementClosureSynchronizesItsPdo(): void
+    #[DataProvider('statementRunners')]
+    public function testEveryOrdinaryConnectionStatementClosureSynchronizesItsPdo(string $class): void
     {
         $configurator = new StatementPathSessionConfigurator;
         PdoConnection::configureSessionUsing($configurator);
-        $connection = new PdoConnection(
+        $connection = new $class(
             new PDO('sqlite::memory:'),
             ':memory:',
             '',
@@ -137,12 +142,13 @@ class DatabasePdoConnectionTest extends TestCase
         $this->assertSame(count($operations), $configurator->stateCalls);
     }
 
-    public function testPretendModeDoesNotResolveOrSynchronizePdo(): void
+    #[DataProvider('statementRunners')]
+    public function testPretendModeDoesNotResolveOrSynchronizePdo(string $class): void
     {
         $configurator = new StatementPathSessionConfigurator;
         PdoConnection::configureSessionUsing($configurator);
         $resolutions = 0;
-        $connection = new PdoConnection(
+        $connection = new $class(
             static function () use (&$resolutions): PDO {
                 ++$resolutions;
 
@@ -696,7 +702,7 @@ class DatabasePdoConnectionTest extends TestCase
             ->getMock();
         $boundValues = [];
 
-        $statement->expects($this->exactly(4))
+        $statement->expects($this->exactly(5))
             ->method('bindValue')
             ->willReturnCallback(function (string|int $parameter, mixed $value, int $type) use (&$boundValues): bool {
                 $boundValues[] = [$parameter, $value, $type];
@@ -710,6 +716,7 @@ class DatabasePdoConnectionTest extends TestCase
                 'string' => 'value',
                 'integer' => 42,
                 'resource' => $resource,
+                'null' => null,
             ]);
 
             $this->assertSame([
@@ -717,6 +724,7 @@ class DatabasePdoConnectionTest extends TestCase
                 ['string', 'value', PDO::PARAM_STR],
                 ['integer', 42, PDO::PARAM_INT],
                 ['resource', $resource, PDO::PARAM_LOB],
+                ['null', null, PDO::PARAM_STR],
             ], $boundValues);
         } finally {
             fclose($resource);
@@ -771,6 +779,174 @@ class DatabasePdoConnectionTest extends TestCase
         $this->assertSame('foo', $log[0]['query']);
         $this->assertEquals(['foo' => 'bar'], $log[0]['bindings']);
         $this->assertIsNumeric($log[0]['time']);
+    }
+
+    #[DataProvider('statementRunners')]
+    public function testEveryKindOfStatementRunsTheSameWithAndWithoutACallback(string $class): void
+    {
+        $pdo = new PDO('sqlite::memory:');
+        $pdo->exec('create table records (id integer primary key, value text)');
+        $pdo->exec("insert into records (id, value) values (1, 'first'), (2, 'second')");
+        $connection = new $class($pdo, ':memory:', '', ['name' => 'test', 'driver' => 'sqlite']);
+        $connection->setEventDispatcher($events = $this->app->make('events'));
+        $connection->enableQueryLog();
+        $executed = [];
+        $events->listen(QueryExecuted::class, function (QueryExecuted $event) use (&$executed): void {
+            $executed[] = [$event->sql, $event->bindings];
+        });
+        $pinned = [];
+        $connection->beforeExecuting(function (string $query, array $bindings, Connection $connection) use (&$pinned): void {
+            $pinned[] = [$query, $bindings, $connection->hasPinnedSession()];
+        });
+
+        $selected = $connection->select('select value from records where id = ?', [1]);
+        $read = iterator_to_array($connection->cursor('select value from records where id > ? order by id', [0]));
+        $inserted = $connection->statement('insert into records (id, value) values (?, ?)', [3, 'third']);
+        $changed = $connection->affectingStatement('update records set value = ? where id > ?', ['changed', 1]);
+
+        $this->assertEquals([(object) ['value' => 'first']], $selected);
+        $this->assertEquals([(object) ['value' => 'first'], (object) ['value' => 'second']], $read);
+        $this->assertTrue($inserted);
+        $this->assertSame(2, $changed);
+        $this->assertFalse($connection->hasPinnedSession());
+
+        $statements = [
+            ['select value from records where id = ?', [1]],
+            ['select value from records where id > ? order by id', [0]],
+            ['insert into records (id, value) values (?, ?)', [3, 'third']],
+            ['update records set value = ? where id > ?', ['changed', 1]],
+        ];
+        $this->assertSame($statements, $executed);
+        $this->assertSame(
+            $statements,
+            array_map(static fn (array $entry): array => [$entry['query'], $entry['bindings']], $connection->getQueryLog()),
+        );
+        $this->assertSame(
+            array_map(static fn (array $statement): array => [...$statement, true], $statements),
+            $pinned,
+        );
+    }
+
+    #[DataProvider('statementRunners')]
+    public function testAFailedStatementIsWrappedCountedAndReportedOnce(string $class): void
+    {
+        $failure = new PDOException('SQLSTATE[42S02]: Base table or view not found');
+        $connection = new $class(new PdoThatFailsToPrepare([$failure]), ':memory:', '', ['name' => 'test', 'driver' => 'sqlite']);
+        $connection->setEventDispatcher($events = $this->app->make('events'));
+        $connection->enableQueryLog();
+        $failed = [];
+        $events->listen(QueryFailed::class, function (QueryFailed $event) use (&$failed): void {
+            $failed[] = $event->exception;
+        });
+        $exception = null;
+
+        try {
+            $connection->select('select * from records where id = ?', [1]);
+        } catch (QueryException $exception) {
+        }
+
+        $this->assertInstanceOf(QueryException::class, $exception);
+        $this->assertSame($failure, $exception->getPrevious());
+        $this->assertSame('select * from records where id = ?', $exception->getSql());
+        $this->assertSame([1], $exception->getBindings());
+        $this->assertSame([$exception], $failed);
+        $this->assertSame(1, $connection->getErrorCount());
+        $this->assertSame([], $connection->getQueryLog());
+        $this->assertFalse($connection->hasPinnedSession());
+    }
+
+    #[DataProvider('statementRunners')]
+    public function testALostConnectionIsRetriedOnceForEveryKindOfStatement(string $class): void
+    {
+        $pdo = new PdoThatFailsToPrepare([]);
+        $pdo->exec('create table records (id integer primary key, value text)');
+        $connection = new $class($pdo, ':memory:', '', ['name' => 'test', 'driver' => 'sqlite']);
+        $connection->enableQueryLog();
+        $reconnects = 0;
+        $connection->setReconnector(function () use (&$reconnects): void {
+            ++$reconnects;
+        });
+
+        $statements = [
+            static fn (): array => $connection->select('select count(*) as total from records'),
+            static fn (): array => iterator_to_array($connection->cursor('select count(*) as total from records')),
+            static fn (): bool => $connection->statement("insert into records (id, value) values (1, 'first')"),
+            static fn (): int => $connection->affectingStatement("update records set value = 'changed'"),
+        ];
+        $results = [];
+
+        foreach ($statements as $statement) {
+            $pdo->failures = [new PDOException('server has gone away')];
+            $results[] = $statement();
+        }
+
+        $this->assertEquals([[(object) ['total' => 0]], [(object) ['total' => 0]], true, 1], $results);
+        $this->assertSame(4, $reconnects);
+        $this->assertSame(4, $connection->getErrorCount());
+        $this->assertCount(4, $connection->getQueryLog());
+    }
+
+    #[DataProvider('statementRunners')]
+    public function testACanceledStatementIsThrownAsItIs(string $class): void
+    {
+        $cancellation = new CanceledException('Operation canceled.');
+        $connection = new $class(new PdoThatFailsToPrepare([$cancellation]), ':memory:', '', ['name' => 'test', 'driver' => 'sqlite']);
+        $connection->setEventDispatcher($events = $this->app->make('events'));
+        $connection->enableQueryLog();
+        $connection->setReconnector(fn () => $this->fail('A canceled statement must not reconnect.'));
+        $events->listen(QueryFailed::class, fn () => $this->fail('A canceled statement must not be reported as failed.'));
+        $exception = null;
+
+        try {
+            $connection->select('select 1');
+        } catch (CanceledException $exception) {
+        }
+
+        $this->assertSame($cancellation, $exception);
+        $this->assertSame(0, $connection->getErrorCount());
+        $this->assertSame([], $connection->getQueryLog());
+    }
+
+    /**
+     * Supply a class that runs its statements without a callback, and one for each method that skips.
+     */
+    public static function statementRunners(): iterable
+    {
+        yield 'without a callback' => [PdoConnection::class];
+        yield 'through its own run()' => [ConnectionWithOwnRun::class];
+        yield 'through its own runQueryCallback()' => [ConnectionWithOwnRunQueryCallback::class];
+    }
+
+    #[TestWith([ConnectionWithOwnRun::class])]
+    #[TestWith([ConnectionWithOwnRunQueryCallback::class])]
+    public function testAConnectionClassWithItsOwnRunOrCallbackHasItCalledForEveryStatement(string $class): void
+    {
+        $connection = new $class(new PDO('sqlite::memory:'), ':memory:', '', ['name' => 'test', 'driver' => 'sqlite']);
+
+        $connection->select('select 1');
+        iterator_to_array($connection->cursor('select 1'));
+        $connection->statement('create table records (id integer primary key)');
+        $connection->affectingStatement('insert into records (id) values (1)');
+
+        $this->assertSame(4, $connection->calls);
+    }
+
+    public function testReadsWithoutAReadHandleGoThroughGetPdo(): void
+    {
+        $connection = new class(new PDO('sqlite::memory:'), ':memory:', '', ['name' => 'test', 'driver' => 'sqlite']) extends PdoConnection {
+            public int $writeHandles = 0;
+
+            public function getPdo(): PDO
+            {
+                ++$this->writeHandles;
+
+                return parent::getPdo();
+            }
+        };
+
+        $connection->select('select 1');
+
+        $this->assertSame(1, $connection->writeHandles);
     }
 
     public function testSwapPDOWithOpenTransactionResetsTransactionLevel(): void
@@ -1904,6 +2080,52 @@ class PDOStub extends PDO
 {
     public function __construct()
     {
+    }
+}
+
+class PdoThatFailsToPrepare extends PDO
+{
+    /**
+     * Create an in-memory database whose first statements fail, one for each given failure.
+     *
+     * @param list<Throwable> $failures
+     */
+    public function __construct(public array $failures)
+    {
+        parent::__construct('sqlite::memory:');
+    }
+
+    public function prepare(string $query, array $options = []): PDOStatement|false
+    {
+        if ($this->failures !== []) {
+            throw array_shift($this->failures);
+        }
+
+        return parent::prepare($query, $options);
+    }
+}
+
+class ConnectionWithOwnRun extends PdoConnection
+{
+    public int $calls = 0;
+
+    protected function run(string $query, array $bindings, Closure $callback): mixed
+    {
+        ++$this->calls;
+
+        return parent::run($query, $bindings, $callback);
+    }
+}
+
+class ConnectionWithOwnRunQueryCallback extends PdoConnection
+{
+    public int $calls = 0;
+
+    protected function runQueryCallback(string $query, array $bindings, Closure $callback): mixed
+    {
+        ++$this->calls;
+
+        return parent::runQueryCallback($query, $bindings, $callback);
     }
 }
 

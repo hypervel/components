@@ -18,6 +18,8 @@ class RequestSharedData
 
     /**
      * Get the shared data for the current request.
+     *
+     * @return array<string, mixed>
      */
     public static function all(): array
     {
@@ -26,6 +28,8 @@ class RequestSharedData
 
     /**
      * Run a callback with additional request-scoped shared data.
+     *
+     * @param array<string, mixed> $data
      */
     public static function scope(array $data, Closure $callback): mixed
     {

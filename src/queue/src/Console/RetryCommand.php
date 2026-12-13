@@ -119,6 +119,8 @@ class RetryCommand extends Command
 
     /**
      * Get the job IDs to be retried.
+     *
+     * @return list<int|string>
      */
     protected function getJobIds(): array
     {
@@ -148,6 +150,8 @@ class RetryCommand extends Command
 
     /**
      * Get the job IDs by queue, if applicable.
+     *
+     * @return list<int|string>
      */
     protected function getJobIdsByQueue(string $queue): array
     {
@@ -165,6 +169,9 @@ class RetryCommand extends Command
 
     /**
      * Get the job IDs ranges, if applicable.
+     *
+     * @param array<int, string> $ranges
+     * @return list<int|string>
      */
     protected function getJobIdsByRanges(array $ranges): array
     {
@@ -258,6 +265,8 @@ class RetryCommand extends Command
 
     /**
      * Get the queueable options from the job.
+     *
+     * @return array<string, mixed>
      */
     protected function getQueueableOptions(Queue $queue, stdClass $job): array
     {
@@ -296,6 +305,7 @@ class RetryCommand extends Command
     /**
      * Get the job instance from the given payload.
      *
+     * @param array<string, mixed> $payload
      * @throws RuntimeException
      */
     protected function getInstanceFromPayload(array $payload): mixed

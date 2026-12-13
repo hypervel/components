@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Inertia;
 
+/**
+ * @phpstan-require-implements Deferrable
+ */
 trait DefersProps
 {
     /**

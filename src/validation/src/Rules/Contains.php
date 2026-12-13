@@ -11,6 +11,7 @@ use Hypervel\Validation\Rules\Concerns\FormatsMembershipRule;
 use UnitEnum;
 
 use function array_map;
+use function array_values;
 use function func_get_args;
 use function Hypervel\Support\enum_value;
 use function is_array;
@@ -21,11 +22,15 @@ class Contains implements ParameterizedRule
 
     /**
      * The values that should be contained in the attribute.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $values;
 
     /**
      * Create a new contains rule instance.
+     *
+     * @param array<array-key, mixed>|Arrayable<array<array-key, mixed>>|string|UnitEnum $values
      */
     public function __construct(array|Arrayable|UnitEnum|string $values)
     {
@@ -43,7 +48,7 @@ class Contains implements ParameterizedRule
     {
         return ['contains', ...array_map(
             static fn (mixed $value): ?string => Membership::normalize(enum_value($value)),
-            $this->values,
+            array_values($this->values),
         )];
     }
 }

@@ -29,6 +29,8 @@ interface EmbeddingProvider extends Provider
 
     /**
      * Set the provider's embedding gateway.
+     *
+     * Changing a shared provider's gateway affects subsequent operations.
      */
     #[BootOrTestsOnly(whenShared: true)]
     public function useEmbeddingGateway(EmbeddingGateway $gateway): self;

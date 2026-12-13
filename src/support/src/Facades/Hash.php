@@ -39,6 +39,8 @@ class Hash extends Facade
     /**
      * Handle dynamic, static calls to the hasher.
      *
+     * @param array<array-key, mixed> $args
+     *
      * @throws RuntimeException
      */
     public static function __callStatic(string $method, #[SensitiveParameter] array $args): mixed

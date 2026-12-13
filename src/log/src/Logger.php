@@ -68,6 +68,8 @@ class Logger implements LoggerInterface
 
     /**
      * Log an emergency message to the logs.
+     *
+     * @param array<array-key, mixed>|Arrayable|Jsonable|string|Stringable $message
      */
     public function emergency(Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
@@ -76,6 +78,8 @@ class Logger implements LoggerInterface
 
     /**
      * Log an alert message to the logs.
+     *
+     * @param array<array-key, mixed>|Arrayable|Jsonable|string|Stringable $message
      */
     public function alert(Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
@@ -84,6 +88,8 @@ class Logger implements LoggerInterface
 
     /**
      * Log a critical message to the logs.
+     *
+     * @param array<array-key, mixed>|Arrayable|Jsonable|string|Stringable $message
      */
     public function critical(Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
@@ -92,6 +98,8 @@ class Logger implements LoggerInterface
 
     /**
      * Log an error message to the logs.
+     *
+     * @param array<array-key, mixed>|Arrayable|Jsonable|string|Stringable $message
      */
     public function error(Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
@@ -100,6 +108,8 @@ class Logger implements LoggerInterface
 
     /**
      * Log a warning message to the logs.
+     *
+     * @param array<array-key, mixed>|Arrayable|Jsonable|string|Stringable $message
      */
     public function warning(Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
@@ -108,6 +118,8 @@ class Logger implements LoggerInterface
 
     /**
      * Log a notice to the logs.
+     *
+     * @param array<array-key, mixed>|Arrayable|Jsonable|string|Stringable $message
      */
     public function notice(Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
@@ -116,6 +128,8 @@ class Logger implements LoggerInterface
 
     /**
      * Log an informational message to the logs.
+     *
+     * @param array<array-key, mixed>|Arrayable|Jsonable|string|Stringable $message
      */
     public function info(Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
@@ -124,6 +138,8 @@ class Logger implements LoggerInterface
 
     /**
      * Log a debug message to the logs.
+     *
+     * @param array<array-key, mixed>|Arrayable|Jsonable|string|Stringable $message
      */
     public function debug(Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
@@ -134,6 +150,7 @@ class Logger implements LoggerInterface
      * Log a message to the logs.
      *
      * @param string $level
+     * @param array<array-key, mixed>|Arrayable|Jsonable|string|Stringable $message
      */
     public function log($level, Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
@@ -142,6 +159,9 @@ class Logger implements LoggerInterface
 
     /**
      * Dynamically pass log calls into the writer.
+     *
+     * @param array<array-key, mixed>|Arrayable|Jsonable|string|Stringable $message
+     * @param array<array-key, mixed> $context
      */
     public function write(string $level, Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
@@ -150,6 +170,9 @@ class Logger implements LoggerInterface
 
     /**
      * Write a message to the log.
+     *
+     * @param array<array-key, mixed>|Arrayable|Jsonable|string|Stringable $message
+     * @param array<array-key, mixed> $context
      */
     protected function writeLog(string $level, Arrayable|Jsonable|Stringable|array|string $message, array $context): void
     {
@@ -205,6 +228,7 @@ class Logger implements LoggerInterface
     /**
      * Add context to all future logs.
      *
+     * @param array<array-key, mixed> $context
      * @return $this
      */
     public function withContext(array $context = []): self
@@ -218,7 +242,7 @@ class Logger implements LoggerInterface
     /**
      * Flush the log context on all currently resolved channels.
      *
-     * @param null|string[] $keys
+     * @param null|array<int, int|string> $keys
      * @return $this
      */
     public function withoutContext(?array $keys = null): self
@@ -237,7 +261,7 @@ class Logger implements LoggerInterface
     /**
      * Get the existing context array.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function getContext(): array
     {
@@ -276,6 +300,8 @@ class Logger implements LoggerInterface
 
     /**
      * Fire a log event.
+     *
+     * @param array<array-key, mixed> $context
      */
     protected function fireLogEvent(string $level, string $message, array $context = []): void
     {
@@ -299,6 +325,8 @@ class Logger implements LoggerInterface
 
     /**
      * Format the parameters for the logger.
+     *
+     * @param array<array-key, mixed>|Arrayable|Jsonable|string|Stringable $message
      */
     protected function formatMessage(Arrayable|Jsonable|Stringable|array|string $message): string
     {
@@ -340,6 +368,8 @@ class Logger implements LoggerInterface
 
     /**
      * Dynamically proxy method calls to the underlying logger.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

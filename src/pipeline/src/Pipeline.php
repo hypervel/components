@@ -45,6 +45,8 @@ class Pipeline implements PipelineContract, Transient
 
     /**
      * The array of class pipes.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $pipes = [];
 
@@ -261,6 +263,8 @@ class Pipeline implements PipelineContract, Transient
 
     /**
      * Parse full pipe string to get name and parameters.
+     *
+     * @return array{string, list<string>}
      */
     protected function parsePipeString(string $pipe): array
     {
@@ -277,6 +281,8 @@ class Pipeline implements PipelineContract, Transient
 
     /**
      * Get the array of configured pipes.
+     *
+     * @return array<array-key, mixed>
      */
     protected function pipes(): array
     {

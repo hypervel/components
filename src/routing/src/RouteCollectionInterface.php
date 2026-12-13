@@ -14,11 +14,11 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * @phpstan-type CompiledRouteAttributes array{
  *     methods: array<array-key, string>,
  *     uri: string,
- *     action: array<string, mixed>,
+ *     action: array<array-key, mixed>,
  *     fallback: bool,
  *     defaults: array<string, mixed>,
  *     wheres: array<string, string>,
- *     bindingFields: array<string, string>,
+ *     bindingFields: array<string, ?string>,
  *     lockSeconds?: ?int,
  *     waitSeconds?: ?int,
  *     readOnlySession: bool,

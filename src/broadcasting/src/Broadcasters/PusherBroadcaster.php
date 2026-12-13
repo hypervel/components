@@ -40,6 +40,8 @@ class PusherBroadcaster extends Broadcaster
      *
      * See: https://pusher.com/docs/channels/library_auth_reference/auth-signatures/#user-authentication
      * See: https://pusher.com/docs/channels/server_api/authenticating-users/#response
+     *
+     * @return null|array<string, mixed>
      */
     public function resolveAuthenticatedUser(Request $request): ?array
     {

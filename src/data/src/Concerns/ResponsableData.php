@@ -7,6 +7,8 @@ namespace Hypervel\Data\Concerns;
 use Hypervel\Container\Container;
 use Hypervel\Data\Contracts\BaseData;
 use Hypervel\Data\Contracts\BaseDataCollectable;
+use Hypervel\Data\Contracts\ResponsableData as ResponsableDataContract;
+use Hypervel\Data\Contracts\WrappableData as WrappableDataContract;
 use Hypervel\Data\CursorPaginatedDataCollection;
 use Hypervel\Data\DataCollection;
 use Hypervel\Data\Http\RequestQueryStringPartialsResolver;
@@ -22,6 +24,10 @@ use Hypervel\Support\Collection;
 
 use function iterator_to_array;
 
+/**
+ * @phpstan-require-implements ResponsableDataContract
+ * @phpstan-require-implements WrappableDataContract
+ */
 trait ResponsableData
 {
     /**

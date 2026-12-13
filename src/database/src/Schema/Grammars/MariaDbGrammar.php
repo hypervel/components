@@ -42,6 +42,8 @@ class MariaDbGrammar extends MySqlGrammar
 
     /**
      * Create the column definition for a uuid type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeUuid(Fluent $column): string
     {
@@ -50,6 +52,8 @@ class MariaDbGrammar extends MySqlGrammar
 
     /**
      * Create the column definition for a spatial Geometry type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeGeometry(Fluent $column): string
     {
@@ -68,6 +72,8 @@ class MariaDbGrammar extends MySqlGrammar
 
     /**
      * Compile a vector index key command.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileVectorIndex(Blueprint $blueprint, Fluent $command): string
     {
@@ -84,6 +90,8 @@ class MariaDbGrammar extends MySqlGrammar
 
     /**
      * Compile a drop vector index command.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileDropVectorIndex(Blueprint $blueprint, Fluent $command): string
     {

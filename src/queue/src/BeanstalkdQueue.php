@@ -333,6 +333,8 @@ class BeanstalkdQueue extends Queue
 
     /**
      * Prepare bulk payloads with the same hook destination as individual pushes.
+     *
+     * @param array<int, object|string> $jobs
      */
     protected function prepareBatchJobs(array $jobs, mixed $data, ?string $queue): array
     {

@@ -378,6 +378,8 @@ class SwooleTableSharedState implements SharedState
 
     /**
      * Insert a row, returning false for a duplicate or null when the table is full.
+     *
+     * @param array<string, mixed> $values
      */
     protected function addRow(Table $table, string $key, array $values): ?bool
     {

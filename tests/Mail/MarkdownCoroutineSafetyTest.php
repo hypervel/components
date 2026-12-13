@@ -10,6 +10,8 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Contracts\Mail\Factory as MailFactory;
 use Hypervel\Contracts\Support\Arrayable;
+use Hypervel\Contracts\Support\Htmlable;
+use Hypervel\Contracts\Support\MessageProvider;
 use Hypervel\Contracts\View\Factory as ViewFactoryContract;
 use Hypervel\Contracts\View\View as ViewContract;
 use Hypervel\Events\Dispatcher;
@@ -339,12 +341,42 @@ class MarkdownTestViewFactory implements ViewFactoryContract
         return $this->make($views[0], $data, $mergeData);
     }
 
+    public function renderWhen(bool $condition, string $view, Arrayable|array $data = [], array $mergeData = []): string
+    {
+        return $condition ? $this->make($view, $data, $mergeData)->render() : '';
+    }
+
+    public function renderUnless(bool $condition, string $view, Arrayable|array $data = [], array $mergeData = []): string
+    {
+        return $this->renderWhen(! $condition, $view, $data, $mergeData);
+    }
+
+    public function renderEach(string $view, array $data, string $iterator, string $empty = 'raw|'): string
+    {
+        return '';
+    }
+
     public function share(array|string $key, mixed $value = null): mixed
     {
         return null;
     }
 
+    public function shared(string $key, mixed $default = null): mixed
+    {
+        return $default;
+    }
+
+    public function getShared(): array
+    {
+        return [];
+    }
+
     public function composer(array|string $views, Closure|string $callback): array
+    {
+        return [];
+    }
+
+    public function composers(array $composers): array
     {
         return [];
     }
@@ -354,7 +386,20 @@ class MarkdownTestViewFactory implements ViewFactoryContract
         return [];
     }
 
+    public function addLocation(string $location): void
+    {
+    }
+
+    public function prependLocation(string $location): void
+    {
+    }
+
     public function addNamespace(string $namespace, string|array $hints): static
+    {
+        return $this;
+    }
+
+    public function prependNamespace(string $namespace, string|array $hints): static
     {
         return $this;
     }
@@ -362,6 +407,10 @@ class MarkdownTestViewFactory implements ViewFactoryContract
     public function replaceNamespace(string $namespace, string|array $hints): static
     {
         return $this;
+    }
+
+    public function addExtension(string $extension, string $engine, ?Closure $resolver = null): void
+    {
     }
 
     public function flushFinderCache(): void
@@ -438,6 +487,31 @@ class MarkdownTestView implements ViewContract
         return $this;
     }
 
+    public function withErrors(MessageProvider|array|string $provider, string $bag = 'default'): static
+    {
+        return $this;
+    }
+
+    public function fragment(string $fragment): HtmlString
+    {
+        return new HtmlString('');
+    }
+
+    public function fragments(?array $fragments = null): string
+    {
+        return '';
+    }
+
+    public function fragmentIf(bool $boolean, string $fragment): string|Htmlable
+    {
+        return $boolean ? $this->fragment($fragment) : $this->render();
+    }
+
+    public function fragmentsIf(bool $boolean, ?array $fragments = null): string
+    {
+        return $boolean ? $this->fragments($fragments) : $this->render();
+    }
+
     public function getData(): array
     {
         return [];
@@ -454,6 +528,16 @@ class MarkdownTestView implements ViewContract
     public function getPath(): string
     {
         return __FILE__;
+    }
+
+    public function toHtml(): string
+    {
+        return $this->render();
+    }
+
+    public function __toString(): string
+    {
+        return $this->render();
     }
 }
 

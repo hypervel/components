@@ -44,7 +44,7 @@ trait HasFactory
             return static::$factory::new();
         }
 
-        return static::getUseFactoryAttribute() ?? null;
+        return static::getUseFactoryAttribute();
     }
 
     /**

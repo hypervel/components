@@ -28,26 +28,36 @@ interface JobRepository
 
     /**
      * Get a chunk of recent jobs.
+     *
+     * @return Collection<int, stdClass>
      */
     public function getRecent(?int $afterIndex = null): Collection;
 
     /**
      * Get a chunk of failed jobs.
+     *
+     * @return Collection<int, stdClass>
      */
     public function getFailed(?int $afterIndex = null): Collection;
 
     /**
      * Get a chunk of pending jobs.
+     *
+     * @return Collection<int, stdClass>
      */
     public function getPending(?int $afterIndex = null): Collection;
 
     /**
      * Get a chunk of completed jobs.
+     *
+     * @return Collection<int, stdClass>
      */
     public function getCompleted(?int $afterIndex = null): Collection;
 
     /**
      * Get a chunk of silenced jobs.
+     *
+     * @return Collection<int, stdClass>
      */
     public function getSilenced(?int $afterIndex = null): Collection;
 
@@ -83,6 +93,9 @@ interface JobRepository
 
     /**
      * Retrieve the jobs with the given IDs.
+     *
+     * @param array<int, string> $ids
+     * @return Collection<int, stdClass>
      */
     public function getJobs(array $ids, int $indexFrom = 0): Collection;
 
@@ -108,6 +121,8 @@ interface JobRepository
 
     /**
      * Mark the given jobs as released / pending.
+     *
+     * @param Collection<array-key, JobPayload> $payloads
      */
     public function migrated(string $connection, string $queue, Collection $payloads): void;
 
@@ -118,6 +133,8 @@ interface JobRepository
 
     /**
      * Delete the given monitored jobs by IDs.
+     *
+     * @param array<int, string> $ids
      */
     public function deleteMonitored(array $ids): void;
 

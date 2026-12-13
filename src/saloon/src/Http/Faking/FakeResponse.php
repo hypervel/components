@@ -71,8 +71,6 @@ class FakeResponse implements FakeResponseContract
 
     /**
      * Get the response headers.
-     *
-     * @return array<string, mixed>
      */
     public function headers(): array
     {

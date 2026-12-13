@@ -10,6 +10,7 @@ use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Traits\Macroable;
 use PHPUnit\Framework\Assert as PHPUnit;
+use Throwable;
 
 use function count;
 use function is_array;
@@ -33,7 +34,7 @@ class Factory
     /**
      * All of the recorded processes.
      *
-     * @var array<int, array>
+     * @var list<array{PendingProcess, ProcessResultContract}>
      */
     protected array $recorded = [];
 
@@ -51,6 +52,9 @@ class Factory
 
     /**
      * Create a new fake process response for testing purposes.
+     *
+     * @param array<int, string>|string $output
+     * @param array<int, string>|string $errorOutput
      */
     public function result(array|string $output = '', array|string $errorOutput = '', int $exitCode = 0): FakeProcessResult
     {
@@ -72,7 +76,7 @@ class Factory
     /**
      * Begin describing a fake process sequence.
      *
-     * @param array<int, array|FakeProcessDescription|ProcessResultContract|string> $processes
+     * @param array<int, array<int, string>|FakeProcessDescription|ProcessResultContract|string> $processes
      */
     public function sequence(array $processes = []): FakeProcessSequence
     {
@@ -84,6 +88,7 @@ class Factory
      *
      * Fake handlers and recordings persist on the container-resolved factory for the worker lifetime and affect later calls.
      *
+     * @param null|array<array-key, array<int, string>|Closure|FakeProcessDescription|FakeProcessSequence|int|ProcessResultContract|string|Throwable>|Closure $callback
      * @return $this
      */
     #[TestsOnly(whenShared: true)]
@@ -307,6 +312,8 @@ class Factory
 
     /**
      * Start defining a series of piped processes.
+     *
+     * @param array<int, array<array-key, string>|string>|callable $callback
      */
     public function pipe(array|callable $callback, ?callable $output = null): ProcessResultContract
     {
@@ -343,6 +350,8 @@ class Factory
 
     /**
      * Dynamically proxy methods to a new pending process instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

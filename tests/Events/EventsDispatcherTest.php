@@ -749,6 +749,19 @@ class EventsDispatcherTest extends TestCase
         $this->assertFalse($d->hasListeners('ns.event'));
     }
 
+    public function testHasListenersAsksADispatcherClassWithItsOwnWildcardCheck(): void
+    {
+        $d = new class extends Dispatcher {
+            public function hasWildcardListeners(string $eventName): bool
+            {
+                return $eventName === 'ns.event';
+            }
+        };
+
+        $this->assertTrue($d->hasListeners('ns.event'));
+        $this->assertFalse($d->hasListeners('ns.other'));
+    }
+
     public function testHasListenersChecksEachEventNameIndependently(): void
     {
         $d = new Dispatcher;
@@ -1124,6 +1137,35 @@ class EventsDispatcherTest extends TestCase
         $d->dispatch('myEvent', 'somePayload');
 
         unset($_SERVER['__event.test']);
+    }
+
+    public function testIgnoresAnEventThatNothingCanReceive(): void
+    {
+        $events = new Dispatcher;
+        $events->listen('bar', function () {});
+        $events->observe('baz', function () {});
+        $events->listen('heard.*', function () {});
+        $events->observe('watched.*', function () {});
+        $events->listen(SomeEventInterface::class, function () {});
+
+        $this->assertTrue($events->ignores('foo'));
+        $this->assertTrue($events->ignores(TestEvent::class));
+        $this->assertFalse($events->ignores('bar'));
+        $this->assertFalse($events->ignores('baz'));
+        $this->assertFalse($events->ignores('heard.once'));
+        $this->assertFalse($events->ignores('watched.once'));
+        $this->assertFalse($events->ignores(AnotherEvent::class));
+        $this->assertTrue($events->defer(fn () => $events->ignores('foo'), ['bar']));
+        $this->assertFalse($events->defer(fn () => $events->ignores('foo')));
+        $this->assertFalse((new PreparationCountingDispatcher)->ignores('foo'));
+    }
+
+    public function testIgnoresNoEventWhileACatchAllListenerIsRegistered(): void
+    {
+        $events = new Dispatcher;
+        $events->listen('*', function () {});
+
+        $this->assertFalse($events->ignores('foo'));
     }
 
     public function testObserverDoesNotCountAsListener(): void

@@ -26,6 +26,8 @@ class ArrayTransport implements Stringable, TransportInterface
 
     /**
      * Retrieve the collection of messages.
+     *
+     * @return Collection<int, SentMessage>
      */
     public function messages(): Collection
     {
@@ -34,6 +36,8 @@ class ArrayTransport implements Stringable, TransportInterface
 
     /**
      * Clear all of the messages from the local collection.
+     *
+     * @return Collection<int, SentMessage>
      */
     public function flush(): Collection
     {

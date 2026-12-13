@@ -91,6 +91,8 @@ class Manager
 
     /**
      * Get a fluent query builder instance.
+     *
+     * @param Builder|Closure|EloquentBuilder<*>|Expression|Relation<*, *, *>|string|UnitEnum $table
      */
     public static function table(Closure|Builder|EloquentBuilder|Relation|Expression|UnitEnum|string $table, ?string $as = null, ?string $connection = null): Builder
     {
@@ -115,6 +117,8 @@ class Manager
 
     /**
      * Register a connection with the manager.
+     *
+     * @param array<string, mixed> $config
      */
     public function addConnection(array $config, string $name = 'default'): void
     {
@@ -178,6 +182,8 @@ class Manager
 
     /**
      * Dynamically pass methods to the default connection.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public static function __callStatic(string $method, array $parameters): mixed
     {

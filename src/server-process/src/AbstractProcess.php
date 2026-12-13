@@ -162,6 +162,8 @@ abstract class AbstractProcess implements ProcessInterface
 
     /**
      * Listen for data from worker/task processes via IPC pipe.
+     *
+     * @param Channel<*> $quit
      */
     protected function listen(Channel $quit): void
     {

@@ -321,6 +321,8 @@ trait ConfiguresPrompts
      * @param mixed $field
      * @param mixed $value
      * @param mixed $rules
+     * @param array<array-key, array<string, array<string, string>|string>|string> $messages
+     * @param array<array-key, string> $attributes
      * @return Validator
      */
     protected function getPromptValidatorInstance($field, $value, $rules, array $messages = [], array $attributes = [])
@@ -437,10 +439,10 @@ trait ConfiguresPrompts
      * Multi-select fallback.
      *
      * @param string $label
-     * @param array $options
-     * @param array $default
+     * @param array<array-key, string> $options
+     * @param array<array-key, int|string> $default
      * @param bool|string $required
-     * @return array
+     * @return array<int, int|string>
      */
     private function multiselectFallback($label, $options, $default = [], $required = false)
     {

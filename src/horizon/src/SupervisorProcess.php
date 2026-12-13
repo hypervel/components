@@ -28,6 +28,8 @@ class SupervisorProcess extends WorkerProcess
 
     /**
      * The exit codes on which supervisor should be marked as dead.
+     *
+     * @var array<int, int>
      */
     public array $dontRestartOn = [
         0,

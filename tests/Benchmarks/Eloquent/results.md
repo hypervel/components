@@ -1,0 +1,775 @@
+# Eloquent measurements
+
+Seven changes are measured here: one serialization pass per collection, a shorter per-row loop when the rows of a query are hydrated, relation keys gathered in one loop, `belongsTo` keys deduplicated as they are gathered, a serialization plan per model class, collections that convert their models together, and the pass handed to the relation step.
+
+## Serialization pass
+
+Converting a collection through one serialization pass makes a page of 100 models with a shared relation 67% faster to turn into an array, and raises the public chirps workload from 481 to 593 requests per second. A model converted on its own is no slower.
+
+### What changed
+
+- `Eloquent\Collection::toArray()` and `jsonSerialize()`, and `ResourceCollection::toArray()`, run inside a `SerializationPass`.
+- Inside a pass, the checks behind the stored-date shortcut are made once, and each connection's date format is read once, where every model made them before.
+- A related model that several parents share is converted once per pass.
+- `Model::toArray()` no longer creates a closure per model for its recursion guard.
+
+### Method
+
+Measured December 10, 2026, on an idle Linux x86-64 machine with six logical processors reporting Intel Core i7-7700 at 3.60 GHz.
+
+- Before: components `3c31d6788`.
+- After: the same code with the changes above.
+- Both worktrees had independent installs with equal dependency versions.
+
+#### Micro
+
+PHP 8.4.28, CLI OPcache enabled, JIT disabled, each process pinned to one core. Each figure is the median of seven processes per revision, alternating which revision ran first. Each process took seven 200 ms samples per scenario and reported their median. Ranges are the lowest and highest process medians.
+
+#### Request level
+
+The chirps workload of the public framework benchmark, run with its own runner (`k6/run-ci.py`): 40 clients, 80% page requests (`Chirp::with('author')->orderByDesc('id')->paginate(50)` as JSON) and 20% single chirps, on MySQL 8.4. The application has one CPU and two workers, and PHP runs with `opcache.jit=function`. Each run is three trials of a 60-second capacity phase and a 60-second phase at a fixed 50 requests per second. Both images were built from the same application, each with the framework packages of its revision.
+
+### Results
+
+#### Micro
+
+Microseconds per conversion. Bytes are the peak heap one conversion adds.
+
+| Scenario | Before | After | Change | Range before / after | Bytes before → after |
+| --- | ---: | ---: | ---: | --- | --- |
+| `collection-to-array-15` | 182.2 | 109.6 | −39.9% | 176.7–188.1 / 104.6–112.5 | 17,744 → 16,144 |
+| `collection-to-array-100` | 1,183.2 | 388.8 | −67.1% | 1,165.8–1,218.1 / 379.6–394.6 | 105,184 → 62,104 |
+| `collection-to-array-plain-100` | 437.5 | 267.5 | −38.8% | 429.4–450.7 / 262.7–271.0 | 55,624 → 56,208 |
+| `collection-to-array-unshared-100` | 1,203.7 | 844.5 | −29.8% | 1,161.5–1,254.9 / 836.4–877.7 | 105,184 → 113,576 |
+| `collection-to-array-nested` | 996.2 | 646.1 | −35.1% | 974.8–1,047.1 / 619.9–661.7 | 113,696 → 114,296 |
+| `collection-to-array-empty-children-100` | 622.3 | 441.2 | −29.1% | 614.5–643.0 / 436.1–454.0 | 77,968 → 78,552 |
+| `resource-collection-100` | 1,440.0 | 595.4 | −58.7% | 1,421.8–1,483.2 / 588.9–605.6 | 140,432 → 96,512 |
+| `collection-json-15` | 187.4 | 113.5 | −39.5% | 181.3–193.3 / 110.9–116.7 | 19,152 → 16,712 |
+| `collection-json-100` | 1,230.4 | 439.1 | −64.3% | 1,219.4–1,264.9 / 430.4–442.1 | 128,928 → 85,008 |
+| `model-to-array` | 11.64 | 11.65 | 0.0% | 11.39–11.91 / 11.41–12.15 | 2,872 → 2,104 |
+| `model-to-array-plain` | 4.21 | 4.05 | −3.9% | 4.10–4.27 / 3.93–4.28 | 1,624 → 1,240 |
+
+A collection of two models is the smallest that starts a pass. Measured afterwards the same way, with the later changes on this branch also in place: `collection-to-array-2` 26.81 → 22.45 µs, −16.3% (ranges 26.12–30.26 / 21.93–23.27, bytes 4,736 → 5,256).
+
+Reuse of shared related models, measured on its own by switching it off (median of five processes each): with reuse off, the shared and the unshared 100-chirp cases take the same time. Reuse makes the shared case 53% faster. It costs the unshared case about 6%: 0.15 µs per parent to look up the pass and 0.35 µs per related model to keep its array. Keeping the arrays in a `WeakMap` and in arrays keyed by object id measured the same.
+
+#### Request level
+
+| | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Capacity, requests per second (three trials) | 477.6, 481.3, 526.2 | 591.6, 599.8, 593.1 | |
+| Capacity, median | 481.3 | 593.1 | +23.2% |
+| Application CPU per request at capacity, median | 2.076 ms | 1.685 ms | −18.8% |
+| Application CPU per request at 50 requests per second, median | 2.217 ms | 1.847 ms | −16.7% |
+| p95 at 50 requests per second, median | 7.66 ms | 6.25 ms | −18.4% |
+| p95 at capacity (three trials) | 174.2, 126.8, 86.9 ms | 79.1, 135.7, 141.3 ms | |
+
+The p95 at capacity does not compare the revisions. It moves between trials of one revision by more than it moves between revisions, at near-equal throughput. Use the fixed-rate p95.
+
+## Batch hydration
+
+Hydrating the rows of a query in one batch is 46% to 78% faster, and the public chirps workload gains 2.4%.
+
+### What changed
+
+- `Model::newManyFromBuilder()` works out once per batch whether anything can receive the `retrieved` event, and skips the event call for every row when nothing can.
+- For a class that inherits the methods that set a row, each row's attributes and original values are assigned directly, and the connection the copied model already has is not set again.
+- A class that overrides one of those methods keeps its per-row steps, and `retrieved` still fires for every row when a listener or observer can receive it or the model dispatches its own `retrieved` event.
+
+### Method
+
+- Before: components `e2a5ba01f`.
+- After: the same code with the changes above.
+- The machine, the PHP build and the micro method are the ones above.
+- Request level: as above, but the benchmark entry now runs one worker. Each side ran twice, the two runs before first. Figures are the median of the six trials, with the lowest and highest trial.
+
+### Results
+
+#### Micro
+
+Microseconds per call. A call hydrates the rows through one query builder, as a query does.
+
+| Scenario | Before | After | Change | Range before / after | Bytes before → after |
+| --- | ---: | ---: | ---: | --- | --- |
+| `hydrate-1` | 10.42 | 10.56 | +1.3% | 10.12–10.59 / 10.28–10.71 | 3,096 → 3,096 |
+| `hydrate-15` | 29.89 | 16.24 | −45.7% | 29.34–30.73 / 15.94–16.58 | 13,976 → 13,432 |
+| `hydrate-100` | 128.6 | 38.3 | −70.2% | 127.0–132.2 / 37.5–40.5 | 81,496 → 80,952 |
+| `hydrate-1000` | 1,176.3 | 262.7 | −77.7% | 1,135.8–1,188.2 / 254.2–283.0 | 790,616 → 790,072 |
+| `hydrate-listener-100` | 201.8 | 174.4 | −13.6% | 200.3–207.3 / 170.9–180.9 | 81,496 → 81,496 |
+
+A row costs 1.16 µs before and 0.25 µs after. Removing one step at a time from the old loop (median of five processes each) puts 0.69 µs on the `retrieved` event call, 0.16 µs on `setRawAttributes()` and 0.03 µs on `setConnection()`.
+
+Two rows are the smallest batch. Measured afterwards the same way: `hydrate-2` 14.50 → 12.53 µs, −13.6% (ranges 14.11–15.63 / 12.41–13.38, 4,152 bytes both).
+
+One row is built on its own and does not use this path, so `hydrate-1` is level: its ranges overlap. The serialization scenarios run none of the changed code and read within 3% either way, each with overlapping ranges.
+
+A later fix to two differences between a batch and rows built one by one (`32af83a51`, against `acd62e5e2`) is level: −1.2% to +1.5% on the six `hydrate-*` scenarios over seven processes, each with overlapping ranges.
+
+#### Request level
+
+| | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Requests per second at capacity | 647.7 (645.6–656.4) | 663.2 (660.4–672.4) | +2.4% |
+| Application CPU per request at capacity | 1.543 ms (1.523–1.548) | 1.507 ms (1.486–1.513) | −2.3% |
+| Application CPU per request at 50 requests per second | 1.856 ms (1.842–1.896) | 1.820 ms (1.805–1.876) | −1.9% |
+| p95 at 50 requests per second | 6.15 ms (5.65–6.40) | 6.15 ms (5.48–6.21) | level |
+
+Every trial after is faster than every trial before. A page of this workload hydrates 60 rows, so the request gains less than the micro scenarios.
+
+## Relation keys
+
+Gathering the keys of an eager load is 50% to 95% faster, and its cost no longer grows with the square of the number of parents.
+
+### What changed
+
+- `Relation::getKeys()`, which has-one, has-many, many-to-many and through relations use for an eager load, reads each parent's key in one loop. Integer and string keys are deduplicated through array lookups. Before, each key was compared with every key kept so far, through four intermediate collections.
+- The result is the same array: each key once, compared strictly, under the position of its first model, in sorted order.
+
+### Method
+
+- Before: components `f832c3022`.
+- After: the same code with the change above.
+- The machine, the PHP build and the micro method are the ones above.
+- No request-level run: the chirps workload eager loads a `belongsTo` relation, which gathers its keys elsewhere.
+
+### Results
+
+Microseconds per call. A call gathers the keys of that many parents, each with its own key, newest first.
+
+| Scenario | Before | After | Change | Range before / after | Bytes before → after |
+| --- | ---: | ---: | ---: | --- | --- |
+| `relation-keys-15` | 9.21 | 3.82 | −58.6% | 9.03–9.35 / 3.74–3.85 | 3,680 → 1,744 |
+| `relation-keys-100` | 53.1 | 24.6 | −53.7% | 52.2–54.7 / 24.2–24.9 | 13,552 → 19,088 |
+| `relation-keys-1000` | 1,079.5 | 283.8 | −73.7% | 1,057.5–1,099.3 / 281.0–288.3 | 82,160 → 102,544 |
+| `relation-keys-10000` | 66,770.5 | 4,946.1 | −92.6% | 66,316.4–68,147.8 / 4,667.0–5,064.1 | 1,188,080 → 1,577,104 |
+| `relation-keys-string-15` | 9.67 | 3.94 | −59.2% | 9.50–9.81 / 3.90–4.03 | 3,680 → 1,744 |
+| `relation-keys-string-100` | 78.2 | 39.0 | −50.2% | 77.7–78.8 / 38.2–40.4 | 13,552 → 19,088 |
+| `relation-keys-string-1000` | 2,570.0 | 553.0 | −78.5% | 2,511.9–2,603.4 / 544.1–558.0 | 82,160 → 102,544 |
+| `relation-keys-string-10000` | 195,323.6 | 8,938.7 | −95.4% | 193,160.6–196,606.5 / 8,587.1–9,251.2 | 1,188,080 → 1,577,104 |
+
+From 100 keys up, the peak heap of a call is 25% to 41% higher: the lookup array is held beside the result until the call returns, 0.39 MB more for 10,000 parents.
+
+## BelongsTo keys
+
+Gathering the foreign keys of a `belongsTo` eager load is 7% to 26% faster, and a call that had to hold every child's key now holds only the distinct ones.
+
+### What changed
+
+- `BelongsTo::getEagerModelKeys()` deduplicates the keys as it gathers them, through the array's own keys, when they are all integers or all strings. Only the distinct keys are then sorted. Before, it sorted every child's key and then removed the duplicates with `array_unique()`, which converts each one to a string to compare it.
+- Any other mix of keys, such as integers with numeric strings, takes the same steps as before.
+- The list holds the same keys. Its order is the same whenever PHP orders the keys consistently, which covers integers, UUIDs and other strings of one kind. PHP's comparison has no consistent order for some mixes of numeric and other strings (`'9'`, `'10'` and `'5a'`); there the old order already depended on the order of the children, and the new one can differ from it.
+
+### Method
+
+- Before: components `02c1a46d6`.
+- After: the same code with the change above.
+- The machine, the PHP build and the micro method are the ones above.
+- No request-level run: a page of the chirps workload gathers 50 keys, and the change saves 2.4 µs of its 1.48 ms.
+
+### Results
+
+Microseconds per call. A call gathers the foreign keys of that many children, newest first. The first four rows and `belongs-to-keys-string-100` are children of ten parents.
+
+| Scenario | Before | After | Change | Range before / after | Bytes before → after |
+| --- | ---: | ---: | ---: | --- | --- |
+| `belongs-to-keys-15` | 5.28 | 4.73 | −10.5% | 5.21–5.33 / 4.69–4.91 | 2,064 → 1,048 |
+| `belongs-to-keys-50` | 17.02 | 14.60 | −14.2% | 16.54–17.23 / 14.42–14.92 | 4,944 → 1,048 |
+| `belongs-to-keys-100` | 35.07 | 28.77 | −18.0% | 34.21–35.98 / 28.42–29.34 | 11,856 → 1,048 |
+| `belongs-to-keys-1000` | 402.4 | 296.4 | −26.3% | 396.8–407.5 / 290.6–302.0 | 62,544 → 1,048 |
+| `belongs-to-keys-distinct-100` | 35.34 | 32.95 | −6.8% | 34.93–35.76 / 32.49–33.24 | 16,368 → 10,840 |
+| `belongs-to-keys-distinct-1000` | 391.7 | 364.4 | −7.0% | 383.7–394.4 / 361.6–370.5 | 113,776 → 61,528 |
+| `belongs-to-keys-string-100` | 39.57 | 30.35 | −23.3% | 38.75–40.12 / 29.99–30.58 | 11,856 → 1,048 |
+| `belongs-to-keys-string-distinct-1000` | 479.5 | 483.0 | +0.7% | 475.1–483.9 / 482.0–500.7 | 82,064 → 61,528 |
+
+A thousand distinct string keys are level: nothing is deduplicated, and the ranges overlap. Every other row is outside its spread.
+
+Most of what is left is reading the foreign key from each child, about 0.23 µs a child.
+
+Two other forms were measured on the bare lists, without the models: gathering every key and deduplicating integers afterwards with `array_flip()` was slower and raised the peak heap by up to 31%, and a version with one state per kind of key was at most 5% faster on the bare list, 0.05 µs for a page of 50 keys, with three times the code.
+
+## Serialization plan
+
+Converting models through a plan compiled once per class, and without the recursion guard when a model has no loaded relations, makes a collection 17% to 51% faster to turn into an array. The public chirps workload goes from 691 to 730 requests per second. A class neither change can serve is 2% to 4% slower, about 0.1 µs per model.
+
+### What changed
+
+- Each model class gets a `SerializationPlan` on first use: which keys hold dates, which have a scalar cast, and which need the general date, accessor and cast methods. `attributesToArray()` converts through it, where every model went through the chain of methods that work those answers out again.
+- The plan converts in place only what it reproduces exactly: plain values, `int`, `bool` and `string` casts, and dates. A stored date is serialized directly as before, and any other date goes through the model's `asDateTime()` and `serializeDate()`. Any other key goes through the same methods as before, called with those keys alone.
+- Hidden, visible and appended attributes, `$timestamps` and the date format are still read from each model. A model whose casts were changed gets a plan for those casts, kept for the next model with the same casts.
+- A class that overrides a method the plan does without keeps converting through those methods.
+- `toArray()` converts the attributes of a model with no loaded relations without the recursion guard, and returns them when converting them loaded none. This does not read the plan, so it serves a class the plan refuses too, unless the class overrides the relation step.
+
+### Method
+
+- Before: components `0581fcc29`.
+- After: `a15a18276`, which differs from it in tests only, with the changes above.
+- The machine, the PHP build and the micro method are the ones above, with five processes per revision, and seven for `collection-to-array-refused-100`.
+- Request level: as above, with one worker. Each side ran twice. Figures are the median of a run's three trials, with the lowest and highest trial.
+
+### Results
+
+#### Micro
+
+Microseconds per conversion. Bytes are the peak heap one conversion adds.
+
+| Scenario | Before | After | Change | Range before / after | Bytes before → after |
+| --- | ---: | ---: | ---: | --- | --- |
+| `collection-to-array-2` | 22.75 | 15.84 | −30.4% | 22.24–23.28 / 15.64–16.39 | 5,256 → 5,648 |
+| `collection-to-array-15` | 107.0 | 67.3 | −37.1% | 106.4–111.3 / 66.8–68.0 | 16,144 → 16,536 |
+| `collection-to-array-100` | 381.6 | 274.6 | −28.0% | 376.5–398.6 / 268.5–278.6 | 62,104 → 62,496 |
+| `collection-to-array-plain-100` | 271.2 | 132.5 | −51.1% | 266.3–274.6 / 130.9–133.3 | 56,208 → 55,896 |
+| `collection-to-array-casts-100` | 370.1 | 182.9 | −50.6% | 360.8–372.1 / 182.0–183.6 | 62,016 → 61,496 |
+| `collection-to-array-general-100` | 537.2 | 367.3 | −31.6% | 509.7–554.5 / 362.8–369.2 | 109,064 → 109,400 |
+| `collection-to-array-merged-casts-100` | 378.8 | 209.0 | −44.8% | 367.2–385.7 / 207.8–211.6 | 62,016 → 61,496 |
+| `collection-to-array-made-hidden-100` | 372.1 | 190.0 | −48.9% | 363.6–380.7 / 188.3–194.0 | 62,016 → 61,872 |
+| `collection-to-array-zone-100` | 2,671.9 | 1,962.3 | −26.6% | 2,652.2–2,714.7 / 1,939.7–2,007.7 | 455,488 → 193,656 |
+| `collection-to-array-refused-100` | 372.1 | 385.7 | +3.7% | 361.6–391.3 / 373.5–390.7 | 62,016 → 62,032 |
+| `collection-to-array-unshared-100` | 856.9 | 484.5 | −43.5% | 829.3–884.9 / 479.2–502.1 | 113,576 → 113,968 |
+| `collection-to-array-nested` | 653.0 | 331.4 | −49.3% | 633.0–660.1 / 327.3–345.0 | 114,296 → 113,984 |
+| `collection-to-array-empty-children-100` | 442.8 | 366.8 | −17.2% | 435.8–445.3 / 364.5–370.1 | 78,552 → 78,944 |
+| `resource-collection-100` | 603.9 | 474.6 | −21.4% | 595.8–619.9 / 464.3–478.6 | 96,512 → 96,512 |
+| `collection-json-15` | 114.0 | 74.3 | −34.8% | 112.1–116.3 / 71.9–75.4 | 16,712 → 16,712 |
+| `collection-json-100` | 434.2 | 318.5 | −26.7% | 427.7–446.9 / 314.0–324.7 | 85,008 → 85,008 |
+| `model-to-array` | 10.88 | 7.97 | −26.7% | 10.52–11.18 / 7.88–8.13 | 2,104 → 2,104 |
+| `model-to-array-plain` | 3.74 | 2.66 | −28.9% | 3.66–3.91 / 2.60–2.68 | 1,240 → 536 |
+
+Every row but `collection-to-array-refused-100` is outside its spread.
+
+The accounts of the six rows after `collection-to-array-plain-100` have a hidden `hashed` password, a `bool` and a `datetime` cast, and an accessor for a value that is not stored. In `collection-to-array-general-100` every account also stores a column with an `array` cast, which the plan leaves to the general cast method.
+
+A model with loaded relations keeps the guard, which is why the 100 chirps that share ten authors gain less than the 100 that have none.
+
+The two rows for changed models matter as much as the gain. A first form of the plan was only used by a model whose settings were still its class's own, and sent every other model through the general methods. Measured the same way, that made a model 5% to 11% slower than before after `makeHidden()`, `append()` or `mergeCasts()`. `withCasts()` and `withExists()` change the casts of every model of a query.
+
+In a zone other than UTC no stored date can be serialized directly, so each of an account's three dates goes through Carbon. That is 16.9 of the 19.6 µs left per model. A form of the plan that sent those dates through the general methods was 7.6% slower than before here.
+
+`collection-to-array-refused-100` is the worst case for a class neither change can serve. It overrides `getArrayableItems()`, which the plan and the relation step both call, so its models keep the guard and the general methods and pay for the two per-class checks that find that out. It measured +3.7% over seven processes and +0.5% over five, with overlapping ranges both times, and +2.4% and +4.0% per model measured on its own. One such check costs 22 ns in a loop and more inside a conversion.
+
+Measured on their own, per model in a collection of 100 accounts (median of five or seven processes each):
+
+- A class the plan refuses that leaves the relation step alone, as a pivot does, skips the guard: 3.90 → 3.17 µs. With a loaded relation it keeps the guard and pays one check: +1.3% to +4.5% over five comparisons (5.69 → 5.84 µs in the last).
+- A class with its own `serializeDate()` keeps its plan: 19.8 → 14.4 µs.
+- An accessor on a stored column: 5.06 → 3.09 µs. An appended accessor: 5.95 → 3.34 µs.
+- A UUID or ULID model compares the same properties as a model with an integer key, in place of calling `getCasts()`: 1.96 → 1.82 µs.
+- Reading the connection name from the model's property, for a class that inherits `getConnectionName()`: 5.08 → 4.91 µs for a chirp with its own author.
+- Reusing the plan's hidden and visible keys when a model's relations are filtered measured level (4.28 against 4.35 µs, overlapping ranges) and was not kept. Reading the per-class answers through `self::` measured level too, and so did one three-state value in place of the two `toArray()` checks (+2.1% against +2.4% on a refused class without relations, overlapping ranges).
+
+#### Request level
+
+| | Run | Before | After | Change |
+| --- | --- | ---: | ---: | ---: |
+| Requests per second at capacity | 1 | 670.9 (668.6–692.3) | 715.0 (674.7–715.9) | +6.6% |
+| | 2 | 691.1 (684.1–693.9) | 729.8 (725.0–730.4) | +5.6% |
+| Application CPU per request at capacity | 1 | 1.490 ms (1.444–1.494) | 1.397 ms (1.396–1.481) | −6.2% |
+| | 2 | 1.446 ms (1.440–1.460) | 1.369 ms (1.368–1.378) | −5.3% |
+| Application CPU per request at 50 requests per second | 1 | 1.777 ms (1.755–1.802) | 1.733 ms (1.707–1.832) | −2.5% |
+| | 2 | 1.771 ms (1.730–1.782) | 1.656 ms (1.653–1.666) | −6.5% |
+| p95 at 50 requests per second | 1 | 6.00 ms (5.92–6.11) | 5.75 ms (5.32–6.70) | level |
+| | 2 | 5.95 ms (5.88–6.03) | 5.54 ms (5.54–5.58) | −6.9% |
+
+In the first run the last trial of the after image came out low (674.7 requests per second against 715.0 and 715.9), so that run's ranges overlap. In the second run, which ran the after image first, every trial after is better than every trial before on all four figures.
+
+## Collection conversion
+
+A collection that converts its models together, related models first, turns into an array 10% to 36% faster than through the plan alone. The public chirps workload goes from 724 to 756 requests per second. Models a collection leaves to convert themselves are no slower.
+
+### What changed
+
+- `Eloquent\Collection::toArray()` and `jsonSerialize()` hand their models to `Model::serializeModels()`, which converts them in one loop when they are all of one class that inherits the methods the loop does without. A model then needs no `toArray()` call, no recursion guard, and no lookup of its class's plan or of the pass.
+- Related models are converted first, one relation at a time and by the same loop, so two classes no longer take turns through the same code. Only related models without loaded relations of their own are converted ahead. One look at the first model sends any other collection, such as the parents of child collections, back to converting each model on its own.
+- A model is converted without the guard only when each of its loaded relations is null, already converted, or left out of its array. Any other model converts itself as before.
+- A collection converted from inside the first step converts each model on its own, where every parent is guarded. Without that, a related model whose attribute code converts a collection of its parents was converted again without end.
+- A collection class that overrides a method the inherited conversions run the models through keeps those conversions.
+
+### Method
+
+- Before: components `3c0ea5130`.
+- After: the same code with the changes above.
+- Micro: the method above, on PHP 8.5.13, which replaced 8.4.28 as the machine's `php` between the section above and this one. Both revisions ran on it, with five processes per revision, and seven for the six rows that came out under 5% or with overlapping ranges.
+- Request level: as above, with one worker and one run per side. Figures are the median of the run's three trials, with the lowest and highest trial.
+
+### Results
+
+#### Micro
+
+Microseconds per conversion. Bytes are the peak heap one conversion adds.
+
+| Scenario | Before | After | Change | Range before / after | Bytes before → after |
+| --- | ---: | ---: | ---: | --- | --- |
+| `collection-to-array-2` | 16.17 | 12.13 | −25.0% | 15.82–16.84 / 12.03–12.62 | 5,648 → 5,384 |
+| `collection-to-array-15` | 68.7 | 47.8 | −30.5% | 67.8–70.2 / 46.7–49.3 | 16,536 → 16,752 |
+| `collection-to-array-100` | 277.1 | 201.1 | −27.4% | 269.5–285.3 / 193.5–202.5 | 62,496 → 60,472 |
+| `collection-to-array-plain-100` | 132.6 | 102.9 | −22.3% | 130.9–134.0 / 102.0–106.7 | 55,896 → 52,856 |
+| `collection-to-array-casts-100` | 182.9 | 147.5 | −19.4% | 182.0–192.0 / 144.9–153.9 | 61,496 → 58,456 |
+| `collection-to-array-general-100` | 360.9 | 323.9 | −10.3% | 357.7–364.3 / 318.4–343.6 | 109,400 → 106,360 |
+| `collection-to-array-merged-casts-100` | 207.5 | 176.6 | −14.9% | 203.8–212.5 / 170.2–177.6 | 61,496 → 58,456 |
+| `collection-to-array-made-hidden-100` | 192.3 | 157.5 | −18.1% | 188.2–195.7 / 156.8–159.2 | 61,872 → 58,832 |
+| `collection-to-array-unshared-100` | 503.4 | 324.6 | −35.5% | 491.8–520.6 / 318.8–326.3 | 113,968 → 127,048 |
+| `collection-to-array-pivot-100` | 394.5 | 265.4 | −32.7% | 390.8–397.5 / 261.4–271.1 | 65,168 → 78,248 |
+| `collection-to-array-hidden-pivot-100` | 213.8 | 159.5 | −25.4% | 212.8–219.0 / 157.1–163.7 | 56,656 → 53,240 |
+| `collection-to-array-nested` | 325.4 | 264.4 | −18.7% | 318.6–332.9 / 255.9–269.3 | 113,984 → 113,168 |
+| `collection-json-15` | 73.4 | 56.6 | −22.9% | 71.8–75.7 / 55.4–57.1 | 16,672 → 16,752 |
+| `collection-json-100` | 322.9 | 250.3 | −22.5% | 320.8–331.6 / 244.2–259.6 | 84,968 → 84,968 |
+| `collection-to-array-zone-100` | 2,130.3 | 2,051.3 | −3.7% | 2,087.8–2,168.1 / 1,992.6–2,133.0 | 193,656 → 190,616 |
+| `collection-to-array-refused-100` | 417.2 | 405.5 | −2.8% | 391.3–443.9 / 386.8–425.2 | 62,032 → 62,064 |
+| `collection-to-array-empty-children-100` | 372.2 | 377.7 | +1.5% | 365.8–390.2 / 367.7–389.5 | 78,944 → 78,976 |
+| `resource-collection-100` | 483.4 | 481.2 | −0.5% | 463.7–552.3 / 467.7–512.0 | 96,512 → 96,512 |
+| `model-to-array` | 8.48 | 8.38 | −1.2% | 8.28–9.04 / 8.10–8.48 | 2,104 → 2,104 |
+| `model-to-array-plain` | 2.76 | 2.73 | −1.1% | 2.69–2.95 / 2.71–2.82 | 536 → 536 |
+
+The first fourteen rows are outside their spread. The last six, from seven processes each, are inside it, and they are the cases the change does not serve: dates that all take the parser, a class that overrides a method the loop does without, parents of child collections, resources (each converts its own model), and a model on its own. Over five processes the same six rows ranged from −1.4% to +4.1%, with overlapping ranges.
+
+`collection-to-array-unshared-100` and `collection-to-array-pivot-100` add 13 KB to the peak: the related models gathered for a relation and their arrays are held in two short lists until the arrays are in the pass.
+
+Measured on their own, per model in a collection of 100 (median of five processes each):
+
+- Converting the related models by the same loop, in place of each one's own `toArray()`: 3.40 → 3.06 µs for a chirp with its own author, and 5.57 → 4.99 µs with an author and an account. Level elsewhere.
+- The guard as one method that `toArray()` and the loop share costs nothing against the guard written out in `toArray()`: 4.34 against 4.43 µs for a model with a child collection, 8.06 against 8.26 µs for a model converted on its own.
+- A model that hides a loaded relation, as `$hidden = ['pivot']` does, has to count as converted for that relation. Before it did, each such model failed the loop's check after the loop had skipped its pivot, and ran 6% slower than before the change (2.14 → 2.27 µs). With it: 1.53 µs.
+- Not kept: deciding per model, inside `Model::toArray()`, whether the guard can be skipped. Every model with relations pays for that check, and a parent of a child collection can never pass it: +3% to +5% in four runs of five.
+
+#### Request level
+
+| | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Requests per second at capacity | 724.0 (720.0–734.2) | 756.0 (748.8–756.7) | +4.4% |
+| Application CPU per request at capacity | 1.381 ms (1.361–1.388) | 1.322 ms (1.321–1.334) | −4.3% |
+| Application CPU per request at 50 requests per second | 1.718 ms (1.701–1.755) | 1.629 ms (1.626–1.680) | −5.2% |
+| p95 at 50 requests per second | 5.34 ms (4.98–5.67) | 5.34 ms (5.19–5.51) | level |
+
+Every trial after is better than every trial before on the first three figures.
+
+## Pass handed to the relation step
+
+Handing the pass to the relation step makes a collection of models that each hold a related model 5% to 11% faster to turn into an array. Everything else is level.
+
+### What changed
+
+- A collection that converts its models together has the pass in hand, but `relationsToArray()` keeps Laravel's signature, so each model with a related model still looked the pass up in the coroutine's context. The body of `relationsToArray()` is now in a private method that takes the pass. The public method calls it without one, and the collection's loop calls it with its own.
+
+### Method
+
+- Before: components `e26c6d916`.
+- After: the same code with the change above.
+- Micro: as in the section above, with five processes per revision, and seven for the fourteen rows that came out under 5% or with overlapping ranges.
+- No request-level run. The change is about 0.2 µs per model, so about 11 µs of the 1.3 ms a chirps request takes, which is below that benchmark's spread.
+
+### Results
+
+Microseconds per conversion. The peak heap is the same before and after on every row.
+
+| Scenario | Before | After | Change | Range before / after |
+| --- | ---: | ---: | ---: | --- |
+| `collection-to-array-15` | 46.90 | 43.89 | −6.4% | 46.56–49.35 / 43.26–44.44 |
+| `collection-to-array-100` | 197.0 | 174.9 | −11.2% | 190.8–199.0 / 173.8–180.9 |
+| `collection-to-array-unshared-100` | 317.6 | 298.9 | −5.9% | 315.9–323.1 / 291.5–300.7 |
+| `collection-to-array-pivot-100` | 264.7 | 247.3 | −6.6% | 260.9–271.4 / 245.0–253.6 |
+| `collection-json-15` | 56.16 | 53.16 | −5.3% | 54.58–59.02 / 51.67–54.10 |
+| `collection-json-100` | 249.0 | 228.8 | −8.1% | 242.5–262.4 / 223.7–233.6 |
+| `collection-to-array-2` | 12.23 | 11.81 | −3.5% | 11.86–12.59 / 11.43–12.39 |
+| `collection-to-array-plain-100` | 105.2 | 103.4 | −1.7% | 100.7–107.4 / 101.2–104.7 |
+| `collection-to-array-casts-100` | 151.7 | 149.7 | −1.4% | 149.0–155.3 / 146.6–152.9 |
+| `collection-to-array-general-100` | 331.3 | 328.0 | −1.0% | 324.1–342.8 / 325.5–333.2 |
+| `collection-to-array-merged-casts-100` | 175.5 | 172.0 | −2.0% | 171.5–184.5 / 169.8–175.8 |
+| `collection-to-array-made-hidden-100` | 159.0 | 157.5 | −1.0% | 157.4–162.0 / 154.4–161.5 |
+| `collection-to-array-zone-100` | 2,072.8 | 2,085.0 | +0.6% | 1,973.7–2,125.5 / 1,995.6–2,097.5 |
+| `collection-to-array-refused-100` | 397.6 | 408.6 | +2.8% | 383.2–421.0 / 401.9–420.5 |
+| `collection-to-array-hidden-pivot-100` | 159.8 | 159.3 | −0.3% | 155.5–165.6 / 157.7–162.0 |
+| `collection-to-array-nested` | 265.0 | 259.9 | −1.9% | 261.6–279.9 / 255.8–264.1 |
+| `collection-to-array-empty-children-100` | 372.0 | 371.4 | −0.2% | 359.5–387.9 / 359.5–379.7 |
+| `resource-collection-100` | 480.6 | 480.2 | −0.1% | 462.9–485.4 / 467.0–496.6 |
+| `model-to-array` | 8.40 | 8.32 | −1.0% | 8.13–8.55 / 8.12–8.55 |
+| `model-to-array-plain` | 2.68 | 2.72 | +1.3% | 2.63–2.75 / 2.60–2.74 |
+
+The first six rows are outside their spread. The other fourteen, from seven processes each, are inside it.
+
+The public `relationsToArray()` now makes one more method call, which every model converted outside a collection's loop goes through. Per model on its own, over seven processes, a class the loop refuses measured 3,940 → 3,918 ns and a model with an empty child collection 4,438 → 4,394 ns, so the call does not show.
+
+Not kept: remembering the pass that started last in a static property, returned only to its own coroutine. One lookup went from 91 to 53 ns when the caller's pass was the newest one, and from 90 to 125 ns when another coroutine's was. That is every lookup of an older pass, and of a model converted on its own, while another coroutine's conversion waits on a query. Whole conversions gained 1% to 3%.
+
+## Hydration and construction without throwaway models
+
+A query no longer builds models that hold no row only to hand their settings on, and a new model of a plain class is assigned what its construction would produce. Hydrating one row is 67% faster, a one-row query 22%, `new Model` 92%, and the public chirps workload gains 8.6%.
+
+### What changed
+
+- `Eloquent\Builder::getModels()` hydrates on its own builder. It used to call `hydrate()` on the model, which went through `__call()` and built another Eloquent builder and base query only to hydrate.
+- `Eloquent\Builder::hydrate()` by default hydrates from the query's own model and passes the query connection's writable name (`Connection::getWritableName()`). It used to build another model first, only to carry that name.
+- `Model::__construct()` records, once per class, the property values construction leaves and assigns them to later instances, in place of running the trait initializers and the other construction steps again. A class with its own constructor, initializer or `defaults()`, or one that overrides a method those steps call, runs every step for each instance as before.
+
+### Method
+
+- Two steps, each measured against its parent: the first two changes (before: components `8aa57eba4`), then the constructor (before: `9b4818180`).
+- The machine, the PHP build and the micro method are the ones above. Five processes per revision, and seven for the rows that came out under 5% or with overlapping ranges.
+- Request level: as in the section above, for `8aa57eba4` (before), `9b4818180` (the first two changes) and the code with all three. Each ran twice: before, all three, all three, before, then the first two changes twice. Figures are the median of the six trials, with the lowest and highest trial.
+
+### Results
+
+#### Micro: hydrating from the query's own model
+
+Microseconds per call.
+
+| Scenario | Before | After | Change | Range before / after | Bytes before → after |
+| --- | ---: | ---: | ---: | --- | --- |
+| `query-1` | 85.02 | 75.39 | −11.3% | 83.65–86.79 / 72.55–75.53 | 7,440 → 5,368 |
+| `query-15` | 103.45 | 90.75 | −12.3% | 99.88–104.52 / 88.96–96.86 | 26,000 → 24,120 |
+| `query-100` | 181.8 | 171.3 | −5.8% | 176.9–185.1 / 167.7–174.1 | 144,720 → 142,840 |
+| `query-200` | 274.9 | 262.2 | −4.6% | 263.8–277.1 / 257.9–266.9 | 289,592 → 287,712 |
+| `hydrate-1` | 10.37 | 6.34 | −38.9% | 10.19–10.61 / 6.13–6.46 | 3,096 → 1,312 |
+| `hydrate-2` | 12.40 | 8.91 | −28.1% | 12.26–12.58 / 8.56–8.99 | 4,152 → 3,384 |
+| `hydrate-15` | 15.54 | 12.24 | −21.3% | 15.31–15.84 / 11.94–12.39 | 13,432 → 12,664 |
+| `hydrate-100` | 36.60 | 33.00 | −9.8% | 36.14–37.36 / 32.93–34.84 | 80,952 → 80,184 |
+| `hydrate-1000` | 246.8 | 242.1 | −1.9% | 243.5–249.2 / 239.2–248.3 | 790,072 → 789,304 |
+| `hydrate-listener-100` | 171.3 | 167.6 | −2.1% | 169.1–173.6 / 165.7–171.4 | 81,496 → 80,728 |
+
+The saving is a fixed amount per call, about 4 µs for a hydrate and 10 µs for a query, so its share falls as the rows grow: the last two rows are inside their spread.
+
+#### Micro: recorded construction
+
+Microseconds per call. The peak heap is the same before and after on every row.
+
+| Scenario | Before | After | Change | Range before / after |
+| --- | ---: | ---: | ---: | --- |
+| `model-new` | 2.558 | 0.211 | −91.8% | 2.492–2.583 / 0.210–0.216 |
+| `model-new-defaults` | 2.531 | 2.571 | +1.6% | 2.506–2.595 / 2.550–2.635 |
+| `query-1` | 75.98 | 66.18 | −12.9% | 73.17–77.13 / 65.00–66.89 |
+| `query-15` | 92.78 | 82.39 | −11.2% | 90.54–94.56 / 80.31–83.62 |
+| `query-100` | 171.7 | 160.0 | −6.9% | 168.2–172.7 / 157.1–162.9 |
+| `query-200` | 265.6 | 256.4 | −3.5% | 259.8–268.5 / 244.4–259.5 |
+| `hydrate-1` | 6.22 | 3.45 | −44.6% | 6.09–6.59 / 3.35–3.55 |
+| `hydrate-2` | 8.77 | 5.84 | −33.3% | 8.63–9.11 / 5.68–5.98 |
+| `hydrate-15` | 12.04 | 9.18 | −23.8% | 11.86–12.35 / 9.05–9.24 |
+| `hydrate-100` | 33.13 | 29.98 | −9.5% | 32.83–33.77 / 29.08–30.44 |
+| `hydrate-1000` | 245.6 | 241.8 | −1.6% | 244.0–247.0 / 235.1–244.0 |
+| `hydrate-listener-100` | 169.5 | 163.6 | −3.5% | 164.8–174.3 / 159.3–167.5 |
+
+Again a fixed amount per call, whatever the row count: about 2.8 µs for a hydrate and 10 µs for a query.
+
+`model-new-defaults` is a class that runs every step for each instance. It pays for the lookup that finds that out, about 40 ns, which is inside its spread.
+
+Not kept: the loop that assigns the recorded values written into the constructor, in place of a method of its own. `model-new` measured 202 ns against 214, and every other row was level. Static analysis reads the constructor's body for the properties it writes, and a write to a name it cannot read counts as a write to every property.
+
+#### Request level
+
+| | Before | First two changes | All three | Change per step | In all |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Requests per second at capacity | 750.3 (745.2–751.7) | 775.1 (768.4–790.1) | 814.7 (795.3–817.5) | +3.3%, +5.1% | +8.6% |
+| Application CPU per request at capacity | 1.332 ms (1.329–1.341) | 1.289 ms (1.265–1.301) | 1.227 ms (1.222–1.256) | −3.2%, −4.8% | −7.9% |
+| Application CPU per request at 50 requests per second | 1.634 ms (1.614–1.680) | 1.615 ms (1.594–1.659) | 1.534 ms (1.516–1.553) | −1.2%, −5.0% | −6.1% |
+| p95 at 50 requests per second | 5.50 ms (4.91–5.54) | 5.06 ms (4.31–5.38) | 5.09 ms (4.96–5.15) | | −7.5% |
+
+At capacity, every trial of each step is better than every trial of the step before it, on requests per second and on CPU per request.
+
+## The steps a new instance repeats
+
+`newInstance()` no longer repeats work that changes nothing on a new model. It is 63% faster, hydrating one row 28%, a one-row query 5%, and models with casts turn into arrays 4% to 9% faster.
+
+### What changed
+
+- `Model::getTable()` keeps the table name a class's own name gives, per class. It used to work the name out from the class name on every call for a model without `$table`.
+- `mergeCasts()` leaves a model's casts alone when the merge would not change them. A model made by `newInstance()` used to get its own equal copy of its class's casts, so the serialization plan's check that a model still has those casts compared them entry by entry for every model. It now compares one array with itself.
+- `newInstance()` does not merge casts the new model already has, and does not fill an empty array, for a class that inherits the methods those two calls run. Any other class keeps both calls.
+
+### Method
+
+- Before: components `4e4b088e3`.
+- After: the same code with the changes above.
+- The machine, the PHP build and the micro method are the ones above. Five processes per revision, and seven for the rows that came out under 5% or with overlapping ranges.
+- Request level: as in the section above. Each side ran three times, in the order before, after, after, before, before, after. Figures are the median of the nine trials, with the lowest and highest trial.
+
+### Results
+
+#### Micro
+
+Microseconds per call. The peak heap is the same before and after except for `model-new-instance` (1,912 → 1,536 bytes) and `collection-to-array-zone-100` (190,616 → 190,240).
+
+| Scenario | Before | After | Change | Range before / after |
+| --- | ---: | ---: | ---: | --- |
+| `model-new-instance` | 1.288 | 0.481 | −62.7% | 1.263–1.308 / 0.469–0.483 |
+| `hydrate-1` | 3.47 | 2.50 | −27.9% | 3.35–3.71 / 2.50–2.56 |
+| `hydrate-2` | 5.85 | 4.91 | −16.1% | 5.80–5.94 / 4.84–4.94 |
+| `hydrate-15` | 9.17 | 7.97 | −13.1% | 9.11–9.30 / 7.92–8.03 |
+| `hydrate-100` | 29.94 | 27.96 | −6.6% | 29.04–30.76 / 27.54–28.41 |
+| `query-1` | 66.06 | 62.51 | −5.4% | 64.58–66.34 / 61.73–63.77 |
+| `query-15` | 82.85 | 79.35 | −4.2% | 81.84–85.53 / 77.84–80.79 |
+| `collection-to-array-casts-100` | 155.8 | 142.5 | −8.6% | 153.2–159.8 / 140.3–143.0 |
+| `collection-to-array-made-hidden-100` | 157.6 | 145.5 | −7.7% | 157.1–159.1 / 142.0–146.8 |
+| `collection-to-array-general-100` | 326.4 | 314.4 | −3.7% | 320.9–338.1 / 306.3–319.1 |
+
+These ten rows are outside their spread. Inside it, from seven processes each: `query-100` −2.9%, `query-200` −0.9%, `hydrate-1000` −2.3%, `hydrate-listener-100` −0.5%, `model-new` −1.2%, `model-new-defaults` +0.3%, and the other seventeen serialization scenarios between −3.1% and +3.0%.
+
+A class that overrides one of the methods the two calls run keeps both calls and pays for the lookup that finds that out. Measured with a class that has its own `fill()`, over seven processes: `newInstance()` 3,356 → 3,397 ns (+1.2%, ranges overlapping) with `$table` set, and 3,805 → 3,371 ns (−11.4%) with the table name taken from the class.
+
+#### Request level
+
+| | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Requests per second at capacity | 812.4 (800.8–825.1) | 826.9 (805.3–838.3) | +1.8% |
+| Application CPU per request at capacity | 1.230 ms (1.211–1.248) | 1.208 ms (1.192–1.241) | −1.8% |
+| Application CPU per request at 50 requests per second | 1.535 ms (1.513–1.563) | 1.537 ms (1.523–1.596) | level |
+| p95 at 50 requests per second | 5.02 ms (4.63–5.13) | 4.91 ms (4.48–5.16) | −2.2% |
+
+The trials overlap on every figure, and the third pair of runs read level, so this workload neither confirms nor rules out a gain of this size. The change is kept on its micro figures.
+
+## Parent keys read once per eager load
+
+An eager load reads each parent's key once where it read it twice, and a plain attribute read does two fewer comparisons. A `belongsTo` load onto a page of 50 models is 11% faster, the steps of a `hasMany` load around its query 10%, and a plain attribute read 15%.
+
+### What changed
+
+- Every relation read each parent's key twice: once for the `where in` of its query and once to match the results. The keys read for the query are now kept on the relation and used for the match when it gets the same models (`Relation::rememberEagerKeys()` and `takeEagerKeys()`). `BelongsTo`, `HasOne`, `HasMany`, `BelongsToMany`, the through relations and their morph forms all do this. A match for other models, or after keys read under another name, reads them itself as before.
+- `BelongsTo::getForeignKeyFrom()` calls `enum_value()` only for an enum.
+- `getAttribute()` no longer compares every stored name with the two timestamp column names: that answer is part of the per-class answer it already keeps for each name. Its test for an empty name moved below the direct read, which an empty name never takes.
+
+### Method
+
+- Before: components `9a940db7c`.
+- After: the same code with the changes above.
+- The machine, the PHP build and the micro method are the ones above. Five processes per revision, and seven for the rows that came out under 5% or with overlapping ranges.
+- The attribute reads are from a scratch script that reads one attribute of each of 50 chirps in a loop; its figures are per read and include 31 ns of the loop itself.
+- Whole requests: `tests/Benchmarks/Http/benchmark.php`, five processes per revision.
+
+### Results
+
+#### Micro
+
+Microseconds per call.
+
+| Scenario | Before | After | Change | Range before / after |
+| --- | ---: | ---: | ---: | --- |
+| `eager-load-belongs-to-50` | 165.6 | 147.7 | −10.9% | 160.3–169.2 / 145.9–149.0 |
+| `eager-steps-has-many-100` | 283.5 | 254.7 | −10.2% | 278.6–289.4 / 251.2–255.3 |
+| `belongs-to-match-50` | 23.97 | 20.99 | −12.4% | 23.49–24.42 / 20.72–21.28 |
+| `belongs-to-keys-50` | 14.20 | 12.25 | −13.8% | 14.06–14.52 / 12.20–12.69 |
+| `belongs-to-keys-1000` | 303.5 | 258.0 | −15.0% | 301.3–306.9 / 253.6–258.8 |
+| `belongs-to-keys-string-100` | 29.89 | 26.09 | −12.7% | 29.82–30.50 / 25.52–26.76 |
+| `relation-keys-100` | 26.24 | 23.36 | −11.0% | 25.99–26.71 / 23.19–23.74 |
+| `relation-keys-string-100` | 40.46 | 37.11 | −8.3% | 39.93–40.74 / 36.98–38.12 |
+
+Keeping the keys costs memory until the match: the peak heap of `belongs-to-keys-1000` goes from 1,048 to 21,232 bytes, about 20 bytes per parent, and `eager-load-belongs-to-50` from 5,928 to 7,328.
+
+The two parts measured one on top of the other:
+
+- The kept keys and the enum test alone: `eager-load-belongs-to-50` −8.0% (164.7 → 151.4) and `eager-steps-has-many-100` −6.1% (283.3 → 266.1). The key steps on their own were 3% to 8% slower, since they now store each key, and `belongs-to-match-50`, which reads the keys itself, was level (+2.2%, ranges overlapping).
+- The attribute read on top turns those rows into the gains above.
+
+Nanoseconds per attribute read:
+
+| Read | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| `getAttribute()` of a stored value | 178 | 151 | −15.0% |
+| The same through `$model->name` | 232 | 202 | −13.0% |
+| The key, with its integer cast | 191 | 161 | −16.0% |
+| A timestamp column | 4,826 | 4,771 | level |
+| A name that is not stored | 878 | 874 | level |
+| A loaded relation through `$model->relation` | 693 | 685 | level |
+
+The last three rows are level over seven processes with JIT on as well.
+
+#### Whole request
+
+Microseconds per request.
+
+| Scenario | Before | After | Change | Range before / after |
+| --- | ---: | ---: | ---: | --- |
+| `request-chirps-page` | 817.9 | 797.4 | −2.5% | 806.1–832.2 / 787.5–800.3 |
+| `request-chirp` | 409.3 | 411.1 | level | 405.7–421.0 / 402.1–412.8 |
+| `request-plain` | 66.66 | 66.11 | level | 65.94–67.33 / 65.33–66.70 |
+
+### Measured and dropped
+
+- A shortcut in `setRelation()` that skips the call that hands a relation autoload callback on, for a class that inherits it: 1.6% faster for such a class with ranges overlapping, and 31% slower for a class with its own method (5.19 → 6.78 µs for 50 calls). The per-class lookup costs what the two calls it saves cost.
+- The test for an empty name kept above the direct read: 3% to 5% slower per read than moving it.
+
+## The changed attributes and timestamps of a save
+
+A save works out which attributes changed once where it did so for every step that asked, and compares stored timestamps without parsing them. Saving a model with one changed attribute is 58% faster, a delete 47%, a save with nothing changed 37%, an insert 21%.
+
+### What changed
+
+- Two date values that differ were each parsed by Carbon to compare them. When both are stored timestamps, null or `''`, they are their own stored form and are not parsed. This holds for a class that inherits the date conversion methods, in UTC, with the default date factory, no test clock and the `Y-m-d H:i:s` format; any other model parses as before.
+- An update records the changes it has just written, and no longer works them out again from the attributes. A class with its own `getDirtyForUpdate()` or `refreshSavedAttributes()`, or with `$refreshes`, keeps the second pass.
+- `finishSave()` looks for changes only when `touchOwners()` can do something with the answer: the model has touched relations, or its class has its own `touchOwners()`. `touchOwners()` returns before the recursion guard when there are no touched relations.
+- `isDirty()` of one name compares that attribute alone, and with no name it stops at the first changed attribute, for a class that inherits `getDirty()` and `hasChanges()`.
+- The saved changes are stored directly for a class that inherits `syncChanges()`.
+- `originalIsEquivalent()` reads its two values directly.
+- The statement: the PostgreSQL and SQLite grammars no longer group an update's columns because one of them carries a table name, as Eloquent's `updated_at` does; `Query\Builder::getFromAlias()` returns a name without whitespace as it is; and `Eloquent\Builder::addUpdatedAtColumn()` looks the caller's timestamp up by its exact key.
+
+### Method
+
+- Before: components `8c553b08b`.
+- After: the same code with the changes above.
+- The machine, the PHP build and the micro method are the ones above. Five processes per revision.
+- The scenarios that write run on a connection that answers every statement at once, with the SQLite grammar, so the database is not in the figures.
+- Whole requests: `tests/Benchmarks/Http/benchmark.php`, five processes per revision.
+
+### Results
+
+#### Micro
+
+Microseconds per call.
+
+| Scenario | Before | After | Change | Range before / after |
+| --- | ---: | ---: | ---: | --- |
+| `save-update` | 112.1 | 47.2 | −57.8% | 111.6–113.5 / 46.9–47.9 |
+| `model-update` | 116.9 | 48.9 | −58.1% | 114.6–117.2 / 48.4–50.4 |
+| `model-delete` | 16.03 | 8.47 | −47.1% | 15.87–16.21 / 8.41–8.57 |
+| `save-unchanged` | 6.76 | 4.24 | −37.2% | 6.65–6.90 / 4.20–4.36 |
+| `save-insert` | 57.3 | 45.2 | −21.2% | 54.7–57.6 / 44.1–45.7 |
+| `create` | 68.5 | 57.6 | −15.9% | 66.1–70.2 / 57.1–57.9 |
+| `builder-update` | 27.88 | 24.34 | −12.7% | 27.48–28.22 / 24.14–24.70 |
+| `model-new-filled` | 7.68 | 7.82 | level | 7.60–7.88 / 7.67–7.99 |
+
+`model-new-filled` runs none of the changed code. The peak heap of a save falls with it: `save-update` 11,416 → 10,112 bytes, `save-insert` 8,368 → 6,784.
+
+The worst cases:
+
+| Scenario | Before | After | Change | Range before / after |
+| --- | ---: | ---: | ---: | --- |
+| `save-update-customized` | 114.5 | 93.4 | −18.5% | 112.8–114.8 / 91.0–95.1 |
+| `save-update-zone` | 114.0 | 60.2 | −47.2% | 113.1–116.4 / 60.0–61.6 |
+
+A class with its own version of every skipped step keeps every general path. It still gains from the changes that are not shortcuts: `touchOwners()` returning before the recursion guard, the direct reads and the statement. Outside UTC the dates are parsed as before and the rest applies.
+
+Read queries, which reach `getFromAlias()`, and the base builder's own writes, with `tests/Benchmarks/QueryBuilder/benchmark.php`:
+
+| Scenario | Before | After | Change | Range before / after |
+| --- | ---: | ---: | ---: | --- |
+| `query-1` | 56.07 | 55.18 | level | 54.48–56.37 / 54.37–55.30 |
+| `query-15` | 74.27 | 72.13 | level | 71.86–74.72 / 71.83–72.83 |
+| `query-100` | 151.9 | 148.6 | level | 151.4–152.3 / 146.8–159.3 |
+| `query-200` | 242.3 | 241.6 | level | 237.6–243.9 / 238.3–242.9 |
+| `eager-load-belongs-to-50` | 134.9 | 132.5 | level | 134.4–138.4 / 128.6–138.0 |
+| `write-update-limit-sqlite` (QueryBuilder) | 7.13 | 6.75 | −5.3% | 7.08–7.15 / 6.69–6.95 |
+| `write-delete-limit-pgsql` (QueryBuilder) | 7.19 | 6.86 | −4.6% | 7.08–7.24 / 6.79–7.02 |
+| `write-update-limit-pgsql` (QueryBuilder) | 8.67 | 8.38 | −3.3% | 8.52–8.87 / 8.29–8.59 |
+| `write-delete-limit-sqlite` (QueryBuilder) | 5.64 | 5.50 | −2.5% | 5.60–5.73 / 5.40–5.64 |
+
+The ranges of the last two overlap. The four limited writes qualify a row identifier with the alias. The other thirteen `write-update*`, `write-upsert*`, `write-increment` and `write-update-or-insert` scenarios of that suite are level, between −1.4% and +1.8% with overlapping ranges: none of them gives the PostgreSQL or SQLite grammar a column with its table name, which the Eloquent scenarios above do.
+
+#### Whole request
+
+Microseconds per request.
+
+| Scenario | Before | After | Change | Range before / after |
+| --- | ---: | ---: | ---: | --- |
+| `request-chirps-page` | 753.6 | 746.2 | level | 739.5–760.9 / 741.9–789.3 |
+| `request-chirp` | 383.1 | 379.8 | level | 377.0–388.3 / 374.7–393.1 |
+
+Both requests only read.
+
+## Direct attribute writes and comparisons
+
+Setting an attribute that has no mutator, and no cast or a common one, stores it without the mutator, date and cast checks, and a changed attribute of that kind is compared the same way. A new model given two attributes is 52% faster to build, an insert 34%, a save with one changed attribute 18%. A model with a UUID or ULID key, which every direct attribute path refused, now takes them all: reading three of its attributes is 80% faster.
+
+### What changed
+
+- `setAttribute()` stores a value directly when the name has no set mutator and is not a JSON path, and its cast is none, `int`, `float`, `string`, `bool`, a date or a JSON cast, by its exact spelling. Dates still go through `fromDateTime()`, booleans are cast and JSON is encoded. Any other cast, and a class with its own version of a check this skips, takes the checks as before.
+- `originalIsEquivalent()` compares an attribute with no cast, or an `int`, `string` or `bool` cast, without the date and cast checks, for a class that inherits them.
+- `fromDateTime()` returns a stored UTC timestamp string as it is, and formats a date of the framework's own immutable class without copying it first, on the conditions the stored-timestamp comparison above has.
+- The key's type and incrementing getters are no longer on the lists that refuse a class. They only decide the cast of the key, so a class with its own (`HasUuids` and `HasUlids` give a model both) is asked for its key's cast and every other attribute does without them.
+
+### Method
+
+- Before: components `90a187e1f`.
+- After: the same code with the changes above.
+- The machine, the PHP build and the micro method are the ones above. Five processes per revision.
+- The scenarios that write run on a connection that answers every statement at once, with the SQLite grammar, so the database is not in the figures.
+- Whole requests: `tests/Benchmarks/Http/benchmark.php`, five processes per revision.
+
+### Results
+
+#### Micro
+
+Microseconds per call.
+
+| Scenario | Before | After | Change | Range before / after |
+| --- | ---: | ---: | ---: | --- |
+| `model-read-uuid` | 3.13 | 0.613 | −80.4% | 3.05–3.22 / 0.602–0.623 |
+| `model-new-filled-casts` | 24.59 | 5.77 | −76.6% | 24.46–24.99 / 5.68–5.81 |
+| `model-new-filled` | 7.74 | 3.75 | −51.5% | 7.59–7.89 / 3.63–3.95 |
+| `save-insert` | 44.59 | 29.63 | −33.6% | 44.11–44.92 / 28.35–29.98 |
+| `create` | 57.37 | 41.02 | −28.5% | 55.45–58.82 / 40.83–41.76 |
+| `save-update-casts` | 54.24 | 40.26 | −25.8% | 52.89–54.92 / 40.12–41.62 |
+| `save-update-uuid` | 48.68 | 39.14 | −19.6% | 47.50–50.13 / 38.98–39.57 |
+| `save-update` | 47.00 | 38.41 | −18.3% | 46.17–47.34 / 38.06–38.97 |
+| `model-update` | 47.90 | 40.19 | −16.1% | 47.75–48.94 / 39.76–41.55 |
+| `save-update-zone` | 60.42 | 54.14 | −10.4% | 59.71–62.44 / 54.10–55.13 |
+| `builder-update` | 24.11 | 23.28 | −3.5% | 23.54–25.05 / 22.91–23.67 |
+| `model-delete` | 8.32 | 8.33 | level | 8.07–8.75 / 8.27–8.40 |
+| `save-unchanged` | 4.25 | 4.36 | level | 4.21–4.37 / 4.29–4.41 |
+
+Outside UTC a date still takes the parser to be stored and compared, and the rest applies. The ranges of `builder-update` overlap.
+
+The cases the change does not serve, and the read it adds a test to:
+
+| Scenario | Before | After | Change | Range before / after |
+| --- | ---: | ---: | ---: | --- |
+| `model-new-filled-decimal` | 4.45 | 4.64 | +4.3% | 4.43–4.61 / 4.54–4.69 |
+| `model-new-filled-customized` | 8.12 | 8.45 | +4.1% | 8.04–8.18 / 8.28–8.51 |
+| `save-update-customized` | 93.57 | 97.43 | +4.1% | 93.37–99.15 / 96.11–99.06 |
+| `model-read` | 0.493 | 0.516 | +4.5% | 0.491–0.505 / 0.507–0.526 |
+
+- A cast outside the list, and a class with its own version of a skipped check, pay for finding that out: one lookup per attribute written, about 0.1 to 0.2 µs.
+- `model-read` reads an integer key, a plain attribute and a `bool` attribute. The key read tests whether its class has a key getter of its own. With the read written out on its own in one process, an integer key read costs 147 ns against 140 and the other two reads are within 3 ns; with the tracing JIT all three are level.
+
+The scenarios that gather keys, hydrate and convert are level:
+
+| Scenario | Before | After | Change | Range before / after |
+| --- | ---: | ---: | ---: | --- |
+| `query-1` | 54.70 | 55.08 | level | 53.40–56.89 / 54.46–56.54 |
+| `query-100` | 147.8 | 148.3 | level | 145.3–153.5 / 145.7–152.1 |
+| `hydrate-100` | 28.34 | 28.32 | level | 27.83–28.90 / 27.64–28.66 |
+| `relation-keys-15` | 3.55 | 3.65 | level | 3.53–3.63 / 3.60–3.68 |
+| `relation-keys-100` | 22.62 | 22.88 | level | 22.48–23.48 / 22.53–23.53 |
+| `relation-keys-1000` | 270.9 | 262.2 | level | 268.4–272.8 / 252.6–268.1 |
+| `belongs-to-keys-100` | 24.20 | 23.89 | level | 23.94–25.02 / 23.55–24.95 |
+| `eager-load-belongs-to-50` | 132.5 | 134.0 | level | 128.2–139.0 / 132.4–135.4 |
+| `model-to-array` | 8.56 | 8.56 | level | 8.19–8.71 / 8.35–8.94 |
+| `collection-to-array-100` | 178.6 | 182.2 | level | 176.4–183.2 / 177.0–188.2 |
+| `collection-to-array-casts-100` | 138.5 | 139.9 | level | 135.6–141.5 / 137.3–145.5 |
+| `model-new` | 0.214 | 0.215 | level | 0.211–0.217 / 0.214–0.220 |
+| `model-new-instance` | 0.477 | 0.484 | level | 0.472–0.482 / 0.475–0.491 |
+
+#### Whole request
+
+Microseconds per request.
+
+| Scenario | Before | After | Change | Range before / after |
+| --- | ---: | ---: | ---: | --- |
+| `request-chirps-page` | 750.3 | 750.6 | level | 744.6–768.1 / 744.1–763.5 |
+| `request-chirp` | 386.2 | 378.2 | level | 373.7–392.5 / 373.0–390.7 |
+
+Both requests only read.
+
+## The construction record of a class first built with attributes
+
+A class had what its construction changes recorded only from an instance built with no attributes. A worker that only ever builds a class as `new Post([...])`, and never queries it, ran every construction step for each instance. The record is now taken before the given attributes are filled in, so the first instance built after the class has booted gives it, with or without attributes. A new model given two attributes is 62% faster for such a class.
+
+### Method
+
+- Before: components `6e4d0fd93`.
+- After: the same code with the change above.
+- The machine, the PHP build and the micro method are the ones above. Five processes per revision. Each process runs only the scenarios below, so no class in the first four is built without attributes before it is timed.
+- Whole requests: `tests/Benchmarks/Http/benchmark.php`, five processes per revision.
+
+### Results
+
+Microseconds per call.
+
+| Scenario | Before | After | Change | Range before / after |
+| --- | ---: | ---: | ---: | --- |
+| `model-new-filled` | 3.63 | 1.39 | −61.7% | 3.60–3.72 / 1.38–1.41 |
+| `model-new-filled-decimal` | 7.25 | 4.57 | −37.0% | 7.18–7.32 / 4.51–4.67 |
+| `model-new-filled-casts` | 8.74 | 5.70 | −34.7% | 8.49–8.82 / 5.60–5.78 |
+| `model-new-filled-customized` | 8.22 | 5.52 | −32.8% | 8.04–8.41 / 5.41–5.62 |
+| `model-new` | 0.216 | 0.215 | level | 0.212–0.216 / 0.212–0.217 |
+| `model-new-defaults` | 2.57 | 2.61 | level | 2.52–2.58 / 2.57–2.72 |
+| `model-new-instance` | 0.474 | 0.479 | level | 0.469–0.476 / 0.475–0.485 |
+| `hydrate-1` | 2.49 | 2.50 | level | 2.46–2.52 / 2.49–2.52 |
+| `hydrate-100` | 28.43 | 28.34 | level | 27.94–29.10 / 28.18–28.61 |
+| `create` | 40.49 | 40.04 | level | 40.11–41.03 / 39.83–40.95 |
+| `request-plain` | 65.05 | 63.96 | level | 64.28–66.79 / 63.75–64.36 |
+| `request-chirps-page` | 752.2 | 741.0 | level | 731.5–773.9 / 738.2–761.4 |
+
+`create()` builds its class once without attributes for the query, so it was recorded before too. A class with its own version of a construction step is not recorded and runs every step, as `model-new-defaults` shows.

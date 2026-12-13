@@ -1,0 +1,68 @@
+{
+    "name": "hypervel/clickhouse",
+    "description": "ClickHouse database integration for Hypervel.",
+    "license": "MIT",
+    "type": "library",
+    "keywords": [
+        "php",
+        "hypervel",
+        "clickhouse",
+        "database",
+        "swoole"
+    ],
+    "authors": [
+        {
+            "name": "Albert Chen",
+            "email": "albert@hypervel.org"
+        },
+        {
+            "name": "Raj Siva-Rajah",
+            "homepage": "https://github.com/binaryfire"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/hypervel/components/issues",
+        "source": "https://github.com/hypervel/components"
+    },
+    "require": {
+        "php": "^8.4",
+        "ext-curl": "*",
+        "ext-swoole": "^6.3.0-stable",
+        "ext-zlib": "*",
+        "hypervel/attributes": "^0.4",
+        "hypervel/collections": "^0.4",
+        "hypervel/config": "^0.4",
+        "hypervel/container": "^0.4",
+        "hypervel/contracts": "^0.4",
+        "hypervel/coroutine": "^0.4",
+        "hypervel/database": "^0.4",
+        "hypervel/engine": "^0.4",
+        "hypervel/events": "^0.4",
+        "hypervel/filesystem": "^0.4",
+        "hypervel/pagination": "^0.4",
+        "hypervel/support": "^0.4",
+        "nesbot/carbon": "^3.15.3@dev"
+    },
+    "require-dev": {
+        "hypervel/testbench": "^0.4",
+        "hypervel/testing": "^0.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "Hypervel\\ClickHouse\\": "src/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-main": "0.4-dev"
+        },
+        "hypervel": {
+            "providers": [
+                "Hypervel\\ClickHouse\\ClickHouseServiceProvider"
+            ]
+        }
+    }
+}

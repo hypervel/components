@@ -15,6 +15,8 @@ class ReceiveFile
 {
     /**
      * Create a new invokable controller to receive files.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(
         protected string $disk,

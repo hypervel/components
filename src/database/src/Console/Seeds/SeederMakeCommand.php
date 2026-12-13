@@ -64,11 +64,11 @@ class SeederMakeCommand extends GeneratorCommand
     {
         $name = str_replace('\\', '/', Str::replaceFirst($this->rootNamespace(), '', $name));
 
-        if (is_dir($this->hypervel->databasePath() . '/seeds')) {
-            return $this->hypervel->databasePath() . '/seeds/' . $name . '.php';
+        if (is_dir($this->databasePath('seeds'))) {
+            return $this->databasePath('seeds/' . $name . '.php');
         }
 
-        return $this->hypervel->databasePath() . '/seeders/' . $name . '.php';
+        return $this->databasePath('seeders/' . $name . '.php');
     }
 
     /**
@@ -76,6 +76,10 @@ class SeederMakeCommand extends GeneratorCommand
      */
     protected function rootNamespace(): string
     {
+        if ($module = $this->localModule()) {
+            return $module->namespace() . 'Database\Seeders\\';
+        }
+
         return 'Database\Seeders\\';
     }
 }

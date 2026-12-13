@@ -25,6 +25,8 @@ final class PoolFingerprint
 {
     /**
      * Fingerprint a pooled object's construction configuration.
+     *
+     * @param array<array-key, mixed> $config
      */
     public static function fromConfig(array $config): string
     {
@@ -41,6 +43,8 @@ final class PoolFingerprint
 
     /**
      * Canonicalize a value into an unambiguous type-tagged tree.
+     *
+     * @return non-empty-list<mixed>
      */
     private static function canonicalize(mixed $value, string $path): array
     {
@@ -71,6 +75,9 @@ final class PoolFingerprint
 
     /**
      * Canonicalize an associative array independently of insertion order.
+     *
+     * @param array<array-key, mixed> $map
+     * @return non-empty-list<mixed>
      */
     private static function canonicalizeMap(array $map, string $path): array
     {

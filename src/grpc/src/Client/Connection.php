@@ -35,6 +35,7 @@ final class Connection
 {
     private ?ClientInterface $client = null;
 
+    /** @var Channel<true> */
     private Channel $sendSemaphore;
 
     private bool $sendSemaphoreClosed = false;

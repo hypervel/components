@@ -25,6 +25,7 @@ class IterableStreamedResponse extends StreamedResponse
      * Create a new iterable streamed response.
      *
      * @param iterable<string> $chunks
+     * @param array<array-key, mixed> $headers
      */
     public function __construct(iterable $chunks, int $status = 200, array $headers = [])
     {

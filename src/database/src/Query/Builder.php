@@ -31,6 +31,7 @@ use Hypervel\Pagination\LengthAwarePaginator;
 use Hypervel\Pagination\Paginator;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Enumerable;
 use Hypervel\Support\LazyCollection;
 use Hypervel\Support\Number;
 use Hypervel\Support\Str;
@@ -55,6 +56,7 @@ use function array_column;
 use function array_diff_key;
 use function array_filter;
 use function array_first;
+use function array_is_list;
 use function array_key_exists;
 use function array_key_first;
 use function array_key_last;
@@ -95,7 +97,9 @@ use function str_ends_with;
 use function str_replace;
 use function str_starts_with;
 use function stripos;
+use function strpbrk;
 use function strripos;
+use function strrpos;
 use function strtolower;
 use function substr;
 use function usort;
@@ -111,6 +115,18 @@ class Builder implements BuilderContract
     use BuildsWhereDateClauses, BuildsQueries, ExplainsQueries, ForwardsCalls, Macroable {
         __call as macroCall;
     }
+
+    /**
+     * The comparison operators where() can add without its checks, besides "=".
+     *
+     * Each is in the operator list and is neither bitwise nor null-safe.
+     *
+     * @var array<string, true>
+     */
+    private const array PLAIN_OPERATORS = [
+        '<' => true, '>' => true, '<=' => true, '>=' => true, '<>' => true, '!=' => true,
+        'like' => true, 'not like' => true, 'ilike' => true, 'not ilike' => true,
+    ];
 
     /**
      * The database connection instance.
@@ -165,6 +181,8 @@ class Builder implements BuilderContract
      * Indicates if the query returns distinct results.
      *
      * Occasionally contains the columns that should be distinct.
+     *
+     * @var array<array-key, ExpressionContract|string>|bool
      */
     public bool|array $distinct = false;
 
@@ -185,11 +203,15 @@ class Builder implements BuilderContract
 
     /**
      * The table joins for the query.
+     *
+     * @var null|list<JoinClause>
      */
     public ?array $joins = null;
 
     /**
      * The where constraints for the query.
+     *
+     * @var list<array<string, mixed>>
      */
     public array $wheres = [];
 
@@ -207,21 +229,29 @@ class Builder implements BuilderContract
 
     /**
      * The SELECT orders removed by paging, in removal order.
+     *
+     * @var list<array{index: int, order: array<string, mixed>, bindingOffset: int, bindings: list<mixed>}>
      */
     protected array $removedKeysetOrders = [];
 
     /**
      * The groupings for the query.
+     *
+     * @var null|array<array-key, ExpressionContract|string>
      */
     public ?array $groups = null;
 
     /**
      * The having constraints for the query.
+     *
+     * @var null|list<array<string, mixed>>
      */
     public ?array $havings = null;
 
     /**
      * The orderings for the query.
+     *
+     * @var null|list<array<string, mixed>>
      */
     public ?array $orders = null;
 
@@ -237,6 +267,8 @@ class Builder implements BuilderContract
 
     /**
      * The maximum number of records to return per group.
+     *
+     * @var null|array{value: int, column: string}
      */
     public ?array $groupLimit = null;
 
@@ -247,6 +279,8 @@ class Builder implements BuilderContract
 
     /**
      * The query union statements.
+     *
+     * @var null|list<array{query: self, all: bool}>
      */
     public ?array $unions = null;
 
@@ -262,6 +296,8 @@ class Builder implements BuilderContract
 
     /**
      * The orderings for the union query.
+     *
+     * @var null|list<array<string, mixed>>
      */
     public ?array $unionOrders = null;
 
@@ -282,6 +318,8 @@ class Builder implements BuilderContract
 
     /**
      * The callbacks that should be invoked before the query is executed.
+     *
+     * @var list<callable>
      */
     public array $beforeQueryCallbacks = [];
 
@@ -322,11 +360,15 @@ class Builder implements BuilderContract
 
     /**
      * The PDO fetch mode arguments for the query.
+     *
+     * @var array<array-key, mixed>
      */
     public array $fetchUsing = [];
 
     /**
      * The scoped PDO fetch mode arguments for the current query, or null when no override is active.
+     *
+     * @var null|array<array-key, mixed>
      */
     protected ?array $fetchUsingOverride = null;
 
@@ -399,6 +441,7 @@ class Builder implements BuilderContract
     /**
      * Add a new "raw" select expression to the query.
      *
+     * @param array<array-key, mixed> $bindings
      * @return $this
      */
     public function selectRaw(string $expression, array $bindings = []): static
@@ -453,6 +496,7 @@ class Builder implements BuilderContract
      * Creates a subquery and parse it.
      *
      * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|string  $query
+     * @return array{string, list<mixed>}
      */
     protected function createSub(Closure|self|EloquentBuilder|Relation|string $query): array
     {
@@ -470,6 +514,8 @@ class Builder implements BuilderContract
 
     /**
      * Parse the subquery into SQL and bindings.
+     *
+     * @return array{string, list<mixed>}
      *
      * @throws InvalidArgumentException
      */
@@ -648,7 +694,14 @@ class Builder implements BuilderContract
      */
     public function getFromAlias(): ?string
     {
-        return $this->fromAlias ?? (is_string($this->from) ? last(preg_split('/\s+as\s+/i', $this->from)) : null);
+        if ($this->fromAlias !== null || ! is_string($this->from)) {
+            return $this->fromAlias;
+        }
+
+        // A name without whitespace cannot hold an alias.
+        return strpbrk($this->from, " \t\n\r\v\f") === false
+            ? $this->from
+            : last(preg_split('/\s+as\s+/i', $this->from));
     }
 
     /**
@@ -932,26 +985,48 @@ class Builder implements BuilderContract
     /**
      * Merge an array of "where" clauses and bindings.
      *
+     * @param array<int, array<string, mixed>> $wheres
+     * @param array<array-key, mixed> $bindings
      * @return $this
      */
     public function mergeWheres(array $wheres, array $bindings): static
     {
-        $this->wheres = array_merge($this->wheres, (array) $wheres);
+        $this->wheres = array_merge($this->wheres, $wheres);
 
-        $this->bindings['where'] = array_values(
-            array_merge($this->bindings['where'], (array) $bindings)
-        );
-
-        return $this;
+        // Unlike Laravel, the bindings are added through addBinding(), which casts enums.
+        return $this->addBinding($bindings, 'where');
     }
 
     /**
      * Add a basic "where" clause to the query.
      *
+     * @param Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|array<array-key, mixed>|string $column
      * @return $this
      */
     public function where(Closure|self|EloquentBuilder|Relation|ExpressionContract|array|string $column, mixed $operator = null, mixed $value = null, string $boolean = 'and'): static
     {
+        // A column name compared with an integer, a float or a string by a plain operator passes
+        // every check below unchanged, so it is added directly. The checks are overridable, so
+        // only this class and JoinClause, which inherit them all, do this.
+        // @phpstan-ignore identical.alwaysFalse (PHPStan does not see that static can be JoinClause, which extends this generic class)
+        if ((static::class === self::class || static::class === JoinClause::class) && is_string($column)) {
+            $shorthand = func_num_args() === 2;
+            $plainOperator = $shorthand ? '=' : $operator;
+            $plainValue = $shorthand ? $operator : $value;
+
+            if ((is_int($plainValue) || is_string($plainValue) || is_float($plainValue))
+                && ($plainOperator === '=' || (is_string($plainOperator) && isset(self::PLAIN_OPERATORS[$plainOperator])))
+            ) {
+                $this->wheres[] = [
+                    'type' => 'Basic', 'column' => $column, 'operator' => $plainOperator, 'value' => $plainValue, 'boolean' => $boolean,
+                ];
+
+                $this->bindings['where'][] = $plainValue;
+
+                return $this;
+            }
+        }
+
         if ($column instanceof ConditionExpression) {
             $type = 'Expression';
 
@@ -1016,14 +1091,13 @@ class Builder implements BuilderContract
 
         $type = 'Basic';
 
-        $columnString = ($column instanceof ExpressionContract)
-            ? (string) $this->grammar->getValue($column)
-            : $column;
-
         // If the column is making a JSON reference we'll check to see if the value
         // is a boolean. If it is, we'll add the raw boolean string as an actual
         // value to the query to ensure this is properly handled by the query.
-        if (str_contains($columnString, '->') && is_bool($value)) {
+        if (is_bool($value) && str_contains(
+            $column instanceof ExpressionContract ? (string) $this->grammar->getValue($column) : $column,
+            '->'
+        )) {
             $value = new Expression($value ? 'true' : 'false');
 
             if (is_string($column)) {
@@ -1057,6 +1131,7 @@ class Builder implements BuilderContract
     /**
      * Add an array of "where" clauses to the query.
      *
+     * @param array<array-key, mixed> $column
      * @return $this
      */
     protected function addArrayOfWheres(array $column, string $boolean, string $method = 'where'): static
@@ -1074,6 +1149,8 @@ class Builder implements BuilderContract
 
     /**
      * Prepare the value and operator for a where clause.
+     *
+     * @return array{mixed, mixed}
      *
      * @throws InvalidArgumentException
      */
@@ -1105,8 +1182,14 @@ class Builder implements BuilderContract
      */
     protected function invalidOperator(mixed $operator): bool
     {
-        return ! is_string($operator) || (! in_array(strtolower($operator), $this->operators, true)
-               && ! in_array(strtolower($operator), $this->grammar->getOperators(), true));
+        if (! is_string($operator)) {
+            return true;
+        }
+
+        $operator = strtolower($operator);
+
+        return ! in_array($operator, $this->operators, true)
+            && ! in_array($operator, $this->grammar->getOperators(), true);
     }
 
     /**
@@ -1114,13 +1197,16 @@ class Builder implements BuilderContract
      */
     protected function isBitwiseOperator(string $operator): bool
     {
-        return in_array(strtolower($operator), $this->bitwiseOperators, true)
-               || in_array(strtolower($operator), $this->grammar->getBitwiseOperators(), true);
+        $operator = strtolower($operator);
+
+        return in_array($operator, $this->bitwiseOperators, true)
+            || in_array($operator, $this->grammar->getBitwiseOperators(), true);
     }
 
     /**
      * Add an "or where" clause to the query.
      *
+     * @param Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|array<array-key, mixed>|string $column
      * @return $this
      */
     public function orWhere(Closure|self|EloquentBuilder|Relation|ExpressionContract|array|string $column, mixed $operator = null, mixed $value = null): static
@@ -1137,6 +1223,7 @@ class Builder implements BuilderContract
     /**
      * Add a basic "where not" clause to the query.
      *
+     * @param Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|array<array-key, mixed>|string $column
      * @return $this
      */
     public function whereNot(Closure|self|EloquentBuilder|Relation|ExpressionContract|array|string $column, mixed $operator = null, mixed $value = null, string $boolean = 'and'): static
@@ -1153,6 +1240,7 @@ class Builder implements BuilderContract
     /**
      * Add an "or where not" clause to the query.
      *
+     * @param Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|array<array-key, mixed>|string $column
      * @return $this
      */
     public function orWhereNot(Closure|self|EloquentBuilder|Relation|ExpressionContract|array|string $column, mixed $operator = null, mixed $value = null): static
@@ -1163,6 +1251,7 @@ class Builder implements BuilderContract
     /**
      * Add a "where" clause comparing two columns to the query.
      *
+     * @param array<array-key, mixed>|ExpressionContract|string $first
      * @return $this
      */
     public function whereColumn(ExpressionContract|string|array $first, ExpressionContract|string|null $operator = null, ExpressionContract|string|null $second = null, string $boolean = 'and'): static
@@ -1196,6 +1285,7 @@ class Builder implements BuilderContract
     /**
      * Add an "or where" clause comparing two columns to the query.
      *
+     * @param array<array-key, mixed>|ExpressionContract|string $first
      * @return $this
      */
     public function orWhereColumn(ExpressionContract|string|array $first, ExpressionContract|string|null $operator = null, ExpressionContract|string|null $second = null): static
@@ -1454,8 +1544,24 @@ class Builder implements BuilderContract
             $values = $values->toArray();
         }
 
-        if (count($values) !== count(Arr::flatten($values, 1))) {
-            throw new InvalidArgumentException('Nested arrays may not be passed to whereIn method.');
+        // Unlike Laravel, check each nested entry at full depth and unwrap accepted singletons once so
+        // empty wrappers cannot mask multi-value lists and wrapped expressions or lazy collections stay intact.
+        foreach ($values as $value) {
+            if (is_array($value) || $value instanceof Enumerable) {
+                foreach ($values as $key => $nested) {
+                    if (is_array($nested) || $nested instanceof Enumerable) {
+                        $flattened = Arr::flatten([$nested]);
+
+                        if (count($flattened) !== 1) {
+                            throw new InvalidArgumentException('Nested arrays may not be passed to whereIn method.');
+                        }
+
+                        $values[$key] = $flattened[0];
+                    }
+                }
+
+                break;
+            }
         }
 
         if (is_string($column) && str_contains($column, '->') && array_any($values, static fn (mixed $value): bool => is_bool($value))) {
@@ -1519,6 +1625,7 @@ class Builder implements BuilderContract
     /**
      * Add a "where in raw" clause for integer values to the query.
      *
+     * @param array<array-key, mixed>|Arrayable $values
      * @return $this
      */
     public function whereIntegerInRaw(string $column, Arrayable|array $values, string $boolean = 'and', bool $not = false): static
@@ -1529,13 +1636,32 @@ class Builder implements BuilderContract
             $values = $values->toArray();
         }
 
-        $values = Arr::whereNotNull(Arr::flatten($values));
+        $integers = [];
+        $index = 0;
 
-        foreach ($values as &$value) {
-            $value = (int) enum_value($value);
+        // Each value keeps the position it has among all values, nulls included, as flattening
+        // and then dropping the nulls leaves it.
+        foreach ($values as $value) {
+            if (is_array($value) || $value instanceof Enumerable) {
+                foreach (Arr::flatten($value instanceof Enumerable ? $value->all() : $value) as $nested) {
+                    if ($nested !== null) {
+                        $integers[$index] = is_int($nested) ? $nested : (int) enum_value($nested);
+                    }
+
+                    ++$index;
+                }
+
+                continue;
+            }
+
+            if ($value !== null) {
+                $integers[$index] = is_int($value) ? $value : (int) enum_value($value);
+            }
+
+            ++$index;
         }
 
-        $this->wheres[] = ['type' => $type, 'column' => $column, 'values' => $values, 'boolean' => $boolean];
+        $this->wheres[] = ['type' => $type, 'column' => $column, 'values' => $integers, 'boolean' => $boolean];
 
         return $this;
     }
@@ -1543,6 +1669,7 @@ class Builder implements BuilderContract
     /**
      * Add an "or where in raw" clause for integer values to the query.
      *
+     * @param array<array-key, mixed>|Arrayable $values
      * @return $this
      */
     public function orWhereIntegerInRaw(string $column, Arrayable|array $values): static
@@ -1553,6 +1680,7 @@ class Builder implements BuilderContract
     /**
      * Add a "where not in raw" clause for integer values to the query.
      *
+     * @param array<array-key, mixed>|Arrayable $values
      * @return $this
      */
     public function whereIntegerNotInRaw(string $column, Arrayable|array $values, string $boolean = 'and'): static
@@ -1563,6 +1691,7 @@ class Builder implements BuilderContract
     /**
      * Add an "or where not in raw" clause for integer values to the query.
      *
+     * @param array<array-key, mixed>|Arrayable $values
      * @return $this
      */
     public function orWhereIntegerNotInRaw(string $column, Arrayable|array $values): static
@@ -1573,6 +1702,7 @@ class Builder implements BuilderContract
     /**
      * Add a "where null" clause to the query.
      *
+     * @param array<array-key, ExpressionContract|string>|ExpressionContract|string $columns
      * @return $this
      */
     public function whereNull(string|array|ExpressionContract $columns, string $boolean = 'and', bool $not = false): static
@@ -1589,6 +1719,7 @@ class Builder implements BuilderContract
     /**
      * Add an "or where null" clause to the query.
      *
+     * @param array<array-key, ExpressionContract|string>|ExpressionContract|string $column
      * @return $this
      */
     public function orWhereNull(string|array|ExpressionContract $column): static
@@ -1599,6 +1730,7 @@ class Builder implements BuilderContract
     /**
      * Add a "where not null" clause to the query.
      *
+     * @param array<array-key, ExpressionContract|string>|ExpressionContract|string $columns
      * @return $this
      */
     public function whereNotNull(string|array|ExpressionContract $columns, string $boolean = 'and'): static
@@ -1610,6 +1742,7 @@ class Builder implements BuilderContract
      * Add a "where between" statement to the query.
      *
      * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string  $column
+     * @param iterable<array-key, mixed> $values
      * @return $this
      */
     public function whereBetween(Closure|self|EloquentBuilder|Relation|ExpressionContract|string $column, iterable $values, string $boolean = 'and', bool $not = false): static
@@ -1641,6 +1774,7 @@ class Builder implements BuilderContract
      * Add a "where between" statement using columns to the query.
      *
      * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string  $column
+     * @param array<int, ExpressionContract|string> $values
      * @return $this
      */
     public function whereBetweenColumns(Closure|self|EloquentBuilder|Relation|ExpressionContract|string $column, array $values, string $boolean = 'and', bool $not = false): static
@@ -1663,6 +1797,7 @@ class Builder implements BuilderContract
      * Add an "or where between" statement to the query.
      *
      * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string  $column
+     * @param iterable<array-key, mixed> $values
      * @return $this
      */
     public function orWhereBetween(Closure|self|EloquentBuilder|Relation|ExpressionContract|string $column, iterable $values): static
@@ -1673,6 +1808,8 @@ class Builder implements BuilderContract
     /**
      * Add an "or where between" statement using columns to the query.
      *
+     * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string  $column
+     * @param array<int, ExpressionContract|string> $values
      * @return $this
      */
     public function orWhereBetweenColumns(Closure|self|EloquentBuilder|Relation|ExpressionContract|string $column, array $values): static
@@ -1684,6 +1821,7 @@ class Builder implements BuilderContract
      * Add a "where not between" statement to the query.
      *
      * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string  $column
+     * @param iterable<array-key, mixed> $values
      * @return $this
      */
     public function whereNotBetween(Closure|self|EloquentBuilder|Relation|ExpressionContract|string $column, iterable $values, string $boolean = 'and'): static
@@ -1694,6 +1832,8 @@ class Builder implements BuilderContract
     /**
      * Add a "where not between" statement using columns to the query.
      *
+     * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string  $column
+     * @param array<int, ExpressionContract|string> $values
      * @return $this
      */
     public function whereNotBetweenColumns(Closure|self|EloquentBuilder|Relation|ExpressionContract|string $column, array $values, string $boolean = 'and'): static
@@ -1705,6 +1845,7 @@ class Builder implements BuilderContract
      * Add an "or where not between" statement to the query.
      *
      * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string  $column
+     * @param iterable<array-key, mixed> $values
      * @return $this
      */
     public function orWhereNotBetween(Closure|self|EloquentBuilder|Relation|ExpressionContract|string $column, iterable $values): static
@@ -1715,6 +1856,8 @@ class Builder implements BuilderContract
     /**
      * Add an "or where not between" statement using columns to the query.
      *
+     * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string  $column
+     * @param array<int, ExpressionContract|string> $values
      * @return $this
      */
     public function orWhereNotBetweenColumns(Closure|self|EloquentBuilder|Relation|ExpressionContract|string $column, array $values): static
@@ -1778,6 +1921,7 @@ class Builder implements BuilderContract
     /**
      * Add an "or where not null" clause to the query.
      *
+     * @param array<array-key, ExpressionContract|string>|ExpressionContract|string $column
      * @return $this
      */
     public function orWhereNotNull(array|ExpressionContract|string $column): static
@@ -2201,6 +2345,8 @@ class Builder implements BuilderContract
     /**
      * Add a where condition using row values.
      *
+     * @param array<array-key, ExpressionContract|string> $columns
+     * @param array<array-key, mixed> $values
      * @return $this
      *
      * @throws InvalidArgumentException
@@ -2227,6 +2373,8 @@ class Builder implements BuilderContract
     /**
      * Adds an or where condition using row values.
      *
+     * @param array<array-key, ExpressionContract|string> $columns
+     * @param array<array-key, mixed> $values
      * @return $this
      */
     public function orWhereRowValues(array $columns, string $operator, array $values): static
@@ -2424,6 +2572,7 @@ class Builder implements BuilderContract
     /**
      * Handles dynamic "where" clauses to the query.
      *
+     * @param array<int, mixed> $parameters
      * @return $this
      */
     public function dynamicWhere(string $method, array $parameters): static
@@ -2467,6 +2616,8 @@ class Builder implements BuilderContract
 
     /**
      * Add a single dynamic "where" clause statement to the query.
+     *
+     * @param array<int, mixed> $parameters
      */
     protected function addDynamic(string $segment, string $connector, array $parameters, int $index): void
     {
@@ -2481,6 +2632,8 @@ class Builder implements BuilderContract
     /**
      * Add a "where fulltext" clause to the query.
      *
+     * @param array<array-key, ExpressionContract|string>|string $columns
+     * @param array<string, mixed> $options
      * @return $this
      */
     public function whereFullText(string|array $columns, string $value, array $options = [], string $boolean = 'and'): static
@@ -2499,6 +2652,8 @@ class Builder implements BuilderContract
     /**
      * Add an "or where fulltext" clause to the query.
      *
+     * @param array<array-key, ExpressionContract|string>|string $columns
+     * @param array<string, mixed> $options
      * @return $this
      */
     public function orWhereFullText(string|array $columns, string $value, array $options = []): static
@@ -2599,6 +2754,7 @@ class Builder implements BuilderContract
     /**
      * Add a "group by" clause to the query.
      *
+     * @param array<array-key, ExpressionContract|string>|ExpressionContract|string ...$groups
      * @return $this
      */
     public function groupBy(array|ExpressionContract|string ...$groups): static
@@ -2616,6 +2772,7 @@ class Builder implements BuilderContract
     /**
      * Add a raw "groupBy" clause to the query.
      *
+     * @param array<array-key, mixed> $bindings
      * @return $this
      */
     public function groupByRaw(string $sql, array $bindings = []): static
@@ -2733,6 +2890,7 @@ class Builder implements BuilderContract
     /**
      * Add a "having null" clause to the query.
      *
+     * @param array<array-key, ExpressionContract|string>|string $columns
      * @return $this
      */
     public function havingNull(array|string $columns, string $boolean = 'and', bool $not = false): static
@@ -2759,6 +2917,7 @@ class Builder implements BuilderContract
     /**
      * Add a "having not null" clause to the query.
      *
+     * @param array<array-key, ExpressionContract|string>|string $columns
      * @return $this
      */
     public function havingNotNull(array|string $columns, string $boolean = 'and'): static
@@ -2779,6 +2938,7 @@ class Builder implements BuilderContract
     /**
      * Add a "having between" clause to the query.
      *
+     * @param iterable<array-key, mixed> $values
      * @return $this
      */
     public function havingBetween(string $column, iterable $values, string $boolean = 'and', bool $not = false): static
@@ -2802,6 +2962,7 @@ class Builder implements BuilderContract
     /**
      * Add a "having not between" clause to the query.
      *
+     * @param iterable<array-key, mixed> $values
      * @return $this
      */
     public function havingNotBetween(string $column, iterable $values, string $boolean = 'and'): static
@@ -2812,6 +2973,7 @@ class Builder implements BuilderContract
     /**
      * Add an "or having between" clause to the query.
      *
+     * @param iterable<array-key, mixed> $values
      * @return $this
      */
     public function orHavingBetween(string $column, iterable $values): static
@@ -2822,6 +2984,7 @@ class Builder implements BuilderContract
     /**
      * Add an "or having not between" clause to the query.
      *
+     * @param iterable<array-key, mixed> $values
      * @return $this
      */
     public function orHavingNotBetween(string $column, iterable $values): static
@@ -2832,6 +2995,7 @@ class Builder implements BuilderContract
     /**
      * Resolve the start and end dates from a DatePeriod.
      *
+     * @param DatePeriod<DateTimeInterface, null|DateTimeInterface, null|int> $period
      * @return array{DateTimeInterface, DateTimeInterface}
      */
     protected function resolveDatePeriodBounds(DatePeriod $period): array
@@ -2853,6 +3017,7 @@ class Builder implements BuilderContract
     /**
      * Add a raw "having" clause to the query.
      *
+     * @param array<array-key, mixed> $bindings
      * @return $this
      */
     public function havingRaw(string $sql, array $bindings = [], string $boolean = 'and'): static
@@ -2869,6 +3034,7 @@ class Builder implements BuilderContract
     /**
      * Add a raw "or having" clause to the query.
      *
+     * @param array<array-key, mixed> $bindings
      * @return $this
      */
     public function orHavingRaw(string $sql, array $bindings = []): static
@@ -2927,6 +3093,7 @@ class Builder implements BuilderContract
     /**
      * Add an "order by" clause for a timestamp to the query.
      *
+     * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string  $column
      * @return $this
      */
     public function latest(Closure|self|EloquentBuilder|Relation|ExpressionContract|string $column = 'created_at'): static
@@ -2937,6 +3104,7 @@ class Builder implements BuilderContract
     /**
      * Add an "order by" clause for a timestamp to the query.
      *
+     * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string  $column
      * @return $this
      */
     public function oldest(Closure|self|EloquentBuilder|Relation|ExpressionContract|string $column = 'created_at'): static
@@ -3037,6 +3205,8 @@ class Builder implements BuilderContract
 
     /**
      * Attach bindings to the last column order so removing it also removes its parameters.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     protected function addOrderBindings(array $bindings): void
     {
@@ -3200,6 +3370,7 @@ class Builder implements BuilderContract
     /**
      * Remove all existing orders and optionally add a new order.
      *
+     * @param null|Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string $column
      * @param 'asc'|'desc'|SortDirection $direction
      * @return $this
      */
@@ -3221,6 +3392,7 @@ class Builder implements BuilderContract
     /**
      * Add descending "reorder" clause to the query.
      *
+     * @param null|Closure|self|EloquentBuilder<*>|Relation<*, *, *>|ExpressionContract|string $column
      * @return $this
      */
     public function reorderDesc(Closure|self|EloquentBuilder|Relation|ExpressionContract|string|null $column): static
@@ -3230,6 +3402,8 @@ class Builder implements BuilderContract
 
     /**
      * Get an array with all orders with a given column removed.
+     *
+     * @return list<array<string, mixed>>
      */
     protected function removeExistingOrdersFor(string $column): array
     {
@@ -3238,6 +3412,10 @@ class Builder implements BuilderContract
 
     /**
      * Remove matching orders and only their owned parameters.
+     *
+     * @param list<array<string, mixed>> $orders
+     * @param list<mixed> $bindings
+     * @return list<array<string, mixed>>
      */
     protected function removeOrdersFor(array $orders, array &$bindings, string $column): array
     {
@@ -3520,23 +3698,35 @@ class Builder implements BuilderContract
      */
     public function value(ExpressionContract|string $column): mixed
     {
-        return $this->withoutFetchUsing(function () use ($column) {
-            $result = (array) $this->first([$column]);
+        $previousOverride = $this->fetchUsingOverride;
+        $this->fetchUsingOverride = [];
 
-            return $result !== [] ? array_first($result) : null;
-        });
+        try {
+            $result = (array) $this->first([$column]);
+        } finally {
+            $this->fetchUsingOverride = $previousOverride;
+        }
+
+        return $result !== [] ? array_first($result) : null;
     }
 
     /**
      * Get a single expression value from the first result of a query.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     public function rawValue(string $expression, array $bindings = []): mixed
     {
-        return $this->withoutFetchUsing(function () use ($expression, $bindings) {
-            $result = (array) $this->selectRaw($expression, $bindings)->first();
+        $previousOverride = $this->fetchUsingOverride;
+        $this->fetchUsingOverride = [];
 
-            return $result !== [] ? array_first($result) : null;
-        });
+        try {
+            $result = (array) $this->selectRaw($expression, $bindings)->first();
+        } finally {
+            $this->fetchUsingOverride = $previousOverride;
+        }
+
+        return $result !== [] ? array_first($result) : null;
     }
 
     /**
@@ -3547,11 +3737,16 @@ class Builder implements BuilderContract
      */
     public function soleValue(ExpressionContract|string $column): mixed
     {
-        return $this->withoutFetchUsing(function () use ($column) {
-            $result = (array) $this->sole([$column]);
+        $previousOverride = $this->fetchUsingOverride;
+        $this->fetchUsingOverride = [];
 
-            return array_first($result);
-        });
+        try {
+            $result = (array) $this->sole([$column]);
+        } finally {
+            $this->fetchUsingOverride = $previousOverride;
+        }
+
+        return array_first($result);
     }
 
     /**
@@ -3562,12 +3757,28 @@ class Builder implements BuilderContract
      */
     public function get(ExpressionContract|array|string $columns = ['*']): Collection
     {
-        $items = new Collection($this->onceWithColumns(Arr::wrap($columns), function () {
-            $this->applyBeforeQueryCallbacks();
-            $query = $this->prepareForSelect();
+        // onceWithColumns(), runSelect() and toSql() are overridable. Between them they build a closure
+        // and repeat the two calls below twice, so only this class runs their steps itself.
+        if (static::class === self::class) {
+            $original = $this->columns;
+            $this->columns ??= is_array($columns) ? $columns : [$columns];
 
-            return $this->processor->processSelect($query, $query->runSelect());
-        }));
+            try {
+                $this->applyBeforeQueryCallbacks();
+                $query = $this->prepareForSelect();
+
+                $items = new Collection($this->processor->processSelect($query, $query->runPreparedSelect()));
+            } finally {
+                $this->columns = $original;
+            }
+        } else {
+            $items = new Collection($this->onceWithColumns(Arr::wrap($columns), function (): array {
+                $this->applyBeforeQueryCallbacks();
+                $query = $this->prepareForSelect();
+
+                return $this->processor->processSelect($query, $query->runSelect());
+            }));
+        }
 
         return $this->applyAfterQueryCallbacks(
             isset($this->groupLimit) ? $this->withoutGroupLimitKeys($items) : $items
@@ -3593,23 +3804,18 @@ class Builder implements BuilderContract
     }
 
     /**
-     * Execute the given callback without custom fetch mode arguments.
+     * Run the query as a "select" statement once its callbacks are applied and it is prepared.
      *
-     * @template TReturn
-     *
-     * @param callable(): TReturn $callback
-     * @return TReturn
+     * @return array<TKey, TValue>
      */
-    protected function withoutFetchUsing(callable $callback): mixed
+    private function runPreparedSelect(): array
     {
-        $previousOverride = $this->fetchUsingOverride;
-        $this->fetchUsingOverride = [];
-
-        try {
-            return $callback();
-        } finally {
-            $this->fetchUsingOverride = $previousOverride;
-        }
+        return $this->connection->select(
+            $this->grammar->compileSelect($this),
+            $this->getBindings(),
+            ! $this->useWritePdo,
+            $this->fetchUsingOverride ?? $this->fetchUsing
+        );
     }
 
     /**
@@ -3620,14 +3826,13 @@ class Builder implements BuilderContract
      */
     protected function withoutGroupLimitKeys(Collection $items): Collection
     {
-        $keysToRemove = ['hypervel_row'];
+        $column = last(explode('.', $this->groupLimit['column']));
 
-        if (is_string($this->groupLimit['column'])) {
-            $column = last(explode('.', $this->groupLimit['column']));
-
-            $keysToRemove[] = '@hypervel_group := ' . $this->grammar->wrap($column);
-            $keysToRemove[] = '@hypervel_group := ' . $this->grammar->wrap('pivot_' . $column);
-        }
+        $keysToRemove = [
+            'hypervel_row',
+            '@hypervel_group := ' . $this->grammar->wrap($column),
+            '@hypervel_group := ' . $this->grammar->wrap('pivot_' . $column),
+        ];
 
         return $items->transform(function ($item) use ($keysToRemove) {
             foreach ($keysToRemove as $key) {
@@ -3648,6 +3853,7 @@ class Builder implements BuilderContract
      * @param (Closure(int): int)|int $perPage
      * @param array<ExpressionContract|string>|ExpressionContract|string $columns
      * @param null|(Closure(): ?int)|int $total
+     * @return LengthAwarePaginator<TKey, TValue, Collection<TKey, TValue>>
      */
     public function paginate(
         int|Closure $perPage = 15,
@@ -3676,6 +3882,7 @@ class Builder implements BuilderContract
      * This is more efficient on larger data-sets, etc.
      *
      * @param array<ExpressionContract|string>|ExpressionContract|string $columns
+     * @return PaginatorContract<TKey, TValue>
      */
     public function simplePaginate(
         int $perPage = 15,
@@ -3699,6 +3906,7 @@ class Builder implements BuilderContract
      * This is more efficient on larger data-sets, etc.
      *
      * @param array<ExpressionContract|string>|ExpressionContract|string $columns
+     * @return CursorPaginatorContract<int, TValue>
      */
     public function cursorPaginate(
         int $perPage = 15,
@@ -3716,6 +3924,8 @@ class Builder implements BuilderContract
 
     /**
      * Ensure the proper order by required for cursor pagination.
+     *
+     * @return Collection<int, array<string, mixed>>
      */
     protected function ensureOrderForCursorPagination(bool $shouldReverse = false): Collection
     {
@@ -3723,30 +3933,26 @@ class Builder implements BuilderContract
 
         $this->prepareCursorOrdering();
 
-        $reverseDirection = function ($order) {
-            if (! isset($order['direction'])) {
-                return $order;
-            }
-
-            $order['direction'] = $order['direction'] === 'asc' ? 'desc' : 'asc';
-
-            return $order;
-        };
-
         if ($shouldReverse) {
-            if (! empty($this->unionOrders)) {
-                // Reversing the page must not change a bounded first SELECT's rows.
-                $this->unionOrders = (new Collection($this->unionOrders))->map($reverseDirection)->toArray();
-            } else {
-                $this->orders = (new Collection($this->orders))->map($reverseDirection)->toArray();
+            // Reversing the page must not change a bounded first SELECT's rows.
+            $property = ! empty($this->unionOrders) ? 'unionOrders' : 'orders';
+
+            foreach ($this->{$property} ?? [] as $index => $order) {
+                if (isset($order['direction'])) {
+                    $this->{$property}[$index]['direction'] = $order['direction'] === 'asc' ? 'desc' : 'asc';
+                }
             }
         }
 
-        $orders = $this->unions ? $this->unionOrders : $this->orders;
+        $directed = [];
 
-        return (new Collection($orders))
-            ->filter(fn ($order) => Arr::has($order, 'direction'))
-            ->values();
+        foreach (($this->unions ? $this->unionOrders : $this->orders) ?? [] as $order) {
+            if (array_key_exists('direction', $order)) {
+                $directed[] = $order;
+            }
+        }
+
+        return new Collection($directed);
     }
 
     /**
@@ -3929,6 +4135,9 @@ class Builder implements BuilderContract
 
     /**
      * Add the ordered comparisons for a compound cursor.
+     *
+     * @param list<array{column: string, original: ExpressionContract|string, direction: string}> $orders
+     * @param array<string, mixed> $bindings
      */
     protected function addCursorComparisons(array $orders, array $bindings, int $index): void
     {
@@ -3960,6 +4169,11 @@ class Builder implements BuilderContract
      */
     protected function prepareForSelect(): static
     {
+        // Only keyset conditions and a keyset sort are prepared below, and most selects have neither.
+        if (! $this->hasSelectKeysetConditions && ! $this->hasUnionKeysetConditions && ! isset($this->orders[0]['keyset'])) {
+            return $this;
+        }
+
         $isolateSelect = $this->hasSelectKeysetConditions && $this->requiresKeysetIsolation(false);
         $orders = $this->orders;
         // The unique paging key settles the sort; later keys make MySQL sort every remaining row.
@@ -4044,11 +4258,16 @@ class Builder implements BuilderContract
 
     /**
      * Collect paging constraints without rewriting nested groups shared with another query.
+     *
+     * @param list<array<string, mixed>> $wheres
+     * @param list<array{where: array<string, mixed>, bindings: list<mixed>, range: array{offset: int, count: int, union: bool}}> $conditions
+     * @return list<array<string, mixed>>
      */
     protected function collectKeysetConditions(array $wheres, array &$conditions, bool $includeSelect): array
     {
         foreach ($wheres as $index => $where) {
             if (isset($where['keyset']) && ($includeSelect || $where['keyset']['union'])) {
+                /** @var array{offset: int, count: int, union: bool} $range */
                 $range = $where['keyset'];
                 unset($where['keyset']);
                 $conditions[] = [
@@ -4074,6 +4293,9 @@ class Builder implements BuilderContract
 
     /**
      * Normalize only framework-owned comparison columns to selected output names.
+     *
+     * @param array<string, mixed> $where
+     * @return array<string, mixed>
      */
     protected function normalizeKeysetColumns(array $where): array
     {
@@ -4194,6 +4416,9 @@ class Builder implements BuilderContract
 
     /**
      * Collect the output columns used by a compound paging constraint.
+     *
+     * @param array<string, mixed> $where
+     * @param array<array-key, true> $parameters
      */
     protected function collectKeysetParameters(array $where, array &$parameters): void
     {
@@ -4210,6 +4435,7 @@ class Builder implements BuilderContract
     /**
      * Map union output columns only when their correspondence can be proven.
      *
+     * @param list<array-key> $parameters
      * @return array<string, array{string, string}>
      */
     protected function mapUnionKeysetColumns(self $member, array $parameters): array
@@ -4268,6 +4494,9 @@ class Builder implements BuilderContract
 
     /**
      * Apply inherited paging outside member bounds and through unbounded nested unions.
+     *
+     * @param list<array{where: array<string, mixed>, bindings: list<mixed>, range: array{offset: int, count: int, union: bool}}> $conditions
+     * @param list<array-key> $parameters
      */
     protected function applyUnionKeysetConditions(self $root, array $conditions, array $parameters): static
     {
@@ -4297,6 +4526,8 @@ class Builder implements BuilderContract
     /**
      * Append comparisons using the member's source columns or isolated output names.
      *
+     * @param list<array{where: array<string, mixed>, bindings: list<mixed>, range: array{offset: int, count: int, union: bool}}> $conditions
+     * @param array<string, array{string, string}> $mapping
      * @return $this
      */
     protected function appendKeysetConditions(array $conditions, array $mapping = [], bool $output = false): static
@@ -4313,6 +4544,10 @@ class Builder implements BuilderContract
 
     /**
      * Rebind only owned comparisons, preserving user predicates and shared nested groups.
+     *
+     * @param array<string, mixed> $where
+     * @param array<string, array{string, string}> $mapping
+     * @return array<string, mixed>
      */
     protected function rebindKeysetColumns(array $where, array $mapping, bool $output): array
     {
@@ -4363,8 +4598,10 @@ class Builder implements BuilderContract
     protected function isolateKeysetSelect(bool $limitSelectsRows): void
     {
         $aggregate = $this->aggregate;
-        $inner = $this->cloneWithout(['aggregate', 'unions', 'unionOrders', 'unionLimit', 'unionOffset', 'timeout'])
-            ->cloneWithoutBindings(['union', 'unionOrder']);
+        $inner = $this->cloneWithoutClauses(
+            ['aggregate', 'unions', 'unionOrders', 'unionLimit', 'unionOffset', 'timeout'],
+            ['union', 'unionOrder'],
+        );
         $inner->columns ??= ['*'];
         $limit = $this->limit;
         $offset = $this->offset;
@@ -4398,7 +4635,10 @@ class Builder implements BuilderContract
      */
     public function getCountForPagination(array $columns = ['*']): int
     {
-        $results = $this->withoutFetchUsing(function () use ($columns) {
+        $previousOverride = $this->fetchUsingOverride;
+        $this->fetchUsingOverride = [];
+
+        try {
             $query = $this;
 
             // Count preparation needs the completed clauses without consuming the page's callbacks.
@@ -4407,8 +4647,10 @@ class Builder implements BuilderContract
                 $query->applyBeforeQueryCallbacks();
             }
 
-            return $query->prepareForSelect()->runPaginationCountQuery($columns);
-        });
+            $results = $query->prepareForSelect()->runPaginationCountQuery($columns);
+        } finally {
+            $this->fetchUsingOverride = $previousOverride;
+        }
 
         // Once we have run the pagination count query, we will get the resulting count and
         // take into account what type of query it was. When there is a group by we will
@@ -4455,8 +4697,7 @@ class Builder implements BuilderContract
 
         $without = $this->unions ? ['unionOrders', 'unionLimit', 'unionOffset'] : ['columns', 'orders', 'limit', 'offset'];
 
-        return $this->cloneWithout($without)
-            ->cloneWithoutBindings($this->unions ? ['unionOrder'] : ['select', 'order'])
+        return $this->cloneWithoutClauses($without, $this->unions ? ['unionOrder'] : ['select', 'order'])
             ->setAggregate('count', $this->withoutSelectAliases($columns))
             ->get()->all();
     }
@@ -4468,10 +4709,10 @@ class Builder implements BuilderContract
     {
         // A union's page bounds belong to the union, not its first SELECT.
         // Retain that SELECT's limits and ordering so the count sees the same rows.
-        return $this->cloneWithout($this->unions
-            ? ['unionOrders', 'unionLimit', 'unionOffset']
-            : ['orders', 'limit', 'offset'])
-            ->cloneWithoutBindings([$this->unions ? 'unionOrder' : 'order']);
+        return $this->cloneWithoutClauses(
+            $this->unions ? ['unionOrders', 'unionLimit', 'unionOffset'] : ['orders', 'limit', 'offset'],
+            [$this->unions ? 'unionOrder' : 'order'],
+        );
     }
 
     /**
@@ -4482,11 +4723,13 @@ class Builder implements BuilderContract
      */
     protected function withoutSelectAliases(array $columns): array
     {
-        return array_map(function ($column) {
-            return is_string($column) && ($aliasPosition = stripos($column, ' as ')) !== false
-                ? substr($column, 0, $aliasPosition)
-                : $column;
-        }, $columns);
+        foreach ($columns as $key => $column) {
+            if (is_string($column) && ($aliasPosition = stripos($column, ' as ')) !== false) {
+                $columns[$key] = substr($column, 0, $aliasPosition);
+            }
+        }
+
+        return $columns;
     }
 
     /**
@@ -4503,13 +4746,22 @@ class Builder implements BuilderContract
         return new LazyCollection(function () {
             $this->applyBeforeQueryCallbacks();
             $query = $this->prepareForSelect();
+            // toSql() and applyAfterQueryCallbacks() are overridable, so only this class skips them.
+            $isBaseBuilder = static::class === self::class;
             // Deferred execution must read the public query mode, not a scoped terminal override.
             foreach ($query->connection->cursor(
-                $query->toSql(),
+                $isBaseBuilder ? $query->grammar->compileSelect($query) : $query->toSql(),
                 $query->getBindings(),
                 ! $query->useWritePdo,
                 $query->fetchUsing
             ) as $key => $item) {
+                // With no callback registered, a row comes back as it is.
+                if ($isBaseBuilder && $this->afterQueryCallbacks === []) {
+                    yield $key => $item;
+
+                    continue;
+                }
+
                 $items = $this->applyAfterQueryCallbacks(new Collection([$item]));
 
                 if ($items->isNotEmpty()) {
@@ -4551,30 +4803,31 @@ class Builder implements BuilderContract
      */
     public function pluckWithColumn(ExpressionContract|string $column, ?string $key = null): array
     {
-        return $this->withoutFetchUsing(function () use ($column, $key) {
+        $previousOverride = $this->fetchUsingOverride;
+        $this->fetchUsingOverride = [];
+
+        try {
             $fetchColumn = false;
+            $columns = is_null($key) || $key === $column ? [$column] : [$column, $key];
 
             // First, we will need to select the results of the query accounting for the
             // given columns / key. Once we have the results, we will be able to take
             // the results and get the exact data that was requested for the query.
-            $queryResult = $this->onceWithColumns(
-                is_null($key) || $key === $column ? [$column] : [$column, $key],
-                function () use ($column, $key, &$fetchColumn) {
-                    // PDO-only fetch modes require the projection finalized by callbacks.
-                    $this->applyBeforeQueryCallbacks();
-                    $fetchColumn = $this->connection instanceof PdoConnection
-                        && is_string($column) && $key === null && $this->columns === [$column];
+            if (static::class === self::class) {
+                // onceWithColumns() is overridable and needs a closure, so only this class sets the columns itself.
+                $original = $this->columns;
+                $this->columns ??= $columns;
 
-                    if ($fetchColumn) {
-                        $this->fetchUsingOverride = [PDO::FETCH_COLUMN];
-                    }
-
-                    $results = $this->runSelect();
-                    $this->fetchUsingOverride = [];
-
-                    return $this->processor->processSelect($this, $results);
+                try {
+                    $queryResult = $this->selectForPluck($column, $key, $fetchColumn);
+                } finally {
+                    $this->columns = $original;
                 }
-            );
+            } else {
+                $queryResult = $this->onceWithColumns($columns, function () use ($column, $key, &$fetchColumn): array {
+                    return $this->selectForPluck($column, $key, $fetchColumn);
+                });
+            }
 
             if (empty($queryResult)) {
                 return [new Collection, null];
@@ -4600,7 +4853,34 @@ class Builder implements BuilderContract
                     ? $this->pluckFromArrayColumn($queryResult, $column, $key)
                     : $this->pluckFromObjectColumn($queryResult, $column, $key)
             ), $column];
-        });
+        } finally {
+            $this->fetchUsingOverride = $previousOverride;
+        }
+    }
+
+    /**
+     * Run the select for a pluck and report whether its rows are the column's bare values.
+     *
+     * @return array<array-key, mixed>
+     */
+    private function selectForPluck(ExpressionContract|string $column, ?string $key, bool &$fetchColumn): array
+    {
+        // PDO-only fetch modes require the projection finalized by callbacks.
+        $this->applyBeforeQueryCallbacks();
+        $fetchColumn = $this->connection instanceof PdoConnection
+            && is_string($column) && $key === null && $this->columns === [$column];
+
+        if ($fetchColumn) {
+            $this->fetchUsingOverride = [PDO::FETCH_COLUMN];
+        }
+
+        // runSelect() and toSql() are overridable and prepare the query again, so only this class skips them.
+        $results = static::class === self::class
+            ? $this->prepareForSelect()->runPreparedSelect()
+            : $this->runSelect();
+        $this->fetchUsingOverride = [];
+
+        return $this->processor->processSelect($this, $results);
     }
 
     /**
@@ -4616,13 +4896,20 @@ class Builder implements BuilderContract
             ? $this->grammar->getValue($column)
             : $column;
 
-        $separator = str_contains(strtolower($columnString), ' as ') ? ' as ' : '\.';
+        if (($position = strripos($columnString, ' as ')) !== false) {
+            return substr($columnString, $position + 4);
+        }
 
-        return last(preg_split('~' . $separator . '~i', $columnString));
+        $position = strrpos($columnString, '.');
+
+        return $position === false ? $columnString : substr($columnString, $position + 1);
     }
 
     /**
      * Retrieve column values from rows represented as objects.
+     *
+     * @param array<array-key, mixed> $queryResult
+     * @return Collection<array-key, mixed>
      */
     protected function pluckFromObjectColumn(array $queryResult, string $column, ?string $key): Collection
     {
@@ -4643,6 +4930,9 @@ class Builder implements BuilderContract
 
     /**
      * Retrieve column values from rows represented as arrays.
+     *
+     * @param array<array-key, mixed> $queryResult
+     * @return Collection<array-key, mixed>
      */
     protected function pluckFromArrayColumn(array $queryResult, string $column, ?string $key): Collection
     {
@@ -4779,10 +5069,15 @@ class Builder implements BuilderContract
 
     /**
      * Execute an aggregate function on the database.
+     *
+     * @param array<array-key, ExpressionContract|string> $columns
      */
     public function aggregate(string $function, array $columns = ['*']): mixed
     {
-        return $this->withoutFetchUsing(function () use ($function, $columns) {
+        $previousOverride = $this->fetchUsingOverride;
+        $this->fetchUsingOverride = [];
+
+        try {
             $query = $this;
             // Callbacks may add projections, unions or HAVING. Decide what to retain
             // after those clauses exist, without consuming the original query's callbacks.
@@ -4792,21 +5087,25 @@ class Builder implements BuilderContract
             }
 
             $query = $query->prepareForSelect();
-            $results = $query->cloneWithout($query->unions || $query->havings ? [] : ['columns'])
-                ->cloneWithoutBindings($query->unions || $query->havings ? [] : ['select'])
+            $keepsColumns = $query->unions || $query->havings;
+            $results = $query->cloneWithoutClauses($keepsColumns ? [] : ['columns'], $keepsColumns ? [] : ['select'])
                 ->setAggregate($function, $columns)
                 ->get($columns);
+        } finally {
+            $this->fetchUsingOverride = $previousOverride;
+        }
 
-            if (! $results->isEmpty()) {
-                return array_change_key_case((array) $results[0])['aggregate'];
-            }
+        if (! $results->isEmpty()) {
+            return array_change_key_case((array) $results[0])['aggregate'];
+        }
 
-            return null;
-        });
+        return null;
     }
 
     /**
      * Execute a numeric aggregate function on the database.
+     *
+     * @param array<array-key, ExpressionContract|string> $columns
      */
     public function numericAggregate(string $function, array $columns = ['*']): float|int
     {
@@ -4887,6 +5186,8 @@ class Builder implements BuilderContract
 
     /**
      * Insert new records into the database.
+     *
+     * @param array<array-key, mixed> $values
      */
     public function insert(array $values): bool
     {
@@ -4919,13 +5220,14 @@ class Builder implements BuilderContract
         // the query so they are all in one huge, flattened array for execution.
         return $this->connection->insert(
             $this->grammar->compileInsert($this, $values),
-            $this->cleanBindings(Arr::flatten($values, 1))
+            $this->recordBindings($values)
         );
     }
 
     /**
      * Insert new records into the database while ignoring errors.
      *
+     * @param array<array-key, mixed> $values
      * @return int<0, max>
      */
     public function insertOrIgnore(array $values): int
@@ -4948,13 +5250,14 @@ class Builder implements BuilderContract
 
         return $this->connection->affectingStatement(
             $this->grammar->compileInsertOrIgnore($this, $values),
-            $this->cleanBindings(Arr::flatten($values, 1))
+            $this->recordBindings($values)
         );
     }
 
     /**
      * Insert records while ignoring conflicts and return the inserted rows.
      *
+     * @param array<array-key, mixed> $values
      * @param non-empty-array<non-empty-string> $returning
      * @param null|non-empty-array<non-empty-string>|non-empty-string $uniqueBy
      * @return Collection<int, object>
@@ -4995,7 +5298,7 @@ class Builder implements BuilderContract
         $result = new Collection(
             $this->connection->selectFromWriteConnection(
                 $sql,
-                $this->cleanBindings(Arr::flatten($values, 1))
+                $this->recordBindings($values)
             )
         );
 
@@ -5006,6 +5309,8 @@ class Builder implements BuilderContract
 
     /**
      * Insert a new record and get the value of the primary key.
+     *
+     * @param array<string, mixed> $values
      */
     public function insertGetId(array $values, ?string $sequence = null): int|string
     {
@@ -5021,7 +5326,8 @@ class Builder implements BuilderContract
     /**
      * Insert new records into the table using a subquery.
      *
-     * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|string  $query
+     * @param array<array-key, ExpressionContract|string> $columns
+     * @param Closure|self|EloquentBuilder<*>|Relation<*, *, *>|string $query
      */
     public function insertUsing(array $columns, Closure|self|EloquentBuilder|Relation|string $query): int
     {
@@ -5038,7 +5344,8 @@ class Builder implements BuilderContract
     /**
      * Insert new records into the table using a subquery while ignoring errors.
      *
-     * @param  Closure|self|EloquentBuilder<*>|Relation<*, *, *>|string  $query
+     * @param array<array-key, ExpressionContract|string> $columns
+     * @param Closure|self|EloquentBuilder<*>|Relation<*, *, *>|string $query
      */
     public function insertOrIgnoreUsing(array $columns, Closure|self|EloquentBuilder|Relation|string $query): int
     {
@@ -5055,33 +5362,37 @@ class Builder implements BuilderContract
     /**
      * Update records in the database.
      *
+     * @param array<string, mixed> $values
      * @return int<0, max>
      */
     public function update(array $values): int
     {
         $this->applyBeforeQueryCallbacks();
 
-        $values = (new Collection($values))->map(function ($value) {
+        $columns = [];
+        $bindings = [];
+
+        foreach ($values as $key => $value) {
+            if (! is_object($value)) {
+                $columns[$key] = $bindings[$key] = $value;
+
+                continue;
+            }
+
             if ($value instanceof Collection) {
-                $value = $value->all();
+                $columns[$key] = $bindings[$key] = $value->all();
+            } elseif ($value instanceof self || $value instanceof EloquentBuilder || $value instanceof Relation) {
+                [$query, $subBindings] = $this->parseSub($value);
+
+                $columns[$key] = new Expression("({$query})");
+                $bindings[$key] = fn (): array => $subBindings;
+            } else {
+                $columns[$key] = $value;
+                $bindings[$key] = $value instanceof UnitEnum ? enum_value($value) : $value;
             }
+        }
 
-            if (! $value instanceof self
-                && ! $value instanceof EloquentBuilder
-                && ! $value instanceof Relation) {
-                return ['value' => $value, 'bindings' => match (true) {
-                    $value instanceof UnitEnum => enum_value($value),
-                    default => $value,
-                }];
-            }
-
-            [$query, $bindings] = $this->parseSub($value);
-
-            return ['value' => new Expression("({$query})"), 'bindings' => fn () => $bindings];
-        });
-
-        $sql = $this->grammar->compileUpdate($this, $values->map(fn ($value) => $value['value'])->all());
-        $bindings = $values->map(fn ($value) => $value['bindings'])->all();
+        $sql = $this->grammar->compileUpdate($this, $columns);
 
         return $this->connection->update($sql, $this->cleanBindings(
             isset($this->joins)
@@ -5092,6 +5403,8 @@ class Builder implements BuilderContract
 
     /**
      * Update records in a PostgreSQL database using the update from syntax.
+     *
+     * @param array<string, mixed> $values
      *
      * @throws LogicException
      */
@@ -5110,10 +5423,22 @@ class Builder implements BuilderContract
         $bindings['join'] = [];
 
         foreach ($this->joins ?? [] as $join) {
-            $joinBindings = $join->getRawBindings();
+            foreach ($join->getRawBindings() as $type => $joinBindings) {
+                if ($type === 'from') {
+                    array_push($bindings['from'], ...$joinBindings);
 
-            array_push($bindings['from'], ...$joinBindings['from']);
-            array_push($bindings['join'], ...Arr::flatten(Arr::except($joinBindings, 'from')));
+                    continue;
+                }
+
+                foreach ($joinBindings as $binding) {
+                    if (is_array($binding) || $binding instanceof Enumerable) {
+                        // Laravel flattens these groups with Arr::flatten(), which flattens a nested value too.
+                        array_push($bindings['join'], ...Arr::flatten([$binding]));
+                    } else {
+                        $bindings['join'][] = $binding;
+                    }
+                }
+            }
         }
 
         return $this->connection->update($sql, $this->cleanBindings(
@@ -5125,7 +5450,8 @@ class Builder implements BuilderContract
     /**
      * Insert or update a record matching the attributes, and fill it with values.
      *
-     * @param array|(callable(bool): array) $values
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed>|(callable(bool): array<string, mixed>) $values
      */
     public function updateOrInsert(array $attributes, array|callable $values = []): bool
     {
@@ -5149,7 +5475,9 @@ class Builder implements BuilderContract
     /**
      * Insert new records or update the existing ones.
      *
+     * @param array<array-key, mixed> $values
      * @param non-empty-array<int, non-empty-string>|non-empty-string $uniqueBy
+     * @param null|array<array-key, mixed> $update
      *
      * @throws InvalidArgumentException
      */
@@ -5182,12 +5510,15 @@ class Builder implements BuilderContract
 
         $this->applyBeforeQueryCallbacks();
 
-        $bindings = $this->cleanBindings(array_merge(
-            Arr::flatten($values, 1),
-            (new Collection($update))
-                ->reject(fn ($value, $key) => is_int($key))
-                ->all()
-        ));
+        $updates = [];
+
+        foreach ($update as $key => $value) {
+            if (! is_int($key)) {
+                $updates[] = $value;
+            }
+        }
+
+        $bindings = $this->recordBindings($values, $updates);
 
         return $this->connection->affectingStatement(
             $this->grammar->compileUpsert($this, $values, (array) $uniqueBy, $update),
@@ -5198,6 +5529,7 @@ class Builder implements BuilderContract
     /**
      * Increment a column's value by a given amount.
      *
+     * @param array<string, mixed> $extra
      * @return int<0, max>
      *
      * @throws InvalidArgumentException
@@ -5241,6 +5573,7 @@ class Builder implements BuilderContract
     /**
      * Decrement a column's value by a given amount.
      *
+     * @param array<string, mixed> $extra
      * @return int<0, max>
      *
      * @throws InvalidArgumentException
@@ -5356,6 +5689,8 @@ class Builder implements BuilderContract
 
     /**
      * Get the query builder instances that are used in the union of the query.
+     *
+     * @return Collection<int, self>
      */
     protected function getUnionBuilders(): Collection
     {
@@ -5391,11 +5726,26 @@ class Builder implements BuilderContract
      */
     public function getBindings(): array
     {
-        return Arr::flatten($this->getBindingsForSelect());
+        $bindings = [];
+
+        foreach ($this->getBindingsForSelect() as $group) {
+            foreach ($group as $binding) {
+                if (is_array($binding) || $binding instanceof Enumerable) {
+                    // Laravel flattens the groups with Arr::flatten(), which flattens a nested value too.
+                    array_push($bindings, ...Arr::flatten([$binding]));
+                } else {
+                    $bindings[] = $binding;
+                }
+            }
+        }
+
+        return $bindings;
     }
 
     /**
      * Get the binding groups in the order used by this select statement.
+     *
+     * @return array<string, list<mixed>>
      */
     protected function getBindingsForSelect(): array
     {
@@ -5427,6 +5777,10 @@ class Builder implements BuilderContract
             throw new InvalidArgumentException("Invalid binding type: {$type}.");
         }
 
+        foreach ($bindings as $key => $binding) {
+            $bindings[$key] = $this->castBinding($binding);
+        }
+
         $this->bindings[$type] = $bindings;
 
         return $this;
@@ -5447,10 +5801,24 @@ class Builder implements BuilderContract
         }
 
         if (is_array($value)) {
-            $this->bindings[$type] = array_values(array_map(
-                $this->castBinding(...),
-                array_merge($this->bindings[$type], $value),
-            ));
+            if (! array_is_list($this->bindings[$type])) {
+                $this->bindings[$type] = array_values($this->bindings[$type]);
+            }
+
+            // Unlike Laravel, only the new values are cast: setBindings() casts what it stores.
+            $bindings = &$this->bindings[$type];
+
+            // @phpstan-ignore identical.alwaysFalse (PHPStan does not see that static can be JoinClause, which extends this generic class)
+            if (static::class === self::class || static::class === JoinClause::class) {
+                // castBinding() is overridable, so only this class and JoinClause, which inherit it, cast in place.
+                foreach ($value as $binding) {
+                    $bindings[] = $binding instanceof UnitEnum ? enum_value($binding) : $binding;
+                }
+            } else {
+                foreach ($value as $binding) {
+                    $bindings[] = $this->castBinding($binding);
+                }
+            }
         } else {
             $this->bindings[$type][] = $this->castBinding($value);
         }
@@ -5491,13 +5859,72 @@ class Builder implements BuilderContract
      */
     public function cleanBindings(array $bindings): array
     {
-        return (new Collection($bindings))
-            ->reject(function ($binding) {
-                return $binding instanceof ExpressionContract;
-            })
-            ->map($this->castBinding(...))
-            ->values()
-            ->all();
+        $cleaned = [];
+
+        // @phpstan-ignore identical.alwaysFalse (PHPStan does not see that static can be JoinClause, which extends this generic class)
+        if (static::class === self::class || static::class === JoinClause::class) {
+            // castBinding() is overridable, so only this class and JoinClause, which inherit it, cast in place.
+            foreach ($bindings as $binding) {
+                if (! is_object($binding)) {
+                    $cleaned[] = $binding;
+                } elseif (! $binding instanceof ExpressionContract) {
+                    $cleaned[] = $binding instanceof UnitEnum ? enum_value($binding) : $binding;
+                }
+            }
+
+            return $cleaned;
+        }
+
+        foreach ($bindings as $binding) {
+            if (! $binding instanceof ExpressionContract) {
+                $cleaned[] = $this->castBinding($binding);
+            }
+        }
+
+        return $cleaned;
+    }
+
+    /**
+     * Get the bindings for the values of the given records, followed by any extra values.
+     *
+     * @param array<array-key, array<array-key, mixed>> $records
+     * @param list<mixed> $extra
+     * @return list<mixed>
+     */
+    private function recordBindings(array $records, array $extra = []): array
+    {
+        $bindings = [];
+
+        if (static::class === self::class) {
+            // cleanBindings() and castBinding() are overridable, so only this class, which inherits them, does their work here.
+            foreach ($records as $record) {
+                foreach ($record as $value) {
+                    if (! is_object($value)) {
+                        $bindings[] = $value;
+                    } elseif (! $value instanceof ExpressionContract) {
+                        $bindings[] = $value instanceof UnitEnum ? enum_value($value) : $value;
+                    }
+                }
+            }
+
+            if ($extra !== []) {
+                array_push($bindings, ...$this->cleanBindings($extra));
+            }
+
+            return $bindings;
+        }
+
+        foreach ($records as $record) {
+            foreach ($record as $value) {
+                $bindings[] = $value;
+            }
+        }
+
+        if ($extra !== []) {
+            array_push($bindings, ...$extra);
+        }
+
+        return $this->cleanBindings($bindings);
     }
 
     /**
@@ -5634,22 +6061,35 @@ class Builder implements BuilderContract
 
     /**
      * Clone the query without the given properties.
+     *
+     * @param array<int, string> $properties
      */
     public function cloneWithout(array $properties): static
     {
-        return tap($this->clone(), static fn (self $clone) => $clone->resetProperties($properties));
+        $clone = $this->clone();
+        $clone->resetProperties($properties);
+
+        return $clone;
     }
 
     /**
      * Clear query properties while retaining defaults required by non-nullable types.
+     *
+     * @param array<int, string> $properties
      */
     protected function resetProperties(array $properties): void
     {
         foreach ($properties as $property) {
-            $reflection = new ReflectionProperty($this, $property);
-            $this->{$property} = ($reflection->getType()?->allowsNull() ?? true)
-                ? null
-                : $reflection->getDefaultValue();
+            // This class's clauses are reset by name. Reflection finds the default of any other property.
+            $this->{$property} = match ($property) {
+                'aggregate', 'columns', 'from', 'indexHint', 'joins', 'groups', 'havings', 'orders', 'limit',
+                'groupLimit', 'offset', 'unions', 'unionLimit', 'unionOffset', 'unionOrders', 'lock', 'timeout' => null,
+                'wheres' => [],
+                'distinct' => false,
+                default => (new ReflectionProperty($this, $property))->getType()?->allowsNull() === false
+                    ? (new ReflectionProperty($this, $property))->getDefaultValue()
+                    : null,
+            };
         }
     }
 
@@ -5660,11 +6100,37 @@ class Builder implements BuilderContract
      */
     public function cloneWithoutBindings(array $except): static
     {
-        return tap($this->clone(), function ($clone) use ($except) {
-            foreach ($except as $type) {
-                $clone->bindings[$type] = [];
-            }
-        });
+        $clone = $this->clone();
+
+        foreach ($except as $type) {
+            $clone->bindings[$type] = [];
+        }
+
+        return $clone;
+    }
+
+    /**
+     * Clone the query without the given properties and bindings.
+     *
+     * @param array<int, string> $properties
+     * @param list<TBindingType> $bindings
+     */
+    private function cloneWithoutClauses(array $properties, array $bindings): static
+    {
+        // cloneWithout() and cloneWithoutBindings() are overridable and each make a clone,
+        // so only this class makes one clone for both.
+        if (static::class !== self::class) {
+            return $this->cloneWithout($properties)->cloneWithoutBindings($bindings);
+        }
+
+        $clone = clone $this;
+        $clone->resetProperties($properties);
+
+        foreach ($bindings as $type) {
+            $clone->bindings[$type] = [];
+        }
+
+        return $clone;
     }
 
     /**
@@ -5721,6 +6187,8 @@ class Builder implements BuilderContract
 
     /**
      * Handle dynamic method calls into the method.
+     *
+     * @param array<array-key, mixed> $parameters
      *
      * @throws BadMethodCallException
      */

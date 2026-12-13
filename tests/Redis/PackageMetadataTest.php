@@ -17,6 +17,7 @@ use function array_keys;
 use function array_map;
 use function json_decode;
 use function preg_match_all;
+use function substr_count;
 use function trim;
 
 class PackageMetadataTest extends TestCase
@@ -69,7 +70,7 @@ class PackageMetadataTest extends TestCase
     {
         $connectionDocblock = (new ReflectionClass(RedisConnection::class))->getDocComment();
         $this->assertIsString($connectionDocblock);
-        $this->assertStringContainsString('@method array|false|Redis|RedisCluster keys(string $pattern)', $connectionDocblock);
+        $this->assertStringContainsString('@method array<int, string>|false|Redis|RedisCluster keys(string $pattern)', $connectionDocblock);
         $this->assertStringContainsString(
             '@method false|int|Redis|RedisCluster lInsert(string $key, string $pos, mixed $pivot, mixed $value)',
             $connectionDocblock,
@@ -77,7 +78,7 @@ class PackageMetadataTest extends TestCase
 
         $facadeDocblock = (new ReflectionClass(Redis::class))->getDocComment();
         $this->assertIsString($facadeDocblock);
-        $this->assertStringContainsString('@method static array|false|\Redis|\RedisCluster keys(string $pattern)', $facadeDocblock);
+        $this->assertStringContainsString('@method static array<int, string>|false|\Redis|\RedisCluster keys(string $pattern)', $facadeDocblock);
         $this->assertStringContainsString(
             '@method static false|int|\Redis|\RedisCluster lInsert(string $key, string $pos, mixed $pivot, mixed $value)',
             $facadeDocblock,
@@ -103,7 +104,8 @@ class PackageMetadataTest extends TestCase
     {
         $docblock = (new ReflectionClass(RedisConnection::class))->getDocComment();
         $this->assertIsString($docblock);
-        preg_match_all('/@method\s+\S+\s+([A-Za-z_][A-Za-z0-9_]*)\(/', $docblock, $matches);
+        preg_match_all('/^\s*\*\s*@method\s+[^\r\n(]+?\s+([A-Za-z_][A-Za-z0-9_]*)\(/m', $docblock, $matches);
+        $this->assertCount(substr_count($docblock, '@method'), $matches[1]);
 
         // Commands are case-insensitive, and the static analysis matches every casing to the one tag.
         $counts = array_count_values(array_map(strtolower(...), $matches[1]));

@@ -117,7 +117,7 @@ class AuthServiceProvider extends ServiceProvider
             UnitEnum|string $ability,
             mixed $user = null,
         ) use ($gate): EloquentBuilder {
-            /** @var EloquentBuilder $this */
+            /** @var EloquentBuilder<Model> $this */
             $queryGate = $user === null ? $gate : $gate->forUser($user);
 
             return $queryGate->scope($ability, $this);
@@ -127,7 +127,7 @@ class AuthServiceProvider extends ServiceProvider
             UnitEnum|string|array $abilities,
             mixed $user = null,
         ) use ($gate, $resolveAbility): EloquentBuilder {
-            /** @var EloquentBuilder $this */
+            /** @var EloquentBuilder<*> $this */
             $abilities = is_array($abilities) ? $abilities : [$abilities];
 
             if ($abilities === []) {

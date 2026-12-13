@@ -535,6 +535,8 @@ class Command extends SymfonyCommand
 
     /**
      * Set up the traits used by the command.
+     *
+     * @return array<string, string>
      */
     protected function setUpTraits(InputInterface $input, OutputInterface $output): array
     {

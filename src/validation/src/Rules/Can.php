@@ -22,6 +22,8 @@ class Can implements Rule, ValidatorAwareRule, Transient
 
     /**
      * Create a new can validation rule.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public function __construct(
         protected string $ability,

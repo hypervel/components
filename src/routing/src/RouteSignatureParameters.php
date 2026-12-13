@@ -49,6 +49,10 @@ class RouteSignatureParameters
 
     /**
      * Extract the route action's signature parameters.
+     *
+     * @param array<array-key, mixed> $action
+     * @param array<string, mixed> $conditions
+     * @return array<int, ReflectionParameter>
      */
     public static function fromAction(array $action, array $conditions = []): array
     {

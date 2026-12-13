@@ -309,7 +309,7 @@ class StreamBridgeTest extends TestCase
     }
 
     /**
-     * Assert saturated simultaneous half-closes preserve both payloads and EOFs.
+     * Assert simultaneous half-closes after large payloads preserve both payloads and EOFs.
      */
     public function testBridgePropagatesSimultaneousHalfClosesExactlyOnce(): void
     {
@@ -342,13 +342,7 @@ class StreamBridgeTest extends TestCase
                 },
                 function () use ($leftClient, $leftPayload, $rightPayload): string {
                     try {
-                        $this->writeAll($leftClient, $leftPayload);
-                        stream_socket_shutdown($leftClient, STREAM_SHUT_WR);
-
-                        $incoming = $this->readExactly($leftClient, strlen($rightPayload));
-                        $this->waitForEof($leftClient);
-
-                        return $incoming;
+                        return $this->exchangeAndHalfClose($leftClient, $leftPayload, strlen($rightPayload));
                     } finally {
                         if (is_resource($leftClient)) {
                             fclose($leftClient);
@@ -357,13 +351,7 @@ class StreamBridgeTest extends TestCase
                 },
                 function () use ($rightClient, $leftPayload, $rightPayload): string {
                     try {
-                        $this->writeAll($rightClient, $rightPayload);
-                        stream_socket_shutdown($rightClient, STREAM_SHUT_WR);
-
-                        $incoming = $this->readExactly($rightClient, strlen($leftPayload));
-                        $this->waitForEof($rightClient);
-
-                        return $incoming;
+                        return $this->exchangeAndHalfClose($rightClient, $rightPayload, strlen($leftPayload));
                     } finally {
                         if (is_resource($rightClient)) {
                             fclose($rightClient);
@@ -611,6 +599,30 @@ class StreamBridgeTest extends TestCase
         }
 
         fclose($stream);
+
+        return $incoming;
+    }
+
+    /**
+     * Send a payload and half-close while receiving the peer's payload and EOF.
+     *
+     * The stream is read while it is written. Writing everything first only works
+     * where the kernel buffers a payload that nobody is reading yet, and how much
+     * it buffers differs between kernel versions.
+     *
+     * @param resource $stream
+     */
+    protected function exchangeAndHalfClose(mixed $stream, string $outgoing, int $incomingBytes): string
+    {
+        [, $incoming] = parallel([
+            function () use ($stream, $outgoing): void {
+                $this->writeAll($stream, $outgoing);
+                stream_socket_shutdown($stream, STREAM_SHUT_WR);
+            },
+            fn (): string => $this->readExactly($stream, $incomingBytes),
+        ]);
+
+        $this->waitForEof($stream);
 
         return $incoming;
     }

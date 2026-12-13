@@ -1,0 +1,19 @@
+{
+    "name": "modules/blog",
+    "type": "hypervel-module",
+    "version": "1.0.0",
+    "require": {},
+    "autoload": {
+        "psr-4": {
+            "Modules\\Blog\\": "src/",
+            "Modules\\Blog\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "hypervel": {
+            "providers": [
+                "Modules\\Blog\\Providers\\BlogServiceProvider"
+            ]
+        }
+    }
+}

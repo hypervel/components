@@ -8,6 +8,8 @@ interface Question
 {
     /**
      * Get the question as a provider-neutral array.
+     *
+     * @return array<string, mixed>
      */
     public function toArray(): array;
 }

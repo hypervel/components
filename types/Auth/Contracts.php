@@ -16,12 +16,14 @@ use function PHPStan\Testing\assertType;
  * Check Auth contract generic, variance, and PHPDoc shape types.
  *
  * @param Builder<Post> $postQuery
+ * @param Builder<*> $openQuery
  */
 function assertAuthContractTypes(
     StatefulGuard $statefulGuard,
     UserProvider $userProvider,
     Gate $gate,
     Builder $postQuery,
+    Builder $openQuery,
     Post $post,
 ): void {
     // Documented closure query conditions inside credentials use integer array keys.
@@ -33,14 +35,15 @@ function assertAuthContractTypes(
     $statefulGuard->attemptWhen(['email' => 'a@example.com'], static fn (User $user): bool => true);
     $statefulGuard->attemptWhen(['email' => 'a@example.com'], [static fn (User $user): bool => true]);
 
-    // Gate PHPDoc shapes, invariant Builder<TModel> preservation, and covariant Builder input.
+    // Gate PHPDoc shapes, invariant Builder<TModel> preservation, and open Builder input.
     $gate->define('edit', [stdClass::class, 'handle']);
     $gate->resource('posts', stdClass::class, ['view' => 'view']);
-    assertType('array<string, callable(): mixed>', $gate->abilities());
+    assertType('array<callable(): mixed>', $gate->abilities());
     assertType('array<string, string>', $gate->policies());
     assertType('Hypervel\Database\Eloquent\Builder<Post>', $gate->scope('view', $postQuery));
     assertType('Hypervel\Database\Eloquent\Builder<Post>', GateFacade::scope('view', $postQuery));
     $gate->select('view', $postQuery);
+    $gate->select('view', $openQuery);
     $gate->select('view', Post::class);
     $gate->select('view', $post);
 }

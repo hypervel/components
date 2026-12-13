@@ -312,7 +312,9 @@ class UsedTranslationViewCollector
             $operation = match ($name) {
                 '__', 'trans' => [false, false],
                 'trans_choice', 'hypervel\support\facades\lang::choice' => [true, false],
-                'hypervel\support\facades\lang::get' => [false, true],
+                'hypervel\support\facades\lang::get',
+                'hypervel\support\facades\lang::string',
+                'hypervel\support\facades\lang::array' => [false, true],
                 default => null,
             };
 

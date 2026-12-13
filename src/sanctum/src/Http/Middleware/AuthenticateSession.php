@@ -106,6 +106,8 @@ class AuthenticateSession implements AuthenticatesSessions
      * The union across every sanctum-driver guard entry: password-hash
      * invalidation applies to any session guard participating in stateful
      * sanctum authentication anywhere in the application.
+     *
+     * @return list<string>
      */
     protected function sanctumSessionGuards(): array
     {

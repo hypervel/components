@@ -59,6 +59,8 @@ class CurlStreamingHandler
 
     /**
      * Create a streaming handler with optional named-connection retention.
+     *
+     * @param array<string, mixed> $options
      */
     public function __construct(array $options = [], protected int $maxIdleConnections = 0)
     {
@@ -72,6 +74,8 @@ class CurlStreamingHandler
 
     /**
      * Add coroutine streaming while retaining the caller's fallback handler.
+     *
+     * @param array<string, mixed> $options
      */
     public static function wrap(callable $fallback, array $options = [], int $maxIdleConnections = 0): Closure
     {
@@ -90,6 +94,8 @@ class CurlStreamingHandler
 
     /**
      * Determine whether the current execution can use native streaming.
+     *
+     * @param array<string, mixed> $options
      */
     public static function supports(array $options): bool
     {
@@ -103,6 +109,7 @@ class CurlStreamingHandler
     /**
      * Start a transfer and return its response without draining its body.
      *
+     * @param array<string, mixed> $options
      * @return PromiseInterface<ResponseInterface>
      */
     public function __invoke(RequestInterface $request, array $options): PromiseInterface

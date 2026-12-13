@@ -9,10 +9,12 @@ use Hypervel\Yaml\Diagnostic;
 use Hypervel\Yaml\Enums\Severity;
 use Hypervel\Yaml\Exceptions\ParseException;
 use Hypervel\Yaml\Parsing\LineCounter;
+use Hypervel\Yaml\Yaml;
 
 use function mb_check_encoding;
 use function str_repeat;
 use function strlen;
+use function substr;
 
 class DiagnosticTest extends TestCase
 {
@@ -61,5 +63,19 @@ class DiagnosticTest extends TestCase
         $diagnostic = new Diagnostic('INVALID_ENCODING', 'Invalid encoding');
         $this->assertSame($diagnostic, $diagnostic->withSource('', new LineCounter));
         $this->assertSame('Invalid encoding', $diagnostic->describe());
+    }
+
+    public function testStrayFlowOpenerBeforeEofReportsUnexpectedTokenAtTheOpener(): void
+    {
+        $source = "a: 🚀\nb: '🚀' [bad\n";
+        $document = Yaml::parseDocument($source);
+
+        $this->assertNotEmpty($document->errors);
+        $this->assertSame('UNEXPECTED_TOKEN', $document->errors[0]->code);
+        $this->assertSame([18, 19], $document->errors[0]->range);
+        $this->assertSame('[', substr($source, $document->errors[0]->range[0], $document->errors[0]->range[1] - $document->errors[0]->range[0]));
+        $this->assertSame(2, $document->errors[0]->position?->line);
+        $this->assertSame(8, $document->errors[0]->position?->column);
+        $this->assertSame(9, $document->errors[0]->position?->utf16Column);
     }
 }

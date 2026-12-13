@@ -20,6 +20,7 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Coroutine\Exceptions\ChildCancellationException;
 use Hypervel\Database\Pool\ConnectionLease;
+use Hypervel\Database\Pool\ConnectionLeaseState;
 use Hypervel\Engine\Channel;
 use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Support\Facades\Context;
@@ -279,14 +280,16 @@ class BroadcastBatchingTest extends TestCase
             }
         });
         $caught = null;
-        CoroutineContext::set('__ai.test.connection_lease', $lease);
+        $leaseState = new ConnectionLeaseState;
+        $leaseState->leases['ai'] = $lease;
+        CoroutineContext::set(ConnectionLeaseState::CONTEXT_KEY, $leaseState);
 
         try {
             $response->broadcast(new BroadcastChannel('conversation'));
         } catch (Throwable $exception) {
             $caught = $exception;
         } finally {
-            CoroutineContext::forget('__ai.test.connection_lease');
+            CoroutineContext::forget(ConnectionLeaseState::CONTEXT_KEY);
             $waiting->close();
             if ($senderId !== null) {
                 Coroutine::join([$senderId], 1);

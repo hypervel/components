@@ -43,6 +43,7 @@ class FileResponseBuilder
     /**
      * Build and stream a range-aware file response.
      *
+     * @param array<string, mixed> $headers
      * @param Closure(): (false|string) $mimeType
      * @param Closure(): int $size
      * @param Closure(?int, ?int): mixed $streamResolver

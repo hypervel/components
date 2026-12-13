@@ -47,11 +47,11 @@ class IntegrationTest extends PHPStanTestCase
         yield [
             __DIR__ . '/data/bug-2426.php',
             [
-                9 => ['Parameter #2 $data of static method Hypervel\Http\Client\PendingRequest<false>::post() expects array|Hypervel\Contracts\Support\Arrayable|JsonSerializable, null given.'],
-                10 => ['Parameter #2 $data of static method Hypervel\Http\Client\PendingRequest<false>::post() expects array|Hypervel\Contracts\Support\Arrayable|JsonSerializable, object{}&stdClass given.'],
-                11 => ['Parameter #2 $data of static method Hypervel\Http\Client\PendingRequest<false>::patch() expects array|Hypervel\Contracts\Support\Arrayable|JsonSerializable, null given.'],
-                12 => ['Parameter #2 $data of static method Hypervel\Http\Client\PendingRequest<false>::put() expects array|Hypervel\Contracts\Support\Arrayable|JsonSerializable, null given.'],
-                13 => ['Parameter #2 $data of static method Hypervel\Http\Client\PendingRequest<false>::delete() expects array|Hypervel\Contracts\Support\Arrayable|JsonSerializable, null given.'],
+                9 => ['Parameter #2 $data of static method Hypervel\Http\Client\PendingRequest<false>::post() expects array<mixed>|Hypervel\Contracts\Support\Arrayable|JsonSerializable, null given.'],
+                10 => ['Parameter #2 $data of static method Hypervel\Http\Client\PendingRequest<false>::post() expects array<mixed>|Hypervel\Contracts\Support\Arrayable|JsonSerializable, object{}&stdClass given.'],
+                11 => ['Parameter #2 $data of static method Hypervel\Http\Client\PendingRequest<false>::patch() expects array<mixed>|Hypervel\Contracts\Support\Arrayable|JsonSerializable, null given.'],
+                12 => ['Parameter #2 $data of static method Hypervel\Http\Client\PendingRequest<false>::put() expects array<mixed>|Hypervel\Contracts\Support\Arrayable|JsonSerializable, null given.'],
+                13 => ['Parameter #2 $data of static method Hypervel\Http\Client\PendingRequest<false>::delete() expects array<mixed>|Hypervel\Contracts\Support\Arrayable|JsonSerializable, null given.'],
             ],
         ];
 

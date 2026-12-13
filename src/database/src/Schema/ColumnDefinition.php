@@ -42,6 +42,8 @@ use LogicException;
  * @method $this useCurrentOnUpdate() Set the TIMESTAMP column to use CURRENT_TIMESTAMP when updating (MySQL)
  * @method $this virtualAs(null|Expression|string $expression) Create a virtual generated column (MySQL/PostgreSQL/SQLite)
  * @method $this virtualAsJson(string $path) Create a virtual generated column from a JSON path (MySQL/SQLite)
+ *
+ * @extends Fluent<string, mixed>
  */
 class ColumnDefinition extends Fluent
 {

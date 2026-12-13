@@ -40,7 +40,7 @@ class OptimizeCommand extends Command
 
         $tasks = Collection::wrap($this->getOptimizeTasks())
             ->reject(fn ($command, $key) => $exceptions->hasAny([$command, $key]))
-            ->toArray();
+            ->all();
 
         foreach ($tasks as $description => $command) {
             $this->components->task($description, fn () => $this->callSilently($command) === 0);
@@ -51,6 +51,8 @@ class OptimizeCommand extends Command
 
     /**
      * Get the commands that should be run to optimize the framework.
+     *
+     * @return array<string, string>
      */
     protected function getOptimizeTasks(): array
     {

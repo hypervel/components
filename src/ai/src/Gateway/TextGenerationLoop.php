@@ -1205,7 +1205,7 @@ class TextGenerationLoop
      * Split the step's tool calls into executable [ToolCall, Tool] pairs and pending approvals.
      *
      * @param ToolCall[] $toolCalls
-     * @param Tool[] $tools
+     * @param array<ProviderTool|Tool> $tools
      * @return array{array<int, array{ToolCall, ?Tool}>, Collection<int, PendingApproval>}
      */
     protected function resolveToolCalls(array $toolCalls, array $tools, bool $isFinalStep): array
@@ -1538,7 +1538,7 @@ class TextGenerationLoop
     /**
      * Ensure at most one tool search wrapper is registered per request.
      *
-     * @param Tool[] $tools
+     * @param array<ProviderTool|Tool> $tools
      */
     protected function ensureSingleToolSearch(array $tools): void
     {

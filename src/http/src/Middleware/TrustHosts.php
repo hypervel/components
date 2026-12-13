@@ -58,6 +58,8 @@ class TrustHosts
 
     /**
      * Get the host patterns that should be trusted.
+     *
+     * @return array<int, null|string>
      */
     public function hosts(): array
     {

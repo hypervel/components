@@ -40,5 +40,10 @@ class TranslationLookups
 
         trans_choice('lookups.apples', 1, [], 'fr');
         __('lookups.apples', [], 'fr');
+
+        $translator->string('lookups.missing', locale: 'fr');
+        $translator->array('lookups.missing', [], 'fr', false);
+        Lang::string('lookups.present', [], 'fr', false);
+        Lang::array('lookups.missing', locale: 'fr');
     }
 }

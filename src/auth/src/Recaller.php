@@ -17,6 +17,8 @@ class Recaller
 
     /**
      * The parsed segments of the recaller string.
+     *
+     * @var list<string>
      */
     private readonly array $segments;
 
@@ -82,6 +84,8 @@ class Recaller
 
     /**
      * Get the recaller's segments.
+     *
+     * @return list<string>
      */
     public function segments(): array
     {

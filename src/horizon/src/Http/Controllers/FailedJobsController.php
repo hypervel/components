@@ -8,6 +8,7 @@ use Hypervel\Horizon\Contracts\JobRepository;
 use Hypervel\Horizon\Contracts\TagRepository;
 use Hypervel\Http\Request;
 use Hypervel\Support\Collection;
+use stdClass;
 
 use function json_decode;
 use function mb_convert_encoding;
@@ -26,6 +27,8 @@ class FailedJobsController extends Controller
 
     /**
      * Get all of the failed jobs.
+     *
+     * @return array{jobs: Collection<int, stdClass>, total: int}
      */
     public function index(Request $request): array
     {
@@ -48,6 +51,8 @@ class FailedJobsController extends Controller
 
     /**
      * Paginate the failed jobs for the request.
+     *
+     * @return Collection<int, stdClass>
      */
     protected function paginate(Request $request): Collection
     {
@@ -60,6 +65,8 @@ class FailedJobsController extends Controller
 
     /**
      * Paginate the failed jobs for the request and tag.
+     *
+     * @return Collection<int, stdClass>
      */
     protected function paginateByTag(Request $request, string $tag): Collection
     {
@@ -78,6 +85,8 @@ class FailedJobsController extends Controller
 
     /**
      * Get a failed job instance.
+     *
+     * @return array<string, mixed>
      */
     public function show(string $id): array
     {

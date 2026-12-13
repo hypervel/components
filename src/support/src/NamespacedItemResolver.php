@@ -15,11 +15,15 @@ class NamespacedItemResolver
 {
     /**
      * The explicitly seeded parsed items.
+     *
+     * @var array<string, array{null|string, string, null|string}>
      */
     protected array $parsed = [];
 
     /**
      * Parse a key into namespace, group, and item.
+     *
+     * @return array{null|string, string, null|string}
      */
     public function parseKey(string $key): array
     {
@@ -34,6 +38,9 @@ class NamespacedItemResolver
 
     /**
      * Parse an array of basic segments.
+     *
+     * @param non-empty-list<string> $segments
+     * @return array{null, string, null|string}
      */
     protected function parseBasicSegments(array $segments): array
     {
@@ -54,6 +61,8 @@ class NamespacedItemResolver
 
     /**
      * Parse an array of namespaced segments.
+     *
+     * @return array{string, string, null|string}
      */
     protected function parseNamespacedSegments(string $key): array
     {
@@ -77,6 +86,8 @@ class NamespacedItemResolver
      *
      * Entries remain cached for this resolver instance's lifetime, which is the
      * worker lifetime when called on the shared translator.
+     *
+     * @param array{null|string, string, null|string} $parsed
      */
     public function setParsedKey(string $key, array $parsed): void
     {

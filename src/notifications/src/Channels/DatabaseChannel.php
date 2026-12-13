@@ -26,6 +26,8 @@ class DatabaseChannel
 
     /**
      * Build an array payload for the DatabaseNotification Model.
+     *
+     * @return array<string, mixed>
      */
     protected function buildPayload(mixed $notifiable, Notification $notification): array
     {
@@ -43,6 +45,8 @@ class DatabaseChannel
 
     /**
      * Get the data for the notification.
+     *
+     * @return array<array-key, mixed>
      *
      * @throws RuntimeException
      */

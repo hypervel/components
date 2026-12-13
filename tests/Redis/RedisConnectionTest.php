@@ -1953,6 +1953,20 @@ class RedisConnectionTest extends TestCase
         $this->assertEquals(['value1', 'value2'], $result);
     }
 
+    public function testHmgetSingleArg(): void
+    {
+        $connection = $this->mockRedisConnection(transform: true);
+
+        $connection->nativeClientForTest()
+            ->expects('hMGet')
+            ->with('hash', ['field1'])
+            ->returns(['field1' => 'value1']);
+
+        $result = $connection->__call('hmget', ['hash', 'field1']);
+
+        $this->assertEquals(['value1'], $result);
+    }
+
     public function testHmgetPreservesWholeCallFailure(): void
     {
         $connection = $this->mockRedisConnection(transform: true);

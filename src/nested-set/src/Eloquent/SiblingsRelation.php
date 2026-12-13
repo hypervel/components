@@ -87,6 +87,8 @@ class SiblingsRelation extends BaseRelation
 
     /**
      * Group eager constraints by exact scope and parent.
+     *
+     * @param list<TModel> $models
      */
     protected function constrainEagerModels(Builder $query, array $models): void
     {
@@ -101,7 +103,8 @@ class SiblingsRelation extends BaseRelation
         foreach ($models as $model) {
             $scope = $this->scopeKey($model);
             $groups[$scope]['model'] ??= $model;
-            $parentId = $model->getParentId();
+            /** @var null|int|string $parentId */
+            $parentId = $model->getParentId(); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
 
             if ($parentId === null) {
                 $groups[$scope]['has_root'] = true;
@@ -112,12 +115,12 @@ class SiblingsRelation extends BaseRelation
 
         $this->addBalancedOrConstraints($query, array_values($groups), function (Builder $query, array $group): void {
             $query->whereNested(function (Builder $query) use ($group): void {
-                $group['model']->applyNestedSetScope($query);
+                $group['model']->applyNestedSetScope($query); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
 
                 $query->where(function (Builder $query) use ($group): void {
                     $parents = array_values($group['parents'] ?? []);
                     $hasRoot = $group['has_root'] ?? false;
-                    $parentIdName = $group['model']->getParentIdName();
+                    $parentIdName = $group['model']->getParentIdName(); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
                     $qualifiedParentIdName = $group['model']->qualifyColumn($parentIdName);
 
                     if ($parents !== []) {
@@ -136,6 +139,10 @@ class SiblingsRelation extends BaseRelation
 
     /**
      * Match siblings from exact scope-and-parent buckets in query order.
+     *
+     * @param list<TModel> $models
+     * @param Collection<int, TModel> $results
+     * @return array<int, list<TModel>>
      */
     protected function matchMany(array $models, Collection $results): array
     {
@@ -166,7 +173,7 @@ class SiblingsRelation extends BaseRelation
                 continue;
             }
 
-            $parentId = $model->getParentId();
+            $parentId = $model->getParentId(); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
             $siblings = $parentId === null ? ($scope['roots'] ?? []) : ($scope['parents'][$parentId] ?? []);
 
             if ($this->andSelf) {
@@ -209,6 +216,8 @@ class SiblingsRelation extends BaseRelation
 
     /**
      * Get the complete sibling bucket projection.
+     *
+     * @return array<string, bool>
      */
     protected function siblingColumns(Model $model): array
     {
@@ -243,6 +252,8 @@ class SiblingsRelation extends BaseRelation
 
     /**
      * Constrain a query to the model's parent ID.
+     *
+     * @param Builder|QueryBuilder<TModel> $query
      */
     protected function whereParentId(Builder|QueryBuilder $query, Model $model): void
     {

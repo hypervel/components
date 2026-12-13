@@ -52,7 +52,7 @@ class UsedTranslationFacadeCollector implements Collector
 
         $method = $name->toLowerString();
 
-        if (! in_array($method, ['get', 'choice'], true)) {
+        if (! in_array($method, ['get', 'string', 'array', 'choice'], true)) {
             return null;
         }
 
@@ -68,8 +68,8 @@ class UsedTranslationFacadeCollector implements Collector
             return null;
         }
 
-        return $method === 'get'
-            ? $this->translationLookup($node, choice: false, acceptsFallback: true, scope: $scope)
-            : $this->translationLookup($node, choice: true, acceptsFallback: false, scope: $scope);
+        return $method === 'choice'
+            ? $this->translationLookup($node, choice: true, acceptsFallback: false, scope: $scope)
+            : $this->translationLookup($node, choice: false, acceptsFallback: true, scope: $scope);
     }
 }

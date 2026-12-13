@@ -32,6 +32,7 @@ class EventsController extends Controller
             'name' => ['required', 'string'],
             'data' => ['required', 'string'],
             'channels' => ['required_without:channel', 'array'],
+            'channels.*' => ['string'],
             'channel' => ['required_without:channels', 'string'],
             'socket_id' => ['string'],
             'info' => ['string'],

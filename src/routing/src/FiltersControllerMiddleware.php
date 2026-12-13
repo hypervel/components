@@ -10,6 +10,8 @@ trait FiltersControllerMiddleware
 {
     /**
      * Determine if the given options exclude a particular method.
+     *
+     * @param array<string, mixed> $options
      */
     public static function methodExcludedByOptions(string $method, array $options): bool
     {

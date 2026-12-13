@@ -303,6 +303,30 @@ class ComponentTest extends TestCase
         $this->assertSame('<p>Hello World</p>', file_get_contents("{$this->compiledPath}/{$hash}.blade.php"));
     }
 
+    public function testRenderingViewClosureFromComponent(): void
+    {
+        $view = Double::for(View::class)->strict();
+
+        $component = new class($view) extends Component {
+            /**
+             * Create a component that renders the given view.
+             */
+            public function __construct(protected ViewContract $view)
+            {
+            }
+
+            /**
+             * Get the view that represents the component.
+             */
+            public function render(): ViewContract|Htmlable|Closure|string
+            {
+                return fn (array $data): ViewContract => $this->view;
+            }
+        };
+
+        $this->assertSame($view, $component->resolveView()([]));
+    }
+
     public function testRegularViewsGetReturnedUsingViewMethod(): void
     {
         $view = Double::for(View::class)->strict();

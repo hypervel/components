@@ -63,6 +63,8 @@ class CallQueuedHandler
 
     /**
      * Handle the queued job.
+     *
+     * @param array<string, mixed> $data
      */
     public function call(Job $job, array $data): void
     {
@@ -123,6 +125,7 @@ class CallQueuedHandler
     /**
      * Get the command from the given payload.
      *
+     * @param array<string, mixed> $data
      * @throws RuntimeException
      */
     protected function getCommand(array $data): mixed
@@ -368,7 +371,7 @@ class CallQueuedHandler
     /**
      * Release the unique lock of a job whose command cannot be restored because its models are missing.
      *
-     * @param array $payload the job's payload, or a partial payload containing only its data when the job is unavailable
+     * @param array<string, mixed> $payload the job's payload, or a partial payload containing only its data when the job is unavailable
      * @param bool $beforeProcessing whether this attempt failed before its command began processing
      */
     protected function ensureUniqueJobLockIsReleasedForMissingModel(?Job $job, array $payload, bool $beforeProcessing): void
@@ -417,7 +420,7 @@ class CallQueuedHandler
     /**
      * Determine if an ownerless unique lock still belongs to a job whose models are missing.
      *
-     * @param array $payload the job's payload, or a partial payload containing only its data when the job is unavailable
+     * @param array<string, mixed> $payload the job's payload, or a partial payload containing only its data when the job is unavailable
      * @param bool $beforeProcessing whether this attempt failed before its command began processing
      */
     protected function ownerlessUniqueLockMayBeReleasedForMissingModel(?Job $job, array $payload, bool $beforeProcessing): bool
@@ -507,6 +510,8 @@ class CallQueuedHandler
      * Call the failed method on the job instance.
      *
      * The exception that caused the failure will be passed.
+     *
+     * @param array<string, mixed> $data
      */
     public function failed(array $data, ?Throwable $e, string $uuid, ?Job $job = null): void
     {
@@ -568,6 +573,8 @@ class CallQueuedHandler
 
     /**
      * Record a potentially batched job as failed when its models are missing.
+     *
+     * @param array<string, mixed> $data
      */
     protected function ensureFailedBatchJobIsRecordedForMissingModel(string $uuid, array $data, ?Throwable $e): void
     {

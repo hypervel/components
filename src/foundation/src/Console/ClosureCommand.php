@@ -78,6 +78,8 @@ class ClosureCommand extends Command
 
     /**
      * Create a new scheduled event for the command.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function schedule(array $parameters = []): Event
     {

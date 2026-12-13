@@ -19,6 +19,9 @@ trait InteractsWithChannelInformation
 {
     /**
      * Get meta / status information for the given channels.
+     *
+     * @param array<array-key, Channel|string> $channels
+     * @return array<array-key, array<string, mixed>>
      */
     protected function infoForChannels(
         Application $application,
@@ -56,6 +59,9 @@ trait InteractsWithChannelInformation
 
     /**
      * Get channel information for the given occupied channel.
+     *
+     * @param list<string> $info
+     * @return array<string, mixed>
      */
     private function occupiedInfo(Channel $channel, array $info, bool $includeUserIds): array
     {
@@ -78,6 +84,9 @@ trait InteractsWithChannelInformation
 
     /**
      * Get channel information for the given unoccupied channel.
+     *
+     * @param list<string> $info
+     * @return array<string, mixed>
      */
     private function unoccupiedInfo(array $info): array
     {
@@ -112,6 +121,8 @@ trait InteractsWithChannelInformation
 
     /**
      * Get the unique user IDs subscribed to the presence channel.
+     *
+     * @return list<mixed>
      */
     protected function userIds(Channel $channel): array
     {

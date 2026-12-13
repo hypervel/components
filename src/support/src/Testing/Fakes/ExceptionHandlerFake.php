@@ -304,6 +304,8 @@ class ExceptionHandlerFake implements ExceptionHandler, Fake
 
     /**
      * Handle dynamic method calls to the handler.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

@@ -38,6 +38,8 @@ abstract class Facade
 
     /**
      * The resolved object instances.
+     *
+     * @var array<string, mixed>
      */
     protected static array $resolvedInstance;
 
@@ -357,6 +359,8 @@ abstract class Facade
 
     /**
      * Handle dynamic, static calls to the object.
+     *
+     * @param array<array-key, mixed> $args
      *
      * @throws RuntimeException
      * @throws Throwable when the resolved service throws

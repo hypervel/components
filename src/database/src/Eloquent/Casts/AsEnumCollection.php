@@ -34,10 +34,13 @@ class AsEnumCollection implements Castable
     public static function castUsing(array $arguments): CastsAttributes
     {
         return new class($arguments) implements CastsAttributes {
+            /** @var array{class-string<UnitEnum>} */
             protected array $arguments;
 
             /**
              * Create a new enum collection cast instance.
+             *
+             * @param array{class-string<UnitEnum>} $arguments
              */
             public function __construct(array $arguments)
             {
@@ -46,6 +49,8 @@ class AsEnumCollection implements Castable
 
             /**
              * Transform the attribute from the underlying model values.
+             *
+             * @return null|Collection<array-key, UnitEnum>
              */
             public function get(Model $model, string $key, mixed $value, array $attributes): ?Collection
             {
@@ -70,6 +75,8 @@ class AsEnumCollection implements Castable
 
             /**
              * Transform the attribute to its underlying model values.
+             *
+             * @return array<string, null|string>
              */
             public function set(Model $model, string $key, mixed $value, array $attributes): array
             {
@@ -98,6 +105,9 @@ class AsEnumCollection implements Castable
 
             /**
              * Serialize the attribute for an array or JSON response.
+             *
+             * @param array<string, mixed> $attributes
+             * @return array<array-key, int|string>
              */
             public function serialize(Model $model, string $key, mixed $value, array $attributes): array
             {

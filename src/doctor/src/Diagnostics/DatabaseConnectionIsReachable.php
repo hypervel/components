@@ -119,6 +119,7 @@ class DatabaseConnectionIsReachable extends Diagnostic
     /**
      * Select records without changing the factory's extension resolution path.
      *
+     * @param array<string, mixed> $configuration
      * @return iterable<string, array{array<string, mixed>, bool}>
      */
     private function probeConfigurations(ConnectionFactory $factory, ConnectionName $name, array $configuration): iterable
@@ -164,6 +165,8 @@ class DatabaseConnectionIsReachable extends Diagnostic
 
     /**
      * Open and release a transient connection through its owning factory.
+     *
+     * @param array<string, mixed> $configuration
      */
     private function probeConnection(ConnectionFactory $factory, string $name, array $configuration, bool $read): void
     {

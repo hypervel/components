@@ -68,6 +68,8 @@ class DatabaseTokenRepository implements TokenRepositoryInterface
 
     /**
      * Build the record payload for the table.
+     *
+     * @return array<string, mixed>
      */
     protected function getPayload(string $email, #[SensitiveParameter] string $token): array
     {

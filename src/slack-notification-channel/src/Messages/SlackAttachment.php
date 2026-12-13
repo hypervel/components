@@ -45,11 +45,15 @@ class SlackAttachment
 
     /**
      * The attachment's fields.
+     *
+     * @var array<array-key, mixed>
      */
     public array $fields = [];
 
     /**
      * The fields containing markdown.
+     *
+     * @var array<int, string>
      */
     public array $markdown = [];
 
@@ -65,6 +69,8 @@ class SlackAttachment
 
     /**
      * The attachment's actions.
+     *
+     * @var array<int, array<string, mixed>>
      */
     public array $actions = [];
 
@@ -190,6 +196,7 @@ class SlackAttachment
     /**
      * Set the fields of the attachment.
      *
+     * @param array<array-key, mixed> $fields
      * @return $this
      */
     public function fields(array $fields): static
@@ -202,6 +209,7 @@ class SlackAttachment
     /**
      * Set the fields containing markdown.
      *
+     * @param array<int, string> $fields
      * @return $this
      */
     public function markdown(array $fields): static

@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Database\Eloquent\Concerns;
 
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Contracts\Broadcasting\ShouldBroadcast;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Eloquent\Attributes\ObservedBy;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Events\Dispatcher as EventDispatcher;
 use Hypervel\Events\NullDispatcher;
 use Hypervel\Events\QueuedClosure;
 use Hypervel\Support\Arr;
@@ -218,7 +220,7 @@ trait HasEvents
      * Listener persists on the worker-wide event dispatcher for the worker
      * lifetime; runtime use leaks listeners across every subsequent request.
      *
-     * @param array|callable|class-string|QueuedClosure $callback
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
     protected static function registerModelEvent(string $event, mixed $callback): void
@@ -259,6 +261,31 @@ trait HasEvents
     }
 
     /**
+     * Determine whether firing the given model event is sure to do nothing.
+     *
+     * Hydration asks this once for a batch of rows and skips the event for each of them.
+     */
+    protected function ignoresModelEvent(string $event): bool
+    {
+        if (! (static::$defaultEventFiring[static::class] ??= static::inheritsModelMethods(['fireModelEvent', 'fireCustomModelEvent', 'filterModelEventResults']))) {
+            return false;
+        }
+
+        if (! isset(static::$dispatcher)) {
+            return true;
+        }
+
+        return (! isset($this->dispatchesEvents[$event])
+            // The dispatcher broadcasts a payload that is a broadcast event, with or without listeners.
+            && ! $this instanceof ShouldBroadcast
+            // A fake or another dispatcher records or handles events in its own way.
+            && static::$dispatcher instanceof EventDispatcher
+            && static::$dispatcher->ignores("eloquent.{$event}: " . static::class))
+            // Asked last: it reads coroutine context, and an event nothing listens to never needs the answer.
+            || static::eventsDisabled();
+    }
+
+    /**
      * Fire a custom model event for the given event.
      *
      * @param 'dispatch'|'until' $method
@@ -296,7 +323,7 @@ trait HasEvents
      * Listener persists on the worker-wide event dispatcher for the worker
      * lifetime; runtime use leaks listeners across every subsequent request.
      *
-     * @param array|callable|class-string|QueuedClosure $callback
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
     public static function retrieved(mixed $callback): void
@@ -310,7 +337,7 @@ trait HasEvents
      * Listener persists on the worker-wide event dispatcher for the worker
      * lifetime; runtime use leaks listeners across every subsequent request.
      *
-     * @param array|callable|class-string|QueuedClosure $callback
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
     public static function saving(mixed $callback): void
@@ -324,7 +351,7 @@ trait HasEvents
      * Listener persists on the worker-wide event dispatcher for the worker
      * lifetime; runtime use leaks listeners across every subsequent request.
      *
-     * @param array|callable|class-string|QueuedClosure $callback
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
     public static function saved(mixed $callback): void
@@ -338,7 +365,7 @@ trait HasEvents
      * Listener persists on the worker-wide event dispatcher for the worker
      * lifetime; runtime use leaks listeners across every subsequent request.
      *
-     * @param array|callable|class-string|QueuedClosure $callback
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
     public static function updating(mixed $callback): void
@@ -352,7 +379,7 @@ trait HasEvents
      * Listener persists on the worker-wide event dispatcher for the worker
      * lifetime; runtime use leaks listeners across every subsequent request.
      *
-     * @param array|callable|class-string|QueuedClosure $callback
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
     public static function updated(mixed $callback): void
@@ -366,7 +393,7 @@ trait HasEvents
      * Listener persists on the worker-wide event dispatcher for the worker
      * lifetime; runtime use leaks listeners across every subsequent request.
      *
-     * @param array|callable|class-string|QueuedClosure $callback
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
     public static function creating(mixed $callback): void
@@ -380,7 +407,7 @@ trait HasEvents
      * Listener persists on the worker-wide event dispatcher for the worker
      * lifetime; runtime use leaks listeners across every subsequent request.
      *
-     * @param array|callable|class-string|QueuedClosure $callback
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
     public static function created(mixed $callback): void
@@ -394,7 +421,7 @@ trait HasEvents
      * Listener persists on the worker-wide event dispatcher for the worker
      * lifetime; runtime use leaks listeners across every subsequent request.
      *
-     * @param array|callable|class-string|QueuedClosure $callback
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
     public static function replicating(mixed $callback): void
@@ -408,7 +435,7 @@ trait HasEvents
      * Listener persists on the worker-wide event dispatcher for the worker
      * lifetime; runtime use leaks listeners across every subsequent request.
      *
-     * @param array|callable|class-string|QueuedClosure $callback
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
     public static function deleting(mixed $callback): void
@@ -422,7 +449,7 @@ trait HasEvents
      * Listener persists on the worker-wide event dispatcher for the worker
      * lifetime; runtime use leaks listeners across every subsequent request.
      *
-     * @param array|callable|class-string|QueuedClosure $callback
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
     public static function deleted(mixed $callback): void

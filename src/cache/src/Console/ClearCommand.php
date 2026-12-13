@@ -135,6 +135,8 @@ class ClearCommand extends Command
 
     /**
      * Get the tags passed to the command.
+     *
+     * @return array<int, string>
      */
     protected function tags(): array
     {

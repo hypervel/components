@@ -31,6 +31,9 @@ trait ConditionallyLoadsAttributes
 
     /**
      * Filter the given data, removing any optional values.
+     *
+     * @param array<array-key, mixed> $data
+     * @return array<array-key, mixed>
      */
     protected function filter(array $data): array
     {
@@ -64,6 +67,10 @@ trait ConditionallyLoadsAttributes
 
     /**
      * Merge the given data in at the given index.
+     *
+     * @param array<array-key, mixed> $data
+     * @param array<array-key, mixed> $merge
+     * @return array<array-key, mixed>
      */
     protected function mergeData(array $data, int $index, array $merge, bool $numericKeys): array
     {
@@ -81,6 +88,9 @@ trait ConditionallyLoadsAttributes
 
     /**
      * Remove the missing values from the filtered data.
+     *
+     * @param array<array-key, mixed> $data
+     * @return array<array-key, mixed>
      */
     protected function removeMissingValues(array $data): array
     {
@@ -176,11 +186,16 @@ trait ConditionallyLoadsAttributes
 
     /**
      * Merge the given attributes.
+     *
+     * @param array<int, string> $attributes
      */
     protected function attributes(array $attributes): MergeValue
     {
+        /** @var array<array-key, mixed> $resourceAttributes */
+        $resourceAttributes = $this->resource->toArray();
+
         return new MergeValue(
-            Arr::only($this->resource->toArray(), $attributes)
+            Arr::only($resourceAttributes, $attributes)
         );
     }
 

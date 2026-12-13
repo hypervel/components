@@ -77,6 +77,8 @@ trait Batchable
     /**
      * Indicate that the job should use a fake batch.
      *
+     * @param array<int, string> $failedJobIds
+     * @param array<string, mixed> $options
      * @return array{0: $this, 1: BatchFake}
      */
     public function withFakeBatch(

@@ -50,6 +50,7 @@ class ScanFileDriver extends AbstractDriver
     /**
      * Process a new file hash snapshot.
      *
+     * @param Channel<string> $channel
      * @param array<string, string> $currentFileHashes
      */
     protected function processFileHashes(Channel $channel, array $currentFileHashes): void

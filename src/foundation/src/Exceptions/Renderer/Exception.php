@@ -184,7 +184,7 @@ class Exception
     /**
      * Get the request's headers.
      *
-     * @return array<string, string>
+     * @return array<array-key, string>
      */
     public function requestHeaders(): array
     {

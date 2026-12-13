@@ -18,11 +18,15 @@ class PendingMetric
 
     /**
      * The data for the metric.
+     *
+     * @var list<array<array-key, mixed>>
      */
     protected array $data = [];
 
     /**
      * Create a new pending metric instance.
+     *
+     * @param array<string, mixed> $options
      */
     public function __construct(
         protected string $key,
@@ -66,6 +70,8 @@ class PendingMetric
 
     /**
      * Get the options for the metric.
+     *
+     * @return array<string, mixed>
      */
     public function options(): array
     {
@@ -82,6 +88,8 @@ class PendingMetric
 
     /**
      * Append data to the metric.
+     *
+     * @param array<array-key, mixed> $data
      */
     public function append(array $data): void
     {
@@ -106,6 +114,8 @@ class PendingMetric
 
     /**
      * Resolve the data for the metric.
+     *
+     * @return list<array<array-key, mixed>>
      */
     public function resolve(): array
     {

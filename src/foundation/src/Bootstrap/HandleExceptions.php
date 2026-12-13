@@ -305,6 +305,8 @@ class HandleExceptions
 
     /**
      * Create a new fatal error instance from an error array.
+     *
+     * @param array{type: int, message: string, file: string, line: int, ...} $error
      */
     protected function fatalErrorFromPhpError(array $error, ?int $traceOffset = null): FatalError
     {

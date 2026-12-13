@@ -37,7 +37,7 @@ trait ManagesLoops
         $loopsStack[] = [
             'iteration' => 0,
             'index' => 0,
-            'remaining' => $length ?? null,
+            'remaining' => $length,
             'count' => $length,
             'first' => true,
             'last' => isset($length) ? $length === 1 : null,
@@ -95,6 +95,8 @@ trait ManagesLoops
 
     /**
      * Get the entire loop stack.
+     *
+     * @return list<array{iteration: int, index: int, remaining: ?int, count: ?int, first: bool, last: ?bool, odd: bool, even: bool, depth: int, parent: ?stdClass}>
      */
     public function getLoopStack(): array
     {

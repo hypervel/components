@@ -39,7 +39,7 @@ class Put
      * @param string $key The cache key (already namespaced by caller)
      * @param mixed $value The value to store
      * @param int $seconds TTL in seconds; values below one are stored for one second
-     * @param array<string> $tagIds Array of tag identifiers (e.g., "_all:tag:users:entries")
+     * @param array<int, string> $tagIds Array of tag identifiers (e.g., "_all:tag:users:entries")
      * @return bool True if successful
      */
     public function execute(string $key, mixed $value, int $seconds, array $tagIds): bool
@@ -57,6 +57,8 @@ class Put
      * Execute using pipeline for standard Redis (non-cluster).
      *
      * Pipelines SETEX and ZADD commands for all tags in a single round trip.
+     *
+     * @param array<int, string> $tagIds
      */
     private function executePipeline(string $key, mixed $value, int $seconds, array $tagIds): bool
     {
@@ -87,6 +89,8 @@ class Put
      *
      * Each tag sorted set may be in a different slot, so we must
      * execute commands sequentially rather than in a pipeline.
+     *
+     * @param array<int, string> $tagIds
      */
     private function executeCluster(string $key, mixed $value, int $seconds, array $tagIds): bool
     {

@@ -179,6 +179,8 @@ class Filesystem
     /**
      * Get the returned value of a file.
      *
+     * @param array<string, mixed> $data
+     *
      * @throws FileNotFoundException
      */
     public function getRequire(string $path, array $data = []): mixed
@@ -200,6 +202,8 @@ class Filesystem
     /**
      * Require the given file once.
      *
+     * @param array<string, mixed> $data
+     *
      * @throws FileNotFoundException
      */
     public function requireOnce(string $path, array $data = []): mixed
@@ -220,6 +224,8 @@ class Filesystem
 
     /**
      * Get the contents of a file one line at a time.
+     *
+     * @return LazyCollection<int, string>
      *
      * @throws FileNotFoundException
      */
@@ -300,6 +306,9 @@ class Filesystem
 
     /**
      * Replace a given string within a given file.
+     *
+     * @param array<int, string>|string $search
+     * @param array<int, string>|string $replace
      */
     public function replaceInFile(array|string $search, array|string $replace, string $path): void
     {
@@ -353,6 +362,7 @@ class Filesystem
     /**
      * Delete the file at a given path.
      *
+     * @param array<int, string>|string $paths
      * @phpstan-impure
      */
     public function delete(array|string $paths): bool
@@ -591,6 +601,8 @@ class Filesystem
 
     /**
      * Find path names matching a given pattern.
+     *
+     * @return false|list<string>
      */
     public function glob(string $pattern, int $flags = 0): array|false
     {
@@ -600,7 +612,9 @@ class Filesystem
     /**
      * Get an array of all files in a directory.
      *
-     * @return SplFileInfo[]
+     * @param array<int, string>|string $directory
+     * @param array<int, int|string>|int|string $depth
+     * @return list<SplFileInfo>
      */
     public function files(array|string $directory, bool $hidden = false, array|string|int $depth = 0): array
     {
@@ -613,7 +627,8 @@ class Filesystem
     /**
      * Get all of the files from the given directory (recursive).
      *
-     * @return SplFileInfo[]
+     * @param array<int, string>|string $directory
+     * @return list<SplFileInfo>
      */
     public function allFiles(array|string $directory, bool $hidden = false): array
     {
@@ -622,6 +637,10 @@ class Filesystem
 
     /**
      * Get all of the directories within a given directory.
+     *
+     * @param array<int, string>|string $directory
+     * @param array<int, int|string>|int|string $depth
+     * @return list<string>
      */
     public function directories(array|string $directory, array|string|int $depth = 0): array
     {
@@ -636,6 +655,9 @@ class Filesystem
 
     /**
      * Get all the directories within a given directory (recursive).
+     *
+     * @param array<int, string>|string $directory
+     * @return list<string>
      */
     public function allDirectories(array|string $directory): array
     {

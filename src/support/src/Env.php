@@ -416,6 +416,8 @@ class Env
 
     /**
      * Get the possible option for this environment variable.
+     *
+     * @return Option<mixed>
      */
     protected static function getOption(string $key): Option
     {

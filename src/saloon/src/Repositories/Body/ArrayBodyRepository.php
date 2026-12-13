@@ -53,9 +53,6 @@ abstract class ArrayBodyRepository implements BodyRepository, MergeableBody
 
     /**
      * Merge arrays into the repository.
-     *
-     * @param array<array-key, mixed> ...$arrays
-     * @return $this
      */
     public function merge(array ...$arrays): static
     {
@@ -81,8 +78,6 @@ abstract class ArrayBodyRepository implements BodyRepository, MergeableBody
 
     /**
      * Get the raw data in the repository.
-     *
-     * @return array<mixed, mixed>
      */
     public function all(): array
     {

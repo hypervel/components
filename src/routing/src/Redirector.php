@@ -37,6 +37,8 @@ class Redirector
 
     /**
      * Create a new redirect response to the previous location.
+     *
+     * @param array<string, mixed> $headers
      */
     public function back(int $status = 302, array $headers = [], bool|string $fallback = false): RedirectResponse
     {
@@ -45,6 +47,8 @@ class Redirector
 
     /**
      * Create a new redirect response to the current URI.
+     *
+     * @param array<string, mixed> $headers
      */
     public function refresh(int $status = 302, array $headers = []): RedirectResponse
     {
@@ -53,6 +57,8 @@ class Redirector
 
     /**
      * Create a new redirect response, while putting the current URL in the session.
+     *
+     * @param array<string, mixed> $headers
      */
     public function guest(string $path, int $status = 302, array $headers = [], ?bool $secure = null): RedirectResponse
     {
@@ -73,6 +79,7 @@ class Redirector
      * Create a new redirect response to the previously intended location.
      *
      * @param (Closure(): string)|string $default
+     * @param array<string, mixed> $headers
      */
     public function intended(Closure|string $default = '/', int $status = 302, array $headers = [], ?bool $secure = null): RedirectResponse
     {
@@ -83,6 +90,8 @@ class Redirector
 
     /**
      * Create a new redirect response to the given path.
+     *
+     * @param array<string, mixed> $headers
      */
     public function to(string $path, int $status = 302, array $headers = [], ?bool $secure = null): RedirectResponse
     {
@@ -91,6 +100,8 @@ class Redirector
 
     /**
      * Create a new redirect response to an external URL (no validation).
+     *
+     * @param array<string, mixed> $headers
      */
     public function away(string $path, int $status = 302, array $headers = []): RedirectResponse
     {
@@ -99,6 +110,8 @@ class Redirector
 
     /**
      * Create a new redirect response to the given HTTPS path.
+     *
+     * @param array<string, mixed> $headers
      */
     public function secure(string $path, int $status = 302, array $headers = []): RedirectResponse
     {
@@ -107,6 +120,8 @@ class Redirector
 
     /**
      * Create a new redirect response to a named route.
+     *
+     * @param array<string, mixed> $headers
      */
     public function route(BackedEnum|string $route, mixed $parameters = [], int $status = 302, array $headers = []): RedirectResponse
     {
@@ -115,6 +130,8 @@ class Redirector
 
     /**
      * Create a new redirect response to a signed named route.
+     *
+     * @param array<string, mixed> $headers
      */
     public function signedRoute(BackedEnum|string $route, mixed $parameters = [], DateInterval|DateTimeInterface|int|null $expiration = null, int $status = 302, array $headers = []): RedirectResponse
     {
@@ -123,6 +140,8 @@ class Redirector
 
     /**
      * Create a new redirect response to a temporary signed named route.
+     *
+     * @param array<string, mixed> $headers
      */
     public function temporarySignedRoute(BackedEnum|string $route, DateInterval|DateTimeInterface|int $expiration, mixed $parameters = [], int $status = 302, array $headers = []): RedirectResponse
     {
@@ -131,6 +150,9 @@ class Redirector
 
     /**
      * Create a new redirect response to a controller action.
+     *
+     * @param array<int, string>|string $action
+     * @param array<string, mixed> $headers
      */
     public function action(array|string $action, mixed $parameters = [], int $status = 302, array $headers = []): RedirectResponse
     {
@@ -139,6 +161,8 @@ class Redirector
 
     /**
      * Create a new redirect response.
+     *
+     * @param array<string, mixed> $headers
      */
     protected function createRedirect(string $path, int $status, array $headers): RedirectResponse
     {

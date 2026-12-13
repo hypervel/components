@@ -32,6 +32,8 @@ interface TranscriptionProvider extends Provider
 
     /**
      * Set the provider's transcription gateway.
+     *
+     * Changing a shared provider's gateway affects subsequent operations.
      */
     #[BootOrTestsOnly(whenShared: true)]
     public function useTranscriptionGateway(TranscriptionGateway $gateway): self;

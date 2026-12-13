@@ -13,6 +13,8 @@ class AddSupervisor
 {
     /**
      * Process the command.
+     *
+     * @param array<string, mixed> $options
      */
     public function process(MasterSupervisor $master, array $options): void
     {

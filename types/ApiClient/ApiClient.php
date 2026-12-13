@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use GuzzleHttp\ClientInterface;
-use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use Hypervel\ApiClient\ApiClient;
@@ -46,10 +45,10 @@ assertType('Hypervel\ApiClient\PendingRequest<ApiClientTypeResource>', $pendingR
 assertType('Hypervel\ApiClient\PendingRequest<ApiClientTypeResource>', $client->acceptJson());
 assertType('Hypervel\ApiClient\PendingRequest<ApiClientTypeResource>', $client->withResource(ApiClientTypeResource::class));
 assertType('Hypervel\ApiClient\PendingRequest<ApiClientTypeResource>', $pendingRequest->acceptJson()->timeout(10));
-assertType('array', $pendingRequest->getOptions());
+assertType('array<string, mixed>', $pendingRequest->getOptions());
 assertType('string|null', $pendingRequest->getConnection());
 assertType(ClientInterface::class, $pendingRequest->buildClient());
-assertType(HandlerStack::class, $pendingRequest->buildHandlerStack());
+assertType('GuzzleHttp\HandlerStack<callable(Psr\Http\Message\RequestInterface, array<mixed>): GuzzleHttp\Promise\PromiseInterface<Psr\Http\Message\ResponseInterface, mixed>>', $pendingRequest->buildHandlerStack());
 
 assertType(ApiClientTypeResource::class, $client->get('/issues'));
 assertType(ApiClientTypeResource::class, $pendingRequest->get('/issues'));

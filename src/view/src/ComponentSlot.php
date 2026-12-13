@@ -23,6 +23,8 @@ class ComponentSlot implements Htmlable, Stringable
 
     /**
      * Create a new slot instance.
+     *
+     * @param array<string, mixed> $attributes
      */
     public function __construct(
         protected string $contents = '',
@@ -34,6 +36,7 @@ class ComponentSlot implements Htmlable, Stringable
     /**
      * Set the extra attributes that the slot should make available.
      *
+     * @param array<string, mixed> $attributes
      * @return $this
      */
     public function withAttributes(array $attributes): static

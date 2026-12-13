@@ -31,6 +31,8 @@ interface AudioProvider extends Provider
 
     /**
      * Set the provider's audio gateway.
+     *
+     * Changing a shared provider's gateway affects subsequent operations.
      */
     #[BootOrTestsOnly(whenShared: true)]
     public function useAudioGateway(AudioGateway $gateway): self;

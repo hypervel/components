@@ -16,13 +16,16 @@ use Hypervel\Support\Str;
 use PDO;
 use PDOException;
 use PDOStatement;
+use ReflectionMethod;
 use RuntimeException;
 use stdClass;
+use Swoole\Coroutine\CanceledException;
 use Throwable;
 use WeakMap;
 
 use function call_user_func;
 use function count;
+use function hrtime;
 use function is_finite;
 use function is_float;
 use function is_int;
@@ -35,6 +38,17 @@ class PdoConnection extends Connection
      * The conservative maximum number of statement bindings.
      */
     public const int DEFAULT_MAX_BINDINGS = 999;
+
+    /**
+     * The kinds of statement that can run without the callback run() takes.
+     */
+    private const int KIND_SELECT = 1;
+
+    private const int KIND_CURSOR = 2;
+
+    private const int KIND_STATEMENT = 3;
+
+    private const int KIND_AFFECTING_STATEMENT = 4;
 
     /**
      * The active PDO connection.
@@ -66,6 +80,18 @@ class PdoConnection extends Connection
     protected ?int $maxBindings = null;
 
     /**
+     * Whether this connection's statements run without the callback run() takes, once its class has been checked.
+     */
+    private ?bool $runsStatementsDirectly = null;
+
+    /**
+     * Whether each connection class inherits the methods a statement run without a callback skips.
+     *
+     * @var array<class-string<self>, bool>
+     */
+    private static array $inheritedStatementRunners = [];
+
+    /**
      * The registered database session configurators.
      *
      * @var list<SessionConfigurator>
@@ -83,6 +109,7 @@ class PdoConnection extends Connection
      * Create a new PDO database connection instance.
      *
      * @param (Closure(): PDO)|PDO $pdo
+     * @param array<string, mixed> $config
      */
     public function __construct(PDO|Closure $pdo, string $database = '', string $tablePrefix = '', array $config = [])
     {
@@ -96,28 +123,25 @@ class PdoConnection extends Connection
      */
     public function select(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): array
     {
-        return $this->run($query, $bindings, function ($query, $bindings) use ($useReadPdo, $fetchUsing) {
-            if ($this->pretending()) {
-                return [];
-            }
+        if ($this->runsStatementsDirectly ??= $this->inheritsStatementRunners()) {
+            return $this->runStatement(self::KIND_SELECT, $query, $bindings, $useReadPdo, $fetchUsing);
+        }
 
-            // For select statements, we'll simply execute the query and return an array
-            // of the database result set. Each element in the array will be a single
-            // row from the database table, and will either be an array or objects.
-            $statement = $this->prepared(
-                $this->getPdoForSelect($useReadPdo)->prepare($query)
-            );
-
-            $this->bindValues($statement, $this->prepareBindings($bindings));
-
-            $statement->execute();
-
-            return $statement->fetchAll(...$fetchUsing);
-        });
+        return $this->run($query, $bindings, fn (string $query, array $bindings): array => $this->executeStatement(
+            self::KIND_SELECT,
+            $query,
+            $bindings,
+            $useReadPdo,
+            $fetchUsing,
+        ));
     }
 
     /**
      * Run a select statement against the database and return all of the result sets.
+     *
+     * @param array<array-key, mixed> $bindings
+     * @param array<array-key, mixed> $fetchUsing
+     * @return list<array<array-key, mixed>>
      */
     public function selectResultSets(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): array
     {
@@ -153,29 +177,21 @@ class PdoConnection extends Connection
         $statement = null;
 
         try {
-            $statement = $this->run($query, $bindings, function ($query, $bindings) use ($useReadPdo) {
-                if ($this->pretending()) {
-                    return null;
-                }
-
-                // First we will create a statement for the query. Then, we will set the fetch
-                // mode and prepare the bindings for the query. Once that's done we will be
-                // ready to execute the query against the database and return the cursor.
-                $statement = $this->prepared($this->getPdoForSelect($useReadPdo)
-                    ->prepare($query));
-
-                $this->bindValues(
-                    $statement,
-                    $this->prepareBindings($bindings)
-                );
-
-                // Next, we'll execute the query against the database and return the statement
-                // so we can return the cursor. The cursor will use a PHP generator to give
-                // back one row at a time without using a bunch of memory to render them.
-                $statement->execute();
-
-                return $statement;
-            });
+            // First we will create a statement for the query. Then, we will set the fetch
+            // mode and prepare the bindings for the query. Once that's done we will be
+            // ready to execute the query against the database and return the cursor.
+            //
+            // Next, we'll execute the query against the database and return the statement
+            // so we can return the cursor. The cursor will use a PHP generator to give
+            // back one row at a time without using a bunch of memory to render them.
+            $statement = ($this->runsStatementsDirectly ??= $this->inheritsStatementRunners())
+                ? $this->runStatement(self::KIND_CURSOR, $query, $bindings, $useReadPdo)
+                : $this->run($query, $bindings, fn (string $query, array $bindings): ?PDOStatement => $this->executeStatement(
+                    self::KIND_CURSOR,
+                    $query,
+                    $bindings,
+                    $useReadPdo,
+                ));
 
             if ($statement === null) {
                 return;
@@ -197,9 +213,7 @@ class PdoConnection extends Connection
                 $statement->setFetchMode(...$fetchUsing);
             }
 
-            foreach ($statement as $record) {
-                yield $record;
-            }
+            yield from $statement;
         } finally {
             try {
                 $statement?->closeCursor();
@@ -236,19 +250,15 @@ class PdoConnection extends Connection
      */
     public function statement(string $query, array $bindings = []): bool
     {
-        return $this->run($query, $bindings, function ($query, $bindings) {
-            if ($this->pretending()) {
-                return true;
-            }
+        if ($this->runsStatementsDirectly ??= $this->inheritsStatementRunners()) {
+            return $this->runStatement(self::KIND_STATEMENT, $query, $bindings);
+        }
 
-            $statement = $this->getPdo()->prepare($query);
-
-            $this->bindValues($statement, $this->prepareBindings($bindings));
-
-            $this->recordsHaveBeenModified();
-
-            return $statement->execute();
-        });
+        return $this->run($query, $bindings, fn (string $query, array $bindings): bool => $this->executeStatement(
+            self::KIND_STATEMENT,
+            $query,
+            $bindings,
+        ));
     }
 
     /**
@@ -256,26 +266,139 @@ class PdoConnection extends Connection
      */
     public function affectingStatement(string $query, array $bindings = []): int
     {
-        return $this->run($query, $bindings, function ($query, $bindings) {
-            if ($this->pretending()) {
-                return 0;
+        if ($this->runsStatementsDirectly ??= $this->inheritsStatementRunners()) {
+            return $this->runStatement(self::KIND_AFFECTING_STATEMENT, $query, $bindings);
+        }
+
+        return $this->run($query, $bindings, fn (string $query, array $bindings): int => $this->executeStatement(
+            self::KIND_AFFECTING_STATEMENT,
+            $query,
+            $bindings,
+        ));
+    }
+
+    /**
+     * Run a statement of the given kind as run() does, without a callback.
+     *
+     * Laravel hands every statement to run() as a closure. This is the same frame with the statement
+     * called directly, which skips run() and runQueryCallback(), so only a class that inherits both uses it.
+     *
+     * @param self::KIND_* $kind
+     * @param array<array-key, mixed> $bindings
+     * @param array<array-key, mixed> $fetchUsing
+     *
+     * @throws CanceledException
+     * @throws QueryException
+     */
+    private function runStatement(int $kind, string $query, array $bindings, bool $useReadPdo = true, array $fetchUsing = []): mixed
+    {
+        ++$this->sessionPinDepth;
+
+        try {
+            foreach ($this->beforeExecutingCallbacks as $beforeExecutingCallback) {
+                $beforeExecutingCallback($query, $bindings, $this);
             }
 
-            // For update or delete statements, we want to get the number of rows affected
-            // by the statement and return that back to the developer. We'll first need
-            // to execute the statement and then we'll use PDO to fetch the affected.
-            $statement = $this->getPdo()->prepare($query);
+            $start = hrtime(true) / 1e9;
+
+            try {
+                if (! $this->hasDriverResources()) {
+                    $this->reconnectForQuery($query, $bindings);
+                }
+
+                try {
+                    $result = $this->executeStatement($kind, $query, $bindings, $useReadPdo, $fetchUsing);
+                } catch (Exception $exception) {
+                    if (Coroutine::causedByCancellation($exception)) {
+                        throw $exception;
+                    }
+
+                    ++$this->errorCount;
+
+                    // Recovery is run()'s own: it retries a lost connection through the callback it is given.
+                    $result = $this->handleQueryException(
+                        $this->newQueryException($query, $bindings, $exception),
+                        $query,
+                        $bindings,
+                        fn (string $query, array $bindings): mixed => $this->executeStatement($kind, $query, $bindings, $useReadPdo, $fetchUsing),
+                    );
+                }
+            } catch (Throwable $exception) {
+                $this->dispatchQueryFailed($query, $bindings, $start, $exception);
+
+                throw $exception;
+            }
+
+            $this->logQuery($query, $bindings, $this->getElapsedTime($start));
+
+            return $result;
+        } finally {
+            --$this->sessionPinDepth;
+        }
+    }
+
+    /**
+     * Prepare and execute a statement of the given kind against the PDO connection.
+     *
+     * @param self::KIND_* $kind
+     * @param array<array-key, mixed> $bindings
+     * @param array<array-key, mixed> $fetchUsing
+     */
+    private function executeStatement(int $kind, string $query, array $bindings, bool $useReadPdo = true, array $fetchUsing = []): mixed
+    {
+        if ($this->pretending()) {
+            return match ($kind) {
+                self::KIND_SELECT => [],
+                self::KIND_CURSOR => null,
+                self::KIND_STATEMENT => true,
+                self::KIND_AFFECTING_STATEMENT => 0,
+            };
+        }
+
+        if ($kind === self::KIND_SELECT || $kind === self::KIND_CURSOR) {
+            // For select statements, we'll simply execute the query and return an array
+            // of the database result set. Each element in the array will be a single
+            // row from the database table, and will either be an array or objects.
+            $statement = $this->prepared(
+                $this->getPdoForSelect($useReadPdo)->prepare($query)
+            );
 
             $this->bindValues($statement, $this->prepareBindings($bindings));
 
             $statement->execute();
 
-            $this->recordsHaveBeenModified(
-                ($count = $statement->rowCount()) > 0
-            );
+            return $kind === self::KIND_SELECT ? $statement->fetchAll(...$fetchUsing) : $statement;
+        }
 
-            return $count;
-        });
+        $statement = $this->getPdo()->prepare($query);
+
+        $this->bindValues($statement, $this->prepareBindings($bindings));
+
+        if ($kind === self::KIND_STATEMENT) {
+            $this->recordsHaveBeenModified();
+
+            return $statement->execute();
+        }
+
+        // For update or delete statements, we want to get the number of rows affected
+        // by the statement and return that back to the developer. We'll first need
+        // to execute the statement and then we'll use PDO to fetch the affected.
+        $statement->execute();
+
+        $this->recordsHaveBeenModified(
+            ($count = $statement->rowCount()) > 0
+        );
+
+        return $count;
+    }
+
+    /**
+     * Determine if this connection's class inherits the methods a statement run without a callback skips.
+     */
+    private function inheritsStatementRunners(): bool
+    {
+        return self::$inheritedStatementRunners[static::class] ??= (new ReflectionMethod($this, 'run'))->class === Connection::class
+            && (new ReflectionMethod($this, 'runQueryCallback'))->class === Connection::class;
     }
 
     /**
@@ -298,27 +421,29 @@ class PdoConnection extends Connection
 
     /**
      * Bind values to their parameters in the given statement.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     public function bindValues(PDOStatement $statement, array $bindings): void
     {
         foreach ($bindings as $key => $value) {
-            $parameter = $value instanceof BinaryParameter ? $value->value : $value;
+            $parameter = is_string($key) ? $key : $key + 1;
 
-            // Unlike Laravel's implicit PDO conversion, preserve float precision before binding as text.
-            if (is_float($parameter) && is_finite($parameter)) {
-                $parameter = Number::toString($parameter);
+            // Integers and strings are nearly every binding, so they are bound before the other kinds are tested.
+            if (is_int($value)) {
+                $statement->bindValue($parameter, $value, PDO::PARAM_INT);
+            } elseif (is_string($value)) {
+                $statement->bindValue($parameter, $value, PDO::PARAM_STR);
+            } elseif ($value instanceof BinaryParameter) {
+                $statement->bindValue($parameter, $value->value, PDO::PARAM_LOB);
+            } else {
+                // Unlike Laravel's implicit PDO conversion, preserve float precision before binding as text.
+                if (is_float($value) && is_finite($value)) {
+                    $value = Number::toString($value);
+                }
+
+                $statement->bindValue($parameter, $value, is_resource($value) ? PDO::PARAM_LOB : PDO::PARAM_STR);
             }
-
-            $statement->bindValue(
-                is_string($key) ? $key : $key + 1,
-                $parameter,
-                match (true) {
-                    $value instanceof BinaryParameter => PDO::PARAM_LOB,
-                    is_int($parameter) => PDO::PARAM_INT,
-                    is_resource($parameter) => PDO::PARAM_LOB,
-                    default => PDO::PARAM_STR,
-                },
-            );
         }
     }
 
@@ -393,15 +518,24 @@ class PdoConnection extends Connection
     public function getPdo(): PDO
     {
         $this->latestReadWriteTypeRetrieved = 'write';
-        $pdo = $this->resolvePdo();
 
-        // Transaction and cleanup failures can invalidate a PDO even without session configurators.
-        if (static::$sessionConfigurators === [] && ! static::sessionStateIsUnknown($pdo)) {
-            return $pdo;
+        if (static::$sessionConfigurators === []) {
+            // The session map is created the first time a session in this worker is configured or marked
+            // unknown and is kept from then on, so until that happens an open handle needs no check.
+            if ($this->pdo instanceof PDO && static::$physicalSessionStates === null) {
+                return $this->pdo;
+            }
+
+            $pdo = $this->resolvePdo();
+
+            // Transaction and cleanup failures can invalidate a PDO even without session configurators.
+            if (! static::sessionStateIsUnknown($pdo)) {
+                return $pdo;
+            }
+
+            // Replacement must release the old handle through the setters, not this frame.
+            unset($pdo);
         }
-
-        // Replacement must release the old handle through the setters, not this frame.
-        unset($pdo);
 
         return $this->synchronizeSession(read: false);
     }
@@ -419,17 +553,24 @@ class PdoConnection extends Connection
      */
     public function getReadPdo(): PDO
     {
-        if ($this->resolveReadWriteType() === 'write') {
+        // Without a read handle every read ends on the write handle, whichever role it would be given.
+        if ($this->readPdo === null || $this->resolveReadWriteType() === 'write') {
             return $this->getPdo();
         }
 
-        $pdo = $this->resolveReadPdo();
+        if (static::$sessionConfigurators === []) {
+            if ($this->readPdo instanceof PDO && static::$physicalSessionStates === null) {
+                return $this->readPdo;
+            }
 
-        if (static::$sessionConfigurators === [] && ! static::sessionStateIsUnknown($pdo)) {
-            return $pdo;
+            $pdo = $this->resolveReadPdo();
+
+            if (! static::sessionStateIsUnknown($pdo)) {
+                return $pdo;
+            }
+
+            unset($pdo);
         }
-
-        unset($pdo);
 
         return $this->synchronizeSession(read: true);
     }
@@ -449,7 +590,7 @@ class PdoConnection extends Connection
     /**
      * Resolve the current write PDO without synchronizing session state.
      */
-    protected function resolvePdo(): PDO
+    final protected function resolvePdo(): PDO
     {
         if ($this->pdo instanceof Closure) {
             return $this->pdo = call_user_func($this->pdo);
@@ -461,7 +602,7 @@ class PdoConnection extends Connection
     /**
      * Resolve the current read PDO without synchronizing session state.
      */
-    protected function resolveReadPdo(): PDO
+    final protected function resolveReadPdo(): PDO
     {
         if ($this->readPdo instanceof Closure) {
             return $this->readPdo = call_user_func($this->readPdo);
@@ -526,12 +667,35 @@ class PdoConnection extends Connection
     }
 
     /**
+     * Drop what holds the connection in a reference cycle once its lease has ended.
+     *
+     * @param Closure(): never $unavailable
+     *
+     * @internal
+     */
+    public function endLease(Closure $unavailable): void
+    {
+        // Reads fall back to the write resolver, so the read handle is only dropped.
+        $this->detachPdoResources($unavailable, null);
+
+        parent::endLease($unavailable);
+    }
+
+    /**
      * Synchronize the desired state for a physical database session.
      */
     protected function synchronizeSession(bool $read): PDO
     {
-        $pdo = $read ? $this->resolveReadPdo() : $this->resolvePdo();
-        $sessionState = static::physicalSessionState($pdo);
+        // With a configurator registered this runs for every handle a statement asks for, so an open handle
+        // and its state are read here without the calls that resolve them.
+        $pdo = $read ? $this->readPdo : $this->pdo;
+
+        if (! $pdo instanceof PDO) {
+            $pdo = $read ? $this->resolveReadPdo() : $this->resolvePdo();
+        }
+
+        $states = static::$physicalSessionStates ??= new WeakMap;
+        $sessionState = $states[$pdo] ??= new PhysicalSessionState;
 
         if ($sessionState->configuring) {
             $this->markSessionStateUnknown($pdo);
@@ -766,6 +930,7 @@ class PdoConnection extends Connection
     /**
      * Set the read PDO connection configuration.
      *
+     * @param array<string, mixed> $config
      * @return $this
      */
     public function setReadPdoConfig(array $config): static
@@ -941,7 +1106,7 @@ class PdoConnection extends Connection
     protected function createSavepoint(): void
     {
         $this->resolvePdo()->exec(
-            $this->queryGrammar->compileSavepoint('trans' . ($this->transactions + 1))
+            $this->getQueryGrammar()->compileSavepoint('trans' . ($this->transactions + 1))
         );
     }
 
@@ -980,9 +1145,9 @@ class PdoConnection extends Connection
                 if ($pdo->inTransaction()) {
                     $pdo->rollBack();
                 }
-            } elseif ($this->queryGrammar->supportsSavepoints()) {
+            } elseif ($this->getQueryGrammar()->supportsSavepoints()) {
                 $pdo->exec(
-                    $this->queryGrammar->compileSavepointRollBack('trans' . ($toLevel + 1))
+                    $this->getQueryGrammar()->compileSavepointRollBack('trans' . ($toLevel + 1))
                 );
             }
         } catch (Throwable $exception) {
@@ -1057,5 +1222,6 @@ class PdoConnection extends Connection
 
         static::$sessionConfigurators = [];
         static::$physicalSessionStates = null;
+        self::$inheritedStatementRunners = [];
     }
 }

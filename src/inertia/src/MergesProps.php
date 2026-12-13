@@ -13,6 +13,9 @@ use function is_bool;
 use function is_numeric;
 use function is_string;
 
+/**
+ * @phpstan-require-implements Mergeable
+ */
 trait MergesProps
 {
     /**
@@ -106,8 +109,6 @@ trait MergesProps
 
     /**
      * Get the properties to match on for merging.
-     *
-     * @return array<int, string>
      */
     public function matchesOn(): array
     {
@@ -184,8 +185,6 @@ trait MergesProps
 
     /**
      * Get the paths to append.
-     *
-     * @return array<int, string>
      */
     public function appendsAtPaths(): array
     {
@@ -194,8 +193,6 @@ trait MergesProps
 
     /**
      * Get the paths to prepend.
-     *
-     * @return array<int, string>
      */
     public function prependsAtPaths(): array
     {

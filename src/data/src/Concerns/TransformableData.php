@@ -5,17 +5,19 @@ declare(strict_types=1);
 namespace Hypervel\Data\Concerns;
 
 use Hypervel\Container\Container;
+use Hypervel\Data\Contracts\TransformableData as TransformableDataContract;
 use Hypervel\Data\Support\Transformation\DataTransformer;
 use Hypervel\Data\Support\Transformation\TransformationContext;
 use Hypervel\Data\Support\Transformation\TransformationContextFactory;
 use Hypervel\Support\Json;
 
+/**
+ * @phpstan-require-implements TransformableDataContract
+ */
 trait TransformableData
 {
     /**
      * Transform the data object to an array.
-     *
-     * @return array<array-key, mixed>
      */
     public function transform(
         TransformationContextFactory|TransformationContext|null $transformationContext = null,
@@ -32,8 +34,6 @@ trait TransformableData
 
     /**
      * Get all visible properties without transforming their values.
-     *
-     * @return array<array-key, mixed>
      */
     public function all(): array
     {
@@ -46,8 +46,6 @@ trait TransformableData
 
     /**
      * Get the data object as an array.
-     *
-     * @return array<array-key, mixed>
      */
     public function toArray(): array
     {
@@ -64,8 +62,6 @@ trait TransformableData
 
     /**
      * Get the data that should be serialized to JSON.
-     *
-     * @return array<array-key, mixed>
      */
     public function jsonSerialize(): array
     {

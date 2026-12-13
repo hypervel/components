@@ -37,16 +37,20 @@ abstract class Component
 
     /**
      * Render the given view.
+     *
+     * @param array<string, mixed> $data
      */
     protected function renderView(string $view, array $data, int $verbosity): void
     {
         renderUsing($this->output);
 
-        render((string) $this->compile($view, $data), $verbosity);
+        render($this->compile($view, $data), $verbosity);
     }
 
     /**
      * Compile the given view contents.
+     *
+     * @param array<string, mixed> $data
      */
     protected function compile(string $view, array $data): string
     {

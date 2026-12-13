@@ -33,7 +33,7 @@
         "hypervel/database": "^0.4",
         "hypervel/macroable": "^0.4",
         "hypervel/support": "^0.4",
-        "nesbot/carbon": "^3.13.1",
+        "nesbot/carbon": "^3.15.3@dev",
         "symfony/process": "^8.1"
     },
     "minimum-stability": "dev",

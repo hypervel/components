@@ -59,6 +59,8 @@ class SQLiteDatabase
      * Discrete configurations pass through normalization unchanged. Malformed URLs
      * intentionally fail with the database configuration parser's exception.
      *
+     * @param array<string, mixed> $configuration
+     *
      * @throws InvalidArgumentException
      */
     public static function isInMemoryConfiguration(array $configuration): bool

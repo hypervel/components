@@ -15,6 +15,8 @@ class WritingManyKeys extends CacheEvent
 
     /**
      * The values that are being written.
+     *
+     * @var array<int, mixed>
      */
     public array $values;
 
@@ -27,6 +29,8 @@ class WritingManyKeys extends CacheEvent
      * Create a new event instance.
      *
      * @param list<string> $keys
+     * @param array<int, mixed> $values
+     * @param array<int, string> $tags
      */
     public function __construct(?string $storeName, array $keys, array $values, ?int $seconds = null, array $tags = [])
     {

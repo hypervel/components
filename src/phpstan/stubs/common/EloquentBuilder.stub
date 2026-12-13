@@ -491,7 +491,7 @@ class Builder
      *
      * @template TValue
      *
-     * @param  (Closure(): TValue)|list<model-property<TModel>|Expression|'*'>  $columns
+     * @param  (Closure(): TValue)|array<int, model-property<TModel>|Expression|'*'>  $columns
      * @param  null|(Closure(): TValue)  $callback
      * @return TModel|TValue
      */

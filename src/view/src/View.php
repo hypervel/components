@@ -32,7 +32,7 @@ use function str_starts_with;
 use function substr;
 
 /**
- * @implements ArrayAccess<array-key, mixed>
+ * @implements ArrayAccess<string, mixed>
  */
 class View implements ArrayAccess, Htmlable, Stringable, ViewContract
 {
@@ -42,6 +42,8 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
 
     /**
      * The array of view data.
+     *
+     * @var array<string, mixed>
      */
     protected array $data;
 
@@ -242,6 +244,8 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
      * This function is similar to render. We need to call `renderContents` function first.
      * Because sections are only populated during the view rendering process.
      *
+     * @return array<string, string>
+     *
      * @throws Throwable
      */
     public function renderSections(): array
@@ -283,6 +287,7 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
     /**
      * Add a view instance to the view data.
      *
+     * @param array<string, mixed> $data
      * @return $this
      */
     public function nest(string $key, string $view, array $data = []): static
@@ -305,6 +310,8 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
 
     /**
      * Parse the given errors into an appropriate value.
+     *
+     * @param array<array-key, mixed>|MessageProvider|string $provider
      */
     protected function formatErrors(MessageProvider|array|string $provider): MessageBagContract
     {
@@ -444,6 +451,7 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
     /**
      * Dynamically bind parameters to the view.
      *
+     * @param array<array-key, mixed> $parameters
      * @return static
      *
      * @throws BadMethodCallException

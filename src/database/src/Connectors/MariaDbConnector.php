@@ -14,6 +14,8 @@ class MariaDbConnector extends MySqlConnector
     /**
      * Get the sql_mode value.
      *
+     * @param array<string, mixed> $config
+     *
      * @throws InvalidArgumentException
      */
     protected function getSqlMode(PDO $connection, array $config): ?string

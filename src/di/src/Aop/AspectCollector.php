@@ -63,6 +63,8 @@ class AspectCollector
      * Aspect rules persist in a static property used by the compile-time proxy
      * generator; runtime use cannot retroactively apply aspects to
      * already-loaded classes.
+     *
+     * @param array<int, string> $classes
      */
     #[BootOrTestsOnly]
     public static function setAround(string $aspect, array $classes, ?int $priority = null): void

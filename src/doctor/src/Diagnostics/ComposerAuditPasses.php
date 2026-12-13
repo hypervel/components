@@ -103,6 +103,7 @@ class ComposerAuditPasses extends Diagnostic
     /**
      * Describe the non-advisory findings reported by Composer.
      *
+     * @param array<array-key, mixed> $report
      * @return list<string>
      */
     private function policyDetails(array $report): array

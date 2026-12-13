@@ -111,6 +111,8 @@ class FilesystemServiceProvider extends ServiceProvider
 
     /**
      * Determine if the disk is serveable.
+     *
+     * @param array<string, mixed> $config
      */
     protected function shouldServeFiles(array $config): bool
     {

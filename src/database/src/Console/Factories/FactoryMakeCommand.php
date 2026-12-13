@@ -72,8 +72,12 @@ class FactoryMakeCommand extends GeneratorCommand
 
         $model = class_basename($namespaceModel);
 
+        $factoryNamespace = ($module = $this->localModule())
+            ? $module->namespace() . 'Database\Factories\\'
+            : 'Database\Factories\\';
+
         $namespace = $this->getNamespace(
-            Str::replaceFirst($this->rootNamespace(), 'Database\Factories\\', $this->qualifyClass($this->getNameInput()))
+            Str::replaceFirst($this->rootNamespace(), $factoryNamespace, $this->qualifyClass($this->getNameInput()))
         );
 
         $replace = [
@@ -102,7 +106,7 @@ class FactoryMakeCommand extends GeneratorCommand
     {
         $name = (new Stringable($name))->replaceFirst($this->rootNamespace(), '')->finish('Factory')->value();
 
-        return $this->hypervel->databasePath() . '/factories/' . str_replace('\\', '/', $name) . '.php';
+        return $this->databasePath('factories/' . str_replace('\\', '/', $name) . '.php');
     }
 
     /**
@@ -120,7 +124,7 @@ class FactoryMakeCommand extends GeneratorCommand
             return $modelName;
         }
 
-        if (is_dir(app_path('Models/'))) {
+        if (is_dir($this->sourcePath('Models'))) {
             return $this->rootNamespace() . 'Models\Model';
         }
 

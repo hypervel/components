@@ -58,6 +58,8 @@ class Inspiring
 
     /**
      * Get the collection of inspiring quotes.
+     *
+     * @return Collection<int, string>
      */
     public static function quotes(): Collection
     {

@@ -182,6 +182,17 @@ class EventsControllerTest extends ReverbTestCase
         $response->assertStatus(422);
     }
 
+    public function testValidatesNonStringChannelItems(): void
+    {
+        $response = $this->signedPostRequest('events', [
+            'name' => 'NewEvent',
+            'channels' => ['test-channel', 123],
+            'data' => json_encode(['some' => 'data']),
+        ]);
+
+        $response->assertStatus(422);
+    }
+
     public function testValidatesNonStringSocketId(): void
     {
         $response = $this->signedPostRequest('events', [

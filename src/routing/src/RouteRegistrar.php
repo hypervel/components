@@ -11,6 +11,7 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Reflector;
 use Hypervel\Support\Traits\Macroable;
 use InvalidArgumentException;
+use Stringable;
 use UnitEnum;
 
 use function array_filter;
@@ -26,28 +27,28 @@ use function sprintf;
 use function strncmp;
 
 /**
- * @method Route any(string $uri, callable|array|string|null $action = null)
- * @method Route delete(string $uri, callable|array|string|null $action = null)
- * @method Route get(string $uri, callable|array|string|null $action = null)
- * @method Route options(string $uri, callable|array|string|null $action = null)
- * @method Route patch(string $uri, callable|array|string|null $action = null)
- * @method Route post(string $uri, callable|array|string|null $action = null)
- * @method Route put(string $uri, callable|array|string|null $action = null)
- * @method Route query(string $uri, callable|array|string|null $action = null)
+ * @method Route any(string $uri, null|array<array-key, mixed>|callable|string $action = null)
+ * @method Route delete(string $uri, null|array<array-key, mixed>|callable|string $action = null)
+ * @method Route get(string $uri, null|array<array-key, mixed>|callable|string $action = null)
+ * @method Route options(string $uri, null|array<array-key, mixed>|callable|string $action = null)
+ * @method Route patch(string $uri, null|array<array-key, mixed>|callable|string $action = null)
+ * @method Route post(string $uri, null|array<array-key, mixed>|callable|string $action = null)
+ * @method Route put(string $uri, null|array<array-key, mixed>|callable|string $action = null)
+ * @method Route query(string $uri, null|array<array-key, mixed>|callable|string $action = null)
  * @method $this as(string $value)
- * @method $this can(UnitEnum|string $ability, array|string $models = [])
+ * @method $this can(UnitEnum|string $ability, array<int, string>|string $models = [])
  * @method $this controller(string $controller)
  * @method $this domain(BackedEnum|string $value)
- * @method $this metadata(array $metadata)
- * @method $this middleware(null|array|string $middleware)
+ * @method $this metadata(array<array-key, mixed> $metadata)
+ * @method $this middleware(null|array<int, string|Stringable>|string|Stringable $middleware)
  * @method $this missing(Closure $missing)
  * @method $this name(BackedEnum|string $value)
  * @method $this namespace(null|string $value)
  * @method $this port(int $port)
  * @method $this prefix(string $prefix)
  * @method $this scopeBindings()
- * @method $this where(array $where)
- * @method $this withoutMiddleware(array|string $middleware)
+ * @method $this where(array<string, string> $where)
+ * @method $this withoutMiddleware(array<int, string>|string $middleware)
  * @method $this withoutScopedBindings()
  */
 class RouteRegistrar
@@ -64,13 +65,15 @@ class RouteRegistrar
 
     /**
      * The attributes to pass on to the router.
+     *
+     * @var array<string, mixed>
      */
     protected array $attributes = [];
 
     /**
      * The methods to dynamically pass through to the router.
      *
-     * @var string[]
+     * @var array<int, string>
      */
     protected array $passthru = [
         'get', 'post', 'put', 'patch', 'delete', 'options', 'query', 'any',
@@ -79,7 +82,7 @@ class RouteRegistrar
     /**
      * The attributes that can be set through this class.
      *
-     * @var string[]
+     * @var array<int, string>
      */
     protected array $allowedAttributes = [
         'as',
@@ -101,6 +104,8 @@ class RouteRegistrar
 
     /**
      * The attributes that are aliased.
+     *
+     * @var array<string, string>
      */
     protected array $aliases = [
         'name' => 'as',
@@ -173,6 +178,8 @@ class RouteRegistrar
 
     /**
      * Route a resource to a controller.
+     *
+     * @param array<string, mixed> $options
      */
     public function resource(string $name, string $controller, array $options = []): PendingResourceRegistration
     {
@@ -181,6 +188,8 @@ class RouteRegistrar
 
     /**
      * Route an API resource to a controller.
+     *
+     * @param array<string, mixed> $options
      */
     public function apiResource(string $name, string $controller, array $options = []): PendingResourceRegistration
     {
@@ -189,6 +198,8 @@ class RouteRegistrar
 
     /**
      * Route a singleton resource to a controller.
+     *
+     * @param array<string, mixed> $options
      */
     public function singleton(string $name, string $controller, array $options = []): PendingSingletonResourceRegistration
     {
@@ -197,6 +208,8 @@ class RouteRegistrar
 
     /**
      * Route an API singleton resource to a controller.
+     *
+     * @param array<string, mixed> $options
      */
     public function apiSingleton(string $name, string $controller, array $options = []): PendingSingletonResourceRegistration
     {
@@ -206,6 +219,7 @@ class RouteRegistrar
     /**
      * Create a route group with shared attributes.
      *
+     * @param array<int, Closure|string>|Closure|string $callback
      * @return $this
      */
     public function group(Closure|array|string $callback): static
@@ -217,6 +231,9 @@ class RouteRegistrar
 
     /**
      * Register a new route with the given verbs.
+     *
+     * @param array<int, string>|string $methods
+     * @param null|array<array-key, mixed>|callable|string $action
      */
     public function match(array|string $methods, string $uri, callable|array|string|null $action = null): Route
     {
@@ -226,6 +243,7 @@ class RouteRegistrar
     /**
      * Add metadata to routes registered by the registrar.
      *
+     * @param array<array-key, mixed> $metadata
      * @return $this
      */
     public function metadata(array $metadata): static
@@ -235,6 +253,8 @@ class RouteRegistrar
 
     /**
      * Register a new route with the router.
+     *
+     * @param null|array<array-key, mixed>|callable|string $action
      */
     protected function registerRoute(string $method, string $uri, callable|array|string|null $action = null): Route
     {
@@ -247,6 +267,9 @@ class RouteRegistrar
 
     /**
      * Compile the action into an array including the attributes.
+     *
+     * @param null|array<array-key, mixed>|callable|string $action
+     * @return array<array-key, mixed>
      */
     protected function compileAction(callable|array|string|null $action): array
     {
@@ -299,6 +322,7 @@ class RouteRegistrar
     /**
      * Dynamically handle calls into the route registrar.
      *
+     * @param array<array-key, mixed> $parameters
      * @return Route|static
      *
      * @throws BadMethodCallException

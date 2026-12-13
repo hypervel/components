@@ -12,6 +12,9 @@ use Swoole\Coroutine\CanceledException;
 
 class Caller
 {
+    /**
+     * @var null|Channel<array{mixed}>
+     */
     protected ?Channel $channel = null;
 
     public function __construct(

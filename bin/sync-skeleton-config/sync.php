@@ -227,6 +227,8 @@ class SkeletonConfigSync
 
     /**
      * Apply explicit changes without evaluating config expressions.
+     *
+     * @param array<array-key, mixed> $operations
      */
     protected function transform(string $source, array $operations, string $context): string
     {
@@ -308,6 +310,8 @@ class SkeletonConfigSync
 
     /**
      * Remove or replace an existing literal array key.
+     *
+     * @param list<string> $segments
      */
     protected function changeKey(Array_ $array, array $segments, ?Node\Expr $replacement, string $context): void
     {
@@ -338,6 +342,9 @@ class SkeletonConfigSync
 
     /**
      * Remove imports no longer referenced by the retained config or its comments.
+     *
+     * @param array<int, Node> $statements
+     * @return list<Node>
      */
     protected function removeUnusedImports(array $statements): array
     {
@@ -379,6 +386,9 @@ class SkeletonConfigSync
 
     /**
      * Reject misspelled or malformed rule sections instead of ignoring them.
+     *
+     * @param array<array-key, mixed> $rules
+     * @param list<string> $allowed
      */
     protected function validateKeys(array $rules, array $allowed, string $context): void
     {

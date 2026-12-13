@@ -76,6 +76,8 @@ class TrimStrings extends TransformsRequest
 
     /**
      * Determine if the given key should be skipped.
+     *
+     * @param array<int, string> $except
      */
     protected function shouldSkip(string $key, array $except): bool
     {
@@ -87,6 +89,8 @@ class TrimStrings extends TransformsRequest
      *
      * The list persists in a static property for the worker lifetime and
      * applies to every subsequent request.
+     *
+     * @param array<int, string>|string $attributes
      */
     #[BootOnly]
     public static function except(array|string $attributes): void

@@ -130,6 +130,8 @@ class NullDispatcher implements DispatcherContract
 
     /**
      * Dynamically pass method calls to the underlying dispatcher.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

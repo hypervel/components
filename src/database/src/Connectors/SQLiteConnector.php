@@ -84,6 +84,8 @@ class SQLiteConnector extends Connector implements ConnectorInterface
 
     /**
      * Set miscellaneous user-configured pragmas.
+     *
+     * @param array<string, mixed> $config
      */
     protected function configurePragmas(PDO $connection, array $config): void
     {
@@ -98,6 +100,8 @@ class SQLiteConnector extends Connector implements ConnectorInterface
 
     /**
      * Enable or disable foreign key constraints if configured.
+     *
+     * @param array<string, mixed> $config
      */
     protected function configureForeignKeyConstraints(PDO $connection, array $config): void
     {
@@ -112,6 +116,8 @@ class SQLiteConnector extends Connector implements ConnectorInterface
 
     /**
      * Set the busy timeout if configured.
+     *
+     * @param array<string, mixed> $config
      */
     protected function configureBusyTimeout(PDO $connection, array $config): void
     {
@@ -124,6 +130,8 @@ class SQLiteConnector extends Connector implements ConnectorInterface
 
     /**
      * Set the journal mode if configured.
+     *
+     * @param array<string, mixed> $config
      */
     protected function configureJournalMode(PDO $connection, array $config): void
     {
@@ -136,6 +144,8 @@ class SQLiteConnector extends Connector implements ConnectorInterface
 
     /**
      * Set the synchronous mode if configured.
+     *
+     * @param array<string, mixed> $config
      */
     protected function configureSynchronous(PDO $connection, array $config): void
     {

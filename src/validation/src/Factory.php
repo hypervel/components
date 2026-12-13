@@ -124,6 +124,11 @@ class Factory implements FactoryContract
 
     /**
      * Resolve a new Validator instance.
+     *
+     * @param array<array-key, mixed> $data
+     * @param array<array-key, mixed> $rules
+     * @param array<array-key, array<string, array<string, string>|string>|string> $messages
+     * @param array<array-key, string> $attributes
      */
     protected function resolve(array $data, array $rules, array $messages, array $attributes): Validator
     {

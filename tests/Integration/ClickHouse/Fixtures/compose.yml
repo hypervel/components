@@ -1,0 +1,119 @@
+name: hypervel-clickhouse-tests
+
+# Select either --profile single or --profile cluster. Use down --volumes after
+# the suite; these services and their data belong only to integration tests.
+x-clickhouse: &clickhouse
+  image: clickhouse/clickhouse-server:26.11.17.11-alpine
+  cpus: 2
+  mem_limit: 2g
+  environment: &clickhouse-environment
+    CLICKHOUSE_USER: hypervel
+    CLICKHOUSE_PASSWORD: password
+    CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+  healthcheck:
+    test: ["CMD", "wget", "--quiet", "--spider", "http://127.0.0.1:8123/ping"]
+    interval: 5s
+    timeout: 5s
+    retries: 20
+  logging: &logging
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "2"
+
+services:
+  clickhouse:
+    <<: *clickhouse
+    profiles: [single]
+    ports:
+      - "127.0.0.1:${CLICKHOUSE_TEST_HTTP_PORT:-18123}:8123"
+      - "127.0.0.1:${CLICKHOUSE_TEST_NATIVE_PORT:-19000}:9000"
+    volumes:
+      - single-data:/var/lib/clickhouse
+      - ./server.xml:/etc/clickhouse-server/config.d/tests.xml:ro
+      - ./users.xml:/etc/clickhouse-server/users.d/tests.xml:ro
+
+  clickhouse-1:
+    <<: *clickhouse
+    profiles: [cluster]
+    hostname: clickhouse-1
+    environment:
+      <<: *clickhouse-environment
+      CLICKHOUSE_TEST_REPLICA: replica-1
+    ports:
+      - "127.0.0.1:${CLICKHOUSE_TEST_HTTP_PORT:-18123}:8123"
+      - "127.0.0.1:${CLICKHOUSE_TEST_NATIVE_PORT:-19000}:9000"
+    volumes:
+      - replica-1-data:/var/lib/clickhouse
+      - ./server.xml:/etc/clickhouse-server/config.d/tests.xml:ro
+      - ./users.xml:/etc/clickhouse-server/users.d/tests.xml:ro
+      - ./cluster.xml:/etc/clickhouse-server/config.d/cluster.xml:ro
+    depends_on:
+      keeper:
+        condition: service_healthy
+
+  clickhouse-2:
+    <<: *clickhouse
+    profiles: [cluster]
+    hostname: clickhouse-2
+    environment:
+      <<: *clickhouse-environment
+      CLICKHOUSE_TEST_REPLICA: replica-2
+    ports:
+      - "127.0.0.1:${CLICKHOUSE_TEST_SECONDARY_HTTP_PORT:-28123}:8123"
+    volumes:
+      - replica-2-data:/var/lib/clickhouse
+      - ./server.xml:/etc/clickhouse-server/config.d/tests.xml:ro
+      - ./users.xml:/etc/clickhouse-server/users.d/tests.xml:ro
+      - ./cluster.xml:/etc/clickhouse-server/config.d/cluster.xml:ro
+    depends_on:
+      keeper:
+        condition: service_healthy
+
+  keeper:
+    image: clickhouse/clickhouse-server:26.11.17.11-alpine
+    profiles: [cluster]
+    entrypoint: ["clickhouse", "keeper", "--config-file=/etc/clickhouse-keeper/keeper.xml"]
+    cpus: 1
+    mem_limit: 512m
+    volumes:
+      - keeper-data:/var/lib/clickhouse
+      - ./keeper.xml:/etc/clickhouse-keeper/keeper.xml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "printf ruok | nc -w 2 127.0.0.1 9181 | grep -q imok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging: *logging
+
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v26.2.3
+    profiles: [cluster]
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --memory=768M
+      - --reserve-memory=0M
+      - --overprovisioned
+      - --node-id=0
+      - --kafka-addr=internal://0.0.0.0:9092
+      - --advertise-kafka-addr=internal://redpanda:9092
+    cpus: 1
+    mem_limit: 1g
+    volumes:
+      - redpanda-data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "info", "--brokers=127.0.0.1:9092"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging: *logging
+
+volumes:
+  single-data:
+  replica-1-data:
+  replica-2-data:
+  keeper-data:
+  redpanda-data:

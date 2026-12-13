@@ -19,6 +19,8 @@ interface ChannelConnectionManager
      *
      * Implementations must synchronously commit every decoded subscription
      * array without throwing.
+     *
+     * @param array<array-key, mixed> $data
      */
     public function add(Connection $connection, array $data): void;
 

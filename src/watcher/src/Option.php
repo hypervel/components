@@ -42,6 +42,7 @@ class Option
     /**
      * Create an Option from a watcher config array.
      *
+     * @param array<string, mixed> $config
      * @param string $basePath Absolute base path for directory detection (typically base_path())
      * @param string[] $extraPaths Additional watch paths from CLI flags
      */

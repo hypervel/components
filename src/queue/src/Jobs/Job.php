@@ -41,6 +41,8 @@ abstract class Job implements JobContract, JobLifecycleCallbacks
 
     /**
      * The validated job payload.
+     *
+     * @var null|array<string, mixed>
      */
     protected ?array $decodedPayload = null;
 

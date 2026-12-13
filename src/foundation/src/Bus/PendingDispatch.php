@@ -302,6 +302,7 @@ class PendingDispatch
     /**
      * Dynamically proxy methods to the underlying job.
      *
+     * @param array<array-key, mixed> $parameters
      * @return $this
      */
     public function __call(string $method, array $parameters): static

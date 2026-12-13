@@ -38,6 +38,8 @@ class ListFailedCommand extends Command
 
     /**
      * The table headers for the command.
+     *
+     * @var array<int, string>
      */
     protected array $headers = ['ID', 'Connection', 'Queue', 'Class', 'Failed At'];
 
@@ -67,6 +69,8 @@ class ListFailedCommand extends Command
 
     /**
      * Compile the failed jobs into a displayable format.
+     *
+     * @return array<int, list<mixed>>
      */
     protected function getFailedJobs(): array
     {
@@ -82,6 +86,9 @@ class ListFailedCommand extends Command
 
     /**
      * Parse the failed job row.
+     *
+     * @param array<string, mixed> $failed
+     * @return list<mixed>
      */
     protected function parseFailedJob(array $failed): array
     {
@@ -116,6 +123,8 @@ class ListFailedCommand extends Command
 
     /**
      * Match the job name from the payload.
+     *
+     * @param array<string, mixed> $payload
      */
     protected function matchJobName(array $payload): ?string
     {
@@ -126,6 +135,8 @@ class ListFailedCommand extends Command
 
     /**
      * Display the failed jobs in the console.
+     *
+     * @param array<int, list<mixed>> $jobs
      */
     protected function displayFailedJobs(array $jobs): void
     {
@@ -139,6 +150,8 @@ class ListFailedCommand extends Command
 
     /**
      * Display the failed jobs as JSON.
+     *
+     * @param array<int, list<mixed>> $jobs
      */
     protected function displayFailedJobsAsJson(array $jobs): void
     {

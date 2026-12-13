@@ -15,6 +15,8 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Enumerable;
+use Hypervel\Support\Modules\Module;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\Str;
 use Hypervel\Support\StrCache;
 use Hypervel\Support\Traits\Conditionable;
@@ -71,31 +73,43 @@ abstract class Factory
 
     /**
      * The state transformations that will be applied to the model.
+     *
+     * @var Collection<int, callable>
      */
     protected Collection $states;
 
     /**
      * The parent relationships that will be applied to the model.
+     *
+     * @var Collection<int, BelongsToManyRelationship|Relationship>
      */
     protected Collection $has;
 
     /**
      * The child relationships that will be applied to the model.
+     *
+     * @var Collection<int, BelongsToRelationship>
      */
     protected Collection $for;
 
     /**
      * The model instances to always use when creating relationships.
+     *
+     * @var Collection<class-string<Model>, Collection<int, Model>>
      */
     protected Collection $recycle;
 
     /**
      * The "after making" callbacks that will be applied to the model.
+     *
+     * @var Collection<int, Closure(TModel): mixed>
      */
     protected Collection $afterMaking;
 
     /**
      * The "after creating" callbacks that will be applied to the model.
+     *
+     * @var Collection<int, Closure(TModel, null|Model): mixed>
      */
     protected Collection $afterCreating;
 
@@ -106,6 +120,8 @@ abstract class Factory
 
     /**
      * The relationships that should not be automatically created.
+     *
+     * @var array<array-key, string>
      */
     protected array $excludeRelationships = [];
 
@@ -130,7 +146,7 @@ abstract class Factory
     /**
      * The default model name resolvers.
      *
-     * @var array<class-string, callable(self): class-string<TModel>>
+     * @var array<class-string, callable(self<*>): class-string<TModel>>
      */
     protected static array $modelNameResolvers = [];
 
@@ -156,6 +172,13 @@ abstract class Factory
     /**
      * Create a new factory instance.
      *
+     * @param null|Collection<int, callable> $states
+     * @param null|Collection<int, BelongsToManyRelationship|Relationship> $has
+     * @param null|Collection<int, BelongsToRelationship> $for
+     * @param null|Collection<int, Closure(TModel): mixed> $afterMaking
+     * @param null|Collection<int, Closure(TModel, null|Model): mixed> $afterCreating
+     * @param null|Collection<class-string<Model>, Collection<int, Model>> $recycle
+     * @param array<array-key, string> $excludeRelationships
      * @param null|class-string<TModel> $model
      */
     public function __construct(
@@ -528,6 +551,8 @@ abstract class Factory
 
     /**
      * Get a raw attributes array for the model.
+     *
+     * @return array<string, mixed>
      */
     protected function getExpandedAttributes(?Model $parent): array
     {
@@ -536,6 +561,8 @@ abstract class Factory
 
     /**
      * Get the raw attributes for the model as an array.
+     *
+     * @return array<string, mixed>
      */
     protected function getRawAttributes(?Model $parent): array
     {
@@ -554,17 +581,22 @@ abstract class Factory
 
     /**
      * Create the parent relationship resolvers (as deferred Closures).
+     *
+     * @return array<string, Closure|string>
      */
     protected function parentResolvers(): array
     {
         return $this->for
             ->map(fn (BelongsToRelationship $for) => $for->attributesFor($this->newModel()))
-            ->collapse()
+            ->collapseWithKeys()
             ->all();
     }
 
     /**
      * Expand all attributes to their underlying values.
+     *
+     * @param array<string, mixed> $definition
+     * @return array<string, mixed>
      */
     protected function expandAttributes(array $definition): array
     {
@@ -644,6 +676,8 @@ abstract class Factory
 
     /**
      * Add a new sequenced state transformation to the model definition and update the pending creation count to the size of the sequence.
+     *
+     * @param array<string, mixed> ...$sequence
      */
     public function forEachSequence(array ...$sequence): static
     {
@@ -652,6 +686,8 @@ abstract class Factory
 
     /**
      * Add a new cross joined sequenced state transformation to the model definition.
+     *
+     * @param array<int, array<string, mixed>> ...$sequence
      */
     public function crossJoinSequence(array ...$sequence): static
     {
@@ -660,6 +696,8 @@ abstract class Factory
 
     /**
      * Define a child relationship for the model.
+     *
+     * @param self<*> $factory
      */
     public function has(self $factory, ?string $relationship = null): static
     {
@@ -690,7 +728,8 @@ abstract class Factory
     /**
      * Define an attached relationship for the model.
      *
-     * @param array<string, mixed>|(callable(): array<string, mixed>)|list<array<string, mixed>> $pivot
+     * @param array<array-key, mixed>|Collection<array-key, mixed>|Model|self<*> $factory
+     * @param array<string, mixed>|(callable(TModel): array<string, mixed>)|list<array<string, mixed>> $pivot
      */
     public function hasAttached(self|Collection|Model|array $factory, callable|array $pivot = [], ?string $relationship = null): static
     {
@@ -721,6 +760,8 @@ abstract class Factory
 
     /**
      * Define a parent relationship for the model.
+     *
+     * @param Model|self<*> $factory
      */
     public function for(self|Model $factory, ?string $relationship = null): static
     {
@@ -740,6 +781,8 @@ abstract class Factory
 
     /**
      * Provide model instances to use instead of any nested factory calls when creating relationships.
+     *
+     * @param array<array-key, mixed>|Collection<array-key, mixed>|Model $model
      */
     public function recycle(Model|Collection|array $model): static
     {
@@ -812,6 +855,8 @@ abstract class Factory
 
     /**
      * Call the "after making" callbacks for the given model instances.
+     *
+     * @param Collection<int, TModel> $instances
      */
     protected function callAfterMaking(Collection $instances): void
     {
@@ -824,6 +869,8 @@ abstract class Factory
 
     /**
      * Call the "after creating" callbacks for the given model instances.
+     *
+     * @param Collection<int, TModel> $instances
      */
     protected function callAfterCreating(Collection $instances, ?Model $parent = null): void
     {
@@ -872,6 +919,8 @@ abstract class Factory
 
     /**
      * Create a new instance of the factory builder with the given mutated properties.
+     *
+     * @param array<string, mixed> $arguments
      */
     protected function newInstance(array $arguments = []): static
     {
@@ -940,19 +989,22 @@ abstract class Factory
         }
 
         $resolver = static::$modelNameResolvers[static::class] ?? static::$modelNameResolvers[self::class] ?? function (self $factory) {
+            // A factory in a module generates a model of that module.
+            $module = static::moduleFor($factory::class);
+
+            $rootNamespace = $module?->namespace() ?? static::appNamespace();
+
             $namespacedFactoryBasename = Str::replaceLast(
                 'Factory',
                 '',
-                Str::replaceFirst(static::$namespace, '', $factory::class)
+                Str::replaceFirst($module ? $rootNamespace . 'Database\Factories\\' : static::$namespace, '', $factory::class)
             );
 
             $factoryBasename = Str::replaceLast('Factory', '', class_basename($factory));
 
-            $appNamespace = static::appNamespace();
-
-            return class_exists($appNamespace . 'Models\\' . $namespacedFactoryBasename)
-                ? $appNamespace . 'Models\\' . $namespacedFactoryBasename
-                : $appNamespace . $factoryBasename;
+            return class_exists($rootNamespace . 'Models\\' . $namespacedFactoryBasename)
+                ? $rootNamespace . 'Models\\' . $namespacedFactoryBasename
+                : $rootNamespace . $factoryBasename;
         };
 
         return $resolver($this);
@@ -964,7 +1016,7 @@ abstract class Factory
      * The callback persists in a static property for the worker lifetime and
      * runs on every model-name guess across all coroutines.
      *
-     * @param callable(self): class-string<TModel> $callback
+     * @param callable(self<*>): class-string<TModel> $callback
      */
     #[BootOrTestsOnly]
     public static function guessModelNamesUsing(callable $callback): void
@@ -1005,7 +1057,7 @@ abstract class Factory
      * The callback persists in a static property for the worker lifetime and
      * runs on every factory-name guess across all coroutines.
      *
-     * @param callable(class-string<Model>): class-string<Factory> $callback
+     * @param callable(class-string<Model>): class-string<Factory<*>> $callback
      */
     #[BootOrTestsOnly]
     public static function guessFactoryNamesUsing(callable $callback): void
@@ -1060,16 +1112,31 @@ abstract class Factory
     public static function resolveFactoryName(string $modelName): string
     {
         $resolver = static::$factoryNameResolver ?? function (string $modelName) {
-            $appNamespace = static::appNamespace();
+            // A model in a module has its factory in that module.
+            $module = static::moduleFor($modelName);
 
-            $modelName = Str::startsWith($modelName, $appNamespace . 'Models\\')
-                ? Str::after($modelName, $appNamespace . 'Models\\')
-                : Str::after($modelName, $appNamespace);
+            $rootNamespace = $module?->namespace() ?? static::appNamespace();
 
-            return static::$namespace . $modelName . 'Factory';
+            $modelName = Str::startsWith($modelName, $rootNamespace . 'Models\\')
+                ? Str::after($modelName, $rootNamespace . 'Models\\')
+                : Str::after($modelName, $rootNamespace);
+
+            return ($module ? $rootNamespace . 'Database\Factories\\' : static::$namespace) . $modelName . 'Factory';
         };
 
         return $resolver($modelName);
+    }
+
+    /**
+     * Get the module that the given model or factory class belongs to.
+     */
+    protected static function moduleFor(string $class): ?Module
+    {
+        $container = Container::getInstance();
+
+        return $container->bound(ModuleRegistry::class)
+            ? $container->make(ModuleRegistry::class)->forClass($class)
+            : null;
     }
 
     /**
@@ -1101,6 +1168,8 @@ abstract class Factory
 
     /**
      * Proxy dynamic factory methods onto their proper methods.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

@@ -11,6 +11,7 @@ use Hypervel\Validation\Rules\Concerns\FormatsMembershipRule;
 use UnitEnum;
 
 use function array_map;
+use function array_values;
 use function func_get_args;
 use function Hypervel\Support\enum_value;
 use function is_array;
@@ -26,11 +27,15 @@ class In implements ParameterizedRule
 
     /**
      * The accepted values.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $values;
 
     /**
      * Create a new in rule instance.
+     *
+     * @param array<array-key, mixed>|Arrayable<array<array-key, mixed>>|string|UnitEnum $values
      */
     public function __construct(array|Arrayable|UnitEnum|string $values)
     {
@@ -48,7 +53,7 @@ class In implements ParameterizedRule
     {
         return [$this->rule, ...array_map(
             static fn (mixed $value): ?string => Membership::normalize(enum_value($value)),
-            $this->values,
+            array_values($this->values),
         )];
     }
 }

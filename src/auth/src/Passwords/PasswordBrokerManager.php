@@ -36,7 +36,7 @@ class PasswordBrokerManager implements FactoryContract
     /**
      * The array of created "drivers".
      *
-     * @var array<string, PasswordBrokerContract>
+     * @var array<array-key, PasswordBrokerContract>
      */
     protected array $brokers = [];
 
@@ -91,6 +91,8 @@ class PasswordBrokerManager implements FactoryContract
 
     /**
      * Create a token repository instance based on the given configuration.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createTokenRepository(array $config): TokenRepositoryInterface
     {
@@ -133,6 +135,8 @@ class PasswordBrokerManager implements FactoryContract
      *
      * Match by table name because a broker without a fixed connection uses the current
      * coroutine's default connection and can share another broker's token rows.
+     *
+     * @param array<string, mixed> $broker
      */
     protected function cleanupAgeFor(array $broker): int
     {
@@ -150,6 +154,8 @@ class PasswordBrokerManager implements FactoryContract
 
     /**
      * Get the password broker configuration.
+     *
+     * @return null|array<string, mixed>
      */
     protected function getConfig(string $name): ?array
     {
@@ -236,6 +242,8 @@ class PasswordBrokerManager implements FactoryContract
 
     /**
      * Dynamically call the default driver instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

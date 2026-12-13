@@ -5,11 +5,13 @@ declare(strict_types=1);
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Foundation\Configuration\ConfigMutationTracker;
+use Hypervel\Foundation\Providers\ModulesServiceProvider;
 use Hypervel\PHPStan\ApplicationResolver;
 use Hypervel\PHPStan\Support\BootstrapErrorHandler;
 use Hypervel\PHPStan\Support\EnvironmentSnapshot;
 use Hypervel\PHPStan\Support\RuntimeInputs;
 use Hypervel\Support\Composer;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Testbench\Bootstrapper;
 
 // The result cache compares environment variables as they were before booting loads the environment file.
@@ -48,6 +50,18 @@ try {
 
     $app->make(Kernel::class)->bootstrap();
     $app->make(ConfigMutationTracker::class)->stopObserving();
+
+    // Analysis checks every installed module whether or not it is enabled in this
+    // environment, so disabled modules still register their resources for lookup.
+    if (($modulesProvider = $app->getProvider(ModulesServiceProvider::class)) instanceof ModulesServiceProvider) {
+        $modules = $app->make(ModuleRegistry::class);
+
+        foreach ($modules->all() as $module) {
+            if (! $modules->isEnabled($module->name)) {
+                $modulesProvider->registerResources($module);
+            }
+        }
+    }
 
     RuntimeInputs::captureBoot($app, $environmentFile, $packageApplication);
 } catch (Throwable $throwable) {

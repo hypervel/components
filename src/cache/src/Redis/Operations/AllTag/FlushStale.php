@@ -38,7 +38,7 @@ class FlushStale
      * In cluster mode, uses sequential commands since RedisCluster
      * doesn't support pipeline mode and tags may be in different slots.
      *
-     * @param array<string> $tagIds Array of tag identifiers (e.g., "_all:tag:users:entries")
+     * @param array<int, string> $tagIds Array of tag identifiers (e.g., "_all:tag:users:entries")
      */
     public function execute(array $tagIds): void
     {
@@ -58,6 +58,8 @@ class FlushStale
 
     /**
      * Execute using pipeline for standard Redis (non-cluster).
+     *
+     * @param array<int, string> $tagIds
      */
     private function executePipeline(array $tagIds): void
     {
@@ -79,6 +81,8 @@ class FlushStale
 
     /**
      * Execute sequentially for Redis Cluster.
+     *
+     * @param array<int, string> $tagIds
      */
     private function executeCluster(array $tagIds): void
     {

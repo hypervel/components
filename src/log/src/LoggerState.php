@@ -9,7 +9,7 @@ use Hypervel\Context\ReplicableContext;
 final class LoggerState implements ReplicableContext
 {
     /**
-     * @param array<string, mixed> $context
+     * @param array<array-key, mixed> $context
      */
     public function __construct(
         public array $context = [],

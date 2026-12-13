@@ -82,6 +82,9 @@ use function register_shutdown_function;
 use function round;
 use function sprintf;
 
+/**
+ * @phpstan-type RunningJob array{job: JobContract, processing_marker: ?JobProcessingMarker, coroutine_id: int, expires_at: ?float}
+ */
 class Worker
 {
     use DetectsLostConnections;
@@ -149,6 +152,8 @@ class Worker
 
     /**
      * The running jobs.
+     *
+     * @var array<string, RunningJob>
      */
     protected array $runningJobs = [];
 
@@ -896,6 +901,8 @@ class Worker
 
     /**
      * Interrupt an expired body without canceling a completed body's deferred cleanup.
+     *
+     * @param RunningJob $job
      */
     protected function interruptTimeoutJob(string $jobId, array $job): void
     {
@@ -1099,6 +1106,8 @@ class Worker
 
     /**
      * Pause the worker for the current loop.
+     *
+     * @return null|array{int, WorkerStopReason}
      */
     protected function pauseWorker(
         WorkerOptions $options,
@@ -1119,6 +1128,8 @@ class Worker
 
     /**
      * Determine the exit code to stop the process if necessary.
+     *
+     * @return null|array{int, WorkerStopReason}
      */
     protected function stopIfNecessary(
         WorkerOptions $options,
@@ -1236,6 +1247,9 @@ class Worker
 
     /**
      * Determine which of the given queues are currently paused.
+     *
+     * @param array<array-key, string> $queues
+     * @return list<string>
      */
     protected function getPausedQueues(string $connectionName, array $queues): array
     {
@@ -1252,6 +1266,8 @@ class Worker
 
     /**
      * Raise events for any queues that have been paused or resumed since the last check.
+     *
+     * @param array<int, string> $paused
      */
     protected function raisePausedQueueEvents(string $connectionName, array $paused): void
     {

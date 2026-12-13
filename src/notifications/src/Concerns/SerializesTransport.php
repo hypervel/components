@@ -40,6 +40,8 @@ trait SerializesTransport
 
     /**
      * Restore notification transport objects and models.
+     *
+     * @param array<string, mixed> $values
      */
     public function __unserialize(array $values): void
     {

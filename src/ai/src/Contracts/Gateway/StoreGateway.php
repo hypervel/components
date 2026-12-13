@@ -21,6 +21,8 @@ interface StoreGateway
 
     /**
      * Create a new vector store.
+     *
+     * @param null|Collection<array-key, string> $fileIds
      */
     public function createStore(
         StoreProvider $provider,
@@ -32,6 +34,8 @@ interface StoreGateway
 
     /**
      * Add a file to a vector store.
+     *
+     * @param array<string, mixed> $metadata
      */
     public function addFile(
         StoreProvider $provider,

@@ -11,6 +11,7 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use JsonException;
 use RuntimeException;
+use stdClass;
 
 use function file_put_contents;
 use function json_decode;
@@ -79,6 +80,42 @@ class ComposerFileTest extends TestCase
             'require' => ['vendor/package' => '^1.0'],
         ], json_decode(file_get_contents($this->composerFile), true, 512, JSON_THROW_ON_ERROR));
         $this->assertSame(0640, fileperms($this->composerFile) & 0777);
+        $this->assertStringEndsWith("\n", file_get_contents($this->composerFile));
+    }
+
+    public function testModifyPreservesEmptyJsonObjects(): void
+    {
+        file_put_contents($this->composerFile, <<<'JSON'
+{
+    "name": "hypervel/app",
+    "require": {},
+    "require-dev": {
+        "vendor/dev": "^1.0"
+    },
+    "keywords": [],
+    "repositories": [
+        {
+            "type": "path",
+            "url": "modules/*",
+            "options": {}
+        }
+    ]
+}
+JSON);
+
+        (new Composer(new Filesystem, $this->tempDirectory))->modify(function (array $composer): array {
+            $composer['description'] = 'Updated';
+            unset($composer['require-dev']['vendor/dev']);
+
+            return $composer;
+        });
+
+        $decoded = json_decode(file_get_contents($this->composerFile), false, 512, JSON_THROW_ON_ERROR);
+
+        $this->assertInstanceOf(stdClass::class, $decoded->require);
+        $this->assertInstanceOf(stdClass::class, $decoded->{'require-dev'});
+        $this->assertSame([], $decoded->keywords);
+        $this->assertInstanceOf(stdClass::class, $decoded->repositories[0]->options);
     }
 
     public function testModifyRejectsUnencodableCallbackOutput(): void

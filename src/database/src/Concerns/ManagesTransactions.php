@@ -222,7 +222,7 @@ trait ManagesTransactions
             } catch (Throwable $e) {
                 $this->handleBeginTransactionException($e);
             }
-        } elseif ($this->transactions >= 1 && $this->queryGrammar->supportsSavepoints()) {
+        } elseif ($this->transactions >= 1 && $this->getQueryGrammar()->supportsSavepoints()) {
             $this->createSavepoint();
         }
     }

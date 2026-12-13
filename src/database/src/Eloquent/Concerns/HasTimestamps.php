@@ -56,6 +56,8 @@ trait HasTimestamps
 
     /**
      * Update the model's update timestamp.
+     *
+     * @param null|array<int, string>|string $attribute
      */
     public function touch(array|string|null $attribute = null): bool
     {
@@ -80,6 +82,8 @@ trait HasTimestamps
 
     /**
      * Update the model's update timestamp without raising any events.
+     *
+     * @param null|array<int, string>|string $attribute
      */
     public function touchQuietly(array|string|null $attribute = null): bool
     {

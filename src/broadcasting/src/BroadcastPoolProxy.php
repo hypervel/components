@@ -25,6 +25,8 @@ class BroadcastPoolProxy extends PoolProxy implements Broadcaster
 
     /**
      * Resolve the authenticated user payload for the incoming connection request.
+     *
+     * @return null|array<string, mixed>
      */
     public function resolveAuthenticatedUser(Request $request): ?array
     {

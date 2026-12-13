@@ -58,7 +58,7 @@ trait ResolvesApprovingGuard
     /**
      * Capture the approving identity and synchronous extension decisions.
      *
-     * @param array<string, mixed> $parameters
+     * @param array<array-key, mixed> $parameters
      * @param list<Scope> $scopes
      * @return array<string, mixed>
      */

@@ -48,4 +48,6 @@ Laravel's `docs` command is not ported because it searches and opens the Laravel
 
 `FailOnUnknownFields` accepts the contents of an `array` field without child rules. Define child rules or allowed array keys to restrict those contents.
 
+Service providers register in four tiers: framework, discovered packages, [modules](https://hypervel.org/docs/modules) (ordered by module requirements), and application. `EventServiceProvider` discovers enabled modules' `Listeners` directories even when custom discovery paths are configured, and `EventServiceProvider::addEventDiscoveryPaths()` appends to the default `app/Listeners` path rather than replacing it.
+
 Ported from: https://github.com/laravel/framework

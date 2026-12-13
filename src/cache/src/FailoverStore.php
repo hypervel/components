@@ -433,6 +433,7 @@ class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, C
     /**
      * Attempt the given method on every store.
      *
+     * @param array<int, mixed> $arguments
      * @return array{0: list<mixed>, 1: ?Throwable}
      */
     protected function attemptOnEveryStore(string $method, array $arguments): array

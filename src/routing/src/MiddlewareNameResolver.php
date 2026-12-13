@@ -19,6 +19,10 @@ class MiddlewareNameResolver
 {
     /**
      * Resolve the middleware name to a class name(s) preserving passed parameters.
+     *
+     * @param array<string, Closure|string> $map
+     * @param array<string, array<int, string>> $middlewareGroups
+     * @return array<int, Closure|string>|Closure|string
      */
     public static function resolve(Closure|string $name, array $map, array $middlewareGroups): Closure|string|array
     {
@@ -53,6 +57,10 @@ class MiddlewareNameResolver
     /**
      * Parse the middleware group and format it for usage.
      *
+     * @param array<string, Closure|string> $map
+     * @param array<string, array<int, string>> $middlewareGroups
+     * @return list<Closure|string>
+     *
      * @throws LogicException
      */
     protected static function parseMiddlewareGroup(string $name, array $map, array $middlewareGroups): array
@@ -73,6 +81,12 @@ class MiddlewareNameResolver
                     $map,
                     $middlewareGroups
                 ));
+
+                continue;
+            }
+
+            if (isset($map[$middleware]) && $map[$middleware] instanceof Closure) {
+                $results[] = $map[$middleware];
 
                 continue;
             }
@@ -98,6 +112,9 @@ class MiddlewareNameResolver
 
     /**
      * Validate that the middleware group contains no indirect cycles.
+     *
+     * @param array<string, array<int, string>> $middlewareGroups
+     * @param list<string> $activePath
      *
      * @throws LogicException
      */

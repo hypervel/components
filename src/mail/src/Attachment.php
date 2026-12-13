@@ -165,6 +165,7 @@ class Attachment
      * Attach the attachment to a built-in mail type.
      *
      * @param Mailable|MailMessage|Message $mail
+     * @param array<string, mixed> $options
      *
      * @throws RuntimeException
      */
@@ -192,6 +193,8 @@ class Attachment
 
     /**
      * Determine if the given attachment is equivalent to this attachment.
+     *
+     * @param array<string, mixed> $options
      */
     public function isEquivalent(Attachment $attachment, array $options = []): bool
     {

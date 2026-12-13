@@ -17,10 +17,15 @@ class MissingIf implements ParameterizedRule
 
     protected string $anotherField;
 
+    /**
+     * @var array<array-key, null|bool|float|int|string>
+     */
     protected array $values;
 
     /**
      * Create a new missing_if rule instance.
+     *
+     * @param null|array<array-key, null|bool|float|int|string>|bool|float|int|string $values
      */
     public function __construct(string $anotherField, string|int|float|bool|array|null $values)
     {

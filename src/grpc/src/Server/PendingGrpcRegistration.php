@@ -16,6 +16,7 @@ use function array_values;
 readonly class PendingGrpcRegistration
 {
     /**
+     * @param array<string, mixed> $attributes
      * @internal
      */
     public function __construct(
@@ -27,6 +28,8 @@ readonly class PendingGrpcRegistration
 
     /**
      * Append middleware to the registration.
+     *
+     * @param array<int, string>|string $middleware
      */
     public function middleware(array|string $middleware): self
     {
@@ -35,6 +38,8 @@ readonly class PendingGrpcRegistration
 
     /**
      * Append middleware exclusions to the registration.
+     *
+     * @param array<int, string>|string $middleware
      */
     public function withoutMiddleware(array|string $middleware): self
     {
@@ -54,6 +59,8 @@ readonly class PendingGrpcRegistration
 
     /**
      * Register a unary RPC.
+     *
+     * @param array<array-key, mixed>|callable|string $action
      */
     public function unary(string $method, array|string|callable $action): Route
     {
@@ -64,6 +71,8 @@ readonly class PendingGrpcRegistration
 
     /**
      * Register a server-streaming RPC.
+     *
+     * @param array<array-key, mixed>|callable|string $action
      */
     public function serverStream(string $method, array|string|callable $action): Route
     {
@@ -86,6 +95,8 @@ readonly class PendingGrpcRegistration
 
     /**
      * Append route-group attribute values.
+     *
+     * @param array<int, string>|string $values
      */
     private function withAttributeValues(string $key, array|string $values): self
     {

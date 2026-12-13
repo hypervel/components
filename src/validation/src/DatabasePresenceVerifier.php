@@ -95,6 +95,7 @@ class DatabasePresenceVerifier implements PresenceVerifierInterface
     /**
      * Get the distinct existing candidate values for a batch.
      *
+     * @param array<array-key, mixed> $values
      * @return array<int, mixed>
      */
     public function getExistingValues(PresenceQuery $query, array $values): array
@@ -163,6 +164,8 @@ class DatabasePresenceVerifier implements PresenceVerifierInterface
 
     /**
      * Add a membership comparison with prepared values, keeping native JSON booleans.
+     *
+     * @param array<array-key, mixed> $values
      */
     protected function addWhereIn(Builder $query, string $column, array $values, bool $not = false): Builder
     {
@@ -201,6 +204,8 @@ class DatabasePresenceVerifier implements PresenceVerifierInterface
      * Match SQLite JSON values by their text, as other databases extract them.
      *
      * Strings and integers compare with the extracted value so its index stays usable.
+     *
+     * @param array<array-key, float|int|string> $values
      */
     protected function whereJsonText(Builder $query, SQLiteGrammar $grammar, string $column, array $values): void
     {
@@ -275,6 +280,8 @@ class DatabasePresenceVerifier implements PresenceVerifierInterface
 
     /**
      * Normalize the members of a membership condition like an equality operand.
+     *
+     * @return array<array-key, mixed>
      */
     protected function prepareConditionValues(DatabaseCondition $condition): array
     {

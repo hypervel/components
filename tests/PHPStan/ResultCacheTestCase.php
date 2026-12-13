@@ -73,6 +73,7 @@ abstract class ResultCacheTestCase extends TestCase
      * run while their collected data and tracked dependencies are unchanged.
      *
      * @param array<string, false|string> $environment variables to set, or to unset with false, over the test's own
+     * @param list<string> $paths additional paths to analyze alongside the application's app directory
      */
     protected function analyse(
         string $applicationPath,
@@ -80,10 +81,16 @@ abstract class ResultCacheTestCase extends TestCase
         bool $reuseCollectedDataRuleErrors = false,
         array $environment = [],
         string $parameters = '',
+        array $paths = [],
     ): Process {
         $repositoryPath = dirname(__DIR__, 2);
         $reuse = $reuseCollectedDataRuleErrors ? 'true' : 'false';
         $parameters = str_replace("\n", "\n    ", $parameters);
+        $extraPaths = '';
+
+        foreach ($paths as $path) {
+            $extraPaths .= "\n        - {$path}";
+        }
 
         file_put_contents($applicationPath . '/phpstan.neon', <<<NEON
             includes:
@@ -98,7 +105,7 @@ abstract class ResultCacheTestCase extends TestCase
                 featureToggles:
                     reuseCollectedDataRuleErrors: {$reuse}
                 paths:
-                    - {$applicationPath}/app
+                    - {$applicationPath}/app{$extraPaths}
                 {$parameters}
             {$configuration}
             NEON);

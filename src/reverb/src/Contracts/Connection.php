@@ -29,7 +29,7 @@ abstract class Connection
     /**
      * The names of the channels the connection is subscribed to.
      *
-     * @var array<string, true>
+     * @var array<array-key, true>
      */
     protected array $channels = [];
 

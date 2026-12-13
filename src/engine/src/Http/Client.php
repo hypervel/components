@@ -15,6 +15,8 @@ class Client extends HttpClient implements ClientInterface
 {
     /**
      * Set the client settings.
+     *
+     * @param array<string, mixed> $settings
      */
     public function set(array $settings): bool
     {

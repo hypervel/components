@@ -28,21 +28,29 @@ interface ResponsableData extends Responsable
 
     /**
      * Get the request properties that may be included.
+     *
+     * @return null|array<int, string>
      */
     public static function allowedRequestIncludes(): ?array;
 
     /**
      * Get the request properties that may be excluded.
+     *
+     * @return null|array<int, string>
      */
     public static function allowedRequestExcludes(): ?array;
 
     /**
      * Get the request properties allowed by an only selection.
+     *
+     * @return null|array<int, string>
      */
     public static function allowedRequestOnly(): ?array;
 
     /**
      * Get the request properties allowed by an except selection.
+     *
+     * @return null|array<int, string>
      */
     public static function allowedRequestExcept(): ?array;
 }

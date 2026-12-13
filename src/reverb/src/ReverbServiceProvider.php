@@ -183,6 +183,8 @@ class ReverbServiceProvider extends ServiceProvider
      *
      * TLS uses the server package's options instead of package-owned
      * certificate discovery.
+     *
+     * @return array<string, mixed>
      */
     protected function resolveServerSettings(TlsOptions $tls): array
     {

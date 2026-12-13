@@ -84,6 +84,8 @@ class ParentCoroutineContext
 
     /**
      * Get the parent coroutine's context container.
+     *
+     * @return null|array<array-key, mixed>|ArrayObject<array-key, mixed>
      */
     public static function getContainer(): array|ArrayObject|null
     {

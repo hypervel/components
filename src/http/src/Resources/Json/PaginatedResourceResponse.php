@@ -50,6 +50,8 @@ class PaginatedResourceResponse extends ResourceResponse
 
     /**
      * Add the pagination information to the response.
+     *
+     * @return array<array-key, mixed>
      */
     protected function paginationInformation(Request $request): array
     {
@@ -70,6 +72,9 @@ class PaginatedResourceResponse extends ResourceResponse
 
     /**
      * Get the pagination links for the response.
+     *
+     * @param array<string, mixed> $paginated
+     * @return array<string, mixed>
      */
     protected function paginationLinks(array $paginated): array
     {
@@ -83,6 +88,9 @@ class PaginatedResourceResponse extends ResourceResponse
 
     /**
      * Gather the metadata for the response.
+     *
+     * @param array<string, mixed> $paginated
+     * @return array<string, mixed>
      */
     protected function meta(array $paginated): array
     {

@@ -205,6 +205,9 @@ class MariaDbConnection extends MySqlConnection
      */
     protected function getDefaultPostProcessor(): MariaDbProcessor
     {
-        return new MariaDbProcessor;
+        // Shared by every connection, as in Connection::getDefaultPostProcessor().
+        static $processor = new MariaDbProcessor;
+
+        return $processor;
     }
 }

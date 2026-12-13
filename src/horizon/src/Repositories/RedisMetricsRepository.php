@@ -12,6 +12,7 @@ use Hypervel\Horizon\WaitTimeCalculator;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\CarbonImmutable;
+use stdClass;
 
 use function abs;
 use function json_decode;
@@ -191,6 +192,8 @@ class RedisMetricsRepository implements MetricsRepository
 
     /**
      * Get all of the snapshots for the given key.
+     *
+     * @return list<stdClass>
      */
     protected function snapshotsFor(string $key): array
     {

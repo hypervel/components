@@ -196,6 +196,8 @@ class BenchmarkContext
 
     /**
      * Call another command (with output).
+     *
+     * @param array<string, mixed> $arguments
      */
     public function call(string $command, array $arguments = []): int
     {

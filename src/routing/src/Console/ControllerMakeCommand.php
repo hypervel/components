@@ -141,6 +141,8 @@ class ControllerMakeCommand extends GeneratorCommand
 
     /**
      * Build the replacements for a parent controller.
+     *
+     * @return array<string, string>
      */
     protected function buildParentReplacements(): array
     {
@@ -166,6 +168,9 @@ class ControllerMakeCommand extends GeneratorCommand
 
     /**
      * Build the model replacement values.
+     *
+     * @param array<string, string> $replace
+     * @return array<string, string>
      */
     protected function buildModelReplacements(array $replace): array
     {
@@ -206,6 +211,9 @@ class ControllerMakeCommand extends GeneratorCommand
 
     /**
      * Build the form request replacement values.
+     *
+     * @param array<string, string> $replace
+     * @return array<string, string>
      */
     protected function buildFormRequestReplacements(array $replace, string $modelClass): array
     {
@@ -214,7 +222,7 @@ class ControllerMakeCommand extends GeneratorCommand
         ];
 
         if ($this->option('requests')) {
-            $namespace = 'App\Http\Requests';
+            $namespace = $this->rootNamespace() . 'Http\Requests';
 
             [$storeRequestClass, $updateRequestClass] = $this->generateFormRequests(
                 $modelClass,
@@ -245,6 +253,8 @@ class ControllerMakeCommand extends GeneratorCommand
 
     /**
      * Generate the form requests for the given model and classes.
+     *
+     * @return array{string, string}
      */
     protected function generateFormRequests(string $modelClass, string $storeRequestClass, string $updateRequestClass): array
     {

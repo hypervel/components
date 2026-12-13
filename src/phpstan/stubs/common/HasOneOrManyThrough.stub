@@ -152,7 +152,7 @@ abstract class HasOneOrManyThrough extends Relation
      *
      * @template TValue
      *
-     * @param  (Closure(): TValue)|list<model-property<TRelatedModel>|Expression|'*'>  $columns
+     * @param  (Closure(): TValue)|array<int, model-property<TRelatedModel>|Expression|'*'>  $columns
      * @param  null|(Closure(): TValue)  $callback
      * @return TRelatedModel|TValue
      */
@@ -190,7 +190,7 @@ abstract class HasOneOrManyThrough extends Relation
      *
      * @template TValue
      *
-     * @param  (Closure(): TValue)|list<model-property<TRelatedModel>|Expression|'*'>|model-property<TRelatedModel>|'*'  $columns
+     * @param  (Closure(): TValue)|array<int, model-property<TRelatedModel>|Expression|'*'>|model-property<TRelatedModel>|'*'  $columns
      * @param  null|(Closure(): TValue)  $callback
      * @return (
      *     $id is Model ? TRelatedModel|TValue : (

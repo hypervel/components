@@ -130,6 +130,7 @@ class FswatchDriver extends AbstractDriver
     /**
      * Process complete NUL-delimited paths while retaining a partial tail.
      *
+     * @param Channel<string> $channel
      * @param list<WatchPath> $watchPaths
      * @param list<array{prefix: string, base: string}> $watchTargets
      */
@@ -444,6 +445,7 @@ class FswatchDriver extends AbstractDriver
      *
      * The state may change while hooked I/O yields to another coroutine.
      *
+     * @param Channel<*> $channel
      * @phpstan-impure
      */
     protected function shouldStopWatching(Channel $channel): bool

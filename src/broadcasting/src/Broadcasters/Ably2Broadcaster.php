@@ -31,6 +31,8 @@ class Ably2Broadcaster extends AblyBroadcaster
 
     /**
      * Build an Ably message object for broadcasting.
+     *
+     * @param array<array-key, mixed> $payload
      */
     #[Override]
     protected function buildAblyMessage(string $event, array $payload = []): AblyMessage

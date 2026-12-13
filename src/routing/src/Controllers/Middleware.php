@@ -17,9 +17,9 @@ class Middleware
     /**
      * Create a new controller middleware definition.
      *
-     * @param array|(Closure(Request, NextClosure): Response)|string $middleware
-     * @param null|array<string> $only
-     * @param null|array<string> $except
+     * @param array<int, (Closure(Request, NextClosure): Response)|string>|(Closure(Request, NextClosure): Response)|string $middleware
+     * @param null|array<int, string> $only
+     * @param null|array<int, string> $except
      */
     public function __construct(
         public Closure|string|array $middleware,
@@ -31,6 +31,7 @@ class Middleware
     /**
      * Specify the only controller methods the middleware should apply to.
      *
+     * @param array<int, string>|string $only
      * @return $this
      */
     public function only(array|string $only): static
@@ -43,6 +44,7 @@ class Middleware
     /**
      * Specify the controller methods the middleware should not apply to.
      *
+     * @param array<int, string>|string $except
      * @return $this
      */
     public function except(array|string $except): static

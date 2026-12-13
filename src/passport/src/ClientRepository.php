@@ -374,6 +374,7 @@ class ClientRepository
      * Prepare a public registration for persistence on first approval.
      *
      * @param string[] $redirectUris
+     * @param list<string> $columns
      */
     private function preparePublicClient(Client $client, string $key, string $name, array $redirectUris, bool $revoked, array $columns): Client
     {

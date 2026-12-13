@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use Hypervel\Saloon\Contracts\DataObjects\WithResponse;
+use Hypervel\Saloon\Contracts\RequestMiddleware;
+use Hypervel\Saloon\Contracts\ResponseMiddleware;
 use Hypervel\Saloon\Enums\Method;
 use Hypervel\Saloon\Http\BaseResource;
 use Hypervel\Saloon\Http\Connector;
@@ -104,3 +107,16 @@ assertType('Hypervel\Saloon\Http\Request<SaloonTypeUserData>', $response->reques
 $soloRequest = new SaloonTypeGetUserSoloRequest;
 assertType(SaloonTypeUserData::class, $soloRequest->send()->dto());
 assertType(SaloonTypeUserData::class, (new SaloonTypeConnector)->send($soloRequest)->dto());
+
+function assertSaloonContractTypes(
+    WithResponse $dto,
+    RequestMiddleware $requestMiddleware,
+    ResponseMiddleware $responseMiddleware,
+): void {
+    $pendingRequest = (new SaloonTypeConnector)->createPendingRequest(new SaloonTypeGetUserRequest);
+    $response = (new SaloonTypeConnector)->send(new SaloonTypeGetUserRequest);
+
+    assertType('Hypervel\Saloon\Contracts\FakeResponse|null', $requestMiddleware($pendingRequest));
+    assertType('Hypervel\Saloon\Http\Response<*>|null', $responseMiddleware($response));
+    assertType('Hypervel\Saloon\Http\Response<*>', $dto->setResponse($response)->getResponse());
+}

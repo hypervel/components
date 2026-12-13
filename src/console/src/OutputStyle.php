@@ -55,6 +55,9 @@ class OutputStyle extends SymfonyStyle implements NewLineAware
         }
     }
 
+    /**
+     * @param iterable<mixed, string>|string $messages
+     */
     #[Override]
     public function write(string|iterable $messages, bool $newline = false, int $options = 0): void
     {
@@ -77,6 +80,9 @@ class OutputStyle extends SymfonyStyle implements NewLineAware
         }
     }
 
+    /**
+     * @param iterable<mixed, string>|string $messages
+     */
     #[Override]
     public function writeln(string|iterable $messages, int $type = self::OUTPUT_NORMAL): void
     {

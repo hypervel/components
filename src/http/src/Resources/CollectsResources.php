@@ -111,6 +111,8 @@ trait CollectsResources
 
     /**
      * Get an iterator for the resource collection.
+     *
+     * @return Traversable<array-key, mixed>
      */
     public function getIterator(): Traversable
     {

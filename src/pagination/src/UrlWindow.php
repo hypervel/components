@@ -10,11 +10,15 @@ class UrlWindow
 {
     /**
      * The paginator implementation.
+     *
+     * @var PaginatorContract<array-key, mixed>
      */
     protected PaginatorContract $paginator;
 
     /**
      * Create a new URL window instance.
+     *
+     * @param PaginatorContract<array-key, mixed> $paginator
      */
     public function __construct(PaginatorContract $paginator)
     {
@@ -24,6 +28,7 @@ class UrlWindow
     /**
      * Create a new URL window instance.
      *
+     * @param PaginatorContract<array-key, mixed> $paginator
      * @return array<string, mixed>
      */
     public static function make(PaginatorContract $paginator): array
@@ -41,7 +46,7 @@ class UrlWindow
         /**
          * Keep the readable window-size requirement local so the public contract remains mockable.
          *
-         * @var object{onEachSide: int}&PaginatorContract $paginator
+         * @var object{onEachSide: int}&PaginatorContract<array-key, mixed> $paginator
          */
         $paginator = $this->paginator;
 

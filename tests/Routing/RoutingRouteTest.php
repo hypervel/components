@@ -2264,6 +2264,34 @@ class RoutingRouteTest extends TestCase
         $this->assertInstanceOf(JsonResponse::class, $response);
     }
 
+    public function testCreatedModelIsReturnedAsCreatedJsonResponse(): void
+    {
+        $router = $this->getRouter();
+        $router->get('foo/bar', function () {
+            $model = new RoutingTestUserModel;
+            $model->wasRecentlyCreated = true;
+
+            return $model;
+        });
+
+        $response = $router->dispatch(Request::create('foo/bar', 'GET'));
+
+        $this->assertInstanceOf(JsonResponse::class, $response);
+        $this->assertSame(201, $response->getStatusCode());
+    }
+
+    public function testStringableIsReturnedAsHtmlResponse(): void
+    {
+        $router = $this->getRouter();
+        $router->get('foo/bar', fn () => Str::of('hello'));
+
+        $response = $router->dispatch(Request::create('foo/bar', 'GET'));
+
+        $this->assertNotInstanceOf(JsonResponse::class, $response);
+        $this->assertSame('hello', $response->getContent());
+        $this->assertStringStartsWith('text/html', $response->headers->get('Content-Type'));
+    }
+
     public function testRouteFlushController(): void
     {
         $container = new Container;

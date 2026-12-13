@@ -22,6 +22,8 @@ class Hub implements HubContract
 
     /**
      * All of the available pipelines.
+     *
+     * @var array<string, Closure>
      */
     protected array $pipelines = [];
 

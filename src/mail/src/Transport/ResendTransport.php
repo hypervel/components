@@ -146,6 +146,8 @@ class ResendTransport extends AbstractTransport
 
     /**
      * Get the recipients without CC or BCC.
+     *
+     * @return array<int, Address>
      */
     protected function getRecipients(Email $email, Envelope $envelope): array
     {

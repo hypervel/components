@@ -14,6 +14,7 @@ use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\Support\Jsonable;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Enumerable;
 use Hypervel\Support\HtmlString;
 use Hypervel\Support\ItemNotFoundException;
 use Hypervel\Support\Json;
@@ -52,6 +53,7 @@ use WeakMap;
 
 use function array_intersect_assoc;
 use function array_keys;
+use function array_map;
 use function array_values;
 use function chunk_split;
 use function collator_create;
@@ -62,6 +64,7 @@ use function Hypervel\Testbench\php_version_compare;
 use function implode;
 use function ini_get;
 use function ini_set;
+use function intdiv;
 use function is_null;
 use function is_numeric;
 use function is_string;
@@ -525,6 +528,11 @@ class SupportCollectionTest extends TestCase
 
         $this->assertEquals(new Collection([]), $data->shift(0));
         $this->assertEquals(collect(['foo', 'bar', 'baz']), $data);
+
+        $data = new Collection(['a' => 'foo', 5 => 'bar', 'b' => 'baz', 9 => 'qux']);
+
+        $this->assertSame(['foo', 'bar'], $data->shift(2)->all());
+        $this->assertSame(['b' => 'baz', 0 => 'qux'], $data->all());
 
         $this->expectException('InvalidArgumentException');
         (new Collection(['foo', 'bar', 'baz']))->shift(-1);
@@ -1846,6 +1854,87 @@ class SupportCollectionTest extends TestCase
         $this->assertSame([1 => $expected, 2 => $expected, 5 => '2'], $duplicates);
     }
 
+    public function testDuplicatesUsesTheMethodsACollectionClassOverrides(): void
+    {
+        $everyItem = [0 => 1, 1 => 2, 2 => 2];
+
+        $collections = [
+            '__construct' => [[0 => 2, 1 => 2], new class([8, 8, 4]) extends Collection {
+                public function __construct(mixed $items = [])
+                {
+                    parent::__construct(array_map(fn (int $value): int => intdiv($value, 2), $items));
+                }
+            }],
+            'getArrayableItems' => [[0 => 2, 1 => 2], new class([8, 8, 4]) extends Collection {
+                protected function getArrayableItems(mixed $items): array
+                {
+                    return array_map(fn (int $value): int => intdiv($value, 2), parent::getArrayableItems($items));
+                }
+            }],
+            'map' => [[1 => 'x', 2 => 'x'], new class([1, 2, 3]) extends Collection {
+                public function map(callable $callback): static
+                {
+                    return parent::map(fn (): string => 'x');
+                }
+            }],
+            'newInstance' => [[0 => 4, 1 => 4], new class([8, 8, 4]) extends Collection {
+                protected function newInstance(mixed $items = []): static
+                {
+                    return new self(array_map(fn (int $value): int => intdiv($value, 2), $items));
+                }
+            }],
+            'valueRetriever' => [[1 => 'x', 2 => 'x'], new class([1, 2, 3]) extends Collection {
+                protected function valueRetriever(array|callable|int|string|null $value): callable
+                {
+                    return fn (): string => 'x';
+                }
+            }],
+            'first' => [$everyItem, new class([1, 2, 2]) extends Collection {
+                public function first(?callable $callback = null, mixed $default = null): mixed
+                {
+                    return null;
+                }
+            }],
+            'isEmpty' => [$everyItem, new class([1, 2, 2]) extends Collection {
+                public function isEmpty(): bool
+                {
+                    return true;
+                }
+            }],
+            'isNotEmpty' => [$everyItem, new class([1, 2, 2]) extends Collection {
+                public function isNotEmpty(): bool
+                {
+                    return false;
+                }
+            }],
+            'shift' => [[1 => 2, 2 => 2], new class([1, 2, 2]) extends Collection {
+                public function shift(int $count = 1): mixed
+                {
+                    return null;
+                }
+            }],
+        ];
+
+        foreach ($collections as $method => [$expected, $collection]) {
+            $this->assertSame($expected, $collection->duplicates()->all(), $method);
+        }
+
+        $collection = new class([1, 2, 2]) extends Collection {
+            public bool $asked = false;
+
+            protected function useAsCallable(mixed $value): bool
+            {
+                $this->asked = true;
+
+                return parent::useAsCallable($value);
+            }
+        };
+
+        $collection->duplicates();
+
+        $this->assertTrue($collection->asked);
+    }
+
     #[DataProvider('collectionClassProvider')]
     public function testDuplicatesWithKey($collection): void
     {
@@ -2096,6 +2185,124 @@ class SupportCollectionTest extends TestCase
                 'name' => 'double zero',
             ],
         ], $c->uniqueStrict('id')->all());
+    }
+
+    #[DataProvider('uniqueImplementationProvider')]
+    public function testUniqueStrictKeepsTheFirstOfEachIdenticalValue(string $collection): void
+    {
+        $object = new stdClass;
+        $c = new $collection([1, '1', 1, '1', 1.0, 1.0, null, null, true, $object, new stdClass, $object]);
+
+        $this->assertSame([0, 1, 4, 6, 8, 9, 10], $c->uniqueStrict()->keys()->all());
+    }
+
+    #[DataProvider('uniqueImplementationProvider')]
+    public function testUniqueWithCallbackComparesLoosely(string $collection): void
+    {
+        $cases = [
+            [[1, '1', 2, 'a', 'a', '2'], [0, 2, 3]],
+            [['abc', 'ABC', 'abc'], [0, 1]],
+            [['a', 0], [0, 1]],
+            [[1, '01'], [0]],
+            [['10', '1e1'], [0]],
+            [['1e1', '10', 10], [0]],
+            [[1000000000000000000, '1.0E+18'], [0]],
+            [[1, 1.0], [0]],
+            [[1.0, 1], [0]],
+            [[0, null], [0]],
+            [['0', null], [0, 1]],
+            [['', null], [0]],
+            [['x', null, 'x', 'y'], [0, 1, 3]],
+        ];
+
+        foreach ($cases as [$items, $kept]) {
+            $this->assertSame($kept, (new $collection($items))->unique(fn ($item) => $item)->keys()->all(), json_encode($items));
+        }
+    }
+
+    /**
+     * Provide each implementation of unique().
+     *
+     * The eager loop, the lazy one, and Laravel's, which a class that customizes filtering keeps.
+     */
+    public static function uniqueImplementationProvider(): array
+    {
+        return [
+            [Collection::class],
+            [LazyCollection::class],
+            [TestCollectionWithItsOwnFilter::class],
+        ];
+    }
+
+    public function testUniqueCallsTheMethodsACollectionClassOverrides(): void
+    {
+        $collections = [
+            new class([1, 1, 2]) extends Collection {
+                public int $calls = 0;
+
+                public function filter(?callable $callback = null): static
+                {
+                    ++$this->calls;
+
+                    return parent::filter($callback);
+                }
+            },
+            new class([1, 1, 2]) extends Collection {
+                public int $calls = 0;
+
+                public function reject(mixed $callback = true): static
+                {
+                    ++$this->calls;
+
+                    return parent::reject($callback);
+                }
+            },
+            new class([1, 1, 2]) extends Collection {
+                public int $calls = 0;
+
+                protected function useAsCallable(mixed $value): bool
+                {
+                    ++$this->calls;
+
+                    return parent::useAsCallable($value);
+                }
+            },
+            new class([1, 1, 2]) extends Collection {
+                public int $calls = 0;
+
+                protected function valueRetriever(array|callable|int|string|null $value): callable
+                {
+                    ++$this->calls;
+
+                    return parent::valueRetriever($value);
+                }
+            },
+            new class([1, 1, 2]) extends LazyCollection {
+                public int $calls = 0;
+
+                protected function useAsCallable(mixed $value): bool
+                {
+                    ++$this->calls;
+
+                    return parent::useAsCallable($value);
+                }
+            },
+            new class([1, 1, 2]) extends LazyCollection {
+                public int $calls = 0;
+
+                protected function valueRetriever(array|callable|int|string|null $value): callable
+                {
+                    ++$this->calls;
+
+                    return parent::valueRetriever($value);
+                }
+            },
+        ];
+
+        foreach ($collections as $collection) {
+            $this->assertSame([0 => 1, 2 => 2], $collection->uniqueStrict()->all());
+            $this->assertGreaterThan(0, $collection->calls);
+        }
     }
 
     #[DataProvider('collectionClassProvider')]
@@ -6855,6 +7062,56 @@ class SupportCollectionTest extends TestCase
         $this->assertNull($collection->percentage(fn ($value) => $value === 1));
     }
 
+    #[DataProvider('collectionClassProvider')]
+    public function testItemKeysCanBeIntegers(string $collection): void
+    {
+        $rows = [['a', 2, 'x'], ['b', 1, 'x'], ['a', 3, null]];
+
+        $calls = [
+            'uniqueStrict' => [fn ($c) => $c->uniqueStrict(0), [0 => $rows[0], 1 => $rows[1]]],
+            'duplicates' => [fn ($c) => $c->duplicates(0), [2 => 'a']],
+            'duplicatesStrict' => [fn ($c) => $c->duplicatesStrict(0), [2 => 'a']],
+            'average' => [fn ($c) => $c->average(1), 2],
+            'median' => [fn ($c) => $c->median(1), 2],
+            'mode' => [fn ($c) => $c->mode(1), [2, 1, 3]],
+            'groupBy' => [fn ($c) => $c->groupBy(0), ['a' => [$rows[0], $rows[2]], 'b' => [$rows[1]]]],
+            'keyBy' => [fn ($c) => $c->keyBy(0), ['a' => $rows[2], 'b' => $rows[1]]],
+            'countBy' => [fn ($c) => $c->countBy(0), ['a' => 2, 'b' => 1]],
+            'chunkBy' => [fn ($c) => $c->chunkBy(0), [[0 => $rows[0]], [1 => $rows[1]], [2 => $rows[2]]]],
+            'implode' => [fn ($c) => $c->implode(0, ','), 'a,b,a'],
+            'where' => [fn ($c) => $c->where(0, 'a'), [0 => $rows[0], 2 => $rows[2]]],
+            'where without a value' => [fn ($c) => $c->where(0), $rows],
+            'whereStrict' => [fn ($c) => $c->whereStrict(0, 'a'), [0 => $rows[0], 2 => $rows[2]]],
+            'whereNull' => [fn ($c) => $c->whereNull(2), [2 => $rows[2]]],
+            'whereNotNull' => [fn ($c) => $c->whereNotNull(2), [0 => $rows[0], 1 => $rows[1]]],
+            'whereIn' => [fn ($c) => $c->whereIn(0, ['a']), [0 => $rows[0], 2 => $rows[2]]],
+            'whereInStrict' => [fn ($c) => $c->whereInStrict(0, ['a']), [0 => $rows[0], 2 => $rows[2]]],
+            'whereNotIn' => [fn ($c) => $c->whereNotIn(0, ['a']), [1 => $rows[1]]],
+            'whereNotInStrict' => [fn ($c) => $c->whereNotInStrict(0, ['a']), [1 => $rows[1]]],
+            'whereBetween' => [fn ($c) => $c->whereBetween(1, [2, 3]), [0 => $rows[0], 2 => $rows[2]]],
+            'whereNotBetween' => [fn ($c) => $c->whereNotBetween(1, [2, 3]), [1 => $rows[1]]],
+            'firstWhere' => [fn ($c) => $c->firstWhere(0, 'b'), $rows[1]],
+            'value' => [fn ($c) => $c->value(0), 'a'],
+            'sole' => [fn ($c) => $c->sole(0, 'b'), $rows[1]],
+            'firstOrFail' => [fn ($c) => $c->firstOrFail(0, 'b'), $rows[1]],
+            'hasSole' => [fn ($c) => $c->hasSole(0, 'b'), true],
+            'hasMany' => [fn ($c) => $c->hasMany(0, 'a'), true],
+            'contains' => [fn ($c) => $c->contains(0, 'b'), true],
+            'doesntContain' => [fn ($c) => $c->doesntContain(0, 'b'), false],
+            'some' => [fn ($c) => $c->some(0, 'b'), true],
+            'every' => [fn ($c) => $c->every(2, 'x'), false],
+            'partition' => [fn ($c) => $c->partition(0, 'a'), [[0 => $rows[0], 2 => $rows[2]], [1 => $rows[1]]]],
+        ];
+
+        foreach ($calls as $method => [$call, $expected]) {
+            $result = $call(new $collection($rows));
+
+            $this->assertSame($expected, $result instanceof Enumerable ? $result->toArray() : $result, $method);
+        }
+
+        $this->assertSame('', (new $collection([]))->implode(0, ','));
+    }
+
     /**
      * Provides each collection class, respectively.
      */
@@ -7273,6 +7530,14 @@ class TestCollectionMapIntoObject
 
 class TestCollectionSubclass extends Collection
 {
+}
+
+class TestCollectionWithItsOwnFilter extends Collection
+{
+    public function filter(?callable $callback = null): static
+    {
+        return parent::filter($callback);
+    }
 }
 
 class TestCollectionWithExtraState extends Collection

@@ -63,6 +63,8 @@ class AncestorsRelation extends BaseRelation
      * its left bound falls before its right bound. A balanced CASE finds that
      * bound in logarithmic steps per row, whereas one "or" condition per
      * parent costs every scanned row a comparison per parent.
+     *
+     * @param list<TModel> $models
      */
     protected function constrainEagerModels(Builder $query, array $models): void
     {
@@ -87,7 +89,7 @@ class AncestorsRelation extends BaseRelation
                 sort($points);
 
                 $query->whereNested(function (Builder $query) use ($group, $points, $lft, $rgt): void {
-                    $group[0]->applyNestedSetScope($query);
+                    $group[0]->applyNestedSetScope($query); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
 
                     // Validated integer bounds are inlined, as whereIntegerInRaw() does,
                     // so large eager loads do not exhaust the driver's bound parameters.
@@ -130,6 +132,9 @@ class AncestorsRelation extends BaseRelation
 
     /**
      * Remove parent intervals whose ancestor queries are already covered.
+     *
+     * @param array<int, TModel> $models
+     * @return list<TModel>
      */
     protected function prepareEagerModels(array $models): array
     {
@@ -146,8 +151,8 @@ class AncestorsRelation extends BaseRelation
             $rgts = [];
 
             foreach ($group as $model) {
-                $lfts[] = $model->getLft();
-                $rgts[] = $model->getRgt();
+                $lfts[] = $model->getLft(); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
+                $rgts[] = $model->getRgt(); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
             }
 
             $positions = array_keys($group);
@@ -174,6 +179,10 @@ class AncestorsRelation extends BaseRelation
 
     /**
      * Match ancestors with one sweep per scope over results and parents in left-bound order.
+     *
+     * @param list<TModel> $models
+     * @param Collection<int, TModel> $results
+     * @return array<int, list<TModel>>
      */
     protected function matchMany(array $models, Collection $results): array
     {
@@ -182,7 +191,7 @@ class AncestorsRelation extends BaseRelation
             $scope = $this->scopeKey($model);
             $key = $this->matchKey($model);
             /** @var int $lft */
-            $lft = $model->getLft();
+            $lft = $model->getLft(); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
             $found = [];
 
             foreach ($results as $related) {
@@ -281,6 +290,8 @@ class AncestorsRelation extends BaseRelation
 
     /**
      * Get the complete interval and scope projection.
+     *
+     * @return array<string, bool>
      */
     protected function intervalColumns(Model $model): array
     {

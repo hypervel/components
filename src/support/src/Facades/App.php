@@ -45,7 +45,7 @@ namespace Hypervel\Support\Facades;
  * @method static bool eventsAreCached()
  * @method static void extend(string $abstract, \Closure $closure)
  * @method static ($abstract is class-string<TClass> ? \Closure(): TClass : \Closure(): mixed) factory<TClass of object>(class-string<TClass>|string $abstract)
- * @method static void fireAfterResolvingAttributeCallbacks(\ReflectionAttribute[] $attributes, mixed $object)
+ * @method static void fireAfterResolvingAttributeCallbacks(array<int, \ReflectionAttribute<object>> $attributes, mixed $object)
  * @method static void flush()
  * @method static void flushMacros()
  * @method static void flushState()
@@ -55,7 +55,7 @@ namespace Hypervel\Support\Facades;
  * @method static void forgetScopedInstances()
  * @method static ($id is class-string<TClass> ? TClass : mixed) get<TClass of object>(class-string<TClass>|string $id)
  * @method static string getAlias(string $abstract)
- * @method static array getBindings()
+ * @method static array<string, array{concrete: \Closure, shared: bool}> getBindings()
  * @method static string getBootstrapProvidersPath()
  * @method static string getCachedConfigPath()
  * @method static string getCachedEventsPath()
@@ -106,7 +106,7 @@ namespace Hypervel\Support\Facades;
  * @method static bool resolvedScoped(string $abstract)
  * @method static bool resolvedShared(string $abstract)
  * @method static void resolveEnvironmentUsing(null|(callable(array<int, string>|string): (bool|string)) $callback)
- * @method static mixed resolveFromAttribute(\ReflectionAttribute $attribute, \ReflectionParameter $parameter)
+ * @method static mixed resolveFromAttribute(\ReflectionAttribute<object> $attribute, \ReflectionParameter $parameter)
  * @method static ($provider is class-string<TProvider> ? TProvider : \Hypervel\Support\ServiceProvider) resolveProvider<TProvider of \Hypervel\Support\ServiceProvider>(class-string<TProvider>|string $provider)
  * @method static void resolving(\Closure|string $abstract, \Closure|null $callback = null)
  * @method static string resourcePath(string $path = '')
@@ -142,7 +142,7 @@ namespace Hypervel\Support\Facades;
  * @method static string viewPath(string $path = '')
  * @method static \Hypervel\Contracts\Container\ContextualBindingBuilder when(array<array-key, string>|string $concrete)
  * @method static void whenHasAttribute(string $attribute, \Closure $handler)
- * @method static \Closure wrap(\Closure $callback, array $parameters = [])
+ * @method static \Closure wrap(\Closure $callback, array<array-key, mixed> $parameters = [])
  *
  * @see \Hypervel\Foundation\Application
  */

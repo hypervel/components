@@ -137,6 +137,9 @@ class SQLiteConnection extends PdoConnection
      */
     protected function getDefaultPostProcessor(): SQLiteProcessor
     {
-        return new SQLiteProcessor;
+        // Shared by every connection, as in Connection::getDefaultPostProcessor().
+        static $processor = new SQLiteProcessor;
+
+        return $processor;
     }
 }

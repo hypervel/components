@@ -10,7 +10,6 @@ use Hypervel\Contracts\Pagination\LengthAwarePaginator as LengthAwarePaginatorCo
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\Support\Htmlable;
 use Hypervel\Contracts\Support\Jsonable;
-use Hypervel\Contracts\View\View;
 use Hypervel\Support\Collection;
 use IteratorAggregate;
 use JsonException;
@@ -99,8 +98,6 @@ class LengthAwarePaginator extends AbstractPaginator implements Arrayable, Array
      */
     public function render(?string $view = null, array $data = []): Htmlable
     {
-        // Laravel's View contract omits Htmlable, but factory-created views fulfill both contracts.
-        /** @var Htmlable&View */
         return static::viewFactory()->make($view ?: static::$defaultView, array_merge($data, [
             'paginator' => $this,
             'elements' => $this->elements(),

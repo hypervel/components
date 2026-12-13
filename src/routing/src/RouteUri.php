@@ -14,6 +14,8 @@ class RouteUri
 {
     /**
      * Create a new route URI instance.
+     *
+     * @param array<string, string> $bindingFields
      */
     public function __construct(
         public string $uri,

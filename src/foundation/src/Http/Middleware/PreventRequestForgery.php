@@ -201,6 +201,8 @@ class PreventRequestForgery
 
     /**
      * Create a new "XSRF-TOKEN" cookie that contains the CSRF token.
+     *
+     * @param array<string, mixed> $config
      */
     protected function newCookie(Request $request, array $config): Cookie
     {
@@ -223,6 +225,8 @@ class PreventRequestForgery
      *
      * The list persists in a static property for the worker lifetime and
      * applies to every subsequent request.
+     *
+     * @param array<int, string>|string $uris
      */
     #[BootOnly]
     public static function except(array|string $uris): void
@@ -258,6 +262,8 @@ class PreventRequestForgery
 
     /**
      * Get the URIs that should be excluded.
+     *
+     * @return array<int, string>
      */
     public function getExcludedPaths(): array
     {

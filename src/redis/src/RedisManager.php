@@ -289,6 +289,8 @@ class RedisManager implements FactoryContract, ConnectionContract
 
     /**
      * Pass methods onto the default Redis connection.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

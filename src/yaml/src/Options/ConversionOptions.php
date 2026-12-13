@@ -13,7 +13,7 @@ readonly class ConversionOptions
     /**
      * Configure native mapping representation, limits and postorder transformation.
      *
-     * @param null|Closure(mixed, mixed, array): mixed $reviver
+     * @param null|Closure(mixed, mixed, list<int|string>): mixed $reviver
      */
     public function __construct(
         public int $maxAliasCount = 100,

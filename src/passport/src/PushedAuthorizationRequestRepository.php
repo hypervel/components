@@ -41,7 +41,7 @@ class PushedAuthorizationRequestRepository
     /**
      * Store validated parameters without retaining client authentication credentials.
      *
-     * @param array<string, list<string>|string> $parameters
+     * @param array<array-key, list<string>|string> $parameters
      */
     public function store(array $parameters, AuthorizationRequestInterface $authorization): string
     {

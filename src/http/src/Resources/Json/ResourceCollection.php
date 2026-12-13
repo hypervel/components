@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Http\Resources\Json;
 
 use Countable;
+use Hypervel\Database\Eloquent\SerializationPass;
 use Hypervel\Http\JsonResponse;
 use Hypervel\Http\Request;
 use Hypervel\Http\Resources\CollectsResources;
@@ -16,6 +17,9 @@ use Override;
 
 use function is_null;
 
+/**
+ * @implements IteratorAggregate<array-key, mixed>
+ */
 class ResourceCollection extends JsonResource implements Countable, IteratorAggregate
 {
     use CollectsResources;
@@ -27,6 +31,8 @@ class ResourceCollection extends JsonResource implements Countable, IteratorAggr
 
     /**
      * The mapped collection instance.
+     *
+     * @var null|Collection<array-key, mixed>
      */
     public ?Collection $collection = null;
 
@@ -37,6 +43,8 @@ class ResourceCollection extends JsonResource implements Countable, IteratorAggr
 
     /**
      * The query parameters that should be added to the pagination links.
+     *
+     * @var null|array<array-key, mixed>
      */
     protected ?array $queryParameters = null;
 
@@ -65,6 +73,7 @@ class ResourceCollection extends JsonResource implements Countable, IteratorAggr
     /**
      * Specify the query string parameters that should be present on pagination links.
      *
+     * @param array<array-key, mixed> $query
      * @return $this
      */
     public function withQuery(array $query): static
@@ -86,15 +95,25 @@ class ResourceCollection extends JsonResource implements Countable, IteratorAggr
 
     /**
      * Transform the resource into a JSON array.
+     *
+     * @return array<array-key, mixed>
      */
     #[Override]
     public function toArray(Request $request): array
     {
-        if ($this->collection->first() instanceof JsonResource) {
-            return $this->collection->map(fn ($resource) => $resource->resolve($request))->all();
-        }
+        $resolve = function () use ($request): array {
+            if ($this->collection->first() instanceof JsonResource) {
+                return $this->collection->map(fn ($resource) => $resource->resolve($request))->all();
+            }
 
-        return $this->collection->map(fn ($resource) => $resource->toArray($request))->all();
+            return $this->collection->map(fn ($resource) => $resource->toArray($request))->all();
+        };
+
+        // Unlike Laravel, the resources are resolved within one serialization pass, so the ones that
+        // return their model's own array share its work as a collection of those models would.
+        // Known difference: a related model that several of them share is converted once, so a resource
+        // that changes it for some items only, such as with makeHidden(), is not followed.
+        return $this->collection->count() < 2 ? $resolve() : SerializationPass::run($resolve);
     }
 
     /**

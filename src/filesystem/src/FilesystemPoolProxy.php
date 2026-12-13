@@ -24,6 +24,8 @@ class FilesystemPoolProxy extends PoolProxy implements Cloud, FlysystemFilesyste
 
     /**
      * Create a whole-driver pooled filesystem proxy.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(
         PoolDefinition $definition,

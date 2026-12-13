@@ -51,6 +51,8 @@ trait HasRelationships
 {
     /**
      * The loaded relationships for the model.
+     *
+     * @var array<string, mixed>
      */
     protected array $relations = [];
 
@@ -82,6 +84,8 @@ trait HasRelationships
 
     /**
      * The relation resolver callbacks.
+     *
+     * @var array<class-string<Model>, array<string, Closure>>
      */
     protected static array $relationResolvers = [];
 
@@ -182,6 +186,8 @@ trait HasRelationships
 
     /**
      * Invoke the relationship autoloader callback for the given relationships.
+     *
+     * @param array<int, array{string, class-string}> $tuples
      */
     protected function invokeRelationAutoloadCallbackFor(string $key, array $tuples): void
     {
@@ -935,8 +941,14 @@ trait HasRelationships
      */
     public function touchOwners(): void
     {
-        $this->withoutRecursion(function () {
-            foreach ($this->getTouchedRelations() as $relation) {
+        $relations = $this->getTouchedRelations();
+
+        if ($relations === []) {
+            return;
+        }
+
+        $this->withoutRecursion(function () use ($relations): void {
+            foreach ($relations as $relation) {
                 $this->{$relation}()->touch();
 
                 if ($this->{$relation} instanceof self) {
@@ -1017,6 +1029,8 @@ trait HasRelationships
 
     /**
      * Get all the loaded relations for the instance.
+     *
+     * @return array<string, mixed>
      */
     public function getRelations(): array
     {
@@ -1068,6 +1082,7 @@ trait HasRelationships
     /**
      * Set the entire relations array on the model.
      *
+     * @param array<string, mixed> $relations
      * @return $this
      */
     public function setRelations(array $relations): static
@@ -1101,6 +1116,8 @@ trait HasRelationships
 
     /**
      * Duplicate the instance and unset the given loaded relations.
+     *
+     * @param array<int, string>|string $relations
      */
     public function withoutRelation(array|string $relations): static
     {

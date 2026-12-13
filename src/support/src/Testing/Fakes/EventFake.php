@@ -41,21 +41,29 @@ class EventFake implements Fake, DispatcherContract
 
     /**
      * The event types that should be intercepted instead of dispatched.
+     *
+     * @var array<array-key, Closure|string>
      */
     protected array $eventsToFake = [];
 
     /**
      * The event types that should be dispatched instead of intercepted.
+     *
+     * @var array<array-key, Closure|string>
      */
     protected array $eventsToDispatch = [];
 
     /**
      * All of the events that have been intercepted keyed by type.
+     *
+     * @var array<string, list<list<mixed>>>
      */
     protected array $events = [];
 
     /**
      * Create a new event fake instance.
+     *
+     * @param array<array-key, Closure|string>|string $eventsToFake
      */
     public function __construct(DispatcherContract $dispatcher, array|string $eventsToFake = [])
     {
@@ -67,6 +75,7 @@ class EventFake implements Fake, DispatcherContract
     /**
      * Specify the events that should be dispatched instead of faked.
      *
+     * @param array<array-key, Closure|string>|string $eventsToDispatch
      * @return $this
      */
     public function except(array|string $eventsToDispatch): static
@@ -81,6 +90,8 @@ class EventFake implements Fake, DispatcherContract
 
     /**
      * Assert if an event has a listener attached to it.
+     *
+     * @param array{class-string|object, string}|string $expectedListener
      */
     public function assertListening(string $expectedEvent, array|string $expectedListener): void
     {
@@ -217,6 +228,7 @@ class EventFake implements Fake, DispatcherContract
      * Get all of the events matching a truth-test callback.
      *
      * @param null|array<string, mixed>|callable $callback
+     * @return Collection<int, list<mixed>>
      */
     public function dispatched(string $event, callable|array|null $callback = null): Collection
     {
@@ -362,6 +374,8 @@ class EventFake implements Fake, DispatcherContract
 
     /**
      * Push the event onto the fake events array immediately or after the next database transaction.
+     *
+     * @param list<mixed> $arguments
      */
     protected function fakeEvent(object|string $event, string $name, array $arguments): void
     {
@@ -432,6 +446,8 @@ class EventFake implements Fake, DispatcherContract
 
     /**
      * Get the events that have been dispatched.
+     *
+     * @return array<string, list<list<mixed>>>
      */
     public function dispatchedEvents(): array
     {
@@ -440,6 +456,8 @@ class EventFake implements Fake, DispatcherContract
 
     /**
      * Handle dynamic method calls to the dispatcher.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

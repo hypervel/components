@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Mcp\Feature\Console;
 
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
 use Hypervel\Tests\Mcp\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
 class MakeAppResourceCommandTest extends TestCase
 {
+    use CreatesTemporaryModules;
+
     public function testCanCreateAnAppResourceClass(): void
     {
         $response = $this->artisan('make:mcp-app-resource', [
@@ -160,5 +163,22 @@ class MakeAppResourceCommandTest extends TestCase
         ])->assertExitCode(0)->run();
 
         $this->assertFileExists(resource_path('views/mcp/dashboard-resource.blade.php'));
+    }
+
+    public function testGeneratesModuleAppResourceWithNamespacedView(): void
+    {
+        $module = $this->createTemporaryModule();
+
+        $this->artisan('make:mcp-app-resource', [
+            'name' => 'OrdersDashboard',
+            '--module' => $module->name,
+        ])->assertExitCode(0)->run();
+
+        $classPath = $module->sourcePath('Mcp/Resources/OrdersDashboard.php');
+        $this->assertFileExists($classPath);
+        $contents = (string) file_get_contents($classPath);
+        $this->assertStringContainsString('namespace Modules\Shop\Mcp\Resources;', $contents);
+        $this->assertStringContainsString("Response::view('shop::mcp.orders-dashboard'", $contents);
+        $this->assertFileExists($module->path('resources/views/mcp/orders-dashboard.blade.php'));
     }
 }

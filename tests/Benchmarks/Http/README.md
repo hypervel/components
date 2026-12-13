@@ -1,0 +1,33 @@
+# HTTP request benchmarks
+
+This developer-only harness times whole requests inside one process. Each request goes through the real `Server::onRequest()` in a coroutine of its own: the request bridge, the kernel and its global middleware, the router, the route's middleware, the action, and the response bridge. It shows what a change costs or saves across a request, including in code outside the change's own benchmark. It is not an application command or part of the PHPUnit suite.
+
+Run from the components root on an idle machine:
+
+```shell
+php -d opcache.enable_cli=1 -d opcache.jit=disable tests/Benchmarks/Http/benchmark.php
+php -d opcache.enable_cli=1 -d opcache.jit=disable tests/Benchmarks/Http/benchmark.php --scenarios=request-plain,request-chirps-page --json
+```
+
+The script builds each Swoole request by parsing raw bytes, as a connection delivers them, and hands the server a response that sends nothing. It creates a temporary SQLite database with 10 authors and 200 chirps, the data of the public chirps workload, and removes it when it finishes. Before timing, it sends each request once and checks the status and body, since a request that fails early would look like a fast one.
+
+`--scenarios` accepts comma-separated names. `--samples` sets the number of timed samples (default 7) and `--sample-ms` their length (default 200); `--operations` fixes the loop count instead. The table shows nanoseconds per request (median, minimum and maximum of the samples) and the peak heap one request adds. `--json` prints the same figures as JSON.
+
+## Coverage
+
+| Scenario | Purpose |
+|---|---|
+| `request-plain` | A GET with five headers and one query parameter to a closure route that returns an array |
+| `request-browser` | The same route with a browser's 17 headers, cookies and forwarded headers |
+| `request-json-post` | A JSON POST with a bearer token to a closure route |
+| `request-cors` | A GET with an `Origin` header to a closure route under `cors.paths` |
+| `request-chirps-page` | The public chirps workload's page request: a controller action in the `api` group that returns `Chirp::with('author')->orderByDesc('id')->paginate(50)` as JSON |
+| `request-chirp` | The workload's single-chirp request: a controller action with a route parameter that returns `Chirp::with('author')->find($id)` |
+
+## What it leaves out
+
+Nothing crosses a socket: there is no database wire, no response compression and no write to a client, and requests run one at a time. Swoole's SQLite hook is off while requests run. Inside a coroutine it sends every row step to a thread pool, which would bury what the framework itself costs. Use a request benchmark against a real server and database for those parts.
+
+## Comparing revisions
+
+Run the same script in independently installed baseline and modified worktrees with the same PHP build and settings. Start a new process for each run, alternate which worktree goes first, and compare the medians of at least five runs each.

@@ -180,6 +180,8 @@ class FileFailedJobProvider implements CountableFailedJobProvider, FailedJobProv
 
     /**
      * Read the failed jobs file.
+     *
+     * @return list<stdClass>
      */
     protected function read(): array
     {
@@ -208,6 +210,8 @@ class FileFailedJobProvider implements CountableFailedJobProvider, FailedJobProv
 
     /**
      * Write the given array of jobs to the failed jobs file.
+     *
+     * @param list<array<string, mixed>|object> $jobs
      */
     protected function write(array $jobs): void
     {

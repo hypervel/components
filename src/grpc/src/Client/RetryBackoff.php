@@ -82,6 +82,8 @@ final class RetryBackoff
 
     /**
      * Resolve a present retry-pushback header and reset the sequence.
+     *
+     * @param list<string>|string $value
      */
     public function pushbackDelay(string|array $value): ?float
     {
@@ -98,6 +100,8 @@ final class RetryBackoff
 
     /**
      * Parse a present retry-pushback header in milliseconds.
+     *
+     * @param list<string>|string $value
      */
     private static function parsePushback(string|array $value): ?int
     {

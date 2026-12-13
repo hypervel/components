@@ -17,6 +17,8 @@ class ReadThroughFilesystem extends FilesystemAdapter
 
     /**
      * Create a new read-through filesystem instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(
         FilesystemOperator $driver,

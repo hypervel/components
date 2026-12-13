@@ -16,6 +16,11 @@ abstract class BaseListener
     ) {
     }
 
+    /**
+     * Get the configured Swoole cache stores.
+     *
+     * @return Collection<array-key, mixed>
+     */
     protected function swooleStores(): Collection
     {
         return collect($this->config->array('cache.stores'))->where('driver', 'swoole');

@@ -96,6 +96,8 @@ class RefreshCommand extends Command
     /**
      * Run the rollback command.
      *
+     * @param null|array<int, string>|string $path
+     *
      * @throws RuntimeException
      */
     protected function runRollback(?string $database, array|string|null $path, int $step): void
@@ -113,6 +115,8 @@ class RefreshCommand extends Command
 
     /**
      * Run the reset command.
+     *
+     * @param null|array<int, string>|string $path
      *
      * @throws RuntimeException
      */

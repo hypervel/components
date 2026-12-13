@@ -8,7 +8,6 @@ use Hypervel\Contracts\Queue\Factory as QueueFactory;
 use Hypervel\Horizon\Contracts\SupervisorRepository;
 use Hypervel\Horizon\Contracts\WorkloadRepository;
 use Hypervel\Horizon\WaitTimeCalculator;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 
 use function explode;
@@ -31,14 +30,6 @@ class RedisWorkloadRepository implements WorkloadRepository
 
     /**
      * Get the current workload of each queue.
-     *
-     * @return array<int, array{
-     *    "name": string,
-     *    "length": int,
-     *    "wait": float,
-     *    "processes": int,
-     *    "split_queues": null|Collection<array-key, array{"name": string, "wait": float, "length": int}>
-     *  }>
      */
     public function get(): array
     {

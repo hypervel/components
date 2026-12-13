@@ -10,6 +10,8 @@ class Balance
 {
     /**
      * Process the command.
+     *
+     * @param array<array-key, int> $options
      */
     public function process(Supervisor $supervisor, array $options): void
     {

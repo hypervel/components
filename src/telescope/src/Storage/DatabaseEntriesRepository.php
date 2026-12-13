@@ -111,6 +111,8 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
 
     /**
      * Return all the entries of a given type.
+     *
+     * @return Collection<int, EntryResult>
      */
     public function get(?string $type, EntryQueryOptions $options): Collection
     {
@@ -150,8 +152,6 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
 
     /**
      * Store the given array of entries.
-     *
-     * @param Collection<array-key, IncomingEntry> $entries
      */
     public function store(Collection $entries): void
     {
@@ -298,6 +298,8 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
 
     /**
      * Store the given entry updates and return the failed updates.
+     *
+     * @return Collection<int, EntryUpdate>
      */
     public function update(Collection $updates): Collection
     {

@@ -19,6 +19,8 @@ class ContextualBindingBuilder implements ContextualBindingBuilderContract
 
     /**
      * Create a new contextual binding builder.
+     *
+     * @param array<array-key, string>|string $concrete
      */
     public function __construct(
         protected Container $container,

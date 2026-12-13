@@ -14,7 +14,6 @@ use Hypervel\Inertia\Support\Header;
 use Hypervel\Inertia\Support\RequestAttribute;
 use Hypervel\Inertia\Support\SessionKey;
 use Hypervel\Routing\Route;
-use Hypervel\Session\Store;
 use Hypervel\Support\Facades\Redirect;
 use Hypervel\Support\ViewErrorBag;
 use Symfony\Component\HttpFoundation\Response;
@@ -236,7 +235,6 @@ class Middleware
             return;
         }
 
-        /** @var Store $session */
         $session = $request->session();
         $session->setPreviousUrl($request->fullUrl());
         $session->setPreviousRoute($request->route()?->getName());
@@ -338,7 +336,6 @@ class Middleware
     public function onVersionChange(Request $request, Response $response): Response
     {
         if ($request->hasSession()) {
-            /** @var Store $session */
             $session = $request->session();
             $session->reflash();
 

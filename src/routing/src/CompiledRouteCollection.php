@@ -41,6 +41,8 @@ class CompiledRouteCollection extends AbstractRouteCollection
 {
     /**
      * The compiled routes collection.
+     *
+     * @var array<int, mixed>
      */
     protected array $compiled = [];
 
@@ -96,7 +98,7 @@ class CompiledRouteCollection extends AbstractRouteCollection
     /**
      * Matcher tables for configured listeners and a shared default for other ports.
      *
-     * @var array<int|string, array{array, array}>
+     * @var array<int|string, array{array<int, mixed>, array<int, mixed>}>
      */
     protected array $compiledByPort = [];
 
@@ -112,6 +114,8 @@ class CompiledRouteCollection extends AbstractRouteCollection
      *
      * Removing the already-missed static table lets Symfony continue with dynamic
      * routes without repeating the same static lookup.
+     *
+     * @var array<int, mixed>
      */
     protected array $compiledWithoutStaticRoutes = [];
 
@@ -171,6 +175,8 @@ class CompiledRouteCollection extends AbstractRouteCollection
 
     /**
      * Determine whether the compiled matcher contains scheme-constrained routes.
+     *
+     * @param array<int, mixed> $compiled
      */
     protected function compiledRoutesRequireScheme(array $compiled): bool
     {
@@ -190,7 +196,9 @@ class CompiledRouteCollection extends AbstractRouteCollection
     /**
      * Exclude routes on other listeners before Symfony matches or collects allowed methods.
      *
-     * @return array<int|string, array{array, array}>
+     * @param array<int, mixed> $compiled
+     * @param array<array-key, CompiledRouteAttributes> $attributes
+     * @return array<int|string, array{array<int, mixed>, array<int, mixed>}>
      */
     protected function compileListenerTables(array $compiled, array $attributes): array
     {

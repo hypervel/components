@@ -29,8 +29,8 @@ function test(): void
 
     // Hypervel: a pooled connection may hold a Redis Cluster client.
     $redis = Redis::connection();
-    assertType('array|Redis|RedisCluster|false', $redis->lrange('some-key', 0, -1));
-    assertType('array|Redis|RedisCluster|false', Redis::lrange('some-key', 0, -1));
+    assertType('array<int, mixed>|Redis|RedisCluster|false', $redis->lrange('some-key', 0, -1));
+    assertType('array<int, mixed>|Redis|RedisCluster|false', Redis::lrange('some-key', 0, -1));
     assertType('bool|Redis|RedisCluster', Redis::expire('foo', 3));
 
     assertType('Hypervel\Database\Query\Builder', DB::query());

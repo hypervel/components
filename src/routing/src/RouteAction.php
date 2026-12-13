@@ -23,6 +23,8 @@ class RouteAction
 {
     /**
      * Parse the given action into an array.
+     *
+     * @return array<array-key, mixed>
      */
     public static function parse(string $uri, mixed $action): array
     {
@@ -62,6 +64,9 @@ class RouteAction
 
     /**
      * Normalize a callable route action.
+     *
+     * @param array<array-key, mixed> $action
+     * @return array<array-key, mixed>
      */
     protected static function normalizeCallable(array $action, mixed $callable): array
     {
@@ -87,6 +92,8 @@ class RouteAction
     /**
      * Get an action for a route that has no action.
      *
+     * @return array{uses: Closure(): never}
+     *
      * @throws LogicException
      */
     protected static function missingAction(string $uri): array
@@ -98,6 +105,8 @@ class RouteAction
 
     /**
      * Find the callable in an action array.
+     *
+     * @param array<array-key, mixed> $action
      */
     protected static function findCallable(array $action): ?callable
     {
@@ -122,12 +131,14 @@ class RouteAction
 
     /**
      * Determine if the given array actions contain a serialized Closure.
+     *
+     * @param array<array-key, mixed> $action
      */
     public static function containsSerializedClosure(array $action): bool
     {
         return is_string($action['uses']) && Str::startsWith($action['uses'], [
             'O:47:"Laravel\SerializableClosure\SerializableClosure',
             'O:55:"Laravel\SerializableClosure\UnsignedSerializableClosure',
-        ]) !== false;
+        ]);
     }
 }

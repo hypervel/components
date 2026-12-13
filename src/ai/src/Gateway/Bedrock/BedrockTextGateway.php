@@ -34,6 +34,7 @@ use Hypervel\Ai\Messages\ToolResultMessage;
 use Hypervel\Ai\Messages\UserMessage;
 use Hypervel\Ai\ObjectSchema;
 use Hypervel\Ai\Providers\Provider;
+use Hypervel\Ai\Providers\Tools\ProviderTool;
 use Hypervel\Ai\Responses\Data\FinishReason;
 use Hypervel\Ai\Responses\Data\Meta;
 use Hypervel\Ai\Responses\Data\TextUsage;
@@ -58,6 +59,7 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
+use RuntimeException;
 use Throwable;
 
 use function array_filter;
@@ -756,7 +758,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
     /**
      * Resolve the maximum number of steps for the given tools and options.
      *
-     * @param array<Tool> $tools
+     * @param array<ProviderTool|Tool> $tools
      */
     protected function resolveMaxSteps(array $tools, ?TextGenerationOptions $options): int
     {
@@ -1138,23 +1140,31 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
     /**
      * Format tools for the Converse API.
      *
-     * @param array<Tool> $tools
+     * @param array<ProviderTool|Tool> $tools
      */
     protected function formatTools(array $tools): array
     {
-        return (new Collection($tools))
-            ->filter(fn (mixed $tool): bool => $tool instanceof Tool)
-            ->map(fn (Tool $tool): array => [
-                'toolSpec' => [
-                    'name' => ToolNameResolver::resolve($tool),
-                    'description' => (string) $tool->description(),
-                    'inputSchema' => [
-                        'json' => (new ObjectSchema($tool->schema(new JsonSchemaTypeFactory)))->toArray(),
+        $formatted = [];
+
+        foreach ($tools as $tool) {
+            if ($tool instanceof ProviderTool) {
+                throw new RuntimeException('Bedrock does not support [' . class_basename($tool) . '] provider tools.');
+            }
+
+            if ($tool instanceof Tool) {
+                $formatted[] = [
+                    'toolSpec' => [
+                        'name' => ToolNameResolver::resolve($tool),
+                        'description' => (string) $tool->description(),
+                        'inputSchema' => [
+                            'json' => (new ObjectSchema($tool->schema(new JsonSchemaTypeFactory)))->toArray(),
+                        ],
                     ],
-                ],
-            ])
-            ->values()
-            ->all();
+                ];
+            }
+        }
+
+        return $formatted;
     }
 
     /**

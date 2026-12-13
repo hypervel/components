@@ -10,6 +10,8 @@ class Exec
 {
     /**
      * Run the given command.
+     *
+     * @return list<string>
      */
     public function run(string $command): array
     {

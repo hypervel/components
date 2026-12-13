@@ -169,7 +169,7 @@ interface Gate
     /**
      * Get a scalar boolean selection from the policy for per-row authorization.
      *
-     * @param Builder<covariant Model>|class-string<Model>|Model $query
+     * @param Builder<*>|class-string<Model>|Model $query
      *
      * @throws LogicException
      * @throws RuntimeException
@@ -189,7 +189,7 @@ interface Gate
     /**
      * Get all of the defined abilities.
      *
-     * @return array<string, callable>
+     * @return array<array-key, callable>
      */
     public function abilities(): array;
 

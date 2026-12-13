@@ -13,6 +13,8 @@ class BelongsToRelationship
 {
     /**
      * The related factory instance.
+     *
+     * @var Factory<*>|Model
      */
     protected Factory|Model $factory;
 
@@ -28,6 +30,8 @@ class BelongsToRelationship
 
     /**
      * Create a new "belongs to" relationship definition.
+     *
+     * @param Factory<*>|Model $factory
      */
     public function __construct(Factory|Model $factory, string $relationship)
     {
@@ -37,6 +41,8 @@ class BelongsToRelationship
 
     /**
      * Get the parent model attributes and resolvers for the given child model.
+     *
+     * @return array<string, Closure|string>
      */
     public function attributesFor(Model $model): array
     {
@@ -70,6 +76,8 @@ class BelongsToRelationship
 
     /**
      * Specify the model instances to always use when creating relationships.
+     *
+     * @param Collection<array-key, mixed> $recycle
      */
     public function recycle(Collection $recycle): static
     {

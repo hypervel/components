@@ -14,6 +14,7 @@ use Stringable;
 use Symfony\Component\Console\Formatter\OutputFormatterStyle;
 use Symfony\Component\Console\Helper\ProgressBar;
 use Symfony\Component\Console\Helper\Table;
+use Symfony\Component\Console\Helper\TableSeparator;
 use Symfony\Component\Console\Helper\TableStyle;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -87,7 +88,7 @@ trait InteractsWithIO
     /**
      * Get the value of a command argument.
      *
-     * @return ($key is null ? array : mixed)
+     * @return ($key is null ? array<string, mixed> : mixed)
      */
     public function argument(?string $key = null): mixed
     {
@@ -100,6 +101,8 @@ trait InteractsWithIO
 
     /**
      * Get all of the arguments passed to the command.
+     *
+     * @return array<string, mixed>
      */
     public function arguments(): array
     {
@@ -117,7 +120,7 @@ trait InteractsWithIO
     /**
      * Get the value of a command option.
      *
-     * @return ($key is null ? array : mixed)
+     * @return ($key is null ? array<string, mixed> : mixed)
      */
     public function option(?string $key = null): mixed
     {
@@ -130,6 +133,8 @@ trait InteractsWithIO
 
     /**
      * Get all of the options passed to the command.
+     *
+     * @return array<string, mixed>
      */
     public function options(): array
     {
@@ -155,7 +160,7 @@ trait InteractsWithIO
     /**
      * Prompt the user for input with auto completion.
      *
-     * @param (callable(string): list<string>)|iterable $choices
+     * @param (callable(string): list<string>)|iterable<mixed, string> $choices
      */
     public function anticipate(string $question, iterable|callable $choices, ?string $default = null): mixed
     {
@@ -165,7 +170,7 @@ trait InteractsWithIO
     /**
      * Prompt the user for input with auto completion.
      *
-     * @param (callable(string): list<string>)|iterable $choices
+     * @param (callable(string): list<string>)|iterable<mixed, string> $choices
      */
     public function askWithCompletion(string $question, iterable|callable $choices, ?string $default = null): mixed
     {
@@ -195,8 +200,9 @@ trait InteractsWithIO
      *
      * @param array<bool|float|int|string|Stringable> $choices
      * @param null|positive-int $attempts
+     * @return ($multiple is true ? null|list<bool|float|int|string|Stringable> : null|bool|float|int|string|Stringable)
      */
-    public function choice(string $question, array $choices, int|string|null $default = null, ?int $attempts = null, bool $multiple = false): array|string
+    public function choice(string $question, array $choices, int|string|null $default = null, ?int $attempts = null, bool $multiple = false): array|bool|float|int|string|Stringable|null
     {
         $question = new ChoiceQuestion($question, $choices, $default);
 
@@ -208,6 +214,8 @@ trait InteractsWithIO
     /**
      * Format input to textual table.
      *
+     * @param array<array-key, mixed> $headers
+     * @param array<array-key, array<array-key, mixed>|TableSeparator>|Arrayable $rows
      * @param array<int, string|TableStyle> $columnStyles
      */
     public function table(array $headers, array|Arrayable $rows, string|TableStyle $tableStyle = 'default', array $columnStyles = []): void
@@ -218,7 +226,7 @@ trait InteractsWithIO
             $rows = $rows->toArray();
         }
 
-        $table->setHeaders((array) $headers)->setRows($rows)->setStyle($tableStyle);
+        $table->setHeaders($headers)->setRows($rows)->setStyle($tableStyle);
 
         foreach ($columnStyles as $columnIndex => $columnStyle) {
             $table->setColumnStyle($columnIndex, $columnStyle);

@@ -7,6 +7,7 @@ namespace Hypervel\Support;
 use Carbon\CarbonImmutable as BaseCarbonImmutable;
 use Carbon\CarbonInterface;
 use Carbon\Factory;
+use Carbon\Language;
 use Carbon\Month;
 use Carbon\WeekDay;
 use Closure;
@@ -53,14 +54,14 @@ use function strtolower;
  * @method void enableHumanDiffOption($humanDiffOption)
  * @method mixed executeWithLocale(string $locale, callable $func)
  * @method BaseCarbonImmutable fromSerialized($value)
- * @method array getAvailableLocales()
- * @method array getAvailableLocalesInfo()
- * @method array getDays()
+ * @method array<int, string> getAvailableLocales()
+ * @method array<string, Language> getAvailableLocalesInfo()
+ * @method array<int, string> getDays()
  * @method null|string getFallbackLocale()
- * @method array getFormatsToIsoReplacements()
+ * @method array<string, bool|Closure|string> getFormatsToIsoReplacements()
  * @method int getHumanDiffOptions()
- * @method array getIsoUnits()
- * @method array|false getLastErrors()
+ * @method array<string, array<int, mixed>|Closure|string> getIsoUnits()
+ * @method array<string, mixed>|false getLastErrors()
  * @method string getLocale()
  * @method int getMidDayAt()
  * @method string getTimeFormatByPrecision(string $unitPrecision)
@@ -69,7 +70,7 @@ use function strtolower;
  * @method TranslatorInterface getTranslator()
  * @method int getWeekEndsAt(?string $locale = null)
  * @method int getWeekStartsAt(?string $locale = null)
- * @method array getWeekendDays()
+ * @method array<int, int> getWeekendDays()
  * @method bool hasFormat(string $date, string $format)
  * @method bool hasFormatWithModifiers(string $date, string $format)
  * @method bool hasMacro($name)
@@ -114,7 +115,7 @@ use function strtolower;
  * @method BaseCarbonImmutable today(DateTimeZone|string|int|null $timezone = null)
  * @method BaseCarbonImmutable tomorrow(DateTimeZone|string|int|null $timezone = null)
  * @method string translateTimeString(string $timeString, ?string $from = null, ?string $to = null, int $mode = \Carbon\CarbonInterface::TRANSLATE_ALL)
- * @method string translateWith(TranslatorInterface $translator, string $key, array $parameters = [], $number = null)
+ * @method string translateWith(TranslatorInterface $translator, string $key, array<array-key, mixed> $parameters = [], $number = null)
  * @method void useMonthsOverflow($monthsOverflow = true)
  * @method void useStrictMode($strictModeEnabled = true)
  * @method void useYearsOverflow($yearsOverflow = true)
@@ -311,6 +312,8 @@ class DateFactory
 
     /**
      * Handle dynamic calls to generate dates.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

@@ -32,7 +32,7 @@ class Touch
      * Execute the touch operation.
      *
      * @param int $seconds TTL in seconds; values below one are stored for one second
-     * @param array<string> $tagIds Array of tag identifiers
+     * @param array<int, string> $tagIds Array of tag identifiers
      */
     public function execute(string $key, int $seconds, array $tagIds): bool
     {
@@ -47,6 +47,8 @@ class Touch
 
     /**
      * Execute for cluster using sequential commands.
+     *
+     * @param array<int, string> $tagIds
      */
     private function executeCluster(string $key, int $seconds, array $tagIds): bool
     {
@@ -72,6 +74,8 @@ class Touch
 
     /**
      * Execute using Lua script for performance.
+     *
+     * @param array<int, string> $tagIds
      */
     private function executeUsingLua(string $key, int $seconds, array $tagIds): bool
     {

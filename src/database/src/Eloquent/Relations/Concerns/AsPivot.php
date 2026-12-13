@@ -49,6 +49,8 @@ trait AsPivot
 
     /**
      * Create a new pivot model instance.
+     *
+     * @param array<string, mixed> $attributes
      */
     public static function fromAttributes(Model $parent, array $attributes, string $table, bool $exists = false): static
     {
@@ -76,6 +78,8 @@ trait AsPivot
 
     /**
      * Create a new pivot model from raw values returned from a query.
+     *
+     * @param array<string, mixed> $attributes
      */
     public static function fromRawAttributes(Model $parent, array $attributes, string $table, bool $exists = false): static
     {
@@ -277,6 +281,8 @@ trait AsPivot
 
     /**
      * Determine if the pivot model or given attributes has timestamp attributes.
+     *
+     * @param null|array<string, mixed> $attributes
      */
     public function hasTimestampAttributes(?array $attributes = null): bool
     {

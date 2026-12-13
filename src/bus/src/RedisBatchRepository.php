@@ -30,6 +30,10 @@ use function in_array;
 use function max;
 use function time;
 
+/**
+ * @phpstan-type BatchJobCounts array{totalJobs: int, pendingJobs: int, failedJobs: int, outstandingFailedJobs: int, finishedAt: ?CarbonImmutable}
+ * @phpstan-type RedisBatchSnapshot array{int, int, int, int, int, int}
+ */
 class RedisBatchRepository extends DatabaseBatchRepository
 {
     protected const string DRIVER = 'redis';
@@ -161,6 +165,8 @@ class RedisBatchRepository extends DatabaseBatchRepository
 
     /**
      * Keep one batch's keys in the same Redis Cluster slot.
+     *
+     * @return array{string, string, string}
      */
     private function keys(string $batchId): array
     {
@@ -385,6 +391,8 @@ class RedisBatchRepository extends DatabaseBatchRepository
 
     /**
      * Unlink each batch's results in its own Redis Cluster slot.
+     *
+     * @param array<int, string> $ids
      */
     protected function deleteJobResults(array $ids): void
     {
@@ -405,6 +413,8 @@ class RedisBatchRepository extends DatabaseBatchRepository
 
     /**
      * Load the progress of a batch returned by find().
+     *
+     * @return null|BatchJobCounts
      */
     public function loadJobCounts(string $batchId, int $totalAtLookup, ?CarbonImmutable $finishedAtLookup): ?array
     {
@@ -417,6 +427,7 @@ class RedisBatchRepository extends DatabaseBatchRepository
      * Read the progress of a bounded group without taking a lock on unchanged waiting batches.
      *
      * @param array<string, object> $rows
+     * @return array<string, BatchJobCounts>
      */
     protected function loadSnapshots(array $rows): array
     {
@@ -471,6 +482,9 @@ class RedisBatchRepository extends DatabaseBatchRepository
 
     /**
      * Read the counters and completion marker together for each batch.
+     *
+     * @param array<int, string> $ids
+     * @return array<string, RedisBatchSnapshot>
      */
     private function readSnapshots(array $ids): array
     {
@@ -532,6 +546,9 @@ class RedisBatchRepository extends DatabaseBatchRepository
 
     /**
      * Combine a Redis snapshot with its matching SQL lifecycle state.
+     *
+     * @param RedisBatchSnapshot $view
+     * @return BatchJobCounts
      */
     private function snapshotCounts(array $view, int $total, int|string|null $finishedAt): array
     {

@@ -34,6 +34,8 @@ class BcryptHasher extends AbstractHasher
 
     /**
      * Create a new hasher instance.
+     *
+     * @param array<string, mixed> $options
      */
     public function __construct(array $options = [])
     {
@@ -154,6 +156,8 @@ class BcryptHasher extends AbstractHasher
 
     /**
      * Extract the cost value from the options array.
+     *
+     * @param array<string, mixed> $options
      */
     protected function cost(array $options = []): int
     {

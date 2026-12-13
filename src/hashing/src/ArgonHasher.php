@@ -38,6 +38,8 @@ class ArgonHasher extends AbstractHasher
 
     /**
      * Create a new hasher instance.
+     *
+     * @param array<string, mixed> $options
      */
     public function __construct(array $options = [])
     {
@@ -203,6 +205,8 @@ class ArgonHasher extends AbstractHasher
 
     /**
      * Extract the memory cost value from the options array.
+     *
+     * @param array<string, mixed> $options
      */
     protected function memory(array $options): int
     {
@@ -211,6 +215,8 @@ class ArgonHasher extends AbstractHasher
 
     /**
      * Extract the time cost value from the options array.
+     *
+     * @param array<string, mixed> $options
      */
     protected function time(array $options): int
     {
@@ -219,6 +225,8 @@ class ArgonHasher extends AbstractHasher
 
     /**
      * Extract the thread's value from the options array.
+     *
+     * @param array<string, mixed> $options
      */
     protected function threads(array $options): int
     {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Context;
 
+use Closure;
 use Hypervel\Http\Request;
 use UnitEnum;
 
@@ -109,6 +110,11 @@ class RequestContext
      * Retrieve a request-scoped value, storing the supplied value when missing.
      *
      * @internal framework cache storage; use request attributes for application request metadata
+     *
+     * @template TValue
+     *
+     * @param (Closure(): TValue)|TValue $value
+     * @return TValue
      */
     public static function getOrSetValue(UnitEnum|string $key, mixed $value, ?int $coroutineId = null): mixed
     {

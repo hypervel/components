@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Testing;
 
 use Closure;
+use Hypervel\Contracts\View\View as ViewContract;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Arr;
@@ -12,7 +13,6 @@ use Hypervel\Support\Traits\Macroable;
 use Hypervel\Testing\Assert as PHPUnit;
 use Hypervel\Testing\Constraints\SeeInHtml;
 use Hypervel\Testing\Constraints\SeeInOrder;
-use Hypervel\View\View;
 use Stringable;
 
 use function array_map;
@@ -27,7 +27,7 @@ class TestView implements Stringable
     /**
      * The original view.
      */
-    protected View $view;
+    protected ViewContract $view;
 
     /**
      * The rendered view contents.
@@ -37,7 +37,7 @@ class TestView implements Stringable
     /**
      * Create a new test view instance.
      */
-    public function __construct(View $view)
+    public function __construct(ViewContract $view)
     {
         $this->view = $view;
         $this->rendered = $view->render();

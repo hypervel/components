@@ -22,6 +22,11 @@ class Util
      * If the given value is not an array and not null, wrap it in one.
      *
      * From Arr::wrap() in Hypervel\Support.
+     *
+     * @template TValue
+     *
+     * @param null|array<array-key, TValue>|TValue $value
+     * @return array<array-key, TValue>
      */
     public static function arrayWrap(mixed $value): array
     {
@@ -72,6 +77,8 @@ class Util
 
     /**
      * Get a contextual attribute from a dependency.
+     *
+     * @return null|ReflectionAttribute<ContextualAttribute>
      */
     public static function getContextualAttributeFromDependency(ReflectionParameter $dependency): ?ReflectionAttribute
     {

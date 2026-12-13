@@ -72,7 +72,7 @@
         "hypervel/validation": "^0.4",
         "hypervel/view": "^0.4",
         "hypervel/websocket-server": "^0.4",
-        "nesbot/carbon": "^3.13.1",
+        "nesbot/carbon": "^3.15.3@dev",
         "symfony/console": "^8.1.10",
         "symfony/http-foundation": "^8.1.11",
         "symfony/process": "^8.1",

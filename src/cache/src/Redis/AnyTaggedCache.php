@@ -281,6 +281,8 @@ class AnyTaggedCache extends AnyModeTaggedCache
 
     /**
      * Store multiple items in the cache indefinitely.
+     *
+     * @param array<array-key, mixed> $values
      */
     protected function putManyForever(array $values): bool
     {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Http;
 
 use Hypervel\Container\Container;
+use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Json\JsonResource;
@@ -67,5 +68,33 @@ class JsonResourceTest extends TestCase
         $this->assertStringContainsString("\n", $results);
         $this->assertStringContainsString('    ', $results);
         $this->assertStringContainsString('"number": 123', $results);
+    }
+
+    public function testResourceCollectionConvertsASharedRelatedModelOnce(): void
+    {
+        $author = new class extends Model {
+            public int $conversions = 0;
+
+            public function attributesToArray(): array
+            {
+                ++$this->conversions;
+
+                return parent::attributesToArray();
+            }
+        };
+        $author->setRawAttributes(['name' => 'Taylor']);
+        $posts = new Collection;
+
+        foreach ([1, 2, 3] as $id) {
+            $posts->push((new class extends Model {
+            })->setRawAttributes(['id' => $id])->setRelation('author', $author));
+        }
+
+        $this->assertSame([
+            ['id' => 1, 'author' => ['name' => 'Taylor']],
+            ['id' => 2, 'author' => ['name' => 'Taylor']],
+            ['id' => 3, 'author' => ['name' => 'Taylor']],
+        ], JsonResource::collection($posts)->resolve(Request::create('/')));
+        $this->assertSame(1, $author->conversions);
     }
 }

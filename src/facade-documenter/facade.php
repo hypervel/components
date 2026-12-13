@@ -258,8 +258,8 @@ function debug(string $message): void
 /**
  * Resolve the proxies for the Facade.
  *
- * @param ReflectionClass $class
- * @return Collection<class-string>
+ * @param ReflectionClass<object> $class
+ * @return Collection<int, class-string>
  */
 function resolveProxies($class)
 {
@@ -271,7 +271,7 @@ function resolveProxies($class)
  * Determine the fully qualified class name.
  *
  * @param string $class
- * @param ReflectionClass $source
+ * @param ReflectionClass<object> $source
  * @return class-string
  */
 function determineFqcn($class, $source)
@@ -344,8 +344,8 @@ function resolveRelativeClassName($method, string $name): ?string
 /**
  * Resolve the classes referenced in the @see docblocks.
  *
- * @param ReflectionClass $class
- * @return Collection<class-string>
+ * @param ReflectionClass<object> $class
+ * @return Collection<int, class-string>
  */
 function resolveDocSees($class)
 {
@@ -356,8 +356,8 @@ function resolveDocSees($class)
 /**
  * Resolve the classes referenced methods in the @methods docblocks.
  *
- * @param ReflectionClass $class
- * @return Collection<MethodTagValueNode>
+ * @param ReflectionClass<object> $class
+ * @return Collection<int, MethodTagValueNode>
  */
 function resolveDocMethods($class)
 {
@@ -1525,7 +1525,7 @@ function resolveType($method, $type)
  *
  * @param string $docblock
  * @param string $tag
- * @return Collection<string>
+ * @return Collection<int, string>
  */
 function resolveDocTags($docblock, $tag)
 {
@@ -1542,7 +1542,7 @@ function resolveDocTags($docblock, $tag)
 /**
  * Resolve method names that should be excluded from a facade docblock.
  *
- * @param ReflectionClass $facade
+ * @param ReflectionClass<object> $facade
  * @return Collection<int, string>
  */
 function resolveIgnoredMethods($facade)
@@ -1561,9 +1561,9 @@ function resolveIgnoredMethods($facade)
 /**
  * Recursively resolve docblock mixins.
  *
- * @param ReflectionClass $class
- * @param Collection<class-string> $encountered
- * @return Collection<ReflectionClass>
+ * @param ReflectionClass<object> $class
+ * @param Collection<int, class-string> $encountered
+ * @return Collection<int, ReflectionClass<object>>
  */
 function resolveDocMixins($class, $encountered = new Collection)
 {
@@ -1671,8 +1671,8 @@ function resolveName($method)
 /**
  * Resolve the classes methods.
  *
- * @param ReflectionClass $class
- * @return Collection<MethodTagValueNode|ReflectionMethodDecorator>
+ * @param ReflectionClass<object> $class
+ * @return Collection<int, MethodTagValueNode|ReflectionMethodDecorator>
  */
 function resolveMethods($class)
 {
@@ -1687,7 +1687,7 @@ function resolveMethods($class)
 /**
  * Determine if the given method conflicts with a Facade method.
  *
- * @param ReflectionClass $facade
+ * @param ReflectionClass<object> $facade
  * @param MethodTagValueNode|ReflectionMethodDecorator $method
  * @return bool
  */
@@ -1708,7 +1708,7 @@ function conflictsWithFacade($facade, $method)
  * Normalise the method details into a easier format to work with.
  *
  * @param MethodTagValueNode|ReflectionMethodDecorator $method
- * @return array|MethodTagValueNode
+ * @return array{name: string, templates: string, declaringClass: class-string, parameters: Collection<int, array{name: string, optional: bool, default: mixed, variadic: bool, type: string}>, returns: string}|MethodTagValueNode
  */
 function normaliseDetails($method)
 {
@@ -1769,7 +1769,7 @@ function resolveParameters($method)
  * statements.
  *
  * @param ReflectionClassDocblockContext|ReflectionMethodDecorator $method
- * @return ReflectionClass
+ * @return ReflectionClass<object>
  */
 function resolveImportSource($method)
 {
@@ -1802,8 +1802,9 @@ function resolveImportSource($method)
 /**
  * Resolve every direct and nested trait used by a class.
  *
+ * @param ReflectionClass<object> $class
  * @param array<class-string, true> $resolved
- * @return list<ReflectionClass>
+ * @return list<ReflectionClass<object>>
  */
 function resolveNestedTraits(ReflectionClass $class, array &$resolved = []): array
 {
@@ -1825,7 +1826,7 @@ function resolveNestedTraits(ReflectionClass $class, array &$resolved = []): arr
 /**
  * Resolve the classes imports.
  *
- * @param ReflectionClass $class
+ * @param ReflectionClass<object> $class
  * @return Collection<string, class-string>
  */
 function resolveClassImports($class)
@@ -2081,6 +2082,8 @@ function shortenImportedGlobalTypes($method, $imports)
 
 /**
  * Resolve the default value for the parameter.
+ *
+ * @param array{name: string, optional: bool, default: mixed, variadic: bool, type: string} $parameter
  */
 function resolveDefaultValue(array $parameter, string $facade, string $declaringClass, string $method): string
 {
@@ -2153,6 +2156,8 @@ class ReflectionClassDocblockContext
 {
     /**
      * Create a class docblock context.
+     *
+     * @param ReflectionClass<object> $class
      */
     public function __construct(
         private ReflectionClass $class,
@@ -2162,6 +2167,8 @@ class ReflectionClassDocblockContext
 
     /**
      * Return the class that declares the docblock.
+     *
+     * @return ReflectionClass<object>
      */
     public function getDeclaringClass(): ReflectionClass
     {
@@ -2202,6 +2209,8 @@ class ReflectionClassDocblockContext
 
     /**
      * Return the source class.
+     *
+     * @return ReflectionClass<object>
      */
     public function sourceClass(): ReflectionClass
     {
@@ -2216,6 +2225,8 @@ class ReflectionMethodDecorator
 {
     /**
      * Create a reflection method decorator.
+     *
+     * @param ReflectionClass<object> $sourceClass
      */
     public function __construct(
         private ReflectionMethod $method,
@@ -2225,6 +2236,8 @@ class ReflectionMethodDecorator
 
     /**
      * Pass calls to the underlying reflection method.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public function __call(string $name, array $arguments): mixed
     {
@@ -2241,6 +2254,8 @@ class ReflectionMethodDecorator
 
     /**
      * Return the source class.
+     *
+     * @return ReflectionClass<object>
      */
     public function sourceClass(): ReflectionClass
     {

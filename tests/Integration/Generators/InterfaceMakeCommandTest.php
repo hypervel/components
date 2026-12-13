@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Generators;
 
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
 
 class InterfaceMakeCommandTest extends TestCase
 {
+    use CreatesTemporaryModules;
+
     protected array $files = [
         'app/Gateway.php',
         'app/Contracts/Gateway.php',
@@ -63,5 +66,18 @@ class InterfaceMakeCommandTest extends TestCase
         ], 'app/Interfaces/Gateway.php');
 
         $files->deleteDirectory($interfacesFolderPath);
+    }
+
+    public function testItCanGenerateInterfaceFileForAModule(): void
+    {
+        $module = $this->createTemporaryModule();
+        (new Filesystem)->ensureDirectoryExists($module->sourcePath('Contracts'));
+
+        $this->artisan('make:interface', ['name' => 'PaymentGateway', '--module' => $module->name])
+            ->assertExitCode(0);
+
+        $path = $module->sourcePath('Contracts/PaymentGateway.php');
+        $this->assertFileExists($path);
+        $this->assertStringContainsString('namespace Modules\Shop\Contracts;', file_get_contents($path));
     }
 }

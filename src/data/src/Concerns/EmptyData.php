@@ -5,9 +5,15 @@ declare(strict_types=1);
 namespace Hypervel\Data\Concerns;
 
 use Hypervel\Container\Container;
+use Hypervel\Data\Contracts\BaseData as BaseDataContract;
+use Hypervel\Data\Contracts\EmptyData as EmptyDataContract;
 use Hypervel\Data\Support\Transformation\EmptyDataResolver;
 use Hypervel\Support\Arr;
 
+/**
+ * @phpstan-require-implements BaseDataContract
+ * @phpstan-require-implements EmptyDataContract
+ */
 trait EmptyData
 {
     /**

@@ -218,6 +218,8 @@ class RateLimiter extends MultipleInstanceManager
 
     /**
      * Create a database store.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createDatabaseDriver(array $config): Store
     {
@@ -241,6 +243,8 @@ class RateLimiter extends MultipleInstanceManager
 
     /**
      * Create a Redis store.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createRedisDriver(array $config): Store
     {
@@ -258,6 +262,8 @@ class RateLimiter extends MultipleInstanceManager
 
     /**
      * Create a Swoole store.
+     *
+     * @param array<string, mixed> $config
      */
     protected function createSwooleDriver(array $config): Store
     {

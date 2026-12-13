@@ -5,10 +5,15 @@ declare(strict_types=1);
 namespace Hypervel\Data\Concerns;
 
 use Hypervel\Contracts\Support\Arrayable;
+use Hypervel\Data\Contracts\BaseData as BaseDataContract;
+use Hypervel\Data\Contracts\ValidateableData as ValidateableDataContract;
 use Hypervel\Data\Support\Validation\ValidationContext;
 use Hypervel\Validation\Validator;
 
 /**
+ * @phpstan-require-implements BaseDataContract
+ * @phpstan-require-implements ValidateableDataContract
+ *
  * @method static array rules(?ValidationContext $context = null)
  * @method static array messages(...$args)
  * @method static array attributes(...$args)

@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Integration\Generators;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Console\NotificationMakeCommand;
+use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -18,6 +19,7 @@ use function dirname;
 
 class NotificationMakeCommandTest extends TestCase
 {
+    use CreatesTemporaryModules;
     use VerifiesDoubles;
 
     protected $files = [
@@ -172,6 +174,24 @@ class NotificationMakeCommandTest extends TestCase
 
         $this->assertStringNotContainsString("Markdown [{$viewPath}] created successfully.", $tester->getDisplay());
         $this->assertFileDoesNotExist($viewPath);
+    }
+
+    public function testItCanGenerateNotificationAndMarkdownViewForAModule(): void
+    {
+        $module = $this->createTemporaryModule();
+
+        $this->artisan('make:notification', [
+            'name' => 'OrderPaid',
+            '--markdown' => 'mail.orders.paid',
+            '--module' => $module->name,
+        ])->assertExitCode(0);
+
+        $classPath = $module->sourcePath('Notifications/OrderPaid.php');
+        $this->assertFileExists($classPath);
+        $contents = file_get_contents($classPath);
+        $this->assertStringContainsString('namespace Modules\Shop\Notifications;', $contents);
+        $this->assertStringContainsString("markdown('shop::mail.orders.paid')", $contents);
+        $this->assertFileExists($module->path('resources/views/mail/orders/paid.blade.php'));
     }
 
     /**

@@ -36,6 +36,8 @@ class RedisJobRepository implements JobRepository
 
     /**
      * The keys stored on the job hashes.
+     *
+     * @var list<string>
      */
     public array $keys = [
         'id', 'connection', 'queue', 'name', 'status', 'payload',
@@ -201,6 +203,8 @@ class RedisJobRepository implements JobRepository
 
     /**
      * Get a chunk of jobs from the given type set.
+     *
+     * @return Collection<int, stdClass>
      */
     protected function getJobsByType(string $type, ?int $afterIndex): Collection
     {
@@ -262,6 +266,9 @@ class RedisJobRepository implements JobRepository
 
     /**
      * Index the given jobs from the given index.
+     *
+     * @param Collection<int, array<array-key, mixed>> $jobs
+     * @return Collection<int, stdClass>
      */
     protected function indexJobs(Collection $jobs, int $indexFrom): Collection
     {
@@ -434,6 +441,9 @@ class RedisJobRepository implements JobRepository
 
     /**
      * Update the retry status of a job in a retry array.
+     *
+     * @param array<int, array<string, mixed>> $retries
+     * @return array<int, array<string, mixed>>
      */
     protected function updateRetryStatus(JobPayload $payload, array $retries, bool $failed): array
     {

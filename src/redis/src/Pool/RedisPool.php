@@ -22,6 +22,7 @@ use function hrtime;
 
 class RedisPool extends ConnectionPool
 {
+    /** @var array<string, mixed> */
     protected array $config;
 
     protected ?Timer $heartbeatTimer = null;
@@ -59,6 +60,8 @@ class RedisPool extends ConnectionPool
 
     /**
      * Get the Redis connection configuration.
+     *
+     * @return array<string, mixed>
      */
     public function getConfig(): array
     {

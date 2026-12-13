@@ -48,6 +48,7 @@ class Response extends SymfonyResponse implements Transient
     /**
      * Create a new HTTP response.
      *
+     * @param array<array-key, mixed>|SymfonyResponseHeaderBag $headers
      * @throws InvalidArgumentException
      */
     public function __construct(mixed $content = '', int $status = 200, array|SymfonyResponseHeaderBag $headers = [])

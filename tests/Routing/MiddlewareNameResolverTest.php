@@ -58,6 +58,18 @@ class MiddlewareNameResolverTest extends TestCase
         );
     }
 
+    public function testMiddlewareGroupResolvesClosureAlias(): void
+    {
+        $closure = fn ($request, $next) => $next($request);
+
+        $this->assertSame(
+            [$closure],
+            MiddlewareNameResolver::resolve('web', ['custom' => $closure], [
+                'web' => ['custom'],
+            ])
+        );
+    }
+
     public function testMiddlewareGroupParsingUsesLateStaticBinding(): void
     {
         TrackingMiddlewareNameResolver::$parsedGroups = [];

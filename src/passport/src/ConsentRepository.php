@@ -13,6 +13,9 @@ use function array_diff;
 use function array_unique;
 use function array_values;
 
+/**
+ * @phpstan-import-type ConsentPermissions from Consent
+ */
 class ConsentRepository
 {
     /**
@@ -56,8 +59,8 @@ class ConsentRepository
     /**
      * Remember the selected permissions while holding the consent's row lock.
      *
-     * @param array{scopes: list<string>, permissions: array<string, array>} $presented
-     * @param array{scopes: list<string>, permissions: array<string, array>} $approved
+     * @param array{scopes: list<string>, permissions: ConsentPermissions} $presented
+     * @param array{scopes: list<string>, permissions: ConsentPermissions} $approved
      */
     public function remember(Consent $consent, array $presented, array $approved, ?DateInterval $duration): void
     {

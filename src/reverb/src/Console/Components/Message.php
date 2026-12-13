@@ -26,6 +26,8 @@ class Message extends Component
 
     /**
      * Compile the given view contents.
+     *
+     * @param array<string, mixed> $data
      */
     protected function compile(string $view, array $data): string
     {

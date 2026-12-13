@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Validation\Rules\Concerns;
 
+use Hypervel\Contracts\Validation\ParameterizedRule;
 use Hypervel\Support\Number;
 use Stringable;
 
@@ -16,6 +17,9 @@ use function is_null;
 use function str_contains;
 use function str_replace;
 
+/**
+ * @phpstan-require-implements ParameterizedRule
+ */
 trait FormatsParameters
 {
     /**

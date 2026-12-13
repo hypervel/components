@@ -74,6 +74,8 @@ abstract class Controller
     /**
      * Verify the Pusher authentication signature.
      *
+     * @param array<array-key, mixed> $query
+     *
      * @throws HttpException
      */
     protected function verifySignature(Request $request, Application $application, string $body, array $query): void
@@ -112,6 +114,8 @@ abstract class Controller
 
     /**
      * Format the given parameters into the correct format for signature verification.
+     *
+     * @param array<array-key, mixed> $params
      */
     protected static function formatQueryParametersForVerification(array $params): string
     {
@@ -126,6 +130,8 @@ abstract class Controller
 
     /**
      * Verify that the request signature has not expired.
+     *
+     * @param array<array-key, mixed> $query
      *
      * @throws HttpException
      */

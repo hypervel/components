@@ -144,9 +144,9 @@ function test(
     assertType('Hypervel\Database\Eloquent\Relations\HasMany<App\Account, App\User>', $user->accountsCamel());
     assertType('App\AccountCollection<int, App\Account>', $user->accountsCamel()->getResults());
     assertType('App\AccountCollection<int, App\Account>', $user->accountsCamel);
-    assertType('App\AccountCollection<int, App\Account>', $user->accountsCamel()->makeMany([]));
-    assertType('App\AccountCollection<int, App\Account>', $user->accountsCamel()->createMany([]));
-    assertType('App\AccountCollection<int, App\Account>', $user->accountsCamel()->createManyQuietly([]));
+    assertType('App\AccountCollection<int, App\Account>', $user->accountsCamel()->makeMany([['name' => 'Main']]));
+    assertType('App\AccountCollection<int, App\Account>', $user->accountsCamel()->createMany([['name' => 'Main']]));
+    assertType('App\AccountCollection<int, App\Account>', $user->accountsCamel()->createManyQuietly([['name' => 'Main']]));
     assertType('App\Account', $user->accountsCamel()->make());
     assertType('App\Account', $user->accountsCamel()->create());
     assertType('App\Account|false', $user->accountsCamel()->save(new Account()));
@@ -183,10 +183,10 @@ function test(
     assertType('array<int, App\Role&object{pivot: Hypervel\Database\Eloquent\Relations\Pivot}>', $user->roles()->saveMany($roles->all()));
     assertType('App\RoleCollection<int, App\Role&object{pivot: Hypervel\Database\Eloquent\Relations\Pivot}>', $user->roles()->saveManyQuietly($roles));
     assertType('array<int, App\Role&object{pivot: Hypervel\Database\Eloquent\Relations\Pivot}>', $user->roles()->saveManyQuietly($roles->all()));
-    assertType('array<int, App\Role>', $user->roles()->createMany($roles));
-    assertType('array{attached: array, detached: array, updated: array}', $user->roles()->sync($roles));
-    assertType('array{attached: array, detached: array, updated: array}', $user->roles()->syncWithoutDetaching($roles));
-    assertType('array{attached: array, detached: array, updated: array}', $user->roles()->syncWithPivotValues($roles, []));
+    assertType('array<int, App\Role>', $user->roles()->createMany([['name' => 'Admin']]));
+    assertType('array{attached: array<int, mixed>, detached: array<int, mixed>, updated: array<int, mixed>}', $user->roles()->sync($roles));
+    assertType('array{attached: array<int, mixed>, detached: array<int, mixed>, updated: array<int, mixed>}', $user->roles()->syncWithoutDetaching($roles));
+    assertType('array{attached: array<int, mixed>, detached: array<int, mixed>, updated: array<int, mixed>}', $user->roles()->syncWithPivotValues($roles, []));
     assertType('Hypervel\Support\LazyCollection<int, App\Role&object{pivot: Hypervel\Database\Eloquent\Relations\Pivot}>', $user->roles()->lazy());
     assertType('Hypervel\Support\LazyCollection<int, App\Role&object{pivot: Hypervel\Database\Eloquent\Relations\Pivot}>', $user->roles()->lazyById());
     assertType('Hypervel\Support\LazyCollection<int, App\Role&object{pivot: Hypervel\Database\Eloquent\Relations\Pivot}>', $user->roles()->cursor());

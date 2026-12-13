@@ -175,7 +175,7 @@ class BelongsToMany extends Relation
      *
      * @template TValue
      *
-     * @param  (Closure(): TValue)|list<model-property<TRelatedModel>|Expression|'*'>|model-property<TRelatedModel>|'*'  $columns
+     * @param  (Closure(): TValue)|array<int, model-property<TRelatedModel>|Expression|'*'>|model-property<TRelatedModel>|'*'  $columns
      * @param  null|(Closure(): TValue)  $callback
      * @return (
      *     $id is Model ? (TRelatedModel&object{TAccessor: TPivotModel})|TValue : (
@@ -218,7 +218,7 @@ class BelongsToMany extends Relation
      *
      * @template TValue
      *
-     * @param  (Closure(): TValue)|list<model-property<TRelatedModel>|Expression|'*'>  $columns
+     * @param  (Closure(): TValue)|array<int, model-property<TRelatedModel>|Expression|'*'>  $columns
      * @param  null|(Closure(): TValue)  $callback
      * @return (object{TAccessor: TPivotModel}&TRelatedModel)|TValue
      */

@@ -90,6 +90,7 @@ class SQLiteProcessor extends Processor
      * Process indexes with the metadata required to reconstruct SQLite schema state.
      *
      * @internal
+     * @param array<array-key, mixed> $results
      * @return list<array{name: string, physical_name: string, columns: list<string>, key_columns: list<null|string>, type: null|string, unique: bool, primary: bool, partial: bool, sql: null|string, origin: null|string, reconstructible: bool, collations: null|list<string>, descending: null|list<bool>}>
      */
     public function processIndexesForSchemaState(array $results): array
@@ -182,6 +183,7 @@ class SQLiteProcessor extends Processor
      * Process foreign keys while retaining their declared target form for rebuilds.
      *
      * @internal
+     * @param array<array-key, mixed> $results
      * @return list<array{name: null|string, columns: list<string>, foreign_schema: null|string, foreign_table: string, foreign_columns: list<string>, on_update: null|string, on_delete: null|string, implicit: bool}>
      */
     public function processForeignKeysForSchemaState(array $results): array

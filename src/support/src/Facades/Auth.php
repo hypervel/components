@@ -11,15 +11,15 @@ use function get_class_methods;
 
 /**
  * @method static void clearUserCache(mixed $identifier, \UnitEnum|string|null $guard = null)
- * @method static \Hypervel\Auth\SessionGuard createSessionDriver(string $name, array $config)
- * @method static \Hypervel\Auth\TokenGuard createTokenDriver(string $name, array $config)
+ * @method static \Hypervel\Auth\SessionGuard createSessionDriver(string $name, array<string, mixed> $config)
+ * @method static \Hypervel\Auth\TokenGuard createTokenDriver(string $name, array<string, mixed> $config)
  * @method static \Hypervel\Contracts\Auth\UserProvider|null createUserProvider(string|null $provider = null)
  * @method static \Hypervel\Auth\AuthManager extend(string $driver, \Closure $callback)
  * @method static \Hypervel\Auth\AuthManager forgetGuards()
  * @method static array<int, string> getAuthContextKeys()
  * @method static string getDefaultDriver()
  * @method static string|null getDefaultUserProvider()
- * @method static array getGuards()
+ * @method static array<array-key, \Hypervel\Contracts\Auth\Guard|\Hypervel\Contracts\Auth\StatefulGuard> getGuards()
  * @method static string|null getUserProviderName(\UnitEnum|string|null $guard = null)
  * @method static \Hypervel\Contracts\Auth\Guard|\Hypervel\Contracts\Auth\StatefulGuard guard(\UnitEnum|string|null $name = null)
  * @method static bool hasResolvedGuards()

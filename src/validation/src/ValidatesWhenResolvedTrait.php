@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Validation;
 
+use Hypervel\Contracts\Validation\Validator as ValidatorContract;
 use Hypervel\Foundation\Precognition;
 
 use function method_exists;
@@ -47,7 +48,7 @@ trait ValidatesWhenResolvedTrait
     /**
      * Get the validator instance for the request.
      */
-    protected function getValidatorInstance(): Validator
+    protected function getValidatorInstance(): ValidatorContract
     {
         return $this->validator();
     }
@@ -64,7 +65,7 @@ trait ValidatesWhenResolvedTrait
      *
      * @throws ValidationException
      */
-    protected function failedValidation(Validator $validator): void
+    protected function failedValidation(ValidatorContract $validator): void
     {
         $exception = $validator->getException();
 

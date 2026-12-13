@@ -55,6 +55,8 @@ class EventCacheCommand extends Command
 
     /**
      * Get all of the events and listeners configured for the application.
+     *
+     * @return array<class-string<EventServiceProvider>, array<string, array<int, string>>>
      */
     protected function getEvents(): array
     {

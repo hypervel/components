@@ -22,6 +22,8 @@ abstract class PusherException extends Exception
 
     /**
      * Get the Pusher formatted error payload.
+     *
+     * @return array{event: string, data: false|string}
      */
     public function payload(): array
     {

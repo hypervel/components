@@ -70,6 +70,8 @@ class GeneralTypeTest extends TypeInferenceTestCase
         yield from self::gatherAssertTypes(__DIR__ . '/data/event-dispatcher.php');
         yield from self::gatherAssertTypes(__DIR__ . '/data/facade-fakes.php');
         yield from self::gatherAssertTypes(__DIR__ . '/data/facades.php');
+        // Hypervel: covers Fluent universalObjectCratesClasses dynamic property typing.
+        yield from self::gatherAssertTypes(__DIR__ . '/data/fluent-properties.php');
         yield from self::gatherAssertTypes(__DIR__ . '/data/form-request.php');
         yield from self::gatherAssertTypes(__DIR__ . '/data/forwarded-references.php');
         yield from self::gatherAssertTypes(__DIR__ . '/data/gate-facade.php');
@@ -86,6 +88,7 @@ class GeneralTypeTest extends TypeInferenceTestCase
         yield from self::gatherAssertTypes(__DIR__ . '/data/model-methods.php');
         yield from self::gatherAssertTypes(__DIR__ . '/data/model-properties.php');
         yield from self::gatherAssertTypes(__DIR__ . '/data/model-properties-relations.php');
+        yield from self::gatherAssertTypes(__DIR__ . '/data/module-model-properties.php');
         yield from self::gatherAssertTypes(__DIR__ . '/data/model-relations.php');
         yield from self::gatherAssertTypes(__DIR__ . '/data/model-serialization.php');
         yield from self::gatherAssertTypes(__DIR__ . '/data/model-scopes.php');

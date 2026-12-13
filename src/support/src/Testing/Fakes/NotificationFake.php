@@ -45,6 +45,8 @@ class NotificationFake implements Fake, NotificationFactory
 
     /**
      * All of the notifications that have been sent.
+     *
+     * @var array<string, array<array-key, array<string, list<array{notification: mixed, channels: array<array-key, mixed>, notifiable: mixed, locale: mixed}>>>>
      */
     protected array $notifications = [];
 
@@ -275,6 +277,7 @@ class NotificationFake implements Fake, NotificationFactory
      * Get all of the notifications matching a truth-test callback.
      *
      * @param null|array<string, mixed>|callable $callback
+     * @return Collection<int, mixed>
      */
     public function sent(mixed $notifiable, string $notification, callable|array|null $callback = null): Collection
     {
@@ -301,6 +304,8 @@ class NotificationFake implements Fake, NotificationFactory
 
     /**
      * Get all of the notifications for a notifiable entity by type.
+     *
+     * @return list<array{notification: mixed, channels: array<array-key, mixed>, notifiable: mixed, locale: mixed}>
      */
     protected function notificationsFor(mixed $notifiable, string $notification): array
     {
@@ -402,6 +407,8 @@ class NotificationFake implements Fake, NotificationFactory
 
     /**
      * Get the notifications that have been sent.
+     *
+     * @return array<string, array<array-key, array<string, list<array{notification: mixed, channels: array<array-key, mixed>, notifiable: mixed, locale: mixed}>>>>
      */
     public function sentNotifications(): array
     {
