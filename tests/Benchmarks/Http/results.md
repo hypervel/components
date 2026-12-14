@@ -41,3 +41,43 @@ The individual calls used temporary `MicroBenchmark` loops inside one coroutine.
 | `request-json-post` | 72,508.1 | 73,264.0 | 71,463.2–72,917.7 / 71,908.6–75,521.8 |
 | `request-chirp` | 371,657.1 | 371,343.3 | 364,368.3–380,078.2 / 369,659.1–435,501.5 |
 | `request-chirps-page` | 705,307.7 | 706,384.4 | 690,721.4–733,963.6 / 695,682.9–738,200.4 |
+
+## Input transformations
+
+`TrimStrings` and `ConvertEmptyStringsToNull` count the bytes in nested field names as they walk the input. Each middleware uses one local counter across the query and body. Subclasses keep the existing hooks and coroutine-local counter. Both paths skip rebuilding an unchanged Symfony `InputBag`.
+
+Compared with `23fcf3237` on PHP 8.5.13 and Swoole 6.3.1, CLI OPcache on and JIT off. Median nanoseconds from seven alternating pairs of fresh processes, five for registration and HTTP. Each process ran three 40 ms samples on one CPU. The whole-request ranges overlapped.
+
+The temporary `MicroBenchmark` cases run both middleware in order on a prepared request. Cases that change values restore the input each iteration. The custom case counts calls in a `TrimStrings` subclass. The exclusion cases use 100 rows with two string fields each. Exact exclusions miss and the wildcard matches one field per row.
+
+| Operation | Before (ns) | After (ns) | Ranges before / after | Peak heap change (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| Empty query and body | 1,234.0 | 866.0 | 1,216.6–1,324.2 / 851.2–986.0 | 0 |
+| One page parameter | 2,888.2 | 1,655.9 | 2,851.7–3,153.6 / 1,613.8–1,694.5 | -304 |
+| One query field and three form fields | 5,250.0 | 2,747.1 | 5,198.6–5,528.9 / 2,681.5–2,766.7 | -304 |
+| 100 numbers | 33,862.7 | 9,987.8 | 33,755.3–35,460.7 / 9,943.5–10,580.5 | -2,584 |
+| 100 strings | 64,538.6 | 36,385.1 | 63,280.4–65,300.8 / 35,570.6–36,936.2 | -2,584 |
+| 100 rows of three fields | 152,799.7 | 74,187.7 | 151,153.9–159,909.3 / 73,235.3–75,333.5 | -224 |
+| 100 doubly nested numeric fields | 148,110.9 | 57,406.9 | 145,516.4–150,123.1 / 56,936.5–61,668.9 | -216 |
+| 100 rows with custom trimming middleware | 163,672.3 | 132,763.4 | 161,136.8–172,453.1 / 131,136.4–138,675.3 | -224 |
+| Three fields to trim or convert | 4,361.9 | 3,133.3 | 4,250.1–4,390.8 / 3,068.1–3,368.8 | +32 |
+| 100 strings to trim | 76,192.3 | 53,448.6 | 75,190.9–80,742.7 / 52,539.0–54,849.2 | +32 |
+| Only the last of 100 strings needs trimming | 71,703.1 | 50,971.0 | 70,714.9–73,068.4 / 50,584.5–55,822.6 | +32 |
+| 100 rows with whitespace and empty strings | 197,844.9 | 115,567.8 | 195,311.8–200,060.0 / 113,883.1–120,410.4 | +32 |
+| 100 pairs of strings, default exclusions | 165,121.2 | 96,414.2 | 161,424.5–167,517.6 / 95,942.3–97,824.5 | -224 |
+| One extra exact exclusion | 183,260.6 | 96,802.3 | 180,222.0–189,686.4 / 96,346.4–98,361.0 | -224 |
+| Ten extra exact exclusions | 248,728.4 | 96,963.7 | 247,095.6–254,358.7 / 96,508.0–106,813.6 | -376 |
+| One extra exact exclusion and one wildcard | 242,864.9 | 170,651.1 | 239,258.1–249,908.1 / 167,448.4–173,827.0 | -216 |
+| Reset and register one exclusion | 124.0 | 289.9 | 122.7–125.2 / 286.3–291.3 | +376 |
+| Reset and register ten exclusions | 327.1 | 812.6 | 323.9–330.1 / 800.1–838.2 | +376 |
+| Reset and register 100 exclusions | 1,671.4 | 5,207.8 | 1,659.1–1,759.6 / 5,172.1–5,275.3 | +2,616 |
+| `request-plain` | 61,909.3 | 60,414.2 | 60,956.2–64,338.2 / 59,218.0–64,300.5 | -376 |
+| `request-browser` | 68,634.0 | 65,831.7 | 66,793.4–75,313.9 / 65,027.9–67,863.5 | -376 |
+| `request-cors` | 65,199.3 | 62,998.1 | 64,086.0–70,198.3 / 62,376.5–64,943.5 | -376 |
+| `request-json-post` | 72,833.2 | 69,154.3 | 70,705.4–74,220.8 / 67,954.2–71,038.1 | 0 |
+| `request-chirp` | 374,497.6 | 375,831.6 | 364,562.9–399,322.9 / 368,648.9–408,117.2 | -376 |
+| `request-chirps-page` | 702,602.1 | 710,242.8 | 698,950.4–713,207.0 / 701,858.6–715,696.1 | -376 |
+
+Registration timings include the reset. Peak heap for those rows was measured separately from an empty exclusion list. Ten exact names retained 696 extra bytes per worker and 100 retained 8,248 extra bytes. After 1,000 warmup requests, 4,000 more distinct field names added no retained heap. The index holds only the registered exclusions.
+
+Cloning each middleware added 96 peak bytes even for empty requests. Separate recursive implementations for the two middleware saved a few more microseconds on 100 strings but duplicated the size limit and traversal.

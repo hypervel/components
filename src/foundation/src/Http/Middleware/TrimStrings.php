@@ -13,7 +13,9 @@ use Hypervel\Support\Str;
 use function array_merge;
 use function array_unique;
 use function array_values;
+use function in_array;
 use function is_string;
+use function str_contains;
 
 class TrimStrings extends TransformsRequest
 {
@@ -35,6 +37,12 @@ class TrimStrings extends TransformsRequest
      */
     protected static array $neverTrim = [];
 
+    /** @var array<array-key, true> */
+    private static array $exactExclusions = [];
+
+    /** @var list<string> */
+    private static array $wildcardExclusions = [];
+
     /**
      * All of the registered skip callbacks.
      *
@@ -53,7 +61,13 @@ class TrimStrings extends TransformsRequest
             }
         }
 
-        return parent::handle($request, $next);
+        if (static::class !== self::class) {
+            return parent::handle($request, $next);
+        }
+
+        $this->cleanStrings($request);
+
+        return $next($request);
     }
 
     /**
@@ -65,13 +79,16 @@ class TrimStrings extends TransformsRequest
             return $value;
         }
 
-        $except = array_merge($this->except, static::$neverTrim);
-
-        if ($this->shouldSkip($key, $except)) {
-            return $value;
+        if (static::class === self::class) {
+            $skip = in_array($key, $this->except, true)
+                || isset(self::$exactExclusions[$key])
+                || (self::$wildcardExclusions !== [] && Str::is(self::$wildcardExclusions, $key));
+        } else {
+            $except = static::$neverTrim === [] ? $this->except : array_merge($this->except, static::$neverTrim);
+            $skip = $this->shouldSkip($key, $except);
         }
 
-        return Str::trim($value);
+        return $skip ? $value : Str::trim($value);
     }
 
     /**
@@ -98,6 +115,28 @@ class TrimStrings extends TransformsRequest
         static::$neverTrim = array_values(array_unique(
             array_merge(static::$neverTrim, Arr::wrap($attributes))
         ));
+
+        self::indexExclusions();
+    }
+
+    /**
+     * Index global exclusions for the built-in middleware while keeping the
+     * original list for subclasses that customize shouldSkip().
+     */
+    private static function indexExclusions(): void
+    {
+        $exact = $wildcards = [];
+
+        foreach (self::$neverTrim as $pattern) {
+            if (str_contains($pattern, '*')) {
+                $wildcards[] = $pattern;
+            } else {
+                $exact[$pattern] = true;
+            }
+        }
+
+        self::$exactExclusions = $exact;
+        self::$wildcardExclusions = $wildcards;
     }
 
     /**
@@ -118,7 +157,7 @@ class TrimStrings extends TransformsRequest
     public static function flushState(): void
     {
         static::$neverTrim = [];
-
         static::$skipCallbacks = [];
+        self::indexExclusions();
     }
 }
