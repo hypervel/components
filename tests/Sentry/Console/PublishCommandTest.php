@@ -150,4 +150,13 @@ class PublishCommandTest extends TestCase
             'assignment text inside a multiline value' => ["SENTRY_NOTES=\"Copied from the old server:\nSENTRY_HYPERVEL_DSN=https://public@sentry.test/1\"\n"],
         ];
     }
+
+    public function testDsnIsRequiredWhenTheEnvironmentFileIsUnreadable(): void
+    {
+        $this->artisan('sentry:publish', ['--no-interaction' => true])
+            ->expectsOutputToContain('Please provide a valid DSN')
+            ->assertExitCode(1);
+
+        $this->assertFileDoesNotExist($this->app->environmentFilePath());
+    }
 }
