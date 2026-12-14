@@ -51,7 +51,7 @@ trait HasRelationships
     /**
      * The loaded relationships for the model.
      *
-     * @var array<string, mixed>
+     * @var array<array-key, mixed>
      */
     protected array $relations = [];
 
@@ -177,7 +177,7 @@ trait HasRelationships
         $this->relationAutoloadContext = $context;
 
         foreach ($this->relations as $key => $value) {
-            $this->propagateRelationAutoloadCallbackToRelation($key, $value);
+            $this->propagateRelationAutoloadCallbackToRelation((string) $key, $value);
         }
 
         return $this;
@@ -1035,7 +1035,7 @@ trait HasRelationships
     /**
      * Get all the loaded relations for the instance.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function getRelations(): array
     {
@@ -1087,7 +1087,7 @@ trait HasRelationships
     /**
      * Set the entire relations array on the model.
      *
-     * @param array<string, mixed> $relations
+     * @param array<array-key, mixed> $relations
      * @return $this
      */
     public function setRelations(array $relations): static

@@ -227,6 +227,26 @@ class JsonApiResourceTest extends TestCase
         $this->assertSame(['123', 'posts'], $request->sparseIncluded());
     }
 
+    public function testPreviouslyLoadedRelationNamesRemainStringsWhenMergedWithIncludes(): void
+    {
+        $model = (new JsonApiResourceParentModel)->setRelation('2024', null);
+        $resource = new class($model) extends JsonApiResource {
+            /**
+             * Read the names passed to a custom relationship loader.
+             */
+            public function requestedNames(?array $includes): array
+            {
+                $this->requestedRelationships = $includes;
+
+                return $this->requestedResourceRelationships(new JsonApiRequest);
+            }
+        };
+        $resource->includePreviouslyLoadedRelationships();
+
+        $this->assertSame(['2024'], $resource->requestedNames(null));
+        $this->assertSame(['child', '2024'], $resource->requestedNames(['child']));
+    }
+
     public function testRelatedModelWithAPlainResourceIsIdentifiedAsAJsonApiResource(): void
     {
         $parent = (new JsonApiResourceParentModel)->forceFill(['id' => 1]);

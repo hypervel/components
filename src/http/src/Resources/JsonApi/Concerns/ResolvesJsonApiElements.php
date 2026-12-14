@@ -533,7 +533,7 @@ trait ResolvesJsonApiElements
     {
         if (is_null($this->requestedRelationships)) {
             if ($this->includesPreviouslyLoadedRelationships) {
-                return is_null($relationName) ? array_keys($this->resource->getRelations()) : [];
+                return is_null($relationName) ? array_map(strval(...), array_keys($this->resource->getRelations())) : [];
             }
 
             return $request->sparseIncluded($relationName) ?? [];
@@ -544,7 +544,7 @@ trait ResolvesJsonApiElements
                 ->map(fn ($relationship) => explode('.', $relationship, 2)[0]);
 
             if ($this->includesPreviouslyLoadedRelationships) {
-                $requested->push(...array_keys($this->resource->getRelations()));
+                $requested->push(...array_map(strval(...), array_keys($this->resource->getRelations())));
             }
 
             return $requested->unique()->values()->all();

@@ -1162,7 +1162,7 @@ trait HasAttributes
     /**
      * Get the model's relationships in array form.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function relationsToArray(): array
     {
@@ -1175,7 +1175,7 @@ trait HasAttributes
      * Get the model's relationships in array form within the given serialization pass.
      *
      * @param null|SerializationPass $pass the pass the caller runs in, when it has it at hand
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     private function relationsToArrayWithin(?SerializationPass $pass): array
     {
@@ -1212,7 +1212,7 @@ trait HasAttributes
             // If the relationships snake-casing is enabled, we will snake case this
             // key so that the relation attribute is snake cased in this returned
             // array to the developers, making this consistent with attributes.
-            if (static::$snakeAttributes) {
+            if (static::$snakeAttributes && is_string($key)) {
                 $key = StrCache::snake($key);
             }
 
@@ -1225,7 +1225,7 @@ trait HasAttributes
     /**
      * Get an attribute array of all arrayable relations.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     protected function getArrayableRelations(): array
     {
@@ -1235,10 +1235,11 @@ trait HasAttributes
     /**
      * Get an attribute array of all arrayable values.
      *
+     * @template TKey of array-key
      * @template TValue
      *
-     * @param array<string, TValue> $values
-     * @return array<string, TValue>
+     * @param array<TKey, TValue> $values
+     * @return array<TKey, TValue>
      */
     protected function getArrayableItems(array $values): array
     {

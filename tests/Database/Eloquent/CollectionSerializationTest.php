@@ -266,6 +266,20 @@ class CollectionSerializationTest extends TestCase
         }
     }
 
+    public function testNumericLoadedRelationNamesSurviveSerializationAndAutoloading(): void
+    {
+        $author = (new Author)->setRawAttributes(['id' => 42]);
+        $post = (new Post)->setRelation('2024', $author);
+        $post->withRelationshipAutoloading();
+
+        $this->assertTrue($author->hasRelationAutoloadCallback());
+        $this->assertSame([], $post->getQueueableRelations());
+        $this->assertSame([2024 => ['id' => 42]], $post->relationsToArray());
+        $expected = [['id' => 42]];
+        $this->assertSame($expected, $post->toArray());
+        $this->assertSame([$expected, $expected], (new Collection([$post, clone $post]))->toArray());
+    }
+
     public function testRelationsAModelLeavesOutAreNotConverted(): void
     {
         $conversions = 0;

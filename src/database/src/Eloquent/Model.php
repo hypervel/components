@@ -3366,7 +3366,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             $relations = [];
 
             foreach ($this->getRelations() as $key => $relation) {
-                if (! method_exists($this, $key)) {
+                if (! is_string($key) || ! method_exists($this, $key)) {
                     continue;
                 }
 

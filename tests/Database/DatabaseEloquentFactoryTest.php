@@ -598,6 +598,15 @@ class DatabaseEloquentFactoryTest extends TestCase
         $this->assertCount(1, Post::all());
     }
 
+    public function testStoreClearsAnEmptyRelationWithANumericName(): void
+    {
+        $user = UserFactory::new()
+            ->afterMaking(static fn (User $user) => $user->setRelation('2024', new Collection))
+            ->createOne();
+
+        $this->assertFalse($user->relationLoaded('2024'));
+    }
+
     public function testBelongsToManyRelationshipWithExistingModelInstances(): void
     {
         $roles = RoleFactory::times(3)
