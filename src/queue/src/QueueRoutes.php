@@ -13,7 +13,6 @@ use function array_map;
 use function array_merge;
 use function class_implements;
 use function class_parents;
-use function get_class;
 use function Hypervel\Support\enum_value;
 use function is_array;
 use function is_null;
@@ -126,7 +125,7 @@ class QueueRoutes
         }
 
         $classes = array_merge(
-            [get_class($queueable)],
+            [$queueable::class],
             class_parents($queueable) ?: [],
             class_implements($queueable) ?: [],
             class_uses_recursive($queueable)

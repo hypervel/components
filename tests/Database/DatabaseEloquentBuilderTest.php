@@ -56,7 +56,6 @@ use function gc_collect_cycles;
 use function gc_disable;
 use function gc_enable;
 use function gc_enabled;
-use function get_class;
 use function hex2bin;
 use function preg_replace;
 use function str_replace;
@@ -109,7 +108,7 @@ class DatabaseEloquentBuilderTest extends TestCase
         $builder->getQuery()->expects('where')->with('foo_table.foo', '=', 1, 'and');
         $builder->expects('first')->with(['column'])->returns(null);
 
-        $this->expectExceptionObject((new ModelNotFoundException)->setModel(get_class($model), 1));
+        $this->expectExceptionObject((new ModelNotFoundException)->setModel($model::class, 1));
 
         $builder->findOrFail((new Stub)->forceFill(['id' => 1, 'other_id' => 2]), ['column']);
     }
@@ -3932,7 +3931,7 @@ class DatabaseEloquentBuilderTest extends TestCase
         $connection->allows('getDatabaseName')->returns('database');
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $resolver->allows('connection')->returns($connection);
-        $class = get_class($model);
+        $class = $model::class;
         $class::setConnectionResolver($resolver);
 
         return $connection;

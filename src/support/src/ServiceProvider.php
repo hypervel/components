@@ -29,7 +29,6 @@ use function clearstatcache;
 use function file_exists;
 use function func_get_args;
 use function function_exists;
-use function get_class;
 use function is_array;
 use function is_dir;
 use function is_null;
@@ -615,7 +614,7 @@ return [
      */
     protected function getProviderKey(?string $key = null): string
     {
-        $key ??= (new Stringable(get_class($this)))
+        $key ??= (new Stringable($this::class))
             ->classBasename()
             ->before('ServiceProvider')
             ->kebab()
@@ -624,7 +623,7 @@ return [
             ->value();
 
         if (empty($key)) {
-            $key = class_basename(get_class($this));
+            $key = class_basename($this::class);
         }
 
         return $key;

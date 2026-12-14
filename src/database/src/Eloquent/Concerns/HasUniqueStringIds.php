@@ -10,7 +10,6 @@ use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Support\Str;
 
-use function get_class;
 use function in_array;
 
 trait HasUniqueStringIds
@@ -96,6 +95,6 @@ trait HasUniqueStringIds
      */
     protected function handleInvalidUniqueId(mixed $value, ?string $field): never
     {
-        throw (new ModelNotFoundException)->setModel(get_class($this), $value);
+        throw (new ModelNotFoundException)->setModel($this::class, $value);
     }
 }

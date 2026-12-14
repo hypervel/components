@@ -9,7 +9,6 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Tests\Integration\Database\DatabaseTestCase;
 
 use function array_keys;
-use function get_class;
 
 class EloquentHasOneOfManyTest extends DatabaseTestCase
 {
@@ -40,7 +39,7 @@ class EloquentHasOneOfManyTest extends DatabaseTestCase
         $this->retrievedLogins = 0;
         User::getEventDispatcher()->listen('eloquent.retrieved:*', function ($event, $models) {
             foreach ($models as $model) {
-                if (get_class($model) == Login::class) {
+                if ($model::class == Login::class) {
                     ++$this->retrievedLogins;
                 }
             }

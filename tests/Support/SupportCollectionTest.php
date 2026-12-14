@@ -58,7 +58,6 @@ use function array_values;
 use function chunk_split;
 use function collator_create;
 use function count;
-use function get_class;
 use function gettype;
 use function Hypervel\Testbench\php_version_compare;
 use function implode;
@@ -7020,7 +7019,7 @@ class SupportCollectionTest extends TestCase
 
         $wrongType = new $collection;
         $data = $collection::make([new Error, new Error, $wrongType]);
-        $this->expectExceptionObject(new UnexpectedValueException(sprintf("Collection should only include [%s] items, but '%s' found at position %d.", Throwable::class, get_class($wrongType), 2)));
+        $this->expectExceptionObject(new UnexpectedValueException(sprintf("Collection should only include [%s] items, but '%s' found at position %d.", Throwable::class, $wrongType::class, 2)));
         $data->ensure(Throwable::class);
     }
 
@@ -7032,7 +7031,7 @@ class SupportCollectionTest extends TestCase
 
         $wrongType = new $collection;
         $data = $collection::make([new Error, new Error, $wrongType]);
-        $this->expectExceptionObject(new UnexpectedValueException(sprintf('Collection should only include [%s] items, but \'%s\' found at position %d.', implode(', ', [Throwable::class, 'int']), get_class($wrongType), 2)));
+        $this->expectExceptionObject(new UnexpectedValueException(sprintf('Collection should only include [%s] items, but \'%s\' found at position %d.', implode(', ', [Throwable::class, 'int']), $wrongType::class, 2)));
         $data->ensure([Throwable::class, 'int']);
     }
 

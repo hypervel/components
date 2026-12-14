@@ -36,7 +36,6 @@ use function array_replace_recursive;
 use function array_search;
 use function call_user_func;
 use function debug_backtrace;
-use function get_class;
 use function get_parent_class;
 use function implode;
 use function in_array;
@@ -205,7 +204,7 @@ trait HasRelationships
      */
     protected function invokeRelationAutoloadCallbackFor(string $key, array $tuples): void
     {
-        $tuples = array_merge([[$key, get_class($this)]], $tuples);
+        $tuples = array_merge([[$key, $this::class]], $tuples);
 
         call_user_func($this->relationAutoloadCallback, $tuples);
     }

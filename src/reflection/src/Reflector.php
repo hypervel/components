@@ -18,7 +18,6 @@ use function array_map;
 use function class_exists;
 use function count;
 use function enum_exists;
-use function get_class;
 use function interface_exists;
 use function is_array;
 use function is_callable;
@@ -49,7 +48,7 @@ class Reflector
             return true;
         }
 
-        $class = is_object($var[0]) ? get_class($var[0]) : $var[0];
+        $class = is_object($var[0]) ? $var[0]::class : $var[0];
 
         $method = $var[1];
 

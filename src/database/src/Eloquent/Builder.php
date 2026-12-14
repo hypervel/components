@@ -58,7 +58,6 @@ use function count;
 use function explode;
 use function func_get_args;
 use function func_num_args;
-use function get_class;
 use function Hypervel\Support\enum_value;
 use function implode;
 use function in_array;
@@ -289,7 +288,7 @@ class Builder implements BuilderContract
     public function withoutGlobalScope(Scope|int|string $scope): static
     {
         if (is_object($scope)) {
-            $scope = get_class($scope);
+            $scope = $scope::class;
         }
 
         unset($this->scopes[$scope]);
@@ -745,7 +744,7 @@ class Builder implements BuilderContract
         if (is_array($id)) {
             if (count($result) !== count(array_unique($id))) {
                 throw (new ModelNotFoundException)->setModel(
-                    get_class($this->model),
+                    $this->model::class,
                     array_diff($id, $result->modelKeys())
                 );
             }
@@ -755,7 +754,7 @@ class Builder implements BuilderContract
 
         if (is_null($result)) {
             throw (new ModelNotFoundException)->setModel(
-                get_class($this->model),
+                $this->model::class,
                 $id
             );
         }
@@ -955,7 +954,7 @@ class Builder implements BuilderContract
             return $model;
         }
 
-        throw (new ModelNotFoundException)->setModel(get_class($this->model));
+        throw (new ModelNotFoundException)->setModel($this->model::class);
     }
 
     /**
@@ -996,7 +995,7 @@ class Builder implements BuilderContract
         try {
             return $this->baseSole($columns);
         } catch (RecordsNotFoundException) {
-            throw (new ModelNotFoundException)->setModel(get_class($this->model));
+            throw (new ModelNotFoundException)->setModel($this->model::class);
         }
     }
 

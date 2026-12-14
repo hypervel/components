@@ -65,7 +65,6 @@ use function call_user_func;
 use function class_exists;
 use function class_implements;
 use function func_get_args;
-use function get_class;
 use function Hypervel\Support\enum_value;
 use function in_array;
 use function interface_exists;
@@ -455,7 +454,7 @@ class Dispatcher implements DispatcherContract
             foreach ($events as $event => $listeners) {
                 foreach (Arr::wrap($listeners) as $listener) {
                     if (is_string($listener) && method_exists($subscriber, $listener)) {
-                        $this->listen($event, [get_class($subscriber), $listener]);
+                        $this->listen($event, [$subscriber::class, $listener]);
 
                         continue;
                     }

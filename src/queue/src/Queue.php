@@ -62,7 +62,6 @@ use function array_values;
 use function count;
 use function error_log;
 use function explode;
-use function get_class;
 use function Hypervel\Support\enum_value;
 use function is_null;
 use function is_object;
@@ -521,7 +520,7 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
             }
 
             throw new RuntimeException(
-                sprintf('Failed to serialize job of type [%s]: %s', get_class($job), $e->getMessage()),
+                sprintf('Failed to serialize job of type [%s]: %s', $job::class, $e->getMessage()),
                 0,
                 $e
             );
@@ -529,7 +528,7 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
 
         return array_merge($payload, [
             'data' => array_merge($payload['data'], [
-                'commandName' => get_class($job),
+                'commandName' => $job::class,
                 'command' => $command,
             ]),
         ]);
@@ -542,7 +541,7 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
     {
         return method_exists($job, 'displayName')
             ? $job->displayName()
-            : get_class($job);
+            : $job::class;
     }
 
     /**

@@ -13,7 +13,6 @@ use Throwable;
 use UnitEnum;
 
 use function call_user_func;
-use function get_class;
 use function Hypervel\Support\enum_value;
 use function is_string;
 use function method_exists;
@@ -284,7 +283,7 @@ class ThrottlesExceptions
 
         $jobName = method_exists($job, 'displayName')
             ? $job->displayName()
-            : get_class($job);
+            : $job::class;
 
         return $this->prefix . $jobName;
     }

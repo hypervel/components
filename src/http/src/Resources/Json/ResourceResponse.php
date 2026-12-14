@@ -12,7 +12,6 @@ use Hypervel\Support\Collection;
 
 use function array_key_exists;
 use function array_merge_recursive;
-use function get_class;
 
 class ResourceResponse implements Responsable
 {
@@ -111,7 +110,7 @@ class ResourceResponse implements Responsable
         }
 
         /** @var class-string<JsonResource> $class */
-        $class = get_class($this->resource);
+        $class = $this->resource::class;
 
         return $class::$wrap;
     }

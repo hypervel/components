@@ -89,7 +89,6 @@ use function explode;
 use function filter_var;
 use function func_get_args;
 use function func_num_args;
-use function get_class;
 use function get_class_methods;
 use function Hypervel\Support\enum_from;
 use function Hypervel\Support\enum_value;
@@ -1563,8 +1562,8 @@ trait HasAttributes
      */
     public function hasAttributeMutator(string $key): bool
     {
-        if (isset(static::$attributeMutatorCache[get_class($this)][$key])) {
-            return static::$attributeMutatorCache[get_class($this)][$key];
+        if (isset(static::$attributeMutatorCache[$this::class][$key])) {
+            return static::$attributeMutatorCache[$this::class][$key];
         }
 
         $method = (static::$attributeMethodNames[static::class][$key] ?? $this->resolveAttributeMethodNames($key))['camel'];
@@ -1587,8 +1586,8 @@ trait HasAttributes
      */
     public function hasAttributeGetMutator(string $key): bool
     {
-        if (isset(static::$getAttributeMutatorCache[get_class($this)][$key])) {
-            return static::$getAttributeMutatorCache[get_class($this)][$key];
+        if (isset(static::$getAttributeMutatorCache[$this::class][$key])) {
+            return static::$getAttributeMutatorCache[$this::class][$key];
         }
 
         $method = (static::$attributeMethodNames[static::class][$key] ?? $this->resolveAttributeMethodNames($key))['camel'];
@@ -2115,7 +2114,7 @@ trait HasAttributes
      */
     public function hasAttributeSetMutator(string $key): bool
     {
-        $class = get_class($this);
+        $class = $this::class;
 
         if (isset(static::$setAttributeMutatorCache[$class][$key])) {
             return static::$setAttributeMutatorCache[$class][$key];

@@ -25,7 +25,6 @@ use Hypervel\Queue\SerializesModels;
 use Hypervel\Support\Collection;
 use Throwable;
 
-use function get_class;
 use function method_exists;
 use function property_exists;
 
@@ -156,7 +155,7 @@ class SendQueuedNotifications implements ShouldQueue
      */
     public function displayName(): string
     {
-        return get_class($this->notification);
+        return $this->notification::class;
     }
 
     /**

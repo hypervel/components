@@ -32,7 +32,6 @@ use function array_search;
 use function asort;
 use function count;
 use function explode;
-use function get_class;
 use function in_array;
 use function is_array;
 use function is_int;
@@ -301,7 +300,7 @@ abstract class Relation implements BuilderContract
         $count = $result->count();
 
         if ($count === 0) {
-            throw (new ModelNotFoundException)->setModel(get_class($this->related));
+            throw (new ModelNotFoundException)->setModel($this->related::class);
         }
 
         if ($count > 1) {

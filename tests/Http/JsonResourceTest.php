@@ -6,11 +6,14 @@ namespace Hypervel\Tests\Http;
 
 use Hypervel\Container\Container;
 use Hypervel\Database\Eloquent\Collection;
+use Hypervel\Database\Eloquent\JsonEncodingException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Http\Request;
+use Hypervel\Http\Resources\Json\AnonymousResourceCollection;
 use Hypervel\Http\Resources\Json\JsonResource;
 use Hypervel\Http\Resources\MissingValue;
 use Hypervel\Tests\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 use function json_decode;
 use function json_last_error;
@@ -48,6 +51,46 @@ class JsonResourceTest extends TestCase
         $this->assertNotSame(JSON_ERROR_NONE, json_last_error());
 
         $this->assertSame('{"foo":"bar"}', $resource->toJson(JSON_THROW_ON_ERROR));
+    }
+
+    #[DataProvider('nonModelInvalidJsonPayloads')]
+    public function testJsonResourceToJsonThrowsEncodingExceptionForNonModelPayloads(JsonResource $resource, string $resourceClass): void
+    {
+        Container::getInstance()->instance('request', Request::create('/'));
+
+        $this->expectException(JsonEncodingException::class);
+        $this->expectExceptionMessageIs(
+            'Error encoding resource [' . $resourceClass . '] to JSON: Malformed UTF-8 characters, possibly incorrectly encoded'
+        );
+
+        $resource->toJson();
+    }
+
+    /**
+     * Provide array and collection resources with invalid UTF-8.
+     */
+    public static function nonModelInvalidJsonPayloads(): array
+    {
+        return [
+            'array' => [new JsonResource(['invalid' => "\xff"]), JsonResource::class],
+            'collection' => [JsonResource::collection([['invalid' => "\xff"]]), AnonymousResourceCollection::class],
+        ];
+    }
+
+    public function testJsonResourceToJsonThrowsEncodingExceptionWithModelDetails(): void
+    {
+        Container::getInstance()->instance('request', Request::create('/'));
+
+        $model = new class extends Model {
+        };
+        $model->setRawAttributes(['id' => 42, 'invalid' => "\xff"]);
+
+        $this->expectException(JsonEncodingException::class);
+        $this->expectExceptionMessageIs(
+            'Error encoding resource [' . JsonResource::class . '] with model [' . $model::class . '] with ID [42] to JSON: Malformed UTF-8 characters, possibly incorrectly encoded'
+        );
+
+        (new JsonResource($model))->toJson();
     }
 
     public function testJsonResourceToPrettyPrint(): void

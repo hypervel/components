@@ -10,7 +10,6 @@ use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 
 use function array_merge_recursive;
-use function get_class;
 use function is_string;
 use function octdec;
 use function var_export;
@@ -68,7 +67,7 @@ class EventCacheCommand extends Command
                 $provider->listens()
             );
 
-            $events[get_class($provider)] = $providerEvents;
+            $events[$provider::class] = $providerEvents;
         }
 
         return $events;

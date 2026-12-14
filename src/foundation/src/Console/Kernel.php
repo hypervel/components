@@ -53,7 +53,6 @@ use function define;
 use function defined;
 use function file_exists;
 use function func_get_args;
-use function get_class;
 use function Hypervel\Support\throw_with_previous;
 use function in_array;
 use function is_dir;
@@ -629,7 +628,7 @@ class Kernel implements KernelContract
      */
     protected function shouldDiscoverCommands(): bool
     {
-        return get_class($this) === __CLASS__;
+        return $this::class === __CLASS__;
     }
 
     /**
