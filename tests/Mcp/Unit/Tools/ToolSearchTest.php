@@ -318,6 +318,39 @@ class ToolSearchTest extends TestCase
         $this->assertSame([], $calls);
     }
 
+    public function testAnswersAHiddenToolTheSameWayAsAnUnknownOne(): void
+    {
+        $hiddenTool = new class extends Tool {
+            protected string $name = 'hidden_tool';
+
+            /**
+             * Hide the tool from registration.
+             */
+            public function shouldRegister(): bool
+            {
+                return false;
+            }
+
+            /**
+             * Return a response that must not be reached.
+             */
+            public function handle(Request $request): Response
+            {
+                return Response::text('secret');
+            }
+        };
+
+        $context = toolSearchContext([$hiddenTool]);
+        $executeTools = toolFromContext($context, 'execute_tools');
+
+        $text = fn (string $name): string => callContextTool($context, $executeTools, [
+            'calls' => [['name' => $name, 'arguments' => []]],
+        ])['payload']['results'][0]['content'][0]['text'];
+
+        $this->assertSame('Tool [hidden_tool] was not found in the catalog.', $text('hidden_tool'));
+        $this->assertSame('Tool [no_such_tool] was not found in the catalog.', $text('no_such_tool'));
+    }
+
     public function testForwardsNestedToolNotifications(): void
     {
         $context = toolSearchContext([StreamingTool::class]);
