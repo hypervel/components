@@ -30,12 +30,14 @@ use function method_exists;
 use function preg_match;
 use function preg_quote;
 use function preg_replace;
+use function random_int;
 use function str_contains;
 use function str_ends_with;
 use function str_ireplace;
 use function str_replace;
 use function strlen;
 use function strtolower;
+use function strtr;
 use function substr;
 
 trait FormatsMessages
@@ -330,30 +332,59 @@ trait FormatsMessages
      */
     public function makeReplacements(string $message, string $attribute, string $rule, array $parameters): string
     {
-        $message = $this->replaceAttributePlaceholder(
-            $message,
-            $this->getDisplayableAttribute($attribute)
-        );
+        $values = [];
+        $displayableAttribute = null;
 
-        $message = $this->replaceInputPlaceholder($message, $attribute);
-        $message = $this->replaceIndexPlaceholder($message, $attribute);
-        $message = $this->replacePositionPlaceholder($message, $attribute);
-        $message = $this->replaceOrdinalPositionPlaceholder($message, $attribute);
+        foreach ([':attribute', ':ATTRIBUTE', ':Attribute'] as $placeholder) {
+            if (str_contains($message, $placeholder)) {
+                $displayableAttribute ??= $this->getDisplayableAttribute($attribute);
+                $values[$placeholder] = $this->replaceAttributePlaceholder($placeholder, $displayableAttribute);
+            }
+        }
 
-        if (isset($this->replacers[Str::snake($rule)])) {
+        if (str_contains($message, ':input')) {
+            $values[':input'] = $this->replaceInputPlaceholder(':input', $attribute);
+        }
+
+        $message = $this->replacePositionPlaceholders($message, $attribute);
+
+        $lowerRule = Str::snake($rule);
+
+        if (isset($this->replacers[$lowerRule])) {
             return $this->callReplacer(
-                $message,
+                $values === [] ? $message : strtr($message, $values),
                 $this->replacePlaceholderInString($attribute),
-                Str::snake($rule),
+                $lowerRule,
                 $this->dependsOnOtherFields($rule) ? $this->replaceDotPlaceholderInParameters($parameters) : $parameters,
                 $this
             );
         }
+
         if (method_exists($this, $replacer = "replace{$rule}")) {
-            return $this->{$replacer}($message, $attribute, $rule, $parameters);
+            if ($values === []) {
+                return $this->{$replacer}($message, $attribute, $rule, $parameters);
+            }
+
+            // Shield attribute/input values while built-in rule replacers run so
+            // literal keys or inputs matching rule placeholders (like :max) stay intact.
+            $nonce = random_int(100000000, PHP_INT_MAX);
+            $tokens = [];
+            $restorations = [];
+            $index = 0;
+
+            foreach ($values as $placeholder => $value) {
+                $token = "\0{$nonce}{$index}\0";
+                $tokens[$placeholder] = $token;
+                $restorations[$token] = $value;
+                ++$index;
+            }
+
+            $message = $this->{$replacer}(strtr($message, $tokens), $attribute, $rule, $parameters);
+
+            return strtr($message, $restorations);
         }
 
-        return $message;
+        return $values === [] ? $message : strtr($message, $values);
     }
 
     /**
@@ -373,14 +404,14 @@ trait FormatsMessages
             // validator instance. If the attribute exists in this array it is used over
             // the other ways of pulling the attribute name for this given attributes.
             if ($inlineAttribute = $this->getAttributeFromLocalArray($name)) {
-                return $inlineAttribute;
+                return $this->replacePositionPlaceholders($inlineAttribute, $attribute);
             }
 
             // We allow for a developer to specify language lines for any attribute in this
             // application, which allows flexibility for displaying a unique displayable
             // version of the attribute name instead of the name used in an HTTP POST.
             if ($translatedAttribute = $this->getAttributeFromTranslations($name)) {
-                return $translatedAttribute;
+                return $this->replacePositionPlaceholders($translatedAttribute, $attribute);
             }
         }
 
@@ -443,11 +474,32 @@ trait FormatsMessages
      */
     protected function replaceAttributePlaceholder(string $message, string $value): string
     {
-        return str_replace(
-            [':attribute', ':ATTRIBUTE', ':Attribute'],
-            [$value, Str::upper($value), Str::ucfirst($value)],
-            $message
-        );
+        $replacements = [];
+
+        if (str_contains($message, ':attribute')) {
+            $replacements[':attribute'] = $value;
+        }
+
+        if (str_contains($message, ':ATTRIBUTE')) {
+            $replacements[':ATTRIBUTE'] = Str::upper($value);
+        }
+
+        if (str_contains($message, ':Attribute')) {
+            $replacements[':Attribute'] = Str::ucfirst($value);
+        }
+
+        return $replacements === [] ? $message : strtr($message, $replacements);
+    }
+
+    /**
+     * Replace the :index, :position, and :ordinal-position placeholders in the given message.
+     */
+    protected function replacePositionPlaceholders(string $message, string $attribute): string
+    {
+        $message = $this->replaceIndexPlaceholder($message, $attribute);
+        $message = $this->replacePositionPlaceholder($message, $attribute);
+
+        return $this->replaceOrdinalPositionPlaceholder($message, $attribute);
     }
 
     /**
