@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Database\DatabaseEloquentBelongsToManySyncReturnValueTy
 use DateTimeImmutable;
 use Hypervel\Database\Capsule\Manager as DB;
 use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\Eloquent\Attributes\Table;
 use Hypervel\Database\Eloquent\Model as Eloquent;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Eloquent\Relations\Pivot;
@@ -230,6 +231,29 @@ class DatabaseEloquentBelongsToManySyncReturnValueTypeTest extends TestCase
         $this->assertSame('keep', $relation->newPivotStatementForId($stored)->value('note'));
     }
 
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testSyncMatchesTimestampKeysUsingThePivotDateFormat(bool $customRelation): void
+    {
+        $relation = $this->snapshots($customRelation);
+        if (! $customRelation) {
+            $relation->using(DayFirstPivot::class);
+        }
+
+        $stored = '02/03/2025 04:05:06.000000';
+        $relation->attach($stored, ['note' => 'March']);
+
+        $changes = $relation->syncWithoutDetaching(['2025-02-03 04:05:06' => ['note' => 'February']]);
+
+        $this->assertSame(['2025-02-03 04:05:06'], $changes['attached']);
+        $this->assertSame('March', $relation->newPivotStatementForId($stored)->value('note'));
+
+        $changes = $relation->syncWithoutDetaching(['2025-03-02 04:05:06' => ['note' => 'updated']]);
+
+        $this->assertSame([$stored], $changes['updated']);
+        $this->assertSame('updated', $relation->newPivotStatementForId($stored)->value('note'));
+    }
+
     public function testSyncDoesNotMatchAStoredFractionRoundedByAnAccessor(): void
     {
         $relation = $this->snapshots()->using(RoundedDatePivot::class);
@@ -264,11 +288,15 @@ class DatabaseEloquentBelongsToManySyncReturnValueTypeTest extends TestCase
     /**
      * Create a relation with a timestamp as the related pivot key.
      */
-    private function snapshots(): BelongsToMany
+    private function snapshots(bool $customRelation = false): BelongsToMany
     {
         $this->connection()->statement('create table user_snapshots (user_id integer, created_at text, updated_at text, note text)');
 
-        return (new User(['id' => 1]))->belongsToMany(Article::class, 'user_snapshots', 'user_id', 'created_at', relation: 'snapshots');
+        $user = new User(['id' => 1]);
+
+        return $customRelation
+            ? new DayFirstRelation(Article::query(), $user, 'user_snapshots', 'user_id', 'created_at', 'id', 'id', 'snapshots')
+            : $user->belongsToMany(Article::class, 'user_snapshots', 'user_id', 'created_at', relation: 'snapshots');
     }
 
     public function testSyncWithPivotDefaultsReturnValueType(): void
@@ -344,6 +372,11 @@ class NativeDatePivot extends Pivot
     }
 }
 
+#[Table(dateFormat: 'd/m/Y H:i:s.u')]
+class DayFirstPivot extends Pivot
+{
+}
+
 class RoundedDatePivot extends Pivot
 {
     /**
@@ -389,5 +422,16 @@ class DirectArticleKeyRelation extends CustomArticleRelation
     protected function canReadPivotKeysDirectly(): bool
     {
         return true;
+    }
+}
+
+class DayFirstRelation extends DirectArticleKeyRelation
+{
+    /**
+     * Read stored timestamps in day-first order.
+     */
+    public function newExistingPivot(array $attributes = []): Eloquent
+    {
+        return parent::newExistingPivot($attributes)->setDateFormat('d/m/Y H:i:s.u');
     }
 }

@@ -44,6 +44,8 @@ use function strtolower;
  */
 trait InteractsWithPivotTable
 {
+    private const array BUILT_IN_PIVOT_RELATIONS = [BelongsToMany::class, MorphToMany::class];
+
     /**
      * Whether the related model inherits the default pivot factory.
      */
@@ -589,21 +591,29 @@ trait InteractsWithPivotTable
      */
     private function resolvePivotKeysForSync(array $records): array
     {
+        $defaultPivots = $this->createsDefaultPivots();
+
         // Timestamp keys need the pivot's date conversion as well as the exact stored value.
-        if ($this->createsDefaultPivots()
+        if ($defaultPivots
             && ! in_array($this->relatedPivotKey, $this->pivotTimestamps ?? [
                 $this->parent->getCreatedAtColumn(), $this->parent->getUpdatedAtColumn(),
             ], true)) {
             return [$this->newPivotQuery()->pluck($this->relatedPivotKey)->all(), $records];
         }
 
+        // Custom relations can set a different format on each pivot they load.
+        $sharedFormat = $defaultPivots && in_array(static::class, self::BUILT_IN_PIVOT_RELATIONS, true)
+            ? $this->getPivotConnection()->getQueryGrammar()->getDateFormat()
+            : null;
         $current = $aliases = [];
 
         foreach ($this->getCurrentlyAttachedPivots() as $pivot) {
             $value = $pivot->getAttribute($this->relatedPivotKey);
 
             if ($value instanceof DateTimeInterface && is_string($raw = $pivot->getRawOriginal($this->relatedPivotKey))) {
-                if (! isset($records[$raw]) && ($second = $this->wholeSecondPivotKey($raw)) !== null && isset($records[$second])) {
+                $second = isset($records[$raw]) ? null : $this->wholeSecondPivotKey($raw, $sharedFormat ?? $pivot->getDateFormat());
+
+                if ($second !== null && isset($records[$second])) {
                     $aliases[$second] = isset($aliases[$second]) && $aliases[$second] !== $raw ? false : $raw;
                 }
 
@@ -641,14 +651,17 @@ trait InteractsWithPivotTable
     /**
      * Get the whole second represented by a stored key, before an accessor can round or shift it.
      */
-    private function wholeSecondPivotKey(string $raw): ?string
+    private function wholeSecondPivotKey(string $raw, string $format): ?string
     {
         if ($raw === '') {
             return null;
         }
 
         try {
-            $date = new DateTimeImmutable($raw);
+            // PHP already understands standard timestamps with database offsets or fractions.
+            // For custom formats, reset omitted time fields to midnight.
+            $date = $format === 'Y-m-d H:i:s' ? false : DateTimeImmutable::createFromFormat('!' . $format, $raw);
+            $date = $date ?: new DateTimeImmutable($raw);
         } catch (DateMalformedStringException) {
             // A custom cast may use a storage format that only supports exact matches.
             return null;
@@ -682,13 +695,13 @@ trait InteractsWithPivotTable
      */
     private function buildsPivotsWithDefaultFactories(): bool
     {
-        if (in_array(static::class, [BelongsToMany::class, MorphToMany::class], true)) {
+        if (in_array(static::class, self::BUILT_IN_PIVOT_RELATIONS, true)) {
             return true;
         }
 
         // A custom relation that reads pivot keys directly can still build its own pivots.
         return (new ReflectionMethod($this, 'newExistingPivot'))->class === BelongsToMany::class
-            && in_array((new ReflectionMethod($this, 'newPivot'))->class, [BelongsToMany::class, MorphToMany::class], true);
+            && in_array((new ReflectionMethod($this, 'newPivot'))->class, self::BUILT_IN_PIVOT_RELATIONS, true);
     }
 
     /**
@@ -696,7 +709,7 @@ trait InteractsWithPivotTable
      */
     protected function canReadPivotKeysDirectly(): bool
     {
-        return in_array(static::class, [BelongsToMany::class, MorphToMany::class], true);
+        return in_array(static::class, self::BUILT_IN_PIVOT_RELATIONS, true);
     }
 
     /**

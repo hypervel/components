@@ -954,6 +954,8 @@ Compared with `8d441b2e6` on PHP 8.5.13 with CLI OPcache enabled and JIT off. Th
 
 An earlier prototype with raw hydration alone took 191 µs to hydrate 50 timestamped rows. The version that also reused the first pivot took 139 µs. The ranges overlapped between revisions for both ordinary syncs and those with `using()`. A whole-second match checks the stored timestamp, including its offset, only when the exact key is absent.
 
+Checking the pivot's date format prevents a day-first key from matching the wrong month. Looking up the format and trying it on every unmatched row took 977 → 1,076 µs for 50 whole seconds against stored zero fractions. Built-in relations with default pivots now share the connection format for one sync, and PHP parses standard timestamps directly. Against `1882ba000` with the same settings, that case took 975 → 1,001 µs (951–1,108 / 977–1,021) and 996 → 1,008 µs with the worktrees swapped. A custom `Y/m/d H:i:s.u` format took 681 → 670 µs via `using()` and 601 → 585 µs via a custom relation. All ranges overlapped and peak heap was unchanged.
+
 ## Instance-dependent casts
 
 A custom `getCasts()` can require data that only exists on a loaded model. The class plan starts from declared defaults and checks the live casts before reuse. An empty starting set made alternating between the defaults and one override rebuild the plan on each row (1.31 → 3.51 µs per pair). Assuming every UUID was a primary key had the same cost for a secondary UUID (1.37 → 3.66 µs). Asking the live model whether its key increments avoids both misses.
