@@ -86,7 +86,7 @@ class ShowCommand extends Command
             if ($teamsEnabled) {
                 $teams = $roles->groupBy($teamKey)->map(
                     fn ($group, $id) => new TableCell('Team ID: ' . ($id === null || $id === '' ? 'NULL' : $id), ['colspan' => $group->count()])
-                );
+                )->values();
             }
 
             $roleHeaders = $roles->keys()->map(function ($val) {
