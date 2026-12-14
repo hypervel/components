@@ -1150,3 +1150,50 @@ These temporary cases convert 100 models without timestamps. The last eight case
 | 20 missing fields | 102.37 | 96.33 | 101.03–107.15 / 94.97–96.84 |
 
 Skipping writes when a value already has the declared type lets PHP share the stored row. Peak heap fell from 136,856 to 3,256 bytes for 31 columns and for each set of 20 correctly typed values. When all 20 values needed conversion, peak heap stayed the same and the timing ranges overlapped.
+
+## Many-to-many hydration and model writes
+
+Each relation remembers the last row's ordered column names and which belong to the pivot. Matching rows can share the extracted names. When the pivot factory adds defaults or changes the order, copies still merge those attributes. Skipping the merge without sharing column names used about 21 KB more at peak for 100 timestamped pivots.
+
+PHP allocates a table when unsetting a key on an empty array property. Leaving empty cast caches alone saved 224 bytes per related model and 112 bytes on ordinary writes. Checking every key separately slowed three unsets by 5% with both caches populated.
+
+Compared with `edb9ea247` on PHP 8.5.13, CLI OPcache on, JIT off. Medians in µs over seven alternating pairs of fresh processes, five for HTTP, with three 40 ms samples per process. The heap column gives the change in peak bytes per call.
+
+The hydration cases include copying fresh models on a warm relation. Temporary cases also varied the pivot type and reversed the column order with two extra pivot fields on alternate rows. The write and unset probes each start with a clone. The SQLite queries build fresh relations with the Swoole SQLite hook off. Wide rows add 40 related columns. The bookmarks request returns 50 chirps with timestamped pivots.
+
+| Scenario | Before | After | Ranges before / after | Peak heap change |
+| --- | ---: | ---: | --- | ---: |
+| `hydrate-pivots-2` | 6.81 | 6.06 | 6.71–7.06 / 5.92–6.41 | -1,192 |
+| `hydrate-pivots-100` | 246.78 | 190.59 | 242.32–260.05 / 188.54–198.21 | -23,144 |
+| `hydrate-pivots-wide-100` | 353.81 | 253.61 | 351.36–382.66 / 252.41–267.73 | -23,080 |
+| `model-new-filled` | 1.41 | 1.34 | 1.39–1.42 / 1.31–1.49 | -112 |
+| `model-new-filled-casts` | 5.06 | 4.85 | 4.95–5.19 / 4.82–5.08 | -112 |
+| `model-new-filled-customized` | 5.62 | 5.54 | 5.50–5.97 / 5.31–5.91 | -112 |
+| `save-update-casts` | 40.06 | 40.40 | 39.71–43.75 / 39.24–40.98 | -112 |
+| Alias three pivot columns | 1.78 | 0.80 | 1.70–1.88 / 0.79–0.90 | -224 |
+| Alias six morph pivot columns | 2.63 | 1.49 | 2.60–2.85 / 1.46–1.50 | -224 |
+| Move five pivot columns off 100 models | 144.58 | 108.81 | 143.15–157.89 / 107.54–112.02 | -280 |
+| Move five pivot columns off 100 wide models | 247.48 | 166.23 | 245.85–262.22 / 164.69–169.07 | +840 |
+| Hydrate 100 morph pivots | 293.12 | 235.70 | 290.51–313.19 / 233.13–244.01 | -23,304 |
+| Hydrate 100 custom pivots | 548.71 | 508.84 | 541.57–574.27 / 494.29–623.15 | -44,056 |
+| Alternating columns, timestamped pivots | 359.17 | 355.86 | 356.78–380.00 / 353.59–431.95 | -12,072 |
+| Alternating columns, morph pivots | 402.59 | 399.94 | 394.76–452.46 / 396.38–416.57 | -22,704 |
+| Alternating columns, custom pivots | 584.24 | 593.42 | 573.40–637.49 / 581.75–609.85 | -22,712 |
+| Unset three fields with empty caches | 0.66 | 0.46 | 0.65–0.69 / 0.46–0.50 | -280 |
+| Unset three fields with both caches populated | 0.73 | 0.72 | 0.71–0.78 / 0.72–0.74 | 0 |
+| Set two fields with empty caches | 0.78 | 0.70 | 0.76–0.97 / 0.69–0.72 | -112 |
+| Set two fields with both caches populated | 0.81 | 0.84 | 0.80–0.89 / 0.81–0.89 | 0 |
+| Get two rows | 235.85 | 233.47 | 233.16–246.55 / 230.01–250.03 | -288 |
+| Get 100 rows | 575.44 | 515.79 | 554.26–603.62 / 502.82–540.59 | -22,240 |
+| Get 100 rows with timestamps | 664.26 | 599.49 | 650.52–707.74 / 593.80–661.84 | -22,336 |
+| Get 100 wide rows with timestamps | 1944.53 | 1892.35 | 1879.92–2031.19 / 1802.04–1909.37 | -21,152 |
+| Get 100 rows with morph pivots | 735.24 | 678.03 | 717.49–781.54 / 659.28–716.55 | -22,320 |
+| Eager load two rows | 221.52 | 217.66 | 220.34–224.90 / 213.36–233.63 | -184 |
+| Eager load 100 rows with timestamps | 780.59 | 745.43 | 764.39–871.48 / 696.45–774.56 | -21,744 |
+| Eager load 100 wide rows with timestamps | 1374.03 | 1295.90 | 1339.02–1435.15 / 1229.47–1392.74 | -20,624 |
+| Eager load 100 rows with custom pivots | 1081.05 | 1090.83 | 1063.57–1148.25 / 1015.44–1132.95 | -43,128 |
+| HTTP, 50 bookmarks | 823.70 | 793.44 | 820.21–839.73 / 784.37–798.40 | -11,200 |
+| `request-chirp` | 372.50 | 370.55 | 368.01–379.65 / 366.52–451.39 | 0 |
+| `request-chirps-page` | 723.06 | 703.95 | 710.93–770.55 / 700.14–720.51 | 0 |
+
+Extracting fields in isolation keeps an extra list of column names for wide rows. Peak heap fell for the full hydration and query cases. The bookmarks request improved by 3.7%. Both regular chirps request ranges overlapped.

@@ -8,7 +8,6 @@ use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Support\Arr;
-use Hypervel\Support\Collection;
 
 use function array_replace;
 
@@ -160,19 +159,16 @@ class MorphToMany extends BelongsToMany
      *
      * "pivot_" is prefixed at each column for easy removal later.
      *
-     * @return array<int, string>
+     * @return array<array-key, string>
      */
     protected function aliasedPivotColumns(): array
     {
-        return (new Collection([
+        return $this->aliasPivotColumns([
             $this->foreignPivotKey,
             $this->relatedPivotKey,
             $this->morphType,
             ...$this->pivotColumns,
-        ]))
-            ->map(fn ($column) => $this->qualifyPivotColumn($column) . ' as pivot_' . $column)
-            ->unique()
-            ->all();
+        ]);
     }
 
     /**

@@ -2059,7 +2059,10 @@ trait HasAttributes
 
                 $this->attributes[$key] = $value;
 
-                unset($this->attributeCastCache[$key], $this->attributeCastStoredValues[$key]);
+                // Avoid allocating two empty tables just to unset a key, as in offsetUnset().
+                if ($this->attributeCastCache !== []) {
+                    unset($this->attributeCastCache[$key], $this->attributeCastStoredValues[$key]);
+                }
 
                 return $this;
             }
@@ -2119,7 +2122,9 @@ trait HasAttributes
 
         $this->attributes[$key] = $value;
 
-        unset($this->attributeCastCache[$key], $this->attributeCastStoredValues[$key]);
+        if ($this->attributeCastCache !== []) {
+            unset($this->attributeCastCache[$key], $this->attributeCastStoredValues[$key]);
+        }
 
         return $this;
     }

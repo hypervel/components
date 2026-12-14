@@ -103,6 +103,12 @@ class BelongsToMany extends Relation
      */
     protected array $pivotColumns = [];
 
+    /** @var null|list<array-key> */
+    private ?array $pivotSourceColumns = null;
+
+    /** @var array<string, string> */
+    private array $pivotAliases = [];
+
     /**
      * The pivot table restrictions in their original order.
      *
@@ -1098,7 +1104,7 @@ class BelongsToMany extends Relation
      * Get the select columns for the relation query.
      *
      * @param array<int, Expression|string> $columns
-     * @return array<int, Expression|string>
+     * @return array<array-key, Expression|string>
      */
     protected function shouldSelect(array $columns = ['*']): array
     {
@@ -1114,18 +1120,32 @@ class BelongsToMany extends Relation
      *
      * "pivot_" is prefixed at each column for easy removal later.
      *
-     * @return array<int, string>
+     * @return array<array-key, string>
      */
     protected function aliasedPivotColumns(): array
     {
-        return (new BaseCollection([
+        return $this->aliasPivotColumns([
             $this->foreignPivotKey,
             $this->relatedPivotKey,
             ...$this->pivotColumns,
-        ]))
-            ->map(fn ($column) => $this->qualifyPivotColumn($column) . ' as pivot_' . $column)
-            ->unique()
-            ->all();
+        ]);
+    }
+
+    /**
+     * Qualify the pivot columns and alias them for hydration.
+     *
+     * @param array<array-key, string> $columns
+     * @return array<array-key, string>
+     */
+    protected function aliasPivotColumns(array $columns): array
+    {
+        $aliases = [];
+
+        foreach ($columns as $key => $column) {
+            $aliases[$key] = $this->qualifyPivotColumn($column) . ' as pivot_' . $column;
+        }
+
+        return array_unique($aliases);
     }
 
     /**
@@ -1391,14 +1411,21 @@ class BelongsToMany extends Relation
             // Unlike Laravel, the rows of one result that name the same columns share the first row's pivot:
             // a copy of it with the row's own values is what building another one would produce.
             if ($prototype !== null && array_keys($attributes) === $prototypeKeys) {
-                $pivot = (clone $prototype)->setRawAttributes(array_replace($prototypeAttributes, $attributes), true);
+                if ($prototypeAttributes !== null) {
+                    $attributes = array_replace($prototypeAttributes, $attributes);
+                }
+
+                $pivot = (clone $prototype)->setRawAttributes($attributes, true);
             } else {
                 $pivot = $this->newExistingPivot($attributes);
             }
 
             if ($canCopyPivot && $prototype === null) {
                 $prototype = clone $pivot;
-                $prototypeAttributes = $pivot->getAttributes();
+
+                // Only merge when the factory supplied extra values or changed the column order.
+                $defaults = $pivot->getAttributes();
+                $prototypeAttributes = $defaults === $attributes ? null : $defaults;
                 $prototypeKeys = array_keys($attributes);
             }
 
@@ -1412,21 +1439,32 @@ class BelongsToMany extends Relation
      * Get the pivot attributes from a model.
      *
      * @param TRelatedModel $model
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     protected function migratePivotAttributes(Model $model): array
     {
+        $row = $model->getAttributes();
+        $columns = array_keys($row);
+
+        // A retrieved listener can change the selected columns or their order between rows.
+        if ($columns !== $this->pivotSourceColumns) {
+            $aliases = [];
+
+            foreach ($columns as $column) {
+                if (is_string($column) && str_starts_with($column, 'pivot_')) {
+                    $aliases[$column] = substr($column, 6);
+                }
+            }
+
+            $this->pivotSourceColumns = $columns;
+            $this->pivotAliases = $aliases;
+        }
+
         $values = [];
 
-        foreach ($model->getAttributes() as $key => $value) {
-            // To get the pivots attributes we will just take any of the attributes which
-            // begin with "pivot_" and add those to this arrays, as well as unsetting
-            // them from the parent's models since they exist in a different table.
-            if (is_string($key) && str_starts_with($key, 'pivot_')) {
-                $values[substr($key, 6)] = $value;
-
-                unset($model->{$key});
-            }
+        foreach ($this->pivotAliases as $key => $name) {
+            $values[$name] = $row[$key];
+            unset($model->{$key});
         }
 
         return $values;

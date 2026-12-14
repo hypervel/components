@@ -6,6 +6,7 @@ declare(strict_types=1);
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
+use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Pool\PoolManager;
@@ -126,6 +127,40 @@ try {
                 $query->hydrate($rows);
             }
         };
+    };
+
+    // Pivot hydration removes columns from the related models, so each pass needs fresh copies.
+    $hydratePivots = static fn (int $count, int $extraColumns = 0): Closure => static function (int $operations) use (&$fixtures, $count, $extraColumns): void {
+        $key = "hydrate-pivots-{$count}-{$extraColumns}";
+
+        if (! isset($fixtures[$key])) {
+            $relation = (new Author)->belongsToMany(Chirp::class, 'bookmarks', relation: 'bookmarks')->withTimestamps();
+            $extra = [];
+
+            for ($column = 0; $column < $extraColumns; ++$column) {
+                $extra["field_{$column}"] = 'text';
+            }
+
+            $fixtures[$key] = [
+                Closure::bind(fn (array $models) => $this->hydratePivotRelation($models), $relation, BelongsToMany::class),
+                Chirp::hydrate(array_map(static fn (int $id): array => ['id' => $id, 'text' => "Chirp {$id}"] + $extra + [
+                    'pivot_author_id' => 1, 'pivot_chirp_id' => $id,
+                    'pivot_created_at' => '2026-01-01 00:00:00', 'pivot_updated_at' => '2026-01-01 00:00:00',
+                ], range(1, $count)))->all(),
+            ];
+        }
+
+        [$hydrate, $chirps] = $fixtures[$key];
+
+        for ($index = 0; $index < $operations; ++$index) {
+            $models = [];
+
+            foreach ($chirps as $chirp) {
+                $models[] = clone $chirp;
+            }
+
+            $hydrate($models);
+        }
     };
 
     ObservedChirp::retrieved(static function (ObservedChirp $chirp): void {
@@ -281,6 +316,9 @@ try {
         'hydrate-1000' => $hydrate(Chirp::class, 1000),
         'hydrate-defaults-15' => $hydrate(DefaultedChirp::class, 15),
         'hydrate-listener-100' => $hydrate(ObservedChirp::class, 100),
+        'hydrate-pivots-2' => $hydratePivots(2),
+        'hydrate-pivots-100' => $hydratePivots(100),
+        'hydrate-pivots-wide-100' => $hydratePivots(100, 40),
         'relation-keys-15' => $relationKeys('id', 15),
         'relation-keys-100' => $relationKeys('id', 100),
         'relation-keys-1000' => $relationKeys('id', 1000),

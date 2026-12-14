@@ -24,6 +24,7 @@ The script creates a temporary SQLite database with 10 authors and 200 chirps, t
 | `hydrate-1`, `hydrate-2`, `hydrate-15`, `hydrate-100`, `hydrate-1000` | `hydrate()` on one query builder for that many rows; one row is built on its own, as `find()` does |
 | `hydrate-defaults-15` | Hydrate 15 rows when the model's own `defaults()` requires checking all properties on every query |
 | `hydrate-listener-100` | Hydrate 100 rows for a model with a `retrieved` listener |
+| `hydrate-pivots-2`, `hydrate-pivots-100`, `hydrate-pivots-wide-100` | Copy the related models and hydrate timestamped pivots on a warm relation. The wide rows include 40 extra columns. Querying and serialization are excluded |
 | `relation-keys-15` to `relation-keys-10000` | The keys a `hasMany` eager load gathers from that many parents, each with its own integer key |
 | `relation-keys-string-15` to `relation-keys-string-10000` | The same with string keys |
 | `belongs-to-keys-15` to `belongs-to-keys-1000` | The foreign keys a `belongsTo` eager load gathers from that many children of ten parents, as a page of chirps gives |

@@ -3815,14 +3815,20 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function offsetUnset($offset): void
     {
-        unset(
-            $this->attributes[$offset],
-            $this->relations[$offset],
-            $this->attributeCastCache[$offset],
-            $this->attributeCastStoredValues[$offset],
-            $this->classCastCache[$offset],
-            $this->classCastStoredValues[$offset]
-        );
+        unset($this->attributes[$offset]);
+
+        // Unsetting a key on an empty array allocates a table. Each cast cache owns its stored values.
+        if ($this->relations !== []) {
+            unset($this->relations[$offset]);
+        }
+
+        if ($this->attributeCastCache !== []) {
+            unset($this->attributeCastCache[$offset], $this->attributeCastStoredValues[$offset]);
+        }
+
+        if ($this->classCastCache !== []) {
+            unset($this->classCastCache[$offset], $this->classCastStoredValues[$offset]);
+        }
     }
 
     /**

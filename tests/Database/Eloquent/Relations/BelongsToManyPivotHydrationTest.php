@@ -14,6 +14,7 @@ use Hypervel\Database\Eloquent\Relations\MorphPivot;
 use Hypervel\Database\Eloquent\Relations\MorphToMany;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Query\Expression;
+use Hypervel\Events\Dispatcher;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tests\Database\Concerns\InteractsWithInMemoryConnection;
 use Hypervel\Tests\TestCase;
@@ -81,6 +82,31 @@ class BelongsToManyPivotHydrationTest extends TestCase
         $this->assertSame(['position' => 11], $first->pivot->getDirty());
         $this->assertFalse($second->pivot->isDirty());
         $this->assertNull($second->pivot->position);
+    }
+
+    public function testPivotDefaultsAndOriginalsSurviveChangesToTheSelectedColumns(): void
+    {
+        Model::resolveConnection()->table('post_tag')->update(['note' => 'shared']);
+        Model::setEventDispatcher(new Dispatcher);
+        Tag::retrieved(static function (Tag $tag): void {
+            if ($tag->id === 3) {
+                $tag->setRawAttributes(['pivot_0' => 'extra', 'pivot_tag_id' => 3] + $tag->getAttributes());
+            }
+        });
+
+        $tags = Post::find(1)->belongsToMany(Tag::class, relation: 'tags')
+            ->withPivotValue('note', 'shared')->withPivot('position')->orderBy('tags.id')->get();
+
+        $second = ['note' => 'shared', 'post_id' => 1, 'tag_id' => 2, 'position' => null];
+        $third = ['note' => 'shared', 0 => 'extra', 'tag_id' => 3, 'post_id' => 1, 'position' => 30];
+        $this->assertSame($second, $tags[1]->pivot->getAttributes());
+        $this->assertSame($second, $tags[1]->pivot->getRawOriginal());
+        $this->assertSame($third, $tags[2]->pivot->getAttributes());
+        $this->assertSame($third, $tags[2]->pivot->getRawOriginal());
+        $this->assertSame(['id' => 3, 'name' => 'third'], $tags[2]->getAttributes());
+        $this->assertSame([
+            'id' => 3, 'name' => 'third', 'pivot_post_id' => 1, 'pivot_tag_id' => 3, 'pivot_position' => 30,
+        ], $tags[2]->getRawOriginal());
     }
 
     public function testEagerLoadedModelsGetThePivotOfTheirOwnParent(): void
