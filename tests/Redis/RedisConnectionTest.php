@@ -14,6 +14,8 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\ConnectionPool\ConnectionPool;
 use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Log\StdoutLoggerInterface;
+use Hypervel\Engine\Channel;
+use Hypervel\Engine\Coroutine;
 use Hypervel\Events\Dispatcher;
 use Hypervel\Redis\Exceptions\InvalidRedisOptionException;
 use Hypervel\Redis\Exceptions\LuaScriptException;
@@ -41,6 +43,7 @@ use RedisException;
 use ReflectionProperty;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
+use Swoole\Event;
 use Symfony\Component\Process\Process;
 use Throwable;
 use TypeError;
@@ -51,6 +54,7 @@ use function constant;
 use function count;
 use function defined;
 use function fgets;
+use function fread;
 use function fwrite;
 use function hrtime;
 use function realpath;
@@ -62,6 +66,7 @@ use function strlen;
 use function strtolower;
 use function strtoupper;
 use function substr;
+use function swoole_last_error;
 
 class RedisConnectionTest extends TestCase
 {
@@ -3385,8 +3390,7 @@ class RedisConnectionTest extends TestCase
         $pool = $this->getMockedPool();
         $redis = Double::for(Redis::class)->strict();
         $redis->expects('setOption')
-            ->with(Redis::OPT_SERIALIZER, Redis::SERIALIZER_PHP)
-            ->returns(true);
+            ->with(Redis::OPT_SERIALIZER, Redis::SERIALIZER_PHP);
 
         $this->expectDefaultConnectionOptions($redis);
 
@@ -3412,8 +3416,7 @@ class RedisConnectionTest extends TestCase
         $pool = $this->getMockedPool();
         $redis = Double::for(Redis::class)->strict();
         $redis->expects('setOption')
-            ->with(Redis::OPT_PREFIX, 'myapp:')
-            ->returns(true);
+            ->with(Redis::OPT_PREFIX, 'myapp:');
 
         $this->expectDefaultConnectionOptions($redis);
 
@@ -3501,20 +3504,15 @@ class RedisConnectionTest extends TestCase
         $pool = $this->getMockedPool();
         $redis = Double::for(Redis::class)->strict();
         $redis->expects('setOption')
-            ->with(Redis::OPT_READ_TIMEOUT, 5.0)
-            ->returns(true);
+            ->with(Redis::OPT_READ_TIMEOUT, 5.0);
         $redis->expects('setOption')
-            ->with(Redis::OPT_MAX_RETRIES, 4)
-            ->returns(true);
+            ->with(Redis::OPT_MAX_RETRIES, 4);
         $redis->expects('setOption')
-            ->with(Redis::OPT_BACKOFF_ALGORITHM, Redis::BACKOFF_ALGORITHM_CONSTANT)
-            ->returns(true);
+            ->with(Redis::OPT_BACKOFF_ALGORITHM, Redis::BACKOFF_ALGORITHM_CONSTANT);
         $redis->expects('setOption')
-            ->with(Redis::OPT_BACKOFF_BASE, 200)
-            ->returns(true);
+            ->with(Redis::OPT_BACKOFF_BASE, 200);
         $redis->expects('setOption')
-            ->with(Redis::OPT_BACKOFF_CAP, 2000)
-            ->returns(true);
+            ->with(Redis::OPT_BACKOFF_CAP, 2000);
 
         new class($this->getContainer(), $pool, $this->standaloneConfig(['read_timeout' => 5.0, 'max_retries' => 4, 'backoff_algorithm' => 'constant', 'backoff_base' => 200, 'backoff_cap' => 2000]), $redis) extends PhpRedisConnection {
             public function __construct(
@@ -3561,8 +3559,7 @@ class RedisConnectionTest extends TestCase
         $pool = $this->getMockedPool();
         $redis = Double::for(Redis::class)->strict();
         $redis->expects('setOption')
-            ->with(Redis::OPT_BACKOFF_ALGORITHM, Redis::BACKOFF_ALGORITHM_DEFAULT)
-            ->returns(true);
+            ->with(Redis::OPT_BACKOFF_ALGORITHM, Redis::BACKOFF_ALGORITHM_DEFAULT);
 
         $redis->allows('setOption')->with(Argument::not(Redis::OPT_BACKOFF_ALGORITHM), Argument::any())->returns(true);
 
@@ -3738,35 +3735,6 @@ class RedisConnectionTest extends TestCase
         };
     }
 
-    #[TestWith([['options' => ['serializer' => 9999]], Redis::OPT_SERIALIZER, 9999, 'serializer'], 'named option')]
-    #[TestWith([['options' => [Redis::OPT_SERIALIZER => 9999]], Redis::OPT_SERIALIZER, 9999, Redis::OPT_SERIALIZER], 'native option')]
-    public function testReconnectRejectsAndClosesWhenSetOptionReturnsFalse(
-        array $config,
-        int $option,
-        mixed $value,
-        int|string $expectedOptionName,
-    ): void {
-        $redis = Double::for(Redis::class)->strict();
-        $this->expectDefaultConnectionOptions($redis);
-        $redis->expects('setOption')->with($option, $value)->returns(false);
-        $redis->expects('auth')->never();
-        $redis->expects('select')->never();
-        $redis->expects('close')->returns(true);
-
-        try {
-            $this->createPhpRedisConnectionWithFactory(
-                $this->standaloneConfig($config + ['password' => 'secret', 'database' => 2]),
-                static fn (): Redis => $redis,
-            );
-            $this->fail('Expected InvalidRedisOptionException when setOption returns false.');
-        } catch (InvalidRedisOptionException $exception) {
-            $this->assertSame(
-                "The redis option `{$expectedOptionName}` could not be applied.",
-                $exception->getMessage(),
-            );
-        }
-    }
-
     public function testReconnectSetsNumericOptions(): void
     {
         $pool = $this->getMockedPool();
@@ -3774,8 +3742,7 @@ class RedisConnectionTest extends TestCase
 
         // Numeric keys bypass the match statement and pass directly
         $redis->expects('setOption')
-            ->with(Redis::OPT_SERIALIZER, Redis::SERIALIZER_JSON)
-            ->returns(true);
+            ->with(Redis::OPT_SERIALIZER, Redis::SERIALIZER_JSON);
 
         $this->expectDefaultConnectionOptions($redis);
 
@@ -3890,6 +3857,75 @@ class RedisConnectionTest extends TestCase
             $this->assertSame('Closing the Redis connection was canceled.', $exception->getMessage());
             $this->assertSame($closeFailure, $exception->getPrevious());
         }
+    }
+
+    public function testReconnectSkipsRetryAndCloseOnNonThrowingSelectCancellationAfterHandledCancel(): void
+    {
+        $server = new RespServer;
+        $releaseServer = new Channel(1);
+        $coroutine = Coroutine::id();
+        $cancellationRequested = false;
+        $server->start(function ($client) use ($coroutine, $releaseServer, &$cancellationRequested): void {
+            $command = fread($client, 4096);
+
+            $this->assertIsString($command);
+            $this->assertStringContainsString('SELECT', $command);
+            $cancellationRequested = Coroutine::cancelById($coroutine, throwException: false);
+            $releaseServer->pop(2.0);
+        });
+
+        [$host, $port] = $server->hostAndPort();
+        $client = new class extends Redis {
+            public int $closeCalls = 0;
+
+            /**
+             * Record explicit close calls.
+             */
+            public function close(): bool
+            {
+                ++$this->closeCalls;
+
+                return parent::close();
+            }
+        };
+        $connectAttempts = 0;
+
+        try {
+            $this->assertTrue($client->connect($host, $port, 1.0, null, 0, 5.0));
+
+            Event::defer(static fn () => Coroutine::cancelById($coroutine, throwException: false));
+
+            $this->assertFalse((new Channel(1))->pop(1.0));
+            $this->assertTrue(Coroutine::isCanceled());
+
+            try {
+                $this->createPhpRedisConnectionWithFactory(
+                    $this->standaloneConfig(['database' => 1, 'max_retries' => 0]),
+                    static function () use ($client, &$connectAttempts): Redis {
+                        ++$connectAttempts;
+
+                        return $client;
+                    },
+                );
+                $this->fail('Expected non-throwing SELECT cancellation to throw RedisException.');
+            } catch (RedisException $exception) {
+                $this->assertStringContainsString('read error on connection', $exception->getMessage());
+                $this->assertTrue(Coroutine::isCanceled());
+                $this->assertSame(0, swoole_last_error());
+                $this->assertSame(1, $connectAttempts);
+                $this->assertSame(0, $client->closeCalls);
+            }
+        } finally {
+            $releaseServer->push(true);
+
+            try {
+                $client->close();
+            } finally {
+                $server->wait();
+            }
+        }
+
+        $this->assertTrue($cancellationRequested);
     }
 
     public function testReconnectDoesNotAuthenticateWhenAuthEmpty(): void

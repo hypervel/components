@@ -55,10 +55,6 @@ class PhpRedisConnection extends RedisConnection
                 ? $this->connection->getDBNum()
                 : ($this->database ?? $this->config['database']);
 
-            // A non-throwing cancel during setup I/O can clear the socket error while a
-            // previously handled cancellation may already have set the coroutine flag.
-            $wasCanceled = EngineCoroutine::isCanceled();
-
             try {
                 $redis = $this->connectClient($database);
             } catch (Throwable $exception) {
@@ -69,8 +65,10 @@ class PhpRedisConnection extends RedisConnection
                     throw $cancellation;
                 }
 
+                // A non-throwing cancel during setup I/O can clear the socket error while marking
+                // the coroutine canceled.
                 if (Coroutine::causedByCancellation($exception)
-                    || (! $wasCanceled && EngineCoroutine::isCanceled())
+                    || EngineCoroutine::isCanceled()
                     || ! $this->causedByLostConnection($exception)
                 ) {
                     throw $exception;
@@ -136,7 +134,6 @@ class PhpRedisConnection extends RedisConnection
      */
     protected function connectClient(int $database): Redis
     {
-        $wasCanceled = EngineCoroutine::isCanceled();
         swoole_clear_error();
 
         $sentinel = $this->config['sentinel']['enabled'] ?? false;
@@ -179,10 +176,7 @@ class PhpRedisConnection extends RedisConnection
         } catch (Throwable $exception) {
             // Native close must not start while cancellation is unwinding, and must not clear
             // the socket error before reconnect() classifies a native phpredis cancellation.
-            if (! Coroutine::causedByCancellation($exception)
-                && RedisCancellation::cancellationFrom($exception, 'Connecting to Redis was canceled.') === null
-                && ($wasCanceled || ! EngineCoroutine::isCanceled())
-            ) {
+            if (! Coroutine::causedByCancellation($exception) && ! EngineCoroutine::isCanceled()) {
                 $this->closeClient($redis);
             }
 

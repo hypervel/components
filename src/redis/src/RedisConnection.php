@@ -589,23 +589,21 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
         $options = $this->configuredPhpRedisOptions();
 
         foreach ($options as $name => $value) {
-            $optionName = $name;
-
             if (is_string($name)) {
-                $optionName = strtolower($name);
+                $name = strtolower($name);
 
-                if ($optionName === 'pack_ignore_numbers'
+                if ($name === 'pack_ignore_numbers'
                     && ! defined(Redis::class . '::OPT_PACK_IGNORE_NUMBERS')) {
                     throw new InvalidRedisOptionException(
                         'The redis option `pack_ignore_numbers` requires PhpRedis 6.2 or later.'
                     );
                 }
 
-                if ($optionName === 'backoff_algorithm') {
+                if ($name === 'backoff_algorithm') {
                     $value = $this->parseBackoffAlgorithm($value);
                 }
 
-                $name = $this->phpRedisOption($optionName);
+                $name = $this->phpRedisOption($name);
             }
 
             // PhpRedis does not apply TCP keepalive to Cluster node connections, so only a
@@ -620,11 +618,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
                 );
             }
 
-            if (! $redis->setOption($name, $value)) {
-                throw new InvalidRedisOptionException(
-                    sprintf('The redis option `%s` could not be applied.', (string) $optionName)
-                );
-            }
+            $redis->setOption($name, $value);
         }
     }
 
