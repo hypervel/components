@@ -10,7 +10,6 @@ use Hypervel\Context\RequestContext;
 use Hypervel\Foundation\Routing\PrecognitionControllerDispatcher;
 use Hypervel\Routing\Contracts\ControllerDispatcher as ControllerDispatcherContract;
 use ReflectionClass;
-use ReflectionParameter;
 
 use function array_values;
 use function method_exists;
@@ -21,12 +20,12 @@ class ControllerDispatcher implements ControllerDispatcherContract
     use ResolvesRouteDependencies;
 
     /**
-     * Cached ReflectionParameter arrays keyed by "class::method".
+     * Action parameters keyed by "class::method".
      *
      * Persists for the worker lifetime — controller method signatures never
      * change at runtime. Bounded by the number of unique controller actions.
      *
-     * @var array<string, array<int, ReflectionParameter>>
+     * @var array<string, RouteActionParameters>
      */
     protected static array $reflectionCache = [];
 
@@ -100,11 +99,17 @@ class ControllerDispatcher implements ControllerDispatcherContract
         }
 
         $key = $instance::class . '::' . $method;
-        $reflectedParameters = static::$reflectionCache[$key] ?? self::cacheActionParameters($instance::class, $method);
+        $action = static::$reflectionCache[$key] ?? self::cacheActionParameters($instance::class, $method);
 
-        return $reflectedParameters === null
-            ? $parameters
-            : $this->resolveMethodDependencies($parameters, $reflectedParameters);
+        if ($action === null) {
+            return $parameters;
+        }
+
+        if (static::class !== self::class) {
+            return $this->resolveMethodDependencies($parameters, $action->parameters);
+        }
+
+        return $action->dependencies === [] ? $parameters : $this->resolveDependencies($parameters, $action->dependencies);
     }
 
     /**
@@ -122,10 +127,8 @@ class ControllerDispatcher implements ControllerDispatcherContract
 
     /**
      * Cache declared actions without retaining dynamic method names.
-     *
-     * @return null|array<int, ReflectionParameter>
      */
-    private static function cacheActionParameters(string $class, string $method): ?array
+    private static function cacheActionParameters(string $class, string $method): ?RouteActionParameters
     {
         $action = RouteSignatureParameters::resolveActionMethod(new ReflectionClass($class), $method);
 
@@ -133,7 +136,7 @@ class ControllerDispatcher implements ControllerDispatcherContract
             return null;
         }
 
-        return static::$reflectionCache[$class . '::' . $method] = $action->getParameters();
+        return static::$reflectionCache[$class . '::' . $method] = new RouteActionParameters($action->getParameters());
     }
 
     /**

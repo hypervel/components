@@ -12,7 +12,6 @@ use Hypervel\Foundation\Routing\PrecognitionCallableDispatcher;
 use Hypervel\Routing\Contracts\CallableDispatcher as CallableDispatcherContract;
 use ReflectionFunction;
 use ReflectionMethod;
-use ReflectionParameter;
 use WeakMap;
 
 use function array_values;
@@ -23,13 +22,13 @@ class CallableDispatcher implements CallableDispatcherContract
     use ResolvesRouteDependencies;
 
     /**
-     * Cached ReflectionParameter arrays keyed by callable object.
+     * Action parameters keyed by callable object.
      *
      * WeakMap ensures cached reflection metadata disappears when the callable
      * itself is no longer referenced, so later objects cannot inherit stale
      * parameter lists via recycled object IDs.
      *
-     * @var null|WeakMap<object, array<int, ReflectionParameter>>
+     * @var null|WeakMap<object, RouteActionParameters>
      */
     protected static ?WeakMap $reflectionCache = null;
 
@@ -80,21 +79,26 @@ class CallableDispatcher implements CallableDispatcherContract
      */
     protected function resolveParameters(Route $route, callable $callable): array
     {
-        if (is_object($callable)) {
-            $reflectionCache = static::$reflectionCache ??= new WeakMap;
-
-            if (! isset($reflectionCache[$callable])) {
-                $reflectionCache[$callable] = $callable instanceof Closure
-                    ? (new ReflectionFunction($callable))->getParameters()
-                    : (new ReflectionMethod($callable, '__invoke'))->getParameters();
-            }
-
-            $reflectedParameters = $reflectionCache[$callable];
-        } else {
+        if (! is_object($callable)) {
             $reflectedParameters = (new ReflectionFunction($callable(...)))->getParameters();
+
+            return $this->resolveMethodDependencies($route->parametersWithoutNulls(), $reflectedParameters);
         }
 
-        return $this->resolveMethodDependencies($route->parametersWithoutNulls(), $reflectedParameters);
+        $reflectionCache = static::$reflectionCache ??= new WeakMap;
+        $action = $reflectionCache[$callable] ??= new RouteActionParameters(
+            $callable instanceof Closure
+                ? (new ReflectionFunction($callable))->getParameters()
+                : (new ReflectionMethod($callable, '__invoke'))->getParameters()
+        );
+
+        $parameters = $route->parametersWithoutNulls();
+
+        if (static::class !== self::class) {
+            return $this->resolveMethodDependencies($parameters, $action->parameters);
+        }
+
+        return $action->dependencies === [] ? $parameters : $this->resolveDependencies($parameters, $action->dependencies);
     }
 
     /**

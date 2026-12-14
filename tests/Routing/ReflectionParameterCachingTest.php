@@ -15,6 +15,7 @@ use Hypervel\Routing\Contracts\CallableDispatcher as CallableDispatcherContract;
 use Hypervel\Routing\Contracts\ControllerDispatcher as ControllerDispatcherContract;
 use Hypervel\Routing\Controller;
 use Hypervel\Routing\ControllerDispatcher;
+use Hypervel\Routing\RouteActionParameters;
 use Hypervel\Routing\Router;
 use Hypervel\Tests\Routing\RoutingTestCase;
 use ReflectionFunction;
@@ -23,7 +24,8 @@ use ReflectionProperty;
 use WeakMap;
 
 use function array_map;
-use function spl_object_id;
+use function spl_autoload_register;
+use function spl_autoload_unregister;
 
 class ReflectionParameterCachingTest extends RoutingTestCase
 {
@@ -91,11 +93,11 @@ class ReflectionParameterCachingTest extends RoutingTestCase
 
         $key = ParameterCachingController::class . '::show';
         $this->assertArrayHasKey($key, $cache);
-        $this->assertIsArray($cache[$key]);
-        $this->assertContainsOnlyInstancesOf(ReflectionParameter::class, $cache[$key]);
+        $this->assertInstanceOf(RouteActionParameters::class, $cache[$key]);
+        $this->assertContainsOnlyInstancesOf(ReflectionParameter::class, $cache[$key]->parameters);
     }
 
-    public function testControllerParameterCacheReturnsSameArrayOnRepeatDispatch(): void
+    public function testControllerParameterCacheReusesThePlanOnRepeatDispatch(): void
     {
         $router = $this->getRouter();
         $router->get('foo/{name}', ParameterCachingController::class . '@show');
@@ -118,10 +120,31 @@ class ReflectionParameterCachingTest extends RoutingTestCase
 
         $key = ParameterCachingController::class . '::show';
         $this->assertArrayHasKey($key, $cache);
-        $this->assertIsArray($cache[$key]);
-        $this->assertContainsOnlyInstancesOf(ReflectionParameter::class, $cache[$key]);
-        $this->assertCount(1, $cache[$key]);
-        $this->assertSame('name', $cache[$key][0]->getName());
+        $this->assertInstanceOf(RouteActionParameters::class, $cache[$key]);
+        $this->assertContainsOnlyInstancesOf(ReflectionParameter::class, $cache[$key]->parameters);
+        $this->assertCount(1, $cache[$key]->parameters);
+        $this->assertSame('name', $cache[$key]->parameters[0]->getName());
+        $this->assertSame([], $cache[$key]->dependencies);
+    }
+
+    public function testWarmReflectionDoesNotLoadAttributesOrConstructDefaults(): void
+    {
+        $loaded = [];
+        $loader = static function (string $class) use (&$loaded): void {
+            if ($class === DeferredRouteAttribute::class || $class === DeferredRouteDefault::class) {
+                $loaded[] = $class;
+            }
+        };
+
+        spl_autoload_register($loader, prepend: true);
+
+        try {
+            ControllerDispatcher::warmReflection(ParameterCachingController::class, 'deferred');
+        } finally {
+            spl_autoload_unregister($loader);
+        }
+
+        $this->assertSame([], $loaded);
     }
 
     public function testFlushCacheClearsCallableDispatcherCache(): void
@@ -212,7 +235,6 @@ class ReflectionParameterCachingTest extends RoutingTestCase
         $staleParameters = (new ReflectionFunction($closureWithNoParameters))->getParameters();
         $this->seedCallableDispatcherCacheWithStaleParameters(
             $closureWithNoParameters,
-            $closureNeedingRequest,
             $staleParameters,
         );
 
@@ -248,35 +270,29 @@ class ReflectionParameterCachingTest extends RoutingTestCase
     {
         $cache = (new ReflectionProperty(CallableDispatcher::class, 'reflectionCache'))->getValue();
 
-        if ($cache instanceof WeakMap) {
-            return $cache[$callable] ?? null;
-        }
-
-        return $cache[spl_object_id($callable)] ?? null;
+        return $cache[$callable]->parameters ?? null;
     }
 
     protected function seedCallableDispatcherCacheWithStaleParameters(
         Closure $staleClosure,
-        Closure $targetClosure,
         array $parameters,
     ): void {
         $reflectionProperty = new ReflectionProperty(CallableDispatcher::class, 'reflectionCache');
-        $cache = $reflectionProperty->getValue();
-
-        if ($cache instanceof WeakMap) {
-            $cache[$staleClosure] = $parameters;
-            $reflectionProperty->setValue(null, $cache);
-
-            return;
-        }
-
-        $cache[spl_object_id($targetClosure)] = $parameters;
+        $cache = $reflectionProperty->getValue() ?? new WeakMap;
+        $cache[$staleClosure] = new RouteActionParameters($parameters);
         $reflectionProperty->setValue(null, $cache);
     }
 }
 
 class ParameterCachingController extends Controller
 {
+    /**
+     * Reference types that are unavailable at server boot.
+     */
+    public function deferred(#[DeferredRouteAttribute] string $name, array $options = [new DeferredRouteDefault]): void
+    {
+    }
+
     public function show(string $name): string
     {
         return $name;

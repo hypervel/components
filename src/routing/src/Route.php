@@ -48,7 +48,6 @@ use UnitEnum;
 
 use function array_any;
 use function array_fill_keys;
-use function array_filter;
 use function array_key_exists;
 use function array_keys;
 use function array_last;
@@ -254,6 +253,12 @@ class Route
      * Whether any coroutine may have a controller to clear on its next dispatch.
      */
     private bool $hasLocalController = false;
+
+    private ?int $parameterContextObjectId = null;
+
+    private string $parametersContextKey = '';
+
+    private string $originalParametersContextKey = '';
 
     /**
      * Stable attributes for a controller whose instance middleware must be read on each dispatch.
@@ -584,20 +589,17 @@ class Route
     }
 
     /**
-     * Get this route's coroutine-local parameter context key.
+     * Rebuild the context keys when a route is cloned or restored from the route cache.
      */
-    private function parametersContextKey(): string
+    private function ensureParameterContextKeys(): void
     {
-        // Framework dispatch never reads a route's Context slots after releasing that route.
-        return self::PARAMS_CONTEXT_KEY_PREFIX . spl_object_id($this);
-    }
+        $id = spl_object_id($this);
 
-    /**
-     * Get this route's coroutine-local original-parameter context key.
-     */
-    private function originalParametersContextKey(): string
-    {
-        return self::ORIGINAL_PARAMS_CONTEXT_KEY_PREFIX . spl_object_id($this);
+        if ($this->parameterContextObjectId !== $id) {
+            $this->parameterContextObjectId = $id;
+            $this->parametersContextKey = self::PARAMS_CONTEXT_KEY_PREFIX . $id;
+            $this->originalParametersContextKey = self::ORIGINAL_PARAMS_CONTEXT_KEY_PREFIX . $id;
+        }
     }
 
     /**
@@ -652,17 +654,17 @@ class Route
      */
     private function storeParameters(array $parameters): static
     {
-        $routeId = spl_object_id($this);
+        $this->ensureParameterContextKeys();
 
         // Two dispatches can share a coroutine. Reset only this route's controller
         // when a new dispatch starts, never when another route changes its binding.
         if ($this->hasLocalController) {
-            CoroutineContext::forget(self::CONTROLLER_CONTEXT_KEY_PREFIX . $routeId);
+            CoroutineContext::forget(self::CONTROLLER_CONTEXT_KEY_PREFIX . $this->parameterContextObjectId);
         }
 
         CoroutineContext::setMany([
-            self::PARAMS_CONTEXT_KEY_PREFIX . $routeId => $parameters,
-            self::ORIGINAL_PARAMS_CONTEXT_KEY_PREFIX . $routeId => $parameters,
+            $this->parametersContextKey => $parameters,
+            $this->originalParametersContextKey => $parameters,
         ]);
 
         return $this;
@@ -673,7 +675,9 @@ class Route
      */
     public function hasParameters(): bool
     {
-        return CoroutineContext::has($this->parametersContextKey());
+        $this->ensureParameterContextKeys();
+
+        return CoroutineContext::has($this->parametersContextKey);
     }
 
     /**
@@ -709,11 +713,9 @@ class Route
      */
     public function setParameter(string $name, mixed $value): void
     {
-        $this->parameters();
-
-        $parameters = CoroutineContext::get($this->parametersContextKey(), []);
+        $parameters = $this->parametersForUpdate();
         $parameters[$name] = $value;
-        CoroutineContext::set($this->parametersContextKey(), $parameters);
+        CoroutineContext::set($this->parametersContextKey, $parameters);
     }
 
     /**
@@ -721,11 +723,27 @@ class Route
      */
     public function forgetParameter(string $name): void
     {
-        $this->parameters();
-
-        $parameters = CoroutineContext::get($this->parametersContextKey(), []);
+        $parameters = $this->parametersForUpdate();
         unset($parameters[$name]);
-        CoroutineContext::set($this->parametersContextKey(), $parameters);
+        CoroutineContext::set($this->parametersContextKey, $parameters);
+    }
+
+    /**
+     * Read the stored values even when a subclass filters the parameters it exposes.
+     *
+     * @return array<string, mixed>
+     */
+    private function parametersForUpdate(): array
+    {
+        $parameters = $this->parameters();
+
+        if (static::class === self::class) {
+            return $parameters;
+        }
+
+        $this->ensureParameterContextKeys();
+
+        return CoroutineContext::get($this->parametersContextKey, []);
     }
 
     /**
@@ -737,7 +755,8 @@ class Route
      */
     public function parameters(): array
     {
-        $parameters = CoroutineContext::get($this->parametersContextKey());
+        $this->ensureParameterContextKeys();
+        $parameters = CoroutineContext::get($this->parametersContextKey);
 
         if ($parameters !== null) {
             return $parameters;
@@ -755,7 +774,8 @@ class Route
      */
     public function originalParameters(): array
     {
-        $parameters = CoroutineContext::get($this->originalParametersContextKey());
+        $this->ensureParameterContextKeys();
+        $parameters = CoroutineContext::get($this->originalParametersContextKey);
 
         if ($parameters !== null) {
             return $parameters;
@@ -773,9 +793,13 @@ class Route
     {
         $parameters = $this->parameters();
 
-        return $parameters === []
-            ? []
-            : array_filter($parameters, fn ($parameter) => ! is_null($parameter));
+        foreach ($parameters as $name => $value) {
+            if ($value === null) {
+                unset($parameters[$name]);
+            }
+        }
+
+        return $parameters;
     }
 
     /**
@@ -1817,6 +1841,9 @@ class Route
         $this->controllerDispatcher = null;
         $this->forgetControllerAndMiddleware();
         $this->hasLocalController = false;
+        $this->parameterContextObjectId = null;
+        $this->parametersContextKey = '';
+        $this->originalParametersContextKey = '';
         $this->missing = null;
         $this->router = null;
     }
