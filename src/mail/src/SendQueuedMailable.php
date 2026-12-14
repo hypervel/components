@@ -19,15 +19,12 @@ use Hypervel\Queue\Attributes\FailOnTimeout;
 use Hypervel\Queue\Attributes\MaxExceptions;
 use Hypervel\Queue\Attributes\Queue as QueueAttribute;
 use Hypervel\Queue\Attributes\ReadsQueueAttributes;
-use Hypervel\Queue\Attributes\RetryFor;
 use Hypervel\Queue\Attributes\Timeout;
 use Hypervel\Queue\Attributes\Tries;
 use Hypervel\Queue\InteractsWithQueue;
-use Hypervel\Support\CarbonImmutable;
 use Throwable;
 
 use function get_class;
-use function is_null;
 use function method_exists;
 use function property_exists;
 
@@ -135,9 +132,7 @@ class SendQueuedMailable
     public function retryUntil(): ?DateTimeInterface
     {
         if (! method_exists($this->mailable, 'retryUntil') && ! isset($this->mailable->retryUntil)) {
-            $retryFor = $this->getAttributeValue($this->mailable, RetryFor::class);
-
-            return is_null($retryFor) ? null : CarbonImmutable::now()->addSeconds($retryFor);
+            return $this->retryForDeadline($this->mailable);
         }
 
         return $this->mailable->retryUntil ?? $this->mailable->retryUntil();

@@ -12,6 +12,8 @@ use PHPUnit\Event\Test\FinishedSubscriber;
 use Throwable;
 
 use function class_exists;
+use function gc_collect_cycles;
+use function gc_enabled;
 
 /**
  * Coordinates exactly one global cleanup after every test method.
@@ -100,6 +102,15 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         try {
             $this->flushFrameworkState();
         } catch (Throwable $throwable) {
+            $exception = Coroutine::preferCancellation($exception, $throwable);
+        }
+
+        try {
+            if (gc_enabled()) {
+                // Collect cycles after releasing framework state so prior stream teardown cannot yield in a later coroutine test.
+                gc_collect_cycles();
+            }
+        } catch (Throwable $throwable) { // @phpstan-ignore catch.neverThrown (gc_collect_cycles invokes destructors of collected objects)
             $exception = Coroutine::preferCancellation($exception, $throwable);
         }
 

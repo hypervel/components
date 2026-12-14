@@ -26,6 +26,7 @@ use stdClass;
 use TypeError;
 
 use function array_map;
+use function array_merge;
 use function array_sum;
 
 class TranslationTranslatorTest extends TestCase
@@ -393,8 +394,14 @@ class TranslationTranslatorTest extends TestCase
 
     public function testChoicePassesCallerReplacementsToMissingKeyCallback(): void
     {
-        $translator = new Translator(new ArrayLoader, 'en');
+        $loader = (new ArrayLoader)->addMessages('en', 'messages', [
+            'greeting' => 'one|many',
+        ]);
+        $translator = new Translator($loader, 'cs');
         $translator->setFallback('en');
+        $translator->determineLocalesUsing(static fn (): array => ['cs']);
+        $selector = Double::for(MessageSelector::class)->passthru();
+        $translator->setSelector($selector);
         $received = null;
         $translator->handleMissingKeysUsing(function (string $key, array $replace, ?string $locale, bool $fallback) use (&$received): string {
             $received = [$key, $replace, $locale, $fallback];
@@ -410,6 +417,7 @@ class TranslationTranslatorTest extends TestCase
             ['messages.greeting', ['name' => 'Taylor'], 'en', true],
             $received
         );
+        $selector->received('choose')->with('{1} Hello :name|[2,*] Hello :name, you have :count messages', 3, 'en')->times(1);
     }
 
     public function testChoicePreservesCallerCountForMissingKeyCallback(): void
@@ -503,6 +511,88 @@ class TranslationTranslatorTest extends TestCase
         $translator->setSelector($selector);
 
         $this->assertSame('2 éléments', $translator->choice('messages.items', 2));
+
+        $overrideLoader = (new ArrayLoader)
+            ->addMessages('en', 'messages', ['items' => 'one|many'])
+            ->addMessages('fr', 'messages', ['items' => 'un|plusieurs']);
+        $overrideTranslator = new class($overrideLoader, 'en') extends Translator {
+            /**
+             * Return the caller's locale or default to French when omitted.
+             */
+            protected function localeForChoice(string $key, ?string $locale): ?string
+            {
+                return $locale ?? 'fr';
+            }
+        };
+
+        $this->assertSame('un', $overrideTranslator->choice('messages.items', 0));
+        $this->assertSame('many', $overrideTranslator->choice('messages.items', 0, [], 'en'));
+    }
+
+    public function testChoiceMethodUsesLocalesFromDetermineLocalesUsing(): void
+    {
+        $loader = (new ArrayLoader)->addMessages('fr', 'messages', [
+            'items' => '{0} aucun|{1} un|[2,*] :count éléments',
+        ]);
+        $translator = new Translator($loader, 'fr_CA');
+        $translator->setFallback('en');
+        $translator->determineLocalesUsing(static fn (array $locales): array => array_merge($locales, ['fr']));
+        $selector = Double::for(MessageSelector::class)->strict();
+        $selector->expects('choose')->with('{0} aucun|{1} un|[2,*] :count éléments', 3, 'fr')->returns(':count éléments');
+        $translator->setSelector($selector);
+
+        $this->assertSame('3 éléments', $translator->choice('messages.items', 3));
+
+        $reorderedLoader = (new ArrayLoader)
+            ->addMessages('en', 'messages', ['items' => 'one|many'])
+            ->addMessages('fr', 'messages', ['items' => 'un|plusieurs']);
+        $reordered = new Translator($reorderedLoader, 'en');
+        $reordered->determineLocalesUsing(static fn (): array => ['fr', 'en']);
+
+        $this->assertSame('un', $reordered->choice('messages.items', 0));
+
+        $jsonLoader = (new ArrayLoader)
+            ->addMessages('en', '*', [
+                'messages.items' => 'one|many',
+                'messages.apples' => 'one apple|many apples',
+            ])
+            ->addMessages('fr', 'messages', ['items' => 'un|plusieurs']);
+        $jsonTranslator = new Translator($jsonLoader, 'en');
+        $jsonTranslator->determineLocalesUsing(static fn (): array => ['fr', 'en']);
+
+        $this->assertSame('many', $jsonTranslator->choice('messages.items', 0));
+
+        $jsonTranslator->setFallback('en');
+        $jsonTranslator->determineLocalesUsing(static fn (array $locales): array => $locales);
+
+        $this->assertSame('many apples', $jsonTranslator->choice('messages.apples', 0, locale: 'fr_CA'));
+
+        $fallbackLoader = (new ArrayLoader)
+            ->addMessages('fr', 'messages', ['items' => 'un|plusieurs'])
+            ->addMessages('de', 'messages', ['items' => 'eins|viele']);
+        $fallbackTranslator = new Translator($fallbackLoader, 'fr_CA');
+        $fallbackTranslator->setFallback('en');
+        $fallbackTranslator->determineLocalesUsing(
+            static fn (array $locales): array => $locales[0] === 'fr_CA' ? ['fr_CA', 'fr', 'en'] : ['de']
+        );
+
+        $this->assertSame('un', $fallbackTranslator->choice('messages.items', 0));
+
+        $keyEqualLoader = (new ArrayLoader)
+            ->addMessages('es', 'messages', ['items' => 'messages.items'])
+            ->addMessages('en', 'messages', ['items' => 'one|many']);
+        $keyEqualTranslator = new Translator($keyEqualLoader, 'fr_CA');
+        $keyEqualTranslator->setFallback('en');
+        $keyEqualTranslator->determineLocalesUsing(static fn (): array => ['fr_CA', 'es', 'en']);
+        $keyEqualTranslator->handleMissingKeysUsing(static fn (): string => 'fallback');
+
+        $this->assertSame('messages.items', $keyEqualTranslator->choice('messages.items', 2));
+
+        $emptyResolverTranslator = new Translator($reorderedLoader, 'fr');
+        $emptyResolverTranslator->setFallback('en');
+        $emptyResolverTranslator->determineLocalesUsing(static fn (): array => []);
+
+        $this->assertSame('messages.items', $emptyResolverTranslator->choice('messages.items', 2));
     }
 
     public function testChoiceMethodProperlyUsesCustomCountReplacement(): void

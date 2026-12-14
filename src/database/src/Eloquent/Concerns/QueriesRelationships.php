@@ -28,6 +28,7 @@ use function array_key_exists;
 use function count;
 use function explode;
 use function func_get_args;
+use function func_num_args;
 use function Hypervel\Support\enum_value;
 use function in_array;
 use function is_a;
@@ -452,6 +453,10 @@ trait QueriesRelationships
      */
     public function whereRelation(Relation|string $relation, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
     {
+        if (func_num_args() === 3) {
+            [$value, $operator] = [$operator, '='];
+        }
+
         return $this->whereHas($relation, function ($query) use ($column, $operator, $value) {
             if ($column instanceof Closure) {
                 $column($query);
@@ -469,6 +474,10 @@ trait QueriesRelationships
      */
     public function withWhereRelation(string $relation, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
     {
+        if (func_num_args() === 3) {
+            [$value, $operator] = [$operator, '='];
+        }
+
         return $this->whereRelation($relation, $column, $operator, $value)
             ->with([
                 $relation => static fn ($query) => $column instanceof Closure
@@ -488,6 +497,10 @@ trait QueriesRelationships
      */
     public function orWhereRelation(Relation|string $relation, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
     {
+        if (func_num_args() === 3) {
+            [$value, $operator] = [$operator, '='];
+        }
+
         return $this->orWhereHas($relation, function ($query) use ($column, $operator, $value) {
             if ($column instanceof Closure) {
                 $column($query);
@@ -508,6 +521,10 @@ trait QueriesRelationships
      */
     public function whereDoesntHaveRelation(Relation|string $relation, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
     {
+        if (func_num_args() === 3) {
+            [$value, $operator] = [$operator, '='];
+        }
+
         return $this->whereDoesntHave($relation, function ($query) use ($column, $operator, $value) {
             if ($column instanceof Closure) {
                 $column($query);
@@ -528,6 +545,10 @@ trait QueriesRelationships
      */
     public function orWhereDoesntHaveRelation(Relation|string $relation, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
     {
+        if (func_num_args() === 3) {
+            [$value, $operator] = [$operator, '='];
+        }
+
         return $this->orWhereDoesntHave($relation, function ($query) use ($column, $operator, $value) {
             if ($column instanceof Closure) {
                 $column($query);
@@ -544,11 +565,15 @@ trait QueriesRelationships
      *
      * @param MorphTo<TRelatedModel, *>|string $relation
      * @param array<int, string>|string $types
-     * @param array<array-key, mixed>|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<Builder<TRelatedModel>|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|ExpressionContract|string $column
      * @return $this
      */
     public function whereMorphRelation(MorphTo|string $relation, string|array $types, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
     {
+        if (func_num_args() === 4) {
+            [$value, $operator] = [$operator, '='];
+        }
+
         return $this->whereHasMorph($relation, $types, function ($query) use ($column, $operator, $value) {
             $query->where($column, $operator, $value);
         });
@@ -561,11 +586,15 @@ trait QueriesRelationships
      *
      * @param MorphTo<TRelatedModel, *>|string $relation
      * @param array<int, string>|string $types
-     * @param array<array-key, mixed>|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<Builder<TRelatedModel>|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|ExpressionContract|string $column
      * @return $this
      */
     public function orWhereMorphRelation(MorphTo|string $relation, string|array $types, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
     {
+        if (func_num_args() === 4) {
+            [$value, $operator] = [$operator, '='];
+        }
+
         return $this->orWhereHasMorph($relation, $types, function ($query) use ($column, $operator, $value) {
             $query->where($column, $operator, $value);
         });
@@ -578,11 +607,15 @@ trait QueriesRelationships
      *
      * @param MorphTo<TRelatedModel, *>|string $relation
      * @param array<int, string>|string $types
-     * @param array<array-key, mixed>|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<Builder<TRelatedModel>|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|ExpressionContract|string $column
      * @return $this
      */
     public function whereMorphDoesntHaveRelation(MorphTo|string $relation, string|array $types, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
     {
+        if (func_num_args() === 4) {
+            [$value, $operator] = [$operator, '='];
+        }
+
         return $this->whereDoesntHaveMorph($relation, $types, function ($query) use ($column, $operator, $value) {
             $query->where($column, $operator, $value);
         });
@@ -595,11 +628,15 @@ trait QueriesRelationships
      *
      * @param MorphTo<TRelatedModel, *>|string $relation
      * @param array<int, string>|string $types
-     * @param array<array-key, mixed>|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<Builder<TRelatedModel>|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|ExpressionContract|string $column
      * @return $this
      */
     public function orWhereMorphDoesntHaveRelation(MorphTo|string $relation, string|array $types, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
     {
+        if (func_num_args() === 4) {
+            [$value, $operator] = [$operator, '='];
+        }
+
         return $this->orWhereDoesntHaveMorph($relation, $types, function ($query) use ($column, $operator, $value) {
             $query->where($column, $operator, $value);
         });

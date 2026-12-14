@@ -85,6 +85,7 @@ use function preg_match;
 use function sprintf;
 use function str_replace;
 use function strtolower;
+use function trim;
 
 class ValidationValidatorTest extends TestCase
 {
@@ -784,6 +785,76 @@ class ValidationValidatorTest extends TestCase
         $v = new Validator($trans, ['names' => [null, 'name']], ['names.*' => 'Required']);
         $v->messages()->setFormat(':message');
         $this->assertSame('First name is required!', $v->messages()->first('names.0'));
+
+        $trans = $this->getArrayTranslator();
+        $trans->addLines(['validation.integer' => ':attribute (:Attribute) must be an integer, :input given.'], 'en');
+        $v = new Validator($trans, ['items' => [':ATTRIBUTE:Attribute:input' => ['qty' => 'x']]], ['items.*.qty' => 'integer']);
+        $this->assertFalse($v->passes());
+        $v->messages()->setFormat(':message');
+        $this->assertSame(
+            'items.:ATTRIBUTE:Attribute:input.qty (Items.:ATTRIBUTE:Attribute:input.qty) must be an integer, x given.',
+            $v->messages()->first('items.:ATTRIBUTE:Attribute:input.qty')
+        );
+
+        $trans = $this->getArrayTranslator();
+        $trans->addLines(['validation.max.string' => ':attribute must not be greater than :max characters.'], 'en');
+        $v = new Validator($trans, ['items' => [':max' => ['qty' => 'abcde']]], ['items.*.qty' => 'max:4']);
+        $this->assertFalse($v->passes());
+        $v->messages()->setFormat(':message');
+        $this->assertSame('items.:max.qty must not be greater than 4 characters.', $v->messages()->first('items.:max.qty'));
+
+        $trans = $this->getArrayTranslator();
+        $trans->addLines(['validation.same' => ':attribute must match :other.'], 'en');
+        $v = new Validator($trans, ['items' => [':OTHER:Other' => ['a' => 'x', 'b' => 'y']]], ['items.*.a' => 'same:items.*.b', 'items.*.b' => 'string']);
+        $this->assertFalse($v->passes());
+        $v->messages()->setFormat(':message');
+        $this->assertSame('items.:OTHER:Other.a must match items.:OTHER:Other.b.', $v->messages()->first('items.:OTHER:Other.a'));
+
+        $trans = $this->getArrayTranslator();
+        $trans->addLines(['validation.integer' => ':attribute must be an integer.'], 'en');
+        $v = new Validator($trans, ['items' => [['qty' => 1], ['qty' => 'x']]], ['items.*.qty' => 'integer'], [], ['items.*.qty' => 'item #:position quantity']);
+        $this->assertFalse($v->passes());
+        $v->messages()->setFormat(':message');
+        $this->assertSame('item #2 quantity must be an integer.', $v->messages()->first('items.1.qty'));
+
+        $trans = $this->getArrayTranslator();
+        $trans->addLines(['validation.integer' => ':attribute at :position (:index) must be an integer.'], 'en');
+        $v = new Validator($trans, [
+            'items' => [[
+                ':position' => ['qty' => 'x'],
+                ':index' => ['qty' => 'x'],
+                '1' => ['qty' => 'x'],
+            ]],
+        ], ['items.*.*.qty' => 'integer']);
+        $this->assertFalse($v->passes());
+        $v->messages()->setFormat(':message');
+        $this->assertSame('items.0.:position.qty at 1 (0) must be an integer.', $v->messages()->first('items.0.:position.qty'));
+        $this->assertSame('items.0.:index.qty at 1 (0) must be an integer.', $v->messages()->first('items.0.:index.qty'));
+        $this->assertSame('items.0.1.qty at 1 (0) must be an integer.', $v->messages()->first('items.0.1.qty'));
+
+        $trans = $this->getArrayTranslator();
+        $v = new Validator($trans, ['payload' => ['allowed' => 1, 'rogue' => 2]], []);
+        $v->setValueNames(['payload' => ['allowed' => ':unexpected']]);
+        $key = 'allowed';
+        $this->assertSame(
+            ':unexpected - rogue',
+            $v->makeReplacements(':values - :unexpected', 'payload', 'ArrayKeys', [&$key])
+        );
+        $this->assertSame('allowed', $key);
+
+        $trans = $this->getArrayTranslator();
+        $trans->addLines(['validation.max.string' => ':attribute must not be greater than :max characters.'], 'en');
+        $v = new class($trans, ['items' => [':max' => ['qty' => 'abcde']]], ['items.*.qty' => 'max:4']) extends Validator {
+            /**
+             * Trim the rendered max rule message.
+             */
+            protected function replaceMax(string $message, string $attribute, string $rule, array $parameters): string
+            {
+                return trim(parent::replaceMax($message, $attribute, $rule, $parameters));
+            }
+        };
+        $this->assertFalse($v->passes());
+        $this->assertSame('items.:max.qty must not be greater than 4 characters.', $v->messages()->first('items.:max.qty'));
     }
 
     public function testInlineAttributeNamesAreReplacedInArraysFromNestedRules(): void
@@ -11868,6 +11939,49 @@ class ValidationValidatorTest extends TestCase
 
         $this->assertTrue($validator->passes());
         $this->assertSame(['price_note' => 'On sale'], $validator->validated());
+    }
+
+    #[DataProvider('excludeRulesWithDotsAndAsterisksInKeysProvider')]
+    public function testExcludeRulesRemoveAttributesWhenArrayKeysContainDotsOrAsterisks(string $key, array $rules, array $item, array $expectedItem): void
+    {
+        $validator = new Validator($this->getArrayTranslator(), ['items' => [$key => $item]], $rules);
+
+        $this->assertTrue($validator->passes());
+        $this->assertSame(['items' => [$key => $expectedItem]], $validator->validated());
+    }
+
+    /**
+     * Provide exclude-rule cases whose array keys contain literal dots or asterisks.
+     */
+    public static function excludeRulesWithDotsAndAsterisksInKeysProvider(): iterable
+    {
+        $cases = [
+            'exclude' => [['items.*.name' => 'string', 'items.*.role' => 'exclude'], ['name' => 'n', 'role' => 'admin'], ['name' => 'n']],
+            'exclude_if' => [['items.*.type' => 'string', 'items.*.role' => 'exclude_if:items.*.type,guest'], ['type' => 'guest', 'role' => 'admin'], ['type' => 'guest']],
+            'exclude_unless' => [['items.*.type' => 'string', 'items.*.role' => 'exclude_unless:items.*.type,admin'], ['type' => 'guest', 'role' => 'admin'], ['type' => 'guest']],
+            'exclude_with' => [['items.*.type' => 'string', 'items.*.role' => 'exclude_with:items.*.type'], ['type' => 'guest', 'role' => 'admin'], ['type' => 'guest']],
+            'exclude_without' => [['items.*.name' => 'string', 'items.*.role' => 'exclude_without:items.*.type'], ['name' => 'n', 'role' => 'admin'], ['name' => 'n']],
+            'ValidationRule::excludeIf' => [['items.*.name' => 'string', 'items.*.role' => [ValidationRule::excludeIf(true), 'string']], ['name' => 'n', 'role' => 'admin'], ['name' => 'n']],
+            'excluded parent' => [['items.*.name' => 'string', 'items.*.meta' => 'exclude', 'items.*.meta.role' => 'string'], ['name' => 'n', 'meta' => ['role' => 'admin']], ['name' => 'n']],
+        ];
+
+        foreach ($cases as $name => [$rules, $item, $expectedItem]) {
+            foreach (['a.b', '*'] as $key) {
+                yield "{$name} with key {$key}" => [$key, $rules, $item, $expectedItem];
+            }
+        }
+    }
+
+    public function testExcludeRuleForDottedKeyOnlyExcludesItsOwnAttribute(): void
+    {
+        $validator = new Validator(
+            $this->getArrayTranslator(),
+            ['items' => ['x.options.0' => ['custom' => 0, 'price' => 1], 'x' => ['options' => [['price' => -100]]]]],
+            ['items' => 'array', 'items.*.price' => 'exclude_unless:items.*.custom,1', 'items.*.options.*.price' => 'required|integer|min:0']
+        );
+
+        $this->assertTrue($validator->fails());
+        $this->assertSame(['items.x.options.0.price'], $validator->errors()->keys());
     }
 
     public function testExcludeWithValuesAreReallyRemoved(): void

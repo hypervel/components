@@ -122,6 +122,55 @@ class QueueRetryForAttributeTest extends TestCase
             return $job->retryUntil == CarbonImmutable::now()->addSeconds(90);
         });
     }
+
+    public function testPositiveAttributeWindowsRoundUpOnFractionalClocks(): void
+    {
+        CarbonImmutable::setTestNow('2026-01-01 00:00:00.900000');
+
+        $expected = CarbonImmutable::parse('2026-01-01 00:01:31.000000');
+        $expectedTimestamp = $expected->getTimestamp();
+        $queue = new NullQueue;
+
+        $this->assertSame($expectedTimestamp, $queue->getJobExpiration(new RetryForAttributeJob));
+
+        $mailableJob = new SendQueuedMailable(new RetryForAttributeMailable);
+        $this->assertEquals($expected, $mailableJob->retryUntil());
+        $this->assertSame($expectedTimestamp, $queue->getJobExpiration($mailableJob));
+
+        $notificationJob = new SendQueuedNotifications('notifiables', new RetryForAttributeNotification);
+        $this->assertEquals($expected, $notificationJob->retryUntil());
+        $this->assertSame($expectedTimestamp, $queue->getJobExpiration($notificationJob));
+
+        $dispatcher = new Dispatcher;
+        $fakeQueue = new QueueFake(new Container);
+        $dispatcher->setQueueResolver(fn (): QueueFake => $fakeQueue);
+        $dispatcher->listen('some.event', RetryForAttributeListener::class . '@handle');
+        $dispatcher->dispatch('some.event', ['foo']);
+
+        $listenerJob = $fakeQueue->pushed(CallQueuedListener::class)->sole();
+        $this->assertEquals($expected, $listenerJob->retryUntil);
+        $this->assertSame($expectedTimestamp, $queue->getJobExpiration($listenerJob));
+    }
+
+    public function testZeroNegativeAndUserSuppliedDeadlinesStayUnroundedOnFractionalClocks(): void
+    {
+        CarbonImmutable::setTestNow('2026-01-01 00:00:00.900000');
+
+        $queue = new NullQueue;
+
+        $this->assertSame(
+            CarbonImmutable::now()->getTimestamp(),
+            $queue->getJobExpiration(new SendQueuedMailable(new RetryForZeroSecondsMailable))
+        );
+        $this->assertSame(
+            CarbonImmutable::now()->subSeconds(5)->getTimestamp(),
+            $queue->getJobExpiration(new SendQueuedNotifications('notifiables', new RetryForNegativeSecondsNotification))
+        );
+        $this->assertSame(
+            CarbonImmutable::now()->addSeconds(5)->getTimestamp(),
+            $queue->getJobExpiration(new RetryForAttributeJobWithRetryUntilMethod)
+        );
+    }
 }
 
 #[RetryFor(90)]
@@ -179,4 +228,14 @@ class RetryForAttributeListener implements ShouldQueue
     public function handle(): void
     {
     }
+}
+
+#[RetryFor(0)]
+class RetryForZeroSecondsMailable extends Mailable
+{
+}
+
+#[RetryFor(-5)]
+class RetryForNegativeSecondsNotification extends Notification
+{
 }

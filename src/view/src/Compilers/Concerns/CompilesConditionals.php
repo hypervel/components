@@ -7,7 +7,6 @@ namespace Hypervel\View\Compilers\Concerns;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Support\Str;
 
-use function is_null;
 use function trim;
 
 trait CompilesConditionals
@@ -22,7 +21,7 @@ trait CompilesConditionals
      */
     protected function compileAuth(?string $guard = null): string
     {
-        $guard = is_null($guard) ? '()' : $guard;
+        $guard ??= '()';
 
         return "<?php if(auth()->guard{$guard}->check()): ?>";
     }
@@ -32,7 +31,7 @@ trait CompilesConditionals
      */
     protected function compileElseAuth(?string $guard = null): string
     {
-        $guard = is_null($guard) ? '()' : $guard;
+        $guard ??= '()';
 
         return "<?php elseif(auth()->guard{$guard}->check()): ?>";
     }
@@ -82,7 +81,7 @@ trait CompilesConditionals
      */
     protected function compileGuest(?string $guard = null): string
     {
-        $guard = is_null($guard) ? '()' : $guard;
+        $guard ??= '()';
 
         return "<?php if(auth()->guard{$guard}->guest()): ?>";
     }
@@ -92,7 +91,7 @@ trait CompilesConditionals
      */
     protected function compileElseGuest(?string $guard = null): string
     {
-        $guard = is_null($guard) ? '()' : $guard;
+        $guard ??= '()';
 
         return "<?php elseif(auth()->guard{$guard}->guest()): ?>";
     }

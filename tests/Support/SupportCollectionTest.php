@@ -4342,12 +4342,16 @@ class SupportCollectionTest extends TestCase
     public function testGroupByCallable($collection): void
     {
         $data = new $collection([['rating' => 1, 'url' => '1'], ['rating' => 1, 'url' => '1'], ['rating' => 2, 'url' => '2']]);
+        $expected = [1 => [['rating' => 1, 'url' => '1'], ['rating' => 1, 'url' => '1']], 2 => [['rating' => 2, 'url' => '2']]];
 
-        $result = $data->groupBy([$this, 'sortByRating']);
-        $this->assertEquals([1 => [['rating' => 1, 'url' => '1'], ['rating' => 1, 'url' => '1']], 2 => [['rating' => 2, 'url' => '2']]], $result->toArray());
-
-        $result = $data->groupBy([$this, 'sortByUrl']);
-        $this->assertEquals([1 => [['rating' => 1, 'url' => '1'], ['rating' => 1, 'url' => '1']], 2 => [['rating' => 2, 'url' => '2']]], $result->toArray());
+        foreach ([
+            [$this, 'sortByRating'],
+            $this->sortByRating(...),
+            [$this, 'sortByUrl'],
+            $this->sortByUrl(...),
+        ] as $callback) {
+            $this->assertEquals($expected, $data->groupBy($callback)->toArray());
+        }
     }
 
     public function sortByRating(array $value): int
@@ -5889,6 +5893,24 @@ class SupportCollectionTest extends TestCase
 
         $data = new $collection([1, 2, 3]);
         $data->random(4);
+    }
+
+    #[DataProvider('collectionClassProvider')]
+    public function testRandomThrowsAnExceptionUsingGlobalFunctionName(string $collection): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $data = new $collection([1, 2, 3]);
+        $data->random('count');
+    }
+
+    #[DataProvider('collectionClassProvider')]
+    public function testRandomThrowsAnExceptionUsingGlobalFunctionNameWithStringKeys(string $collection): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $data = new $collection(['a' => 1, 'b' => 2, 'c' => 3]);
+        $data->random('count', preserveKeys: true);
     }
 
     #[DataProvider('collectionClassProvider')]

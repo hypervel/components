@@ -147,7 +147,7 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
             // another view gets rendered in the future by the application developer.
             $this->factory->flushStateIfDoneRendering();
 
-            return ! is_null($response) ? $response : $contents;
+            return $response ?? $contents;
         } catch (Throwable $e) {
             $this->factory->flushState();
 

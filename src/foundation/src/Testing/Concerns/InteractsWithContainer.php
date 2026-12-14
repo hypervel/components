@@ -201,6 +201,14 @@ trait InteractsWithContainer
             }
 
             /**
+             * Ignore fonts manifest filename configuration.
+             */
+            public function useFontsManifestFilename(string $filename): static
+            {
+                return $this;
+            }
+
+            /**
              * Return an empty list of preloaded assets.
              */
             public function preloadedAssets(): array
@@ -230,6 +238,14 @@ trait InteractsWithContainer
             public function asset(string $asset, ?string $buildDirectory = null): string
             {
                 return '';
+            }
+
+            /**
+             * Return empty font markup.
+             */
+            public function fonts(array|string|null $aliases = null): HtmlString
+            {
+                return new HtmlString('');
             }
         });
 
