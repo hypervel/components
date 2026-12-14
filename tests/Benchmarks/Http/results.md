@@ -285,3 +285,35 @@ With the guard change on both sides, `AuthenticateSession` avoids consecutive us
 | Guest | 1.32 | 1.33 | 0 |
 
 Whole-request ranges overlapped throughout. In the [HTTP harness](README.md), a web GET making 25 guard checks took 227.70 → 221.80 µs for an authenticated user and 235.74 → 230.02 µs for a guest. The separate middleware change took a protected GET from 248.26 to 242.52 µs for an authenticated user and 228.75 to 226.08 µs for a guest.
+
+## Trusted proxies and forwarded headers
+
+Resolving a URL checks proxy trust several times. The request now remembers the last address it checked and one result per forwarded header type. It reads the normalized headers together, distinguishes missing headers from empty ones and checks the scheme again when it supplied the port. Registering proxies copies their values so a caller’s references cannot change an existing decision.
+
+Compared with `7a77c8a4c` on PHP 8.5.13 and Swoole 6.3.1 with CLI OPcache on and JIT off. Seven alternating pairs of fresh processes ran three 40 ms samples each on one CPU. Times are medians. Fresh reads include cloning the request to clear its parsed values.
+
+| Operation | Before (µs) | After (µs) | Peak heap change (bytes) |
+| --- | ---: | ---: | ---: |
+| First trust check, one proxy | 1.64 | 1.71 | +216 |
+| First scheme and host, one proxy | 9.52 | 5.12 | +512 |
+| First scheme and host, private ranges, no match | 16.54 | 5.98 | +216 |
+| Repeat scheme and host, one proxy | 5.84 | 1.85 | −104 |
+| Repeat scheme and host, trusted proxy without forwarded headers | 5.42 | 1.76 | 0 |
+| Repeat scheme and host, private ranges, no match | 14.23 | 1.10 | 0 |
+| Repeat scheme and host, Forwarded with inferred port | 3.51 | 1.84 | −104 |
+| CORS path match, one proxy | 8.30 | 3.33 | 0 |
+
+The first trust check alone costs about 68 ns more. Keeping the address and result in separate properties saved 88 bytes on that check but added 128 bytes to a cloned request even with no proxy configured. With the last match already cached, reading normalized keys together instead of calling `HeaderBag::get()` brought a repeat scheme and host lookup from 2.49 to 1.84 µs.
+
+A temporary [HTTP harness](README.md) route returned `getSchemeAndHttpHost()` with `X-Forwarded-Host` and `X-Forwarded-Proto` set. Each run checked that the route used the forwarded origin only for a trusted address. The standard cases ran separately without proxy configuration.
+
+| Whole request | Before (µs) | After (µs) | Ranges before / after (µs) | Peak heap change (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| One proxy, match | 94.86 | 74.59 | 89.71–111.49 / 72.87–78.67 | +728 |
+| One proxy, no match | 76.12 | 70.09 | 73.41–79.12 / 68.31–75.36 | +432 |
+| Private ranges, match | 101.05 | 76.30 | 97.99–107.12 / 75.59–81.05 | +512 |
+| Private ranges, no match | 120.70 | 72.04 | 119.46–123.10 / 71.42–76.43 | +216 |
+| Plain | 59.00 | 58.38 | 58.60–59.51 / 57.44–60.54 | 0 |
+| Browser | 64.85 | 64.71 | 64.46–67.16 / 64.01–68.85 | 0 |
+| CORS | 62.63 | 61.63 | 61.36–65.74 / 60.71–66.38 | 0 |
+| Chirps page | 695.65 | 695.63 | 686.83–729.39 / 681.79–708.00 | 0 |
