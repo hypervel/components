@@ -4530,6 +4530,26 @@ class DatabaseQueryBuilderTest extends TestCase
         $this->assertSame('select * from "users" where not (select "email" from "other" where "active" = ?) is null', $builder->toSql());
         $this->assertEquals([true], $builder->getBindings());
 
+        foreach ([$this->getMySqlBuilder(...), $this->getMariaDbBuilder(...)] as $factory) {
+            $subquery = $factory()->selectRaw("'a->b'")->from('other')->where('id', 1);
+
+            $builder = $factory()->select('*')->from('users')->where($subquery, value: null);
+            $this->assertSame("select * from `users` where (select 'a->b' from `other` where `id` = ?) is null", $builder->toSql());
+            $this->assertSame([1], $builder->getBindings());
+
+            $builder = $factory()->select('*')->from('users')->where($subquery, '!=', null);
+            $this->assertSame("select * from `users` where (select 'a->b' from `other` where `id` = ?) is not null", $builder->toSql());
+            $this->assertSame([1], $builder->getBindings());
+
+            $builder = $factory()->select('*')->from('users')->whereNot($subquery, value: null);
+            $this->assertSame("select * from `users` where not (select 'a->b' from `other` where `id` = ?) is null", $builder->toSql());
+            $this->assertSame([1], $builder->getBindings());
+
+            $builder = $factory()->select('*')->from('users')->where($subquery, '=', true);
+            $this->assertSame("select * from `users` where (select 'a->b' from `other` where `id` = ?) = ?", $builder->toSql());
+            $this->assertSame([1, true], $builder->getBindings());
+        }
+
         $builder = $this->getBuilder();
         $builder->select('*')->from('users')->where(
             fn (Builder $query) => $query->where('active', true),

@@ -72,27 +72,19 @@ class EloquentShortFormWhereHelpersTest extends DatabaseTestCase
     }
 
     #[DataProvider('operatorLikeValuesProvider')]
-    public function testWhereRelationTreatsSecondArgumentAsValue(string $value): void
+    public function testShortFormWhereHelpersTreatSecondArgumentAsValue(string $value): void
     {
         $this->assertSame(0, User::whereRelation('tokens', 'token', $value)->count());
         $this->assertSame(0, User::where('id', 0)->orWhereRelation('tokens', 'token', $value)->count());
         $this->assertSame(0, User::withWhereRelation('tokens', 'token', $value)->count());
         $this->assertSame(2, User::whereDoesntHaveRelation('tokens', 'token', $value)->count());
         $this->assertSame(2, User::where('id', 0)->orWhereDoesntHaveRelation('tokens', 'token', $value)->count());
-    }
 
-    #[DataProvider('operatorLikeValuesProvider')]
-    public function testWhereMorphRelationTreatsSecondArgumentAsValue(string $value): void
-    {
         $this->assertSame(0, Image::whereMorphRelation('imageable', [User::class], 'email', $value)->count());
         $this->assertSame(0, Image::where('id', 0)->orWhereMorphRelation('imageable', [User::class], 'email', $value)->count());
         $this->assertSame(1, Image::whereMorphDoesntHaveRelation('imageable', [User::class], 'email', $value)->count());
         $this->assertSame(1, Image::where('id', 0)->orWhereMorphDoesntHaveRelation('imageable', [User::class], 'email', $value)->count());
-    }
 
-    #[DataProvider('operatorLikeValuesProvider')]
-    public function testWherePivotTreatsSecondArgumentAsValue(string $value): void
-    {
         $admin = User::where('email', 'admin@example.com')->first();
 
         $this->assertSame(0, $admin->teams()->wherePivot('invite_code', $value)->count());
@@ -102,19 +94,11 @@ class EloquentShortFormWhereHelpersTest extends DatabaseTestCase
         // The pivot conditions are also applied to pivot table queries...
         $this->assertSame(0, $admin->teams()->wherePivot('invite_code', $value)->detach());
         $this->assertSame(1, $admin->teams()->count());
-    }
 
-    #[DataProvider('operatorLikeValuesProvider')]
-    public function testHasManyThroughFirstWhereTreatsSecondArgumentAsValue(string $value): void
-    {
         $country = Country::first();
 
         $this->assertNull($country->users()->firstWhere('email', $value));
-    }
 
-    #[DataProvider('operatorLikeValuesProvider')]
-    public function testWhereNotTreatsSecondArgumentAsValue(string $value): void
-    {
         $this->assertSame(2, User::whereNot('email', $value)->count());
         $this->assertSame(2, User::where('id', 0)->orWhereNot('email', $value)->count());
     }

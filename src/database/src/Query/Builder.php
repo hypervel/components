@@ -1058,16 +1058,6 @@ class Builder implements BuilderContract
             return $this->whereNested($column, $boolean);
         }
 
-        // If the column is a queryable instance or a Closure with an operator or value, we will
-        // assume the developer wants to run a subquery and then compare the result
-        // of that subquery with the given value that was provided to the method.
-        if ($this->isQueryable($column)) {
-            [$sub, $bindings] = $this->createSub($column);
-
-            return $this->addBinding($bindings, 'where')
-                ->where(new Expression('(' . $sub . ')'), $operator, $value, $boolean);
-        }
-
         // If the given operator is not found in the list of valid operators we will
         // assume that the developer is just short-cutting the '=' operators and
         // we will set the operators to '=' and set the values appropriately.
@@ -1075,6 +1065,26 @@ class Builder implements BuilderContract
             $operator = '=';
         } elseif ($this->invalidOperator($operator)) {
             [$value, $operator] = [$operator, '='];
+        }
+
+        $isSubqueryColumn = $this->isQueryable($column);
+
+        // If the column is a queryable instance or a Closure with an operator or value, we will
+        // assume the developer wants to run a subquery and then compare the result
+        // of that subquery with the given value that was provided to the method.
+        if ($isSubqueryColumn) {
+            [$sub, $bindings] = $this->createSub($column);
+
+            // Emit subquery null checks directly so literal arrows in subquery SQL are not parsed as JSON selectors.
+            if (is_null($value)) {
+                $not = ! in_array($operator, ['=', '<=>'], true);
+
+                return $this->whereRaw('(' . $sub . ')' . ($not ? ' is not null' : ' is null'), $bindings, $boolean);
+            }
+
+            $this->addBinding($bindings, 'where');
+
+            $column = new Expression('(' . $sub . ')');
         }
 
         // If the value is a Closure, it means the developer is performing an entire
@@ -1096,7 +1106,7 @@ class Builder implements BuilderContract
         // If the column is making a JSON reference we'll check to see if the value
         // is a boolean. If it is, we'll add the raw boolean string as an actual
         // value to the query to ensure this is properly handled by the query.
-        if (is_bool($value) && str_contains(
+        if (! $isSubqueryColumn && is_bool($value) && str_contains(
             $column instanceof ExpressionContract ? (string) $this->grammar->getValue($column) : $column,
             '->'
         )) {
