@@ -17,7 +17,6 @@ use Hypervel\Support\ServiceProvider;
 use function array_merge_recursive;
 use function array_unique;
 use function array_values;
-use function get_class;
 use function glob;
 use function Hypervel\Filesystem\glob_quote_prefix;
 use function in_array;
@@ -121,7 +120,7 @@ class EventServiceProvider extends ServiceProvider
         if ($this->app->eventsAreCached()) {
             $cache = require $this->app->getCachedEventsPath();
 
-            return $cache[get_class($this)] ?? [];
+            return $cache[$this::class] ?? [];
         }
 
         return array_merge_recursive(
@@ -147,7 +146,7 @@ class EventServiceProvider extends ServiceProvider
      */
     public function shouldDiscoverEvents(): bool
     {
-        return get_class($this) === __CLASS__ && static::$shouldDiscoverEvents === true;
+        return $this::class === __CLASS__ && static::$shouldDiscoverEvents === true;
     }
 
     /**

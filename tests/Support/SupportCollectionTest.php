@@ -58,7 +58,6 @@ use function array_values;
 use function chunk_split;
 use function collator_create;
 use function count;
-use function get_class;
 use function gettype;
 use function Hypervel\Testbench\php_version_compare;
 use function implode;
@@ -7020,7 +7019,7 @@ class SupportCollectionTest extends TestCase
 
         $wrongType = new $collection;
         $data = $collection::make([new Error, new Error, $wrongType]);
-        $this->expectExceptionObject(new UnexpectedValueException(sprintf("Collection should only include [%s] items, but '%s' found at position %d.", Throwable::class, get_class($wrongType), 2)));
+        $this->expectExceptionObject(new UnexpectedValueException(sprintf("Collection should only include [%s] items, but '%s' found at position %d.", Throwable::class, $wrongType::class, 2)));
         $data->ensure(Throwable::class);
     }
 
@@ -7032,7 +7031,7 @@ class SupportCollectionTest extends TestCase
 
         $wrongType = new $collection;
         $data = $collection::make([new Error, new Error, $wrongType]);
-        $this->expectExceptionObject(new UnexpectedValueException(sprintf('Collection should only include [%s] items, but \'%s\' found at position %d.', implode(', ', [Throwable::class, 'int']), get_class($wrongType), 2)));
+        $this->expectExceptionObject(new UnexpectedValueException(sprintf('Collection should only include [%s] items, but \'%s\' found at position %d.', implode(', ', [Throwable::class, 'int']), $wrongType::class, 2)));
         $data->ensure([Throwable::class, 'int']);
     }
 
@@ -7422,11 +7421,8 @@ class SupportCollectionTest extends TestCase
 
 class TestSupportCollectionHigherOrderItem
 {
-    public $name;
-
-    public function __construct($name = 'taylor')
+    public function __construct(public $name = 'taylor')
     {
-        $this->name = $name;
     }
 
     public function uppercase(): string
@@ -7504,11 +7500,8 @@ class TestAccessorEloquentTestStub
 
 class TestArrayAccessImplementation implements ArrayAccess
 {
-    private $arr;
-
-    public function __construct($arr)
+    public function __construct(private $arr)
     {
-        $this->arr = $arr;
     }
 
     public function offsetExists($offset): bool
@@ -7542,11 +7535,8 @@ class TestJsonSerializeToStringObject implements JsonSerializable
 
 class TestCollectionMapIntoObject
 {
-    public $value;
-
-    public function __construct($value)
+    public function __construct(public $value)
     {
-        $this->value = $value;
     }
 }
 

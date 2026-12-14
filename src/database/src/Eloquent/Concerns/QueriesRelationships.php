@@ -813,9 +813,7 @@ trait QueriesRelationships
             throw new InvalidArgumentException('Collection given to whereBelongsTo method may not be empty.');
         }
 
-        if ($relationshipName === null) {
-            $relationshipName = StrCache::camel(class_basename($related));
-        }
+        $relationshipName ??= StrCache::camel(class_basename($related));
 
         try {
             $relationship = $this->model->{$relationshipName}();
@@ -866,9 +864,7 @@ trait QueriesRelationships
             throw new InvalidArgumentException('Collection given to whereAttachedTo method may not be empty.');
         }
 
-        if ($relationshipName === null) {
-            $relationshipName = StrCache::plural(StrCache::camel(class_basename($related)));
-        }
+        $relationshipName ??= StrCache::plural(StrCache::camel(class_basename($related)));
 
         try {
             $relationship = $this->model->{$relationshipName}();

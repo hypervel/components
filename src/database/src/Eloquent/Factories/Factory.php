@@ -795,7 +795,7 @@ abstract class Factory
         }
 
         // Group provided models by the type and merge them into existing recycle collection
-        $recycle = $this->recycle->flatten()->merge($models)->groupBy(fn ($model) => get_class($model));
+        $recycle = $this->recycle->flatten()->merge($models)->groupBy(fn ($model) => $model::class);
 
         // Recycle relationship copies when configured, not per model: counted groups
         // share one parent without leaking it or repeatedly merging the same candidates.

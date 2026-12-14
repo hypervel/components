@@ -6,8 +6,6 @@ namespace Hypervel\Database\Eloquent;
 
 use RuntimeException;
 
-use function get_class;
-
 class InvalidCastException extends RuntimeException
 {
     /**
@@ -30,7 +28,7 @@ class InvalidCastException extends RuntimeException
      */
     public function __construct(object $model, string $column, string $castType)
     {
-        $class = get_class($model);
+        $class = $model::class;
 
         parent::__construct("Call to undefined cast [{$castType}] on column [{$column}] in model [{$class}].");
 

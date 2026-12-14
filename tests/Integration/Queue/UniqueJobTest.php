@@ -42,7 +42,6 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use UnitEnum;
 
-use function get_class;
 use function hash;
 use function is_string;
 use function serialize;
@@ -594,7 +593,7 @@ class UniqueJobTest extends QueueTestCase
      */
     protected function getLockKey(object|string $job): string
     {
-        return 'laravel_unique_job:' . (is_string($job) ? $job : get_class($job)) . ':';
+        return 'laravel_unique_job:' . (is_string($job) ? $job : $job::class) . ':';
     }
 
     public function testLockUsesDisplayNameWhenAvailable(): void

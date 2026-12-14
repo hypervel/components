@@ -18,7 +18,6 @@ use function array_merge;
 use function array_values;
 use function count;
 use function explode;
-use function get_class;
 use function is_array;
 use function is_null;
 use function is_object;
@@ -156,7 +155,7 @@ class BoundMethod
      */
     protected static function normalizeMethod(array $callback): string
     {
-        $class = is_string($callback[0]) ? $callback[0] : get_class($callback[0]);
+        $class = is_string($callback[0]) ? $callback[0] : $callback[0]::class;
 
         return "{$class}@{$callback[1]}";
     }

@@ -86,7 +86,7 @@ class ModelInspector
         }
 
         return new ModelInfo(
-            class: get_class($model),
+            class: $model::class,
             database: $model->getConnection()->getName(),
             table: $model->getConnection()->getTablePrefix() . $model->getTable(),
             policy: $this->getPolicy($model),
@@ -215,7 +215,7 @@ class ModelInspector
 
                 return [
                     'name' => $method->getName(),
-                    'type' => Str::afterLast(get_class($relation), '\\'),
+                    'type' => Str::afterLast($relation::class, '\\'),
                     'related' => get_class($relation->getRelated()),
                 ];
             })

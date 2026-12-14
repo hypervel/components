@@ -39,7 +39,6 @@ use function count;
 use function dirname;
 use function explode;
 use function func_get_args;
-use function get_class;
 use function hash;
 use function Hypervel\Support\enum_value;
 use function implode;
@@ -451,9 +450,7 @@ class Gate implements GateContract
             $arguments
         );
 
-        if (is_null($result)) {
-            $result = $this->callAuthCallback($user, $ability, $arguments);
-        }
+        $result ??= $this->callAuthCallback($user, $ability, $arguments);
 
         // After calling the authorization callback, we will call the "after" callbacks
         // that are registered with the Gate, which allows a developer to do logging
@@ -484,7 +481,7 @@ class Gate implements GateContract
         }
 
         if (is_array($class)) {
-            $className = is_string($class[0]) ? $class[0] : get_class($class[0]);
+            $className = is_string($class[0]) ? $class[0] : $class[0]::class;
 
             return $this->methodAllowsGuests($className, $class[1]);
         }
@@ -497,7 +494,7 @@ class Gate implements GateContract
      */
     protected function methodAllowsGuests(mixed $class, string $method): bool
     {
-        $className = is_string($class) ? $class : get_class($class);
+        $className = is_string($class) ? $class : $class::class;
         $key = $className . '::' . $method;
 
         return static::$guestMethodCache[$key] ??= $this->resolveMethodAllowsGuests($className, $method);
@@ -688,7 +685,7 @@ class Gate implements GateContract
     public function getPolicyFor(object|string $class): mixed
     {
         if (is_object($class)) {
-            $class = get_class($class);
+            $class = $class::class;
         }
 
         // Explicitly registered policies are a fast hash lookup, so they bypass the cache.
@@ -1151,7 +1148,7 @@ class Gate implements GateContract
             $method = $fallbackMethod;
         } else {
             throw new RuntimeException(
-                'Policy [' . ($policy ? get_class($policy) : 'null')
+                'Policy [' . ($policy ? $policy::class : 'null')
                 . '] does not define an [' . $nativeMethod . '] or [' . $fallbackMethod . '] method.'
             );
         }
@@ -1195,7 +1192,7 @@ class Gate implements GateContract
 
         if ($scopeResult !== $query) {
             throw new LogicException(
-                'Policy [' . get_class($policy) . '] query scope [' . $method
+                'Policy [' . $policy::class . '] query scope [' . $method
                 . '] must return the same Eloquent builder instance it receives.'
             );
         }

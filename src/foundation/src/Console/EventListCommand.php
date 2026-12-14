@@ -21,7 +21,6 @@ use function class_exists;
 use function class_implements;
 use function count;
 use function explode;
-use function get_class;
 use function implode;
 use function in_array;
 use function is_array;
@@ -138,7 +137,7 @@ class EventListCommand extends Command
                     $formatted = $this->stringifyClosure($rawListener);
                 } elseif (is_array($rawListener) && count($rawListener) === 2) {
                     if (is_object($rawListener[0])) {
-                        $rawListener[0] = get_class($rawListener[0]);
+                        $rawListener[0] = $rawListener[0]::class;
                     }
 
                     $formatted = $this->appendListenerInterfaces(implode('@', $rawListener));

@@ -4207,14 +4207,10 @@ class BrokenQueueConnection implements Queue
 {
     use HasQueue;
 
-    public string $connectionName;
-
-    public Throwable $exception;
-
-    public function __construct($connectionName, $exception)
-    {
-        $this->connectionName = $connectionName;
-        $this->exception = $exception;
+    public function __construct(
+        public string $connectionName,
+        public Throwable $exception,
+    ) {
     }
 
     public function pop(UnitEnum|string|null $queue = null): ?Job

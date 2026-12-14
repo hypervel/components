@@ -49,7 +49,6 @@ use function array_values;
 use function basename;
 use function call_user_func;
 use function count;
-use function get_class;
 use function implode;
 use function in_array;
 use function is_array;
@@ -409,7 +408,7 @@ class Mailable implements MailableContract, Renderable
     protected function additionalMessageData(): array
     {
         return [
-            '__hypervel_mailable' => get_class($this),
+            '__hypervel_mailable' => $this::class,
         ];
     }
 

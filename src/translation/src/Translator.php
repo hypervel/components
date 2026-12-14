@@ -23,7 +23,6 @@ use function array_values;
 use function call_user_func;
 use function count;
 use function explode;
-use function get_class;
 use function gettype;
 use function Hypervel\Support\enum_value;
 use function is_array;
@@ -412,8 +411,8 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
             }
 
             if (is_object($value)) {
-                $value = isset($this->stringableHandlers[get_class($value)])
-                    ? call_user_func($this->stringableHandlers[get_class($value)], $value)
+                $value = isset($this->stringableHandlers[$value::class])
+                    ? call_user_func($this->stringableHandlers[$value::class], $value)
                     : enum_value($value);
             }
 
@@ -638,9 +637,7 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
     {
         $segments = parent::parseKey($key);
 
-        if (is_null($segments[0])) {
-            $segments[0] = '*';
-        }
+        $segments[0] ??= '*';
 
         return $segments;
     }
@@ -686,9 +683,7 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
      */
     public function getSelector(): MessageSelector
     {
-        if (! isset($this->selector)) {
-            $this->selector = new MessageSelector;
-        }
+        $this->selector ??= new MessageSelector;
 
         return $this->selector;
     }

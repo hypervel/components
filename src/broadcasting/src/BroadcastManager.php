@@ -254,10 +254,8 @@ class BroadcastManager implements BroadcastingFactoryContract
             default => null,
         };
 
-        if (is_null($queue)) {
-            $queue = $this->getAttributeValue($event, QueueAttribute::class, 'queue')
-                ?? $this->resolveQueueFromQueueRoute($event);
-        }
+        $queue ??= $this->getAttributeValue($event, QueueAttribute::class, 'queue')
+            ?? $this->resolveQueueFromQueueRoute($event);
 
         $broadcastEvent = $event instanceof ShouldBeUnique
             ? new UniqueBroadcastEvent($event instanceof UnitEnum ? $event : clone $event)

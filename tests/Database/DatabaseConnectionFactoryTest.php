@@ -26,7 +26,6 @@ use ReflectionProperty;
 use stdClass;
 
 use function count;
-use function get_class;
 
 class DatabaseConnectionFactoryTest extends TestCase
 {
@@ -294,8 +293,8 @@ class DatabaseConnectionFactoryTest extends TestCase
     public function testSingleConnectionNotCreatedUntilNeeded(): void
     {
         $connection = $this->db->getConnection();
-        $pdo = new ReflectionProperty(get_class($connection), 'pdo');
-        $readPdo = new ReflectionProperty(get_class($connection), 'readPdo');
+        $pdo = new ReflectionProperty($connection::class, 'pdo');
+        $readPdo = new ReflectionProperty($connection::class, 'readPdo');
 
         $this->assertNotInstanceOf(PDO::class, $pdo->getValue($connection));
         $this->assertNotInstanceOf(PDO::class, $readPdo->getValue($connection));
@@ -304,8 +303,8 @@ class DatabaseConnectionFactoryTest extends TestCase
     public function testReadWriteConnectionsNotCreatedUntilNeeded(): void
     {
         $connection = $this->db->getConnection('read_write');
-        $pdo = new ReflectionProperty(get_class($connection), 'pdo');
-        $readPdo = new ReflectionProperty(get_class($connection), 'readPdo');
+        $pdo = new ReflectionProperty($connection::class, 'pdo');
+        $readPdo = new ReflectionProperty($connection::class, 'readPdo');
 
         $this->assertNotInstanceOf(PDO::class, $pdo->getValue($connection));
         $this->assertNotInstanceOf(PDO::class, $readPdo->getValue($connection));
@@ -315,7 +314,7 @@ class DatabaseConnectionFactoryTest extends TestCase
     {
         $connection = $this->db->getConnection('read_write');
 
-        $readConnectionConfig = new ReflectionProperty(get_class($connection), 'readConnectionConfig');
+        $readConnectionConfig = new ReflectionProperty($connection::class, 'readConnectionConfig');
 
         $config = $readConnectionConfig->getValue($connection);
 

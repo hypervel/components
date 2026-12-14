@@ -9,7 +9,6 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Stringable;
 
 use function call_user_func;
-use function get_class;
 use function is_iterable;
 use function is_object;
 use function preg_replace_callback;
@@ -149,8 +148,8 @@ trait CompilesEchos
      */
     public function applyEchoHandler(mixed $value): mixed
     {
-        if (is_object($value) && isset($this->echoHandlers[get_class($value)])) {
-            return call_user_func($this->echoHandlers[get_class($value)], $value);
+        if (is_object($value) && isset($this->echoHandlers[$value::class])) {
+            return call_user_func($this->echoHandlers[$value::class], $value);
         }
 
         if (is_iterable($value) && isset($this->echoHandlers['iterable'])) {

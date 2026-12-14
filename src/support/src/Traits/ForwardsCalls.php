@@ -7,7 +7,6 @@ namespace Hypervel\Support\Traits;
 use BadMethodCallException;
 use Error;
 
-use function get_class;
 use function preg_match;
 use function sprintf;
 
@@ -31,7 +30,7 @@ trait ForwardsCalls
                 throw $e;
             }
 
-            if ($matches['class'] !== get_class($object)
+            if ($matches['class'] !== $object::class
                 || $matches['method'] !== $method) {
                 throw $e;
             }

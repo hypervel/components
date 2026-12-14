@@ -49,7 +49,6 @@ use function call_user_func;
 use function class_exists;
 use function count;
 use function explode;
-use function get_class;
 use function Hypervel\Filesystem\glob_quote;
 use function implode;
 use function in_array;
@@ -512,7 +511,7 @@ class Migrator
      */
     protected function pretendToRun(object $migration, string $method): void
     {
-        $name = get_class($migration);
+        $name = $migration::class;
 
         $reflectionClass = new ReflectionClass($migration);
 

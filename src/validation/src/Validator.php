@@ -1551,7 +1551,7 @@ class Validator implements ValidatorContract
         if (! $rule->passes($attribute, $value)) { // @phpstan-ignore method.deprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.)
             $ruleClass = $rule instanceof InvokableValidationRule
                 ? get_class($rule->invokable())
-                : get_class($rule);
+                : $rule::class;
 
             $this->failedRules[$originalAttribute][$ruleClass] = [];
 

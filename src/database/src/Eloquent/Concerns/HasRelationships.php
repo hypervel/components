@@ -36,7 +36,6 @@ use function array_replace_recursive;
 use function array_search;
 use function call_user_func;
 use function debug_backtrace;
-use function get_class;
 use function get_parent_class;
 use function implode;
 use function in_array;
@@ -205,7 +204,7 @@ trait HasRelationships
      */
     protected function invokeRelationAutoloadCallbackFor(string $key, array $tuples): void
     {
-        $tuples = array_merge([[$key, get_class($this)]], $tuples);
+        $tuples = array_merge([[$key, $this::class]], $tuples);
 
         call_user_func($this->relationAutoloadCallback, $tuples);
     }
@@ -361,18 +360,14 @@ trait HasRelationships
         // If no relation name was given, we will use this debug backtrace to extract
         // the calling method's name and use that as the relationship name as most
         // of the time this will be what we desire to use for the relationships.
-        if (is_null($relation)) {
-            $relation = $this->guessBelongsToRelation();
-        }
+        $relation ??= $this->guessBelongsToRelation();
 
         $instance = $this->newRelatedInstance($related);
 
         // If no foreign key was supplied, we can use a backtrace to guess the proper
         // foreign key name by using the name of the relationship function, which
         // when combined with an "_id" should conventionally match the columns.
-        if (is_null($foreignKey)) {
-            $foreignKey = StrCache::snake($relation) . '_' . $instance->getKeyName();
-        }
+        $foreignKey ??= StrCache::snake($relation) . '_' . $instance->getKeyName();
 
         // Once we have the foreign key names we'll just create a new Eloquent query
         // for the related models and return the relationship instance which will
@@ -706,9 +701,7 @@ trait HasRelationships
         // If no relationship name was passed, we will pull backtraces to get the
         // name of the calling function. We will use that function name as the
         // title of this relation since that is a great convention to apply.
-        if (is_null($relation)) {
-            $relation = $this->guessBelongsToManyRelation();
-        }
+        $relation ??= $this->guessBelongsToManyRelation();
 
         // First, we'll need to determine the foreign key and "other key" for the
         // relationship. Once we have determined the keys we'll make the query
@@ -722,9 +715,7 @@ trait HasRelationships
         // If no table name was provided, we can guess it by concatenating the two
         // models using underscores in alphabetical order. The two model names
         // are transformed to snake case from their default CamelCase also.
-        if (is_null($table)) {
-            $table = $this->joiningTable($related, $instance);
-        }
+        $table ??= $this->joiningTable($related, $instance);
 
         // The constructor applies a pivot class supplied as the table through using().
         /** @var BelongsToMany<TRelatedModel, $this, TPivotModel> $belongsToMany */

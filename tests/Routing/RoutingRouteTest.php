@@ -54,7 +54,6 @@ use UnexpectedValueException;
 
 use function array_values;
 use function func_get_args;
-use function get_class;
 use function json_encode;
 use function serialize;
 use function strlen;
@@ -2665,7 +2664,7 @@ class RouteTestControllerMiddleware
     {
         $_SERVER['route.test.controller.middleware'] = true;
         $response = $next($request);
-        $_SERVER['route.test.controller.middleware.class'] = get_class($response);
+        $_SERVER['route.test.controller.middleware.class'] = $response::class;
 
         return $response;
     }

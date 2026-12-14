@@ -6,7 +6,6 @@ namespace Hypervel\Database\Eloquent;
 
 use OutOfBoundsException;
 
-use function get_class;
 use function sprintf;
 
 class MissingAttributeException extends OutOfBoundsException
@@ -19,7 +18,7 @@ class MissingAttributeException extends OutOfBoundsException
         parent::__construct(sprintf(
             'The attribute [%s] either does not exist or was not retrieved for model [%s].',
             $key,
-            get_class($model)
+            $model::class
         ));
     }
 }

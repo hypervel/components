@@ -28,25 +28,6 @@ class CallQueuedListener implements ShouldQueue
     use Queueable;
 
     /**
-     * The listener class name.
-     *
-     * @var class-string
-     */
-    public string $class;
-
-    /**
-     * The listener method.
-     */
-    public string $method;
-
-    /**
-     * The data to be passed to the listener.
-     *
-     * @var array<array-key, mixed>
-     */
-    public array $data;
-
-    /**
      * The number of times the job may be attempted.
      */
     public ?int $tries = null;
@@ -124,11 +105,11 @@ class CallQueuedListener implements ShouldQueue
      * @param class-string $class
      * @param array<array-key, mixed> $data
      */
-    public function __construct(string $class, string $method, array $data)
-    {
-        $this->data = $data;
-        $this->class = $class;
-        $this->method = $method;
+    public function __construct(
+        public string $class,
+        public string $method,
+        public array $data,
+    ) {
     }
 
     /**

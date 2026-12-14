@@ -582,7 +582,7 @@ class QueueFake extends QueueManager implements Fake, Queue
                 uuid: $data['uuid'],
                 queue: $data['queue'],
                 name: is_object($data['job'])
-                    ? (method_exists($data['job'], 'displayName') ? $data['job']->displayName() : get_class($data['job']))
+                    ? (method_exists($data['job'], 'displayName') ? $data['job']->displayName() : $data['job']::class)
                     : $data['job'],
                 attempts: 0,
                 payload: [],
@@ -660,7 +660,7 @@ class QueueFake extends QueueManager implements Fake, Queue
                 $job = CallQueuedClosure::create($job);
             }
 
-            $this->jobs[is_object($job) ? get_class($job) : $job][] = [
+            $this->jobs[is_object($job) ? $job::class : $job][] = [
                 'uuid' => (string) Str::uuid(),
                 'job' => $this->serializeAndRestore ? $this->serializeAndRestoreJob($job) : $job,
                 'queue' => $queue,
@@ -784,7 +784,7 @@ class QueueFake extends QueueManager implements Fake, Queue
             $job = CallQueuedClosure::create($job);
         }
 
-        $this->reserved[is_object($job) ? get_class($job) : $job][] = [
+        $this->reserved[is_object($job) ? $job::class : $job][] = [
             'uuid' => (string) Str::uuid(),
             'job' => $this->serializeAndRestore ? $this->serializeAndRestoreJob($job) : $job,
             'queue' => $queue,

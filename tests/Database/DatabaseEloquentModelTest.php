@@ -111,7 +111,6 @@ use function array_replace;
 use function array_values;
 use function count;
 use function explode;
-use function get_class;
 use function get_debug_type;
 use function Hypervel\Coroutine\parallel;
 use function in_array;
@@ -740,7 +739,7 @@ class DatabaseEloquentModelTest extends TestCase
         $query = $this->newBuilder();
         $model->expects($this->once())->method('newModelQuery')->willReturn($query);
         $events = new EventDispatcher;
-        $events->listen('eloquent.saving: ' . get_class($model), fn (): bool => false);
+        $events->listen('eloquent.saving: ' . $model::class, fn (): bool => false);
         $model::setEventDispatcher($events);
         $model->exists = true;
 
@@ -753,7 +752,7 @@ class DatabaseEloquentModelTest extends TestCase
         $query = $this->newBuilder();
         $model->expects($this->once())->method('newModelQuery')->willReturn($query);
         $events = new EventDispatcher;
-        $events->listen('eloquent.updating: ' . get_class($model), fn (): bool => false);
+        $events->listen('eloquent.updating: ' . $model::class, fn (): bool => false);
         $model::setEventDispatcher($events);
         $model->exists = true;
         $model->foo = 'bar';
@@ -1150,8 +1149,8 @@ class DatabaseEloquentModelTest extends TestCase
         $model->expects($this->once())->method('updateTimestamps');
 
         $model::setEventDispatcher($events = Double::for(Dispatcher::class)->strict());
-        $events->expects('until')->with('eloquent.saving: ' . get_class($model), Argument::same($model))->returns(true);
-        $events->expects('until')->with('eloquent.creating: ' . get_class($model), Argument::same($model))->returns(true);
+        $events->expects('until')->with('eloquent.saving: ' . $model::class, Argument::same($model))->returns(true);
+        $events->expects('until')->with('eloquent.creating: ' . $model::class, Argument::same($model))->returns(true);
 
         $this->expectExceptionObject(new LogicException('Cannot use saveOrIgnore on a model without attributes.'));
 
@@ -3181,7 +3180,7 @@ class DatabaseEloquentModelTest extends TestCase
 
         $events = new EventDispatcher;
         $replicatedWith = null;
-        $events->listen('eloquent.replicating: ' . get_class($model), function (Model $replica) use (&$replicatedWith): void {
+        $events->listen('eloquent.replicating: ' . $model::class, function (Model $replica) use (&$replicatedWith): void {
             $replicatedWith = $replica;
         });
         $model::setEventDispatcher($events);
@@ -3220,7 +3219,7 @@ class DatabaseEloquentModelTest extends TestCase
 
         $model->setEventDispatcher($events = Double::for(Dispatcher::class)->strict());
         $events->expects('until')
-            ->with('eloquent.updating: ' . get_class($model), Argument::same($model))
+            ->with('eloquent.updating: ' . $model::class, Argument::same($model))
             ->returns(false);
 
         $this->assertFalse($model->publicIncrement('foo'));

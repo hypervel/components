@@ -213,11 +213,8 @@ class PivotSerializationTestClass
 {
     use SerializesModels;
 
-    public $pivot;
-
-    public function __construct($pivot)
+    public function __construct(public $pivot)
     {
-        $this->pivot = $pivot;
     }
 }
 
@@ -225,11 +222,8 @@ class PivotSerializationTestCollectionClass
 {
     use SerializesModels;
 
-    public $pivots;
-
-    public function __construct($pivots)
+    public function __construct(public $pivots)
     {
-        $this->pivots = $pivots;
     }
 }
 

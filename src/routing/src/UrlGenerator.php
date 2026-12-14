@@ -648,9 +648,7 @@ class UrlGenerator implements UrlGeneratorContract
      */
     public function formatRoot(string $scheme, ?string $root = null): string
     {
-        if ($root === null) {
-            $root = $this->resolveRoot();
-        }
+        $root ??= $this->resolveRoot();
 
         $start = str_starts_with($root, 'http://') ? 'http://' : 'https://';
 

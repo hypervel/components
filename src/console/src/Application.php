@@ -41,7 +41,6 @@ use Throwable;
 use function array_unshift;
 use function defined;
 use function explode;
-use function get_class;
 use function is_array;
 use function is_object;
 use function is_subclass_of;
@@ -334,7 +333,7 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
             $callingClass = true;
 
             if (is_object($command)) {
-                $command = get_class($command);
+                $command = $command::class;
             }
 
             $command = $this->container->make($command)->getName();

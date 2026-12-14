@@ -40,7 +40,6 @@ use function class_exists;
 use function count;
 use function explode;
 use function func_num_args;
-use function get_class;
 use function Hypervel\Support\enum_value;
 use function is_array;
 use function is_null;
@@ -937,7 +936,7 @@ class BelongsToMany extends Relation
             return $result;
         }
 
-        throw (new ModelNotFoundException)->setModel(get_class($this->related), $id);
+        throw (new ModelNotFoundException)->setModel($this->related::class, $id);
     }
 
     /**
@@ -1023,7 +1022,7 @@ class BelongsToMany extends Relation
             return $model;
         }
 
-        throw (new ModelNotFoundException)->setModel(get_class($this->related));
+        throw (new ModelNotFoundException)->setModel($this->related::class);
     }
 
     /**

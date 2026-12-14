@@ -24,7 +24,6 @@ use Hypervel\Queue\Attributes\Tries;
 use Hypervel\Queue\InteractsWithQueue;
 use Throwable;
 
-use function get_class;
 use function method_exists;
 use function property_exists;
 
@@ -153,7 +152,7 @@ class SendQueuedMailable
      */
     public function displayName(): string
     {
-        return get_class($this->mailable);
+        return $this->mailable::class;
     }
 
     /**

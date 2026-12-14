@@ -12,7 +12,6 @@ use Hypervel\Database\Console\Seeds\WithoutModelEvents;
 use Hypervel\Support\Arr;
 use InvalidArgumentException;
 
-use function get_class;
 use function in_array;
 use function method_exists;
 use function microtime;
@@ -56,7 +55,7 @@ abstract class Seeder implements Transient
         foreach ($classes as $class) {
             $seeder = $this->resolve($class);
 
-            $name = get_class($seeder);
+            $name = $seeder::class;
 
             if ($silent === false && isset($this->command)) {
                 (new TwoColumnDetail($this->command->getOutput()))
@@ -194,7 +193,7 @@ abstract class Seeder implements Transient
         }
 
         if (! method_exists($this, 'run')) {
-            throw new InvalidArgumentException('Method [run] missing from ' . get_class($this));
+            throw new InvalidArgumentException('Method [run] missing from ' . $this::class);
         }
 
         $callback = fn () => isset($this->container)
