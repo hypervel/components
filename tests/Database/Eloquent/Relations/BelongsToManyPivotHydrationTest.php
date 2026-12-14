@@ -142,6 +142,34 @@ class BelongsToManyPivotHydrationTest extends TestCase
         $this->assertSame([$second => null], $relation->newPivotQuery()->pluck('note', 'created_at')->all());
     }
 
+    public function testDelegatingFactoryKeepsTheStoredKeyAndItsOwnChanges(): void
+    {
+        $relation = Post::find(2)->belongsToMany(PivotBuildingTag::class, 'post_tag', 'post_id', 'updated_at', relation: 'snapshots');
+        $stamp = '2026-01-02 03:04:05.123456';
+        $relation->newPivotQuery()->update(['updated_at' => $stamp]);
+
+        $pivot = $relation->newExistingPivot(['post_id' => 2, 'updated_at' => $stamp]);
+
+        $this->assertSame($stamp, $pivot->getRawOriginal('updated_at'));
+        $this->assertSame(['built' => 'built 1'], $pivot->getDirty());
+        $this->assertSame(['attached' => [], 'detached' => [], 'updated' => []], $relation->sync([$stamp]));
+    }
+
+    public function testFactoryChangingATimestampKeyStillSavesToTheOriginalRow(): void
+    {
+        $relation = Post::find(2)->belongsToMany(RescheduledTag::class, 'post_tag', 'post_id', 'created_at', relation: 'snapshots');
+        $second = '2026-01-02 03:04:05';
+        $fraction = $second . '.123456';
+        $relation->newPivotQuery()->update(['created_at' => $second]);
+        $relation->attach($fraction, ['note' => 'original']);
+
+        $pivot = $relation->newExistingPivot(['post_id' => 2, 'created_at' => $fraction]);
+        $pivot->save();
+
+        $this->assertSame('d', $relation->newPivotStatementForId($second)->value('note'));
+        $this->assertSame('original', $relation->newPivotStatementForId('2026-01-03 03:04:05')->value('note'));
+    }
+
     public function testBinaryPivotKeysKeepTheirBindingWhenRestoredAndDeleted(): void
     {
         $bytes = hex2bin('019027fe7e3a7000ace33a251e7d32db');
@@ -487,6 +515,22 @@ class CountedPivot extends Pivot
         ++static::$built;
 
         return parent::fromRawAttributes($parent, $attributes, $table, $exists);
+    }
+}
+
+class RescheduledTag extends Tag
+{
+    protected ?string $table = 'tags';
+
+    /**
+     * Move the snapshot to a different date before saving it.
+     */
+    public function newPivot(Model $parent, array $attributes, string $table, bool $exists, ?string $using = null): Model
+    {
+        $pivot = parent::newPivot($parent, $attributes, $table, $exists, $using);
+        $pivot->created_at = '2026-01-03 03:04:05';
+
+        return $pivot;
     }
 }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Database\DatabaseEloquentBelongsToManySyncReturnValueTypeTest;
 
+use DateTimeImmutable;
 use Hypervel\Database\Capsule\Manager as DB;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\Eloquent\Model as Eloquent;
@@ -11,7 +12,9 @@ use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\Schema\Builder;
+use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_column;
@@ -186,10 +189,9 @@ class DatabaseEloquentBelongsToManySyncReturnValueTypeTest extends TestCase
     #[TestWith([true])]
     public function testSyncKeepsDistinctTimestampKeysWithinASecond(bool $custom): void
     {
-        $this->connection()->statement('create table user_snapshots (user_id integer, created_at text, updated_at text, note text)');
-        $relation = (new User(['id' => 1]))->belongsToMany(Article::class, 'user_snapshots', 'user_id', 'created_at', relation: 'snapshots');
+        $relation = $this->snapshots();
         if ($custom) {
-            $relation->using(VisibleArticlePivot::class);
+            $relation->using(NativeDatePivot::class);
         }
 
         $second = '2025-01-01 00:00:00';
@@ -205,6 +207,47 @@ class DatabaseEloquentBelongsToManySyncReturnValueTypeTest extends TestCase
         $relation->attach($second);
         $this->assertEqualsCanonicalizing([$zero, $fraction], $relation->sync([$second])['detached']);
         $this->assertSame([$second], $relation->newPivotQuery()->pluck('created_at')->all());
+    }
+
+    public function testSyncDoesNotMatchAStoredFractionRoundedByAnAccessor(): void
+    {
+        $relation = $this->snapshots()->using(RoundedDatePivot::class);
+        $second = '2025-01-01 00:00:00';
+        $fraction = $second . '.123456';
+        $relation->attach($fraction);
+
+        $this->assertSame([$second], $relation->syncWithoutDetaching([$second])['attached']);
+        $this->assertEqualsCanonicalizing([$second, $fraction], $relation->newPivotQuery()->pluck('created_at')->all());
+    }
+
+    public function testSyncRejectsAmbiguousTimestampKeysBeforeDetaching(): void
+    {
+        $relation = $this->snapshots();
+        $second = '2025-01-01 00:00:00';
+        $stored = [$second . '.0', $second . '.000000'];
+        $relation->attach($stored);
+
+        try {
+            $relation->sync([$second]);
+            $this->fail('Expected an ambiguous pivot key to be rejected.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringContainsString($second, $exception->getMessage());
+        }
+
+        $this->assertEqualsCanonicalizing($stored, $relation->newPivotQuery()->pluck('created_at')->all());
+
+        $relation->attach($second);
+        $this->assertEqualsCanonicalizing($stored, $relation->sync([$second])['detached']);
+    }
+
+    /**
+     * Create a relation with a timestamp as the related pivot key.
+     */
+    private function snapshots(): BelongsToMany
+    {
+        $this->connection()->statement('create table user_snapshots (user_id integer, created_at text, updated_at text, note text)');
+
+        return (new User(['id' => 1]))->belongsToMany(Article::class, 'user_snapshots', 'user_id', 'created_at', relation: 'snapshots');
     }
 
     public function testSyncWithPivotDefaultsReturnValueType(): void
@@ -267,6 +310,28 @@ class Article extends Eloquent
     public bool $timestamps = false;
 
     protected array $fillable = ['id', 'title'];
+}
+
+class NativeDatePivot extends Pivot
+{
+    /**
+     * Return a date without a string representation.
+     */
+    public function getCreatedAtAttribute(string $value): DateTimeImmutable
+    {
+        return new DateTimeImmutable($value);
+    }
+}
+
+class RoundedDatePivot extends Pivot
+{
+    /**
+     * Display the timestamp without fractional seconds.
+     */
+    public function getCreatedAtAttribute(string $value): CarbonImmutable
+    {
+        return CarbonImmutable::parse($value)->startOfSecond();
+    }
 }
 
 class VisibleArticlePivot extends Pivot

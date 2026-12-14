@@ -915,6 +915,20 @@ Compared with `a5a0ac6d6` using the same PHP and OPcache settings and alternatin
 
 Checking whether a key is a timestamp adds about 1 µs to a dated pivot. The ranges overlap for the full query and HTTP request. Reading the stored keys avoids constructing a model per key on saves and when building the queue ID. Restoring it now decodes the values and prepares binary bindings. Skipping that preparation for models without casts saved 0.24 µs on query setup in a separate comparison, but required a second cast lookup for models with casts.
 
+### Timestamp keys and custom pivot factories
+
+Compared with `2f747d237` using the same settings and run counts. Both versions keep the same rows. The sync cases use 50 timestamps stored with six zero fractional digits. One supplies the exact keys and the other supplies whole seconds. The ranges overlap and peak heap was unchanged.
+
+| Operation | Before (µs) | After (µs) | Before / after ranges (µs) |
+| --- | ---: | ---: | --- |
+| Build a pivot keyed by a timestamp ending in `.123456` | 32.65 | 32.45 | 32.12–35.68 / 31.75–37.47 |
+| Sync exact keys | 2639.38 | 2651.78 | 2562.62–2831.68 / 2609.37–2859.93 |
+| Sync whole seconds | 2834.57 | 2691.22 | 2746.13–3084.90 / 2671.84–2942.89 |
+| `get()` of 50 with a delegating factory | 1715.32 | 1717.29 | 1666.59–1809.54 / 1681.74–1787.40 |
+| HTTP, 50 bookmarks | 1987.43 | 1903.85 | 1818.24–2018.11 / 1859.98–2046.25 |
+
+Parsing the stored key a second time to check for factory edits took 47.90 µs per fractional pivot in a separate comparison. Checking for a dropped fraction first avoids that parse. Sharing the original and current attributes when the factory made no edits saved 18,424 bytes at peak for 50 timestamp keys.
+
 ## Instance-dependent casts
 
 A custom `getCasts()` can require data that only exists on a loaded model. The class plan starts from declared defaults and checks the live casts before reuse. An empty starting set made alternating between the defaults and one override rebuild the plan on each row (1.31 → 3.51 µs per pair). Assuming every UUID was a primary key had the same cost for a secondary UUID (1.37 → 3.66 µs). Asking the live model whether its key increments avoids both misses.
