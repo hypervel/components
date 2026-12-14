@@ -317,3 +317,22 @@ A temporary [HTTP harness](README.md) route returned `getSchemeAndHttpHost()` wi
 | Browser | 64.85 | 64.71 | 64.46–67.16 / 64.01–68.85 | 0 |
 | CORS | 62.63 | 61.63 | 61.36–65.74 / 60.71–66.38 | 0 |
 | Chirps page | 695.65 | 695.63 | 686.83–729.39 / 681.79–708.00 | 0 |
+
+## Middleware path matching
+
+Only patterns starting with `h` or `*` can match an HTTP or HTTPS URL. A complete scheme also settles the question immediately. Only the remaining patterns starting with `h` need a search for a wildcard inside the scheme. Path-only checks still validate the host and forwarded headers.
+
+Compared with `b8ad15a15` on PHP 8.5.13 and Swoole 6.3.1 with CLI OPcache on and JIT off. Seven alternating pairs of fresh processes ran three 40 ms samples each on one CPU. Temporary cases timed CORS path matching and the maintenance middleware with an inactive driver. The two patterns were `api/*` and `sanctum/csrf-cookie`. The longer list mixed five literals and three wildcards, with the matching pattern last. Peak heap was unchanged.
+
+| Operation | Before (µs) | After (µs) | Ranges before / after (µs) |
+| --- | ---: | ---: | --- |
+| CORS, two patterns, first hit | 2.00 | 1.93 | 1.96–2.06 / 1.92–1.94 |
+| CORS, two patterns, miss | 2.23 | 2.12 | 2.19–2.54 / 2.09–2.18 |
+| CORS, absolute URL | 2.70 | 2.62 | 2.64–2.85 / 2.58–2.79 |
+| CORS, leading wildcard | 2.56 | 2.54 | 2.52–2.62 / 2.48–2.70 |
+| CORS, eight patterns, last hit | 4.29 | 4.02 | 4.22–4.54 / 3.94–4.08 |
+| CORS, eight patterns, miss | 4.27 | 3.95 | 4.22–4.36 / 3.88–4.02 |
+| Maintenance, two exclusions, miss | 2.98 | 2.92 | 2.95–3.01 / 2.83–3.28 |
+| Maintenance, eight exclusions, miss | 5.02 | 4.68 | 4.89–5.30 / 4.52–4.75 |
+
+Swapping the worktrees kept the eight-pattern medians 6–7% lower. The CORS ranges overlapped in that run. [Whole-request](README.md) ranges overlapped throughout. A CORS GET took 62.69 → 62.20 µs, a plain GET 59.38 → 58.95 µs and a chirps page 698.96 → 693.55 µs.
