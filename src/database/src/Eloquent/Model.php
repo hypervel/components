@@ -455,6 +455,9 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     protected static array $derivedTables = [];
 
+    /** @var array<class-string, string> */
+    private static array $snakeModelNames = [];
+
     /**
      * Whether each class guards recursion with the framework's own methods.
      *
@@ -3556,7 +3559,15 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function getForeignKey(): string
     {
-        return StrCache::snake(class_basename($this)) . '_' . $this->getKeyName();
+        return self::snakeModelName() . '_' . $this->getKeyName();
+    }
+
+    /**
+     * Get the snake-case model name shared by foreign keys and joining tables.
+     */
+    private static function snakeModelName(): string
+    {
+        return self::$snakeModelNames[static::class] ??= Str::snake(class_basename(static::class));
     }
 
     /**
@@ -3691,6 +3702,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$defaultUpdateChanges = [];
         static::$defaultOwnerTouching = [];
         static::$derivedTables = [];
+        self::$snakeModelNames = [];
         static::$defaultRecursionGuards = [];
         static::$defaultRelationSerialization = [];
         static::$defaultCollectionSerialization = [];

@@ -1197,3 +1197,60 @@ The hydration cases include copying fresh models on a warm relation. Temporary c
 | `request-chirps-page` | 723.06 | 703.95 | 710.93–770.55 / 700.14–720.51 | 0 |
 
 Extracting fields in isolation keeps an extra list of column names for wide rows. Peak heap fell for the full hydration and query cases. The bookmarks request improved by 3.7%. Both regular chirps request ranges overlapped.
+
+## Eager loading and relation names
+
+Built-in `BelongsTo` relations read the foreign key as a model property. That keeps casts, accessors and property hooks intact. A prototype that read raw keys in bulk took 13.52 µs instead of 22.64 µs for 100 ordinary models, but needed 32.96 µs instead of 22.89 µs when only the last model overrode `__get()`. Reusing the keys read so far still slowed public properties by 14.7%.
+
+The four to-one relations share default initialization. Built-in `HasMany` and `MorphMany` skip walking the children when there is no inverse to set. Subclasses still get their custom key, default and inverse hooks.
+
+Compared with `fb0bb8b29` on PHP 8.5.13, CLI OPcache on, JIT off. Times in µs are medians of seven alternating pairs of fresh processes, five for the first HTTP comparison. Each process ran three 40 ms samples. The last column shows the change in peak bytes per call.
+
+Temporary key cases use 100 models with nonconsecutive array keys. Matching includes initialization for 100 parents with 200 children unless noted. The authors request loads all 10 authors with their chirps. The regular chirps page loads the relation in the opposite direction.
+
+| Scenario | Before | After | Ranges before / after | Peak heap change |
+| --- | ---: | ---: | --- | ---: |
+| `belongs-to-keys-15` | 4.04 | 3.72 | 4.01–4.22 / 3.67–3.96 | 0 |
+| `belongs-to-keys-50` | 12.44 | 11.07 | 12.26–12.87 / 11.02–11.29 | 0 |
+| `belongs-to-keys-1000` | 236.63 | 210.85 | 232.27–240.23 / 207.16–234.06 | 0 |
+| `belongs-to-keys-string-100` | 25.92 | 22.82 | 25.21–27.64 / 22.65–23.30 | 0 |
+| `eager-load-belongs-to-50` | 127.11 | 124.74 | 123.15–129.00 / 119.25–135.34 | 0 |
+| `eager-steps-has-many-100` | 238.07 | 180.20 | 228.85–388.68 / 179.72–184.12 | 0 |
+| Integer cast | 25.05 | 22.40 | 24.69–25.61 / 22.04–23.76 | 0 |
+| Enum cast | 67.51 | 64.33 | 65.63–69.51 / 63.73–67.80 | 0 |
+| Last model overrides `__get()` | 23.17 | 20.00 | 22.28–27.07 / 19.88–20.92 | 0 |
+| Public property | 7.60 | 5.35 | 7.46–8.68 / 5.30–5.60 | 0 |
+| Property hook | 10.87 | 8.26 | 10.69–11.00 / 8.10–8.85 | 0 |
+| Relation returns a constant key | 5.61 | 5.72 | 5.53–5.94 / 5.66–6.14 | 0 |
+| Relation delegates to the base key getter | 26.05 | 26.48 | 25.60–26.67 / 25.93–27.83 | 0 |
+| Initialize two parents | 0.23 | 0.23 | 0.23–0.24 / 0.23–0.24 | 0 |
+| Initialize 100 parents | 10.07 | 8.44 | 10.01–10.78 / 8.00–9.12 | 0 |
+| Initialize 100 parents on a subclass | 10.31 | 10.28 | 9.94–10.53 / 9.99–11.18 | 0 |
+| Match 200 children | 202.21 | 151.88 | 199.78–204.46 / 149.64–159.20 | 0 |
+| Match 1,000 children | 482.99 | 365.10 | 479.02–508.04 / 358.96–397.71 | 0 |
+| Match 200 polymorphic children | 200.32 | 148.05 | 198.81–210.03 / 146.85–154.37 | 0 |
+| Custom inverse hook | 210.12 | 210.97 | 205.69–212.05 / 207.38–213.74 | 0 |
+| With `chaperone()` | 237.37 | 242.66 | 234.80–241.94 / 238.60–252.13 | 0 |
+| No matches | 50.08 | 50.14 | 49.00–50.31 / 49.38–51.95 | 0 |
+| Has one | 110.01 | 107.71 | 108.21–111.17 / 106.85–110.11 | 0 |
+| Foreign key name | 0.24 | 0.09 | 0.24–0.25 / 0.09–0.09 | 0 |
+| Joining table name | 0.59 | 0.31 | 0.58–0.62 / 0.31–0.32 | 0 |
+| Guess many-to-many relation name | 0.75 | 0.35 | 0.74–0.76 / 0.35–0.38 | -632 |
+| Build `belongsToMany` | 15.43 | 13.38 | 15.05–16.84 / 13.13–13.54 | 0 |
+| Build `morphToMany` | 16.46 | 14.76 | 16.24–17.61 / 14.45–15.15 | 0 |
+| Get morph class with no map | 0.11 | 0.06 | 0.11–0.12 / 0.06–0.06 | 0 |
+| Find alias after 100 entries | 0.39 | 0.33 | 0.39–0.41 / 0.33–0.34 | 0 |
+| Resolve alias in the same map | 0.08 | 0.04 | 0.08–0.09 / 0.04–0.04 | 0 |
+| Choose `whereIn` method for qualified key | 0.19 | 0.14 | 0.18–0.20 / 0.14–0.14 | -264 |
+| Strip table from foreign key | 0.10 | 0.08 | 0.10–0.10 / 0.08–0.08 | -264 |
+| One-of-many join alias | 0.29 | 0.22 | 0.28–0.29 / 0.22–0.24 | -256 |
+| HTTP, 10 authors with 200 chirps | 1015.50 | 958.84 | 1004.32–1036.63 / 956.66–961.86 | 0 |
+| HTTP, 50 bookmarks | 809.74 | 799.02 | 800.29–815.20 / 791.48–806.04 | 0 |
+| `request-chirp` | 378.30 | 372.87 | 368.90–382.41 / 368.44–380.56 | 0 |
+| `request-chirps-page` | 764.29 | 713.11 | 720.63–799.72 / 711.53–731.69 | 0 |
+| `request-chirp`, repeat | 372.34 | 373.02 | 363.22–391.00 / 367.77–381.58 | 0 |
+| `request-chirps-page`, repeat | 712.05 | 710.46 | 696.53–758.07 / 701.19–715.84 | 0 |
+
+The authors request took 5.6% less time. The regular page ranges overlapped and a repeat showed little change.
+
+The worker keeps one snake-case name per model class. Key names and morph aliases stay live. Across 128 distinct model classes, the first foreign key lookup per class retained 14,392 bytes in total, down from 67,864. Another 500 passes added no memory in either version. First lookup times overlapped (1.09 and 1.00 µs per class). Warm lookups across the same classes fell from 363 to 204 ns.

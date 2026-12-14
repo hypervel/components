@@ -25,7 +25,6 @@ use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Database\Eloquent\Relations\MorphToMany;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Eloquent\Relations\Relation;
-use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\StrCache;
 
@@ -507,10 +506,8 @@ trait HasRelationships
      */
     public static function getActualClassNameForMorph(string|int $class): string
     {
-        $morphMap = Relation::morphMap() ?: [];
-
-        if (array_key_exists($class, $morphMap)) {
-            return $morphMap[$class];
+        if (isset(Relation::$morphMap[$class])) {
+            return Relation::$morphMap[$class];
         }
 
         if (Relation::requiresMorphMap()) {
@@ -891,15 +888,15 @@ trait HasRelationships
      */
     protected function guessBelongsToManyRelation(): ?string
     {
-        $caller = Arr::first(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), function ($trace) {
-            return ! in_array(
-                $trace['function'],
-                array_merge(static::$manyMethods, ['guessBelongsToManyRelation']),
-                true
-            );
-        });
+        foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $trace) {
+            $method = $trace['function'];
 
-        return $caller['function'] ?? null;
+            if ($method !== __FUNCTION__ && ! in_array($method, static::$manyMethods, true)) {
+                return $method;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -930,7 +927,7 @@ trait HasRelationships
      */
     public function joiningTableSegment(): string
     {
-        return StrCache::snake(class_basename($this));
+        return self::snakeModelName();
     }
 
     /**
@@ -984,8 +981,7 @@ trait HasRelationships
      */
     public function getMorphClass(): string
     {
-        $morphMap = Relation::morphMap();
-        $alias = array_search(static::class, $morphMap, true);
+        $alias = array_search(static::class, Relation::$morphMap, true);
 
         if ($alias !== false) {
             return (string) $alias;

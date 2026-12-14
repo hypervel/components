@@ -17,9 +17,8 @@ use Hypervel\Support\Arr;
 
 use function array_first;
 use function array_key_exists;
-use function array_last;
 use function array_replace;
-use function explode;
+use function in_array;
 use function is_array;
 use function is_null;
 use function reset;
@@ -155,6 +154,9 @@ abstract class HasOneOrMany extends Relation
 
         $localKeys = $this->takeEagerKeys($models, $this->localKey);
 
+        // @phpstan-ignore function.impossibleType (@TODO: Remove once PHPStan recognizes subclasses of generic classes in static::class comparisons. https://github.com/phpstan/phpstan/issues/10498)
+        $builtIn = in_array(static::class, [HasMany::class, MorphMany::class], true);
+
         // Once we have the dictionary we can simply spin through the parent models to
         // link them up with their children using the keyed dictionary to make the
         // matching very convenient and easy work. Then we'll just return them.
@@ -170,7 +172,11 @@ abstract class HasOneOrMany extends Relation
                 } else {
                     $related = $this->getRelationValue($dictionary, $key, 'many');
                     $model->setRelation($relation, $related);
-                    $this->applyInverseRelationToCollection($related, $model);
+
+                    // Only built-in relations can skip the walk without bypassing a custom inverse hook.
+                    if (! $builtIn || $this->inverseRelationship !== null) {
+                        $this->applyInverseRelationToCollection($related, $model);
+                    }
                 }
             }
         }
@@ -654,9 +660,7 @@ abstract class HasOneOrMany extends Relation
      */
     public function getForeignKeyName(): string
     {
-        $segments = explode('.', $this->getQualifiedForeignKeyName());
-
-        return array_last($segments);
+        return $this->unqualifyColumn($this->getQualifiedForeignKeyName());
     }
 
     /**

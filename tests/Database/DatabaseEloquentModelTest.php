@@ -2447,6 +2447,12 @@ class DatabaseEloquentModelTest extends TestCase
 
         try {
             $this->assertEquals(ModelStub::class, $model->getMorphClass());
+
+            Relation::morphMap([0 => ModelStub::class, 'other' => ModelStub::class], false);
+            $this->assertSame('0', $model->getMorphClass());
+
+            Relation::morphMap(['other' => ModelStub::class], false);
+            $this->assertSame('other', $model->getMorphClass());
         } finally {
             Relation::morphMap([], false);
         }
@@ -2524,6 +2530,16 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertSame('id', $relation4->getForeignKeyName());
         $this->assertSame('type', $relation4->getMorphType());
         $this->assertSame('someName', $relation4->getRelationName());
+    }
+
+    public function testForeignKeysFollowTheInstanceKeyNameAndIgnoreCustomJoiningTableSegments(): void
+    {
+        $model = new CustomSegmentModel;
+
+        $this->assertSame('custom_segment_model_id', $model->getForeignKey());
+        $model->setKeyName('uuid');
+        $this->assertSame('custom_segment_model_uuid', $model->getForeignKey());
+        $this->assertSame('custom_save_stub', $model->joiningTable(SaveStub::class));
     }
 
     public function testBelongsToManyCreatesProperRelation(): void
@@ -5544,6 +5560,17 @@ trait FooBarTrait
 class ModelStubWithTrait extends ModelStub
 {
     use FooBarTrait;
+}
+
+class CustomSegmentModel extends Model
+{
+    /**
+     * Get the model's custom joining table segment.
+     */
+    public function joiningTableSegment(): string
+    {
+        return 'custom';
+    }
 }
 
 class CamelStub extends ModelStub

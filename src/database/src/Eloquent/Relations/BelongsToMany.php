@@ -38,7 +38,6 @@ use function array_replace;
 use function array_unique;
 use function class_exists;
 use function count;
-use function explode;
 use function func_num_args;
 use function Hypervel\Support\enum_value;
 use function is_array;
@@ -1760,7 +1759,7 @@ class BelongsToMany extends Relation
             $grammar = $this->query->getQuery()->getGrammar();
 
             if ($grammar instanceof MySqlGrammar && $grammar->useLegacyGroupLimit($this->query->getQuery())) {
-                $column = 'pivot_' . last(explode('.', $column));
+                $column = 'pivot_' . $this->unqualifyColumn($column);
             }
 
             $this->query->groupLimit($value, $column);
