@@ -2327,9 +2327,12 @@ class Builder implements BuilderContract
      */
     public function withoutEagerLoad(array $relations): static
     {
-        $relations = array_diff(array_keys($this->model->getRelations()), $relations);
+        // Keep the model's other loaded relations without replacing constraints already on the query.
+        $this->without($relations);
 
-        return $this->with($relations);
+        $loaded = array_diff(array_keys($this->model->getRelations()), $relations, array_keys($this->eagerLoad));
+
+        return $loaded === [] ? $this : $this->with(array_filter($loaded, is_string(...)));
     }
 
     /**

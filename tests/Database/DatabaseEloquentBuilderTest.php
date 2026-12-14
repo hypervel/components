@@ -951,6 +951,21 @@ class DatabaseEloquentBuilderTest extends TestCase
         $this->assertEmpty($builder->getEagerLoads());
     }
 
+    public function testWithoutEagerLoadExcludesRequestedRelationsAndPreservesConstraints(): void
+    {
+        $model = (new Stub)->setTable('foo_table')->setRelations([
+            'author' => null, 'comments' => new Collection, 'editor' => null, '2024' => null,
+        ]);
+        $builder = (new Builder($this->getMockQueryBuilder()))->setModel($model);
+        $comments = static fn (Relation $relation) => $relation->where('published', true);
+        $builder->setEagerLoads(['author' => static fn () => null, 'comments' => $comments]);
+
+        $loads = $builder->withoutEagerLoad(['author'])->getEagerLoads();
+
+        $this->assertSame(['comments', 'editor'], array_keys($loads));
+        $this->assertSame($comments, $loads['comments']);
+    }
+
     public function testRelationshipEagerLoadProcess(): void
     {
         $builder = Double::for(new Builder($this->getMockQueryBuilder()))->passthru();
